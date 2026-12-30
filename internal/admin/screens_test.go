@@ -27,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/ext"
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/listing"
@@ -179,6 +180,8 @@ func TestEveryScreenSurvivesWithNothingWiredIn(t *testing.T) {
 var notAScreen = map[string]string{
 	"/forms/file": "is a download of a file a submission carries, reached from the Forms screen's link with the submission named; " +
 		"with none named there is nothing to give, so it answers 404",
+	"/links/code": "is a link's code as a file, reached from the Links screen with the link named; with none named it answers " +
+		"404. links_test.go reads one",
 	"/member-records/file": "is a file a member's record holds, reached from that record with it named; with none named it " +
 		"answers 404. memberfiles_test.go reads one",
 	"/member-records/import": "brings a spreadsheet into one collection, linked from its list with it named; with none named it " +
@@ -560,6 +563,7 @@ func fullyWired(t *testing.T) (*Server, string) {
 	}
 	d, told := &business.Details{Kind: "bakery", Reach: business.Visit, Town: "Leeds"}, false
 	srv.Found = foundOver(&d, &told)
+	srv.Links = linksOver(&golink.Set{Links: []golink.Link{{Name: "window", Title: "Poster in the window", To: "/book"}}})
 	srv.Letters = lettersOver(&letters.Setup{On: true})
 	srv.Reviews = reviewsOver(&rated.Answers{rated.ID("a"): {Words: "Thank you.", Hidden: "advert"}}, aReview("a", 2, "Late."), aReview("b", 5, "Lovely."))
 	return srv, token

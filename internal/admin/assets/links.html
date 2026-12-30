@@ -1,0 +1,40 @@
+{{template "head" .}}
+<h1>Links</h1>
+<p class="lead">A link of its own for each thing you print or post: the poster in the window, the card, your listing on the map. Each opens your site, and shows you which of them bring people who book and buy.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Now.Missing}}<p class="notice">{{.}} The links are ready, and the codes to print follow.</p>{{end}}
+
+{{if .CanChange}}<section aria-labelledby="links-new" class="card"><h2 id="links-new">Make one</h2>
+<form method="post" action="/links/do" class="param-form">
+<label for="ln-title">What it is for {{template "req"}}</label>
+<input id="ln-title" name="title" value="{{.Typed.title}}" maxlength="{{.MaxTitle}}" required aria-describedby="ln-title-help">
+<p class="hint" id="ln-title-help">Poster in the window. Business card. My map listing. Anna’s newsletter.</p>
+<label for="ln-to">The page it opens {{template "req"}}</label>
+<input id="ln-to" name="to" value="{{.Typed.to}}" maxlength="{{.MaxTo}}" list="ln-pages" required>
+<datalist id="ln-pages">{{range .Pages}}<option value="/{{.}}"></option>{{end}}</datalist>
+<div class="auto-controls"><button type="submit" name="do" value="add">Make the link</button></div></form></section>{{end}}
+
+{{if .Now.Links}}<section aria-labelledby="links-all"><h2 id="links-all">Your links</h2>
+<ul class="found-list">{{range .Now.Links}}<li class="card link-card" id="link-{{.Name}}">
+{{with index $.Codes .Name}}<div class="link-code">{{.}}</div>{{end}}
+<div><h3>{{.Title}}</h3>
+<p><code>{{.Address}}</code></p>
+<p>{{if .Came}}<strong>{{plural .Came "visitor" "visitors"}}</strong> in {{$.Days}} days, and {{.Did}} of them booked, wrote or went to pay.{{else}}Nobody has come by it in the last {{$.Days}} days.{{end}}</p>
+<p class="hint">Opens {{.To}}.</p>
+{{if index $.Codes .Name}}<p class="actions"><a class="btn tonal" href="/links/code?name={{.Name}}&amp;as=png" download>Picture<span class="visually-hidden"> of the code for {{.Title}}</span></a>
+<a class="btn btn-text" href="/links/code?name={{.Name}}&amp;as=svg" download>For a printer<span class="visually-hidden">: the code for {{.Title}} as SVG</span></a></p>{{end}}
+{{if $.CanChange}}<details><summary>Change it<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/links/do" class="param-form"><input type="hidden" name="name" value="{{.Name}}">
+<label for="ln-title-{{.Name}}">What it is for {{template "req"}}</label>
+<input id="ln-title-{{.Name}}" name="title" value="{{.Title}}" maxlength="{{$.MaxTitle}}" required>
+<label for="ln-to-{{.Name}}">The page it opens {{template "req"}}</label>
+<input id="ln-to-{{.Name}}" name="to" value="{{.To}}" maxlength="{{$.MaxTo}}" list="ln-pages" required>
+<div class="auto-controls"><button type="submit" name="do" value="change">Save</button></div></form>
+<form method="post" action="/links/do"><input type="hidden" name="name" value="{{.Name}}">
+<p class="hint">Removed, whatever it is printed on leads nowhere.</p>
+<button type="submit" name="do" value="remove" class="btn-danger">Remove this link</button></form></details>{{end}}</div>
+</li>{{end}}</ul></section>
+<p class="hint">Your code holds your own address and nothing else, so it works for as long as your site does. Print it at least 2 cm wide, dark on light.</p>{{end}}
+<p>Where everybody came from, these and all the rest, is under <a href="/analytics#buyers">Analytics</a>.</p>
+{{template "foot" .}}

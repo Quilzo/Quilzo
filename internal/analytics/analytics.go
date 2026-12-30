@@ -67,7 +67,9 @@ const (
 	// and the searches that found nothing, kept a day.
 	MaxMissing   = 500
 	MaxNoResults = 500
-	Other        = "(other)"
+	// MaxLinks bounds the owner's own links counted a day.
+	MaxLinks = 500
+	Other    = "(other)"
 )
 
 // Page is one path's day.
@@ -93,6 +95,12 @@ type Day struct {
 	// site does not say, in its readers' words. Masked as unanswered
 	// questions are (gaps.Clean) before they are counted.
 	NoResults map[string]int `json:"no_results,omitempty"`
+	// Sources are the day's visitors by the kind of place they came from,
+	// Links by the owner's own link, and Acted, for each goal, those who
+	// reached it by where they came from (sources.go).
+	Sources map[string]int            `json:"sources,omitempty"`
+	Links   map[string]int            `json:"links,omitempty"`
+	Acted   map[string]map[string]int `json:"acted,omitempty"`
 }
 
 func newDay(date string) Day {
@@ -111,6 +119,8 @@ type Counter struct {
 	seen  map[uint64]bool            // visitors today
 	pages map[string]map[uint64]bool // visitors per page today
 	goals map[string]map[uint64]bool // visitors per goal today
+	from  map[uint64]string          // where each came from today
+	came  map[string]map[uint64]bool // visitors per link of the owner's today
 	dirty bool
 }
 
@@ -151,6 +161,15 @@ func fill(d *Day) {
 	if d.NoResults == nil {
 		d.NoResults = map[string]int{}
 	}
+	if d.Sources == nil {
+		d.Sources = map[string]int{}
+	}
+	if d.Links == nil {
+		d.Links = map[string]int{}
+	}
+	if d.Acted == nil {
+		d.Acted = map[string]map[string]int{}
+	}
 }
 
 func (c *Counter) reset(date string) {
@@ -162,6 +181,8 @@ func (c *Counter) reset(date string) {
 	c.seen = map[uint64]bool{}
 	c.pages = map[string]map[uint64]bool{}
 	c.goals = map[string]map[uint64]bool{}
+	c.from = map[uint64]string{}
+	c.came = map[string]map[uint64]bool{}
 }
 
 func (c *Counter) path(date string) string { return filepath.Join(c.dir, date+".json") }
@@ -218,6 +239,8 @@ func (c *Counter) Visit(r *http.Request, path string) {
 		return
 	}
 	v := c.visitor(r)
+	fill(&c.day)
+	c.place(v, Source(r))
 	c.day.Views++
 	if !c.seen[v] && len(c.seen) < MaxVisitors {
 		c.seen[v] = true
@@ -304,6 +327,8 @@ func (c *Counter) Convert(r *http.Request, goal string) {
 	}
 	set[v] = true
 	c.day.Goals[goal]++
+	fill(&c.day)
+	c.acted(v, goal)
 }
 
 // NotFound counts a person asking for an address that is not there.

@@ -48,7 +48,7 @@ var capAreaOf = map[string]string{
 	"check_provenance": "Checks and reports", "list_checked": "Checks and reports",
 	"verify_store": "Checks and reports", "site_report": "Checks and reports",
 	"found_check": "Checks and reports", "business_set": "Pages and content",
-	"letters_read": "Checks and reports", "reviews_read": "Checks and reports", "review_answer": "Pages and content", "letters_set": "Pages and content",
+	"letters_read": "Checks and reports", "buyers_read": "Checks and reports", "link_add": "Pages and content", "reviews_read": "Checks and reports", "review_answer": "Pages and content", "letters_set": "Pages and content",
 	"site_analytics": "Checks and reports", "experiment_report": "Checks and reports",
 	"scan_content": "Checks and reports", "pipeline_status": "Checks and reports",
 

@@ -10,6 +10,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/medialib"
 	"github.com/quilzo/quilzo/internal/memberdata"
@@ -94,6 +95,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	st.Bookings = publicBookings(root)
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
 	st.Reviews = publicReviews(root)
+	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }
 	st.Newsletter = publicNewsletter(root)
 	// Buy buttons as the site shows them, so a preview and the gate see the
 	// page a visitor gets.

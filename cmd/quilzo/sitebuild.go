@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/httpsig"
 	"github.com/quilzo/quilzo/internal/rate"
 	"io"
@@ -236,6 +237,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
 	st.Reviews = publicReviews(root)
+	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }
 	// The newsletter: sign-ups written by the site, never read back by it.
 	st.Newsletter = publicNewsletter(root)
 	// The declared assistants, served at /ask/NAME. Read per request, so one
@@ -448,6 +450,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		buy := &payReader{root: root}
 		st.Buy = buy.Buy
 		st.BuyTag = buy.Tag
+		st.Till = buy.Till
 		// The feed, when a listing is named for it.
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name

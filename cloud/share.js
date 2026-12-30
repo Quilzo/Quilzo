@@ -33,7 +33,7 @@ export const isFronts = (p) => kept.some((d) => p === d || p.startsWith(d + '/')
 // and the description of each picture and file in the library.
 export const GIVEN = ['agents.json', 'assistants.json', 'audit.key', 'boards.json', 'bookings.json', 'business.json', 'config.json',
   'credentials.key', 'design-published', 'environments.json', 'experiments.json', 'fediverse-key.pem', 'forms.json',
-  'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'listings.json', 'locales.json', 'mail.json',
+  'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'links.json', 'listings.json', 'locales.json', 'mail.json',
   'memberdata.json', 'menus.json', 'newsletter.key', 'parameters.json', 'pay/links.json', 'pay/pay.json',
   'personalise.json', 'profile.json', 'provenance.crt', 'provenance.json', 'provenance.key', 'providers.json',
   'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'reviews.json', 'scripts.json', 'secrets.json', 'shares.json',

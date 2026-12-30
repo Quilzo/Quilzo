@@ -41,13 +41,13 @@
 <h2 id="pay-orders">Latest orders</h2>
 <p class="hint">Read from Stripe just now, and not kept here. Who looked is recorded; what they saw is not.</p>
 {{if .OrdersError}}<p class="notice bad">{{.OrdersError}}</p>{{else if .Orders}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">When</th><th scope="col">Total</th><th scope="col">Product</th><th scope="col">Buyer</th><th scope="col">Deliver to</th></tr></thead>
+  <thead><tr><th scope="col">When</th><th scope="col">Total</th><th scope="col">Product</th><th scope="col">Buyer</th><th scope="col">Deliver to</th><th scope="col">Came from</th></tr></thead>
   <tbody>{{range .Orders}}<tr>
     <td class="when">{{.At.Format "2 Jan 15:04"}}</td>
     <td>{{.Total}}{{if not .Paid}} <span class="tag tag-warn">not paid</span>{{end}}</td>
     <td>{{if .Offer}}<code>{{.Offer}}</code>{{else}}<span class="hint">another link</span>{{end}}</td>
     <td>{{.Name}}{{if .Email}}<div class="hint">{{.Email}}</div>{{end}}</td>
-    <td>{{.Ship}}</td>
+    <td>{{.Ship}}</td><td>{{paidFrom .From}}</td>
   </tr>{{end}}</tbody>
 </table></div>{{else}}<p>No completed checkouts yet.</p>{{end}}
 </section>{{end}}

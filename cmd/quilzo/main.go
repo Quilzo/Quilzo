@@ -346,6 +346,12 @@ letters (what customers get by themselves after they book or buy: booked, the da
   quilzo letters test ADDRESS              send yourself all of them
   quilzo letters send                      send what is due now; the admin server does this by itself
 
+go (a link for each poster, card or listing, with its code to print, and what came of each)
+  quilzo go list [--days N]                each, with who came by it and who booked, wrote or went to pay
+  quilzo go add TITLE [--to /page] [--name NAME]   make one, or with --name change what one is called and opens
+  quilzo go code NAME FILE.svg|FILE.png    its code, to print
+  quilzo go remove NAME                    whatever it is printed on leads nowhere then
+
 reviews (what customers say about what they booked or bought, each by a link sent for it)
   quilzo reviews list                      the average, and each with your answer
   quilzo reviews answer ID TEXT            answer one, on the site under it; empty text takes your answer away
@@ -512,7 +518,7 @@ the assistant
   quilzo member invite [--people N] [--note T] | invites | revoke-invite HASH   sign-up by invitation
   quilzo board list | add NAME --title T --moderation pre|post | remove NAME   where members may write
   quilzo board held | recent | approve ID | delete ID    moderate what they wrote
-  quilzo analytics [--days N]              views, visitors, referrers, conversions; no cookie
+  quilzo analytics [--days N]              views, visitors, where buyers came from, conversions; no cookie
   quilzo experiment add NAME --page P --variant b=PAGE --goal G   an A/B test, no script or cookie
   quilzo experiment start|stop|remove NAME
   quilzo experiment list                   every test, running or not
@@ -1380,6 +1386,8 @@ func commandLine() {
 		err = cmdBooking(root, cmdArgs)
 	case "letters":
 		err = cmdLetters(root, cmdArgs)
+	case "go":
+		err = cmdGo(root, cmdArgs)
 	case "reviews":
 		err = cmdReviews(root, cmdArgs)
 	case "business":

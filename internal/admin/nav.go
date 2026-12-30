@@ -135,6 +135,7 @@ var destinations = []destination{
 	{"approvals", "Approvals", "/approvals", "Activity", "today", "agents", auth.ActView},
 	{"analytics", "Analytics", "/analytics", "Activity", "", "growth", auth.ActEditDraft},
 	{"found", "Get found", "/found", "Activity", "analytics", "growth", auth.ActView},
+	{"links", "Links", "/links", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"experiments", "Experiments", "/experiments", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"personalise", "Personalisation", "/personalise", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"logs", "Audit log", "/logs", "Activity", "", "logging", auth.ActView},

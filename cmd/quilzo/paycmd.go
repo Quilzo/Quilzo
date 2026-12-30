@@ -23,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -280,6 +281,22 @@ func (r *payReader) Buy(row map[string]any) (string, string) {
 		return "", ""
 	}
 	return r.book.Buy(row)
+}
+
+// Till is the checkout whose address ends so, while it sells.
+func (r *payReader) Till(end string) (to, offer string, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refresh()
+	if !r.on || end == "" {
+		return "", "", false
+	}
+	for _, l := range r.book.Links {
+		if l.Live() && strings.HasSuffix(l.URL, "/"+end) && pay.Checkout(l.Provider, l.URL) {
+			return l.URL, l.ID, true
+		}
+	}
+	return "", "", false
 }
 
 // Tag names the links as they stand, for a page's ETag; "" while nothing
@@ -591,6 +608,9 @@ func payOrders(root string, args []string, caller *Caller) error {
 			onOneLine(o.Name), onOneLine(o.Email))
 		if o.Ship != "" {
 			w.Human("    deliver to %s\n", onOneLine(o.Ship))
+		}
+		if from := public.PaidFrom(o.From); from != "" {
+			w.Human("    came from %s\n", from)
 		}
 	}
 	return nil

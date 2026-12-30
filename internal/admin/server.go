@@ -383,6 +383,9 @@ type Server struct {
 	// Letters are what customers are sent by themselves. Nil shows the
 	// screen saying so.
 	Letters *LetterHooks
+	// Links are the owner's own short links, with their codes. Nil shows
+	// the screen saying so.
+	Links *LinkHooks
 	// Reviews are what customers say, and the owner's answers. Nil shows
 	// the screen saying so.
 	Reviews *ReviewHooks
@@ -793,7 +796,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		// plural is a count with its noun: "1 advisory", "8 advisories".
-		"plural": countOf,
+		"plural":   countOf,
+		"paidFrom": public.PaidFrom,
 		// fixparts splits a fix into the command to run and the words
 		// after its shell comment, so the words are read as words.
 		"fixparts": fixParts,
@@ -1927,6 +1931,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/mail/do", s.handleMailDo)
 	mux.HandleFunc("/reviews", s.handleReviews)
 	mux.HandleFunc("/reviews/do", s.handleReviewsDo)
+	mux.HandleFunc("/links", s.handleLinks)
+	mux.HandleFunc("/links/do", s.handleLinksDo)
+	mux.HandleFunc("/links/code", s.handleLinkCode)
 	mux.HandleFunc("/letters", s.handleLetters)
 	mux.HandleFunc("/letters/do", s.handleLettersDo)
 	mux.HandleFunc("/letters/look", s.handleLettersLook)

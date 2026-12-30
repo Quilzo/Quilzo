@@ -353,6 +353,9 @@ type Order struct {
 	// what that link sold, when the book names it.
 	Link  string `json:"link,omitempty"`
 	Offer string `json:"offer,omitempty"`
+	// From is the kind of place the buyer came from, as the site sent it
+	// with them: a word, and nothing about them.
+	From string `json:"from,omitempty"`
 	// The buyer, and where it goes: the shop's to read, not this program's
 	// to keep.
 	Name  string `json:"name,omitempty"`

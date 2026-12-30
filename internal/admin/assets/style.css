@@ -3640,3 +3640,11 @@ td.job-notes { background: var(--surface-container-low); }
 .star-bars meter { width: 100%; }
 .stars { color: var(--primary); letter-spacing: .08em; margin-inline-end: 8px; }
 .as-said { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Links: the code beside what came of it, black on white in either theme,
+   because a phone reads it off the screen too. */
+.link-card { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.link-card > div:last-child { flex: 1 1 18rem; min-width: 0; }
+.link-code { flex: none; width: 9rem; background: #fff; border-radius: var(--shape-sm); padding: 4px; }
+.link-code svg { display: block; width: 100%; height: auto; }
+.link-card code { overflow-wrap: anywhere; }

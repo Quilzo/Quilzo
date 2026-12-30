@@ -297,6 +297,7 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 			Currency        string `json:"currency"`
 			PaymentStatus   string `json:"payment_status"`
 			PaymentLink     string `json:"payment_link"`
+			Reference       string `json:"client_reference_id"`
 			CustomerDetails *struct {
 				Email string `json:"email"`
 				Name  string `json:"name"`
@@ -314,7 +315,7 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 	out := make([]Order, 0, len(page.Data))
 	for _, d := range page.Data {
 		o := Order{Ref: d.ID, At: time.Unix(d.Created, 0).UTC(), Amount: d.AmountTotal,
-			Currency: strings.ToUpper(d.Currency), Paid: d.PaymentStatus == "paid", Link: d.PaymentLink}
+			Currency: strings.ToUpper(d.Currency), Paid: d.PaymentStatus == "paid", Link: d.PaymentLink, From: d.Reference}
 		if d.CustomerDetails != nil {
 			o.Name, o.Email = d.CustomerDetails.Name, d.CustomerDetails.Email
 		}

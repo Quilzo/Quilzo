@@ -56,6 +56,7 @@ import (
 	"github.com/quilzo/quilzo/internal/crawl"
 	"github.com/quilzo/quilzo/internal/etag"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/marking"
@@ -116,6 +117,11 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Links are the owner's own short links, read per request.
+	Links func() (*golink.Set, error)
+	// Till is the checkout an address under /buy/ leads to, by the last
+	// part of its own address, and what it sells. See links.go.
+	Till func(end string) (to, offer string, ok bool)
 	// Reviews is what customers say about what they booked or bought; nil
 	// takes and shows none.
 	Reviews *Reviews
@@ -526,6 +532,8 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
+	add("GET /go/{name}", st.followLink)
+	add("GET /buy/{end}", st.goToPay)
 	add("GET /how-was-it/{id}/{token}", st.howWasIt)
 	add("POST /how-was-it/{id}/{token}", st.howWasIt)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
@@ -2417,7 +2425,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
-		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
+		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
 		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {

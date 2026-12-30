@@ -11,6 +11,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/seo"
 )
 
@@ -33,9 +34,14 @@ func cmdAnalytics(root string, args []string) error {
 		return err
 	}
 	s := analytics.Summarise(d)
+	links, err := loadGoLinks(root)
+	if err != nil {
+		return err
+	}
+	buyers, says := buyersFrom(links, d)
 	if w.JSON(map[string]any{"views": s.Views, "visitors": s.Visitors,
 		"prefetched": s.Prefetch, "pages": s.Pages, "referrers": s.Referrers,
-		"goals": s.Goals}) {
+		"goals": s.Goals, "buyers": buyers, "says": says}) {
 		return nil
 	}
 	w.Human("%s%d views, %d visitor-days over %d days%s  %s(+%d prefetched)%s\n",
@@ -45,6 +51,12 @@ func cmdAnalytics(root string, args []string) error {
 			break
 		}
 		w.Human("  %6d  %s\n", p.Count, p.Name)
+	}
+	for _, b := range buyers {
+		w.Human("  %sfrom%s %s  %d, of whom %d booked, wrote or went to pay\n", dim, reset, printable(b.Title), b.Visitors, b.Did())
+	}
+	if says != "" {
+		w.Human("  %s\n", says)
 	}
 	for _, g := range s.Goals {
 		w.Human("  %sgoal%s %s  %d\n", dim, reset, g.Name, g.Count)
@@ -56,6 +68,13 @@ func analyticsCapability(root string) *admin.Analytics {
 	return &admin.Analytics{
 		Read: func(days int) ([]analytics.Day, error) {
 			return analytics.Read(analyticsDir(root), days, time.Now())
+		},
+		Buyers: func(days []analytics.Day) ([]analytics.SourceRow, string) {
+			links, err := loadGoLinks(root)
+			if err != nil {
+				links = &golink.Set{}
+			}
+			return buyersFrom(links, days)
 		},
 		// The handler checked who may, and records it.
 		Redirect: func(r seo.Redirect, by string) error { return addSiteRedirect(root, r) },
