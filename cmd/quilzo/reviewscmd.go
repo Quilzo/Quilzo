@@ -37,7 +37,7 @@ import (
 // answered and kept off the page is in reviews.json, which it cannot: a site
 // somebody broke into can add a review and cannot speak as the owner.
 
-func reviewStore(root string) rated.Store { return rated.Store{Dir: filepath.Join(root, "reviews")} }
+func saidStore(root string) rated.Store { return rated.Store{Dir: filepath.Join(root, "reviews")} }
 
 func reviewAnswersPath(root string) string { return filepath.Join(root, "reviews.json") }
 
@@ -55,7 +55,7 @@ func loadReviewAnswers(root string) (rated.Answers, error) {
 // publicReviews is what the site takes and shows them with.
 func publicReviews(root string) *public.Reviews {
 	return &public.Reviews{
-		Store:   reviewStore(root),
+		Store:   saidStore(root),
 		Answers: func() (rated.Answers, error) { return loadReviewAnswers(root) },
 		Limit:   throttle.New(throttlePolicy(mustConfig(root))),
 		Audit: func(action, of, source string, ok bool) {
@@ -118,7 +118,7 @@ func (p *postman) links(kind string, a letters.About, now time.Time) (letters.Li
 	if a.Order {
 		day = a.Made
 	}
-	end, err := reviewStore(p.root).Ask(a.ID, a.What, a.Of, who, day.In(p.from.Zone), now)
+	end, err := saidStore(p.root).Ask(a.ID, a.What, a.Of, who, day.In(p.from.Zone), now)
 	if err != nil {
 		return letters.Links{}, err
 	}
@@ -128,7 +128,7 @@ func (p *postman) links(kind string, a letters.About, now time.Time) (letters.Li
 
 func (p *postman) stopped(email string) bool {
 	who, err := reviewWho(p.root, email)
-	return err != nil || reviewStore(p.root).Stopped(who)
+	return err != nil || saidStore(p.root).Stopped(who)
 }
 
 // -- what the owner does ----------------------------------------------------------
@@ -150,7 +150,7 @@ func answerReview(root, id string, words, hidden *string, caller *Caller) error 
 	if err := mayAnswerReviews(root, caller); err != nil {
 		return err
 	}
-	all, err := reviewStore(root).All()
+	all, err := saidStore(root).All()
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func fullReviewID(all []rated.Entry, id string) (string, error) {
 
 func reviewsNow(root string) (admin.ReviewsNow, error) {
 	var now admin.ReviewsNow
-	all, err := reviewStore(root).All()
+	all, err := saidStore(root).All()
 	if err != nil {
 		return now, err
 	}

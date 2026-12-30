@@ -78,8 +78,11 @@ func CountedAs(path string) string {
 // under, and whether path is such an address (CountedAs).
 func keyedAs(path string) (string, bool) {
 	lower := strings.ToLower(path)
-	if strings.HasPrefix(lower, "/shared/") {
-		return "/shared/", true
+	// A shared draft's, and where one customer says how it was (rated.go).
+	for _, keyed := range []string{"/shared/", SaidPath} {
+		if strings.HasPrefix(lower, keyed) {
+			return keyed, true
+		}
 	}
 	if rest, ok := strings.CutPrefix(lower, "/ask/"); ok {
 		if name, sub, ok := strings.Cut(rest, "/"); ok {

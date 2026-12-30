@@ -35,6 +35,8 @@ type BookingHooks struct {
 	// Calendar is the bookings ahead as a calendar file, names and all,
 	// for the person signed in to take into their own calendar.
 	Calendar func() ([]byte, error)
+	// Told says somebody whose booking is cancelled is written to (Letters).
+	Told func() bool
 }
 
 // bookingRow is one booking as the screen lists it.
@@ -131,6 +133,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 		}
 		data["Rows"], data["Upcoming"] = rows, upcoming
 	}
+	data["Told"] = s.Bookings.Told != nil && s.Bookings.Told()
 	s.render(w, r, "bookings.html", data)
 }
 

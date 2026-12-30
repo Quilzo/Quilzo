@@ -99,7 +99,7 @@ You see only the screens you may use.
 | Place | What is in it |
 |---|---|
 | **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
-| **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
+| **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
 | **Activity** | Today, Approvals; Analytics, Get found, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
@@ -1004,6 +1004,70 @@ listing's conditions keep, not among the rows a page shows at once.
 An agent reads the posts through the listing (`run_listing`), writes one as
 a record, and proposes a blog for a site that has none with a package
 carrying a `blog` block.
+
+### Writing to customers
+
+**Letters**, under Data, are what a customer gets by themselves after they book
+or buy: that it is booked, a reminder the morning before, that it was called
+off, that it is paid, and, the day after, thanks and a way to say how it was.
+The reminder is the one that fills empty chairs.
+
+They are off until somebody who may publish turns them on, and they need
+[mail](#the-mail-your-site-sends) and the site's own `https` address. Read each one on the screen,
+send yourself all five, change any of the words, or leave one out. `{when}`,
+`{what}`, `{where}` and the others there stand for the booking's own. The
+greeting, the dates and the buttons are in English for now; your own words can
+be in any language.
+
+- Nobody is written to about anything booked before you turned them on, except
+  to be reminded of a visit still to come.
+- One address gets at most three a day, and what somebody typed as a note is
+  never in a letter: the address may be a stranger's.
+- A mail server that is away is tried again five times, and the screen says
+  what could not be sent.
+- A payment is thanked for when it was made with one of the site's own payment
+  links.
+
+```bash
+quilzo letters                      # which are sent, and what each says
+quilzo letters test you@example.com
+quilzo letters on
+quilzo letters set before --subject "Tomorrow: {what}" --words "See you at {when}."
+```
+
+`quilzo serve` sends them. Without it running, put `quilzo letters send` in a
+timer.
+
+### What customers say
+
+The thank-you letter asks how it was. The link in it opens a page of your own
+site with five choices, a box for a few words and the name to show. What they
+say is on your site at once, wherever a page has a `reviews` section, with the
+average worked out from everybody's. They can come back to the same page to
+change it or take it back.
+
+Only somebody sent a link can say anything, once for each booking or order, so
+nobody can write one for you or against you. Everybody is asked, and everybody
+is offered your listing on the map as well when you have given it under
+[Your business](#being-found-by-customers).
+
+On the **Reviews** screen you answer them, and your answer stands under theirs.
+The next customer reads how you deal with a complaint more closely than the
+complaint. Words that give somebody's private details away, or are abuse or an
+advert, can be kept off the page; the page then says which, and the stars are
+still counted. A review cannot be taken off for being bad, because the law in
+many countries forbids it, and because a page of nothing but praise is not
+believed.
+
+```bash
+quilzo reviews
+quilzo reviews answer 3f9a1c22 "Thank you. We have a second fitter now."
+quilzo reviews hide 3f9a1c22 --because private
+```
+
+No stars are put in the data for search engines about the business itself:
+Google shows none that a business gathered about itself. What somebody said is
+kept without their address. Whoever asks to be left alone is not asked again.
 
 ### Keeping a newsletter
 
@@ -6427,6 +6491,8 @@ none: `quilzo help` lists every command with its options.
 | record your screen into the library | - | `quilzo studio` |
 | ask people something | Forms | `quilzo form` |
 | take bookings | Bookings | `quilzo booking` |
+| write to whoever booked or bought | Letters | `quilzo letters` |
+| ask how it was, and answer | Reviews | `quilzo reviews` |
 | list what is on | Records | `quilzo events` |
 | keep a blog | Records | `quilzo blog` |
 | send a newsletter | Newsletter | `quilzo newsletter` |

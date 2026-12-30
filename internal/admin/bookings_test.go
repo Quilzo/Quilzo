@@ -111,4 +111,8 @@ func TestCancellingABookingDoesNotSayNoMailIsSent(t *testing.T) {
 	if !strings.Contains(page, "Tell Ann Example yourself") {
 		t.Error("the bookings screen no longer says to tell the person who booked")
 	}
+	srv.Bookings.Told = func() bool { return true }
+	if page := get(t, srv, "/bookings", token).Body.String(); strings.Contains(page, "yourself") || !strings.Contains(page, "Ann Example is told by letter") {
+		t.Error("with letters on, it still says to tell them yourself")
+	}
 }
