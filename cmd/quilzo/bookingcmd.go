@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/throttle"
 )
@@ -466,6 +467,11 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			return makeBookingFeed(root, s, off, signedIn(by))
 		},
 		Calendar: func() ([]byte, error) { return bookingCalendar(root) },
+		Told: func() bool {
+			s, err := loadLetters(root)
+			m, merr := loadMailer(root)
+			return err == nil && merr == nil && m != nil && s.Sends(letters.Cancelled)
+		},
 	}
 }
 

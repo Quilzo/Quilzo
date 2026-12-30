@@ -50,15 +50,15 @@ func liveWith(t *testing.T, root string, more map[string]any) {
 func servedPage(t *testing.T, root, path string) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	servedSite(t, root).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
+	siteAsServed(t, root).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: %d", path, rec.Code)
 	}
 	return rec.Body.String()
 }
 
-// servedSite is the store's site as quilzo site serves it.
-func servedSite(t *testing.T, root string) http.Handler {
+// siteAsServed is the store's site as quilzo site serves it.
+func siteAsServed(t *testing.T, root string) http.Handler {
 	t.Helper()
 	st, ok := starter.Get("sections")
 	if !ok {

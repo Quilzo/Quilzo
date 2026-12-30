@@ -293,7 +293,7 @@ func sendLetters(root string, now time.Time) (int, error) {
 		return 0, fmt.Errorf("letters to customers: %w", err)
 	}
 	p.sent.Expire(now)
-	if _, err := reviewStore(root).Expire(now); err != nil {
+	if _, err := saidStore(root).Expire(now); err != nil {
 		return 0, err
 	}
 	all, err := p.booked(now)

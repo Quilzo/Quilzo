@@ -182,6 +182,8 @@ var notAScreen = map[string]string{
 		"with none named there is nothing to give, so it answers 404",
 	"/links/code": "is a link's code as a file, reached from the Links screen with the link named; with none named it answers " +
 		"404. links_test.go reads one",
+	"/letters/look": "is one letter as it arrives, in a frame on Letters with the letter named; with none named it answers " +
+		"404. letters_test.go reads one",
 	"/member-records/file": "is a file a member's record holds, reached from that record with it named; with none named it " +
 		"answers 404. memberfiles_test.go reads one",
 	"/member-records/import": "brings a spreadsheet into one collection, linked from its list with it named; with none named it " +
