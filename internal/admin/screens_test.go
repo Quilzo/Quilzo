@@ -179,6 +179,8 @@ func TestEveryScreenSurvivesWithNothingWiredIn(t *testing.T) {
 var notAScreen = map[string]string{
 	"/forms/file": "is a download of a file a submission carries, reached from the Forms screen's link with the submission named; " +
 		"with none named there is nothing to give, so it answers 404",
+	"/letters/look": "is one letter as it arrives, in a frame on Letters with the letter named; with none named it answers " +
+		"404. letters_test.go reads one",
 	"/member-records/file": "is a file a member's record holds, reached from that record with it named; with none named it " +
 		"answers 404. memberfiles_test.go reads one",
 	"/member-records/import": "brings a spreadsheet into one collection, linked from its list with it named; with none named it " +

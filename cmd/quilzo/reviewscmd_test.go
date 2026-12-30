@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,7 +54,7 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 	}
 	link, _, _ = strings.Cut(link, "\n")
 
-	site := servedSite(t, root)
+	site := siteAsServed(t, root)
 	ask := func(method, at string, form url.Values) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "https://harts.example"+at, strings.NewReader(form.Encode()))
 		if method == http.MethodPost {
@@ -63,7 +64,10 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 		site.ServeHTTP(res, r)
 		return res
 	}
-	if res := ask("GET", "/words", nil); strings.Contains(res.Body.String(), "out of 5") {
+	// Drawn for this one asker: everybody else's is drawn once a second.
+	drawn := 0
+	thePage := func() string { drawn++; return ask("GET", fmt.Sprint("/words?n=", drawn), nil).Body.String() }
+	if strings.Contains(thePage(), "out of 5") {
 		t.Error("something is shown where nobody said anything")
 	}
 	res := ask("GET", link, nil)
@@ -79,12 +83,12 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 	if res := ask("POST", link, url.Values{"stars": {"2"}, "words": {"It took <i>two</i> hours."}, "name": {"Ann"}}); res.Code != 200 || !strings.Contains(res.Body.String(), "Thank you") {
 		t.Fatalf("saying it: %d", res.Code)
 	}
-	page := ask("GET", "/words", nil).Body.String()
+	page := thePage()
 	if !strings.Contains(page, "2.0 out of 5") || !strings.Contains(page, "It took &lt;i&gt;two&lt;/i&gt; hours.") || strings.Contains(page, "example.com") {
-		t.Error("what was said is not on the page as it was said")
+		t.Errorf("what was said is not on the page as it was said:\n%s", around(page, "out of 5"))
 	}
 
-	all, _ := reviewStore(root).All()
+	all, _ := saidStore(root).All()
 	words, why, none := "We are sorry, Ann. We have hired somebody.", "abuse", ""
 	reader := human("rae")
 	reader.Role = "author"
@@ -102,9 +106,9 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 	if err := answerReview(root, all[0].ID, nil, &why, dana); err != nil {
 		t.Fatal(err)
 	}
-	page = ask("GET", "/words", nil).Body.String()
+	page = thePage()
 	if !strings.Contains(page, "We have hired somebody.") || strings.Contains(page, "two") || !strings.Contains(page, "2.0 out of 5") {
-		t.Error("the answer is not there, or the words are, or the stars went with them")
+		t.Errorf("the answer is not there, or the words are, or the stars went with them:\n%s", around(page, "out of 5"))
 	}
 	if err := answerReview(root, all[0].ID, nil, &none, dana); err != nil {
 		t.Fatal(err)
@@ -119,7 +123,7 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 		t.Errorf("events: %+v %v", evs, err)
 	}
 
-	if res := ask("POST", link, url.Values{"do": {"back"}}); res.Code != 200 || strings.Contains(ask("GET", "/words", nil).Body.String(), "out of 5") {
+	if res := ask("POST", link, url.Values{"do": {"back"}}); res.Code != 200 || strings.Contains(thePage(), "out of 5") {
 		t.Errorf("taken back: %d", res.Code)
 	}
 	// A mail program's own button stops the asking, for whatever they book.
@@ -131,7 +135,7 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 		t.Error("the record says who or what, or not that it happened")
 	}
 	// Nothing the site keeps says who.
-	_ = filepath.WalkDir(reviewStore(root).Dir, func(path string, d os.DirEntry, _ error) error {
+	_ = filepath.WalkDir(saidStore(root).Dir, func(path string, d os.DirEntry, _ error) error {
 		if b, err := os.ReadFile(path); err == nil && strings.Contains(strings.ToLower(string(b)), "example.com") {
 			t.Errorf("%s holds an address", path)
 		}
@@ -140,4 +144,13 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 	if a, err := loadReviewAnswers(root); err != nil || a[rated.ID(about.ID)].Words != words {
 		t.Errorf("the answer: %v %v", a, err)
 	}
+}
+
+// around is what a page says about something, for a failure to show.
+func around(page, what string) string {
+	i := strings.Index(page, what)
+	if i < 0 {
+		return "(nothing with " + what + ")"
+	}
+	return page[max(0, i-200):min(len(page), i+900)]
 }

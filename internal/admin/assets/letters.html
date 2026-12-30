@@ -1,6 +1,6 @@
 {{template "head" .}}
-<h1>Letters to customers</h1>
-<p class="lead">What somebody gets after they book or buy, sent by itself and only to the address they gave. The one on the day before is the one that fills empty chairs: most missed visits are forgotten and not meant.</p>
+<h1>Letters</h1>
+<p class="lead">What a customer gets after they book or buy, sent by itself and only to the address they gave. The one on the day before is the one that fills empty chairs: most missed visits are forgotten and not meant.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
@@ -15,7 +15,7 @@
 {{if .Now.On}}<form method="post" action="/letters/do"><button type="submit" name="do" value="off" class="btn-tonal">Turn them off</button></form>
 {{else if not .Now.Missing}}<form method="post" action="/letters/do"><button type="submit" name="do" value="on">Turn them on</button></form>{{end}}</div>
 {{if not .Now.Missing}}<form method="post" action="/letters/do" class="param-form">
-<label for="letters-to">Send all of them to yourself</label>
+<label for="letters-to">Send all of them to yourself {{template "req"}}</label>
 <input id="letters-to" name="to" type="email" maxlength="254" autocomplete="email" required>
 <div class="auto-controls"><button type="submit" name="do" value="test" class="btn-tonal">Send a test</button></div></form>{{end}}
 {{else}}<p class="hint">Whoever may publish turns these on and changes them.</p>{{end}}

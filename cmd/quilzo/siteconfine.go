@@ -53,7 +53,7 @@ func siteWritable(root string) (dirs, files []string) {
 		submissionDir(root), postsDir(root), membersDir(root), memberDataDir(root), handoffDir(root), analyticsDir(root),
 		filepath.Dir(shield.Path(root)), filepath.Dir(fediverseFollowersPath(root)),
 		filepath.Dir(usagePath(root)), filepath.Dir(deliveriesPath(root)), siteTempDir(root),
-		bookingsDir(root), newsletterDir(root), reviewStore(root).Dir, siteEvents(root).Dir, gapsDir(root), chatActDir(root),
+		bookingsDir(root), newsletterDir(root), saidStore(root).Dir, siteEvents(root).Dir, gapsDir(root), chatActDir(root),
 	}
 	// The audit log, unless a separate writer keeps it: then the site hands
 	// records to it over its socket and writes none itself.
