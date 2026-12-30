@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +67,8 @@ func TestAMailServerIsGivenTriedAndForgotten(t *testing.T) {
 	if err != nil || m.Host != "smtp.example.org:587" || m.From != "hello@example.org" || m.Password != goodMail.Password {
 		t.Fatalf("kept as %+v, %v", m, err)
 	}
-	if fi, err := os.Stat(mailConfigPath(root)); err != nil || fi.Mode().Perm()&0o077 != 0 {
+	// Windows keeps a folder to its owner another way, and says nothing here.
+	if fi, err := os.Stat(mailConfigPath(root)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 		t.Errorf("others on this machine may read the password: %v %v", fi.Mode(), err)
 	}
 	now := mailNow(root)
