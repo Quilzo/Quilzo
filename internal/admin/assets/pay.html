@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>Payments</h1>
-<p class="lead">Sell what the catalogue lists through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
+<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}{{with .Status}}

@@ -143,7 +143,7 @@ func liveOffers(root string) ([]pay.Offer, error) {
 }
 
 // errNoCatalogue is a site that names no catalogue, so sells nothing.
-var errNoCatalogue = errors.New("no catalogue is named, so there is nothing to sell; name its listing with site.catalogue")
+var errNoCatalogue = errors.New("nothing here has a price yet: name the listing of your products with site.catalogue, or give a service a deposit under Bookings")
 
 // catalogueRows are the rows of the listing site.catalogue names, at the
 // live site, and that listing's name.
@@ -697,6 +697,11 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			mode := payKeyMode(root, st.Provider)
 			missing, stale := book.PlanFor(offers, mode)
 			out.Offers, out.ToMake, out.ToRetire = len(offers), len(missing), len(stale)
+			for _, o := range offers {
+				if !o.OnBooking() {
+					out.Products++
+				}
+			}
 			out.Live, out.Currency = book.SellingIn(mode), "GBP"
 			if len(offers) > 0 {
 				out.Currency = offers[0].Currency

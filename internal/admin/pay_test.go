@@ -104,10 +104,10 @@ func TestThePaymentsScreen(t *testing.T) {
 func TestVoucherCodesOnThePaymentsScreen(t *testing.T) {
 	srv, token := setup(t)
 	var made pay.Voucher
-	stopped, codes, problem := "", []VoucherNow{}, error(nil)
+	stopped, codes, problem, sells := "", []VoucherNow{}, error(nil), 0
 	srv.Pay = &PayHooks{
 		Status: func() (PayStatus, error) {
-			return PayStatus{Provider: "stripe", Offers: 2, Live: 2, Currency: "EUR", At: time.Now()}, nil
+			return PayStatus{Provider: "stripe", Offers: 2, Live: 2, Products: sells, Currency: "EUR", At: time.Now()}, nil
 		},
 		Vouchers: func(Actor) ([]VoucherNow, error) { return codes, problem },
 		AddVoucher: func(v pay.Voucher, _ Actor) (pay.Voucher, error) {
@@ -118,6 +118,12 @@ func TestVoucherCodesOnThePaymentsScreen(t *testing.T) {
 		StopVoucher: func(code string, _ Actor) error { stopped = code; return nil },
 		LastDay:     func(day string) (time.Time, error) { return time.Parse("2006-01-02", day) },
 	}
+	// Somebody who sells nothing but appointments is not offered one: no
+	// deposit takes a code.
+	if page := get(t, srv, "/pay", token).Body.String(); strings.Contains(page, "Make a code") {
+		t.Error("a code is offered that nothing here takes")
+	}
+	sells = 2
 	page := get(t, srv, "/pay", token).Body.String()
 	whole(t, page)
 	if !strings.Contains(page, "Make a code") || !strings.Contains(page, `value="EUR"`) {

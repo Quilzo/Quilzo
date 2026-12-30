@@ -143,7 +143,24 @@ func foundSite(root string) (foundpkg.Site, error) {
 			out.Pages[name] = body
 		}
 	}
+	out.Priced = out.Listed > 0 || pricedOnBooking(root, out.Pages)
 	return out, nil
+}
+
+// pricedOnBooking says whether a page books a service that says its price.
+func pricedOnBooking(root string, pages map[string]any) bool {
+	setup, err := loadBookingSetup(root)
+	if err != nil || setup == nil {
+		return false
+	}
+	for _, body := range pages {
+		for _, name := range public.BookedOn(body) {
+			if svc, ok := setup.Service(name); ok && strings.ContainsAny(svc.Price, "0123456789") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // productsNow is how many products are in the lists shopping searches read,
@@ -220,7 +237,7 @@ func siteAsked(root string, s foundpkg.Site) admin.AskedNow {
 		Proof: strings.TrimSpace(mustConfig(root).Raw("site.openai_proof"))}
 	if setup, err := loadBookingSetup(root); err == nil && setup != nil && !setup.Paused {
 		for _, body := range s.Pages {
-			out.Free = out.Free || public.Books(body)
+			out.Free = out.Free || len(public.BookedOn(body)) > 0
 		}
 	}
 	return out

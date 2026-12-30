@@ -97,6 +97,9 @@ func TestEachCheckFindsItsFault(t *testing.T) {
 		if p.Done || p.Why == "" || p.Where == "" && p.Do == "" || c.says != "" && !strings.Contains(p.Detail, c.says) {
 			t.Errorf("%s: %+v", c.id, p)
 		}
+		if s.Priced = true; c.id == "priced" && !of(t, Look(s), "priced").Done {
+			t.Error("a service that says its price on the page is not a price")
+		}
 		if points[0].Done {
 			t.Errorf("%s: what is done stands before what is not", c.id)
 		}

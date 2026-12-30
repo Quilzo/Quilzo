@@ -35,7 +35,9 @@ type PayStatus struct {
 	Catalogue string
 	// Offers are the products for sale; Live the links selling them; ToMake
 	// and ToRetire what a sync would do.
-	Offers, Live, ToMake, ToRetire int
+	// Products are the offers that are not a deposit on a booking, which
+	// take no voucher code.
+	Offers, Live, ToMake, ToRetire, Products int
 	// Currency is what most of them are priced in.
 	Currency string
 	Synced   time.Time
@@ -98,7 +100,7 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	data["Status"] = st
 	if st.Provider != "" && s.Pay.Vouchers != nil {
 		vs, verr := s.Pay.Vouchers(p.actor())
-		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, true, st.Currency
+		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0, st.Currency
 		if verr != nil {
 			data["VouchersError"] = verr.Error()
 		}

@@ -539,7 +539,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Name: "check_translations", NeedsRole: "reader",
 		Summary: "which pages are missing a translation, were translated from content that has since changed, " +
 			"or have a translation that would not publish as it is",
-		Keywords: []string{"languages", "locales", "translation", "stale", "i18n"},
+		Keywords: []string{"languages", "locales", "translation", "missing", "need", "untranslated", "stale", "i18n"},
 	}, func(context.Context, map[string]any) (any, error) {
 		cfg, err := loadLocales(root)
 		if err != nil || cfg == nil {

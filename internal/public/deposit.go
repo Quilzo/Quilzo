@@ -157,7 +157,7 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/ask.css">
 {{.Icon}}</head>
-<body class="qz-ask qz-account"><main>
+<body class="qz-ask qz-account qz-deposit"><main>
 <p class="qz-home"><a href="/">{{.V.Site}}</a></p>
 <h1>{{.V.Title}}</h1>
 <p>{{.V.What}}, {{.V.When}}, {{.V.Zone}}.</p>
@@ -173,9 +173,9 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 {{else if .V.Gone}}<p class="qz-problem" role="alert">The deposit did not come in time, so the time is free again.</p>
 <p>If you have just paid, wait a few minutes and <a href="{{.V.Self}}">look again</a>: when the time is still free, it is yours.</p>
 <p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
-{{else}}<p>It is kept for you until <strong>{{.V.Until}}</strong>.{{with .V.Terms}} {{.}}{{end}}</p>
+{{else}}<p>This time is kept for you until <strong>{{.V.Until}}</strong>.</p>
 {{if .V.Pay}}<p class="qz-actions"><a class="qz-button" href="{{.V.Pay}}" rel="noopener">Pay {{.V.Amount}}</a></p>
-<p class="qz-small">You pay on Stripe’s own page. {{.V.Site}} never sees your card.</p>{{end}}
+<p class="qz-small">You pay on Stripe’s own page, and {{.V.Site}} never sees your card.{{with .V.Terms}} About the deposit: {{.}}{{end}}</p>{{end}}
 <p>Have you paid? It shows here within a few minutes: <a href="{{.V.Self}}">look again</a>. Keep this page’s address until then.</p>
 <form method="post" action="/book/cancel"><input type="hidden" name="page" value="{{.V.On}}"><input type="hidden" name="id" value="{{.V.ID}}"><input type="hidden" name="token" value="{{.V.Token}}">
 <p><button type="submit" class="qz-button-quiet">Give this time back</button></p></form>{{end}}

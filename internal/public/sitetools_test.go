@@ -61,7 +61,7 @@ func toolNames(t *testing.T, st *Site) string {
 
 func TestAPageSaysWhetherItBooks(t *testing.T) {
 	yes := map[string]any{"sections": []any{map[string]any{"booking": map[string]any{"service": "cut"}}}}
-	if !Books(yes) || Books(map[string]any{"title": "About"}) || Books(nil) {
+	if len(BookedOn(yes)) != 1 || BookedOn(yes)[0] != "cut" || len(BookedOn(map[string]any{"title": "About"})) != 0 || len(BookedOn(nil)) != 0 {
 		t.Error("a page with a time to book is not told from one without")
 	}
 }

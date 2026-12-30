@@ -191,8 +191,8 @@ func clipped(s string, n int) string {
 	return s
 }
 
-// Books says whether a page has a time to book on it.
-func Books(body any) bool { return len(bookingsOnPage(body)) > 0 }
+// BookedOn is the services a page has times to book for.
+func BookedOn(body any) []string { return bookingsOnPage(body) }
 
 // bookable is each service that a published page books, and that page.
 func (st *Site) bookable() map[string]string {

@@ -344,7 +344,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 
 	srv.Register(mcp.Operation{
 		Name: "newsletter_status", NeedsRole: "reader",
-		Summary: "how many have subscribed to the newsletter, the issues sent and proposed, and what stops sending",
+		Summary: "how many have subscribed to the newsletter, the issues sent and proposed, and what stands in the way of one",
 		Detail: "Counts and issues only: the addresses are not here, and are read by a person on the Newsletter " +
 			"screen. A page takes sign-ups with a newsletter section; to send one, write the issue as a page, " +
 			"publish it, and propose it with propose_issue.",

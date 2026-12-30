@@ -110,6 +110,26 @@ newsletter, more than one language, and [the site you already
 have](docs/cms.md#bringing-a-site-you-already-have) brought across.
 [Every feature, and where it is](docs/cms.md#every-feature-and-where-it-is).
 
+## Get found, and get paid
+
+A site nobody finds sells nothing. So Quilzo says each week what is most worth doing,
+from your own figures, and does what it can of it.
+
+- **[Be found](docs/cms.md#being-found-by-customers).** Say once when you are open and
+  where you are, and search engines, maps and AI assistants read it. Your products go into
+  the lists that Google's free listings, Microsoft, Meta, Pinterest and ChatGPT read, and a
+  customer's own Claude or ChatGPT can ask your site what it sells and when you are free.
+- **[Lose nobody who comes](docs/cms.md#writing-to-customers).** Reminders before a visit,
+  thanks after it, reviews only a real customer can write, and one inbox with whoever has
+  waited longest on top.
+- **[Get paid](docs/cms.md#taking-payments).** A Buy button, a deposit on a booking, a
+  subscription, a voucher code. The card is taken by Stripe, in your account; Quilzo takes
+  no share.
+- **[Know what works](docs/cms.md#being-found-by-customers).** Which search, map, post or
+  poster brought the people who booked, wrote or went to pay, without a cookie.
+
+It promises no place in anybody's results, because nobody can.
+
 ## How it compares
 
 | Instead of | You get with Quilzo |

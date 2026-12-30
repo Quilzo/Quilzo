@@ -71,7 +71,7 @@ var bookingErrors = map[string]string{
 	"details": "Say your name and an email address we can reach you at.",
 	"paused":  "Bookings are not being taken just now.",
 	"old":     "This page was opened more than a day ago. Choose a time again.",
-	"refused": "That booking was not accepted.",
+	"refused": "That was not accepted. Wait a few seconds, choose a time and press the button again.",
 	"past":    "That booking has already started, so it cannot be cancelled here.",
 }
 

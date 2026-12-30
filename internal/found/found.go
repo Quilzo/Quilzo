@@ -40,6 +40,9 @@ type Site struct {
 	// and Unlisted those that are not.
 	Listed   int
 	Unlisted []Product
+	// Priced says that a page shows what something costs from elsewhere than
+	// its own words: a service that can be booked on it, or a product.
+	Priced bool
 }
 
 // Product is one that is left out of the lists, and what it lacks.
@@ -264,6 +267,7 @@ func (s Site) priced() Point {
 	p := Point{ID: "priced", Title: "Show a price, or what it starts from", Good: "People can see what it costs", Where: "/",
 		Why: "People who see no price suspect a high one and look at the next in line, and an assistant that is asked for “under £50” leaves you out. “From £35” is enough where each job differs.",
 		Ask: "Where on the site should a price stand? Ask me what things cost and add it"}
+	p.Done = s.Priced
 	for _, body := range s.Pages {
 		if has(body, func(t string) bool { return rePrice.MatchString(t) }) {
 			p.Done = true
