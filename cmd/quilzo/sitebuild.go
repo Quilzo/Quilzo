@@ -235,6 +235,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Bookings = publicBookings(root)
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Reviews = publicReviews(root)
 	// The newsletter: sign-ups written by the site, never read back by it.
 	st.Newsletter = publicNewsletter(root)
 	// The declared assistants, served at /ask/NAME. Read per request, so one

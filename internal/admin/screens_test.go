@@ -34,6 +34,7 @@ import (
 	"github.com/quilzo/quilzo/internal/medialib"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/odp"
+	"github.com/quilzo/quilzo/internal/rated"
 	"github.com/quilzo/quilzo/internal/schedule"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -560,6 +561,7 @@ func fullyWired(t *testing.T) (*Server, string) {
 	d, told := &business.Details{Kind: "bakery", Reach: business.Visit, Town: "Leeds"}, false
 	srv.Found = foundOver(&d, &told)
 	srv.Letters = lettersOver(&letters.Setup{On: true})
+	srv.Reviews = reviewsOver(&rated.Answers{rated.ID("a"): {Words: "Thank you.", Hidden: "advert"}}, aReview("a", 2, "Late."), aReview("b", 5, "Lovely."))
 	return srv, token
 }
 

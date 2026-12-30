@@ -383,6 +383,9 @@ type Server struct {
 	// Letters are what customers are sent by themselves. Nil shows the
 	// screen saying so.
 	Letters *LetterHooks
+	// Reviews are what customers say, and the owner's answers. Nil shows
+	// the screen saying so.
+	Reviews *ReviewHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -1922,6 +1925,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
+	mux.HandleFunc("/reviews", s.handleReviews)
+	mux.HandleFunc("/reviews/do", s.handleReviewsDo)
 	mux.HandleFunc("/letters", s.handleLetters)
 	mux.HandleFunc("/letters/do", s.handleLettersDo)
 	mux.HandleFunc("/letters/look", s.handleLettersLook)

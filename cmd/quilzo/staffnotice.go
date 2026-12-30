@@ -118,6 +118,9 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was made", "bookings were made"), about))
 		case event.BookingCancelled:
 			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was cancelled", "bookings were cancelled"), about))
+		case event.ReviewLeft:
+			lines = append(lines, fmt.Sprintf("%s about %s. Read and answer it under Reviews.",
+				plural2(n, "A customer said how it was", "customers said how it was"), about))
 		case event.ApprovalWaiting:
 			// Which agent, never what it would do: a notice goes to a
 			// channel, and deciding is done signed in, under Approvals.

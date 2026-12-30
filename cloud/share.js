@@ -23,7 +23,7 @@ export const STORE = '/app/.quilzo/';
 // to what the confined site may write on a computer (siteWritable), and the box
 // its records for the log wait in.
 export const FRONT = ['submissions', 'boards', 'members', 'memberdata', 'handoff', 'analytics', 'shield', 'fediverse',
-  'usage', 'webhook-deliveries', 'tmp', 'bookings', 'newsletter', 'events/site', 'gaps', 'chatact', 'logbox'];
+  'usage', 'webhook-deliveries', 'tmp', 'bookings', 'newsletter', 'reviews', 'events/site', 'gaps', 'chatact', 'logbox'];
 const kept = FRONT.map((d) => STORE + d);
 export const isFronts = (p) => kept.some((d) => p === d || p.startsWith(d + '/'));
 
@@ -36,7 +36,7 @@ export const GIVEN = ['agents.json', 'assistants.json', 'audit.key', 'boards.jso
   'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'listings.json', 'locales.json', 'mail.json',
   'memberdata.json', 'menus.json', 'newsletter.key', 'parameters.json', 'pay/links.json', 'pay/pay.json',
   'personalise.json', 'profile.json', 'provenance.crt', 'provenance.json', 'provenance.key', 'providers.json',
-  'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'scripts.json', 'secrets.json', 'shares.json',
+  'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'reviews.json', 'scripts.json', 'secrets.json', 'shares.json',
   'webhooks.json'];
 const given = new Set(GIVEN.map((f) => STORE + f));
 const TEMPLATE = /^\/app\/templates\/(?!.*\.tmp)/, SIDECAR = /^\/app\/\.quilzo\/media\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\.json$/;

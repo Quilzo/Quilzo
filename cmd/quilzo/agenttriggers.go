@@ -98,7 +98,7 @@ func eventOfWebhook(ev webhook.Event) (event.Event, bool) {
 	switch t {
 	case event.FormSubmitted:
 		e.Subject = ev.Form
-	case event.BookingMade, event.BookingCancelled:
+	case event.BookingMade, event.BookingCancelled, event.ReviewLeft:
 		e.Subject = ev.Service
 	}
 	return e, true

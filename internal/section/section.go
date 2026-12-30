@@ -353,6 +353,12 @@ var kinds = []Kind{
 		},
 	},
 	{
+		Name: "reviews", Group: "closing", Summary: "What customers said about what they booked or bought, with the average: each from a link sent for one booking or order, so none can be written here.",
+		Stub: map[string]any{
+			"title": "What customers say", "intro": "", "of": "", "count": 6,
+		},
+	},
+	{
 		Name: "events", Group: "data", Summary: "What is on: the site's events still to come, with when and where, a link to each and a calendar to subscribe to.",
 		Stub: map[string]any{
 			"title": "What's on", "intro": "", "rows": float64(6),

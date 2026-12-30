@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -107,6 +108,9 @@ func TestWhoeverBooksIsWrittenTo(t *testing.T) {
 	}
 	if n := passes(t, root, eve.AddDate(0, 0, 2)); n != 1 || got[2].Subject != "How was it?" {
 		t.Fatalf("the day after: %d", n)
+	}
+	if m := got[2]; !strings.Contains(m.Body, "Say how it was: https://harts.example/how-was-it/") || !strings.HasPrefix(m.Unsubscribe, "https://harts.example/how-was-it/") || got[0].Unsubscribe != "" {
+		t.Errorf("the thank-you letter asks nothing, or cannot be stopped:\n%s", m.Body)
 	}
 	for _, m := range got {
 		if strings.Contains(m.Body+m.HTML+m.Subject, "evil") {
@@ -218,6 +222,9 @@ func TestWhoeverPaysIsThanked(t *testing.T) {
 		{Ref: "cs_3", At: now, Amount: 1250, Currency: "GBP", Link: "plink_mug", Email: "cat@example.com"}}}
 	payProviderSeam = func(string) (pay.Provider, error) { return p, nil }
 	defer func() { payProviderSeam = nil }()
+	if err := os.MkdirAll(filepath.Dir(payStatePath(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := saveJSON(payStatePath(root), payState{Provider: pay.ProviderStripe}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +251,7 @@ func TestWhoeverPaysIsThanked(t *testing.T) {
 // Nothing is switched on that cannot be sent, nobody but who may publish
 // changes it, and no job does.
 func TestWhoTurnsLettersOn(t *testing.T) {
-	root := mailStore(t)
+	root, _ := siteStore(t)
 	dana := asAdmin("dana")
 	if err := turnLetters(root, true, dana); err == nil || !strings.Contains(err.Error(), "https") {
 		t.Errorf("on with no address: %v", err)
@@ -259,8 +266,8 @@ func TestWhoTurnsLettersOn(t *testing.T) {
 	if err := setMail(root, goodMail, mailOwner); err != nil {
 		t.Fatal(err)
 	}
-	reader, job := human("rae"), asAdmin("agent/helper")
-	reader.Role = "author"
+	reader, job := human("rae"), asAdmin("dana")
+	reader.Role, job.Actor = "author", "agent/helper"
 	for _, who := range []*Caller{reader, job} {
 		if err := turnLetters(root, true, who); err == nil {
 			t.Errorf("%s turned them on", who.Name)

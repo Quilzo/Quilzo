@@ -40,6 +40,9 @@ var webhookNames = []struct {
 	// taking bookings needs to hear about, as a form's "submitted" is.
 	{"booked", BookingMade},
 	{"booking-cancelled", BookingCancelled},
+	// A customer said how it was: about which service or product, and never
+	// what they said or how many stars.
+	{"reviewed", ReviewLeft},
 	// Somebody confirmed they want the newsletter, or left it: which, and
 	// never the address.
 	{"subscribed", SubscriberJoined},

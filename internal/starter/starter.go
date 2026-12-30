@@ -403,6 +403,10 @@ var templates = map[string]Template{
 					"title": "Find us",
 					"intro": "Where the business is, when it is open and how to reach it. A site that has said so once shows it here.",
 				}},
+				map[string]any{"reviews": map[string]any{
+					"title": "What customers say",
+					"intro": "What people said about what they booked or bought, and what it comes to. A site shows them here once somebody has.",
+				}},
 				map[string]any{"events": map[string]any{
 					"title": "What's on",
 					"intro": "The site's events still to come. A site with events set up lists them here.",

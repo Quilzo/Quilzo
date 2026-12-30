@@ -813,6 +813,8 @@ var commandNeeds = map[string]need{
 	// read by whoever reads who booked.
 	"letters":         {action: auth.ActPublish},
 	"letters show":    {action: auth.ActEditDraft},
+	"reviews":         {action: auth.ActPublish},
+	"reviews list":    {action: auth.ActView},
 	"booking":         {action: auth.ActPublish},
 	"booking list":    {action: auth.ActEditDraft},
 	"booking setup":   {action: auth.ActView},

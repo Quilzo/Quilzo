@@ -39,7 +39,7 @@ var iconSymbol = map[string]string{
 	"shield": "security", "signins": "login", "agents": "robot_2",
 	"people": "person", "members": "group", "boards": "forum", "provisioning": "sync", "sso": "badge", "access": "key", "passkeys": "passkey", "apps": "apps", "memory": "psychology",
 	"integrations": "extension", "models": "memory", "settings": "settings",
-	"found": "storefront", "letters": "handshake",
+	"found": "storefront", "letters": "handshake", "reviews": "star",
 	"find": "search", "start": "rocket_launch", "playground": "api",
 	"profile": "account_circle", "accounts": "cloud",
 }

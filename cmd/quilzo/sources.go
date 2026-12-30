@@ -93,6 +93,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	st.MemberData = &public.MemberData{Set: func() (*memberdata.Set, error) { return memberdata.Load(root) }}
 	st.Bookings = publicBookings(root)
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Reviews = publicReviews(root)
 	st.Newsletter = publicNewsletter(root)
 	// Buy buttons as the site shows them, so a preview and the gate see the
 	// page a visitor gets.

@@ -216,7 +216,7 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 }
 
 func (p *postman) aboutBooking(setup *booking.Setup, b booking.Booking) letters.About {
-	a := letters.About{ID: b.When.ID, What: b.When.Service, Made: b.Who.At, Start: b.When.Start, End: b.When.End(), Name: b.Who.Name, Email: b.Who.Email}
+	a := letters.About{ID: b.When.ID, What: b.When.Service, Of: "service:" + b.When.Service, Made: b.Who.At, Start: b.When.Start, End: b.When.End(), Name: b.Who.Name, Email: b.Who.Email}
 	if setup != nil {
 		if svc, ok := setup.Service(b.When.Service); ok && svc.Title != "" {
 			a.What = svc.Title
@@ -263,7 +263,7 @@ func (p *postman) bought() ([]letters.About, error) {
 			// site's customers.
 			continue
 		}
-		out = append(out, letters.About{ID: o.Ref, Order: true, What: l.Title, Made: o.At, Price: spend.Display(o.Amount, o.Currency, ""), Name: o.Name, Email: o.Email})
+		out = append(out, letters.About{ID: o.Ref, Order: true, What: l.Title, Of: "offer:" + l.ID, Made: o.At, Price: spend.Display(o.Amount, o.Currency, ""), Name: o.Name, Email: o.Email})
 	}
 	return out, nil
 }
@@ -294,6 +294,9 @@ func sendLetters(root string, now time.Time) (int, error) {
 		return 0, fmt.Errorf("letters to customers: %w", err)
 	}
 	p.sent.Expire(now)
+	if _, err := reviewStore(root).Expire(now); err != nil {
+		return 0, err
+	}
 	all, err := p.booked(now)
 	if err != nil {
 		return 0, err
@@ -339,13 +342,6 @@ func (p *postman) send(kind string, a letters.About, now time.Time) error {
 		return p.deliver(kind, a, a.Email, "", links)
 	})
 }
-
-// links are where somebody says how it was; none until reviews are kept.
-func (p *postman) links(kind string, a letters.About, now time.Time) (letters.Links, error) {
-	return letters.Links{}, nil
-}
-
-func (p *postman) stopped(email string) bool { return false }
 
 func lettersJob(root string) upkeep.Job {
 	return upkeep.Job{Name: "letters", Do: func(now time.Time) (int, error) { return sendLetters(root, now) }}

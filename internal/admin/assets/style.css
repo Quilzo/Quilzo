@@ -3630,3 +3630,10 @@ td.job-notes { background: var(--surface-container-low); }
 
 /* Letters to customers: each as it arrives, in a frame of its own. */
 .letter-look { display: block; width: 100%; max-width: 640px; height: 30rem; border: 1px solid var(--outline-variant); border-radius: 12px; background: #f4f4f2; }
+
+/* Reviews: how many gave how much, and what was said as it was said. */
+.star-bars { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; max-width: 26rem; }
+.star-bars li { display: grid; grid-template-columns: 4.5rem 1fr 3rem; gap: 12px; align-items: center; }
+.star-bars meter { width: 100%; }
+.stars { color: var(--primary); letter-spacing: .08em; margin-inline-end: 8px; }
+.as-said { white-space: pre-line; overflow-wrap: anywhere; }

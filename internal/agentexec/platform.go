@@ -47,7 +47,7 @@ var Bridged = map[string]bool{
 	// Reads.
 	"ask_assistant": false, "booking_times": false, "check_accessibility": false, "check_provenance": false,
 	"check_translations": false, "content_id": false, "control_implementation": false,
-	"experiment_report": false, "found_check": false, "letters_read": false, "find": false, "list_assistants": false, "list_chatbot_gaps": false,
+	"experiment_report": false, "found_check": false, "letters_read": false, "reviews_read": false, "find": false, "list_assistants": false, "list_chatbot_gaps": false,
 	"list_checked": false, "list_collections": false, "list_locks": false, "list_media": false, "list_menus": false,
 	"list_notes": false, "list_records": false, "list_rules": false, "list_skills": false, "read_skill": false, "list_terms": false, "list_types": false,
 	"newsletter_status": false, "pipeline_status": false, "research_ideas": false, "research_project": false,
@@ -58,7 +58,7 @@ var Bridged = map[string]bool{
 	// beside one (cmd/quilzo/formanswers.go).
 	"form_answers": false, "form_note": true,
 	// Writes that make a draft or a proposal.
-	"write_record": true, "business_set": true, "letters_set": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
+	"write_record": true, "business_set": true, "letters_set": true, "review_answer": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
 	"research_cite": true, "research_claim": true, "research_run": true, "research_write": true,
 	"site_build": true, "site_fill": true, "propose_notification": true, "translate_page": true,
 	// The note-taker's (internal/meeting). The module that registers them

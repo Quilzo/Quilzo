@@ -49,6 +49,17 @@ func liveWith(t *testing.T, root string, more map[string]any) {
 // has.
 func servedPage(t *testing.T, root, path string) string {
 	t.Helper()
+	rec := httptest.NewRecorder()
+	servedSite(t, root).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s: %d", path, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+// servedSite is the store's site as quilzo site serves it.
+func servedSite(t *testing.T, root string) http.Handler {
+	t.Helper()
 	st, ok := starter.Get("sections")
 	if !ok {
 		t.Fatal("no layout")
@@ -61,12 +72,7 @@ func servedPage(t *testing.T, root, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := httptest.NewRecorder()
-	served.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("%s: %d", path, rec.Code)
-	}
-	return rec.Body.String()
+	return served.Handler()
 }
 
 // setSite gives the site an address, without which nothing says whose it is.

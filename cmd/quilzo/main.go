@@ -346,6 +346,12 @@ letters (what customers get by themselves after they book or buy: booked, the da
   quilzo letters test ADDRESS              send yourself all of them
   quilzo letters send                      send what is due now; the admin server does this by itself
 
+reviews (what customers say about what they booked or bought, each by a link sent for it)
+  quilzo reviews list                      the average, and each with your answer
+  quilzo reviews answer ID TEXT            answer one, on the site under it; empty text takes your answer away
+  quilzo reviews hide ID --because private | abuse | advert   keep its words off the page, which says why; its stars count
+  quilzo reviews show ID                   show its words again
+
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
@@ -1374,6 +1380,8 @@ func commandLine() {
 		err = cmdBooking(root, cmdArgs)
 	case "letters":
 		err = cmdLetters(root, cmdArgs)
+	case "reviews":
+		err = cmdReviews(root, cmdArgs)
 	case "business":
 		err = cmdBusiness(root, cmdArgs)
 	case "mail":

@@ -116,6 +116,9 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Reviews is what customers say about what they booked or bought; nil
+	// takes and shows none.
+	Reviews *Reviews
 	// Name and Description describe the site to a browser installing it.
 	Name        string
 	Description string
@@ -523,6 +526,8 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
+	add("GET /how-was-it/{id}/{token}", st.howWasIt)
+	add("POST /how-was-it/{id}/{token}", st.howWasIt)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
 	add("POST /newsletter/confirm", st.newsletterConfirm)
 	add("GET /newsletter/leave", st.newsletterLeave)
@@ -2414,7 +2419,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

@@ -53,7 +53,7 @@ func siteWritable(root string) (dirs, files []string) {
 		submissionDir(root), postsDir(root), membersDir(root), memberDataDir(root), handoffDir(root), analyticsDir(root),
 		filepath.Dir(shield.Path(root)), filepath.Dir(fediverseFollowersPath(root)),
 		filepath.Dir(usagePath(root)), filepath.Dir(deliveriesPath(root)), siteTempDir(root),
-		bookingsDir(root), newsletterDir(root), siteEvents(root).Dir, gapsDir(root), chatActDir(root),
+		bookingsDir(root), newsletterDir(root), reviewStore(root).Dir, siteEvents(root).Dir, gapsDir(root), chatActDir(root),
 	}
 	// The audit log, unless a separate writer keeps it: then the site hands
 	// records to it over its socket and writes none itself.
@@ -204,7 +204,7 @@ func checkSiteConfined(root string) error {
 	// And the newsletter's key: a site that could replace it could make
 	// every link already mailed stop working.
 	for _, name := range []string{"policy.json", "tokens.json", "config.json", "pay/links.json", "pay/pay.json",
-		"bookings.json", "business.json", "newsletter.key"} {
+		"bookings.json", "business.json", "newsletter.key", "reviews.json"} {
 		path := filepath.Join(root, name)
 		f, err := os.OpenFile(path, os.O_WRONLY, 0)
 		if err == nil {

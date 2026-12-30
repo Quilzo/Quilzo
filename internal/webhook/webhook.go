@@ -101,7 +101,7 @@ type Event struct {
 	// that start from it (event.Event.Ref). Never sent.
 	Ref string `json:"-"`
 	// Service is which service was booked, or had a booking cancelled, for
-	// a "booked" or "booking-cancelled" event. The service, never when or
+	// a "booked", "booking-cancelled" or "reviewed" event. The service, never when or
 	// by whom: who booked is in the admin, behind a sign-in.
 	Service string `json:"service,omitempty"`
 	// By is who proposed a change, for a "proposed" event.

@@ -95,7 +95,7 @@ type Around struct {
 
 // jobOn is what a job may start from, by the word a model uses.
 var jobOn = map[string]event.Type{
-	"form": event.FormSubmitted, "booking": event.BookingMade, "cancelled booking": event.BookingCancelled,
+	"form": event.FormSubmitted, "booking": event.BookingMade, "cancelled booking": event.BookingCancelled, "review": event.ReviewLeft,
 	"record": event.RecordChanged, "page": event.PagePublished, "unanswered question": event.ChatbotUnanswered,
 	"person wanted": event.HandoffRequested, "subscriber": event.SubscriberJoined,
 	"app data": event.MemberRecordAdded, "app data changed": event.MemberRecordChanged,

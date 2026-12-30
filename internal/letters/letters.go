@@ -223,6 +223,8 @@ type About struct {
 	Order bool
 	// What is the service's title, or what was bought.
 	What string
+	// Of names it apart from its title: "service:cut" or "offer:mug".
+	Of string
 	// Made is when it was booked or paid, and Start and End when it is.
 	Made, Start, End time.Time
 	// Cancelled is when it was, zero when it stands.
