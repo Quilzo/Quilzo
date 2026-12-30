@@ -248,7 +248,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return []leakAsk{leakPost("/push/unsubscribe", "application/json", "{}")}
 	},
 	"/sitemap.xml": oneAddress, "/license.xml": oneAddress, public.SecurityTxtPath: oneAddress,
-	"/.well-known/tdmrep.json": oneAddress, public.AssetLinksPath: oneAddress,
+	"/.well-known/tdmrep.json": oneAddress, public.AssetLinksPath: oneAddress, public.ProofPath: oneAddress,
 	"/.well-known/agent-card.json": oneAddress,
 	"/.well-known/webfinger": func(e *leakEnv) []leakAsk {
 		return leakGet("/.well-known/webfinger", "/.well-known/webfinger?"+url.Values{"resource": {"acct:" + e.canary + "@example.org"}}.Encode())

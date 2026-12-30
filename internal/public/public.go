@@ -279,6 +279,9 @@ type Site struct {
 	// SellsTo is the countries the shop sells to, by their two letters, for
 	// the product list that has to say (products.go). Nil says none.
 	SellsTo func() []string
+	// OpenAIProof is the word that shows OpenAI the site is its owner's
+	// (sitetools.go); "" answers nothing.
+	OpenAIProof string
 	// Catalogue names the listing served at /catalogue.json for shopping
 	// agents. Empty means the route 404s, which is right for a site that sells
 	// nothing — and is deliberately not an empty document, because "no
@@ -465,6 +468,7 @@ func (st *Site) Patterns() []Pattern {
 	add(SecurityTxtPath, st.securityTxt)
 	add("/.well-known/tdmrep.json", st.tdmRep)
 	add(AssetLinksPath, st.assetLinks)
+	add(ProofPath, st.proof)
 	add("/.well-known/agent-card.json", st.agentCard)
 	add("/.well-known/webfinger", st.webfinger)
 	add("/@", st.actor)

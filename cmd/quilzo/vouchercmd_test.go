@@ -32,6 +32,7 @@ func storeAt(t *testing.T, root string) *store.Store {
 // ends.
 func TestAVoucherCodeFromMakingToItsLastDay(t *testing.T) {
 	root, prov := shopStore(t)
+	seedPolicy(t, root, [2]string{"dana", "admin"}, [2]string{"ann", "author"})
 	dana := asAdmin("dana")
 	ten := pay.Voucher{Code: "welcome10", Percent: 10}
 	if _, err := addVoucher(root, ten, dana); err == nil || !strings.Contains(err.Error(), "payments are off") {
@@ -177,7 +178,7 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := buildMCP(root, storeAt(t, root), dana, "")
-	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
+	if _, err := callTool(t, srv, "quilzo_write", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := look(); !strings.Contains(got, "Tell a friend.\nhttps://harts.example/go/bring-a-friend\nThe code HELLO5 takes 5% off for them.") {
@@ -233,6 +234,13 @@ func TestAShopsProductsAreListedForShoppingSearches(t *testing.T) {
 	w := served("/products.xml")
 	if w.Code != http.StatusOK || strings.Count(w.Body.String(), "<item>") != f.Listed || !strings.Contains(w.Body.String(), "<g:price>") {
 		t.Errorf("%d, %d in the list and %d said:\n%.600s", w.Code, strings.Count(w.Body.String(), "<item>"), f.Listed, w.Body)
+	}
+	// The one that has to say where a shop sells waits to be told.
+	if w := served("/products.jsonl"); w.Code != http.StatusNotFound {
+		t.Errorf("a list for nowhere: %d", w.Code)
+	}
+	if on, err := requestPay(root, dual.PayChange{Provider: pay.ProviderStripe, ShipTo: []string{"GB", "US"}}, "", asAdmin("dana")); err != nil || !on {
+		t.Fatal(on, err)
 	}
 	w = served("/products.jsonl")
 	lines := strings.Split(strings.TrimSpace(w.Body.String()), "\n")

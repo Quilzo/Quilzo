@@ -1,0 +1,176 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package public
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/search"
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// callSite calls one of the site's tools, or lists them when given no name.
+func callSite(t *testing.T, st *Site, name string, args map[string]any) map[string]any {
+	t.Helper()
+	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+	if name != "" {
+		req["method"], req["params"] = "tools/call", map[string]any{"name": name, "arguments": args}
+	}
+	b, _ := json.Marshal(req)
+	r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(string(b)))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	st.Handler().ServeHTTP(w, r)
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%s: %v\n%s", name, err, w.Body.String())
+	}
+	return out
+}
+
+func said(t *testing.T, st *Site, name string, args map[string]any) string {
+	t.Helper()
+	b, _ := json.Marshal(callSite(t, st, name, args))
+	return string(b)
+}
+
+func toolNames(t *testing.T, st *Site) string {
+	t.Helper()
+	var names []string
+	for _, x := range callSite(t, st, "", nil)["result"].(map[string]any)["tools"].([]any) {
+		m := x.(map[string]any)
+		names = append(names, m["name"].(string))
+		// What Claude's directory and ChatGPT's each ask of every tool.
+		a, _ := m["annotations"].(map[string]any)
+		if m["title"] == "" || a["title"] == "" || a["readOnlyHint"] != true || a["destructiveHint"] != false || a["openWorldHint"] != false || len(m["name"].(string)) > 64 {
+			t.Errorf("a tool is not described whole: %v", m)
+		}
+	}
+	return strings.Join(names, " ")
+}
+
+func searchable(t *testing.T, st *Site) {
+	t.Helper()
+	pages, _, err := st.pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Search = search.Build(st.Store.GetRef(site.RefLive), pages)
+}
+
+// A visitor's own assistant is offered what the site has, and no more: each
+// tool comes with the thing it reads and goes with it.
+func TestAnAssistantReadsFreeTimes(t *testing.T) {
+	st, book, _, now := bookingSite(t)
+	st.BaseURL = "https://harts.example"
+	searchable(t, st)
+	if got := toolNames(t, st); got != "ask free_times" {
+		t.Fatalf("offered %q", got)
+	}
+	got := said(t, st, "free_times", map[string]any{})
+	for _, want := range []string{"Haircut", "£30", "2026-11-03", "09:00", "https://harts.example/book#book"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	// A time somebody has is not offered, and who has it is not said.
+	setup, _ := st.Bookings.Setup()
+	svc, _ := setup.Service("cut")
+	loc, _ := setup.Location()
+	if _, _, err := book.Reserve(setup, svc, time.Date(2026, 11, 3, 9, 0, 0, 0, loc), *now, booking.Details{Name: "Priya Shah", Email: "priya@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(t, st, "free_times", map[string]any{"service": "hair"}); strings.Contains(got, "Priya") || !strings.Contains(got, `\"says\":\"Tuesday 3 November\",\"times\":[\"10:00\",\"11:00\"]`) {
+		t.Errorf("after a booking: %s", got)
+	}
+	if got := said(t, st, "free_times", map[string]any{"from": "2026-11-10"}); strings.Contains(got, "2026-11-03") || !strings.Contains(got, "2026-11-10") {
+		t.Errorf("from a day: %s", got)
+	}
+	if got := said(t, st, "free_times", map[string]any{"service": "massage"}); !strings.Contains(got, "isError") {
+		t.Errorf("a service there is not: %s", got)
+	}
+	if got := said(t, st, "free_times", map[string]any{"service": 12}); !strings.Contains(got, "error") {
+		t.Errorf("a number for a name: %s", got)
+	}
+	// Paused, nothing is taken, and the tool is not there to say otherwise.
+	setup.Paused = true
+	if got := toolNames(t, st); got != "ask" {
+		t.Errorf("while paused: %q", got)
+	}
+	if got := said(t, st, "free_times", nil); !strings.Contains(got, "there is no such tool") {
+		t.Errorf("called while paused: %s", got)
+	}
+}
+
+func TestAnAssistantReadsProductsAndHours(t *testing.T) {
+	st := shopSite(t)
+	recs := []collection.Record{
+		{ID: "11111111111111111111111111111111", Fields: map[string]any{"name": "Indigo ink & pen", "slug": "indigo-ink", "price": float64(1200), "currency": "GBP",
+			"description": "Iron gall, blue-black.", "availability": "in_stock", "sku": "SKU-SECRET-1"}},
+		{ID: "22222222222222222222222222222222", Fields: map[string]any{"name": "Cotton notebook", "slug": "notebook", "price": float64(1800), "currency": "GBP",
+			"description": "Rag paper, sewn. Takes ink well.", "availability": "out_of_stock"}},
+	}
+	tree, _, err := collection.PutMany(st.Store, "", "products", recs, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &listing.Set{}
+	if err := set.Add(listing.Listing{Name: "catalogue", Label: "The catalogue", Collection: "products", Sort: "name", Rows: 20,
+		Fields: []string{"name", "slug", "price", "currency", "description", "availability"}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Listings = &listing.Resolver{Store: st.Store, Set: set, Live: func() string { return tree }}
+	st.Name, st.BaseURL, st.Catalogue = "Hart's", "https://harts.example", "catalogue"
+	hours, err := business.Details{}.With(map[string]string{"kind": "shop", "reach": "online", "phone": "+44 113 496 0000", "hours": "Tue-Fri 9:00-17:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Business = func() (*business.Details, error) { return &hours, nil }
+	searchable(t, st)
+	if got := toolNames(t, st); got != "ask business_details products" {
+		t.Fatalf("offered %q", got)
+	}
+	got := said(t, st, "products", map[string]any{"query": "ink"})
+	for _, want := range []string{"Indigo ink", "12.00 GBP", "https://harts.example/product/indigo-ink", `\"in_stock\":false`, `\"found\":2`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	// The one named for it comes before the one that only mentions it, and
+	// what the listing keeps to itself is kept here too.
+	if strings.Index(got, "Indigo") > strings.Index(got, "Cotton") || strings.Contains(got, "SECRET") {
+		t.Errorf("%s", got)
+	}
+	if got := said(t, st, "products", map[string]any{"query": "bicycle"}); !strings.Contains(got, `\"found\":0`) {
+		t.Errorf("nothing found: %s", got)
+	}
+	if got := said(t, st, "business_details", nil); !strings.Contains(got, "+44 113 496 0000") || !strings.Contains(got, "17:00") {
+		t.Errorf("the business: %s", got)
+	}
+	// No tool leads to a checkout: that is a page's to do.
+	if all := said(t, st, "products", nil); strings.Contains(all, "stripe") || strings.Contains(all, "/buy/") {
+		t.Errorf("a checkout: %s", all)
+	}
+}
+
+// The word that shows a site is its owner's is there once it is given, alone.
+func TestTheSiteShowsItIsItsOwners(t *testing.T) {
+	st := nlwebSite(t)
+	if res := get(st, ProofPath, nil); res.Code != 404 {
+		t.Errorf("with none: %d", res.Code)
+	}
+	st.OpenAIProof = "abc-123"
+	if res := get(st, ProofPath, nil); res.Code != 200 || res.Body.String() != "abc-123" || !strings.HasPrefix(res.Header().Get("Content-Type"), "text/plain") {
+		t.Errorf("%d %q %v", res.Code, res.Body.String(), res.Header())
+	}
+}

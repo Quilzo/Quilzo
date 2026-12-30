@@ -842,6 +842,20 @@ When somebody who came by a link or from a place that said so goes to pay, the
 order at Stripe carries that one word, and the latest orders on Payments show
 it.
 
+**Your products in shopping searches.** A shop with a catalogue and an `https`
+address has two lists, made from the live prices and stock each time they are
+read: `/products.xml` for Google, Microsoft, Meta and Pinterest, and
+`/products.jsonl` for ChatGPT. Get found says how many products are in them,
+which are left out and what each lacks, such as a picture, and how to hand the
+address in. That is done once, with an account of your own, and a listing at
+Google is free. Say there what delivery and returns cost, as your own pages say
+it. Being listed is not a promise of being shown.
+
+Something another firm made has a number under its barcode. Put it in a field
+called `gtin` and its maker in one called `brand`, and shopping searches can set
+it beside the same thing from other shops. Something you make yourself needs
+neither.
+
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
 meant and a **Redirect it** button, and searches that found nothing. Analytics
@@ -980,8 +994,32 @@ never reads. Names, addresses and telephone numbers are read on the Bookings
 screen and in `quilzo booking list`, and forgotten a set number of days after
 the appointment. `quilzo booking feed` makes a calendar address for the owner's
 phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own, deposits and
-recurring appointments are not here.
+one booking at a time; staff with calendars of their own and recurring
+appointments are not here.
+
+**A deposit.** Fewer people forget an appointment they have paid something
+towards. Give a service a deposit under **How the site takes bookings**, say in
+one line when it comes back, and [turn payments on](#taking-payments). From then
+on the page says what the deposit is and when it comes back before anybody
+books. Somebody who picks a time has it held for half an hour while they pay on
+Stripe's own page, which is told the booking's number and nothing else about
+them.
+
+- Paid, the time is theirs, and only then are you told of the booking and are
+  they written to. It shows within a few minutes of paying.
+- Not paid, the time is free again. Quilzo asks Stripe first, and holds on while
+  Stripe does not answer: not knowing is not the same as not paid.
+- Paid late, it is theirs all the same if the time is still free. If somebody
+  else has it by then, the deposit goes back.
+- Quilzo never moves money. A deposit you owe is on Today and on Bookings until
+  you give it back at Stripe and press **I have given it back**.
+- With payments off, nobody is asked for a deposit, bookings are taken without
+  one, and the screen says so.
+
+In the file, `"deposit": 1500` on a service is 15.00 in the setup's `currency`,
+and `deposit_terms` is the line about when it comes back. `quilzo booking paid
+ID` keeps a time whose deposit came another way, and `quilzo booking returned
+ID` writes down that you gave one back.
 
 A feature package can carry the setup as a `bookings` block beside its booking
 page, which is how an agent proposes a site that takes bookings: its card says
@@ -1094,11 +1132,19 @@ be in any language.
 - A payment is thanked for when it was made with one of the site's own payment
   links.
 
+**Bring a friend.** The thank-you letter can end with a page to pass on, by a
+[link of your own](#being-found-by-customers), so you see how many come by it.
+Give a voucher code with it and the friend gets something off; once the code has
+ended the letter leaves it out. Nobody is asked who they told, and nothing is
+given for telling: a list of who knows whom is about people who never agreed to
+be on one, and a prize brings people who want the prize.
+
 ```bash
 quilzo letters                      # which are sent, and what each says
 quilzo letters test you@example.com
 quilzo letters on
 quilzo letters set before --subject "Tomorrow: {what}" --words "See you at {when}."
+quilzo letters friend on --to /book --code WELCOME10
 ```
 
 `quilzo serve` sends them. Without it running, put `quilzo letters send` in a
@@ -1272,6 +1318,25 @@ replaced by the live one, the next `quilzo pay sync` (or publish) makes live
 links and the test-mode ones stop being offered, and a link deleted in Stripe's
 dashboard comes back. A live link a test key cannot see is taken off the site
 and named, to be retired in Stripe's dashboard.
+
+**Voucher codes.** A word a buyer types at the checkout for something off, for
+somebody new or to bring somebody back. Make one under **Payments**: a part of
+the price up to 90%, or an amount less than your cheapest product costs, with a
+last day and a number of times if you like. Stripe counts it and stops it. The
+checkout shows a box for a code only while there is one to type, because an empty
+box sends people away to look for a code. Nothing on the site announces it: tell
+people, or ask the assistant to put it on a page. The assistant can see which
+codes there are and cannot make one, since a code is money.
+
+```bash
+quilzo pay voucher add WELCOME10 --off 10% --until 2027-01-31 --most 100
+quilzo pay voucher add FIVER --off 5.00 --in GBP
+quilzo pay voucher                        # how often each was used
+quilzo pay voucher stop WELCOME10
+```
+
+A restricted key has to be allowed to write Coupons and Promotion Codes for this,
+beside Prices, Products and Payment Links.
 
 ### Crypto: what Quilzo does and refuses
 

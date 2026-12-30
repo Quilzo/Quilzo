@@ -267,7 +267,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Ref": reads, "Commit": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
 		"Security": reads, "Crawl": reads, "Fonts": reads, "ArtColours": reads, "Background": reads, "BackgroundDark": reads, "ThemeColour": reads,
 		"Stylesheet": reads, "BaseURL": reads, "Redirects": reads, "Locales": reads, "Listings": reads,
-		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads, "Links": reads, "Till": reads, "SellsTo": reads, "Reviews": reads,
+		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads, "Links": reads, "Till": reads, "SellsTo": reads, "OpenAIProof": reads, "Reviews": reads,
 		"UCP": reads, "AgentCard": reads, "StampKey": reads, "ToolsOff": reads, "ToolsTrial": reads,
 		"IconStyle": reads, "Scheme": reads, "Share": reads, "Offline": reads, "OfflineForms": reads, "Media": reads,
 		"Icon": reads, "IconMaskable": reads, "IconInitial": reads, "Screenshots": reads,

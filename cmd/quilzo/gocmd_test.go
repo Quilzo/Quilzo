@@ -88,6 +88,7 @@ func TestAPrintedLinkSaysWhatItBrought(t *testing.T) {
 	if now.Links[0].Address != "https://harts.example/go/poster-in-the-window" || now.Sources[0].Title != "your link “Poster in the window”" || now.Says != "" {
 		t.Errorf("said as %+v %+v %q", now.Links[0], now.Sources, now.Says)
 	}
+	asOnly(t, root, "dana")
 	for _, args := range [][]string{{"list"}, {"add", "Card", "--to", "/"}, {"remove", "card"}} {
 		if err := cmdGo(root, args); err != nil {
 			t.Errorf("go %v: %v", args, err)
@@ -168,10 +169,10 @@ func TestTheAssistantReadsBuyersAndMakesALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := buildMCP(root, s, asAdmin("dana"), tpl)
-	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "/book"}); refused != nil || !strings.Contains(text, "https://harts.example/go/van opens /book") {
+	if text, refused := callTool(t, srv, "quilzo_write", "link_add", map[string]any{"title": "Van", "to": "/book"}); refused != nil || !strings.Contains(text, "https://harts.example/go/van opens /book") {
 		t.Errorf("making one: %s", text)
 	}
-	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "https://evil.example"}); refused == nil {
+	if text, refused := callTool(t, srv, "quilzo_write", "link_add", map[string]any{"title": "Van", "to": "https://evil.example"}); refused == nil {
 		t.Errorf("a link off the site: %s", text)
 	}
 	text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "30"})

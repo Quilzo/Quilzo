@@ -1115,6 +1115,15 @@ var settings = []Setting{
 			"one on purpose.",
 	},
 	{
+		Key: "site.openai_proof", Kind: Text, Default: "",
+		Summary: "the word OpenAI gives you to show that this site is yours, when you put it forward for ChatGPT",
+		Why: "A site's own tools for a visitor's assistant are at /mcp, and " +
+			"whoever puts them forward for ChatGPT is asked to show that the " +
+			"address is theirs, by answering one word at " +
+			"/.well-known/openai-apps-challenge. It is no secret: anybody can " +
+			"read it there. Empty means nothing is at that address.",
+	},
+	{
 		Key: "site.events", Kind: Text, Default: "",
 		Summary: "the listing that is the site's events: a calendar at /events.ics and Event data on each event's page",
 		Why: "An events page was a listing like any other, so nothing knew its " +

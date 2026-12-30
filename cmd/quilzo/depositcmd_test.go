@@ -25,6 +25,7 @@ import (
 // time they paid for.
 func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	root, _ := lettersStore(t)
+	seedPolicy(t, root, [2]string{"dana", "admin"})
 	p := &shopProvider{through: map[string][]pay.Order{}}
 	payProviderSeam = func(string) (pay.Provider, error) { return p, nil }
 	t.Cleanup(func() { payProviderSeam = nil })
