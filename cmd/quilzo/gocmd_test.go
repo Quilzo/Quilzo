@@ -1,0 +1,187 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"bytes"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/analytics"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/whatnext"
+)
+
+// A link is made, printed and followed; whoever follows it writes; and the
+// owner is told that it was the link that brought them.
+func TestAPrintedLinkSaysWhatItBrought(t *testing.T) {
+	root, _ := siteStore(t)
+	liveWith(t, root, map[string]any{"book": map[string]any{"title": "Book", "description": "Book a time."}})
+	dana := asAdmin("dana")
+
+	// With no address of its own a site has nothing to print.
+	if _, err := addGoLink(root, "", "Poster in the window", "/book", dana); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := goLinksNow(root, 90); err != nil || now.Missing == "" || len(now.Links) != 1 {
+		t.Fatalf("with no address: %+v %v", now, err)
+	}
+	if _, err := goLinkCode(root, "poster-in-the-window", "png"); err == nil {
+		t.Error("a code was made for no address")
+	}
+	setSite(t, root)
+
+	if _, err := addGoLink(root, "", "Van", "/nowhere", dana); err == nil || !strings.Contains(err.Error(), "no page at /nowhere") {
+		t.Errorf("a link to a page there is none of: %v", err)
+	}
+	job := asAdmin("dana")
+	job.Actor = "agent/helper"
+	if _, err := addGoLink(root, "", "Van", "/book", job); err == nil {
+		t.Error("a job made a link")
+	}
+	file := filepath.Join(t.TempDir(), "code.png")
+	if err := cmdGo(root, []string{"code", "poster-in-the-window", file}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if im, err := png.Decode(bytes.NewReader(b)); err != nil || im.Bounds().Dx() < 1000 {
+		t.Errorf("the code is not a picture to print: %v", err)
+	}
+
+	st := servedNow(t, root)
+	if st.Analytics, err = analytics.Open(analyticsDir(root), time.Now); err != nil {
+		t.Fatal(err)
+	}
+	visit := func(path, ip string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil)
+		r.RemoteAddr = ip + ":1000"
+		r.Header.Set("User-Agent", "Mozilla/5.0 (iPhone) Safari/605.1")
+		res := httptest.NewRecorder()
+		st.Handler().ServeHTTP(res, r)
+		if path == "/book" {
+			st.Analytics.Convert(r, "form:contact")
+		}
+		return res
+	}
+	if res := visit("/go/poster-in-the-window", "192.0.2.1"); res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/book" {
+		t.Fatalf("the link: %d %v", res.Code, res.Header())
+	}
+	visit("/book", "192.0.2.1")
+	visit("/", "192.0.2.2")
+	if err := st.Analytics.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	now, err := goLinksNow(root, 90)
+	if err != nil || now.Missing != "" || len(now.Links) != 1 || now.Links[0].Came != 1 || now.Links[0].Did != 1 {
+		t.Fatalf("what it brought: %+v %v", now, err)
+	}
+	if now.Links[0].Address != "https://harts.example/go/poster-in-the-window" || now.Sources[0].Title != "your link “Poster in the window”" || now.Says != "" {
+		t.Errorf("said as %+v %+v %q", now.Links[0], now.Sources, now.Says)
+	}
+	for _, args := range [][]string{{"list"}, {"add", "Card", "--to", "/"}, {"remove", "card"}} {
+		if err := cmdGo(root, args); err != nil {
+			t.Errorf("go %v: %v", args, err)
+		}
+	}
+	if err := cmdGo(root, []string{"remove", "card"}); err == nil {
+		t.Error("removed twice")
+	}
+	if err := removeGoLink(root, "poster-in-the-window", dana); err != nil {
+		t.Fatal(err)
+	}
+	if res := visit("/go/poster-in-the-window", "192.0.2.3"); res.Code != http.StatusNotFound {
+		t.Errorf("once removed: %d", res.Code)
+	}
+	if now, _ = goLinksNow(root, 90); !strings.Contains(now.Sources[0].Title, "since removed") {
+		t.Errorf("a removed link's buyers are said as %q", now.Sources[0].Title)
+	}
+	page := auditPath(root)
+	if b, err := os.ReadFile(page); err != nil || !bytes.Contains(b, []byte("link.made")) || !bytes.Contains(b, []byte("link.removed")) {
+		t.Errorf("not recorded: %v", err)
+	}
+}
+
+func TestTheWeeksSuggestionIsReadFromTheStore(t *testing.T) {
+	root, _ := siteStore(t)
+	setSite(t, root)
+	liveWith(t, root, map[string]any{"contact": map[string]any{"title": "Contact", "description": "How to reach us."}})
+	mon := time.Now()
+	n, err := whatNext(root, mon)
+	if err != nil || n.Step == nil {
+		t.Fatalf("a new site has nothing to do: %+v %v", n, err)
+	}
+	// Somebody writes and waits. This week's stays this week's.
+	set := &form.Set{}
+	if err := set.Add(form.Form{Name: "contact", Label: "Contact us", Notice: "We read this.", Fields: []form.Field{{Name: "email", Label: "Email", Kind: form.Email}, {Name: "message", Label: "Message", Kind: form.Para}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveForms(root, set); err != nil {
+		t.Fatal(err)
+	}
+	st, err := openSubmissions(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Put(form.Submission{ID: strings.Repeat("a", 32), Form: "contact", At: mon.Add(-50 * time.Hour).Unix(), Values: map[string]string{"email": "ann@example.com", "message": "Are you open?"}}); err != nil {
+		t.Fatal(err)
+	}
+	first := n.Step.ID
+	if n, err = whatNext(root, mon); err != nil || n.Step == nil || n.Step.ID != first {
+		t.Errorf("it changed within the week: %+v %v", n, err)
+	}
+	// Not for them, so the most pressing takes its place.
+	if err := notForUs(root, first, mon, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err = whatNext(root, mon); err != nil || n.Step == nil || n.Step.ID != "waiting" || !strings.Contains(n.Step.Why, "2 days") {
+		t.Errorf("the next: %+v %v", n, err)
+	}
+	if err := notForUs(root, first, mon, asAdmin("dana")); err != whatnext.ErrNone {
+		t.Errorf("leaving out what is not this week's: %v", err)
+	}
+	for _, args := range [][]string{nil, {"skip"}} {
+		if err := cmdNext(root, args); err != nil {
+			t.Errorf("next %v: %v", args, err)
+		}
+	}
+	if err := cmdNext(root, []string{"week"}); err == nil {
+		t.Error("an unknown word is taken")
+	}
+}
+
+func TestTheAssistantReadsBuyersAndMakesALink(t *testing.T) {
+	root, tpl := siteStore(t)
+	setSite(t, root)
+	liveWith(t, root, map[string]any{"book": map[string]any{"title": "Book", "description": "Book a time."}})
+	s, err := openEncrypted(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := buildMCP(root, s, asAdmin("dana"), tpl)
+	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "/book"}); refused != nil || !strings.Contains(text, "https://harts.example/go/van opens /book") {
+		t.Errorf("making one: %s", text)
+	}
+	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "https://evil.example"}); refused == nil {
+		t.Errorf("a link off the site: %s", text)
+	}
+	text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "30"})
+	if refused != nil || !strings.Contains(text, `"address":"https://harts.example/go/van"`) || strings.Contains(text, "null") {
+		t.Errorf("reading them: %s", text)
+	}
+	if text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "9999"}); refused == nil {
+		t.Errorf("too many days: %s", text)
+	}
+	if text, refused := callTool(t, srv, "quilzo_read", "what_next", map[string]any{}); refused != nil || !strings.Contains(text, `"why":`) || strings.Contains(text, "null") {
+		t.Errorf("what next: %s", text)
+	}
+}

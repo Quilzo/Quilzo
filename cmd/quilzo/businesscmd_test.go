@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/starter"
@@ -60,6 +61,12 @@ func servedPage(t *testing.T, root, path string) string {
 // siteAsServed is the store's site as quilzo site serves it.
 func siteAsServed(t *testing.T, root string) http.Handler {
 	t.Helper()
+	return servedNow(t, root).Handler()
+}
+
+// servedNow is the site itself, for a test that gives it more.
+func servedNow(t *testing.T, root string) *public.Site {
+	t.Helper()
 	st, ok := starter.Get("sections")
 	if !ok {
 		t.Fatal("no layout")
@@ -72,7 +79,7 @@ func siteAsServed(t *testing.T, root string) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return served.Handler()
+	return served
 }
 
 // setSite gives the site an address, without which nothing says whose it is.

@@ -101,7 +101,7 @@ You see only the screens you may use.
 | **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
 | **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
-| **Activity** | Today, Approvals; Analytics, Get found, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
+| **Activity** | Today, Approvals; Analytics, Get found, Links, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
 Programme and Register have screens of their own beside them, for a team that
@@ -805,6 +805,42 @@ quilzo business set kind=bakery reach=visit street="4 Mill Lane" town=Leeds coun
 quilzo business set hours="Tue-Fri 7:00-15:30; Sat 8:00-13:00" phone="+44 113 496 0000"
 quilzo business check
 ```
+
+**What to do next.** Today has one suggestion a week, with its reason in your
+own figures: somebody who has waited two days for an answer, a page read ninety
+times with nothing to do at the end of it, a search nine people made and found
+nothing for. It is chosen by fixed rules and not by a model, it stays the same
+until Monday, and when nothing stands out it says so. **Not for us** leaves one
+out for three months and shows the next. On the machine:
+
+```sh
+quilzo next          # this week's
+quilzo next skip     # not for you, and the next one instead
+```
+
+**Where buyers came from.** Analytics says, for each kind of place, how many
+came and how many of them booked, wrote or went to pay: search, maps, an AI
+assistant, a social network, your newsletter, or nowhere that says so. Below
+ten buyers it draws no conclusion. There is no cookie: where somebody came from
+is held in memory for the day beside a number that is thrown away at midnight,
+and only the totals are kept. So somebody who looks today and books tomorrow
+counts for tomorrow's place.
+
+**A link for each thing you print.** On **Links**, give a poster, a card, a
+van or a partner a link of its own, such as `yours.example/go/window`, with its
+code to scan, as a picture or as a drawing a printer can make any size. It
+opens a page of your site and nothing else, and the page it opens can be
+changed after it is printed. You see how many came by each and what they did.
+
+```sh
+quilzo go add "Poster in the window" --to /book
+quilzo go code poster-in-the-window window.png
+quilzo go list
+```
+
+When somebody who came by a link or from a place that said so goes to pay, the
+order at Stripe carries that one word, and the latest orders on Payments show
+it.
 
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
@@ -6536,6 +6572,8 @@ none: `quilzo help` lists every command with its options.
 | answer them yourself | Inbox | `quilzo inbox` |
 | run scripts of your own | Scripts | `quilzo site scripts` |
 | say who and where you are, and be found | Get found | `quilzo business` |
+| know what to do next | Today | `quilzo next` |
+| have a link and a code for each poster and card, and see what each brought | Links | `quilzo go` |
 | see what is read, and test two versions | Analytics, Experiments | `quilzo analytics`, `quilzo experiment` |
 | show a page differently by language or device | Personalisation | `quilzo personalise` |
 | look at an example | - | `quilzo demo` |
