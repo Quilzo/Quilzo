@@ -16,6 +16,10 @@ Unreleased
    from you, the most useful first, each with why and a button to mend it.
 ** Whoever the log's writer refuses is told why.  A site under an account that
    may not write to the log was sometimes told of a broken connection.
+** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,
+   newsletters and alerts.  Until now none left it.
+** Settings has Mail: name your mail server and send yourself a test.
+   `quilzo mail` does the same.  It was a file written by hand.
 
 
 0.4.1 (2026-12-28)

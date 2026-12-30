@@ -79,7 +79,7 @@ func TestSourcesOnTheCommandLine(t *testing.T) {
 			tick = j.Do
 		}
 	}
-	if n, err := tick(later); n != 0 || err == nil || !strings.Contains(err.Error(), "mail relay") {
+	if n, err := tick(later); n != 0 || err == nil || !strings.Contains(err.Error(), "no mail is set up") {
 		t.Errorf("with no relay, the tick told %d and said %v", n, err)
 	}
 	if n, err := tick(later.Add(15 * time.Minute)); n != 0 || err != nil {

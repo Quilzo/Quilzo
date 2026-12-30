@@ -363,6 +363,12 @@ events (what is on: dates and times on the site's clock, site.timezone; gone fro
                                            side; private ones left out; brought again, changed not doubled
   quilzo events example                    that feature as a package, to edit and install
 
+mail (the server your letters go out by: sign-up links, codes, newsletters and alerts; any that gives SMTP settings)
+  quilzo mail show                         where mail goes out, and what is wrong with it
+  quilzo mail set HOST[:PORT] --from ADDRESS [--user NAME < password.txt]   587 unless said; always encrypted
+  quilzo mail test ADDRESS                 send one letter, and say what the server said if it would not
+  quilzo mail off                          forget the server and its password; nothing is sent after
+
 newsletter (a mailing list: each address confirms by mail first, and leaves with one click; never read by the site)
   quilzo newsletter [status]               how many are subscribed, waiting and gone, and what stops sending
   quilzo newsletter list [--all]           the confirmed addresses; --all adds those waiting to confirm
@@ -1361,6 +1367,8 @@ func commandLine() {
 		err = cmdBooking(root, cmdArgs)
 	case "business":
 		err = cmdBusiness(root, cmdArgs)
+	case "mail":
+		err = cmdMail(root, cmdArgs)
 	case "newsletter":
 		err = cmdNewsletter(root, cmdArgs)
 	case "app":

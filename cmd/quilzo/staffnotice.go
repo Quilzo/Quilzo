@@ -222,7 +222,7 @@ func mailNotice(root, to, subject, body string) error {
 		return err
 	}
 	if m == nil {
-		return errors.New("no mail is set up (mail.json)")
+		return errNoMail
 	}
 	return m.Send(to, subject, body)
 }

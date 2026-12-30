@@ -145,6 +145,7 @@ var destinations = []destination{
 	{"signins", "Sign-ins", "/security/signins", "Activity", "security", "signins", auth.ActGrant},
 
 	{"settings", "All settings", "/settings", "Settings", "", "settings", auth.ActEditDraft},
+	{"mail", "Mail", "/mail", "Settings", "settings", "settings", auth.ActGrant},
 	// Edit, because an author's agents are what act with what they
 	// connect: their own accounts elsewhere, for agents acting for them.
 	{"accounts", "Connections", "/connections", "Settings", "", "integrations", auth.ActEditDraft},

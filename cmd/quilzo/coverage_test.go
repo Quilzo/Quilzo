@@ -388,6 +388,8 @@ var coverage = map[string]surfaces{
 	// What the business says of itself is on every page at once, so an agent
 	// changes it only where a person says yes; reading it is anybody's.
 	"business": {GUI: "/found", MCP: []string{"found_check", "business_set"}},
+	"mail": {GUI: "/mail", NoMCP: "decides which server every letter and every alert goes through, and takes its password; " +
+		"an agent that can change it can silence the alert about itself"},
 	// How the list stands, and an issue proposed, are on MCP; the addresses
 	// are not, and sending to them is a person's, after reading a test.
 	"newsletter": {GUI: "/newsletter", MCP: []string{"newsletter_status", "propose_issue"}},

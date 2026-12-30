@@ -368,7 +368,7 @@ func siteReviewLinks(root string, design *Design) *public.ReviewLinks {
 				return err
 			}
 			if mailer == nil {
-				return errors.New("no mail is set up (mail.json)")
+				return errNoMail
 			}
 			return deliverMail(mailer, m)
 		},
@@ -584,7 +584,7 @@ func reviewLinkMake(root string, args []string) error {
 		"quilzo review unlink %s ends it%s\n", n.Dim(), l.For, strings.Join(l.Pages, ", "), short(l.Commit),
 		l.Expires.Local().Format("2 Jan 15:04"), public.MaskEmail(l.Email), l.ID, n.Reset())
 	if m, merr := loadMailer(root); merr != nil || m == nil {
-		n.Human("  %sno mail is set up (mail.json), so the reviewer can leave notes and cannot approve%s\n",
+		n.Human("  %sno mail is set up (quilzo mail set), so the reviewer can leave notes and cannot approve%s\n",
 			n.Dim(), n.Reset())
 	}
 	return nil
