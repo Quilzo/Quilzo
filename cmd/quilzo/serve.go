@@ -265,6 +265,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Pay = payHooks(root, signedIn)
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
+	srv.Found = foundHooks(root, signedIn)
 	srv.Mail = mailHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	srv.Push = pushHooks(root, signedIn)

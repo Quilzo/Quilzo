@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -232,6 +233,8 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// Bookings: the setup read per request, the calendar written by the
 	// site, who booked written once and read only by the admin.
 	st.Bookings = publicBookings(root)
+	// What the business says of itself once, read per request.
+	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
 	// The newsletter: sign-ups written by the site, never read back by it.
 	st.Newsletter = publicNewsletter(root)
 	// The declared assistants, served at /ask/NAME. Read per request, so one

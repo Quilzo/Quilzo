@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/found"
+)
+
+// Get found: what stands between the site and the people who would buy from
+// it (internal/found), and what the business says of itself once
+// (internal/business), which is most of the answer.
+
+// FoundHooks are what the screen asks for.
+type FoundHooks struct {
+	Look func() (FoundNow, error)
+	// Save changes the pieces it is given, and Off forgets all of them.
+	Save func(pieces map[string]string, by Actor) error
+	Off  func(by Actor) error
+	// Tell has search engines told when a page changes.
+	Tell func(by Actor) error
+}
+
+// FoundNow is how things stand.
+type FoundNow struct {
+	Points []found.Point
+	// Set says there are details, Texts is them as the form has them, Broken
+	// why those kept cannot be read, and Site the site's own name.
+	Set          bool
+	Texts        map[string]string
+	Broken, Site string
+}
+
+type foundDay struct{ Key, Label, Hours string }
+
+func (s *Server) handleFound(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if !s.can(w, r, p, auth.ActView, "/") {
+		return
+	}
+	if s.Found == nil {
+		s.unwired(w, r, p, "Get found", "what the business says of itself")
+		return
+	}
+	q := r.URL.Query()
+	s.showFound(w, r, p, nil, q.Get("m"), q.Get("e"))
+}
+
+// showFound draws the screen; typed is what somebody sent that could not be
+// kept, to put right.
+func (s *Server) showFound(w http.ResponseWriter, r *http.Request, p principal, typed map[string]string, message, problem string) {
+	now, err := s.Found.Look()
+	if err != nil && problem == "" {
+		problem = asNotice(err.Error())
+	}
+	may := func(act auth.Action) bool { return s.PolicyNow().Evaluate(p.Name, act, "/").Allowed }
+	var todo, done []found.Point
+	for _, pt := range now.Points {
+		if pt.Done {
+			done = append(done, pt)
+			continue
+		}
+		if pt.Do != "" && !may(auth.ActGrant) {
+			pt.Do = ""
+		}
+		if !may(auth.ActUseModels) {
+			pt.Ask = ""
+		}
+		todo = append(todo, pt)
+	}
+	is := now.Texts
+	if typed != nil {
+		is = typed
+	}
+	if is == nil {
+		is = map[string]string{}
+	}
+	s.render(w, r, "found.html", map[string]any{"Title": "Get found", "Nav": "found", "Principal": p, "Message": message, "Error": problem,
+		"Todo": todo, "Done": done, "Set": now.Set, "Is": is, "Broken": now.Broken, "Site": now.Site, "CanChange": may(auth.ActPublish),
+		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil})
+}
+
+// daysTyped is a row for each day, from the lines the details have them in.
+func daysTyped(is map[string]string) []foundDay {
+	days := []foundDay{{"mon", "Monday", ""}, {"tue", "Tuesday", ""}, {"wed", "Wednesday", ""}, {"thu", "Thursday", ""}, {"fri", "Friday", ""},
+		{"sat", "Saturday", ""}, {"sun", "Sunday", ""}}
+	for i := range days {
+		days[i].Hours = is["day-"+days[i].Key]
+	}
+	for _, line := range strings.Split(is["hours"], "\n") {
+		name, h, ok := strings.Cut(line, ": ")
+		for i := range days {
+			if ok && name == days[i].Label {
+				days[i].Hours = h
+			}
+		}
+	}
+	return days
+}
+
+// handleFoundDo keeps the details, forgets them, or has search engines told.
+func (s *Server) handleFoundDo(w http.ResponseWriter, r *http.Request) {
+	act := auth.ActPublish
+	if r.PostFormValue("do") == "tell" {
+		act = auth.ActGrant
+	}
+	p, ok := s.postFrom(w, r, act)
+	if !ok {
+		return
+	}
+	if s.Found == nil {
+		http.NotFound(w, r)
+		return
+	}
+	said, err := "", error(nil)
+	switch r.PostFormValue("do") {
+	case "save":
+		pieces, typed := map[string]string{}, map[string]string{}
+		for _, f := range business.Fields {
+			if f.Key != "hours" {
+				pieces[f.Key] = strings.TrimSpace(strings.ReplaceAll(r.PostFormValue(f.Key), "\r\n", "\n"))
+				typed[f.Key] = pieces[f.Key]
+			}
+		}
+		var week []string
+		for _, d := range daysTyped(nil) {
+			h := strings.TrimSpace(r.PostFormValue("day-" + d.Key))
+			typed["day-"+d.Key] = h
+			if h != "" {
+				week = append(week, d.Label+": "+h)
+			}
+		}
+		pieces["hours"] = strings.Join(week, "\n")
+		if err = s.Found.Save(pieces, p.actor()); err != nil {
+			s.showFound(w, r, p, typed, "", asNotice(err.Error()))
+			return
+		}
+		said = "Kept. Every page that shows your details has them now."
+	case "off":
+		if err = s.Found.Off(p.actor()); err == nil {
+			said = "Your details are forgotten, and no page shows them."
+		}
+	case "tell":
+		if err = s.Found.Tell(p.actor()); err == nil {
+			said = "Search engines that take part are told from the next publish on."
+		}
+	default:
+		http.Error(w, "unknown action", http.StatusBadRequest)
+		return
+	}
+	q := url.Values{"m": {said}}
+	if err != nil {
+		q = url.Values{"e": {asNotice(err.Error())}}
+	}
+	http.Redirect(w, r, "/found?"+q.Encode(), http.StatusSeeOther)
+}

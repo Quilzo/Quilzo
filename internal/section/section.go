@@ -347,6 +347,12 @@ var kinds = []Kind{
 		},
 	},
 	{
+		Name: "business", Group: "closing", Summary: "Where the business is, when it is open and how to reach it, from its details on the Get found screen: changed there once, it changes on every page.",
+		Stub: map[string]any{
+			"title": "Find us", "intro": "",
+		},
+	},
+	{
 		Name: "events", Group: "data", Summary: "What is on: the site's events still to come, with when and where, a link to each and a calendar to subscribe to.",
 		Stub: map[string]any{
 			"title": "What's on", "intro": "", "rows": float64(6),

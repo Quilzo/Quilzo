@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/compliance"
@@ -555,6 +556,8 @@ func fullyWired(t *testing.T) (*Server, string) {
 		},
 		Commit: func(*store.Store, string, string, string) error { return nil },
 	}
+	d, told := &business.Details{Kind: "bakery", Reach: business.Visit, Town: "Leeds"}, false
+	srv.Found = foundOver(&d, &told)
 	return srv, token
 }
 

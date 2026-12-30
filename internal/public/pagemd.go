@@ -75,6 +75,17 @@ func markdownOf(body any, feeds []any) string {
 				if !ok || mdSkip[k] {
 					continue
 				}
+				if plain, _ := inner["plain"].(string); k == "business" {
+					// Its lines as they are said, each day with its hours.
+					mdSection(&b, map[string]any{"title": inner["title"], "intro": inner["intro"]}, 0)
+					for _, line := range strings.Split(strings.TrimSpace(plain), "\n") {
+						if line != "" {
+							b.WriteString("- " + line + "\n")
+						}
+					}
+					b.WriteString("\n")
+					continue
+				}
 				mdSection(&b, inner, 0)
 			}
 		}

@@ -96,6 +96,8 @@ var Kinds = []Kind{
 	{Key: "pages", Name: "Change pages", Does: "changes a page", ops: []string{"write_page", "translate_page", "site_fill"}},
 	{Key: "look", Name: "Change the look and the menus", Does: "changes the look or a menu"},
 	{Key: "records", Name: "Change records", Does: "changes a record", ops: []string{"write_record", "member_record_set"}},
+	{Key: "business", Name: "Change what the business says of itself", Does: "changes what the business says of itself, or what its customers are sent",
+		ops: []string{"business_set"}},
 	{Key: "publishing", Name: "Ask for something to be published or sent", Does: "asks for something to be published or sent", ops: []string{"publish", "propose_issue", "propose_notification"}},
 	{Key: "features", Name: "Propose new building blocks", Does: "proposes new building blocks", ops: []string{"site_build", "site_import", "propose_feature", "declare_assistant"}},
 	{Key: "people", Name: "Read or answer what people sent", Does: "reads or answers what people sent or keep here",

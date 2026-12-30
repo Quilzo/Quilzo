@@ -1,0 +1,285 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/experiment"
+	foundpkg "github.com/quilzo/quilzo/internal/found"
+	"github.com/quilzo/quilzo/internal/personalise"
+	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// What the business says of itself once (internal/business), and what stands
+// between its site and the people who would buy from it (internal/found).
+//
+// The details are kept at the store's root, where the site reads them as each
+// page is asked for and cannot write them. They are not in the draft: a
+// holiday's hours are wanted on every page today, and not at the next publish.
+
+func businessPath(root string) string { return filepath.Join(root, "business.json") }
+
+// loadBusiness is the details, nil when nothing has been said.
+func loadBusiness(root string) (*business.Details, error) {
+	b, err := atomicfile.Read(businessPath(root))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := business.Parse(b)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// changeBusiness changes the pieces it is given, on the record: which, and
+// never what they say.
+func changeBusiness(root string, pieces map[string]string, caller *Caller) (business.Details, error) {
+	if err := mayChangeBusiness(root, caller); err != nil {
+		return business.Details{}, err
+	}
+	var d business.Details
+	// Details that cannot be read are no start for new ones, and all of them
+	// given again are.
+	if was, err := loadBusiness(root); err != nil && len(pieces) < len(business.Fields) {
+		return d, fmt.Errorf("%w. Give all of them again, or start over with: quilzo business off", err)
+	} else if was != nil {
+		d = *was
+	}
+	d, err := d.With(pieces)
+	if err != nil {
+		return d, err
+	}
+	b, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return d, err
+	}
+	if err := atomicfile.Write(businessPath(root), append(b, '\n'), 0o600); err != nil {
+		return d, err
+	}
+	return d, recordE(root, caller.auditRecord("business.set", "/", audit.Success,
+		map[string]string{"changed": strings.Join(slices.Sorted(maps.Keys(pieces)), ", ")}))
+}
+
+func mayChangeBusiness(root string, caller *Caller) error {
+	if strings.HasPrefix(caller.Name, agent.PrincipalPrefix) || strings.HasPrefix(caller.Actor, agent.PrincipalPrefix) && !caller.talk {
+		return errBlocked{errors.New("what the business says of itself is on every page at once, so a person changes it, and no job")}
+	}
+	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
+		return fmt.Errorf("the business's details are on every page at once, as publishing is: %w", err)
+	}
+	return nil
+}
+
+func forgetBusiness(root string, caller *Caller) error {
+	if err := mayChangeBusiness(root, caller); err != nil {
+		return err
+	}
+	if err := os.Remove(businessPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return recordE(root, caller.auditRecord("business.off", "/", audit.Success, nil))
+}
+
+// foundSite is what the checks look at: the pages that are live and that
+// search engines may list, as the site itself decides both.
+func foundSite(root string) (foundpkg.Site, error) {
+	cfg := mustConfig(root)
+	out := foundpkg.Site{Base: strings.TrimRight(strings.TrimSpace(cfg.Raw("site.base_url")), "/"), Index: "index",
+		Pages: map[string]any{}, Told: cfg.Bool("site.indexnow")}
+	d, err := loadBusiness(root)
+	if err != nil {
+		out.Broken = err.Error()
+	}
+	out.Business = d
+	s, err := openEncrypted(root)
+	if err != nil {
+		return out, err
+	}
+	live := s.GetRef(site.RefLive)
+	if live == "" {
+		return out, nil
+	}
+	pages, err := site.PagesAt(s, live)
+	if err != nil {
+		return out, err
+	}
+	visible := site.Visible(pages, time.Now())
+	exps, _ := experiment.Load(experimentsPath(root))
+	rules, _ := personalise.Load(personalisePath(root))
+	locales, _ := loadLocales(root)
+	variants := public.Variants(exps, rules, visible, out.Index, locales)
+	for name, body := range visible {
+		if _, stands := render.DetailOf(body); stands {
+			continue
+		}
+		// The first page is looked at even when it asks to be left out:
+		// that is one of the things to find.
+		if name == out.Index || public.Listed(out.Base, name, out.Index, body, variants) {
+			out.Pages[name] = body
+		}
+	}
+	return out, nil
+}
+
+// tellSearchEngines turns IndexNow on, which is a setting like another.
+func tellSearchEngines(root string, caller *Caller) error {
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+		return err
+	}
+	c, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	const key = "site.indexnow"
+	before := c.Raw(key)
+	if err := c.Set(key, "true", "", caller.accepter()); err != nil {
+		return err
+	}
+	if err := saveConfig(root, c); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": key, "from": before, "to": "true"}))
+}
+
+func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHooks {
+	return &admin.FoundHooks{
+		Look: func() (admin.FoundNow, error) {
+			s, err := foundSite(root)
+			now := admin.FoundNow{Points: foundpkg.Look(s), Broken: s.Broken, Site: strings.TrimSpace(mustConfig(root).Raw("site.name"))}
+			if s.Business != nil {
+				now.Set, now.Texts = true, s.Business.Texts()
+			}
+			return now, err
+		},
+		Save: func(pieces map[string]string, by admin.Actor) error {
+			_, err := changeBusiness(root, pieces, signedIn(by))
+			return err
+		},
+		Off:  func(by admin.Actor) error { return forgetBusiness(root, signedIn(by)) },
+		Tell: func(by admin.Actor) error { return tellSearchEngines(root, signedIn(by)) },
+	}
+}
+
+const businessUsage = "usage: quilzo business show\n" +
+	"       quilzo business set KEY=VALUE [KEY=VALUE ...]\n" +
+	"       quilzo business check\n" +
+	"       quilzo business off"
+
+// cmdBusiness is `quilzo business …`.
+func cmdBusiness(root string, args []string) error {
+	if len(args) == 0 {
+		args = []string{"show"}
+	}
+	if args[0] != "set" {
+		if err := noArguments(args[1:]); err != nil {
+			return err
+		}
+	}
+	caller := resolveCaller(root, flagToken)
+	switch args[0] {
+	case "show":
+		d, err := loadBusiness(root)
+		if err != nil {
+			return err
+		}
+		if w.JSON(d) {
+			return nil
+		}
+		if d == nil {
+			w.Human("Nothing has been said about the business yet. Say it once and every page has it:\n" +
+				"  quilzo business set kind=bakery reach=visit street=\"4 Mill Lane\" town=Leeds country=GB phone=\"+44 113 496 0000\" hours=\"Mon-Fri 9:00-17:00\"\n")
+			return nil
+		}
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now())), "\n") {
+			w.Human("%s\n", printable(line))
+		}
+		if m := d.Missing(); len(m) > 0 {
+			w.Human("Not said yet: %s\n", strings.Join(m, ", "))
+		}
+		return nil
+	case "set":
+		pieces := map[string]string{}
+		for _, a := range args[1:] {
+			k, v, ok := strings.Cut(a, "=")
+			if !ok {
+				return errMisused{fmt.Errorf("%q is not KEY=VALUE\n%s", a, businessUsage)}
+			}
+			pieces[strings.TrimSpace(k)] = v
+		}
+		if len(pieces) == 0 {
+			lines := []string{businessUsage, "KEY is one of:"}
+			for _, f := range business.Fields {
+				lines = append(lines, fmt.Sprintf("  %-9s %s", f.Key, f.What))
+			}
+			return errMisused{errors.New(strings.Join(lines, "\n"))}
+		}
+		d, err := changeBusiness(root, pieces, caller)
+		if err != nil {
+			return err
+		}
+		if w.JSON(d) {
+			return nil
+		}
+		w.Human("Kept. Every page with a business section has it now, and so do search engines and assistants that ask.\n")
+		if m := d.Missing(); len(m) > 0 {
+			w.Human("Not said yet: %s\n", strings.Join(m, ", "))
+		}
+		return nil
+	case "check":
+		s, err := foundSite(root)
+		if err != nil {
+			return err
+		}
+		points := foundpkg.Look(s)
+		if w.JSON(map[string]any{"points": points}) {
+			return nil
+		}
+		w.Human("%s", foundText(points))
+		return nil
+	case "off":
+		if err := forgetBusiness(root, caller); err != nil {
+			return err
+		}
+		w.Human("The details are forgotten, and no page shows them.\n")
+		return nil
+	}
+	return errMisused{fmt.Errorf("unknown business command %q\n%s", args[0], businessUsage)}
+}
+
+// foundText is the checks as lines, what to do first.
+func foundText(points []foundpkg.Point) string {
+	var b strings.Builder
+	for _, p := range points {
+		if p.Done {
+			fmt.Fprintf(&b, "done   %s\n", p.Good)
+			continue
+		}
+		fmt.Fprintf(&b, "to do  %s\n       %s\n", p.Title, p.Why)
+		if p.Detail != "" {
+			fmt.Fprintf(&b, "       %s\n", printable(p.Detail))
+		}
+	}
+	return b.String()
+}

@@ -332,6 +332,13 @@ payments (the catalogue sold through the provider's own checkout; no card or ord
   quilzo pay orders [--limit N]            the latest paid checkouts, read from the provider and not kept
   quilzo pay disable                       off at once, and every link retired
 
+business (who and where you are, said once for every page and for search engines; and what to do to be found)
+  quilzo business show                     what the business says of itself
+  quilzo business set KEY=VALUE ...        change some of it: name, kind, reach, street, town, country, phone, hours,
+                                           special (holidays), map and more; with none it lists them all
+  quilzo business check                    what stands between the site and its customers, the most useful first
+  quilzo business off                      forget the details; no page shows them
+
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
@@ -1358,6 +1365,8 @@ func commandLine() {
 		err = cmdPay(root, cmdArgs)
 	case "booking":
 		err = cmdBooking(root, cmdArgs)
+	case "business":
+		err = cmdBusiness(root, cmdArgs)
 	case "mail":
 		err = cmdMail(root, cmdArgs)
 	case "newsletter":
