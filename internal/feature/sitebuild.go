@@ -639,6 +639,9 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 		"hero":  plainHero("Send a message, or ask a question and get an answer straight away."),
 		"form":  "contact",
 		"sections": []any{
+			// Nothing is drawn for it until the business has said where it is
+			// (internal/business), and then it is here with no edit to make.
+			sec("business", obj{"title": "Find us"}),
 			sec("ask", obj{"title": "Ask a question", "assistant": "help", "label": "Your question", "button": "Ask"}),
 		},
 	}})
