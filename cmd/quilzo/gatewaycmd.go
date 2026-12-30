@@ -105,9 +105,13 @@ func modelGateway(root string) (*gateway.Gateway, *gateway.Config, error) {
 		_, err := readSecret(root, name)
 		return err == nil
 	}
-	gw.Cut = func(route string) bool {
+	gw.Cut = func(route string) (gateway.Cut, bool) {
 		p, on := shield.Find(root, shield.Route, route, time.Now())
-		return on && p.Reason != shield.Unreadable
+		c := gateway.Cut{Until: p.Until, Why: p.Reason}
+		if p.Auto {
+			c.Why = "" // a playbook cuts one only when its provider refuses it
+		}
+		return c, on && p.Reason != shield.Unreadable
 	}
 	// What was taken out of a prompt before it left, as counts: the
 	// record that personal data stayed here, which names none of it.

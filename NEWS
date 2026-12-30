@@ -7,6 +7,18 @@ has the rest.
 Unreleased
 ==========
 
+** The assistant knows how a business runs: finding customers, being found by
+   search, maps and AI assistants, prices, keeping people, cash and risk.  Ask
+   it what you should charge, or why sales are down.
+
+** A customer is quoted only in words that somebody gave.  The assistant
+   sometimes wrote good reviews when it was asked for some; now a quote that is
+   neither in what you said, nor in what it looked up, nor on the site already
+   is not put in, and it says so.  You can still write any quote yourself.
+
+** When a model is not asked because its allowance or credit is used up, or its
+   key is not accepted, that is what you are told, with when it is asked again.
+
 ** Whoever the log's writer refuses is told why.  A site under an account that
    may not write to the log was sometimes told of a broken connection.
 

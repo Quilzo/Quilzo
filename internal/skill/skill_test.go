@@ -74,7 +74,7 @@ func TestTheOpenFormatIsRead(t *testing.T) {
 // be: read without a finding, and not to be taken for another.
 func TestTheBuiltInSkillsAreInOrder(t *testing.T) {
 	all, err := store(t).List()
-	if err != nil || len(all) < 8 || len(all) > MaxOn-4 {
+	if err != nil || len(all) < 8 || len(all) > MaxOn-3 {
 		t.Fatalf("%d built in, %v", len(all), err)
 	}
 	var on []Skill
@@ -180,7 +180,7 @@ func TestTheAgentChoosesBetweenFew(t *testing.T) {
 	if err := turn(more, On); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set("own-16", Off, "", "dana", time.Now()); err != nil {
+	if err := s.Set(fmt.Sprintf("own-%d", len(builtIn)), Off, "", "dana", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := turn(twin, On); err == nil || !strings.Contains(err.Error(), "one-more") {

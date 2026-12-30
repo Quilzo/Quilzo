@@ -85,8 +85,8 @@ func (g *Gateway) EmbedCosted(ctx context.Context, route string, consumers []str
 	if down {
 		return nil, assist.Usage{}, 0, fmt.Errorf("%w: %s: resting after repeated failures", ErrNoRoute, r.Name)
 	}
-	if g.Cut != nil && g.Cut(r.Name) {
-		return nil, assist.Usage{}, 0, fmt.Errorf("%w: %s: cut by the shield", ErrNoRoute, r.Name)
+	if why := g.cutOff(r.Name); why != "" {
+		return nil, assist.Usage{}, 0, fmt.Errorf("%w: %s: %s", ErrNoRoute, r.Name, why)
 	}
 	if why := refusesClass(ctx, *r); why != "" {
 		return nil, assist.Usage{}, 0, fmt.Errorf("%w: %s: %s", ErrNoRoute, r.Name, why)

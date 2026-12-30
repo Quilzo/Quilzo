@@ -111,8 +111,8 @@ func (g *Gateway) chatOnce(ctx context.Context, consumers []string, p pick, req 
 			// Its rest ends, so whoever waits a little may ask again.
 			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
-		case g.Cut != nil && g.Cut(r.Name):
-			errs = append(errs, r.Name+": cut by the shield")
+		case g.cutOff(r.Name) != "":
+			errs = append(errs, r.Name+": "+g.cutOff(r.Name))
 			continue
 		case req.Images() > 0 && !r.Personal:
 			errs, last = append(errs, r.Name+": "+ErrPictureNotAllowed.Error()), ErrPictureNotAllowed
