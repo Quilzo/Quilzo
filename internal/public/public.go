@@ -51,6 +51,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a2a"
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/compress"
 	"github.com/quilzo/quilzo/internal/crawl"
 	"github.com/quilzo/quilzo/internal/etag"
@@ -111,6 +112,10 @@ type Site struct {
 	// renderers that must agree cannot be trusted to agree unless they are one
 	// resolver.
 	Layouts render.Layouts
+	// Business is what the business behind the site says of itself once
+	// (internal/business); nil when it has said nothing. A nil function is a
+	// site that keeps none.
+	Business func() (*business.Details, error)
 	// Name and Description describe the site to a browser installing it.
 	Name        string
 	Description string
@@ -1794,6 +1799,9 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	// than in the layout because JSON inside a script element needs JSON
 	// escaping, and the renderer escapes for HTML — see structured.go.
 	b.WriteString(pageStructuredData(page, body, st.Name, st.BaseURL))
+	if key == "" {
+		b.WriteString(st.businessLD(page, body))
+	}
 
 	if st.LoadProvenance != nil {
 		if idx, err := st.LoadProvenance(); err == nil {
@@ -2084,6 +2092,13 @@ func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# %s\n\n", st.Name)
 	if st.Description != "" {
 		fmt.Fprintf(w, "> %s\n\n", st.Description)
+	}
+	if d, ok := st.business(); ok {
+		fmt.Fprintf(w, "## About the business\n\n")
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.now())), "\n") {
+			fmt.Fprintf(w, "- %s\n", line)
+		}
+		fmt.Fprintf(w, "\n")
 	}
 	if st.searchIndex() != nil {
 		fmt.Fprintf(w, "## Ask\n\n- [Ask this site in plain words](/ask?query=&streaming=false): NLWeb; "+
@@ -2399,7 +2414,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{}), AppData: st.appDataSample}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

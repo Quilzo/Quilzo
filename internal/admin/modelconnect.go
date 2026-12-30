@@ -197,7 +197,9 @@ func (s *Server) noModelYet(w http.ResponseWriter, r *http.Request, p principal,
 	} else if r.Method == http.MethodPost {
 		data["Error"] = "Choose who answers first."
 	}
-	data["Asked"], data["ShowFirst"] = r.PostFormValue("asked"), r.PostFormValue("show_first") == "1"
+	if r.Method == http.MethodPost {
+		data["Asked"], data["ShowFirst"] = r.PostFormValue("asked"), r.PostFormValue("show_first") == "1"
+	}
 	s.render(w, r, "assist.html", data)
 	return true
 }

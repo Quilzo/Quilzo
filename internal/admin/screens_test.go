@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/compliance"
@@ -353,13 +354,13 @@ func fullyWired(t *testing.T) (*Server, string) {
 	srv.Integrations = &Integrations{
 		Webhooks: func() ([]webhook.Endpoint, []webhook.Delivery, error) {
 			return []webhook.Endpoint{{
-				URL: "https://example.org/hook", Secret: "0123456789abcdef",
-				Types: []string{"publish"}, Note: "the deploy trigger",
-			}}, []webhook.Delivery{{
-				ID: "d1", URL: "https://example.org/hook", Type: "publish",
-				Attempt: 1, Status: 200, At: "2026-08-16T09:00:00Z",
-				Succeeded: true,
-			}}, nil
+					URL: "https://example.org/hook", Secret: "0123456789abcdef",
+					Types: []string{"publish"}, Note: "the deploy trigger",
+				}}, []webhook.Delivery{{
+					ID: "d1", URL: "https://example.org/hook", Type: "publish",
+					Attempt: 1, Status: 200, At: "2026-08-16T09:00:00Z",
+					Succeeded: true,
+				}}, nil
 		},
 		UpdateWebhooks: func(func([]webhook.Endpoint) ([]webhook.Endpoint, error)) error { return nil },
 		// One call held for somebody else, so its page is opened with a row
@@ -552,6 +553,8 @@ func fullyWired(t *testing.T) (*Server, string) {
 		},
 		Commit: func(*store.Store, string, string, string) error { return nil },
 	}
+	d, told := &business.Details{Kind: "bakery", Reach: business.Visit, Town: "Leeds"}, false
+	srv.Found = foundOver(&d, &told)
 	return srv, token
 }
 

@@ -1,0 +1,77 @@
+{{template "head" .}}
+<h1>Get found</h1>
+<p class="lead">What stands between your site and the people who would buy from you, the most useful first. There is no score here and no promise of a place in anybody’s results: nobody can know those.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+<section aria-labelledby="found-todo">
+<h2 id="found-todo">{{if .Todo}}To do{{else}}Nothing left to do{{end}}</h2>
+{{if .Todo}}<ol class="found-list">{{range .Todo}}<li class="card" id="found-{{.ID}}">
+<h3>{{.Title}}</h3>
+<p>{{.Why}}</p>
+{{with .Detail}}<p class="found-detail">{{.}}</p>{{end}}
+<div class="auto-controls">{{if eq .Do "tell"}}<form method="post" action="/found/do"><button type="submit" name="do" value="tell" class="btn-tonal">Tell them</button></form>
+{{else if eq .Where "#business"}}<a class="btn tonal" href="#business">Fill in your details</a>
+{{else if eq .Where "/online"}}<a class="btn tonal" href="/online">Put it online</a>
+{{else if eq .Where "/publishing"}}<a class="btn tonal" href="/publishing">Go to Publishing</a>
+{{else if eq .Where "/sections"}}<a class="btn tonal" href="/sections">Open Sections</a>
+{{else if .Where}}<a class="btn tonal" href="{{.Where}}">Open Pages</a>{{end}}
+{{with .Ask}}<a class="btn btn-text" href="/assist?asked={{.}}">Ask the assistant to do it</a>{{end}}</div>
+</li>{{end}}</ol>
+{{else}}<p>Everything a program can see is right. What brings customers from here is what you say, and to whom: ask the assistant where yours are.</p>{{end}}
+{{if .Done}}<details><summary>Already right: {{len .Done}}<span class="chev">{{icon "expand_more"}}</span></summary>
+<ul>{{range .Done}}<li>{{.Good}}</li>{{end}}</ul></details>{{end}}
+</section>
+
+<section aria-labelledby="business">
+<h2 id="business">Your business</h2>
+<p>Say it once. Each page with a “business” section shows it, and search engines, maps and assistants read the same. Change it here and it changes everywhere, at once and without a publish.</p>
+{{if .Broken}}<p class="notice bad">What was kept cannot be read, and no page shows it: {{.Broken}}. Fill it in again below.</p>{{end}}
+{{if not .CanChange}}<p class="notice" role="status">Whoever may publish changes these.</p>{{end}}
+<form method="post" action="/found/do" class="param-form found-form">
+<label for="b-name">What it is called</label>
+<input id="b-name" name="name" value="{{.Is.name}}" maxlength="120" placeholder="{{.Site}}" autocomplete="organization">
+<label for="b-kind">What it is</label>
+<select id="b-kind" name="kind">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key (or $.Is.kind "other")}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<fieldset><legend>Do customers come to you? {{template "req"}}</legend>
+<p><label><input type="radio" name="reach" value="visit" required{{if eq (or .Is.reach "") "visit"}} checked{{end}}> Yes, they come here</label></p>
+<p><label><input type="radio" name="reach" value="come"{{if eq (or .Is.reach "") "come"}} checked{{end}}> No, I go to them</label></p>
+<p><label><input type="radio" name="reach" value="online"{{if eq (or .Is.reach "") "online"}} checked{{end}}> Neither, it is all online</label></p>
+<p class="hint">If you work from home and go to your customers, your street is neither kept nor shown.</p></fieldset>
+<div class="only-visit"><label for="b-street">Street and number</label>
+<input id="b-street" name="street" value="{{.Is.street}}" maxlength="120" autocomplete="street-address"></div>
+<div class="only-placed"><label for="b-town">Town or city</label>
+<input id="b-town" name="town" value="{{.Is.town}}" maxlength="120" autocomplete="address-level2">
+<label for="b-region">County, state or province</label>
+<input id="b-region" name="region" value="{{.Is.region}}" maxlength="120" autocomplete="address-level1">
+<p class="hint">Where addresses have one.</p></div>
+<div class="only-visit"><label for="b-postcode">Postcode</label>
+<input id="b-postcode" name="postcode" value="{{.Is.postcode}}" maxlength="20" autocomplete="postal-code"></div>
+<label for="b-country">Country</label>
+<select id="b-country" name="country" autocomplete="country"><option value="">Choose</option>{{range .Countries}}<option value="{{.Code}}"{{if eq .Code (or $.Is.country "")}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+<div class="only-come"><label for="b-area">Where you go</label>
+<input id="b-area" name="area" value="{{.Is.area}}" maxlength="120" placeholder="Leeds and up to ten miles round it"></div>
+<label for="b-phone">Telephone</label>
+<input id="b-phone" name="phone" type="tel" value="{{.Is.phone}}" maxlength="40" placeholder="+44 113 496 0000" autocomplete="tel">
+<p class="hint">With the country code first, so that it can be rung from anywhere.</p>
+<label for="b-email">Email</label>
+<input id="b-email" name="email" type="email" value="{{.Is.email}}" maxlength="254" autocomplete="email">
+<fieldset><legend>When you are open</legend>
+<p class="hint">Such as 9:00-17:30, or 9:00-12:00, 13:00-17:00 for two openings. Leave a day empty when you are closed, and all of them if hours mean nothing for you.</p>
+<div class="week">{{range .Days}}<label for="b-{{.Key}}">{{.Label}}</label><input id="b-{{.Key}}" name="day-{{.Key}}" value="{{.Hours}}" maxlength="80" autocomplete="off">{{end}}</div></fieldset>
+<label for="b-special">Holidays and other days unlike the rest</label>
+<textarea id="b-special" name="special" rows="3" maxlength="4000" placeholder="2026-12-25 to 2026-12-27: closed">{{.Is.special}}</textarea>
+<p class="hint">One on a line, with its date: <code>2026-12-24: 9:00-13:00</code>, or <code>2026-12-25 to 2026-12-27: closed</code>. They are shown from two months before, and leave by themselves.</p>
+<div class="only-placed"><label for="b-map">Your listing on a map</label>
+<input id="b-map" name="map" type="url" value="{{.Is.map}}" maxlength="500" placeholder="https://">
+<p class="hint">Its address, copied from your Google Business Profile or another map.</p></div>
+<label for="b-links">Your pages elsewhere</label>
+<textarea id="b-links" name="links" rows="3" maxlength="6000" placeholder="https://www.instagram.com/yourname">{{.Is.links}}</textarea>
+<p class="hint">One address on a line. They tell a search engine that all of them are you.</p>
+{{if .CanChange}}<div class="auto-controls"><button type="submit" name="do" value="save">Save</button></div>{{end}}
+</form>
+{{if and .Set .CanChange}}<details><summary>Take your details off the site<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>They are forgotten here and gone from every page.</p>
+<form method="post" action="/found/do"><button type="submit" name="do" value="off" class="btn-danger">Forget my details</button></form></details>{{end}}
+</section>
+{{template "foot" .}}

@@ -385,6 +385,9 @@ var coverage = map[string]surfaces{
 	// what a visitor told this site about themselves, read behind a
 	// sign-in, and a visitor's own agent books through the page.
 	"booking": {GUI: "/bookings", MCP: []string{"booking_times"}},
+	// What the business says of itself is on every page at once, so an agent
+	// changes it only where a person says yes; reading it is anybody's.
+	"business": {GUI: "/found", MCP: []string{"found_check", "business_set"}},
 	// How the list stands, and an issue proposed, are on MCP; the addresses
 	// are not, and sending to them is a person's, after reading a test.
 	"newsletter": {GUI: "/newsletter", MCP: []string{"newsletter_status", "propose_issue"}},

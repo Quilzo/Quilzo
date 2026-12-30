@@ -399,6 +399,10 @@ var templates = map[string]Template{
 					"title": "Book a time", "service": "consultation",
 					"intro": "Free times for one of the site's services. A site taking bookings shows them here to choose from.",
 				}},
+				map[string]any{"business": map[string]any{
+					"title": "Find us",
+					"intro": "Where the business is, when it is open and how to reach it. A site that has said so once shows it here.",
+				}},
 				map[string]any{"events": map[string]any{
 					"title": "What's on",
 					"intro": "The site's events still to come. A site with events set up lists them here.",

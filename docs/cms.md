@@ -101,7 +101,7 @@ You see only the screens you may use.
 | **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
 | **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
-| **Activity** | Today, Approvals; Analytics, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
+| **Activity** | Today, Approvals; Analytics, Get found, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
 Programme and Register have screens of their own beside them, for a team that
@@ -760,6 +760,37 @@ These happen by themselves once the site has an address (`site.base_url`):
 With `site.indexnow` on, each publish tells the search engines that take part in
 IndexNow which addresses changed. It is off to begin with, because it sends your
 addresses to somebody else.
+
+### Being found by customers
+
+**Get found**, under Activity, says what stands between your site and the
+people who would buy from you, the most useful first: whether it is online and
+may be listed, whether it says who you are, whether each page describes itself,
+whether a price is shown, whether a visitor has something to do, whether you
+are on the map. Each says why it matters and has a button to what mends it.
+There is no score and no promise of a place in anybody's results, because
+nobody can know those.
+
+**Your business** is on the same screen: what you are called, what you do,
+where you are or where you go, when you are open, your holidays, how to reach
+you. You say it once. A `business` section on any page shows it, `/llms.txt`
+and the pages' plain copies carry it for assistants, and the first page carries
+it as the data that search engines and maps read. Change it there and it is
+changed everywhere at once, without a publish.
+
+If you work from home and go to your customers, say so: your street is then
+neither kept nor shown, whatever was typed. A day unlike the rest is one line,
+`2026-12-25 to 2026-12-27: closed`; it is shown from two months before and
+leaves by itself.
+
+You can ask the assistant too: "we are closed on the 24th from one o'clock". It
+shows you the change and waits for your yes. From the command line:
+
+```bash
+quilzo business set kind=bakery reach=visit street="4 Mill Lane" town=Leeds country=GB
+quilzo business set hours="Tue-Fri 7:00-15:30; Sat 8:00-13:00" phone="+44 113 496 0000"
+quilzo business check
+```
 
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
@@ -6370,6 +6401,7 @@ none: `quilzo help` lists every command with its options.
 | answer visitors with a chatbot | Chatbots | `quilzo assistant` |
 | answer them yourself | Inbox | `quilzo inbox` |
 | run scripts of your own | Scripts | `quilzo site scripts` |
+| say who and where you are, and be found | Get found | `quilzo business` |
 | see what is read, and test two versions | Analytics, Experiments | `quilzo analytics`, `quilzo experiment` |
 | show a page differently by language or device | Personalisation | `quilzo personalise` |
 | look at an example | - | `quilzo demo` |

@@ -78,3 +78,23 @@
    by the page's own script, which takes the height only from that frame. */
 .component-frame { display: block; inline-size: 100%; block-size: 24rem; border: var(--border) solid var(--outline-variant); border-radius: var(--radius-md); background: var(--surface); }
 .component-fallback { max-inline-size: var(--measure); padding: var(--space-4); border: var(--border) dashed var(--outline-variant); border-radius: var(--radius-md); }
+
+/* -- business -------------------------------------------------------------- */
+
+/* Where a business is and when it is open, the hours as a door says them.
+   Only a business section carries any of these. */
+.business { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; }
+.business p { margin: 0 0 var(--space-3); }
+.business-name { font-size: var(--text-xl); font-weight: 700; }
+.business address { font-style: normal; margin: 0 0 var(--space-4); }
+.business address span { display: block; }
+.business-links { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.business-hours { background: var(--surface-container); border-radius: var(--radius-lg); padding: var(--space-5); }
+.business-hours h3, .business-hours h4 { margin: 0 0 var(--space-3); }
+.business-hours h4 { margin-top: var(--space-5); }
+.business-hours dl { margin: 0; }
+.business-hours dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0; border-bottom: 1px solid var(--outline-variant); }
+.business-hours dl > div:last-child { border-bottom: 0; }
+.business-hours dt { font-weight: 600; }
+.business-hours dd { margin: 0; font-variant-numeric: tabular-nums; }

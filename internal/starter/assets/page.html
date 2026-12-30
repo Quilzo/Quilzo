@@ -652,7 +652,33 @@
   </div>
 </section>
 
-{% end %}{% if s.newsletter %}
+{% end %}{% if s.business %}{% if s.business.name %}
+<section class="section {{ s.business.tone }}{% if s.business.backdrop_on %} surface-media{% end %}" id="{{ s.id | default:find-us }}">{% if s.business.backdrop_on %}{% if s.business.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.business.backdrop_image %}<img src="{{ s.business.backdrop_url }}"{% if s.business.backdrop_url_srcset %} srcset="{{ s.business.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.business.backdrop_poster %}<img src="{{ s.business.backdrop_poster }}"{% if s.business.backdrop_poster_srcset %} srcset="{{ s.business.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.business.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.business.backdrop_poster %} poster="{{ s.business.backdrop_poster }}"{% end %}><source src="{{ s.business.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.business.title | default:Find us }}</h2>
+      {% if s.business.intro %}<p class="lead">{{ s.business.intro }}</p>{% end %}
+    </div>
+    <div class="business">
+      <div class="business-reach">
+        <p class="business-name">{{ s.business.name }}</p>
+        {% if s.business.address %}<address>{% for a in s.business.address %}<span>{{ a }}</span>{% end %}</address>{% end %}
+        {% if s.business.area %}<p>We come to you: {{ s.business.area }}</p>{% end %}
+        {% if s.business.phone %}<p><a href="{{ s.business.call }}">{{ s.business.phone }}</a></p>{% end %}
+        {% if s.business.email %}<p><a href="mailto:{{ s.business.email }}">{{ s.business.email }}</a></p>{% end %}
+        {% if s.business.map %}<p><a class="btn" href="{{ s.business.map }}" rel="noopener">Show it on a map</a></p>{% end %}
+        {% if s.business.links %}<ul class="business-links">{% for l in s.business.links %}<li><a href="{{ l.href }}" rel="me noopener">{{ l.label }}</a></li>{% end %}</ul>{% end %}
+      </div>
+      {% if s.business.week %}<div class="business-hours">
+        <h3>When we are open</h3>
+        <dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>
+        {% if s.business.special %}<h4>Different on these days</h4>
+        <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>{% end %}
+      </div>{% end %}
+    </div>
+  </div>
+</section>
+{% end %}{% end %}{% if s.newsletter %}
 <section class="section {{ s.newsletter.tone }}{% if s.newsletter.backdrop_on %} surface-media{% end %}" id="newsletter">{% if s.newsletter.backdrop_on %}{% if s.newsletter.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.newsletter.backdrop_image %}<img src="{{ s.newsletter.backdrop_url }}"{% if s.newsletter.backdrop_url_srcset %} srcset="{{ s.newsletter.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_poster %}<img src="{{ s.newsletter.backdrop_poster }}"{% if s.newsletter.backdrop_poster_srcset %} srcset="{{ s.newsletter.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.newsletter.backdrop_poster %} poster="{{ s.newsletter.backdrop_poster }}"{% end %}><source src="{{ s.newsletter.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">
     <div class="section-head">

@@ -55,6 +55,9 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Nav": "assist", "Title": "Assistant", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
+		// Another screen's suggestion, for the person to read, change and
+		// send: nothing is asked by opening the address.
+		"Asked": clip(r.URL.Query().Get("asked"), 600),
 	}
 	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
 	if !talkForm(w, r) {

@@ -1125,6 +1125,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	registerResearchOps(srv, root, caller)
 	registerSiteOps(srv, root, caller)
 	registerAnalyticsOps(srv, root, caller)
+	registerBusinessOps(srv, root, caller)
 	registerExperimentOps(srv, root, caller)
 	registerSkills(srv, root)
 	// And the security modules' own, each registered from its own file

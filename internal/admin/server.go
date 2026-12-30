@@ -375,6 +375,9 @@ type Server struct {
 	// Bookings reach who booked and how the site takes bookings. Nil
 	// shows the screen saying so.
 	Bookings *BookingHooks
+	// Found reaches what the business says of itself and what stands between
+	// the site and its customers. Nil, and the screen says so.
+	Found *FoundHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -1908,6 +1911,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(exportUploadPath, s.handleMakeImportFile)
 	mux.HandleFunc("/make/proposal", s.handleMakeProposal)
 	mux.HandleFunc("/bookings", s.handleBookings)
+	mux.HandleFunc("/found", s.handleFound)
+	mux.HandleFunc("/found/do", s.handleFoundDo)
 	mux.HandleFunc("/bookings/act", s.handleBookingsAct)
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/newsletter", s.handleNewsletter)

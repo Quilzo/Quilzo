@@ -3610,3 +3610,20 @@ td.job-notes { background: var(--surface-container-low); }
   li.is-new, .is-new > td, .is-new > th { animation: is-new 2.4s ease-out; }
   @keyframes is-new { 0%, 40% { background: var(--primary-container); } }
 }
+
+/* Get found: what to do as cards, and only the questions that go with how
+   customers and the business come together. A browser without :has shows them
+   all, and what does not go with the answer is not kept either way. */
+.found-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
+.found-list .card { margin: 0; }
+.found-list h3 { margin: 0 0 4px; }
+.found-list p { max-width: 70ch; margin: 0 0 8px; }
+.found-detail { font-weight: 600; }
+.found-form > div:not(.auto-controls) { display: grid; gap: 6px; }
+.found-form > :is(label, fieldset), .found-form > div > label { margin-top: 14px; }
+.found-form legend { padding: 0; font-weight: 700; }
+.found-form:has([name="reach"][value="come"]:checked) .only-visit,
+.found-form:has([name="reach"][value="online"]:checked) :is(.only-visit, .only-placed),
+.found-form:has([name="reach"]:is([value="visit"], [value="online"]):checked) .only-come { display: none; }
+.found-form .week { display: grid; grid-template-columns: max-content minmax(0, 22rem); gap: 8px 16px; align-items: center; }
+.found-form .week :is(label, input) { margin: 0; }
