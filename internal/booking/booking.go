@@ -327,7 +327,13 @@ type Busy struct {
 	// Hold is until when it is kept with its deposit not paid, and Paid when
 	// that was; both are nil where none was asked for (deposit.go).
 	Hold *time.Time `json:"hold,omitempty"`
-	Paid *time.Time `json:"paid,omitempty"`
+	// Missed is when somebody here said that they did not come.
+	Missed *time.Time `json:"missed,omitempty"`
+	Paid   *time.Time `json:"paid,omitempty"`
+	// Payments is how many times it was paid through the site's own links,
+	// and Extra how many of those are owed back though the booking stands.
+	Payments int `json:"payments,omitempty"`
+	Extra    int `json:"extra,omitempty"`
 	// Back is when somebody said its deposit was given back.
 	Back *time.Time `json:"back,omitempty"`
 }

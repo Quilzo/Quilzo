@@ -91,7 +91,10 @@ func (p *shopProvider) Selling(context.Context) (map[string]bool, error) {
 }
 
 func (p *shopProvider) Orders(context.Context, int) ([]pay.Order, error) { return p.orders, nil }
-func (p *shopProvider) PaidThrough(_ context.Context, l pay.Link) ([]pay.Order, error) {
+func (p *shopProvider) OrdersSince(context.Context, time.Time) ([]pay.Order, error) {
+	return p.orders, nil
+}
+func (p *shopProvider) PaidThrough(_ context.Context, l pay.Link, _ time.Time) ([]pay.Order, error) {
 	return p.through[l.Ref], p.unread
 }
 

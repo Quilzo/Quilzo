@@ -31,6 +31,9 @@ type ReviewsNow struct {
 	// Asking says customers are asked, and Map is where else they are sent.
 	Asking bool
 	Map    string
+	// OldLayout says the site's layout is of before there was a reviews
+	// section, and draws none.
+	OldLayout bool
 }
 
 // reviewsShown is how many the screen lists, the newest first.

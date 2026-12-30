@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -30,12 +31,15 @@ const (
 // counted in listed rather than asked, so what a test says about the
 // requests that make and retire links is unchanged by a sync asking it.
 type fakeStripe struct {
-	mu      sync.Mutex
-	asked   []*http.Request
-	forms   []map[string]string
-	n       int
-	refuse  string
-	retired []string
+	// sessions answers for the checkouts, and used is how often a code was.
+	sessions func(url.Values) (int, string)
+	used     int
+	mu       sync.Mutex
+	asked    []*http.Request
+	forms    []map[string]string
+	n        int
+	refuse   string
+	retired  []string
 	// links are the payment links made, by id, with the mode that made
 	// them; active those still selling. page is how many a list answers
 	// at once.
@@ -129,7 +133,11 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes"):
 		fmt.Fprintf(w, `{"id":"promo_%d"}`, f.n)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes/promo_"):
-		fmt.Fprint(w, `{"id":"promo_1","active":true,"times_redeemed":3}`)
+		fmt.Fprintf(w, `{"id":"promo_1","active":true,"times_redeemed":%d}`, f.used)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions" && f.sessions != nil:
+		code, body := f.sessions(r.URL.Query())
+		w.WriteHeader(code)
+		fmt.Fprint(w, body)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions":
 		fmt.Fprint(w, `{"data":[{"id":"cs_1","created":1793000000,"amount_total":420,"currency":"gbp",
 			"payment_status":"paid","payment_link":"plink_2",

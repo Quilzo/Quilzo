@@ -46,6 +46,7 @@ import (
 	"net"
 	netmail "net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 )
@@ -348,6 +349,10 @@ func (plain) Next(_ []byte, more bool) ([]byte, error) {
 	return nil, nil
 }
 
+// ErrNobody is said when the mail server will not take a letter to this one
+// address, and may well take one to the next.
+var ErrNobody = errors.New("the mail server does not take letters to that address")
+
 func (m Mailer) deliver(to string, body []byte) error {
 	host, port, err := net.SplitHostPort(m.Host)
 	if err != nil {
@@ -383,6 +388,10 @@ func (m Mailer) deliver(to string, body []byte) error {
 	}
 	// Exactly one. There is no loop here and no list parameter to pass one.
 	if err := c.Rcpt(to); err != nil {
+		var said *textproto.Error
+		if errors.As(err, &said) && said.Code/100 == 5 {
+			return errors.Join(ErrNobody, err)
+		}
 		return err
 	}
 	wc, err := c.Data()

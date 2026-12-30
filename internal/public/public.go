@@ -185,7 +185,10 @@ type Site struct {
 	// (searchIndex). A server started before a page was published could
 	// otherwise never find it.
 	IndexLive bool
-	searchMu  sync.Mutex
+	// shelf is what is for sale, worked out once (sitetools.go).
+	shelf shelf
+
+	searchMu sync.Mutex
 	// visibleIdx is the index a visitor's search is answered from: of the
 	// pages they may read now, and nothing else, kept under visibleKey
 	// until that set changes (visibleSearch).
@@ -2121,7 +2124,7 @@ func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	}
 	if d, ok := st.business(); ok {
 		fmt.Fprintf(w, "## About the business\n\n")
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.now())), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.today())), "\n") {
 			fmt.Fprintf(w, "- %s\n", line)
 		}
 		fmt.Fprintf(w, "\n")

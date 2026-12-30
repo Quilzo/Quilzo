@@ -4,6 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
+{{if .Now.OldLayout}}<p class="notice" role="status">Your site was made before there was a <strong>reviews</strong> section, and its layout draws none. Choose your starter again under <a href="/design">Design</a>, which keeps your words, and one on a page shows these.</p>{{end}}
 <section aria-labelledby="reviews-sum" class="card">
 {{if .Now.Sum.Count}}<h2 id="reviews-sum">{{.Now.Sum.Average}} out of 5, from {{if eq .Now.Sum.Count 1}}1 customer{{else}}{{.Now.Sum.Count}} customers{{end}}</h2>
 <ul class="star-bars">{{range .Bars}}<li><span>{{.N}} {{if eq .N 1}}star{{else}}stars{{end}}</span> <meter min="0" max="100" value="{{.Share}}" aria-label="{{.N}} stars"></meter> <span>{{.Count}}</span></li>{{end}}</ul>

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ type BookingHooks struct {
 	// List is the bookings from days back to days ahead, with who made
 	// each.
 	List func(back, ahead int) ([]booking.Booking, error)
+	// Unsettled is those with a deposit to give back, or that may be, however
+	// long ago they were.
+	Unsettled func() ([]booking.Booking, error)
 	// Cancel cancels for the site; erase forgets who booked as well.
 	Cancel func(id string, erase bool, by Actor) error
 	// Save keeps a changed setup; what names the change for the record.
@@ -42,6 +46,11 @@ type BookingHooks struct {
 	// given back where it was paid. No money moves here.
 	Paid     func(id string, by Actor) error
 	Returned func(id string, by Actor) error
+	// Missed says that nobody came, or with back that they did, and Asked
+	// that saying so changes nothing: they were asked how it was already, or
+	// nobody is.
+	Missed func(id string, back bool, by Actor) error
+	Asked  func(id string) bool
 	// DepositsWait is why nobody is asked for a deposit a service asks for.
 	DepositsWait func() string
 }
@@ -54,6 +63,29 @@ type bookingRow struct {
 	// its deposit goes back, and that the owner's own terms say.
 	Held                                 string
 	DepositPaid, GiveBack, MayBack, Back bool
+	// Twice is how many payments more than one came for it.
+	Twice int
+	// Missed says that nobody came, and CanMiss that it can be said.
+	Missed, CanMiss bool
+}
+
+// withUnsettled is a list with the bookings that still have a deposit to give
+// back, wherever they fall, and each of them once.
+func (h *BookingHooks) withUnsettled(list []booking.Booking) ([]booking.Booking, error) {
+	if h.Unsettled == nil {
+		return list, nil
+	}
+	more, err := h.Unsettled()
+	if err != nil {
+		return list, err
+	}
+	for _, b := range more {
+		if !slices.ContainsFunc(list, func(x booking.Booking) bool { return x.When.ID == b.When.ID }) {
+			list = append(list, b)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b booking.Booking) int { return a.When.Start.Compare(b.When.Start) })
+	return list, nil
 }
 
 type weekRow struct{ Key, Label, Spans string }
@@ -133,12 +165,18 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	if s.Bookings.DepositsWait != nil {
 		data["DepositsWait"] = s.Bookings.DepositsWait()
 	}
-	if setup != nil {
-		loc, lerr := setup.Location()
+	{
+		loc, lerr := shown.Location()
 		if lerr != nil {
 			loc = time.UTC
 		}
-		list, lerr := s.Bookings.List(1, 60)
+		var list []booking.Booking
+		if setup != nil {
+			list, lerr = s.Bookings.List(1, 60)
+		}
+		if lerr == nil {
+			list, lerr = s.Bookings.withUnsettled(list)
+		}
 		if lerr != nil {
 			data["Error"] = lerr.Error()
 		}
@@ -151,14 +189,16 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				continue
 			}
 			title := b.When.Service
-			if sv, ok := setup.Service(b.When.Service); ok {
+			if sv, ok := shown.Service(b.When.Service); ok {
 				title = sv.Title
 			}
 			row := bookingRow{ID: b.When.ID, When: b.When.Start.In(loc).Format("15:04"),
 				Day: b.When.Start.In(loc).Format("Monday 2 January"), Service: title, Name: b.Who.Name,
 				Email: b.Who.Email, Phone: b.Who.Phone, Note: b.Who.Note, Cancelled: !b.When.Live(),
 				CancelledBy: b.When.By, Past: b.When.End().Before(now), DepositPaid: b.When.Paid != nil && b.When.Live(),
-				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil}
+				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra}
+			row.Missed = b.When.Missed != nil
+			row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)
 			if row.CancelledBy == booking.Unpaid {
 				row.CancelledBy = "site: the deposit came too late"
 			}
@@ -236,6 +276,18 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 			msg = "Cancelled, and who booked it is forgotten."
 		}
 		back(msg, err)
+		return
+	}
+	if do == "missed" || do == "came" {
+		if s.Bookings.Missed == nil {
+			http.NotFound(w, r)
+			return
+		}
+		said := "Written down: nobody came, so nobody is asked how it was."
+		if do == "came" {
+			said = "Written down: they came."
+		}
+		back(said, s.Bookings.Missed(r.FormValue("id"), do == "came", p.actor()))
 		return
 	}
 	if act, said := s.Bookings.Paid, "Kept: its deposit is written down as paid."; do == "paid" || do == "returned" {

@@ -464,7 +464,7 @@ func assistantKnowledgeOf(root string, a assistant.Assistant, c *Caller, visible
 	}
 	passages := assistant.Chunk(read, a.Reads)
 	if d, berr := loadBusiness(root); berr == nil && d != nil {
-		passages = append(passages, assistant.Business(read, a.Reads, d.Text(siteName(root), time.Now()))...)
+		passages = append(passages, assistant.Business(read, a.Reads, d.Text(siteName(root), time.Now().In(siteZone(root)())))...)
 	}
 	// The records, as those pages show them: a visitor's chatbot reads no
 	// record and no field a page does not show (public.ShownRecords).

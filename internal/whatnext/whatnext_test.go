@@ -38,13 +38,13 @@ func TestOneForEachThing(t *testing.T) {
 			"missing:/menu", "asked for it 5 times"},
 		"a gone address few ask for": {Facts{Days: []analytics.Day{{Visitors: 200, Missing: map[string]int{"/menu": 4}}}}, "", ""},
 		"a search":                   {Facts{Days: []analytics.Day{{Visitors: 200, NoResults: map[string]int{"gluten free": 3}}}}, "search:gluten free", "searched for 3 times"},
-		"a page that leads nowhere": {Facts{Index: "index", Pages: map[string]any{"index": map[string]any{}, "story": map[string]any{}, "ask": acts, "prices": map[string]any{"cta_href": "/ask"}},
+		"a page that leads nowhere": {Facts{Site: found.Site{Index: "index", Pages: map[string]any{"index": map[string]any{}, "story": map[string]any{}, "ask": acts, "prices": map[string]any{"cta_href": "/ask"}}},
 			Days: []analytics.Day{{Visitors: 200, Pages: map[string]analytics.Page{"/": {Views: 900}, "/gone": {Views: 300}, "/prices": {Views: 90}, "/story": {Views: 60}}}}}, "leads:story", "read 60 times"},
-		"bookings and no letters": {Facts{Days: []analytics.Day{acted(200, "booking:cut", map[string]int{"maps": 3}, nil)}}, "letters", "3 visitors booked"},
-		"letters that do not ask": {Facts{Letters: true, Days: []analytics.Day{acted(200, "booking:cut", map[string]int{"maps": 3}, nil)}}, "asks", "nobody was asked"},
-		"a place worth more": {Facts{Letters: true, Asks: true, Days: []analytics.Day{acted(240, "booking:cut", map[string]int{"maps": 8, "search": 4}, map[string]int{"maps": 40, "search": 200})}},
+		"bookings and no letters": {Facts{Days: []analytics.Day{acted(200, "booked", map[string]int{"maps": 3}, nil)}}, "letters", "3 visitors booked"},
+		"letters that do not ask": {Facts{Letters: true, Days: []analytics.Day{acted(200, "booked", map[string]int{"maps": 3}, nil)}}, "asks", "nobody was asked"},
+		"a place worth more": {Facts{Letters: true, Asks: true, Days: []analytics.Day{acted(240, "booked", map[string]int{"maps": 8, "search": 4}, map[string]int{"maps": 40, "search": 200})}},
 			"more:maps", "Of 40 who came from " + analytics.SourceTitle("maps") + ", 8 booked"},
-		"nobody says from where": {Facts{Letters: true, Asks: true, Days: []analytics.Day{acted(240, "form:ask", map[string]int{analytics.FromNowhere: 9, "search": 2}, map[string]int{analytics.FromNowhere: 100, "search": 90})}},
+		"nobody says from where": {Facts{Letters: true, Asks: true, Days: []analytics.Day{acted(240, "wrote", map[string]int{analytics.FromNowhere: 9, "search": 2}, map[string]int{analytics.FromNowhere: 100, "search": 90})}},
 			"apart", "9 of the 11"},
 		"too few to say":              {Facts{Days: []analytics.Day{{Visitors: 7}}}, "first", "7 visits in four weeks is too few"},
 		"too few, and links are made": {Facts{Links: 1}, "", ""},
@@ -67,7 +67,33 @@ func TestOneForEachThing(t *testing.T) {
 }
 
 func acted(visitors int, goal string, by, from map[string]int) analytics.Day {
-	return analytics.Day{Visitors: visitors, Sources: from, Acted: map[string]map[string]int{goal: by}}
+	return analytics.Day{Visitors: visitors, Sources: from, Acted: map[string]map[string]int{goal: by, "did": by}}
+}
+
+// This week's stays this week's when another is asked for more often, one that
+// is not for them makes room for the next, and what a robot tried is no advice.
+func TestAnotherOvertakesAndThisWeeksStays(t *testing.T) {
+	mon := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	f := Facts{Days: []analytics.Day{{Visitors: 200, Missing: map[string]int{"/menu": 6, "/old": 5, analytics.Other: 900}}}}
+	now, k := Kept{}.Of(f, mon)
+	if now.Step == nil || now.Step.ID != "missing:/menu" {
+		t.Fatalf("%+v", now)
+	}
+	f.Days[0].Missing["/old"] = 7
+	if now, k = k.Of(f, mon.AddDate(0, 0, 1)); now.Step == nil || now.Step.ID != "missing:/menu" {
+		t.Errorf("overtaken, it says %+v", now)
+	}
+	k, err := k.Without("missing:/menu", mon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, k = k.Of(f, mon.AddDate(0, 0, 1)); now.Step == nil || now.Step.ID != "missing:/old" {
+		t.Errorf("the next one is %+v", now)
+	}
+	delete(f.Days[0].Missing, "/old")
+	if now, _ = k.Of(f, mon.AddDate(0, 0, 2)); !now.Done {
+		t.Errorf("mended, it says %+v", now)
+	}
 }
 
 func TestOneAWeek(t *testing.T) {

@@ -49,9 +49,8 @@ type Facts struct {
 	Points []found.Point
 	// Days are the last four weeks.
 	Days []analytics.Day
-	// Pages are the published ones by name, and Index the first of them.
-	Pages map[string]any
-	Index string
+	// Site is what the points were found in: its pages, and what is sold.
+	Site found.Site
 	// Letters says that customers are written to about what they booked, and
 	// Asks that they are asked how it was.
 	Letters, Asks bool
@@ -102,24 +101,26 @@ func All(f Facts) []Step {
 	rows := analytics.Sources(f.Days)
 	did, booked, seen := 0, 0, 0
 	for _, r := range rows {
-		did, booked, seen = did+r.Did(), booked+r.Booked, seen+r.Visitors
+		did, booked, seen = did+r.Did, booked+r.Booked, seen+r.Visitors
 	}
 
-	if len(sum.Missing) > 0 && sum.Missing[0].Count >= 5 {
-		at, n := sum.Missing[0].Name, sum.Missing[0].Count
-		add(true, Step{ID: "missing:" + at, Title: "Send " + plaintext.Clip(at, 60, "…") + " somewhere", Where: "/analytics", Button: "Open Analytics",
-			Why: fmt.Sprintf("Somebody asked for it %d times in four weeks and found nothing there. A link somewhere is out of date, and one press sends whoever follows it to the right page.", n)})
+	// Each that is called for and not only the first of its kind: this week's
+	// is found among them for as long as it is, whatever has overtaken it, and
+	// one that is not for them makes room for the next.
+	for _, m := range top(sum.Missing, 5) {
+		add(true, Step{ID: "missing:" + m.Name, Title: "Send " + plaintext.Clip(m.Name, 60, "…") + " somewhere", Where: "/analytics", Button: "Open Analytics",
+			Why: fmt.Sprintf("Somebody asked for it %d times in four weeks and found nothing there. A link somewhere is out of date, and one press sends whoever follows it to the right page.", m.Count)})
 	}
-	if len(sum.NoResults) > 0 && sum.NoResults[0].Count >= 3 {
-		words, n := plaintext.Clip(sum.NoResults[0].Name, 60, "…"), sum.NoResults[0].Count
-		add(true, Step{ID: "search:" + sum.NoResults[0].Name, Title: "Say something about “" + words + "”", Where: "/analytics", Button: "Open Analytics",
-			Why: fmt.Sprintf("It was searched for %d times on your site in four weeks, and nothing was found. If you have it, no visitor can tell; if you do not, a line saying so saves them asking.", n),
+	for _, m := range top(sum.NoResults, 3) {
+		words := plaintext.Clip(m.Name, 60, "…")
+		add(true, Step{ID: "search:" + m.Name, Title: "Say something about “" + words + "”", Where: "/analytics", Button: "Open Analytics",
+			Why: fmt.Sprintf("It was searched for %d times on your site in four weeks, and nothing was found. If you have it, no visitor can tell; if you do not, a line saying so saves them asking.", m.Count),
 			Ask: "Visitors search the site for “" + words + "” and find nothing. Ask me what is true of it, then add it where it belongs"})
 	}
-	if name, views := deadEnd(f, sum); name != "" {
-		add(true, Step{ID: "leads:" + name, Title: "Give /" + name + " a next step", Where: "/sections", Button: "Open Sections",
-			Why: fmt.Sprintf("It was read %d times in four weeks, and there is nothing to do at the end of it: no way to book, buy, write or call, and no button that leads to one.", views),
-			Ask: "Add one clear next step to the page " + name + ", so that whoever has read it can book, buy or ask"})
+	for _, m := range deadEnds(f, sum) {
+		add(true, Step{ID: "leads:" + m.Name, Title: "Give /" + m.Name + " a next step", Where: "/sections", Button: "Open Sections",
+			Why: fmt.Sprintf("It was read %d times in four weeks, and there is nothing to do at the end of it: no way to book, buy, write or call, and no button that leads to one.", m.Count),
+			Ask: "Add one clear next step to the page " + m.Name + ", so that whoever has read it can book, buy or ask"})
 	}
 	add(!f.Letters && booked >= 3, Step{ID: "letters", Title: "Let customers be reminded", Where: "/letters", Button: "Open Letters",
 		Why: fmt.Sprintf("%s booked in four weeks, and none of them hears from you again before the day. A reminder goes out by itself, and somebody who cannot come says so in time.", count(booked, "visitor", "visitors"))})
@@ -128,8 +129,8 @@ func All(f Facts) []Step {
 	for _, r := range rows {
 		// Twice as often as the rest do, and enough of them that it is not
 		// luck.
-		rest, others := did-r.Did(), seen-r.Visitors
-		if r.Source == analytics.FromNowhere || r.Did() < 5 || r.Visitors < 20 || others < 20 || r.Did()*others < 2*rest*r.Visitors {
+		rest, others := did-r.Did, seen-r.Visitors
+		if r.Source == analytics.FromNowhere || r.Did < 5 || r.Visitors < 20 || others < 20 || r.Did*others < 2*rest*r.Visitors {
 			continue
 		}
 		title := r.Title
@@ -137,12 +138,12 @@ func All(f Facts) []Step {
 			title = "your link “" + strings.TrimPrefix(r.Source, analytics.LinkSource) + "”"
 		}
 		add(true, Step{ID: "more:" + r.Source, Title: "Do more where your buyers come from", Where: "/links", Button: "Open Links",
-			Why: fmt.Sprintf("Of %d who came from %s, %d booked, wrote or went to pay; of %d from everywhere else, %d did. An hour spent there is worth more than one spent anywhere else.", r.Visitors, title, r.Did(), others, rest)})
+			Why: fmt.Sprintf("Of %d who came from %s, %d booked, wrote or went to pay; of %d from everywhere else, %d did. An hour spent there is worth more than one spent anywhere else.", r.Visitors, title, r.Did, others, rest)})
 		break
 	}
-	if did >= analytics.Enough && rows[0].Source == analytics.FromNowhere && 2*rows[0].Did() > did {
+	if did >= analytics.Enough && rows[0].Source == analytics.FromNowhere && 2*rows[0].Did > did {
 		add(true, Step{ID: "apart", Title: "Find out what brings your buyers", Where: "/links", Button: "Open Links",
-			Why: fmt.Sprintf("%d of the %d who booked, wrote or went to pay in four weeks came without saying from where: typed in, or from an app or a piece of paper. A link of its own on each poster, card and profile tells them apart.", rows[0].Did(), did)})
+			Why: fmt.Sprintf("%d of the %d who booked, wrote or went to pay in four weeks came without saying from where: typed in, or from an app or a piece of paper. A link of its own on each poster, card and profile tells them apart.", rows[0].Did, did)})
 	}
 	point("described", "priced", "products", "mapped", "alike", "shown", "told", "own")
 	add(sum.Visitors < Few && f.Links == 0, Step{ID: "first", Title: "Put your address where your customers already are", Where: "/links", Button: "Make a link",
@@ -150,21 +151,40 @@ func All(f Facts) []Step {
 	return out
 }
 
-// deadEnd is the page read most that leads to nothing, "" for none that is
-// read enough to matter.
-func deadEnd(f Facts, sum analytics.Summary) (string, int) {
-	s := found.Site{Index: f.Index, Pages: f.Pages}
+// most is how many of a kind are called for at once.
+const most = 20
+
+// top is those counted often enough, the most first. What the counter had no
+// room to name apart is nothing anybody can mend.
+func top(rows []analytics.Ranked, few int) []analytics.Ranked {
+	var out []analytics.Ranked
+	for _, m := range rows {
+		if m.Count < few || len(out) == most {
+			break
+		}
+		if m.Name != analytics.Other {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// deadEnds are the pages that are read enough to matter and lead to nothing,
+// the most read first.
+func deadEnds(f Facts, sum analytics.Summary) []analytics.Ranked {
+	s := f.Site
+	var out []analytics.Ranked
 	for _, p := range sum.Pages {
-		if p.Count < 50 {
+		if p.Count < 50 || len(out) == most {
 			break
 		}
 		name := strings.Trim(p.Name, "/")
 		// The first page is a point of its own.
-		if body, ok := f.Pages[name]; ok && name != f.Index && !s.Leads(body) {
-			return name, p.Count
+		if body, ok := s.Pages[name]; ok && name != s.Index && !s.Leads(body) {
+			out = append(out, analytics.Ranked{Name: name, Count: p.Count})
 		}
 	}
-	return "", 0
+	return out
 }
 
 // Kept is what is remembered from week to week.

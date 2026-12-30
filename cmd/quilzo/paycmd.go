@@ -56,6 +56,9 @@ type payState struct {
 	// what stopped the last attempt.
 	Synced  time.Time `json:"synced,omitempty"`
 	Problem string    `json:"problem,omitempty"`
+	// Unseen is why it could not be asked, the last time, which deposits
+	// were paid (depositcmd.go).
+	Unseen string `json:"unseen,omitempty"`
 }
 
 func loadPayState(root string) (payState, error) {
@@ -148,36 +151,55 @@ var errNoCatalogue = errors.New("nothing here has a price yet: name the listing 
 // catalogueRows are the rows of the listing site.catalogue names, at the
 // live site, and that listing's name.
 func catalogueRows(root string, most int) (string, []listing.Row, error) {
-	cfg, err := loadConfig(root)
-	if err != nil {
-		return "", nil, err
-	}
-	name := strings.TrimSpace(cfg.Raw("site.catalogue"))
-	if name == "" {
-		return "", nil, errNoCatalogue
-	}
-	set, err := loadListings(root)
-	if err != nil {
-		return "", nil, err
-	}
-	l, ok := set.Get(name)
-	if !ok {
-		return "", nil, fmt.Errorf("site.catalogue names %q and no listing has that name", name)
-	}
-	s, err := open(root)
-	if err != nil {
-		return "", nil, err
-	}
-	tree, err := liveTree(s)
-	if err != nil || tree == "" {
-		return "", nil, err
-	}
-	idx, err := collection.Build(s, tree, l.Collection, nil)
-	if err != nil {
+	l, idx, err := catalogueOf(root)
+	if err != nil || idx == nil {
 		return "", nil, err
 	}
 	rows, _, err := listing.Every(l, idx, nil, most)
-	return name, rows, err
+	return l.Name, rows, err
+}
+
+// catalogueOf is the listing site.catalogue names, and the records it is
+// taken from as they are live; no records while nothing is published.
+func catalogueOf(root string) (*listing.Listing, *collection.Index, error) {
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	name := strings.TrimSpace(cfg.Raw("site.catalogue"))
+	if name == "" {
+		return nil, nil, errNoCatalogue
+	}
+	l, idx, err := liveRecords(root, name)
+	if errors.Is(err, errNoListing) {
+		err = fmt.Errorf("site.catalogue names %q and no listing has that name", name)
+	}
+	return l, idx, err
+}
+
+var errNoListing = errors.New("there is no listing of that name")
+
+// liveRecords is a listing by name, and the records it is taken from as they
+// are live.
+func liveRecords(root, name string) (*listing.Listing, *collection.Index, error) {
+	set, err := loadListings(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	l, ok := set.Get(name)
+	if !ok {
+		return nil, nil, errNoListing
+	}
+	s, err := open(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	tree, err := liveTree(s)
+	if err != nil || tree == "" {
+		return l, nil, err
+	}
+	idx, err := collection.Build(s, tree, l.Collection, nil)
+	return l, idx, err
 }
 
 // liveTree is the tree the live site serves, or "" before anything is.
@@ -234,7 +256,9 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 		return made, retired, err
 	}
 	offers, err := liveOffers(root)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoCatalogue) {
+		// Nothing for sale is a catalogue to match as well: the last deposit
+		// taken off a service leaves a link to retire.
 		return fail(err)
 	}
 	prov, err := payProvider(root, st.Provider)
@@ -251,7 +275,7 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 	if err != nil {
 		return fail(err)
 	}
-	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(len(codes.Live(time.Now(), prov.Mode())) > 0), time.Now())
+	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(codes.Live(time.Now(), prov.Mode())), time.Now())
 	// The book is saved whatever happened: a link that was made is a link
 	// that exists, and forgetting it would make it again.
 	if serr := saveJSON(payBookPath(root), book); serr != nil && err == nil {

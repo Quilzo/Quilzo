@@ -41,7 +41,21 @@ func loadGoLinks(root string) (*golink.Set, error) {
 	return golink.Parse(b)
 }
 
-func saveGoLinks(root string, s *golink.Set) error {
+// changeGoLinks makes one change with nobody else at it: two links made at
+// one moment, by two people or by the assistant asked for three, are both kept.
+func changeGoLinks(root string, do func(*golink.Set) error) error {
+	unlock, err := atomicfile.Lock(goLinksPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	s, err := loadGoLinks(root)
+	if err != nil {
+		return err
+	}
+	if err := do(s); err != nil {
+		return err
+	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -60,22 +74,16 @@ func mayMakeLinks(root string, caller *Caller) error {
 	return nil
 }
 
-func addGoLink(root, name, title, to string, caller *Caller) (golink.Link, error) {
+func addGoLink(root, name, title, to string, caller *Caller) (l golink.Link, err error) {
 	if err := mayMakeLinks(root, caller); err != nil {
-		return golink.Link{}, err
-	}
-	s, err := loadGoLinks(root)
-	if err != nil {
-		return golink.Link{}, err
-	}
-	l, err := s.Add(name, title, to, time.Now())
-	if err != nil {
 		return l, err
 	}
-	if err := leadsSomewhere(root, l.To); err != nil {
-		return l, err
-	}
-	if err := saveGoLinks(root, s); err != nil {
+	if err := changeGoLinks(root, func(s *golink.Set) error {
+		if l, err = s.Add(name, title, to, time.Now()); err != nil {
+			return err
+		}
+		return leadsSomewhere(root, l.To)
+	}); err != nil {
 		return l, err
 	}
 	return l, recordE(root, caller.auditRecord("link.made", golink.Path+l.Name, audit.Success, map[string]string{"to": l.To, "title": l.Title}))
@@ -85,14 +93,7 @@ func removeGoLink(root, name string, caller *Caller) error {
 	if err := mayMakeLinks(root, caller); err != nil {
 		return err
 	}
-	s, err := loadGoLinks(root)
-	if err != nil {
-		return err
-	}
-	if err := s.Remove(name); err != nil {
-		return err
-	}
-	if err := saveGoLinks(root, s); err != nil {
+	if err := changeGoLinks(root, func(s *golink.Set) error { return s.Remove(name) }); err != nil {
 		return err
 	}
 	return recordE(root, caller.auditRecord("link.removed", golink.Path+name, audit.Success, nil))
@@ -169,7 +170,7 @@ func goLinksNow(root string, days int) (admin.LinksNow, error) {
 	now.Sources, now.Says = buyersFrom(s, counts)
 	did := map[string]int{}
 	for _, r := range now.Sources {
-		did[r.Source] = r.Did()
+		did[r.Source] = r.Did
 	}
 	for _, l := range s.Links {
 		row := admin.LinkRow{Link: l, Did: did[analytics.LinkSource+l.Name]}

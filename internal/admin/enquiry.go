@@ -6,6 +6,7 @@ package admin
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,7 +169,15 @@ func (s *Server) handleEnquiryAct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nothing to do", http.StatusBadRequest)
 		return
 	}
+	// As many answers as the page they wrote on showed.
+	if seen, err := strconv.Atoi(r.PostFormValue("seen")); err != nil || seen != len(e.Replies) {
+		s.showEnquiry(w, r, p, e, map[string]any{"Draft": r.PostFormValue("text"), "Error": asNotice(form.ErrAnswered.Error())})
+		return
+	}
 	if err := s.Inbox.Enquiries.Reply(e, text, p.actor()); err != nil {
+		if now, gerr := s.Inbox.Enquiries.Get(e.Form, e.ID); gerr == nil {
+			e = now
+		}
 		// What they wrote is given back, so a mail server that is away does
 		// not lose it.
 		s.showEnquiry(w, r, p, e, map[string]any{"Draft": r.PostFormValue("text"), "Error": asNotice(err.Error())})

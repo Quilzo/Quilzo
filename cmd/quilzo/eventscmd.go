@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -33,7 +32,8 @@ import (
 // which `quilzo events setup` installs as one feature package, and which an
 // agent can propose the same way.
 
-// siteZone is site.timezone, as the clock upcoming compares with: read again
+// siteZone is site.timezone, or the clock its bookings are on where that is
+// not set, as the clock upcoming compares with: read again
 // a minute after it was last read, so a change is seen without a restart.
 func siteZone(root string) func() *time.Location {
 	var (
@@ -48,12 +48,17 @@ func siteZone(root string) func() *time.Location {
 			return loc
 		}
 		at, loc = time.Now(), time.UTC
+		z := ""
 		if cfg, err := loadConfig(root); err == nil && cfg != nil {
-			if z := strings.TrimSpace(cfg.Raw("site.timezone")); z != "" {
-				if l, err := time.LoadLocation(z); err == nil {
-					loc = l
-				}
+			z = strings.TrimSpace(cfg.Raw("site.timezone"))
+		}
+		if z == "" {
+			if s, err := loadBookingSetup(root); err == nil && s != nil {
+				z = s.Zone
 			}
+		}
+		if l, err := time.LoadLocation(z); err == nil {
+			loc = l
 		}
 		return loc
 	}
@@ -179,8 +184,7 @@ func eventsSetup(root string, caller *Caller) error {
 		return err
 	}
 	// A layout written before events existed has nowhere to show them.
-	if b, err := atomicfile.Read(filepath.Join(newsletterDesignDir, "page.html")); err == nil &&
-		!strings.Contains(string(b), "s.events") {
+	if !layoutDraws("events") {
 		w.Human("%syour layout was made before events: choose your starter again under Design, or run "+
 			"quilzo template use sections --force, for the events section and each event's page%s\n", yellow, reset)
 	}

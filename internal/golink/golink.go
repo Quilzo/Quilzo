@@ -149,7 +149,11 @@ func Lead(to string) (string, error) {
 	if strings.HasPrefix(u.Path+"/", Path) {
 		return "", errors.New("a link cannot lead to another link")
 	}
-	return u.String(), nil
+	// As it is kept: a letter outside English is nine characters of it.
+	if to = u.String(); len(to) > MaxTo {
+		return "", fmt.Errorf("where it leads is at most %d characters, once its letters are written as an address has them", MaxTo)
+	}
+	return to, nil
 }
 
 // Parse reads the links as they are kept, leaving out nothing silently.

@@ -208,7 +208,15 @@ type paidOrders struct {
 	err    error
 }
 
-func (p *paidOrders) Orders(context.Context, int) ([]pay.Order, error) { return p.orders, p.err }
+func (p *paidOrders) OrdersSince(_ context.Context, since time.Time) ([]pay.Order, error) {
+	var out []pay.Order
+	for _, o := range p.orders {
+		if !o.At.Before(since) {
+			out = append(out, o)
+		}
+	}
+	return out, p.err
+}
 
 // Whoever paid through one of this site's links is thanked, and whoever paid
 // the same account for something else is not this site's to write to.

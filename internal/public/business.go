@@ -4,7 +4,10 @@
 package public
 
 import (
+	"time"
+
 	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/listing"
 )
 
 // The business behind the site, on its pages and for machines.
@@ -28,13 +31,18 @@ func (st *Site) business() (business.Details, bool) {
 	return *d, true
 }
 
+// today is the clock on the business's own wall. The server's is somewhere
+// else: by it a shop in Los Angeles that is closed for Christmas was open
+// again at four in the afternoon.
+func (st *Site) today() time.Time { return st.now().In(listing.Zone()) }
+
 func (st *Site) businessData() map[string]any {
 	d, ok := st.business()
 	if !ok {
 		return nil
 	}
-	out := d.Shown(st.Name, st.now())
-	out["plain"] = d.Text(st.Name, st.now())
+	out := d.Shown(st.Name, st.today())
+	out["plain"] = d.Text(st.Name, st.today())
 	return out
 }
 
@@ -45,7 +53,7 @@ func (st *Site) businessLD(page string, body any) string {
 	if !ok || page != st.Index && !shows(body, "business") {
 		return ""
 	}
-	return d.LD(st.Name, st.Description, st.BaseURL, st.now())
+	return d.LD(st.Name, st.Description, st.BaseURL, st.today())
 }
 
 // shows says whether a page has a section of a kind.

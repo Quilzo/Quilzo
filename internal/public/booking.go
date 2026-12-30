@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/pay"
 	"github.com/quilzo/quilzo/internal/throttle"
 )
 
@@ -336,13 +338,15 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	if st.Bookings.Audit != nil {
 		st.Bookings.Audit("booking.made", svc.Name, source, true)
 	}
-	st.convert(r, "booking:"+svc.Name)
 	if held {
+		// Going to pay, and not booked until it is (bookingDeposit).
+		st.convert(r, analytics.PayGoal+pay.DepositPrefix+svc.Name)
 		// Whoever takes bookings is told of it once it is paid for.
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		http.Redirect(w, r, depositAt(x.ID, token, r.PostFormValue("page")), http.StatusSeeOther)
 		return
 	}
+	st.convert(r, "booking:"+svc.Name)
 	if st.Bookings.Notify != nil {
 		st.Bookings.Notify("booking.made", svc.Name, x.ID)
 	}
@@ -439,12 +443,19 @@ func (st *Site) bookingFeed(w http.ResponseWriter, r *http.Request, token string
 	}
 	var events []booking.Event
 	for _, x := range busy {
+		if x.NeverPaid() && !x.Live() {
+			continue // held and let go: never a booking
+		}
 		title := x.Service
 		if svc, ok := setup.Service(x.Service); ok {
 			title = svc.Title
 		}
+		stands := "Booked: "
+		if x.Held() {
+			stands = "Held, not paid yet: "
+		}
 		events = append(events, booking.Event{UID: x.ID + "@quilzo", Start: x.Start, End: x.End(),
-			Summary: "Booked: " + title, Description: "Who booked it is in the admin, under Bookings.",
+			Summary: stands + title, Description: "Who booked it is in the admin, under Bookings.",
 			Cancelled: !x.Live()})
 	}
 	st.calendarFile(w, "bookings.ics", booking.ICS(st.siteLabel()+" bookings", events, now))

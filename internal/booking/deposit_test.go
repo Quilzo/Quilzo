@@ -5,6 +5,7 @@ package booking
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,17 +40,34 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 		t.Error("let go before the half hour was up")
 	}
 	// Paid: kept, and written down once.
-	if y, first, err := b.PaidFor(x.ID, now.Add(10*time.Minute)); err != nil || !first || !y.Kept() || y.Unkept() {
+	if y, first, err := b.PaidFor(x.ID, 1, now.Add(10*time.Minute)); err != nil || !first || !y.Kept() || y.Unkept() {
 		t.Errorf("paid: %+v %v %v", y, first, err)
 	}
-	if _, first, _ := b.PaidFor(x.ID, now.Add(20*time.Minute)); first {
+	if _, first, _ := b.PaidFor(x.ID, 1, now.Add(20*time.Minute)); first {
 		t.Error("paid twice")
 	}
 	if _, gone, _ := b.LetGo(x.ID, now.Add(time.Hour)); gone {
 		t.Error("a paid booking was let go")
 	}
-	if all, _ := b.Awaiting(s, now); len(all) != 0 {
+	// It is looked at for a day more, whether it was paid once again: that
+	// one is owed back, and the booking stands.
+	if all, _ := b.Awaiting(now.Add(20 * time.Hour)); len(all) != 1 {
+		t.Errorf("paid, and not looked at again: %+v", all)
+	}
+	if all, _ := b.Awaiting(now.Add(25 * time.Hour)); len(all) != 0 {
 		t.Errorf("still waiting for %+v", all)
+	}
+	if y, _, err := b.PaidFor(x.ID, 2, now.Add(time.Hour)); err != nil || !y.Kept() || y.Extra != 1 || !y.Owed() {
+		t.Errorf("paid once more: %+v %v", y, err)
+	}
+	if y, _, _ := b.PaidFor(x.ID, 2, now.Add(2*time.Hour)); y.Extra != 1 {
+		t.Errorf("one payment counted twice: %+v", y)
+	}
+	if y, err := b.GaveBack(x.ID, now.Add(3*time.Hour)); err != nil || y.Owed() || y.Back != nil || !y.Kept() {
+		t.Errorf("one of two given back: %+v %v", y, err)
+	}
+	if y, _, _ := b.PaidFor(x.ID, 2, now.Add(4*time.Hour)); y.Owed() {
+		t.Errorf("given back, and owed again: %+v", y)
 	}
 
 	// Not paid, it is let go and the time is free. Paid late, with the time
@@ -62,10 +80,10 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 	if z, gone, err := b.LetGo(y.ID, now.Add(31*time.Minute)); err != nil || !gone || z.Live() || z.By != Unpaid {
 		t.Fatalf("not let go: %+v %v", z, err)
 	}
-	if all, _ := b.Awaiting(s, now.Add(time.Hour)); len(all) != 1 {
+	if all, _ := b.Awaiting(now.Add(time.Hour)); !slices.ContainsFunc(all, func(x Busy) bool { return x.ID == y.ID }) {
 		t.Errorf("one let go an hour ago is not looked for: %+v", all)
 	}
-	if z, _, err := b.PaidFor(y.ID, now.Add(2*time.Hour)); err != nil || !z.Kept() {
+	if z, _, err := b.PaidFor(y.ID, 1, now.Add(2*time.Hour)); err != nil || !z.Kept() {
 		t.Errorf("paid late: %+v %v", z, err)
 	}
 
@@ -83,7 +101,7 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z, first, err := b.PaidFor(a.ID, now.Add(2*time.Hour)); err != nil || !first || z.Live() || !z.Unkept() {
+	if z, first, err := b.PaidFor(a.ID, 1, now.Add(2*time.Hour)); err != nil || !first || z.Live() || !z.Unkept() {
 		t.Errorf("paid for a time that is gone: %+v %v", z, err)
 	}
 	if o, err := b.Find(other.ID); err != nil || !o.Kept() {
@@ -97,10 +115,24 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 	if _, err := b.Cancel(c.ID, tok, "visitor", now); err != nil {
 		t.Fatal(err)
 	}
-	if z, _, _ := b.PaidFor(c.ID, now.Add(time.Minute)); z.Live() || !z.Unkept() {
+	if all, _ := b.Awaiting(now.Add(time.Hour)); !slices.ContainsFunc(all, func(x Busy) bool { return x.ID == c.ID }) {
+		t.Error("its visitor may have been paying as they gave it up, and nobody looks")
+	}
+	if z, _, _ := b.PaidFor(c.ID, 1, now.Add(time.Minute)); z.Live() || !z.Unkept() {
 		t.Errorf("a cancelled booking stands again: %+v", z)
-	} else if z.GoesBack() {
-		t.Error("one its visitor gave up goes back whatever the terms say")
+	} else if !z.GoesBack() {
+		t.Error("their deposit came after they gave the time up, and is not owed back")
+	}
+	// One paid for and then given up is as the terms say.
+	d, tok, err := b.ReserveHeld(s, s.Services[0], ten.AddDate(0, 0, 1).Add(time.Hour), now, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.PaidFor(d.ID, 1, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if z, err := b.Cancel(d.ID, tok, "visitor", now.Add(time.Hour)); err != nil || !z.Unkept() || z.GoesBack() || z.Owed() {
+		t.Errorf("paid, then given up: %+v %v", z, err)
 	}
 	// What is given back is said once, and never of one that stands.
 	if z, _ := b.Find(a.ID); !z.GoesBack() {
@@ -114,8 +146,58 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if _, _, err := b.PaidFor("../../x", now); !errors.Is(err, ErrNotFound) {
+	if _, _, err := b.PaidFor("../../x", 1, now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an id that is none: %v", err)
+	}
+}
+
+// What is owed is kept in view for as long as it is owed, however long ago the
+// appointment was and however far ahead bookings are taken now.
+func TestWhatIsOwedStaysInView(t *testing.T) {
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := depositSetup()
+	s.AheadDays = 300
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	ann := Details{Name: "Ann", Email: "ann@example.com"}
+	for _, c := range []struct {
+		name string
+		at   time.Time
+	}{{"soon", time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)}, {"far", time.Date(2027, 9, 27, 9, 0, 0, 0, time.UTC)}} {
+		name, at := c.name, c.at
+		x, _, err := b.ReserveHeld(s, s.Services[0], at, now, ann)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if all, _ := b.Awaiting(now); len(all) != 1 {
+			t.Errorf("%s: not looked for: %+v", name, all)
+		}
+		if _, _, err := b.PaidFor(x.ID, 1, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Cancel(x.ID, "", "site", now.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		// Long after its appointment, and after who booked is forgotten.
+		late := at.AddDate(0, 0, 100)
+		if _, err := b.Expire(s.Keep(), late); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := b.Unsettled(late); err != nil || len(all) != 1 || all[0].When.ID != x.ID || all[0].Who.Email != "" {
+			t.Fatalf("%s: a deposit owed is out of sight: %+v %v", name, all, err)
+		}
+		if _, err := b.GaveBack(x.ID, late); err != nil {
+			t.Fatal(err)
+		}
+		if all, _ := b.Unsettled(late); len(all) != 0 {
+			t.Errorf("%s: given back, and still owed: %+v", name, all)
+		}
+		if n, _ := b.Expire(s.Keep(), late); n != 1 {
+			t.Errorf("%s: settled, and kept: %d", name, n)
+		}
+		now = late
 	}
 }
 
@@ -139,5 +221,36 @@ func TestADepositSaysItsTerms(t *testing.T) {
 	s.Services[0].Deposit, s.Currency, s.DepositTerms = 0, "", ""
 	if err := s.Validate(); err != nil {
 		t.Errorf("with no deposit: %v", err)
+	}
+}
+
+// Nobody came: said of one that has been, taken back again, and never of one
+// that is cancelled or still to come.
+func TestNobodyCame(t *testing.T) {
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := depositSetup()
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	x, tok, err := b.Reserve(s, s.Services[0], at, now, Details{Name: "Ann", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Missed(x.ID, false, at.Add(-time.Minute)); err != ErrNotMissed {
+		t.Errorf("missed before it began: %v", err)
+	}
+	if y, err := b.Missed(x.ID, false, at.Add(time.Minute)); err != nil || y.Missed == nil {
+		t.Errorf("%+v %v", y, err)
+	}
+	if y, err := b.Missed(x.ID, true, at.Add(time.Hour)); err != nil || y.Missed != nil {
+		t.Errorf("not taken back: %+v %v", y, err)
+	}
+	if _, err := b.Cancel(x.ID, tok, "site", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Missed(x.ID, false, at.Add(time.Hour)); err != ErrNotMissed {
+		t.Errorf("cancelled, and missed: %v", err)
 	}
 }

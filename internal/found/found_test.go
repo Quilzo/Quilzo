@@ -71,7 +71,8 @@ func TestEachCheckFindsItsFault(t *testing.T) {
 		{"business", "bad letter", func(s *Site) { s.Business, s.Broken = nil, "bad letter" }},
 		{"act", "", func(s *Site) { s.Pages["home"] = page("Hart's", "Bread.") }},
 		{"act", "", func(s *Site) {
-			s.Pages["home"] = page("Hart's", "Bread.", sec("cta", map[string]any{"cta": map[string]any{"label": "Read on", "href": "/find-us"}}))
+			s.Pages["story"] = page("Our story", "How we began.")
+			s.Pages["home"] = page("Hart's", "Bread.", sec("cta", map[string]any{"cta": map[string]any{"label": "Read on", "href": "/story"}}))
 		}},
 		{"described", "Without a description: order.", func(s *Site) { delete(s.Pages["order"].(map[string]any), "description") }},
 		{"described", "With the same title: find-us and order.", func(s *Site) { s.Pages["order"].(map[string]any)["title"] = "Find  Us" }},

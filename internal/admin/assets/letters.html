@@ -48,8 +48,9 @@
 {{if $.CanChange}}<details><summary>{{if .On}}Change it{{else}}Set it up{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/letters/do" class="param-form">
 <label for="fr-words">What it says</label><textarea id="fr-words" name="words" rows="2" maxlength="300">{{.Words}}</textarea>
-<label for="fr-to">The page they pass on</label><input id="fr-to" name="to" value="{{.To}}" maxlength="300" placeholder="/book">
+<label for="fr-to">The page they pass on</label><input id="fr-to" name="to" value="{{.To}}" maxlength="300" placeholder="/shop">
 {{if .Codes}}<label for="fr-code">A voucher code for the friend</label><select id="fr-code" name="code"><option value="">None</option>{{$now := .Code}}{{range .Codes}}<option{{if eq . $now}} selected{{end}}>{{.}}</option>{{end}}</select>
+<p class="hint">A code takes something off what is sold at a Buy button. It does nothing on a booking or its deposit, so do not give one with a page to book on.</p>
 {{else}}<p class="hint">To give the friend something off, make a voucher code under <a href="/pay">Payments</a> first.</p>{{end}}
 <div class="auto-controls"><button type="submit" name="do" value="friend">{{if .On}}Save{{else}}Turn it on{{end}}</button>{{if .On}}<button type="submit" name="do" value="friend-off" class="btn-text">Turn it off</button>{{end}}</div>
 </form></details>{{end}}

@@ -197,9 +197,10 @@ func (st *Site) howWasIt(w http.ResponseWriter, r *http.Request) {
 	action := "review.changed"
 	if first {
 		action = "review.left"
-		if rv.Notify != nil {
-			rv.Notify(e.Of, e.ID)
-		}
+	}
+	if rv.Notify != nil && (first || v.Stars != e.Said.Stars || v.Words != e.Said.Words || v.Name != e.Said.Name) {
+		// Changed too: kind words that were answered may be anything now.
+		rv.Notify(e.Of, e.ID)
 	}
 	audit(action, true)
 	v = st.saidView(e, token)

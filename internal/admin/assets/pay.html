@@ -44,7 +44,7 @@
 {{if .Vouchers}}<div class="table-wrap"><table>
   <thead><tr><th scope="col">Code</th><th scope="col">Takes off</th><th scope="col">Last day</th><th scope="col">Used</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{{range .Vouchers}}<tr>
-    <td><strong>{{.Code}}</strong>{{if .Ended}} <span class="tag tag-warn">ended</span>{{end}}</td>
+    <td><strong>{{.Code}}</strong>{{if .Ended}} <span class="tag tag-warn">ended</span>{{end}}{{with .NotOn}}<br><span class="hint">It would leave too little to pay for {{.}}, so the checkout there takes no code.</span>{{end}}</td>
     <td>{{.Off}}</td><td>{{if .Until}}{{.Until}}{{else}}<span class="hint">none</span>{{end}}</td>
     <td>{{if lt .Used 0}}<span class="hint">not known</span>{{else}}{{.Used}}{{if .Most}} of {{.Most}}{{end}}{{end}}</td>
     <td><form method="post" action="/pay/act"><input type="hidden" name="do" value="voucher-stop"><input type="hidden" name="code" value="{{.Code}}"><button type="submit" class="btn-text">Stop<span class="visually-hidden"> {{.Code}}</span></button></form></td>

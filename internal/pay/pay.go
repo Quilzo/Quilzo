@@ -377,9 +377,9 @@ type Options struct {
 	Done string `json:"done,omitempty"`
 
 	// had is how many links the book has held for the offer being made, and
-	// codes whether a buyer has a voucher code to type (WithCodes).
+	// codes the voucher codes a buyer may have to type (WithCodes).
 	had   int
-	codes bool
+	codes []Voucher
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -415,8 +415,10 @@ type Provider interface {
 	// key it holds: active, in its account and in its mode.
 	Selling(ctx context.Context) (map[string]bool, error)
 	Orders(ctx context.Context, limit int) ([]Order, error)
-	// PaidThrough is the latest completed checkouts of one link.
-	PaidThrough(ctx context.Context, l Link) ([]Order, error)
+	// OrdersSince is every completed checkout since a time.
+	OrdersSince(ctx context.Context, since time.Time) ([]Order, error)
+	// PaidThrough is the completed checkouts of one link since a time.
+	PaidThrough(ctx context.Context, l Link, since time.Time) ([]Order, error)
 	// MakeVoucher makes a code, StopVoucher ends one, Used is how often one
 	// was, and TakeCodes gives a link's checkout the box to type one in, or
 	// takes it away (voucher.go).
@@ -498,7 +500,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		b.Retire(l.Ref, now)
 		retired = append(retired, l)
 	}
-	failed = append(failed, b.takeCodes(ctx, p, opts.codes)...)
+	failed = append(failed, b.takeCodes(ctx, p, opts)...)
 	if len(failed) > 0 {
 		shown := failed
 		if len(shown) > 5 {

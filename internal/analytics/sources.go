@@ -82,6 +82,12 @@ func Source(r *http.Request) string {
 	switch from {
 	case "letter", "newsletter", "email", "e-mail", "mail":
 		return FromLetters
+	case "meta", "fb", "ig", "an", "msg", "facebook_ads", "facebook-ads", "instagram_ads", "instagram-ads", "wa", "yt", "li":
+		// What Meta's own tags and the usual habits call them. Said before
+		// the assistants, one of which is meta.ai.
+		return FromSocial
+	case "com.google.android.googlequicksearchbox":
+		return FromSearch
 	case "google_business", "google-business", "gbp", "gmb", "googlemaps", "google-maps", "google_maps", "maps":
 		return FromMaps
 	}
@@ -157,6 +163,11 @@ func (c *Counter) place(v uint64, source string) {
 	if known && (was != FromNowhere || source == FromNowhere) || !known && len(c.from) >= MaxVisitors {
 		return
 	}
+	if known && c.acts(v) {
+		// What they did is counted for where they came from when they did it,
+		// and they are left beside it.
+		return
+	}
 	if known {
 		if c.day.Sources[was]--; c.day.Sources[was] <= 0 {
 			delete(c.day.Sources, was)
@@ -166,13 +177,58 @@ func (c *Counter) place(v uint64, source string) {
 	c.day.Sources[source]++
 }
 
-// acted counts a goal for the place its visitor came from. Called with the
-// lock, once for each visitor and goal in a day.
-func (c *Counter) acted(v uint64, goal string) {
-	if c.day.Acted[goal] == nil {
-		c.day.Acted[goal] = map[string]int{}
+// The kinds of thing people do, and did for any that is worth money or an
+// answer.
+const (
+	booked = "booked"
+	wrote  = "wrote"
+	paying = "paying"
+	joined = "joined"
+	did    = "did"
+)
+
+// kindsOf is what reaching a goal counts as.
+func kindsOf(goal string) []string {
+	switch {
+	case strings.HasPrefix(goal, "booking:"):
+		return []string{booked, did}
+	case strings.HasPrefix(goal, "form:"):
+		return []string{wrote, did}
+	case strings.HasPrefix(goal, PayGoal):
+		return []string{paying, did}
+	case goal == "newsletter":
+		return []string{joined}
 	}
-	c.day.Acted[goal][c.fromOf(v)]++
+	return nil
+}
+
+// acted counts a goal for the place its visitor came from, people and not
+// presses: somebody who opens four things to pay for them goes to pay once.
+// Called with the lock.
+func (c *Counter) acted(v uint64, goal string) {
+	for _, kind := range kindsOf(goal) {
+		if c.did[kind] == nil {
+			c.did[kind] = map[uint64]bool{}
+		}
+		if c.did[kind][v] || len(c.did[kind]) >= MaxVisitors {
+			continue
+		}
+		c.did[kind][v] = true
+		if c.day.Acted[kind] == nil {
+			c.day.Acted[kind] = map[string]int{}
+		}
+		c.day.Acted[kind][c.fromOf(v)]++
+	}
+}
+
+// acts says that a visitor did something today.
+func (c *Counter) acts(v uint64) bool {
+	for _, who := range c.did {
+		if who[v] {
+			return true
+		}
+	}
+	return false
 }
 
 // SourceRow is one place: how many came, and how many of them did each thing.
@@ -180,12 +236,10 @@ type SourceRow struct {
 	Source, Title string
 	Visitors      int
 	// Booked, Wrote, Paying and Joined are the visitors who booked a time,
-	// sent a form, went to pay, and joined the newsletter.
-	Booked, Wrote, Paying, Joined int
+	// sent a form, went to pay, and joined the newsletter. Did is those who
+	// did any of the first three, each once.
+	Booked, Wrote, Paying, Joined, Did int
 }
-
-// Did is everybody who did something worth money or an answer.
-func (r SourceRow) Did() int { return r.Booked + r.Wrote + r.Paying }
 
 // PayGoal is what a visitor who goes to pay reaches, before the offer's name.
 const PayGoal = "pay:"
@@ -204,18 +258,19 @@ func Sources(days []Day) []SourceRow {
 		for s, n := range d.Sources {
 			of(s).Visitors += n
 		}
-		for goal, by := range d.Acted {
+		for kind, by := range d.Acted {
 			for s, n := range by {
-				r := of(s)
-				switch {
-				case strings.HasPrefix(goal, "booking:"):
+				switch r := of(s); kind {
+				case booked:
 					r.Booked += n
-				case strings.HasPrefix(goal, "form:"):
+				case wrote:
 					r.Wrote += n
-				case strings.HasPrefix(goal, PayGoal):
+				case paying:
 					r.Paying += n
-				case goal == "newsletter":
+				case joined:
 					r.Joined += n
+				case did:
+					r.Did += n
 				}
 			}
 		}
@@ -226,8 +281,8 @@ func Sources(days []Day) []SourceRow {
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		if a.Did() != b.Did() {
-			return a.Did() > b.Did()
+		if a.Did != b.Did {
+			return a.Did > b.Did
 		}
 		if a.Visitors != b.Visitors {
 			return a.Visitors > b.Visitors
@@ -245,28 +300,34 @@ const Enough = 10
 // too few to say.
 func Says(rows []SourceRow) string {
 	did, seen := 0, 0
+	var silent, top SourceRow
 	for _, r := range rows {
-		did += r.Did()
+		did += r.Did
 		seen += r.Visitors
+		switch {
+		case r.Source == FromNowhere:
+			silent = r
+		case r.Did > top.Did:
+			top = r
+		}
 	}
 	if did < Enough {
 		return ""
 	}
-	for _, r := range rows {
-		if r.Source == FromNowhere {
-			continue
-		}
-		if r.Did() == 0 {
-			break
-		}
-		says := share(r.Did(), did) + " who booked, wrote or went to pay came from " + r.Title + "."
-		// Few lookers and many buyers is the news worth having.
-		if seen > 0 && r.Did()*seen >= 2*did*r.Visitors && r.Visitors > 0 {
-			says += " They do so at least twice as often as visitors do on average."
-		}
-		return says
+	const apart = " A link of its own on each poster, card and profile tells you."
+	if 2*silent.Did > did || top.Did == 0 {
+		return "Most who booked, wrote or went to pay came without saying from where." + apart
 	}
-	return "Most who booked, wrote or went to pay came without saying from where. A link of its own on each poster, card and profile tells you."
+	if silent.Did >= top.Did {
+		return "Of those who say where they came from, the most who booked, wrote or went to pay came from " + top.Title + "." + apart
+	}
+	says := share(top.Did, did) + " who booked, wrote or went to pay came from " + top.Title + "."
+	// Few lookers and many buyers is the news worth having, from enough of
+	// them that it is not luck.
+	if top.Did >= Enough/2 && top.Visitors > 0 && top.Did*seen >= 2*did*top.Visitors {
+		says += " They do so at least twice as often as visitors do on average."
+	}
+	return says
 }
 
 // share is a part of a whole as somebody would say it.

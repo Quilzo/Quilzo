@@ -20,6 +20,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/seo"
 )
@@ -43,6 +44,11 @@ type Site struct {
 	// Priced says that a page shows what something costs from elsewhere than
 	// its own words: a service that can be booked on it, or a product.
 	Priced bool
+	// Sold is the listing whose rows have a Buy button, "" for none.
+	Sold string
+	// Unseen are fields the products say and the listing of them leaves out,
+	// so that no list has them.
+	Unseen []string
 }
 
 // Product is one that is left out of the lists, and what it lacks.
@@ -143,31 +149,50 @@ func (s Site) act() Point {
 // Leads says whether a page leads to something to do: there is something on
 // it, or on a page it links to.
 func (s Site) Leads(body any) bool {
-	if acts(body) {
+	if s.acts(body) {
 		return true
 	}
 	yes := false
 	links(body, func(href string) {
 		u, err := url.Parse(href)
-		if err != nil || u.Host != "" {
+		if err != nil || u.Host != "" && !strings.EqualFold(u.Hostname(), s.host()) {
 			return
 		}
-		if name := strings.Trim(u.Path, "/"); name != "" {
-			yes = yes || acts(s.Pages[name])
+		name := strings.Trim(u.Path, "/")
+		if name == "" {
+			return
+		}
+		for _, way := range []string{"ask/", "go/", "buy/", "form/"} {
+			// A chatbot of the site's, or a link of the owner's own.
+			yes = yes || strings.HasPrefix(name, way)
+		}
+		yes = yes || s.acts(s.Pages[name])
+		// A product's own page is under the page that shows them all.
+		if i := strings.LastIndex(name, "/"); i > 0 {
+			yes = yes || s.sells(s.Pages[name[:i]])
 		}
 	})
 	return yes
 }
 
+// sells says whether a page shows what is for sale, each with its button.
+func (s Site) sells(body any) bool {
+	return s.Sold != "" && slices.Contains(listing.On(body), s.Sold)
+}
+
 // acts says whether a page has something to do on it: a form, a booking, an
 // app, a way to pay, to call or to write.
-func acts(body any) bool {
+func (s Site) acts(body any) bool {
 	page, _ := body.(map[string]any)
-	if f, _ := page["form"].(string); f != "" {
+	if f, _ := page["form"].(string); f != "" || s.sells(body) {
 		return true
 	}
-	for _, s := range section.On(body) {
-		if slices.Contains([]string{"booking", "app_data", "ask"}, s.Kind) {
+	for _, on := range section.On(body) {
+		if slices.Contains([]string{"booking", "app_data", "ask"}, on.Kind) {
+			return true
+		}
+		// It is drawn with the telephone number and the address to press.
+		if on.Kind == "business" && s.Business != nil && (s.Business.Phone != "" || s.Business.Email != "") {
 			return true
 		}
 	}
@@ -259,6 +284,12 @@ func (s Site) products() Point {
 			lack = append(lack, u.Name+" lacks "+list(u.Lacks))
 		}
 		p.Detail = strings.Join(lack, "; ") + "."
+	}
+	if len(s.Unseen) > 0 {
+		// Said to be what it is not is worse than left out: a jar of another
+		// maker's goes out as the shop's own, and a used one as new.
+		p.Done = false
+		p.Detail = strings.TrimSpace(p.Detail + " Your products say " + list(s.Unseen) + ", and the listing they are taken from does not show it, so no search is told. Add it to that listing’s fields.")
 	}
 	return p
 }

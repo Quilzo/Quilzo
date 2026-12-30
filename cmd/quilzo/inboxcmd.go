@@ -8,12 +8,14 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/out"
@@ -138,9 +140,14 @@ func cmdInbox(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		enquiries, err := listEnquiries(root, time.Now())
-		if err != nil {
-			return err
+		var enquiries []admin.Enquiry
+		may := mayReadEnquiries(root)
+		if may == nil {
+			if enquiries, err = listEnquiries(root, time.Now()); err != nil {
+				return err
+			}
+		} else {
+			w.Notes().Human("  What came through the forms is left out: %v\n", may)
 		}
 		if w.Mode == out.JSON {
 			rows := make([]map[string]any, 0, len(all))
@@ -170,12 +177,20 @@ func cmdInbox(root string, args []string) error {
 			fmt.Println("  nobody has written")
 			return nil
 		}
+		// Whoever has waited longest first, however they wrote.
+		type line struct {
+			waiting bool
+			at      time.Time
+			text    string
+		}
+		var lines []line
 		for _, e := range enquiries {
 			state := "answered"
 			if e.Waiting() {
 				state = "waiting"
 			}
-			fmt.Printf("  enquiry/%s/%s  %-8s %s\n", e.Form, e.ID, state, onOneLine(truncate(e.Said, 70)))
+			lines = append(lines, line{e.Waiting(), time.Unix(e.At, 0),
+				fmt.Sprintf("  enquiry/%s/%s  %-8s %s", e.Form, e.ID, state, onOneLine(truncate(e.Said, 70)))})
 		}
 		for _, c := range all {
 			state := "answered"
@@ -185,12 +200,27 @@ func cmdInbox(root string, args []string) error {
 			case c.Closed:
 				state = "ended"
 			}
-			last := ""
+			last, at := "", c.Opened
 			if n := len(c.Messages); n > 0 {
-				last = c.Messages[n-1].Text
+				last, at = c.Messages[n-1].Text, c.Messages[n-1].At
 			}
-			fmt.Printf("  %s/%s  %-8s %s\n", c.Assistant, c.ID, state,
-				onOneLine(truncate(last, 70)))
+			lines = append(lines, line{c.Waiting(), at,
+				fmt.Sprintf("  %s/%s  %-8s %s", c.Assistant, c.ID, state, onOneLine(truncate(last, 70)))})
+		}
+		slices.SortStableFunc(lines, func(a, b line) int {
+			switch {
+			case a.waiting != b.waiting:
+				if a.waiting {
+					return -1
+				}
+				return 1
+			case a.waiting:
+				return a.at.Compare(b.at)
+			}
+			return b.at.Compare(a.at)
+		})
+		for _, l := range lines {
+			fmt.Println(l.text)
 		}
 		return nil
 	case "show":
@@ -198,6 +228,9 @@ func cmdInbox(root string, args []string) error {
 			return inboxUsage()
 		}
 		if name, id, ok := enquiryRef(args[1]); ok {
+			if err := mayReadEnquiries(root); err != nil {
+				return err
+			}
 			return showEnquiry(root, name, id)
 		}
 		name, id, err := splitConversation(args[1])
@@ -260,6 +293,12 @@ func cmdInbox(root string, args []string) error {
 		return nil
 	}
 	return inboxUsage()
+}
+
+// mayReadEnquiries says whether whoever asks may read what was sent through a
+// form, as the screens ask.
+func mayReadEnquiries(root string) error {
+	return authorise(root, resolveCaller(root, ""), auth.ActEditDraft, "/")
 }
 
 // visitorCanRead refuses a reply the visitor has no way to read. A

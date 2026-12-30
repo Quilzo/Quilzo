@@ -74,6 +74,9 @@ type VoucherNow struct {
 	Most  int    `json:"most,omitempty"`
 	Used  int    `json:"used"`
 	Ended bool   `json:"ended,omitempty"`
+	// NotOn is something for sale that it would leave too little to pay for,
+	// so that the checkout there takes no code.
+	NotOn string `json:"not_on,omitempty"`
 }
 
 func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {

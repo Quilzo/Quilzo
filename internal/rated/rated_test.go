@@ -155,7 +155,7 @@ func TestNothingIsGainedByHiding(t *testing.T) {
 		t.Errorf("%v from %v", got["average"], got["from"])
 	}
 	plain := got["plain"].(string)
-	if strings.Contains(plain, "0113") || !strings.Contains(plain, "private details") || !strings.Contains(plain, "1 out of 5, Cat") || !strings.Contains(plain, "Hair answered: We are sorry, Cat.") || !strings.Contains(plain, "Wonderful.") {
+	if strings.Contains(plain, "0113") || !strings.Contains(plain, "private details") || !strings.Contains(plain, "1 out of 5, A customer,") || !strings.Contains(plain, "Hair answered: We are sorry, Cat.") || !strings.Contains(plain, "Wonderful.") {
 		t.Errorf("shown:\n%s", plain)
 	}
 	if got := Shown(all, a, "", 1, "Hair", time.UTC); got["average"] != "3.7" || len(got["rows"].([]any)) != 1 {

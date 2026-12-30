@@ -372,6 +372,7 @@ bookings (appointments on the site: one calendar, its hours, its services; who b
                                            a booking section naming a service
   quilzo booking list [--days N] [--past N]   who booked what, when
   quilzo booking cancel ID [--erase] [--yes]   cancel for the site; --erase forgets who booked as well
+  quilzo booking missed ID [--undo]        nobody came, so nobody is asked how it was
   quilzo booking paid ID                   its deposit came another way, so it is kept
   quilzo booking returned ID               you gave its deposit back, where it was paid
   quilzo booking pause | resume            stop and start taking new bookings

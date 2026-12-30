@@ -17,7 +17,7 @@
 
 {{if .Sends}}
 <form method="post" action="/inbox/enquiry" class="conv-reply">
-  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}">
+  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}"><input type="hidden" name="seen" value="{{len .E.Replies}}">
   <p><label for="reply">{{if .E.Replies}}Write again{{else}}Your answer{{end}}</label><textarea id="reply" name="text" rows="10" maxlength="{{.MaxReply}}">{{.Draft}}</textarea></p>
   {{with .DraftBy}}<p class="hint">Drafted by {{.}}. Read it before it goes.</p>{{end}}
   {{if .DraftSources}}<p class="hint">From:</p><ul class="hint">{{range .DraftSources}}<li>{{.}}</li>{{end}}</ul>{{end}}
@@ -29,7 +29,7 @@
 {{else}}
 <p class="notice">This Quilzo cannot send mail yet, so an answer goes from your own. <a href="/mail">Set up mail</a> and you can answer from here.</p>
 <form method="post" action="/inbox/enquiry" class="conv-reply">
-  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}">
+  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}"><input type="hidden" name="seen" value="{{len .E.Replies}}">
   {{if .Draft}}<p class="as-said">{{.Draft}}</p>{{end}}
   <p class="actions"><a class="btn" href="{{.Own}}">Answer from my own mail</a>
     <button type="submit" name="do" value="suggest" class="btn-tonal">Suggest an answer</button>

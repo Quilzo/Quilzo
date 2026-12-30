@@ -824,6 +824,7 @@ var commandNeeds = map[string]need{
 	"booking setup":   {action: auth.ActView},
 	"booking example": {action: auth.ActView},
 	"booking cancel":  {action: auth.ActEditDraft},
+	"booking missed":  {action: auth.ActEditDraft},
 	"booking pause":   {action: auth.ActPublish},
 	"booking resume":  {action: auth.ActPublish},
 	"booking feed":    {action: auth.ActPublish},
@@ -1849,7 +1850,8 @@ var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"provenance": "check", "prov": "check", "integrations": "list", "integration": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
-	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree"}
+	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree",
+	"letters": "show", "reviews": "list", "go": "list"}
 
 // layoutHint is said after a refusal to write a layout.
 const layoutHint = "a layout is the markup every page that names it renders through, " +

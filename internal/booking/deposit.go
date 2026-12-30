@@ -45,10 +45,17 @@ func (b Busy) Kept() bool { return b.Live() && !b.Held() }
 // Unkept is one whose deposit was paid and that does not stand.
 func (b Busy) Unkept() bool { return !b.Live() && b.Paid != nil }
 
-// GoesBack is one of those whoever booked did not give up: the site cancelled
-// it, or their money came after somebody else had the time. When they did,
-// the owner's own terms say.
-func (b Busy) GoesBack() bool { return b.Unkept() && b.By != "visitor" }
+// GoesBack is one of those whose deposit is owed back whatever the owner's
+// terms say: the site cancelled it, the money came after somebody else had
+// the time, or it came after they gave the time up, which the owner had not
+// been told of as a booking yet.
+func (b Busy) GoesBack() bool {
+	return b.Unkept() && (b.By != "visitor" || b.Paid.After(*b.Cancelled))
+}
+
+// Owed is one with money to give back: that of one that does not stand, or
+// what was paid for it more than once.
+func (b Busy) Owed() bool { return b.GoesBack() && b.Back == nil || b.Extra > 0 }
 
 // NeverPaid is one whose deposit was asked for and did not come.
 func (b Busy) NeverPaid() bool { return b.Hold != nil && b.Paid == nil }
@@ -84,17 +91,27 @@ func (b *Book) update(id string, do func(x *Busy) bool) (Busy, error) {
 	return Busy{}, ErrNotFound
 }
 
-// PaidFor writes down that a booking's deposit was paid. One that was let go
-// for want of it stands again when its time is still free, since somebody who
-// paid a minute late expects to come; otherwise it is owed back. first says
-// that it was not written down before.
-func (b *Book) PaidFor(id string, now time.Time) (x Busy, first bool, err error) {
+// PaidFor writes down that a booking's deposit was paid, and in how many
+// payments: 0 when somebody says that it came another way. One that was let
+// go for want of it stands again when its time is still free, since somebody
+// who paid a minute late expects to come; otherwise it is owed back. first
+// says that it was not written down before.
+//
+// A page says "Pay" until the payment has been seen, so somebody who comes
+// back to it may pay twice. All but one of the payments is owed back, and all
+// of them where it had come another way.
+func (b *Book) PaidFor(id string, payments int, now time.Time) (x Busy, first bool, err error) {
 	x, err = b.update(id, func(x *Busy) bool {
 		if x.Paid != nil {
-			return false
+			more := payments - x.Payments
+			if more <= 0 {
+				return false
+			}
+			x.Payments, x.Extra = payments, x.Extra+more
+			return true
 		}
 		at := now.UTC()
-		x.Paid, first = &at, true
+		x.Paid, x.Payments, x.Extra, first = &at, payments, max(payments-1, 0), true
 		if !x.Live() && x.By == Unpaid && now.Before(x.Start) {
 			// Every booking near it, which may be in the next month's file.
 			if near, err := b.Busy(x.Start, x.Until); err == nil && !clash(near, x.Start, x.Until) {
@@ -119,17 +136,19 @@ func (b *Book) LetGo(id string, now time.Time) (x Busy, gone bool, err error) {
 	return x, gone, err
 }
 
-// GaveBack writes down that a deposit was given back, which was done where it
-// was paid.
+// GaveBack writes down that what was owed for a booking was given back, which
+// was done where it was paid.
 func (b *Book) GaveBack(id string, now time.Time) (Busy, error) {
 	did := false
 	x, err := b.update(id, func(x *Busy) bool {
-		if !x.Unkept() || x.Back != nil {
-			return false
+		if x.Extra > 0 {
+			x.Extra, did = 0, true
 		}
-		at := now.UTC()
-		x.Back, did = &at, true
-		return true
+		if x.Unkept() && x.Back == nil {
+			at := now.UTC()
+			x.Back, did = &at, true
+		}
+		return did
 	})
 	if err == nil && !did {
 		err = ErrNothingOwed
@@ -140,21 +159,61 @@ func (b *Book) GaveBack(id string, now time.Time) (Busy, error) {
 // ErrNothingOwed is a deposit said to be given back that is not owed.
 var ErrNothingOwed = errors.New("that booking has no deposit to give back")
 
-// asked is how long after a time was let go its deposit is still looked for.
-const asked = 48 * time.Hour
+const (
+	// asked is how long after a booking ended its deposit is still looked
+	// for: a payment from a bank account can take many days to arrive.
+	asked = 14 * 24 * time.Hour
+	// again is how long after a deposit was paid it is looked at whether it
+	// was paid once more.
+	again = 24 * time.Hour
+)
 
-// Awaiting are the bookings whose deposit has not been seen: those held, and
-// those let go lately, whose deposit may have come late.
-func (b *Book) Awaiting(s *Setup, now time.Time) ([]Busy, error) {
-	all, err := b.Busy(now.AddDate(0, 0, -1), now.AddDate(0, 0, s.Ahead()+1))
+// Awaiting are the bookings whose payments are still looked for: those held;
+// those that ended before their deposit was seen, whoever ended them, since
+// somebody may have been paying meanwhile; and those just paid for. As far
+// ahead as bookings can ever be taken: how far they are now may have been
+// further when one was made.
+func (b *Book) Awaiting(now time.Time) ([]Busy, error) {
+	all, err := b.Busy(now.Add(-asked), now.AddDate(0, 0, MaxAhead+1))
 	if err != nil {
 		return nil, err
 	}
 	var out []Busy
 	for _, x := range all {
-		late := !x.Live() && x.By == Unpaid && x.Cancelled != nil && now.Sub(*x.Cancelled) < asked
-		if x.Hold != nil && x.Paid == nil && (x.Live() || late) {
+		switch {
+		case x.Hold == nil:
+		case x.Paid != nil:
+			if now.Sub(*x.Paid) < again {
+				out = append(out, x)
+			}
+		case x.Live() || now.Sub(*x.Cancelled) < asked:
 			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// owedFor is how long after its appointment a booking is kept for the money
+// owed for it, when nobody has said that it was given back.
+const owedFor = 365 * 24 * time.Hour
+
+// Unsettled are the bookings with money to give back, however long ago they
+// were or far ahead they are, and those cancelled lately by whoever booked
+// them, whose deposit goes back if the owner's terms say so. By start, with
+// who made each while that is known.
+func (b *Book) Unsettled(now time.Time) ([]Booking, error) {
+	all, err := b.Busy(now.Add(-owedFor), now.AddDate(0, 0, MaxAhead+1))
+	if err != nil {
+		return nil, err
+	}
+	var out []Booking
+	for _, x := range all {
+		if x.Owed() || x.Unkept() && x.Back == nil && now.Sub(*x.Cancelled) < 30*24*time.Hour {
+			d, err := b.ReadDetails(x.ID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+			out = append(out, Booking{When: x, Who: d})
 		}
 	}
 	return out, nil

@@ -320,6 +320,29 @@ func (b *Book) Cancel(id, token, by string, now time.Time) (Busy, error) {
 	return Busy{}, ErrNotFound
 }
 
+// ErrNotMissed is said when a booking cannot be one nobody came to.
+var ErrNotMissed = errors.New("that booking is cancelled, or not over yet")
+
+// Missed writes down that nobody came to a booking, or, with back, that they
+// did after all.
+func (b *Book) Missed(id string, back bool, now time.Time) (Busy, error) {
+	may := false
+	x, err := b.update(id, func(x *Busy) bool {
+		if may = x.Live() && !now.Before(x.Start); !may || back == (x.Missed == nil) {
+			return false
+		}
+		at := now.UTC()
+		if x.Missed = &at; back {
+			x.Missed = nil
+		}
+		return true
+	})
+	if err == nil && !may {
+		err = ErrNotMissed
+	}
+	return x, err
+}
+
 func (b *Book) detailsPath(id string) string { return filepath.Join(b.dir, "details", id+".json") }
 
 // writeDetails writes who booked, once: an existing file is never
@@ -413,7 +436,8 @@ func (b *Book) Erase(id, by string, now time.Time) error {
 }
 
 // Expire forgets bookings whose appointment ended longer ago than keep:
-// who made them, and then the time itself. It answers how many.
+// who made them, and then the time itself, which stays while money is owed
+// for it. It answers how many.
 func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 	unlock, err := b.lock()
 	if err != nil {
@@ -436,6 +460,10 @@ func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 			if x.End().Before(cutoff) {
 				if err := os.Remove(b.detailsPath(x.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return gone, err
+				}
+				if x.Owed() && now.Sub(x.End()) < owedFor {
+					kept = append(kept, x)
+					continue
 				}
 				gone++
 				continue

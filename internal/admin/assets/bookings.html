@@ -11,9 +11,8 @@
 <p class="hint">It shows when each booking is and for what, never who: that stays here.</p>
 </section>{{end}}
 
-{{if .Unset}}<p class="notice" role="status">This site takes no bookings yet. Set the hours and services below{{if not .CanSetup}}, which whoever may publish does{{end}}, then add a booking section to a page.</p>
-{{else}}
-<section aria-labelledby="bookings-ahead">
+{{if .Unset}}<p class="notice" role="status">This site takes no bookings yet. Set the hours and services below{{if not .CanSetup}}, which whoever may publish does{{end}}, then add a booking section to a page.</p>{{end}}
+{{if or .Rows (not .Unset)}}<section aria-labelledby="bookings-ahead">
 <h2 id="bookings-ahead">Booked</h2>
 {{if .Setup.Paused}}<p class="notice" role="status">Paused: no new bookings are taken, and those made stand.</p>{{end}}
 {{with .DepositsWait}}<p class="notice" role="status">Deposits: {{.}}. <a href="/pay">Payments</a> says what is missing.</p>{{end}}
@@ -22,14 +21,17 @@
 <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Rows}}<tr{{if or .Cancelled .Past}} class="hint"{{end}}>
 <td><strong>{{.Day}}</strong><br>{{.When}}</td>
-<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}
-{{if .Held}}<br><span class="tag">waits for its deposit until {{.Held}}</span>{{else if .DepositPaid}}<br><span class="tag">deposit paid</span>{{else if .GiveBack}}<br><span class="tag tag-warn">deposit to give back</span>{{else if .MayBack}}<br><span class="tag">deposit paid</span>{{else if .Back}}<br><span class="tag">deposit given back</span>{{end}}</td>
-<td>{{.Name}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{if .Phone}}<br><a href="tel:{{.Phone}}">{{.Phone}}</a>{{end}}</td>
+<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}{{if .Missed}}<br><span class="tag">did not come</span>{{end}}
+{{if .Held}}<br><span class="tag">waits for its deposit until {{.Held}}</span>{{else if .Twice}}<br><span class="tag tag-warn">deposit paid more than once</span>{{else if .DepositPaid}}<br><span class="tag">deposit paid</span>{{else if .GiveBack}}<br><span class="tag tag-warn">deposit to give back</span>{{else if .MayBack}}<br><span class="tag">deposit paid</span>{{else if .Back}}<br><span class="tag">deposit given back</span>{{end}}</td>
+<td>{{if .Name}}{{.Name}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{else}}<span class="hint">forgotten</span>{{end}}{{if .Phone}}<br><a href="tel:{{.Phone}}">{{.Phone}}</a>{{end}}</td>
 <td>{{.Note}}</td>
-<td>{{if or .GiveBack .MayBack}}<details><summary>The deposit<span class="chev">{{icon "expand_more"}}</span></summary>
-<p class="hint">{{if .GiveBack}}{{.Name}} did not cancel this, so their deposit goes back to them.{{else}}{{.Name}} cancelled this. Give the deposit back if your terms say so.{{end}} Do it at your payment company, on the payment itself: Quilzo never moves money.</p>
+<td>{{if or .GiveBack .MayBack .Twice}}<details><summary>The deposit<span class="chev">{{icon "expand_more"}}</span></summary>
+<p class="hint">{{if and .Twice .GiveBack}}This was paid for more than once, and does not stand: every payment goes back.{{else if .Twice}}This was paid for more than once. Give back {{if eq .Twice 1}}one payment{{else}}{{.Twice}} payments{{end}}; the booking stands.{{else if .GiveBack}}Their deposit goes back to them, whatever your terms say: you cancelled this, or it was paid when the time was gone or given up.{{else}}They cancelled this. Give the deposit back if your terms say so.{{end}} Do it at your payment company, on the payment itself: Quilzo never moves money. There it has the reference <code>booking-{{.ID}}</code>.</p>
 <form method="post" action="/bookings/act"><input type="hidden" name="do" value="returned"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-tonal">I have given it back</button></form></details>{{end}}
 {{if .Held}}{{if not .Past}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="paid"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">They paid another way</button></form>{{end}}{{end}}
+{{if .Missed}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="came"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">They came</button></form>
+{{else if .CanMiss}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="missed"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">Did not come</button></form>
+<p class="hint">Then {{or .Name "nobody"}} is not asked how it was.</p>{{end}}
 {{if not .Cancelled}}{{if not .Past}}<details><summary>Cancel<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="{{.ID}}">
 <p><label><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
@@ -40,7 +42,7 @@
 <p class="hint">{{.Upcoming}} to come in the next 60 days. Who booked is forgotten {{.Keep}} days after the appointment. <a href="/bookings/calendar.ics">Download them as a calendar file</a>.</p>
 {{else}}<p>Nothing booked in the next 60 days.</p>{{end}}
 </div>
-{{if .CanSetup}}<div class="confirmactions">
+{{if and .CanSetup (not .Unset)}}<div class="confirmactions">
 {{if .Setup.Paused}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="resume"><button type="submit" class="btn-tonal">Take bookings again</button></form>
 {{else}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="pause"><button type="submit" class="btn-tonal">Pause new bookings</button></form>{{end}}
 <form method="post" action="/bookings/act"><input type="hidden" name="do" value="feed"><button type="submit" class="btn-text">{{if .Setup.Feed}}Make a new calendar address{{else}}A calendar address for your phone{{end}}</button></form>

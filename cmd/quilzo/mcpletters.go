@@ -45,14 +45,14 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 		return string(b), err
 	})
 	srv.Register(mcp.Operation{
-		Name: "letters_set", NeedsRole: "publisher", Writes: true,
+		Name: "letters_set", NeedsRole: "publisher", Writes: true, Publishes: true,
 		Summary: "turn the letters customers get on or off, or change one: its subject, its words, whether it goes",
 		Detail: "Give turn, or letter with what changes about it, or friend. Keep the marks in braces that letters_read lists: they become the service, the day and the place. " +
 			"Promise nothing in one that the person did not say, and never offer anything for a good review.",
 		Args: map[string]string{"turn": "on or off, for all of them", "letter": "booked, before, cancelled, paid or thanks",
 			"subject": "its subject", "words": "what it says, between the greeting and the name", "send": "yes or no, for this one",
-			"friend": "on or off: whether the thanks letter ends with a page to pass on to a friend; words is then what it says", "friend_opens": "the page to pass on, such as /book",
-			"friend_code": "a voucher code for the friend, one that buyers_read lists"},
+			"friend": "on or off: whether the thanks letter ends with a page to pass on to a friend; words is then what it says", "friend_opens": "the page to pass on, such as /shop; as it was when left out",
+			"friend_code": "a voucher code for the friend, one that buyers_read lists; it works on what is sold at a Buy button, and not on a booking or its deposit"},
 		Keywords: []string{"letter", "letters", "email", "mail", "reminder", "remind", "confirmation", "thank", "customer", "turn", "on", "off", "change", "write"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
 		if err := noBlanks(a); err != nil {
@@ -67,7 +67,14 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 			if turn != "" || kind != "" {
 				return nil, &mcp.Refusal{Reason: "change one thing at a time: friend, turn, or a letter"}
 			}
-			err = setFriend(root, friend == "on", text("words"), text("friend_opens"), text("friend_code"), caller)
+			given := func(k string) *string {
+				if _, ok := a[k]; !ok {
+					return nil
+				}
+				v := text(k)
+				return &v
+			}
+			err = setFriend(root, friend == "on", friendSet{given("words"), given("friend_opens"), given("friend_code")}, caller)
 		case friend != "":
 			return nil, &mcp.Refusal{Reason: "friend is on or off"}
 		case turn != "" && kind != "" || turn == "" && kind == "":
@@ -131,7 +138,7 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 		return string(b), err
 	})
 	srv.Register(mcp.Operation{
-		Name: "review_answer", NeedsRole: "publisher", Writes: true,
+		Name: "review_answer", NeedsRole: "publisher", Writes: true, Publishes: true,
 		Summary: "answer a review, on the site under it, in the business's name",
 		Detail: "Thank them, say what was done about it, and give nothing away about them. Offer nothing for changing it, and never say what the person here did not. " +
 			"A review cannot be taken off for being bad.",

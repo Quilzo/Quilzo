@@ -42,6 +42,9 @@ type FoundNow struct {
 	Products ProductsNow
 	// Asked is what a visitor's own assistant can ask the site.
 	Asked AskedNow
+	// OldLayout says the site's layout is of before there was a business
+	// section, and draws none.
+	OldLayout bool
 }
 
 // AskedNow is where such an assistant asks, "" before the site has an https
@@ -60,6 +63,10 @@ type ProductsNow struct {
 	List, Lines string
 	Listed      int
 	Unlisted    []found.Product
+	// Unseen are fields the records have and Catalogue, the listing the lists
+	// are made from, leaves out.
+	Unseen    []string
+	Catalogue string
 }
 
 type foundDay struct{ Key, Label, Hours string }
@@ -112,7 +119,7 @@ func (s *Server) showFound(w http.ResponseWriter, r *http.Request, p principal, 
 	s.render(w, r, "found.html", map[string]any{"Title": "Get found", "Nav": "found", "Principal": p, "Message": message, "Error": problem,
 		"Todo": todo, "Done": done, "Set": now.Set, "Is": is, "Broken": now.Broken, "Site": now.Site, "CanChange": may(auth.ActPublish),
 		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil, "Products": now.Products,
-		"Asked": now.Asked, "CanProve": may(auth.ActGrant)})
+		"Asked": now.Asked, "OldLayout": now.OldLayout, "CanProve": may(auth.ActGrant)})
 }
 
 // daysTyped is a row for each day, from the lines the details have them in.

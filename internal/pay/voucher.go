@@ -116,11 +116,12 @@ func (v Voucher) Off() string {
 	return spend.Display(v.Amount, v.Currency, "") + " off"
 }
 
-// TooMuch names what a voucher would give away for nothing among what is for
-// sale; "" when there is nothing.
+// TooMuch names something for sale that a voucher would leave nothing to pay
+// for, or less than can be charged; "" when there is none. Its checkout takes
+// no code while there is such a one.
 func (v Voucher) TooMuch(offers []Offer) string {
 	for _, o := range offers {
-		if v.Amount > 0 && !o.OnBooking() && o.Currency == v.Currency && o.Amount <= v.Amount {
+		if !o.OnBooking() && v.spoils(o) {
 			return o.Title + " at " + o.Display()
 		}
 	}
@@ -217,18 +218,46 @@ func (b *Vouchers) Stop(ctx context.Context, p Provider, code string, now time.T
 	return nil
 }
 
-// WithCodes says whether the links made or kept with these options take a
-// code.
-func (o Options) WithCodes(on bool) Options { o.codes = on; return o }
+// Spent marks as over the live codes that have been used as often as they
+// could be, as the provider counts it, and answers which.
+func (b *Vouchers) Spent(ctx context.Context, p Provider, now time.Time) ([]string, error) {
+	var ended []string
+	for i := range b.All {
+		v := &b.All[i]
+		if v.Most == 0 || v.Mode != p.Mode() || !v.Live(now) {
+			continue
+		}
+		times, active, err := p.Used(ctx, *v)
+		if err != nil {
+			return ended, err
+		}
+		if !active || times >= v.Most {
+			v.Stopped = now.UTC()
+			ended = append(ended, v.Code)
+		}
+	}
+	return ended, nil
+}
 
-// takeCodes brings the links into line with whether there is a code to type,
-// and answers what could not be. A deposit takes none: it is a promise to
-// come, and not a price.
-func (b *Book) takeCodes(ctx context.Context, p Provider, on bool) []string {
+// WithCodes gives the links made or kept with these options the codes there
+// are to type.
+func (o Options) WithCodes(codes []Voucher) Options { o.codes = codes; return o }
+
+// takesCode says whether an offer's checkout has a box for a code. A deposit
+// has none: it is a promise to come, and not a price. Nor has something a code
+// would give away, which was dearer, or not for sale, when the code was made.
+func (o Options) takesCode(of Offer) bool {
+	return len(o.codes) > 0 && !of.OnBooking() && !slices.ContainsFunc(o.codes, func(v Voucher) bool { return v.spoils(of) })
+}
+
+// takeCodes brings the links into line with the codes there are to type, and
+// answers what could not be.
+func (b *Book) takeCodes(ctx context.Context, p Provider, opts Options) []string {
 	var failed []string
 	for i := range b.Links {
 		l := &b.Links[i]
-		if !l.Live() || l.InMode() != p.Mode() || l.OnBooking() || l.Codes == on {
+		on := opts.takesCode(l.Offer)
+		if !l.Live() || l.InMode() != p.Mode() || l.Codes == on {
 			continue
 		}
 		err := p.TakeCodes(ctx, *l, on)
@@ -245,9 +274,10 @@ func (b *Book) takeCodes(ctx context.Context, p Provider, on bool) []string {
 }
 
 // CodesDue says that a link does not yet take codes as it should.
-func (b *Book) CodesDue(mode string, on bool) bool {
+func (b *Book) CodesDue(mode string, codes []Voucher) bool {
+	opts := Options{codes: codes}
 	return slices.ContainsFunc(b.Links, func(l Link) bool {
-		return l.Live() && l.InMode() == mode && !l.OnBooking() && l.Codes != on
+		return l.Live() && l.InMode() == mode && l.Codes != opts.takesCode(l.Offer)
 	})
 }
 
@@ -261,7 +291,11 @@ func (s *Stripe) MakeVoucher(ctx context.Context, v Voucher, had int) (Voucher, 
 	if v.Percent > 0 {
 		coupon.Set("percent_off", strconv.Itoa(v.Percent))
 	} else {
-		coupon.Set("amount_off", strconv.FormatInt(v.Amount, 10))
+		off, err := charged(v.Amount, v.Currency)
+		if err != nil {
+			return Voucher{}, err
+		}
+		coupon.Set("amount_off", strconv.FormatInt(off, 10))
 		coupon.Set("currency", strings.ToLower(v.Currency))
 	}
 	var c, code struct {

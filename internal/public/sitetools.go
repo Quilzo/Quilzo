@@ -9,9 +9,12 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/pay"
 	"github.com/quilzo/quilzo/internal/prodlist"
 )
 
@@ -65,12 +68,12 @@ func (st *Site) siteTools() []siteTool {
 			// so a fourth is told them.
 			"mode": wordsOf("list (the default) for matching pages; summarize or generate for an answer too."),
 		}), run: st.toolAsk}}
-	if d, ok := st.business(); ok && len(d.Text(st.Name, st.now())) > 0 {
+	if d, ok := st.business(); ok && len(d.Text(st.Name, st.today())) > 0 {
 		out = append(out, siteTool{name: "business_details", title: "Opening hours, address and contact of " + name,
 			about: "When " + name + " is open, today and on the holidays coming up, where it is or where it goes to, and how to reach it, as its own pages say. Use it for any question about opening times, directions or a telephone number.",
 			takes: takes(nil, map[string]any{}), run: st.toolBusiness})
 	}
-	if _, ok := st.toolRows(); ok {
+	if len(st.goods()) > 0 {
 		out = append(out, siteTool{name: "products", title: "What " + name + " sells",
 			about: "What " + name + " sells now, with the price, whether it is in stock and the page of each. Give words to look for, or none for the first of them. Somebody buys on the product's page; nothing is ordered here.",
 			takes: takes(nil, map[string]any{"query": wordsOf("Words to look for in a product's name and description.")}), run: st.toolProducts})
@@ -104,24 +107,79 @@ func (st *Site) toolBusiness(*http.Request, map[string]any) (any, string) {
 	if !ok {
 		return nil, "the site does not say"
 	}
-	return map[string]any{"says": d.Text(st.Name, st.now()), "site": st.absoluteURL("/")}, ""
+	return map[string]any{"says": d.Text(st.Name, st.today()), "site": st.absoluteURL("/")}, ""
 }
 
-// toolRows are the catalogue's products, each with the address of its page.
-func (st *Site) toolRows() ([]listing.Row, bool) {
+// forSale is one of the catalogue's products, as it is told of.
+type forSale struct {
+	prodlist.Item
+	// lacks is what the lists of shopping searches would turn it away for,
+	// says its price as the page has it, and page where it is.
+	lacks      []string
+	says, page string
+}
+
+// shelf is the catalogue worked out once for what is published, and not again
+// for every question an assistant asks.
+type shelf struct {
+	mu    sync.Mutex
+	tag   string
+	goods []forSale
+}
+
+// goodsTag names the catalogue as it stands: what is published, what the
+// listing of it says, and what an answer is made with. "" when there is none.
+func (st *Site) goodsTag() (string, *listing.Listing) {
 	if st.Catalogue == "" || st.Listings == nil || st.Listings.Set == nil {
-		return nil, false
+		return "", nil
 	}
 	l, ok := st.Listings.Set.Get(st.Catalogue)
 	if !ok {
-		return nil, false
+		return "", nil
+	}
+	def, err := json.Marshal(l)
+	if err != nil {
+		return "", nil
+	}
+	return st.timedTag(renderTag(st.Catalogue, st.dataTree(), []string{l.Collection},
+		map[string]string{"listing": string(def), "shop": st.Name, "base": strings.TrimRight(st.BaseURL, "/")}), []string{st.Catalogue}), l
+}
+
+// goods are the catalogue's products, each with the address of its page.
+func (st *Site) goods() []forSale {
+	tag, l := st.goodsTag()
+	if tag == "" {
+		return nil
+	}
+	st.shelf.mu.Lock()
+	defer st.shelf.mu.Unlock()
+	if st.shelf.tag == tag {
+		return st.shelf.goods
 	}
 	idx, err := st.Listings.Index.For(st.Listings.Store, st.Listings.At(), l.Collection)
 	if err != nil {
-		return nil, false
+		return nil
 	}
 	rows, _, err := listing.Every(l, idx, nil, prodlist.Most)
-	return st.WithPages(st.Catalogue, rows), err == nil && len(rows) > 0
+	if err != nil {
+		return nil
+	}
+	out := make([]forSale, 0, len(rows))
+	for _, row := range st.WithPages(st.Catalogue, rows) {
+		g := forSale{}
+		g.Item, g.lacks = prodlist.Of(row, strings.TrimRight(st.BaseURL, "/"), st.Name)
+		g.says = g.Price
+		if o, ok := pay.OfferOf(row); ok {
+			// With how often it is paid, where that is not once.
+			g.says = o.Display()
+		}
+		if at, _ := row["url"].(string); at != "" {
+			g.page = st.onSite(at)
+		}
+		out = append(out, g)
+	}
+	st.shelf.tag, st.shelf.goods = tag, out
+	return out
 }
 
 // toolShown is how many products or days one answer has: enough to choose
@@ -129,8 +187,8 @@ func (st *Site) toolRows() ([]listing.Row, bool) {
 const toolShown = 12
 
 func (st *Site) toolProducts(_ *http.Request, args map[string]any) (any, string) {
-	rows, ok := st.toolRows()
-	if !ok {
+	goods := st.goods()
+	if len(goods) == 0 {
 		return nil, "nothing is for sale just now"
 	}
 	words := strings.Fields(strings.ToLower(text(args, "query")))
@@ -142,8 +200,7 @@ func (st *Site) toolProducts(_ *http.Request, args map[string]any) (any, string)
 		m    map[string]any
 	}
 	var all []found
-	for _, row := range rows {
-		it, _ := prodlist.Of(row, strings.TrimRight(st.BaseURL, "/"), st.Name)
+	for _, it := range goods {
 		if it.Title == "" || it.Price == "" {
 			continue
 		}
@@ -159,12 +216,16 @@ func (st *Site) toolProducts(_ *http.Request, args map[string]any) (any, string)
 		if len(words) > 0 && hits == 0 {
 			continue
 		}
-		m := map[string]any{"name": it.Title, "price": it.Price, "in_stock": it.Stock == "in_stock"}
+		m := map[string]any{"name": it.Title, "price": it.says}
+		if it.Stock != "" {
+			// Left out where the shop does not say: that is not "no".
+			m["in_stock"] = it.Stock == "in_stock"
+		}
 		if it.Description != "" {
 			m["about"] = clipped(it.Description, 200)
 		}
-		if at, _ := row["url"].(string); at != "" {
-			m["page"] = st.onSite(at)
+		if it.page != "" {
+			m["page"] = it.page
 		}
 		all = append(all, found{hits, m})
 	}
@@ -238,6 +299,19 @@ func (st *Site) toolFreeTimes(_ *http.Request, args map[string]any) (any, string
 		return nil, "the free times cannot be read just now"
 	}
 	want, from := text(args, "service"), text(args, "from")
+	if from != "" {
+		loc, err := setup.Location()
+		if err != nil {
+			loc = time.UTC
+		}
+		day, err := time.ParseInLocation(time.DateOnly, from, loc)
+		if err != nil {
+			return nil, "from is a day written such as " + now.In(loc).AddDate(0, 0, 7).Format(time.DateOnly) + "; leave it out for the next free times"
+		}
+		if last := now.In(loc).AddDate(0, 0, setup.Ahead()); day.After(last) {
+			return nil, "bookings are taken up to " + last.Format("2 January 2006") + ", and not yet for that day"
+		}
+	}
 	out := []any{}
 	for _, svc := range setup.Services {
 		page := at[svc.Name]

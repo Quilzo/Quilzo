@@ -70,7 +70,7 @@ func (st *Site) toDeposit(w http.ResponseWriter, r *http.Request, page string) b
 		return false
 	}
 	x, err := st.Bookings.Book.Find(id)
-	if err != nil || !x.Matches(token) || !(x.Held() || x.Unkept() || x.By == booking.Unpaid) {
+	if err != nil || !x.Matches(token) || !(x.NeverPaid() || x.Unkept()) {
 		return false
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -86,9 +86,12 @@ type depositView struct {
 	Pay, Amount, Terms, Until string
 	// Kept, Gone, Cancelled and Paid are how it stands once it no longer
 	// waits: Back says that a deposit paid goes back whatever the terms are,
-	// Late that somebody else had the time by then, and Done that it has.
+	// Late that somebody else had the time by then, Theirs that they gave the
+	// time up themselves, and Done that it has gone back.
 	Kept, Gone, Cancelled, Paid bool
-	Back, Late, Done            bool
+	Back, Late, Theirs, Done    bool
+	// Twice says that more than one payment came for a booking that stands.
+	Twice bool
 	// See is the booking on its page, Page that page, and Self this one.
 	See, Page, Self string
 	ID, Token, On   string
@@ -121,9 +124,12 @@ func (st *Site) bookingDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case x.Kept():
-		v.Title, v.Kept = "You are booked", true
+		v.Title, v.Kept, v.Twice = "You are booked", true, x.Extra > 0
+		// Once for each visitor in a day, however often they look.
+		st.convert(r, "booking:"+x.Service)
 	case x.Unkept():
 		v.Title, v.Paid, v.Back, v.Late, v.Done = "This booking is cancelled", true, x.GoesBack(), x.By == booking.Unpaid, x.Back != nil
+		v.Theirs = x.By == "visitor"
 	case x.By == booking.Unpaid:
 		v.Title, v.Gone = "This time was let go", true
 	case !x.Live():
@@ -162,13 +168,15 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 <h1>{{.V.Title}}</h1>
 <p>{{.V.What}}, {{.V.When}}, {{.V.Zone}}.</p>
 {{if .V.Kept}}<p class="qz-notice" role="status">Your deposit is paid and the time is yours.</p>
-<p class="qz-actions"><a class="qz-button" href="{{.V.See}}">See, save or cancel your booking</a></p>
+{{if .V.Twice}}<p class="qz-problem" role="alert">It was paid more than once. {{.V.Site}} gives back what was paid too much, by hand; ask them if you do not see it within a week.</p>
+{{end}}<p class="qz-actions"><a class="qz-button" href="{{.V.See}}">See, save or cancel your booking</a></p>
 {{else if .V.Paid}}{{if .V.Done}}<p class="qz-notice" role="status">{{.V.Site}} has given your deposit back. A bank can take some days to show it.</p>
 {{else if .V.Late}}<p class="qz-problem" role="alert">Your deposit came after the time had gone to somebody else, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
+{{else if and .V.Back .V.Theirs}}<p class="qz-problem" role="alert">You gave this time up, and your deposit came after that, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
 {{else if .V.Back}}<p class="qz-problem" role="alert">{{.V.Site}} cancelled it, so your deposit goes back to you. They give it back by hand; ask them if you do not see it within a week.</p>
 {{else}}<p>You paid a deposit. {{.V.Terms}}</p>{{end}}
 <p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
-{{else if .V.Cancelled}}<p>Nothing was paid for it.</p>
+{{else if .V.Cancelled}}<p>No deposit has come for it. If you have just paid, <a href="{{.V.Self}}">look again</a> in a few minutes: it goes back to you.</p>
 <p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
 {{else if .V.Gone}}<p class="qz-problem" role="alert">The deposit did not come in time, so the time is free again.</p>
 <p>If you have just paid, wait a few minutes and <a href="{{.V.Self}}">look again</a>: when the time is still free, it is yours.</p>
@@ -176,7 +184,7 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 {{else}}<p>This time is kept for you until <strong>{{.V.Until}}</strong>.</p>
 {{if .V.Pay}}<p class="qz-actions"><a class="qz-button" href="{{.V.Pay}}" rel="noopener">Pay {{.V.Amount}}</a></p>
 <p class="qz-small">You pay on Stripe’s own page, and {{.V.Site}} never sees your card.{{with .V.Terms}} About the deposit: {{.}}{{end}}</p>{{end}}
-<p>Have you paid? It shows here within a few minutes: <a href="{{.V.Self}}">look again</a>. Keep this page’s address until then.</p>
+<p>Have you paid already? Do not pay again. It shows here within a few minutes: <a href="{{.V.Self}}">look again</a>. Keep this page’s address until then.</p>
 <form method="post" action="/book/cancel"><input type="hidden" name="page" value="{{.V.On}}"><input type="hidden" name="id" value="{{.V.ID}}"><input type="hidden" name="token" value="{{.V.Token}}">
 <p><button type="submit" class="qz-button-quiet">Give this time back</button></p></form>{{end}}
 <p class="qz-small"><a href="{{.V.Page}}">Back to {{.V.Site}}</a></p>
