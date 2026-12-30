@@ -5,6 +5,7 @@
 // kept but what visitors cause (share.js).
 
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+import { connect } from 'cloudflare:sockets';
 import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
@@ -56,7 +57,7 @@ export class Office extends DurableObject {
     // when this program ends.
     this.#files = session(() => env.FRONT.files(), (l) => console.error(l));
     this.#part = part({
-      runner, program, table, doors: [DOOR],
+      runner, program, table, connect, doors: [DOOR],
       ops: both(this.#disk.ops, isFronts, this.#files.call),
       env: Object.fromEntries(['ADMIN_URL', 'SITE_URL', 'BEGIN', 'BEGIN_FOR'].filter((k) => env[k]).map((k) => [k, env[k]])),
       world: {

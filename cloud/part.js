@@ -103,6 +103,36 @@ export function lines(say) {
   };
 }
 
+// MAIL is the ports a letter leaves by. The program asks for a connection for
+// nothing else, so no other is opened, whatever it asks. The platform refuses
+// 25, which is for one mail server speaking to another.
+export const MAIL = [465, 587, 2525, 2587];
+
+// dialer opens a connection to a mail server. The platform encrypts it, from its
+// first byte at 465 and when seal is called at the others, and checks that the
+// server is the one named: the program has no list of who may vouch for one.
+// It is kept awake until the connection is closed.
+// One that has not opened, or not been encrypted, after limit is given up on.
+export function dialer(connect, clock, limit = 30000) {
+  return async (hostname, port) => {
+    if (!MAIL.includes(port)) throw new Error('mail leaves here by port ' + MAIL.slice(0, -1).join(', ') + ' or ' + MAIL.at(-1) + ', and not by ' + port);
+    const leave = clock.enter();
+    let s, from, to;
+    const on = async (socket) => { s = socket; from = s.readable.getReader(); to = s.writable.getWriter(); s.closed.catch(() => {});
+      let late;
+      try { await Promise.race([s.opened, new Promise((_, no) => { late = setTimeout(no, limit, new Error('it did not answer, or could not prove that it is ' + hostname)); })]); } finally { clearTimeout(late); }
+    };
+    const close = () => { leave(); Promise.resolve(s?.close()).catch(() => {}); };
+    try { await on(connect({ hostname, port }, { secureTransport: port === 465 ? 'on' : 'starttls', allowHalfOpen: false })); } catch (e) { close(); throw e; }
+    return Object.freeze({
+      async read() { const { done, value } = await from.read(); return done ? null : value; },
+      write: (b) => to.write(b),
+      async seal() { from.releaseLock(); to.releaseLock(); await on(s.startTls()); },
+      close,
+    });
+  };
+}
+
 // fill writes the table of functions the build left out of the program: for
 // each, its number sixteen times, with sixteen zeros after each.
 export function fill(memory, { at, funcs }) {
@@ -113,8 +143,9 @@ export function fill(memory, { at, funcs }) {
 // part is one program. runner is Go's wasm_exec.js (go.js, made by the build),
 // program the compiled module, table where the table the build left out of it
 // goes (table.js), ops its files, doors the addresses it has to be
-// listening on before it is ready, and world anything else it is given.
-export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, stirred, world = {}, stopped = () => {} }) {
+// listening on before it is ready, connect the platform's way to open a
+// connection, and world anything else it is given.
+export function part({ runner, program, table, ops, connect, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, stirred, world = {}, stopped = () => {} }) {
   const clock = timers(rest, quietly, Date.now, stirred), takes = new Map();
   let running, dead, died;
   const ended = new Promise((_, no) => { died = no; });
@@ -151,6 +182,7 @@ export function part({ runner, program, table, ops, args = ['quilzo'], env = {},
       setTimeout: clock.set, clearTimeout: clock.clear,
       quilzo: Object.freeze({
         ...world,
+        ...(connect && { dial: dialer(connect, clock) }),
         serve(addr, take) { if (take) takes.set(addr, take); else takes.delete(addr); if (doors.every((d) => takes.has(d))) ready(); },
       }),
     });

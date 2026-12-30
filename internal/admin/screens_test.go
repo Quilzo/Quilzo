@@ -275,6 +275,9 @@ var notAScreen = map[string]string{
 func fullyWired(t *testing.T) (*Server, string) {
 	t.Helper()
 	srv, token := setup(t)
+	srv.Mail = &MailHooks{Now: func() MailNow {
+		return MailNow{On: true, Host: "smtp.example.org", Port: 587, From: "hello@example.org", Ports: []int{587, 465}}
+	}}
 
 	types := &schema.Store{
 		Registry: schema.NewRegistry(),

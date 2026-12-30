@@ -827,10 +827,12 @@ var commandNeeds = map[string]need{
 	// is an author's act, asked again of that collection when it runs.
 	"events import": {action: auth.ActEditDraft},
 	// The blog likewise: a feature to set up, posts anybody may view.
-	"blog":               {action: auth.ActInstall},
-	"blog list":          {action: auth.ActView},
-	"blog example":       {action: auth.ActView},
-	"blog setup":         {action: auth.ActInstall},
+	"blog":         {action: auth.ActInstall},
+	"blog list":    {action: auth.ActView},
+	"blog example": {action: auth.ActView},
+	"blog setup":   {action: auth.ActInstall},
+	// Alerts go out by it, so whoever changes it could silence them.
+	"mail":               {action: auth.ActGrant},
 	"newsletter":         {action: auth.ActPublish},
 	"newsletter status":  {action: auth.ActView},
 	"newsletter issues":  {action: auth.ActView},

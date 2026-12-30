@@ -8,6 +8,7 @@
 // content by its digest, to be sent its copies again, and to wake up.
 
 import { DurableObject, RpcTarget, WorkerEntrypoint } from 'cloudflare:workers';
+import { connect } from 'cloudflare:sockets';
 import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
@@ -51,7 +52,7 @@ export class Front extends DurableObject {
     this.#disk = disk(this.#used.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#news.wrote(p) });
     const { ops, whole } = this.#disk;
     for (const d of ['/tmp', '/app/templates', ...['objects', 'refs', 'media', ...FRONT].map((d) => STORE + d)]) whole.folder(d);
-    this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stirred: () => this.#used.stirred(), quietly: () => this.#used.rests(), stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
+    this.#part = part({ runner, program, table, connect, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stirred: () => this.#used.stirred(), quietly: () => this.#used.rests(), stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
   }
 
   async fetch(req) {

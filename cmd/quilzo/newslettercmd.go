@@ -82,7 +82,7 @@ func publicNewsletter(root string) *public.Newsletter {
 				return err
 			}
 			if mailer == nil {
-				return errors.New("no mail is set up (mail.json)")
+				return errNoMail
 			}
 			return deliverMail(mailer, m)
 		},
@@ -163,7 +163,7 @@ func prepareIssue(root, page, subject string) (*issueSender, error) {
 		return nil, err
 	}
 	if mailer == nil {
-		return nil, errors.New("no mail is set up (mail.json): an issue is sent through your mail relay")
+		return nil, errNoMail
 	}
 	base := siteBaseURL(root)
 	u, err := url.Parse(base)
@@ -347,7 +347,7 @@ func addSubscriber(root, addr string, caller *Caller) error {
 		return err
 	}
 	if mailer == nil {
-		return errors.New("no mail is set up (mail.json), so the address cannot be asked")
+		return errNoMail
 	}
 	base := siteBaseURL(root)
 	if base == "" {
@@ -481,17 +481,13 @@ func exportSubscribers(root string, w io.Writer, caller *Caller) (int, error) {
 
 // newsletterProblems is what stops the site taking sign-ups or sending
 // issues, as a person fixes it.
-//
-// What goes in mail.json is said here. The advice pointed at `quilzo help
-// mail`, and there is no mail command: the help printed all of itself, and
-// nothing in it said what the file holds.
 func newsletterProblems(root string) []string {
 	var out []string
 	if m, err := loadMailer(root); err != nil {
 		out = append(out, "Mail is set up wrongly: "+err.Error())
 	} else if m == nil {
-		out = append(out, "No mail is set up, so the site cannot mail a sign-up its link. Put your relay in mail.json "+
-			`in the store: {"host": "HOST:PORT", "from": "ADDRESS"}, with "username" and "password" when it asks for them.`)
+		out = append(out, "No mail is set up, so the site cannot mail a sign-up its link. Give your mail server under Settings, Mail, "+
+			"or with quilzo mail set HOST --from ADDRESS.")
 	}
 	base := siteBaseURL(root)
 	if u, err := url.Parse(base); base == "" || err != nil || u.Scheme != "https" {

@@ -763,8 +763,7 @@ var rules = []Rule{
 					detail = "mail.json cannot be used, so no alert can be sent: " + s.Alerts.Problem
 				}
 				out = append(out, Finding{Resource: "mail.json", Detail: detail,
-					Fix: `write mail.json in the store: {"host": "smtp.example.org:587", "from": "quilzo@example.org"}, ` +
-						`with "username" and "password" when the relay asks for them`})
+					Fix: "quilzo mail set smtp.example.org --from quilzo@example.org, with --user NAME < password.txt when the server asks for them; or Settings, Mail"})
 			}
 			return out
 		},
