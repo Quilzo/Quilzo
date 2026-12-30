@@ -102,7 +102,7 @@ You see only the screens you may use.
 | **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
 | **Activity** | Today, Approvals; Analytics, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
-| **Settings** | All settings; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
+| **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
 Programme and Register have screens of their own beside them, for a team that
 runs a [security programme](#the-security-programme).
@@ -1006,8 +1006,32 @@ An address whose file is damaged is counted as failed and named, and the
 issue goes on to the rest. An agent can propose an issue over
 MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
 and no addresses); a person sends it, after sending themselves a test. Mail
-goes through the relay in `mail.json`, which should sign it with DKIM: that is
-what lets a mail app trust the one-click headers.
+goes through your [mail server](#the-mail-your-site-sends), which should sign it
+with DKIM: that is what lets a mail app trust the one-click headers.
+
+### The mail your site sends
+
+Sign-up links, review codes, newsletters and alerts go out by a mail server of
+yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
+the server, a port, the address letters come from, and a user name and password.
+**Send a test** sends one letter and, where the server would not take it, says
+what it said.
+
+```sh
+quilzo mail set smtp.example.org --from hello@example.org --user NAME < password.txt
+quilzo mail test you@example.org
+```
+
+A letter goes out encrypted, to a server that proves its name, or not at all.
+The password is on no page and in no log, and is only ever sent to the server it
+was given for: name another server and it is asked for again. Changing the
+server needs somebody who may let others in, and the address in
+`security.contact` is told by the way mail went out before, since every alert
+goes by it.
+
+On your own Cloudflare account the ports are 587, 465, 2525 and 2587. Cloudflare
+lets no mail out by port 25, and mail services do not ask for it. Without a mail
+server the site works, and says where something needed one.
 
 ### A shop and its catalogue
 
@@ -4723,7 +4747,7 @@ changes" mails a code of six digits to the address the link was made for;
 the verdict is recorded once the code is typed into the next form, with the
 name given, the address masked and as a digest, the time and the commit the
 reviewer saw. A code lasts fifteen minutes and takes five tries, and the
-store keeps only a digest of it. A site with no mail set up (`mail.json`)
+store keeps only a digest of it. A site with no mail set up
 says on the page that it cannot confirm a verdict and records none; notes
 still work.
 
@@ -6445,6 +6469,7 @@ none: `quilzo help` lists every command with its options.
 | gather evidence for an assessor | Security | `quilzo compliance`, `quilzo policy` |
 | run without the internet, and with marked information | - | `quilzo network`, `quilzo marking`, `quilzo transfer` |
 | change a setting | All settings | `quilzo config` |
+| say which mail server letters go out by | Mail | `quilzo mail` |
 | choose what this installation runs | What runs here | `quilzo solution`, `quilzo profile` |
 | show the public what you hold | Public instance | `quilzo attest`, `quilzo public` |
 | run the admin and the site by themselves | - | `quilzo serve`, `quilzo site` |
@@ -6568,7 +6593,7 @@ are fuzzed.
 - It brings no model. You connect one, and pay for it where it is not your own.
 - It has no plugins that run inside it, and no marketplace.
 - It has no shopping basket, and holds no card numbers.
-- It does not send your mail itself: a mail service of yours does (`mail.json`).
+- It does not send your mail itself: a [mail service of yours](#the-mail-your-site-sends) does.
 - An app for a phone is the site, installed from the browser, or an Android
   package you build with the store's tools. It makes no app for Apple's store.
 - Two people cannot type in the same paragraph at the same time and watch each

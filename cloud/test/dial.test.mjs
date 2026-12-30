@@ -52,3 +52,11 @@ test('no other port is opened, and one that does not open lets the program sleep
   await assert.rejects(throws('a b', 587), /not an address/);
   assert.equal(clock.here, 0);
 });
+
+test('one that never opens is given up on, and closed', async () => {
+  const seen = [], clock = timers(5);
+  const dial = dialer(() => socket('plain', seen, new Promise(() => {})), clock, 20);
+  await assert.rejects(dial('relay.example.test', 465), /did not answer, or could not prove that it is relay.example.test/);
+  assert.equal(clock.here, 0);
+  assert.deepEqual(seen, ['closed plain']);
+});

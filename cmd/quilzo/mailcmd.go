@@ -207,7 +207,7 @@ func mailHooks(root string, signedIn func(admin.Actor) *Caller) *admin.MailHooks
 	}
 }
 
-const mailUsage = "usage: quilzo mail [show]\n" +
+const mailUsage = "usage: quilzo mail show\n" +
 	"       quilzo mail set HOST[:PORT] --from ADDRESS [--user NAME < password.txt]\n" +
 	"       quilzo mail test ADDRESS\n" +
 	"       quilzo mail off"

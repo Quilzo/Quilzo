@@ -39,21 +39,21 @@ func TestMailScreen(t *testing.T) {
 			t.Errorf("no %q on the page", want)
 		}
 	}
-	res := post(t, srv, "/mail/do", token, url.Values{"do": {"save"}, "host": {" smtp.other.example "}, "port": {"587"}, "from": {"a@other.example"}, "username": {"u"}, "password": {" p w "}})
+	res := postForm(t, srv, "/mail/do", token, url.Values{"do": {"save"}, "host": {" smtp.other.example "}, "port": {"587"}, "from": {"a@other.example"}, "username": {"u"}, "password": {" p w "}}.Encode())
 	if res.Code != http.StatusSeeOther || asked != (MailAsk{Host: "smtp.other.example", Port: 587, From: "a@other.example", Username: "u", Password: " p w "}) {
 		t.Errorf("saving: %d, %+v", res.Code, asked)
 	}
 	// Refused, it is there to put right, all but the password.
-	res = post(t, srv, "/mail/do", token, url.Values{"do": {"save"}, "from": {"typed@other.example"}, "password": {"not-to-be-shown"}})
+	res = postForm(t, srv, "/mail/do", token, url.Values{"do": {"save"}, "from": {"typed@other.example"}, "password": {"not-to-be-shown"}}.Encode())
 	if b := res.Body.String(); !strings.Contains(b, "typed@other.example") || !strings.Contains(b, "Give the mail server") || strings.Contains(b, "not-to-be-shown") {
 		t.Errorf("refused: %d", res.Code)
 	}
-	post(t, srv, "/mail/do", token, url.Values{"do": {"test"}, "to": {"me@example.org"}})
-	post(t, srv, "/mail/do", token, url.Values{"do": {"off"}})
+	postForm(t, srv, "/mail/do", token, url.Values{"do": {"test"}, "to": {"me@example.org"}}.Encode())
+	postForm(t, srv, "/mail/do", token, url.Values{"do": {"off"}}.Encode())
 	if tried != "me@example.org" || !off {
 		t.Errorf("tried %q, off %v", tried, off)
 	}
-	if res := post(t, srv, "/mail/do", token, url.Values{"do": {"else"}}); res.Code != http.StatusBadRequest {
+	if res := postForm(t, srv, "/mail/do", token, url.Values{"do": {"else"}}.Encode()); res.Code != http.StatusBadRequest {
 		t.Errorf("an action there is none of: %d", res.Code)
 	}
 }

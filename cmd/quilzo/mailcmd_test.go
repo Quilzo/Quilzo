@@ -46,10 +46,12 @@ func mailStore(t *testing.T) string {
 	return root
 }
 
+var mailOwner = sessionCaller(jobOwner)
+
 var goodMail = admin.MailAsk{Host: "smtp.example.org", Port: 587, From: "Hello@Example.org", Username: "shop", Password: "one two  three "}
 
 func TestAMailServerIsGivenTriedAndForgotten(t *testing.T) {
-	root, by := mailStore(t), &Caller{Name: "ann"}
+	root, by := mailStore(t), mailOwner
 	sent := lettersSent(t, nil)
 	if now := mailNow(root); now.On || now.Problem != "" || now.Ports[0] != 587 {
 		t.Fatalf("before any: %+v", now)
@@ -88,7 +90,7 @@ func TestAMailServerIsGivenTriedAndForgotten(t *testing.T) {
 // The password is only ever sent to the server it was given for: one who may
 // change the server and never saw the password cannot have it sent to them.
 func TestAKeptPasswordStaysWithItsServer(t *testing.T) {
-	root, by := mailStore(t), &Caller{Name: "ann"}
+	root, by := mailStore(t), mailOwner
 	if err := setMail(root, goodMail, by); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +117,7 @@ func TestAKeptPasswordStaysWithItsServer(t *testing.T) {
 }
 
 func TestAMailServerThatIsNotOneIsRefused(t *testing.T) {
-	root, by := mailStore(t), &Caller{Name: "ann"}
+	root, by := mailStore(t), mailOwner
 	for name, change := range map[string]func(*admin.MailAsk){
 		"no server":           func(a *admin.MailAsk) { a.Host = "" },
 		"an address":          func(a *admin.MailAsk) { a.Host = "https://smtp.example.org/" },
@@ -142,7 +144,7 @@ func TestAMailServerThatIsNotOneIsRefused(t *testing.T) {
 // Every alert goes out by it, so the security contact hears that it changed,
 // and by the way it went out before.
 func TestTheSecurityContactHearsThatMailChanged(t *testing.T) {
-	root, by := mailStore(t), &Caller{Name: "ann"}
+	root, by := mailStore(t), mailOwner
 	cfg, err := loadConfig(root)
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +178,7 @@ func TestTheSecurityContactHearsThatMailChanged(t *testing.T) {
 		t.Fatalf("told %d times: %q", len(got), got)
 	}
 	all := strings.Join(got, "\n")
-	for _, want := range []string{"smtp.example.org:587|watch@example.org|", "smtp.elsewhere.example:587|watch@example.org|", "ann turned mail off"} {
+	for _, want := range []string{"smtp.example.org:587|watch@example.org|", "smtp.elsewhere.example:587|watch@example.org|", "owner turned mail off"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not told %q in %s", want, all)
 		}
@@ -184,7 +186,7 @@ func TestTheSecurityContactHearsThatMailChanged(t *testing.T) {
 }
 
 func TestATestThatFailsSaysWhatTheServerSaid(t *testing.T) {
-	root, by := mailStore(t), &Caller{Name: "ann"}
+	root, by := mailStore(t), mailOwner
 	if err := setMail(root, goodMail, by); err != nil {
 		t.Fatal(err)
 	}

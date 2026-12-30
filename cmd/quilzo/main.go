@@ -357,7 +357,7 @@ events (what is on: dates and times on the site's clock, site.timezone; gone fro
   quilzo events example                    that feature as a package, to edit and install
 
 mail (the server your letters go out by: sign-up links, codes, newsletters and alerts; any that gives SMTP settings)
-  quilzo mail [show]                       where mail goes out, and what is wrong with it
+  quilzo mail show                         where mail goes out, and what is wrong with it
   quilzo mail set HOST[:PORT] --from ADDRESS [--user NAME < password.txt]   587 unless said; always encrypted
   quilzo mail test ADDRESS                 send one letter, and say what the server said if it would not
   quilzo mail off                          forget the server and its password; nothing is sent after

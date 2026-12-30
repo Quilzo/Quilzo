@@ -112,12 +112,16 @@ export const MAIL = [465, 587, 2525, 2587];
 // first byte at 465 and when seal is called at the others, and checks that the
 // server is the one named: the program has no list of who may vouch for one.
 // It is kept awake until the connection is closed.
-export function dialer(connect, clock) {
+// One that has not opened, or not been encrypted, after limit is given up on.
+export function dialer(connect, clock, limit = 30000) {
   return async (hostname, port) => {
     if (!MAIL.includes(port)) throw new Error('mail leaves here by port ' + MAIL.slice(0, -1).join(', ') + ' or ' + MAIL.at(-1) + ', and not by ' + port);
     const leave = clock.enter();
     let s, from, to;
-    const on = async (socket) => { s = socket; from = s.readable.getReader(); to = s.writable.getWriter(); s.closed.catch(() => {}); await s.opened; };
+    const on = async (socket) => { s = socket; from = s.readable.getReader(); to = s.writable.getWriter(); s.closed.catch(() => {});
+      let late;
+      try { await Promise.race([s.opened, new Promise((_, no) => { late = setTimeout(no, limit, new Error('it did not answer, or could not prove that it is ' + hostname)); })]); } finally { clearTimeout(late); }
+    };
     const close = () => { leave(); Promise.resolve(s?.close()).catch(() => {}); };
     try { await on(connect({ hostname, port }, { secureTransport: port === 465 ? 'on' : 'starttls', allowHalfOpen: false })); } catch (e) { close(); throw e; }
     return Object.freeze({
