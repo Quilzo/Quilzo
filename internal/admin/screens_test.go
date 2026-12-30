@@ -28,6 +28,7 @@ import (
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/i18n"
+	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/medialib"
@@ -558,6 +559,7 @@ func fullyWired(t *testing.T) (*Server, string) {
 	}
 	d, told := &business.Details{Kind: "bakery", Reach: business.Visit, Town: "Leeds"}, false
 	srv.Found = foundOver(&d, &told)
+	srv.Letters = lettersOver(&letters.Setup{On: true})
 	return srv, token
 }
 

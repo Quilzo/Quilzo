@@ -387,6 +387,8 @@ var coverage = map[string]surfaces{
 	"booking": {GUI: "/bookings", MCP: []string{"booking_times"}},
 	// What the business says of itself is on every page at once, so an agent
 	// changes it only where a person says yes; reading it is anybody's.
+	// Who was written to is on no surface; what the letters say is on all.
+	"letters":  {GUI: "/letters", MCP: []string{"letters_read", "letters_set"}},
 	"business": {GUI: "/found", MCP: []string{"found_check", "business_set"}},
 	"mail": {GUI: "/mail", NoMCP: "decides which server every letter and every alert goes through, and takes its password; " +
 		"an agent that can change it can silence the alert about itself"},

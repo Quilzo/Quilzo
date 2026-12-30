@@ -231,6 +231,9 @@ type dispatcher struct {
 	// published runs after the site goes live, in the background and one
 	// at a time: asking chatbots again what they could not answer.
 	published func(ctx context.Context)
+	// booked is told that a booking was made or cancelled. It does not wait
+	// for what is done about it.
+	booked func()
 }
 
 // triggerStart is one run a trigger is to start.
@@ -325,6 +328,9 @@ func runTriggers(ctx context.Context, root string, d dispatcher) {
 					d.notify(w.notices, w.held)
 				}(work)
 			}
+			if work.booked && d.booked != nil {
+				d.booked()
+			}
 			// After a publish: one check at a time, and none queued behind
 			// it, since the one running reads the site as it is now.
 			if work.published && d.published != nil {
@@ -417,6 +423,8 @@ type due struct {
 	// published says the site went live in this pass, so a chatbot's
 	// unanswered questions are worth asking again.
 	published bool
+	// booked says a booking was made or cancelled in this pass.
+	booked bool
 }
 
 // dueWork reads what has happened since it last looked and what the clock
@@ -499,6 +507,9 @@ func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 				}
 				if e.Type == event.PagePublished && l.Source == event.Admin {
 					out.published = true
+				}
+				if e.Type == event.BookingMade || e.Type == event.BookingCancelled {
+					out.booked = true
 				}
 				for _, wt := range all {
 					if !wt.t.Matches(e) || !startsFrom(wt.name, e) {

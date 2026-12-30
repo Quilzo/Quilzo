@@ -380,6 +380,9 @@ type Server struct {
 	Found *FoundHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
+	// Letters are what customers are sent by themselves. Nil shows the
+	// screen saying so.
+	Letters *LetterHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -1919,6 +1922,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
+	mux.HandleFunc("/letters", s.handleLetters)
+	mux.HandleFunc("/letters/do", s.handleLettersDo)
+	mux.HandleFunc("/letters/look", s.handleLettersLook)
 	mux.HandleFunc("/newsletter", s.handleNewsletter)
 	mux.HandleFunc("/newsletter/act", s.handleNewsletterAct)
 	mux.HandleFunc("/newsletter/export.csv", s.handleNewsletterExport)

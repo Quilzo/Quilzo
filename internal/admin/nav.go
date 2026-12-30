@@ -114,6 +114,7 @@ var destinations = []destination{
 	{"types", "Types", "/types", "Data", "records", "types", auth.ActView},
 	{"forms", "Forms", "/forms", "Data", "", "forms", auth.ActEditDraft},
 	{"bookings", "Bookings", "/bookings", "Data", "forms", "bookings", auth.ActEditDraft},
+	{"letters", "Letters", "/letters", "Data", "forms", "bookings", auth.ActEditDraft},
 	{"newsletter", "Newsletter", "/newsletter", "Data", "forms", "newsletter", auth.ActEditDraft},
 	{"pay", "Payments", "/pay", "Data", "", "selling", auth.ActGrant},
 

@@ -318,13 +318,19 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		}
 		x = booking.Busy{ID: id, Service: d.Service}
 	}
-	if erase {
-		err = book.Erase(id, "site", time.Now())
-	} else {
-		_, err = book.Cancel(id, "", "site", time.Now())
-	}
-	if err != nil {
+	now := time.Now()
+	if _, err := book.Cancel(id, "", "site", now); err != nil && !(erase && errors.Is(err, booking.ErrNotFound)) {
 		return err
+	}
+	var untold error
+	if erase {
+		// Written to now or never: a moment later nobody knows who they are.
+		if _, err := sayCancelled(root, id, now); err != nil {
+			untold = errUntold{err}
+		}
+		if err := book.Erase(id, "site", now); err != nil {
+			return err
+		}
 	}
 	action := "booking.cancelled"
 	if erase {
@@ -335,8 +341,17 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		return err
 	}
 	tellOfBooking(root, "booking-cancelled", x.Service, id)
-	return nil
+	return untold
 }
+
+// errUntold is a booking cancelled and forgotten, with the letter that says
+// so not sent.
+type errUntold struct{ err error }
+
+func (e errUntold) Error() string {
+	return "the booking is cancelled and who booked is forgotten, but the letter to them could not be sent: " + e.err.Error()
+}
+func (e errUntold) Unwrap() error { return e.err }
 
 func bookingPause(root string, pause bool, caller *Caller) error {
 	s, err := loadBookingSetup(root)

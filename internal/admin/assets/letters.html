@@ -1,0 +1,48 @@
+{{template "head" .}}
+<h1>Letters to customers</h1>
+<p class="lead">What somebody gets after they book or buy, sent by itself and only to the address they gave. The one on the day before is the one that fills empty chairs: most missed visits are forgotten and not meant.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+<section aria-labelledby="letters-now" class="card">
+<h2 id="letters-now">{{if .Now.On}}Letters are on{{else}}Letters are off{{end}}</h2>
+{{with .Now.Missing}}<p class="notice bad">{{.}}</p>
+<p><a class="btn tonal" href="{{if $.Now.NoMail}}/mail{{else}}/online{{end}}">{{if $.Now.NoMail}}Give your mail server{{else}}Put it online{{end}}</a></p>
+{{else}}{{if .Now.On}}<p>{{if .Went}}{{.Went}} sent in the last 30 days.{{else}}None has been due yet.{{end}}</p>
+{{else}}<p>Read the letters below, send yourself all of them, and turn them on. Nobody is written to about anything booked or bought before that, except for a visit still to come.</p>{{end}}{{end}}
+{{if not (or .Now.Bookings .Now.Shop)}}<p class="hint">This site takes no <a href="/bookings">bookings</a> and no <a href="/pay">payments</a> yet, so there is nobody to write to.</p>{{end}}
+{{if .CanChange}}<div class="auto-controls">
+{{if .Now.On}}<form method="post" action="/letters/do"><button type="submit" name="do" value="off" class="btn-tonal">Turn them off</button></form>
+{{else if not .Now.Missing}}<form method="post" action="/letters/do"><button type="submit" name="do" value="on">Turn them on</button></form>{{end}}</div>
+{{if not .Now.Missing}}<form method="post" action="/letters/do" class="param-form">
+<label for="letters-to">Send all of them to yourself</label>
+<input id="letters-to" name="to" type="email" maxlength="254" autocomplete="email" required>
+<div class="auto-controls"><button type="submit" name="do" value="test" class="btn-tonal">Send a test</button></div></form>{{end}}
+{{else}}<p class="hint">Whoever may publish turns these on and changes them.</p>{{end}}
+</section>
+
+<section aria-labelledby="letters-all">
+<h2 id="letters-all">What they say</h2>
+<ul class="found-list">{{range .Rows}}<li class="card" id="letter-{{.Key}}">
+<h3>{{.Title}}{{if .Off}} <span class="tag">not sent</span>{{end}}{{if .Changed}} <span class="tag tag-changed">your words</span>{{end}}</h3>
+<p class="hint">{{.When}}{{if .Went}} {{.Went}} in the last 30 days.{{end}}</p>
+{{if .Failed}}<p class="notice bad">{{.Failed}} could not be sent in the last 30 days: the mail server would not take them.</p>{{end}}
+<details><summary>See it<span class="chev">{{icon "expand_more"}}</span></summary>
+<iframe class="letter-look" src="/letters/look?kind={{.Key}}" title="{{.Title}}: the letter as it arrives" loading="lazy" sandbox></iframe></details>
+{{if $.CanChange}}<details{{if .Problem}} open{{end}}><summary>Change it<span class="chev">{{icon "expand_more"}}</span></summary>
+{{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/letters/do" class="param-form"><input type="hidden" name="kind" value="{{.Key}}">
+<label for="lt-subject-{{.Key}}">Subject</label>
+<input id="lt-subject-{{.Key}}" name="subject" value="{{.Subject}}" maxlength="{{$.MaxSubject}}">
+<label for="lt-words-{{.Key}}">What it says</label>
+<textarea id="lt-words-{{.Key}}" name="words" rows="6" maxlength="{{$.MaxWords}}">{{.Words}}</textarea>
+<p class="hint">It opens with their name and closes with yours, and the button is added for you. An empty line starts a new paragraph.</p>
+<p><label><input type="checkbox" name="sent" value="1"{{if not .Off}} checked{{end}}> Send this one</label></p>
+<div class="auto-controls"><button type="submit" name="do" value="save">Save</button>{{if .Changed}}<button type="submit" name="do" value="usual" class="btn-text">Go back to the usual words</button>{{end}}</div>
+</form></details>{{end}}
+</li>{{end}}</ul>
+<details><summary>What stands for what<span class="chev">{{icon "expand_more"}}</span></summary>
+<ul>{{range .Marks}}<li><code>{{.Mark}}</code> {{.Means}}</li>{{end}}</ul></details>
+<p class="hint">A note somebody left with their booking is never in a letter, because the address may be a stranger’s. The thank-you letter offers everybody the same places to say how it was, whatever they thought: asking only pleased customers is against the rules of the maps, and the law in many places.</p>
+</section>
+{{template "foot" .}}

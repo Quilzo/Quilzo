@@ -806,9 +806,13 @@ var commandNeeds = map[string]need{
 	// Bookings: how they are taken changes what the site offers at once,
 	// as publishing does; who booked is read and cancelled by whoever reads
 	// what forms collect, which is narrower.
-	"business":        {action: auth.ActPublish},
-	"business show":   {action: auth.ActView},
-	"business check":  {action: auth.ActView},
+	"business":       {action: auth.ActPublish},
+	"business show":  {action: auth.ActView},
+	"business check": {action: auth.ActView},
+	// Letters to customers go out in the business's name; what they say is
+	// read by whoever reads who booked.
+	"letters":         {action: auth.ActPublish},
+	"letters show":    {action: auth.ActEditDraft},
 	"booking":         {action: auth.ActPublish},
 	"booking list":    {action: auth.ActEditDraft},
 	"booking setup":   {action: auth.ActView},

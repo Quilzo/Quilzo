@@ -55,6 +55,11 @@ type Details struct {
 	At      time.Time `json:"at"`
 	// Source is where it was made: "web", or an agent's tool on the page.
 	Source string `json:"source,omitempty"`
+	// Page is where on the site it was made, and Token what whoever booked
+	// holds to see and cancel it: for the link in a letter to them. The
+	// calendar has the token only as a hash.
+	Page  string `json:"page,omitempty"`
+	Token string `json:"token,omitempty"`
 }
 
 // Booking is a booking as the admin sees it: when, and who.
@@ -183,8 +188,7 @@ func (b *Book) Window(s *Setup, now time.Time) ([]Busy, error) {
 
 // Reserve books a service at a time, if that time is still offered, and
 // keeps who booked it apart from the calendar. It answers the booking and
-// the token the visitor holds to see and cancel it, which is kept only as
-// a hash.
+// the token the visitor holds to see and cancel it.
 func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (Busy, string, error) {
 	if s.Paused {
 		return Busy{}, "", ErrPaused
@@ -219,7 +223,7 @@ func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (
 	x := Busy{ID: start.Format("20060102") + "-" + hex.EncodeToString(raw), Service: svc.Name, Start: start,
 		Minutes: svc.Minutes, Until: start.Add(time.Duration(svc.Minutes+svc.Buffer) * time.Minute),
 		Token: tokenHash(token)}
-	d.ID, d.Service, d.Start, d.At = x.ID, svc.Name, start, now.UTC()
+	d.ID, d.Service, d.Start, d.At, d.Token = x.ID, svc.Name, start, now.UTC(), token
 	// Who first, then when: a calendar entry with nobody behind it would be
 	// a time nobody can be told about, and details with no entry are swept
 	// up as stale.

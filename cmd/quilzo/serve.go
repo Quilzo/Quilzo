@@ -266,6 +266,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Found = foundHooks(root, signedIn)
+	srv.Letters = lettersHooks(root, signedIn)
 	srv.Mail = mailHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	srv.Push = pushHooks(root, signedIn)
@@ -750,6 +751,8 @@ func serveAdmin(root string, run adminRun) error {
 	// (agenttriggers.go): each on its sponsor's authority, checked when it
 	// starts.
 	go runTriggers(upkeepCtx, root, dispatcher{
+		// And whoever booked or cancelled written to (letterscmd.go).
+		booked:  lettersSoon(upkeepCtx, root, func(err error) { fmt.Fprintf(os.Stderr, "  %s%v%s\n", noteDim, err, noteReset) }),
 		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
 		runner:  func() *Caller { return resolveCaller(root, flagToken) },
 		workers: mustConfig(root).Int("agents.trigger_runs"),
@@ -1565,6 +1568,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// visitor's browser gets it, against the page the site renders, once a
 	// day, while the site takes payments.
 	jobs = append(jobs, pageWatchJob(root, tplDir))
+	// And letters to customers, those that fall due by the clock.
+	jobs = append(jobs, lettersJob(root))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)

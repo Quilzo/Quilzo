@@ -339,6 +339,13 @@ business (who and where you are, said once for every page and for search engines
   quilzo business check                    what stands between the site and its customers, the most useful first
   quilzo business off                      forget the details; no page shows them
 
+letters (what customers get by themselves after they book or buy: booked, the day before, cancelled, paid, thank you)
+  quilzo letters show                      what each says, whether it goes, and how many went
+  quilzo letters on | off                  send them, for what is booked and bought from then on, or stop
+  quilzo letters set KIND [--subject TEXT] [--words TEXT] [--stop | --send] [--usual]   change one
+  quilzo letters test ADDRESS              send yourself all of them
+  quilzo letters send                      send what is due now; the admin server does this by itself
+
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
@@ -1365,6 +1372,8 @@ func commandLine() {
 		err = cmdPay(root, cmdArgs)
 	case "booking":
 		err = cmdBooking(root, cmdArgs)
+	case "letters":
+		err = cmdLetters(root, cmdArgs)
 	case "business":
 		err = cmdBusiness(root, cmdArgs)
 	case "mail":

@@ -307,7 +307,7 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	}
 	x, token, err := st.Bookings.Book.Reserve(setup, svc, time.Unix(at, 0), now, booking.Details{
 		Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Phone: r.PostFormValue("phone"),
-		Note: r.PostFormValue("note"), Source: "web"})
+		Note: r.PostFormValue("note"), Source: "web", Page: path})
 	switch {
 	case errors.Is(err, booking.ErrTaken):
 		fail("taken")

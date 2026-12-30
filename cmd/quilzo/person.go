@@ -225,7 +225,8 @@ func personBookings(q *personQuery) (personKept, error) {
 		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
 			n := 0
 			for _, id := range ids {
-				if err := cancelBooking(q.root, id, true, c); err != nil {
+				var untold errUntold
+				if err := cancelBooking(q.root, id, true, c); err != nil && !errors.As(err, &untold) {
 					return personErased{Erased: n}, err
 				}
 				n++

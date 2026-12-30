@@ -3627,3 +3627,6 @@ td.job-notes { background: var(--surface-container-low); }
 .found-form:has([name="reach"]:is([value="visit"], [value="online"]):checked) .only-come { display: none; }
 .found-form .week { display: grid; grid-template-columns: max-content minmax(0, 22rem); gap: 8px 16px; align-items: center; }
 .found-form .week :is(label, input) { margin: 0; }
+
+/* Letters to customers: each as it arrives, in a frame of its own. */
+.letter-look { display: block; width: 100%; max-width: 640px; height: 30rem; border: 1px solid var(--outline-variant); border-radius: 12px; background: #f4f4f2; }

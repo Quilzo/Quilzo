@@ -61,6 +61,8 @@ type Message struct {
 	ID string
 	// FromName is the sender's name, shown beside its address.
 	FromName string
+	// ReplyTo is where an answer goes, when it is not where this came from.
+	ReplyTo string
 	// HTML is the same message as a page, sent as the alternative to Body,
 	// which every reader can show.
 	HTML string
@@ -88,7 +90,7 @@ func (m Message) Bytes() ([]byte, error) {
 	for _, f := range []struct{ name, value string }{
 		{"From address", m.From}, {"To address", m.To},
 		{"subject", m.Subject}, {"Message-ID", m.ID},
-		{"sender's name", m.FromName}, {"List-Id", m.ListID},
+		{"sender's name", m.FromName}, {"reply address", m.ReplyTo}, {"List-Id", m.ListID},
 		{"unsubscribe address", m.Unsubscribe},
 	} {
 		if err := headerSafe(f.name, f.value); err != nil {
@@ -105,6 +107,9 @@ func (m Message) Bytes() ([]byte, error) {
 	}
 	write("From", from)
 	write("To", m.To)
+	if m.ReplyTo != "" {
+		write("Reply-To", m.ReplyTo)
+	}
 	// Encoded, so a subject with a name or a currency symbol in it does not
 	// arrive as mojibake.
 	write("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
