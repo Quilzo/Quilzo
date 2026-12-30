@@ -346,6 +346,10 @@ letters (what customers get by themselves after they book or buy: booked, the da
   quilzo letters test ADDRESS              send yourself all of them
   quilzo letters send                      send what is due now; the admin server does this by itself
 
+next (the one thing most worth doing this week, with its reason in your own figures)
+  quilzo next                              this week's; the same until Monday
+  quilzo next skip                         not for you: left out for three months, and the next one instead
+
 go (a link for each poster, card or listing, with its code to print, and what came of each)
   quilzo go list [--days N]                each, with who came by it and who booked, wrote or went to pay
   quilzo go add TITLE [--to /page] [--name NAME]   make one, or with --name change what one is called and opens
@@ -1386,6 +1390,8 @@ func commandLine() {
 		err = cmdBooking(root, cmdArgs)
 	case "letters":
 		err = cmdLetters(root, cmdArgs)
+	case "next":
+		err = cmdNext(root, cmdArgs)
 	case "go":
 		err = cmdGo(root, cmdArgs)
 	case "reviews":

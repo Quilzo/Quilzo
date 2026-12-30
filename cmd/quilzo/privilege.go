@@ -815,6 +815,7 @@ var commandNeeds = map[string]need{
 	"letters show":    {action: auth.ActEditDraft},
 	"reviews":         {action: auth.ActPublish},
 	"go":              {action: auth.ActPublish},
+	"next":            {action: auth.ActEditDraft},
 	"go list":         {action: auth.ActEditDraft},
 	"go code":         {action: auth.ActEditDraft},
 	"reviews list":    {action: auth.ActView},

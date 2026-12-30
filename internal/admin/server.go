@@ -386,6 +386,8 @@ type Server struct {
 	// Links are the owner's own short links, with their codes. Nil shows
 	// the screen saying so.
 	Links *LinkHooks
+	// Next is this week's one suggestion. Nil shows none.
+	Next *NextHooks
 	// Reviews are what customers say, and the owner's answers. Nil shows
 	// the screen saying so.
 	Reviews *ReviewHooks
@@ -1912,6 +1914,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/today/start", s.handleTodayStart)
 	mux.HandleFunc("/today/ask", s.handleTodayAsk)
 	mux.HandleFunc("/today/pin", s.handleTodayPin)
+	mux.HandleFunc("/today/not", s.handleTodayNot)
 	mux.HandleFunc("/approvals", s.handleApprovals)
 	mux.HandleFunc("/research", s.handleResearch)
 	mux.HandleFunc("/research/", s.handleResearch)

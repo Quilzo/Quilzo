@@ -49,6 +49,7 @@ var opSays = func() map[string]says {
 		{says{part: reads, what: "the letters customers get"}, "letters_read"},
 		{says{part: reads, what: "reviews"}, "reviews_read"},
 		{says{part: reads, what: "where buyers came from"}, "buyers_read"},
+		{says{part: reads, what: "what is most worth doing"}, "what_next"},
 		{says{part: reads, what: "figures"}, "site_analytics newsletter_status experiment_report found_check"},
 		{says{part: reads, what: "notes on pages"}, "list_notes list_locks"},
 		{says{part: reads, what: "what the chatbots were asked"}, "list_chatbot_gaps list_assistants"},

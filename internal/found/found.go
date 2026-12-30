@@ -122,22 +122,27 @@ func (s Site) act() Point {
 	p := Point{ID: "act", Title: "Give people one thing to do", Good: "Your first page leads to something people can do", Where: "/sections",
 		Why: "Somebody who likes what they see looks for the next step: book, buy, ask, call. When your first page has none, most leave.",
 		Ask: "Add one clear next step to the first page, so that a visitor can book, buy or ask"}
-	home := s.Pages[s.Index]
-	if p.Done = acts(home); p.Done {
-		return p
+	p.Done = s.Leads(s.Pages[s.Index])
+	return p
+}
+
+// Leads says whether a page leads to something to do: there is something on
+// it, or on a page it links to.
+func (s Site) Leads(body any) bool {
+	if acts(body) {
+		return true
 	}
-	links(home, func(href string) {
+	yes := false
+	links(body, func(href string) {
 		u, err := url.Parse(href)
 		if err != nil || u.Host != "" {
 			return
 		}
-		name := strings.Trim(u.Path, "/")
-		if name == "" {
-			return
+		if name := strings.Trim(u.Path, "/"); name != "" {
+			yes = yes || acts(s.Pages[name])
 		}
-		p.Done = p.Done || acts(s.Pages[name])
 	})
-	return p
+	return yes
 }
 
 // acts says whether a page has something to do on it: a form, a booking, an

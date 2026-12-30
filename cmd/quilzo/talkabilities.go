@@ -76,6 +76,8 @@ var talkAbilities = []talkAbility{
 		doing: "Reading", done: "Read", on: "the reviews"},
 	{op: "review_answer", role: auth.RolePublisher, what: "answer one, on the site under it, in the business's name", writes: true, asks: true,
 		doing: "Answering", done: "Answered", on: "a review"},
+	{op: "what_next", role: auth.RoleAuthor, what: "say the one thing most worth doing this week for the business, with its reason in the site's own figures",
+		doing: "Looking for", done: "Found", on: "what is most worth doing"},
 	{op: "buyers_read", role: auth.RoleReader, what: "read where visitors and buyers came from, and what came of each link and poster",
 		doing: "Reading", done: "Read", on: "where buyers came from"},
 	{op: "link_add", role: auth.RolePublisher, what: "make a short link with a code to print, for a poster, a card or a listing", writes: true, asks: true,

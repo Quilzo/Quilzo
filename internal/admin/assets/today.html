@@ -13,6 +13,17 @@
 </section>
 {{end}}{{end}}
 
+{{with .Next}}<section aria-labelledby="next" class="next-card">
+<h2 id="next">This week</h2>
+{{with .Step}}<p class="next-title">{{.Title}}</p>
+<p>{{.Why}}</p>
+<form method="post" action="/today/not" class="auto-controls"><input type="hidden" name="id" value="{{.ID}}">
+  <a class="btn" href="{{.Where}}">{{.Button}}</a>
+  {{with .Ask}}<a class="btn btn-tonal" href="/assist?asked={{.}}">Ask the assistant to do it</a>{{end}}
+  <button type="submit" class="btn-text">Not for us</button></form>
+{{else}}<p>{{.Says}}</p>{{end}}
+</section>{{end}}
+
 <section aria-labelledby="waiting">
 <h2 id="waiting">Waiting for you{{if .WaitingTotal}} <span class="count">{{.WaitingTotal}}</span>{{end}}</h2>
 {{if .Waiting}}<div class="table-wrap"><table class="approvals-table">

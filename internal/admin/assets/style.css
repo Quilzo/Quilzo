@@ -3648,3 +3648,10 @@ td.job-notes { background: var(--surface-container-low); }
 .link-code { flex: none; width: 9rem; background: #fff; border-radius: var(--shape-sm); padding: 4px; }
 .link-code svg { display: block; width: 100%; height: auto; }
 .link-card code { overflow-wrap: anywhere; }
+
+/* This week's one suggestion, on Today: what to do, then why. */
+.next-card { background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--shape-lg); padding: 1.25rem 1.5rem; margin: 0 0 1.75rem; }
+.next-card h2 { margin: 0; font: var(--label-lg); }
+.next-card p { margin: .35rem 0 0; max-width: 62ch; }
+.next-card .next-title { font: var(--headline-sm); }
+.next-card .auto-controls { margin-top: 1rem; }

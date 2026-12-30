@@ -388,6 +388,7 @@ var coverage = map[string]surfaces{
 	// What the business says of itself is on every page at once, so an agent
 	// changes it only where a person says yes; reading it is anybody's.
 	// Who was written to is on no surface; what the letters say is on all.
+	"next":     {GUI: "/today", MCP: []string{"what_next"}},
 	"go":       {GUI: "/links", MCP: []string{"buyers_read", "link_add"}},
 	"reviews":  {GUI: "/reviews", MCP: []string{"reviews_read", "review_answer"}},
 	"letters":  {GUI: "/letters", MCP: []string{"letters_read", "letters_set"}},
