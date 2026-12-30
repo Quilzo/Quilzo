@@ -25,6 +25,9 @@ type FoundHooks struct {
 	Off  func(by Actor) error
 	// Tell has search engines told when a page changes.
 	Tell func(by Actor) error
+	// Prove keeps the word that shows OpenAI the site is its owner's; ""
+	// takes it away.
+	Prove func(word string, by Actor) error
 }
 
 // FoundNow is how things stand.
@@ -37,6 +40,17 @@ type FoundNow struct {
 	Broken, Site string
 	// Products is the lists shopping searches read.
 	Products ProductsNow
+	// Asked is what a visitor's own assistant can ask the site.
+	Asked AskedNow
+}
+
+// AskedNow is where such an assistant asks, "" before the site has an https
+// address, what it is told besides the pages, and the word that shows OpenAI
+// whose the site is.
+type AskedNow struct {
+	At                 string
+	Hours, Sells, Free bool
+	Proof              string
 }
 
 // ProductsNow is what is in those lists and what is not. List is the address
@@ -97,7 +111,8 @@ func (s *Server) showFound(w http.ResponseWriter, r *http.Request, p principal, 
 	}
 	s.render(w, r, "found.html", map[string]any{"Title": "Get found", "Nav": "found", "Principal": p, "Message": message, "Error": problem,
 		"Todo": todo, "Done": done, "Set": now.Set, "Is": is, "Broken": now.Broken, "Site": now.Site, "CanChange": may(auth.ActPublish),
-		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil, "Products": now.Products})
+		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil, "Products": now.Products,
+		"Asked": now.Asked, "CanProve": may(auth.ActGrant)})
 }
 
 // daysTyped is a row for each day, from the lines the details have them in.
@@ -121,7 +136,7 @@ func daysTyped(is map[string]string) []foundDay {
 // handleFoundDo keeps the details, forgets them, or has search engines told.
 func (s *Server) handleFoundDo(w http.ResponseWriter, r *http.Request) {
 	act := auth.ActPublish
-	if r.PostFormValue("do") == "tell" {
+	if do := r.PostFormValue("do"); do == "tell" || do == "prove" {
 		act = auth.ActGrant
 	}
 	p, ok := s.postFrom(w, r, act)
@@ -163,6 +178,14 @@ func (s *Server) handleFoundDo(w http.ResponseWriter, r *http.Request) {
 	case "tell":
 		if err = s.Found.Tell(p.actor()); err == nil {
 			said = "Search engines that take part are told from the next publish on."
+		}
+	case "prove":
+		word := strings.TrimSpace(r.PostFormValue("word"))
+		if err = s.Found.Prove(word, p.actor()); err == nil {
+			said = "Kept. The site answers it now, so OpenAI can look."
+			if word == "" {
+				said = "Taken away."
+			}
 		}
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)

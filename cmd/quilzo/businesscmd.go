@@ -22,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/experiment"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/public"
@@ -210,6 +211,47 @@ func tellSearchEngines(root string, caller *Caller) error {
 	return recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": key, "from": before, "to": "true"}))
 }
 
+// siteAsked is what a visitor's own assistant can ask of the site.
+func siteAsked(root string, s foundpkg.Site) admin.AskedNow {
+	if !strings.HasPrefix(s.Base, "https://") || len(s.Pages) == 0 {
+		return admin.AskedNow{}
+	}
+	out := admin.AskedNow{At: s.Base + "/mcp", Hours: s.Business != nil && s.Business.Texts()["hours"] != "", Sells: s.Listed+len(s.Unlisted) > 0,
+		Proof: strings.TrimSpace(mustConfig(root).Raw("site.openai_proof"))}
+	if setup, err := loadBookingSetup(root); err == nil && setup != nil && !setup.Paused {
+		for _, body := range s.Pages {
+			out.Free = out.Free || public.Books(body)
+		}
+	}
+	return out
+}
+
+// proofWord is the shape of a word OpenAI gives.
+var proofWord = lazyre.New(`^[A-Za-z0-9._~+/=-]{1,300}$`)
+
+// keepProof keeps the word that shows OpenAI whose the site is, a setting
+// like another, or takes it away.
+func keepProof(root, word string, caller *Caller) error {
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+		return err
+	}
+	if word != "" && !proofWord.MatchString(word) {
+		return errors.New("that is not the word alone: copy it as OpenAI shows it, with nothing around it")
+	}
+	c, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	const key = "site.openai_proof"
+	if err := c.Set(key, word, "", caller.accepter()); err != nil {
+		return err
+	}
+	if err := saveConfig(root, c); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": key}))
+}
+
 func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHooks {
 	return &admin.FoundHooks{
 		Look: func() (admin.FoundNow, error) {
@@ -224,14 +266,16 @@ func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHoo
 			if s.Business != nil {
 				now.Set, now.Texts = true, s.Business.Texts()
 			}
+			now.Asked = siteAsked(root, s)
 			return now, err
 		},
 		Save: func(pieces map[string]string, by admin.Actor) error {
 			_, err := changeBusiness(root, pieces, signedIn(by))
 			return err
 		},
-		Off:  func(by admin.Actor) error { return forgetBusiness(root, signedIn(by)) },
-		Tell: func(by admin.Actor) error { return tellSearchEngines(root, signedIn(by)) },
+		Off:   func(by admin.Actor) error { return forgetBusiness(root, signedIn(by)) },
+		Tell:  func(by admin.Actor) error { return tellSearchEngines(root, signedIn(by)) },
+		Prove: func(word string, by admin.Actor) error { return keepProof(root, word, signedIn(by)) },
 	}
 }
 

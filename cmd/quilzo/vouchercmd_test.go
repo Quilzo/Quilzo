@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -254,5 +255,23 @@ func TestAShopsProductsAreListedForShoppingSearches(t *testing.T) {
 	srv := buildMCP(root, storeAt(t, root), asAdmin("dana"), "")
 	if said, err := callTool(t, srv, "quilzo_read", "found_check", map[string]any{}); err != nil || !strings.Contains(said, `"products_in_shopping_lists"`) {
 		t.Errorf("the assistant is told %v %.300s", err, said)
+	}
+
+	// Somebody's own assistant is told the same, and the site can show OpenAI
+	// whose it is.
+	if a := siteAsked(root, f); a.At != "https://harts.example/mcp" || !a.Sells || a.Free || a.Proof != "" {
+		t.Errorf("%+v", a)
+	}
+	if err := keepProof(root, "<b>word</b>", asAdmin("dana")); err == nil {
+		t.Error("anything is served as the word")
+	}
+	if err := keepProof(root, "abc-123", asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if w := served(public.ProofPath); w.Code != http.StatusOK || w.Body.String() != "abc-123" {
+		t.Errorf("the word: %d %q", w.Code, w.Body)
+	}
+	if err := keepProof(root, "", asAdmin("dana")); err != nil || served(public.ProofPath).Code != http.StatusNotFound {
+		t.Errorf("taken away: %v", err)
 	}
 }

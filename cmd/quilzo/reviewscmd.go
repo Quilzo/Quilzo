@@ -235,7 +235,7 @@ func reviewsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Review
 const reviewsUsage = "usage: quilzo reviews list\n" +
 	"       quilzo reviews answer ID TEXT\n" +
 	"       quilzo reviews hide ID --because private | abuse | advert\n" +
-	"       quilzo reviews show ID"
+	"       quilzo reviews unhide ID"
 
 // cmdReviews is `quilzo reviews …`.
 func cmdReviews(root string, args []string) error {
@@ -307,7 +307,7 @@ func cmdReviews(root string, args []string) error {
 		}
 		w.Human("Its words are off the page, which says why. Its stars are still counted.\n")
 		return nil
-	case "show":
+	case "unhide":
 		if len(args) != 2 {
 			return errMisused{errors.New(reviewsUsage)}
 		}

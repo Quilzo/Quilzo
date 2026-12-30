@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +18,6 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
 	"github.com/quilzo/quilzo/internal/letters"
-	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/whatnext"
 )
 
@@ -180,24 +178,4 @@ func cmdNext(root string, args []string) error {
 	}
 	w.Human("%s\n  %s\n  Where: %s in the admin. Not for you? quilzo next skip\n", printable(n.Step.Title), printable(n.Step.Why), n.Step.Where)
 	return nil
-}
-
-func registerNextOp(srv *mcp.Server, root string, caller *Caller) {
-	srv.Register(mcp.Operation{
-		Name: "what_next", NeedsRole: "author",
-		Summary: "the one thing most worth doing this week for the business, with its reason in the site's own figures",
-		Detail: "Chosen by fixed rules and the same all week: somebody waiting for an answer first, then what keeps the site from being found, then what visitors looked for and did not get, then more of what works. " +
-			"Start with it when somebody asks what to do, how to get more customers or how to sell more. When there is none, says is why; do not make one up.",
-		Keywords: []string{"next", "suggestion", "advice", "improve", "grow", "sales", "sell", "more", "customers", "week", "should", "priority", "business"},
-	}, func(context.Context, map[string]any) (any, error) {
-		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
-			return nil, &mcp.Refusal{Reason: err.Error()}
-		}
-		n, err := whatNext(root, time.Now())
-		if err != nil {
-			return nil, err
-		}
-		b, err := mcpJSON(n)
-		return string(b), err
-	})
 }

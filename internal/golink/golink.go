@@ -87,7 +87,7 @@ func (s *Set) Add(name, title, to string, now time.Time) (Link, error) {
 	}
 	given := strings.TrimSpace(name) != ""
 	if l.Name = strings.ToLower(strings.TrimSpace(name)); !given {
-		l.Name = strings.Trim(cut(sheet.Slug(l.Title), MaxName), "-")
+		l.Name = strings.Trim(plaintext.Clip(sheet.Slug(l.Title), MaxName, ""), "-")
 		if l.Name == "" {
 			l.Name = "link"
 		}
@@ -109,7 +109,7 @@ func (s *Set) Add(name, title, to string, now time.Time) (Link, error) {
 		if _, taken := s.Get(l.Name); !taken {
 			break
 		}
-		l.Name = fmt.Sprintf("%s-%d", strings.Trim(cut(base, MaxName-4), "-"), n)
+		l.Name = fmt.Sprintf("%s-%d", strings.Trim(plaintext.Clip(base, MaxName-4, ""), "-"), n)
 	}
 	s.Links = append(s.Links, l)
 	return l, nil
@@ -173,5 +173,3 @@ func Parse(b []byte) (*Set, error) {
 func validName(s string) bool {
 	return s != "" && len(s) <= MaxName && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && s[0] != '-'
 }
-
-func cut(s string, n int) string { return s[:min(len(s), n)] }

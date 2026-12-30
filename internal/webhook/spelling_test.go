@@ -49,12 +49,12 @@ func TestAnEndpointSubscribedByEitherSpellingIsToldTheSameEvents(t *testing.T) {
 	}
 }
 
-// The nine names webhooks are told events by are the nine they were, in
-// the order they were: a receiver's configuration and the admin's list
+// The names webhooks are told events by are the nine they were, in the order
+// they were, with a customer's review beside the booking it is of: a receiver's configuration and the admin's list
 // both depend on them.
-func TestTheWebhookNamesAreTheNineTheyWereInTheSameOrder(t *testing.T) {
+func TestTheWebhookNamesAreTheNineTheyWereAndAReview(t *testing.T) {
 	want := []string{"published", "rolled-back", "scheduled", "submitted", "proposed",
-		"booked", "booking-cancelled", "subscribed", "unsubscribed"}
+		"booked", "booking-cancelled", "reviewed", "subscribed", "unsubscribed"}
 	if !slices.Equal(EventTypes, want) {
 		t.Errorf("EventTypes = %v", EventTypes)
 	}

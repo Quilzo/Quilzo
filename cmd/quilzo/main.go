@@ -364,7 +364,7 @@ reviews (what customers say about what they booked or bought, each by a link sen
   quilzo reviews list                      the average, and each with your answer
   quilzo reviews answer ID TEXT            answer one, on the site under it; empty text takes your answer away
   quilzo reviews hide ID --because WHY   private, abuse or advert: its words stay off the page, which says why; its stars count
-  quilzo reviews show ID                   show its words again
+  quilzo reviews unhide ID                 show its words again
 
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services

@@ -41,6 +41,9 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		if s.Business != nil {
 			out["business"] = s.Business
 		}
+		if a := siteAsked(root, s); a.At != "" {
+			out["visitors_assistants_ask_at"] = a.At
+		}
 		b, err := mcpJSON(out)
 		return string(b), err
 	})

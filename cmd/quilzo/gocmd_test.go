@@ -150,6 +150,7 @@ func TestTheWeeksSuggestionIsReadFromTheStore(t *testing.T) {
 	if err := notForUs(root, first, mon, asAdmin("dana")); err != whatnext.ErrNone {
 		t.Errorf("leaving out what is not this week's: %v", err)
 	}
+	asOnly(t, root, "dana")
 	for _, args := range [][]string{nil, {"skip"}} {
 		if err := cmdNext(root, args); err != nil {
 			t.Errorf("next %v: %v", args, err)

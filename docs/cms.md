@@ -872,10 +872,24 @@ A redirect that would make a loop is refused, and none is made without you.
 **A visitor's own assistant** can ask the site. `/ask?query=…` answers with the
 published pages that match, as data (NLWeb); `streaming=false` sends it as one
 document, and `mode=summarize` or `generate` adds the answer the site's question
-box gives, with its sources. The same is offered over MCP at `/mcp`, as one
-read-only tool called `ask`. It answers only from what any visitor may read. On a
+box gives, with its sources. The same is offered over MCP at `/mcp`, as a
+read-only tool called `ask`, with one for each of the things customers ask most
+that the site has: `business_details` for when you are open and where you are,
+`products` for what you sell, and `free_times` for when somebody can come. Each
+answers as your pages would at that minute and gives the page to book or buy on;
+none of them books, buys or gives the address of a checkout. They answer only
+from what any visitor may read. On a
 page, WebMCP marks the forms such an assistant may fill in: search, a question, a
 form, a booking.
+
+**In Claude and ChatGPT.** Anybody can add your site to their own Claude with
+the address `https://yours.example/mcp`, under Connectors. To have it found
+there by people who do not know the address, you hand it in: to Claude's
+directory with a paid plan, and to OpenAI, who check first who you are and take
+shops that sell things, not downloads or digital services. Get found has the
+steps, and a place for the word OpenAI gives you to show that the site is yours
+(`site.openai_proof`). Whether they take it, and when they name you, is theirs to
+say and nobody can promise it.
 
 **What automated readers may do.** You can say whether your pages may be used
 for search, for training a model and for summaries, each by itself, with

@@ -41,6 +41,25 @@
 </ol></details>
 </section>{{end}}{{end}}
 
+{{with .Asked}}{{if .At}}<section aria-labelledby="asked">
+<h2 id="asked">When somebody asks their own assistant</h2>
+<p>People ask Claude or ChatGPT where to go and what to buy. One that has your site added can ask it what your pages say{{if .Hours}}, when you are open{{end}}{{if .Sells}}, what you sell{{end}}{{if .Free}}, when you have a free time{{end}}, as it is at that minute. It books and buys nothing: it gives the page to do that on.</p>
+<details><summary>Put it forward, so that people can add it<span class="chev">{{icon "expand_more"}}</span></summary>
+<ol>
+<li>Copy the address: <code>{{.At}}</code></li>
+<li>Try it first. In Claude, add it under Connectors as one of your own, and ask when you are open.</li>
+<li>Claude: hand it in at <code>claude.ai/directory/manage</code>, with a paid plan. Say that it needs no sign-in.</li>
+<li>ChatGPT: hand it in at OpenAI, who check first who you are, and take shops that sell things and not downloads or digital services.</li>
+<li>Both ask for a page about privacy and a way to reach you. Whether they take it is theirs to say.</li>
+</ol>
+{{if $.CanProve}}<form method="post" action="/found/do" class="param-form">
+<label for="word">The word OpenAI gives you, to show that the site is yours</label>
+<input id="word" name="word" value="{{.Proof}}" maxlength="300" autocomplete="off" spellcheck="false">
+<p class="hint">Anybody can read it on your site, so it is no secret. Empty takes it away.</p>
+<div class="auto-controls"><button type="submit" name="do" value="prove">Save</button></div>
+</form>{{end}}</details>
+</section>{{end}}{{end}}
+
 <section aria-labelledby="business">
 <h2 id="business">Your business</h2>
 <p>Say it once. Each page with a “business” section shows it, and search engines, maps and assistants read the same. Change it here and it changes everywhere, at once and without a publish.</p>

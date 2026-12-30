@@ -59,6 +59,13 @@ func toolNames(t *testing.T, st *Site) string {
 	return strings.Join(names, " ")
 }
 
+func TestAPageSaysWhetherItBooks(t *testing.T) {
+	yes := map[string]any{"sections": []any{map[string]any{"booking": map[string]any{"service": "cut"}}}}
+	if !Books(yes) || Books(map[string]any{"title": "About"}) || Books(nil) {
+		t.Error("a page with a time to book is not told from one without")
+	}
+}
+
 func searchable(t *testing.T, st *Site) {
 	t.Helper()
 	pages, _, err := st.pages()

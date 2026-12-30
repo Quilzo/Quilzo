@@ -100,6 +100,24 @@ func TestGetFoundScreen(t *testing.T) {
 			t.Errorf("%q is not said of the products", w)
 		}
 	}
+	if strings.Contains(page, "their own assistant") {
+		t.Error("an address is offered to assistants before the site has one")
+	}
+	word := ""
+	srv.Found.Prove = func(w string, _ Actor) error { word = w; return nil }
+	srv.Found.Look = func() (FoundNow, error) {
+		return FoundNow{Asked: AskedNow{At: "https://harts.example/mcp", Hours: true, Free: true, Proof: word}}, nil
+	}
+	if _, loc := postFormLoc(t, srv, token, "/found/do", url.Values{"do": {"prove"}, "word": {" abc-123 "}}); word != "abc-123" || strings.Contains(loc, "e=") {
+		t.Errorf("the word: %q %s", word, loc)
+	}
+	page = get(t, srv, "/found", token).Body.String()
+	whole(t, page)
+	for _, w := range []string{"https://harts.example/mcp", "when you are open, when you have a free time, as it is", `value="abc-123"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("%q is not said of a visitor's assistant", w)
+		}
+	}
 	srv.Found.Look = func() (FoundNow, error) { return FoundNow{Broken: "bad letter"}, errors.New("no store") }
 	if page := strings.ToLower(get(t, srv, "/found", token).Body.String()); !strings.Contains(page, "bad letter") || !strings.Contains(page, "no store") {
 		t.Error("what is wrong is not said")

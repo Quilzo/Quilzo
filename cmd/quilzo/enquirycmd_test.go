@@ -21,7 +21,9 @@ func TestAnEnquiryIsAnsweredFromTheInbox(t *testing.T) {
 	setSite(t, root)
 	liveWith(t, root, map[string]any{"contact": map[string]any{"title": "Contact", "description": "How to reach us.",
 		"sections": []any{map[string]any{"business": map[string]any{"title": "Find us"}}}}})
-	runBusiness(t, root, "set", "name=Hart's", "email=hello@harts.example", "street=1 High Street", "town=York", "country=GB", "hours=Mon-Fri 9:00-17:00; Sat 10:00-14:00")
+	if err := runBusiness(t, root, "set", "name=Hart's", "reach=visit", "email=hello@harts.example", "street=1 High Street", "town=York", "country=GB", "hours=Mon-Fri 9:00-17:00; Sat 10:00-14:00"); err != nil {
+		t.Fatal(err)
+	}
 	set := &form.Set{}
 	if err := set.Add(form.Form{Name: "contact", Label: "Contact us", Notice: "We read this.", Fields: []form.Field{
 		{Name: "name", Label: "Your name", Kind: form.Line}, {Name: "email", Label: "Email", Kind: form.Email},
@@ -132,7 +134,9 @@ func TestAChatbotKnowsWhenItIsOpen(t *testing.T) {
 		return map[string]any{"contact": map[string]any{"title": "Contact", "description": "How to reach us.", "sections": []any{sec}}}
 	}
 	liveWith(t, root, page(map[string]any{"business": map[string]any{"title": "Find us"}}))
-	runBusiness(t, root, "set", "name=Hart's", "hours=Mon-Fri 9:00-17:00; Sat 10:00-14:00")
+	if err := runBusiness(t, root, "set", "name=Hart's", "reach=online", "hours=Mon-Fri 9:00-17:00; Sat 10:00-14:00"); err != nil {
+		t.Fatal(err)
+	}
 	ask := func() string {
 		text, _, _ := answerFrom(root, assistant.Assistant{Name: "help", Title: "Help"}, "Are you open on Saturday?", "dana")
 		return text
