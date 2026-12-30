@@ -35,11 +35,17 @@ import (
 // siteZone is site.timezone, or the clock its bookings are on where that is
 // not set, as the clock upcoming compares with: read again
 // a minute after it was last read, so a change is seen without a restart.
-func siteZone(root string) func() *time.Location {
+func siteZone(root string) func() *time.Location { return zoneOr(root, time.UTC) }
+
+// shopZone is the clock on the business's own wall: siteZone, and where nobody
+// set one the clock of the computer it runs on, which stands in the shop.
+func shopZone(root string) func() *time.Location { return zoneOr(root, time.Local) }
+
+func zoneOr(root string, other *time.Location) func() *time.Location {
 	var (
 		mu  sync.Mutex
 		at  time.Time
-		loc = time.UTC
+		loc = other
 	)
 	return func() *time.Location {
 		mu.Lock()
@@ -47,7 +53,7 @@ func siteZone(root string) func() *time.Location {
 		if !at.IsZero() && time.Since(at) < time.Minute {
 			return loc
 		}
-		at, loc = time.Now(), time.UTC
+		at, loc = time.Now(), other
 		z := ""
 		if cfg, err := loadConfig(root); err == nil && cfg != nil {
 			z = strings.TrimSpace(cfg.Raw("site.timezone"))
@@ -57,7 +63,7 @@ func siteZone(root string) func() *time.Location {
 				z = s.Zone
 			}
 		}
-		if l, err := time.LoadLocation(z); err == nil {
+		if l, err := time.LoadLocation(z); z != "" && err == nil {
 			loc = l
 		}
 		return loc

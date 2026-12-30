@@ -1851,7 +1851,7 @@ var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
 	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree",
-	"letters": "show", "reviews": "list", "go": "list"}
+	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list"}
 
 // layoutHint is said after a refusal to write a layout.
 const layoutHint = "a layout is the markup every page that names it renders through, " +

@@ -34,7 +34,12 @@ func (st *Site) business() (business.Details, bool) {
 // today is the clock on the business's own wall. The server's is somewhere
 // else: by it a shop in Los Angeles that is closed for Christmas was open
 // again at four in the afternoon.
-func (st *Site) today() time.Time { return st.now().In(listing.Zone()) }
+func (st *Site) today() time.Time {
+	if st.Zone != nil {
+		return st.now().In(st.Zone())
+	}
+	return st.now().In(listing.Zone())
+}
 
 func (st *Site) businessData() map[string]any {
 	d, ok := st.business()

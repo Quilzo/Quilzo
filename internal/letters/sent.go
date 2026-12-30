@@ -87,6 +87,12 @@ func (s Sent) Later(kind, id string) (at time.Time, ok bool) {
 	return n.again(), true
 }
 
+// Stuck says that a letter should have gone and could not, so far or for good.
+func (s Sent) Stuck(kind, id string) bool {
+	n, had, err := s.read(kind, id)
+	return err == nil && had && !n.Gone && !n.Failed.IsZero()
+}
+
 // Send notes a letter, has it delivered, and notes how that went.
 func (s Sent) Send(kind, id string, now time.Time, deliver func() error) error {
 	n, _, err := s.read(kind, id)

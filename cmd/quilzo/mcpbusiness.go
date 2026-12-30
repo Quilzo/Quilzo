@@ -77,7 +77,7 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
-		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(siteZone(root)()))
+		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(shopZone(root)()))
 		if m := d.Missing(); len(m) > 0 {
 			said += "Not said yet: " + strings.Join(m, ", ")
 		}

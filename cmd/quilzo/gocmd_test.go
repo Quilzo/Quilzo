@@ -170,10 +170,10 @@ func TestTheAssistantReadsBuyersAndMakesALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := buildMCP(root, s, asAdmin("dana"), tpl)
-	if text, refused := callTool(t, srv, "quilzo_write", "link_add", map[string]any{"title": "Van", "to": "/book"}); refused != nil || !strings.Contains(text, "https://harts.example/go/van opens /book") {
+	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "/book"}); refused != nil || !strings.Contains(text, "https://harts.example/go/van opens /book") {
 		t.Errorf("making one: %s", text)
 	}
-	if text, refused := callTool(t, srv, "quilzo_write", "link_add", map[string]any{"title": "Van", "to": "https://evil.example"}); refused == nil {
+	if text, refused := callTool(t, srv, "quilzo_publish", "link_add", map[string]any{"title": "Van", "to": "https://evil.example"}); refused == nil {
 		t.Errorf("a link off the site: %s", text)
 	}
 	text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "30"})
@@ -185,5 +185,23 @@ func TestTheAssistantReadsBuyersAndMakesALink(t *testing.T) {
 	}
 	if text, refused := callTool(t, srv, "quilzo_read", "what_next", map[string]any{}); refused != nil || !strings.Contains(text, `"why":`) || strings.Contains(text, "null") {
 		t.Errorf("what next: %s", text)
+	}
+}
+
+// Advice that was followed is not given again: an address that has a page now
+// or is sent on, and a search that finds something.
+func TestAdviceFollowedIsNotGivenAgain(t *testing.T) {
+	root, _ := siteStore(t)
+	setSite(t, root)
+	liveWith(t, root, map[string]any{"prices": map[string]any{"title": "Prices", "description": "What a cut costs.", "body": "A haircut is thirty pounds."}})
+	day := func() []analytics.Day {
+		return []analytics.Day{{Missing: map[string]int{"/prices": 9, "/nowhere": 7}, NoResults: map[string]int{"haircut": 6, "parking": 5}}}
+	}
+	days := day()
+	if err := leaveOutMended(root, days, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if d := days[0]; len(d.Missing) != 1 || d.Missing["/nowhere"] != 7 || len(d.NoResults) != 1 || d.NoResults["parking"] != 5 {
+		t.Errorf("still said: %v %v", d.Missing, d.NoResults)
 	}
 }

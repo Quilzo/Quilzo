@@ -179,7 +179,11 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := buildMCP(root, storeAt(t, root), dana, "")
-	if _, err := callTool(t, srv, "quilzo_write", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
+	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
+		t.Fatal(err)
+	}
+	// One thing changed leaves the others as they were.
+	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend."}); err != nil {
 		t.Fatal(err)
 	}
 	if got := look(); !strings.Contains(got, "Tell a friend.\nhttps://harts.example/go/bring-a-friend\nThe code HELLO5 takes 5% off for them.") {

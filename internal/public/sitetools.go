@@ -141,7 +141,7 @@ func (st *Site) goodsTag() (string, *listing.Listing) {
 	if err != nil {
 		return "", nil
 	}
-	return st.timedTag(renderTag(st.Catalogue, st.dataTree(), []string{l.Collection},
+	return st.timedTag(renderTag(st.Catalogue, st.dataTree(), []string{l.Collection, st.Listings.At()},
 		map[string]string{"listing": string(def), "shop": st.Name, "base": strings.TrimRight(st.BaseURL, "/")}), []string{st.Catalogue}), l
 }
 
@@ -151,6 +151,9 @@ func (st *Site) goods() []forSale {
 	if tag == "" {
 		return nil
 	}
+	// And by the minute: a product's page may be up until a day, and nothing
+	// is published when it goes.
+	tag += st.now().UTC().Format("|200601021504")
 	st.shelf.mu.Lock()
 	defer st.shelf.mu.Unlock()
 	if st.shelf.tag == tag {

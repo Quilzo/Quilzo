@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -75,6 +76,11 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 		target, _, _ = strings.Cut(target, "#")
 		r := httptest.NewRequest(method, target, strings.NewReader(v.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if e := v.Get("email"); e != "" {
+			// Each from a place of their own: so many bookings from one are
+			// too many.
+			r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1000", e[0])
+		}
 		w := httptest.NewRecorder()
 		site.ServeHTTP(w, r)
 		return w

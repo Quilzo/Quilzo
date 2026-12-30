@@ -309,6 +309,7 @@ func TestWhoIsNotWrittenTo(t *testing.T) {
 	var many []About
 	for i := range 8 {
 		a := visit(string(rune('a'+i)), noon.Add(time.Duration(i)*time.Minute), at(18, 9+i))
+		a.ByThem = true
 		a.Email = "victim@example.com"
 		many = append(many, a)
 	}
@@ -320,5 +321,21 @@ func TestWhoIsNotWrittenTo(t *testing.T) {
 	}
 	if got := on.Due(many, london, noon.Add(2*time.Hour), never); len(got) != PerAddress {
 		t.Errorf("%d letters that it is off to one address", len(got))
+	}
+	// Called off by the business, each is told of; and somebody who comes on
+	// several days is reminded of each.
+	for i := range many {
+		many[i].ByThem = false
+	}
+	if got := on.Due(many, london, noon.Add(2*time.Hour), never); len(got) != len(many) {
+		t.Errorf("%d of %d are told that it is off", len(got), len(many))
+	}
+	for i := range many {
+		many[i].Cancelled, many[i].Start = time.Time{}, at(18, 14).AddDate(0, 0, i)
+	}
+	for i := range many {
+		if got := kinds(on.Due(many, london, at(17, 10).AddDate(0, 0, i), sent(Thanks))); !strings.Contains(got, "before "+many[i].ID) {
+			t.Errorf("not reminded of visit %d: %q", i, got)
+		}
 	}
 }

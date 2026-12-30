@@ -47,10 +47,11 @@ type BookingHooks struct {
 	Paid     func(id string, by Actor) error
 	Returned func(id string, by Actor) error
 	// Missed says that nobody came, or with back that they did, and Asked
-	// that saying so changes nothing: they were asked how it was already, or
-	// nobody is.
+	// that saying so changes nothing: they have said how it was, or nobody is
+	// asked. Unsent says that a letter about it should have gone and has not.
 	Missed func(id string, back bool, by Actor) error
 	Asked  func(id string) bool
+	Unsent func(id string) bool
 	// DepositsWait is why nobody is asked for a deposit a service asks for.
 	DepositsWait func() string
 }
@@ -67,6 +68,8 @@ type bookingRow struct {
 	Twice int
 	// Missed says that nobody came, and CanMiss that it can be said.
 	Missed, CanMiss bool
+	// Unsent says that a letter to them has not gone.
+	Unsent bool
 }
 
 // withUnsettled is a list with the bookings that still have a deposit to give
@@ -197,6 +200,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				Email: b.Who.Email, Phone: b.Who.Phone, Note: b.Who.Note, Cancelled: !b.When.Live(),
 				CancelledBy: b.When.By, Past: b.When.End().Before(now), DepositPaid: b.When.Paid != nil && b.When.Live(),
 				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra}
+			row.Unsent = !row.Past && b.Who.Email != "" && s.Bookings.Unsent != nil && s.Bookings.Unsent(b.When.ID)
 			row.Missed = b.When.Missed != nil
 			row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)
 			if row.CancelledBy == booking.Unpaid {

@@ -235,9 +235,10 @@ type About struct {
 	Made, Start, End time.Time
 	// Cancelled is when it was, zero when it stands.
 	Cancelled time.Time
-	// Missed says that nobody came.
-	Missed bool
-	Price  string
+	// ByThem says that the customer cancelled it, and Missed that nobody
+	// came.
+	ByThem, Missed bool
+	Price          string
 	// Deposit is what is said of the deposit paid on a booking.
 	Deposit string
 	// Name and Email are who, as they were typed.
@@ -256,7 +257,8 @@ type Due struct {
 const morning = 10
 
 // PerAddress is how many new bookings in a day one address is written to
-// about, in any letter. The rest are booked all the same.
+// about, and how many on one day it is reminded of. The rest are booked all
+// the same.
 const PerAddress = 3
 
 // PaidWithin is how many days after somebody went to pay it may still be
@@ -332,8 +334,18 @@ func (s Setup) Due(all []About, zone *time.Location, now time.Time, k Known) []D
 				continue
 			}
 			switch who := strings.ToLower(a.Email); kind.Key {
-			case Booked, Before, Cancelled:
-				if !FewEnough(all, a) {
+			case Booked:
+				if !fewEnough(all, a) {
+					continue
+				}
+			case Before:
+				if !fewThatDay(all, a, zone) {
+					continue
+				}
+			case Cancelled:
+				// One the business calls off is told of whatever else there is:
+				// a person did that, and somebody would come for nothing.
+				if a.ByThem && !fewEnough(all, a) {
 					continue
 				}
 			case Thanks:
@@ -373,10 +385,22 @@ func (s Setup) Next(all []About, zone *time.Location, now time.Time) (at time.Ti
 	return at, ok
 }
 
-// FewEnough says whether a booking is among the first of its day by the same
+// fewThatDay says whether a booking is among the first of the day it is on by
+// the same address: somebody with a visit a week is reminded of each.
+func fewThatDay(all []About, a About, zone *time.Location) bool {
+	n, day := 0, a.Start.In(zone).Format(time.DateOnly)
+	for _, b := range all {
+		if !b.Order && b.Cancelled.IsZero() && b.ID != a.ID && strings.EqualFold(b.Email, a.Email) && b.Start.In(zone).Format(time.DateOnly) == day && b.Start.Before(a.Start) {
+			n++
+		}
+	}
+	return n < PerAddress
+}
+
+// fewEnough says whether a booking is among the first of its day by the same
 // address. An address is typed by whoever books, and need not be theirs: it is
 // not to be filled by booking and cancelling all day.
-func FewEnough(all []About, a About) bool {
+func fewEnough(all []About, a About) bool {
 	n := 0
 	for _, b := range all {
 		if !b.Order && strings.EqualFold(b.Email, a.Email) && b.ID != a.ID && !b.Made.After(a.Made) && a.Made.Sub(b.Made) < 24*time.Hour {

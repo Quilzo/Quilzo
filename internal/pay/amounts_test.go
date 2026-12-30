@@ -44,6 +44,20 @@ func TestWhatIsChargedIsWhatThePageSays(t *testing.T) {
 			t.Errorf("%s: %s is read back as %d", currency, c.sent, got)
 		}
 	}
+	// A link made before that was known sells at a hundredth: it is stopped,
+	// and made again.
+	was := Offer{ID: "x", Title: "X", Amount: 15000, Currency: "ISK"}
+	b := &Book{Links: []Link{{Offer: was, Ref: "plink_old", URL: "https://buy.stripe.com/old", Provider: ProviderStripe, Mode: ModeTest}}}
+	if _, ok := b.Live(was); ok {
+		t.Error("a button leads to a hundredth of the price")
+	}
+	if missing, retire := b.Plan([]Offer{was}); len(missing) != 1 || len(retire) != 1 {
+		t.Errorf("%v to make and %v to stop", missing, retire)
+	}
+	b.Links[0].Charged = 1500000
+	if missing, retire := b.Plan([]Offer{was}); len(missing)+len(retire) != 0 {
+		t.Errorf("made right, and made again: %v %v", missing, retire)
+	}
 	// Part of an ariary cannot be charged, and is not rounded away.
 	s, f := stripeAt(t)
 	if _, err := s.Make(ctx, Offer{ID: "x", Title: "X", Amount: 150, Currency: "MGA"}, Options{}); err == nil || len(f.forms) != 0 {

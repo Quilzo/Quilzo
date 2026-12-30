@@ -44,7 +44,12 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 			from = append(from, map[string]any{"from": r.Title, "visitors": r.Visitors, "booked": r.Booked, "wrote": r.Wrote, "went_to_pay": r.Paying, "joined_newsletter": r.Joined})
 		}
 		links := []map[string]any{}
+		writes := authorise(root, caller, auth.ActEditDraft, "/") == nil
 		for _, l := range now.Links {
+			if !writes {
+				// As the Links screen asks.
+				break
+			}
 			links = append(links, map[string]any{"name": l.Name, "for": l.Title, "address": l.Address, "opens": l.To, "visitors": l.Came, "booked_wrote_or_went_to_pay": l.Did})
 		}
 		say := map[string]any{"days": days, "says": now.Says, "from": from, "links": links}

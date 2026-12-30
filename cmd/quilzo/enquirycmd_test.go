@@ -106,11 +106,19 @@ func TestAnEnquiryIsAnsweredFromTheInbox(t *testing.T) {
 		t.Error("one whose answer did not go is off the list")
 	}
 	down = false
+	// Two at once: the second has not seen the first's.
 	if err := inboxAnswer(root, "reply", "enquiry/contact/"+id("a"), "From ten.\nBcc: all@example.com", dana); err != nil {
 		t.Fatal(err)
 	}
+	if err := replyEnquiry(root, all[1], "From nine.", dana); !errors.Is(err, form.ErrAnswered) || len(got) != 1 {
+		t.Errorf("answered twice over: %v, %d sent", err, len(got))
+	}
 	if err := inboxAnswer(root, "close", "enquiry/contact/"+id("b"), "", dana); err != nil {
 		t.Fatal(err)
+	}
+	asOnly(t, root, "dana")
+	if err := cmdInbox(root, []string{"reply", "enquiry/contact/" + id("a"), "Once more."}); err == nil || !strings.Contains(err.Error(), "--again") || len(got) != 1 {
+		t.Errorf("answered already, from the command line: %v", err)
 	}
 	if len(got) != 1 || got[0].To != "ann@example.com" || got[0].ReplyTo != "hello@harts.example" || got[0].Subject != "Re: Contact us" || got[0].FromName != "Hart's" {
 		t.Errorf("sent %+v", got)

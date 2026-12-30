@@ -231,7 +231,11 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 	if l.ID == "" || !Checkout(ProviderStripe, l.URL) {
 		return Link{}, fmt.Errorf("Stripe's payment link %q is not at its own checkout", l.URL)
 	}
-	return Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode(), Codes: codes}, nil
+	made := Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode(), Codes: codes}
+	if amount != o.Amount {
+		made.Charged = amount
+	}
+	return made, nil
 }
 
 // Retire stops a payment link selling. Its orders stay at Stripe.

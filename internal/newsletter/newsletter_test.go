@@ -663,3 +663,21 @@ func TestTheNewsletterAndRecordsReadTheSameCSVAlike(t *testing.T) {
 		t.Fatalf("the newsletter read %v %+v", err, rows)
 	}
 }
+
+// Whoever comes from the newsletter is counted as coming from there: links to
+// the site's own pages say so, and nothing else is changed.
+func TestLinksInTheNewsletterSayWhereTheyWere(t *testing.T) {
+	for href, want := range map[string]string{
+		"https://harts.example/shop":              "https://harts.example/shop?utm_source=newsletter",
+		"https://harts.example/shop?a=1&b=%20#x":  "https://harts.example/shop?a=1&b=%20&utm_source=newsletter#x",
+		"https://harts.example/shop?utm_source=x": "https://harts.example/shop?utm_source=x",
+		"https://harts.example/go/poster":         "https://harts.example/go/poster",
+		"https://harts.example/media/a.pdf":       "https://harts.example/media/a.pdf",
+		"https://elsewhere.example/":              "https://elsewhere.example/",
+		"":                                        "",
+	} {
+		if got := marked(href, "https://harts.example"); got != want {
+			t.Errorf("%s: %s", href, got)
+		}
+	}
+}

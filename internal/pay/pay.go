@@ -133,6 +133,11 @@ type Link struct {
 	// which a link is. Empty on a link made before modes were kept; see
 	// InMode.
 	Mode string `json:"mode,omitempty"`
+	// Charged is the amount the provider was given, where it counts a
+	// currency another way than the world does (charged). A link of such a
+	// currency without it was made before that was known, and sells at a
+	// hundredth or a hundred times its price.
+	Charged int64 `json:"charged,omitempty"`
 	// Codes says that its checkout has a box for a voucher code.
 	Codes bool `json:"codes,omitempty"`
 	// Retired is when it stopped selling; zero while it sells.
@@ -177,11 +182,17 @@ func (b *Book) Live(o Offer) (Link, bool) {
 		return Link{}, false
 	}
 	for _, l := range b.Links {
-		if l.Live() && l.Offer == o {
+		if l.Live() && l.Offer == o && l.right() {
 			return l, true
 		}
 	}
 	return Link{}, false
+}
+
+// right says that a link charges what its offer says.
+func (l Link) right() bool {
+	n, err := charged(l.Amount, l.Currency)
+	return err == nil && (n == l.Amount || n == l.Charged)
 }
 
 // had is how many links the book holds for an offer, retired ones too.
@@ -227,7 +238,7 @@ func (b *Book) Plan(offers []Offer) (missing []Offer, retire []Link) {
 	}
 	if b != nil {
 		for _, l := range b.Links {
-			if l.Live() && !want[l.Offer] {
+			if l.Live() && (!want[l.Offer] || !l.right()) {
 				retire = append(retire, l)
 			}
 		}

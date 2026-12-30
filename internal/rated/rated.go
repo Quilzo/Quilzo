@@ -171,6 +171,23 @@ func (s Store) Ask(about, what, of, who string, day, now time.Time) (string, err
 	})
 }
 
+// Has says that somebody said how one was.
+func (s Store) Has(about string) bool {
+	e, err := s.read(ID(about))
+	return err == nil && e.Said != nil
+}
+
+// Unask stops the link sent about one, unless they have said how it was.
+func (s Store) Unask(about string) error {
+	if e, err := s.read(ID(about)); errors.Is(err, ErrNoEntry) || err == nil && e.Said != nil {
+		return nil
+	}
+	if err := s.Forget(ID(about)); err != nil && !errors.Is(err, ErrNoEntry) {
+		return err
+	}
+	return nil
+}
+
 func (e Entry) opens(token string, now time.Time) bool {
 	return token != "" && subtle.ConstantTimeCompare([]byte(hash(token)), []byte(e.Token)) == 1 && (e.Said != nil || now.Sub(e.Asked) < Keep)
 }

@@ -20,6 +20,9 @@ import (
 
 // followLink answers /go/NAME.
 func (st *Site) followLink(w http.ResponseWriter, r *http.Request) {
+	if notYet(w, r) {
+		return
+	}
 	if st.Links == nil {
 		st.notFound(w, r)
 		return
@@ -81,6 +84,9 @@ const tillLetters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456
 // them to the payment company with the kind of place they came from today, so
 // that an order says it too. Nothing in that says who they are.
 func (st *Site) goToPay(w http.ResponseWriter, r *http.Request) {
+	if notYet(w, r) {
+		return
+	}
 	if st.Till == nil {
 		st.notFound(w, r)
 		return
@@ -138,4 +144,15 @@ func onward(w http.ResponseWriter, r *http.Request, to string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// notYet turns away a browser fetching ahead of a press that may never come.
+// It keeps what it fetched, and then the press itself is never seen or counted.
+func notYet(w http.ResponseWriter, r *http.Request) bool {
+	if !analytics.Prefetch(r) {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Error(w, "only when it is pressed", http.StatusServiceUnavailable)
+	return true
 }

@@ -117,6 +117,9 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Zone is the clock on the business's own wall, which its hours are on.
+	// Nil is the site's (listing.Zone).
+	Zone func() *time.Location
 	// Links are the owner's own short links, read per request.
 	Links func() (*golink.Set, error)
 	// Till is the checkout an address under /buy/ leads to, by the last

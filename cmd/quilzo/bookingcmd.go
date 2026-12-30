@@ -121,7 +121,7 @@ func publicBookings(root string) *public.Bookings {
 // cmdBooking is `quilzo booking …`.
 func cmdBooking(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"list"}
+		args = []string{bareRuns["booking"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {
@@ -574,12 +574,19 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 		Missed: func(id string, back bool, by admin.Actor) error { return missedBooking(root, id, back, signedIn(by)) },
 		Asked: func(id string) bool {
 			s, err := loadLetters(root)
-			return err != nil || !s.Sends(letters.Thanks) || sentLetters(root).Has(letters.Thanks, id, time.Now())
+			return err != nil || !s.Sends(letters.Thanks) || saidStore(root).Has(id)
+		},
+		Unsent: func(id string) bool {
+			s := sentLetters(root)
+			return s.Stuck(letters.Booked, id) || s.Stuck(letters.Before, id) || s.Stuck(letters.Cancelled, id)
 		},
 		Told: func() bool {
 			s, err := loadLetters(root)
-			m, merr := loadMailer(root)
-			return err == nil && merr == nil && m != nil && s.Sends(letters.Cancelled)
+			if err != nil || !s.Sends(letters.Cancelled) {
+				return false
+			}
+			_, err = newPostman(root)
+			return err == nil
 		},
 	}
 }
@@ -591,8 +598,11 @@ func missedBooking(root, id string, back bool, caller *Caller) error {
 	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 		return err
 	}
-	if !back && sentLetters(root).Has(letters.Thanks, id, time.Now()) {
-		return errors.New("they were asked how it was already, so it stays as it is")
+	// They may have been asked how it was. Until they say, the link they were
+	// sent can be stopped; what somebody said is not taken away by saying that
+	// they were never there.
+	if !back && saidStore(root).Has(id) {
+		return errors.New("they have said how it was, and that stays: answer it under Reviews")
 	}
 	book, err := openBookings(root)
 	if err != nil {
@@ -601,6 +611,11 @@ func missedBooking(root, id string, back bool, caller *Caller) error {
 	x, err := book.Missed(id, back, time.Now())
 	if err != nil {
 		return err
+	}
+	if !back {
+		if err := saidStore(root).Unask(id); err != nil {
+			return err
+		}
 	}
 	return recordE(root, caller.auditRecord("booking.missed", "/book/"+x.Service, audit.Success, map[string]string{"booking": id, "missed": strconv.FormatBool(!back)}))
 }

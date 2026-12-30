@@ -220,7 +220,7 @@ const goUsage = "usage: quilzo go list [--days N]\n" +
 // cmdGo is `quilzo go …`.
 func cmdGo(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"list"}
+		args = []string{bareRuns["go"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {

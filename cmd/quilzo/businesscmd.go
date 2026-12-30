@@ -332,7 +332,7 @@ const businessUsage = "usage: quilzo business show\n" +
 // cmdBusiness is `quilzo business …`.
 func cmdBusiness(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"show"}
+		args = []string{bareRuns["business"]}
 	}
 	if args[0] != "set" {
 		if err := noArguments(args[1:]); err != nil {
@@ -354,7 +354,7 @@ func cmdBusiness(root string, args []string) error {
 				"  quilzo business set kind=bakery reach=visit street=\"4 Mill Lane\" town=Leeds country=GB phone=\"+44 113 496 0000\" hours=\"Mon-Fri 9:00-17:00\"\n")
 			return nil
 		}
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(siteZone(root)()))), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(shopZone(root)()))), "\n") {
 			w.Human("%s\n", printable(line))
 		}
 		if m := d.Missing(); len(m) > 0 {

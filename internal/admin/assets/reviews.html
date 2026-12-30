@@ -37,7 +37,7 @@
 <form method="post" action="/reviews/do" class="param-form"><input type="hidden" name="id" value="{{.ID}}">
 <fieldset><legend>They are kept off the page because</legend>
 {{range $.Reasons}}<p><label><input type="radio" name="because" value="{{.Key}}" required> {{.Says}}</label></p>{{end}}</fieldset>
-<p class="hint">The page says which. The stars are counted all the same: a bad review is no reason, here or in the law.</p>
+<p class="hint">Their name goes with the words, and the page says why. The stars are counted all the same: a bad review is no reason, here or in the law.</p>
 <div class="auto-controls"><button type="submit" name="do" value="hide" class="btn-tonal">Take the words off</button></div></form></details>{{end}}{{end}}
 </li>{{end}}</ul>
 {{if .More}}<p class="hint">And {{.More}} older ones, which <code>quilzo reviews list</code> shows.</p>{{end}}

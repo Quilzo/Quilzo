@@ -126,7 +126,9 @@ func (st *Site) bookingDeposit(w http.ResponseWriter, r *http.Request) {
 	case x.Kept():
 		v.Title, v.Kept, v.Twice = "You are booked", true, x.Extra > 0
 		// Once for each visitor in a day, however often they look.
-		st.convert(r, "booking:"+x.Service)
+		if st.Analytics != nil {
+			st.Analytics.Convert(r, "booking:"+x.Service)
+		}
 	case x.Unkept():
 		v.Title, v.Paid, v.Back, v.Late, v.Done = "This booking is cancelled", true, x.GoesBack(), x.By == booking.Unpaid, x.Back != nil
 		v.Theirs = x.By == "visitor"

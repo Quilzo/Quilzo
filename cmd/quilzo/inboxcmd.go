@@ -113,7 +113,8 @@ func inboxUsage() error {
 
   list                        everybody who wrote, the ones waiting for a reply first
   show WHICH                  one of them: ASSISTANT/ID, or enquiry/FORM/ID
-  reply WHICH "text"          answer it; an enquiry is answered by mail
+  reply WHICH "text"          answer it; an enquiry is answered by mail, and
+                              one answered already only with --again
   close WHICH                 end it; for an enquiry, it was answered another way`)}
 }
 
@@ -200,9 +201,12 @@ func cmdInbox(root string, args []string) error {
 			case c.Closed:
 				state = "ended"
 			}
-			last, at := "", c.Opened
+			last, at := "", c.Last
 			if n := len(c.Messages); n > 0 {
-				last, at = c.Messages[n-1].Text, c.Messages[n-1].At
+				last = c.Messages[n-1].Text
+			}
+			if c.Waiting() {
+				at = c.Since()
 			}
 			lines = append(lines, line{c.Waiting(), at,
 				fmt.Sprintf("  %s/%s  %-8s %s", c.Assistant, c.ID, state, onOneLine(truncate(last, 70)))})
@@ -270,6 +274,10 @@ func cmdInbox(root string, args []string) error {
 		return nil
 	case "reply", "close":
 		fs := flag.NewFlagSet("inbox "+args[0], flag.ContinueOnError)
+		again := new(bool)
+		if args[0] == "reply" {
+			again = fs.Bool("again", false, "write to somebody whose enquiry was answered already")
+		}
 		if err := parseOnce(fs, args[1:]); err != nil {
 			return err
 		}
@@ -280,6 +288,13 @@ func cmdInbox(root string, args []string) error {
 		text := ""
 		if args[0] == "reply" {
 			text = rest[1]
+		}
+		if name, id, ok := enquiryRef(rest[0]); ok && args[0] == "reply" && !*again && mayReadEnquiries(root) == nil {
+			// The screen shows what was answered above the box. Nothing is
+			// shown here.
+			if e, _, err := getEnquiry(root, name, id); err == nil && !e.Waiting() {
+				return errBlocked{errors.New("somebody answered it already: read it with quilzo inbox show " + rest[0] + ", and add --again to write once more")}
+			}
 		}
 		if err := inboxAnswer(root, args[0], rest[0], text,
 			resolveCaller(root, "")); err != nil {

@@ -279,7 +279,7 @@ const reviewsUsage = "usage: quilzo reviews list\n" +
 // cmdReviews is `quilzo reviews …`.
 func cmdReviews(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"list"}
+		args = []string{bareRuns["reviews"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {

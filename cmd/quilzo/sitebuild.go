@@ -236,6 +236,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Bookings = publicBookings(root)
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }
 	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }

@@ -243,13 +243,13 @@ func (p *postman) aboutBooking(setup *booking.Setup, b booking.Booking) letters.
 		}
 	}
 	if !b.When.Live() {
-		a.Cancelled = *b.When.Cancelled
+		a.Cancelled, a.ByThem = *b.When.Cancelled, b.When.By == "visitor"
 		if b.When.Paid != nil && b.When.Paid.After(a.Cancelled) {
 			a.Cancelled = *b.When.Paid
 		}
 	}
 	if p.from.Base != "" && b.Who.Page != "" && b.Who.Token != "" {
-		a.Look = p.from.Base + b.Who.Page + "?" + url.Values{"booking": {b.When.ID + "." + b.Who.Token}}.Encode() + "#book"
+		a.Look = p.from.Base + b.Who.Page + "?" + url.Values{"booking": {b.When.ID + "." + b.Who.Token}, "utm_source": {"letter"}}.Encode() + "#book"
 	}
 	return a
 }
@@ -476,12 +476,7 @@ func sayCancelled(root, id string, now time.Time) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	about := p.aboutBooking(setup, booking.Booking{When: x, Who: who})
-	all, err := p.booked(now)
-	if err != nil || !letters.FewEnough(all, about) {
-		return false, err
-	}
-	return true, p.send(letters.Cancelled, about, now)
+	return true, p.send(letters.Cancelled, p.aboutBooking(setup, booking.Booking{When: x, Who: who}), now)
 }
 
 // sample is a booking or an order that never was, to show a letter by.
@@ -585,7 +580,7 @@ const lettersUsage = "usage: quilzo letters show\n" +
 // cmdLetters is `quilzo letters …`.
 func cmdLetters(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"show"}
+		args = []string{bareRuns["letters"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {

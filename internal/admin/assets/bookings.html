@@ -21,7 +21,7 @@
 <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Rows}}<tr{{if or .Cancelled .Past}} class="hint"{{end}}>
 <td><strong>{{.Day}}</strong><br>{{.When}}</td>
-<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}{{if .Missed}}<br><span class="tag">did not come</span>{{end}}
+<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}{{if .Missed}}<br><span class="tag">did not come</span>{{end}}{{if .Unsent}}<br><span class="tag tag-warn">a letter to them has not gone</span>{{end}}
 {{if .Held}}<br><span class="tag">waits for its deposit until {{.Held}}</span>{{else if .Twice}}<br><span class="tag tag-warn">deposit paid more than once</span>{{else if .DepositPaid}}<br><span class="tag">deposit paid</span>{{else if .GiveBack}}<br><span class="tag tag-warn">deposit to give back</span>{{else if .MayBack}}<br><span class="tag">deposit paid</span>{{else if .Back}}<br><span class="tag">deposit given back</span>{{end}}</td>
 <td>{{if .Name}}{{.Name}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{else}}<span class="hint">forgotten</span>{{end}}{{if .Phone}}<br><a href="tel:{{.Phone}}">{{.Phone}}</a>{{end}}</td>
 <td>{{.Note}}</td>

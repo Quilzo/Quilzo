@@ -14,7 +14,10 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/letters"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Bring a friend (internal/letters/friend.go): the page that the thank-you
@@ -151,6 +154,8 @@ func friendNow(root string, s letters.Setup) admin.FriendNow {
 		now.Problem = "The letter says nothing of it: its link was removed, or the site has no address yet. Save it again to put that right."
 	case f.Code != "" && now.Offer == "":
 		now.Problem = "The code " + f.Code + " has ended, so the letter leaves it out."
+	case f.Code != "" && onlyBooks(root, now.To):
+		now.Problem = "The code " + f.Code + " takes something off what is sold at a Buy button, and " + now.To + " has none: a booking and its deposit take no code. Pass on a page that sells, or give no code."
 	case !s.Sends(letters.Thanks):
 		now.Problem = "The thank-you letter does not go, so nobody reads this."
 	}
@@ -189,4 +194,15 @@ func friendCmd(root string, args []string, caller *Caller) error {
 	}
 	w.Human("The thank-you letter ends with it from now on. quilzo go counts who comes by it.\n")
 	return nil
+}
+
+// onlyBooks says whether a page takes bookings and sells nothing.
+func onlyBooks(root, path string) bool {
+	s, err := openEncrypted(root)
+	if err != nil {
+		return false
+	}
+	pages, err := site.PagesAt(s, site.RefLive)
+	body := pages[cmp.Or(strings.Trim(path, "/"), "home")]
+	return err == nil && len(public.BookedOn(body)) > 0 && len(listing.On(body)) == 0
 }
