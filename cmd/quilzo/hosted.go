@@ -191,6 +191,9 @@ func nextDue(root string, now time.Time) (at time.Time, ok bool, err error) {
 	if t, some := nextLetter(root, now); some {
 		sooner(t)
 	}
+	if t, some := nextDeposit(root, now); some {
+		sooner(t)
+	}
 	if t, some := s.Next(now); some {
 		sooner(t)
 	}

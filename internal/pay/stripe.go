@@ -202,6 +202,10 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		"metadata[quilzo_offer]":  {o.ID},
 		"after_completion[type]":  {"hosted_confirmation"},
 	}
+	if o.OnBooking() {
+		// Nothing is delivered, and a note about posting would be wrong.
+		opts.Done, opts.ShipTo = "Your deposit is paid and your time is kept. You can close this page.", nil
+	}
 	if opts.Done != "" {
 		link.Set("after_completion[hosted_confirmation][custom_message]", opts.Done)
 	}
@@ -289,6 +293,18 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 	if limit < 1 || limit > 100 {
 		limit = 25
 	}
+	return s.orders(ctx, url.Values{"limit": {strconv.Itoa(limit)}, "status": {"complete"}})
+}
+
+// PaidThrough is the latest hundred completed checkouts of one link.
+func (s *Stripe) PaidThrough(ctx context.Context, l Link) ([]Order, error) {
+	if !strings.HasPrefix(l.Ref, "plink_") {
+		return nil, fmt.Errorf("%q is not a Stripe payment link", l.Ref)
+	}
+	return s.orders(ctx, url.Values{"limit": {"100"}, "status": {"complete"}, "payment_link": {l.Ref}})
+}
+
+func (s *Stripe) orders(ctx context.Context, q url.Values) ([]Order, error) {
 	var page struct {
 		Data []struct {
 			ID              string `json:"id"`
@@ -308,7 +324,6 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 			} `json:"shipping_details"`
 		} `json:"data"`
 	}
-	q := url.Values{"limit": {strconv.Itoa(limit)}, "status": {"complete"}}
 	if err := s.call(ctx, http.MethodGet, "/v1/checkout/sessions", q, "", &page); err != nil {
 		return nil, err
 	}

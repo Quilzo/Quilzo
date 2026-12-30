@@ -719,6 +719,14 @@ func serveAdmin(root string, run adminRun) error {
 	// timer; how it is going is kept where status and posture read it, and
 	// a failure is not written to the log it is failing to send.
 	go upkeep.Run(upkeepCtx, StreamEvery, func(upkeep.Job, int, error) {}, streamJob(root))
+	// A deposit somebody is paying shows within minutes of it, so it has a
+	// quicker timer too. With none waited for it reads the calendar and asks
+	// nobody anything.
+	go upkeep.Run(upkeepCtx, DepositsEvery, func(_ upkeep.Job, _ int, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  %sdeposits: %v%s\n", noteDim, err, noteReset)
+		}
+	}, depositsJob(root))
 	go upkeep.Run(upkeepCtx, upkeep.Every, func(j upkeep.Job, n int, err error) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  %s%s: %v%s\n", noteDim, j.Name, err, noteReset)
@@ -1571,6 +1579,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// visitor's browser gets it, against the page the site renders, once a
 	// day, while the site takes payments.
 	jobs = append(jobs, pageWatchJob(root, tplDir))
+	// And deposits on bookings, before the letters that wait for them.
+	jobs = append(jobs, depositsJob(root))
 	// And letters to customers, those that fall due by the clock.
 	jobs = append(jobs, lettersJob(root))
 	// And what the security modules registered, each from its own file

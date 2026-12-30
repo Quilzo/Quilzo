@@ -121,45 +121,63 @@ func payKeyMode(root, provider string) string {
 // liveOffers are what the published catalogue sells: every row of the
 // listing site.catalogue names, at the live site, that is an offer.
 func liveOffers(root string) ([]pay.Offer, error) {
-	cfg, err := loadConfig(root)
+	out, err := depositOffers(root)
 	if err != nil {
 		return nil, err
 	}
-	name := strings.TrimSpace(cfg.Raw("site.catalogue"))
-	if name == "" {
-		return nil, errors.New("no catalogue is named, so there is nothing to sell; name its listing with site.catalogue")
+	_, rows, err := catalogueRows(root, pay.MaxLinks)
+	if errors.Is(err, errNoCatalogue) && len(out) > 0 {
+		// Somebody who takes bookings and sells nothing else has no
+		// catalogue, and needs none.
+		return out, nil
 	}
-	set, err := loadListings(root)
 	if err != nil {
 		return nil, err
 	}
-	l, ok := set.Get(name)
-	if !ok {
-		return nil, fmt.Errorf("site.catalogue names %q and no listing has that name", name)
-	}
-	s, err := open(root)
-	if err != nil {
-		return nil, err
-	}
-	tree, err := liveTree(s)
-	if err != nil || tree == "" {
-		return nil, err
-	}
-	idx, err := collection.Build(s, tree, l.Collection, nil)
-	if err != nil {
-		return nil, err
-	}
-	rows, _, err := listing.Every(l, idx, nil, pay.MaxLinks)
-	if err != nil {
-		return nil, err
-	}
-	var out []pay.Offer
 	for _, r := range rows {
 		if o, ok := pay.OfferOf(r); ok {
 			out = append(out, o)
 		}
 	}
 	return out, nil
+}
+
+// errNoCatalogue is a site that names no catalogue, so sells nothing.
+var errNoCatalogue = errors.New("no catalogue is named, so there is nothing to sell; name its listing with site.catalogue")
+
+// catalogueRows are the rows of the listing site.catalogue names, at the
+// live site, and that listing's name.
+func catalogueRows(root string, most int) (string, []listing.Row, error) {
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return "", nil, err
+	}
+	name := strings.TrimSpace(cfg.Raw("site.catalogue"))
+	if name == "" {
+		return "", nil, errNoCatalogue
+	}
+	set, err := loadListings(root)
+	if err != nil {
+		return "", nil, err
+	}
+	l, ok := set.Get(name)
+	if !ok {
+		return "", nil, fmt.Errorf("site.catalogue names %q and no listing has that name", name)
+	}
+	s, err := open(root)
+	if err != nil {
+		return "", nil, err
+	}
+	tree, err := liveTree(s)
+	if err != nil || tree == "" {
+		return "", nil, err
+	}
+	idx, err := collection.Build(s, tree, l.Collection, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	rows, _, err := listing.Every(l, idx, nil, most)
+	return name, rows, err
 }
 
 // liveTree is the tree the live site serves, or "" before anything is.

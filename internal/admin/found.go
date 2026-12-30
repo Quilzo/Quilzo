@@ -35,6 +35,17 @@ type FoundNow struct {
 	Set          bool
 	Texts        map[string]string
 	Broken, Site string
+	// Products is the lists shopping searches read.
+	Products ProductsNow
+}
+
+// ProductsNow is what is in those lists and what is not. List is the address
+// of the one Google and others read, "" before there is one, and Lines of
+// ChatGPT's, "" where the shop does not sell in a country it serves.
+type ProductsNow struct {
+	List, Lines string
+	Listed      int
+	Unlisted    []found.Product
 }
 
 type foundDay struct{ Key, Label, Hours string }
@@ -86,7 +97,7 @@ func (s *Server) showFound(w http.ResponseWriter, r *http.Request, p principal, 
 	}
 	s.render(w, r, "found.html", map[string]any{"Title": "Get found", "Nav": "found", "Principal": p, "Message": message, "Error": problem,
 		"Todo": todo, "Done": done, "Set": now.Set, "Is": is, "Broken": now.Broken, "Site": now.Site, "CanChange": may(auth.ActPublish),
-		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil})
+		"Kinds": business.Kinds, "Countries": business.Countries(), "Days": daysTyped(is), "Typed": typed != nil, "Products": now.Products})
 }
 
 // daysTyped is a row for each day, from the lines the details have them in.

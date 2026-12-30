@@ -44,6 +44,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/spend"
 )
 
 // Setup is how a site takes bookings.
@@ -67,6 +68,10 @@ type Setup struct {
 	Services []Service `json:"services"`
 	// Paused takes no new bookings; those made stand.
 	Paused bool `json:"paused,omitempty"`
+	// Currency is what deposits are in, GBP, and DepositTerms when one
+	// comes back, which whoever pays is told before they do.
+	Currency     string `json:"currency,omitempty"`
+	DepositTerms string `json:"deposit_terms,omitempty"`
 	// Feed is the hash of the owner's calendar feed token, empty for no
 	// feed. See FeedHash.
 	Feed string `json:"feed,omitempty"`
@@ -84,6 +89,9 @@ type Service struct {
 	// Price is shown, never charged: paying is the provider's checkout's.
 	Price string `json:"price,omitempty"`
 	About string `json:"about,omitempty"`
+	// Deposit is what is paid when it is booked, in the currency's smallest
+	// unit; 0 asks for none. Paid at the payment company (deposit.go).
+	Deposit int64 `json:"deposit,omitempty"`
 }
 
 // Bounds.
@@ -236,7 +244,7 @@ func (s *Setup) Validate() error {
 	if len(s.Services) > MaxServices {
 		bad("%d services; at most %d", len(s.Services), MaxServices)
 	}
-	seen := map[string]bool{}
+	seen, deposits := map[string]bool{}, false
 	for _, sv := range s.Services {
 		if !reName.MatchString(sv.Name) {
 			bad("%q is not a service name: lower case letters, digits and dashes", sv.Name)
@@ -257,10 +265,25 @@ func (s *Setup) Validate() error {
 		if utf8.RuneCountInString(sv.Price) > 40 || utf8.RuneCountInString(sv.About) > 300 {
 			bad("service %s: a price is at most 40 characters and a description 300", sv.Name)
 		}
+		if sv.Deposit < 0 || sv.Deposit > MaxDeposit {
+			bad("service %s asks for a deposit no card would pay", sv.Name)
+		}
+		deposits = deposits || sv.Deposit > 0
 		for _, v := range []string{sv.Title, sv.Price, sv.About} {
 			if strings.ContainsAny(v, "\r\n\x00") {
 				bad("service %s: one line each, please", sv.Name)
 			}
+		}
+	}
+	if utf8.RuneCountInString(s.DepositTerms) > 200 || strings.ContainsAny(s.DepositTerms, "\r\n\x00") {
+		bad("when a deposit comes back is said on one line of at most 200 characters")
+	}
+	if deposits {
+		if !spend.ValidCurrency(s.Currency) {
+			bad("a deposit needs its currency, such as GBP")
+		}
+		if strings.TrimSpace(s.DepositTerms) == "" {
+			bad("say when a deposit comes back, such as: It comes back if you cancel a day before")
 		}
 	}
 	if s.Feed != "" && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(s.Feed) {
@@ -301,6 +324,10 @@ type Busy struct {
 	// the site.
 	Cancelled *time.Time `json:"cancelled,omitempty"`
 	By        string     `json:"by,omitempty"`
+	// Hold is until when it is kept with its deposit not paid, and Paid when
+	// that was; both are nil where none was asked for (deposit.go).
+	Hold *time.Time `json:"hold,omitempty"`
+	Paid *time.Time `json:"paid,omitempty"`
 }
 
 // End is when the appointment itself ends.

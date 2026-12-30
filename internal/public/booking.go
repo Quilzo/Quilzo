@@ -43,6 +43,9 @@ type Bookings struct {
 	// Notify tells another system a booking was made or cancelled; id is
 	// the booking's, and stays on this site.
 	Notify func(action, service, id string)
+	// Deposit is where a service's deposit is paid, false while it cannot
+	// be. Nil asks for none.
+	Deposit func(svc booking.Service, currency string) (href string, ok bool)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -93,6 +96,8 @@ func (st *Site) bookingData(service, page string, args map[string]string) map[st
 	out := map[string]any{"service_title": svc.Title, "minutes": float64(svc.Minutes),
 		"price": svc.Price, "about": svc.About, "zone": zoneLabel(setup.Zone),
 		"keep": float64(setup.Keep() / (24 * time.Hour))}
+	_, amount := st.depositFor(setup, svc)
+	saidWithDeposit(out, svc, setup, amount)
 	if msg, ok := bookingErrors[args["booking_error"]]; ok {
 		out["problem"] = msg
 	}
@@ -202,6 +207,8 @@ func (st *Site) book(w http.ResponseWriter, r *http.Request) {
 		st.bookingFeed(w, r, strings.TrimSuffix(strings.TrimPrefix(rest, "feed/"), ".ics"))
 	case strings.HasSuffix(rest, ".ics") && r.Method == http.MethodGet:
 		st.bookingFile(w, r, strings.TrimSuffix(rest, ".ics"))
+	case rest == "deposit" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		st.bookingDeposit(w, r)
 	case rest == "cancel" && r.Method == http.MethodPost:
 		st.bookingCancel(w, r)
 	case r.Method == http.MethodPost:
@@ -305,7 +312,11 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 		fail("taken")
 		return
 	}
-	x, token, err := st.Bookings.Book.Reserve(setup, svc, time.Unix(at, 0), now, booking.Details{
+	reserve, held := st.Bookings.Book.Reserve, false
+	if href, _ := st.depositFor(setup, svc); href != "" {
+		reserve, held = st.Bookings.Book.ReserveHeld, true
+	}
+	x, token, err := reserve(setup, svc, time.Unix(at, 0), now, booking.Details{
 		Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Phone: r.PostFormValue("phone"),
 		Note: r.PostFormValue("note"), Source: "web", Page: path})
 	switch {
@@ -326,6 +337,12 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 		st.Bookings.Audit("booking.made", svc.Name, source, true)
 	}
 	st.convert(r, "booking:"+svc.Name)
+	if held {
+		// Whoever takes bookings is told of it once it is paid for.
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		http.Redirect(w, r, depositAt(x.ID, token, r.PostFormValue("page")), http.StatusSeeOther)
+		return
+	}
 	if st.Bookings.Notify != nil {
 		st.Bookings.Notify("booking.made", svc.Name, x.ID)
 	}
@@ -357,7 +374,8 @@ func (st *Site) bookingCancel(w http.ResponseWriter, r *http.Request) {
 	if st.Bookings.Audit != nil {
 		st.Bookings.Audit("booking.cancelled", x.Service, sourceOf(r), true)
 	}
-	if st.Bookings.Notify != nil {
+	// One that was only held was never told of, so its end is not either.
+	if st.Bookings.Notify != nil && (x.Hold == nil || x.Paid != nil) {
 		st.Bookings.Notify("booking.cancelled", x.Service, x.ID)
 	}
 	back(w, r, path, url.Values{"booking": {id + "." + token}})

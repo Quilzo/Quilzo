@@ -36,6 +36,17 @@ type Site struct {
 	Broken   string
 	// Told says that search engines are told when a page changes.
 	Told bool
+	// Listed is how many products are in the lists shopping searches read,
+	// and Unlisted those that are not.
+	Listed   int
+	Unlisted []Product
+}
+
+// Product is one that is left out of the lists, and what it lacks.
+type Product struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Lacks []string `json:"lacks"`
 }
 
 // Point is one thing looked at.
@@ -58,7 +69,7 @@ type Point struct {
 // Look is every point, those to do first and each part in the order they
 // are worth doing.
 func Look(s Site) []Point {
-	all := []Point{s.open(), s.listed(), s.details(), s.act(), s.described(), s.priced(), s.mapped(), s.alike(), s.shown(), s.told(), s.own()}
+	all := []Point{s.open(), s.listed(), s.details(), s.act(), s.described(), s.priced(), s.products(), s.mapped(), s.alike(), s.shown(), s.told(), s.own()}
 	out := make([]Point, 0, len(all))
 	for _, done := range []bool{false, true} {
 		for _, p := range all {
@@ -225,6 +236,29 @@ func (s Site) described() Point {
 }
 
 var rePrice = lazyre.New(`(?i)[£$€¥₹₩₦₪₱฿₫₴₺]\s?\d|\d\s?[£€₹₺₫₴]|\b(?:usd|eur|gbp|npr|inr|aud|cad|chf|nzd|zar|rs\.?|kr\.?|zł|kč)\s?\d|\d\s?(?:usd|eur|gbp|npr|inr|aud|cad|chf|nzd|zar|kr|zł|kč)\b`)
+
+// products is whether what is for sale can be shown by a shopping search,
+// where there is anything for sale.
+func (s Site) products() Point {
+	if s.Listed+len(s.Unlisted) == 0 || s.host() == "" {
+		return Point{}
+	}
+	p := Point{ID: "products", Title: "Give your products what shopping searches ask for", Done: len(s.Unlisted) == 0, Where: "#products",
+		Good: "Every product has what shopping searches ask for",
+		Why:  "Google and others show products free of charge to people who are looking to buy, and take only one that has a picture, a description, a price and its stock."}
+	if !p.Done {
+		var lack []string
+		for i, u := range s.Unlisted {
+			if i == 3 {
+				lack = append(lack, fmt.Sprintf("and %d more", len(s.Unlisted)-3))
+				break
+			}
+			lack = append(lack, u.Name+" lacks "+list(u.Lacks))
+		}
+		p.Detail = strings.Join(lack, "; ") + "."
+	}
+	return p
+}
 
 func (s Site) priced() Point {
 	p := Point{ID: "priced", Title: "Show a price, or what it starts from", Good: "People can see what it costs", Where: "/",

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/experiment"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
 	"github.com/quilzo/quilzo/internal/personalise"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -129,6 +131,7 @@ func foundSite(root string) (foundpkg.Site, error) {
 	rules, _ := personalise.Load(personalisePath(root))
 	locales, _ := loadLocales(root)
 	variants := public.Variants(exps, rules, visible, out.Index, locales)
+	out.Listed, out.Unlisted = productsNow(root, out.Base, strings.TrimSpace(cfg.Raw("site.name")), pages)
 	for name, body := range visible {
 		if _, stands := render.DetailOf(body); stands {
 			continue
@@ -140,6 +143,51 @@ func foundSite(root string) (foundpkg.Site, error) {
 		}
 	}
 	return out, nil
+}
+
+// productsNow is how many products are in the lists shopping searches read,
+// and what each of the others lacks.
+func productsNow(root, base, shop string, pages map[string]any) (int, []foundpkg.Product) {
+	name, rows, err := catalogueRows(root, prodlist.Most)
+	if err != nil {
+		return 0, nil
+	}
+	n := 0
+	var left []foundpkg.Product
+	for _, row := range public.WithPages(pages, name, rows) {
+		it, lacks := prodlist.Of(row, base, shop)
+		if len(lacks) == 0 {
+			n++
+			continue
+		}
+		left = append(left, foundpkg.Product{ID: it.ID, Name: cmp.Or(it.Title, it.ID, "one with no name"), Lacks: lacks})
+	}
+	return n, left
+}
+
+// sellsTo is the countries a shop delivers to, or the one it is in.
+func sellsTo(root string) []string {
+	if st, err := loadPayState(root); err == nil && len(st.Options.ShipTo) > 0 {
+		return st.Options.ShipTo
+	}
+	if d, err := loadBusiness(root); err == nil && d != nil && d.Country != "" {
+		return []string{d.Country}
+	}
+	return nil
+}
+
+// chatGPTSells are the countries ChatGPT's shopping takes products for, as
+// its specification stood in December 2026.
+var chatGPTSells = []string{"US", "CA", "MX"}
+
+func chatGPTCountries(root string) []string {
+	var out []string
+	for _, c := range sellsTo(root) {
+		if slices.Contains(chatGPTSells, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // tellSearchEngines turns IndexNow on, which is a setting like another.
@@ -167,6 +215,12 @@ func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHoo
 		Look: func() (admin.FoundNow, error) {
 			s, err := foundSite(root)
 			now := admin.FoundNow{Points: foundpkg.Look(s), Broken: s.Broken, Site: strings.TrimSpace(mustConfig(root).Raw("site.name"))}
+			if s.Listed+len(s.Unlisted) > 0 && strings.HasPrefix(s.Base, "https://") {
+				now.Products = admin.ProductsNow{List: s.Base + public.ProductsPath, Listed: s.Listed, Unlisted: s.Unlisted}
+				if len(chatGPTCountries(root)) > 0 {
+					now.Products.Lines = s.Base + public.ProductLinesPath
+				}
+			}
 			if s.Business != nil {
 				now.Set, now.Texts = true, s.Business.Texts()
 			}

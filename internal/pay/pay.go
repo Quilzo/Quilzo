@@ -353,8 +353,8 @@ type Order struct {
 	// what that link sold, when the book names it.
 	Link  string `json:"link,omitempty"`
 	Offer string `json:"offer,omitempty"`
-	// From is the kind of place the buyer came from, as the site sent it
-	// with them: a word, and nothing about them.
+	// From is what the site sent with the buyer: the kind of place they came
+	// from, a word and nothing about them, or the booking it is a deposit on.
 	From string `json:"from,omitempty"`
 	// The buyer, and where it goes: the shop's to read, not this program's
 	// to keep.
@@ -411,6 +411,8 @@ type Provider interface {
 	// key it holds: active, in its account and in its mode.
 	Selling(ctx context.Context) (map[string]bool, error)
 	Orders(ctx context.Context, limit int) ([]Order, error)
+	// PaidThrough is the latest completed checkouts of one link.
+	PaidThrough(ctx context.Context, l Link) ([]Order, error)
 }
 
 // Sync makes the book match what the catalogue offers: a link for every

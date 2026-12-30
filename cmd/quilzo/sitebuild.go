@@ -237,6 +237,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
 	st.Reviews = publicReviews(root)
+	st.SellsTo = func() []string { return chatGPTCountries(root) }
 	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }
 	// The newsletter: sign-ups written by the site, never read back by it.
 	st.Newsletter = publicNewsletter(root)
@@ -451,6 +452,9 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.Buy = buy.Buy
 		st.BuyTag = buy.Tag
 		st.Till = buy.Till
+		if st.Bookings != nil {
+			st.Bookings.Deposit = buy.Deposit
+		}
 		// The feed, when a listing is named for it.
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name

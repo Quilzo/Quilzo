@@ -31,6 +31,13 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, err
 		}
 		out := map[string]any{"points": foundpkg.Look(s)}
+		if s.Listed+len(s.Unlisted) > 0 {
+			left := s.Unlisted
+			if left == nil {
+				left = []foundpkg.Product{}
+			}
+			out["products_in_shopping_lists"], out["products_left_out"] = s.Listed, left
+		}
 		if s.Business != nil {
 			out["business"] = s.Business
 		}

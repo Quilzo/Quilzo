@@ -190,6 +190,10 @@ func (b *Book) Window(s *Setup, now time.Time) ([]Busy, error) {
 // keeps who booked it apart from the calendar. It answers the booking and
 // the token the visitor holds to see and cancel it.
 func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (Busy, string, error) {
+	return b.reserve(s, svc, start, now, d, nil)
+}
+
+func (b *Book) reserve(s *Setup, svc Service, start, now time.Time, d Details, hold *time.Time) (Busy, string, error) {
 	if s.Paused {
 		return Busy{}, "", ErrPaused
 	}
@@ -222,7 +226,7 @@ func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (
 	start = start.UTC()
 	x := Busy{ID: start.Format("20060102") + "-" + hex.EncodeToString(raw), Service: svc.Name, Start: start,
 		Minutes: svc.Minutes, Until: start.Add(time.Duration(svc.Minutes+svc.Buffer) * time.Minute),
-		Token: tokenHash(token)}
+		Token: tokenHash(token), Hold: hold}
 	d.ID, d.Service, d.Start, d.At, d.Token = x.ID, svc.Name, start, now.UTC(), token
 	// Who first, then when: a calendar entry with nobody behind it would be
 	// a time nobody can be told about, and details with no entry are swept

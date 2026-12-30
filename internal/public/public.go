@@ -276,6 +276,9 @@ type Site struct {
 	// site already writes decisions like that down — including which fields are
 	// public, so a feed cannot show more than a page does.
 	Feed string
+	// SellsTo is the countries the shop sells to, by their two letters, for
+	// the product list that has to say (products.go). Nil says none.
+	SellsTo func() []string
 	// Catalogue names the listing served at /catalogue.json for shopping
 	// agents. Empty means the route 404s, which is right for a site that sells
 	// nothing — and is deliberately not an empty document, because "no
@@ -474,6 +477,8 @@ func (st *Site) Patterns() []Pattern {
 	// forbids.
 	add("/search", st.searchPage)
 	add("/catalogue.json", st.catalogue)
+	add(ProductsPath, st.productList)
+	add(ProductLinesPath, st.productList)
 	out = append(out, st.ucpRoutes()...)
 	// Both feed formats through one handler, which picks by suffix: the rows
 	// and their order come from the same listing, so a reader and a program
@@ -532,8 +537,8 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
-	add("GET /go/{name}", st.followLink)
-	add("GET /buy/{end}", st.goToPay)
+	add("GET /go/{name}", st.orPage(st.followLink))
+	add("GET /buy/{end}", st.orPage(st.goToPay))
 	add("GET /how-was-it/{id}/{token}", st.howWasIt)
 	add("POST /how-was-it/{id}/{token}", st.howWasIt)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
@@ -1390,6 +1395,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	// An experiment on this page serves the variant's content at this
 	// address. See experiments.go.
+	// A booking whose deposit is not simply paid has a page of its own.
+	if r.URL.Query().Get("booking") != "" && len(bookingsOnPage(body)) > 0 && st.toDeposit(w, r, name) {
+		return
+	}
 	served, inExperiment, personal := name, false, false
 	if forMembers {
 		// No experiment and no personalisation on a members' page: both

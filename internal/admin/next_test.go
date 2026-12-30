@@ -24,12 +24,12 @@ func TestTodaySaysTheOneThingToDo(t *testing.T) {
 		}}
 	page := get(t, srv, "/today", token).Body.String()
 	whole(t, page)
-	for _, want := range []string{"This week</h2>", "oats &amp; &lt;b&gt;", "Searched 9 times.", `href="/analytics">Open Analytics`, `href="/assist?asked=Add%20%E2%80%9Coats%E2%80%9D"`, "Not for us"} {
+	for _, want := range []string{"This week</h2>", "oats &amp; &lt;b&gt;", "Searched 9 times.", `href="/analytics">Open Analytics`, `href="/assist?asked=Add%20%e2%80%9coats%e2%80%9d"`, "Not for us"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q on Today", want)
 		}
 	}
-	if res := postForm(t, srv, "/today/not", token, "id=search%3Aoats"); left != "search:oats" || !strings.HasPrefix(res.Header().Get("Location"), "/today?m=Left") {
+	if res := postForm(t, srv, "/today/not", token, "id=search%3Aoats"); left != "search:oats" || !strings.Contains(res.Header().Get("Location"), "m=Left+out") {
 		t.Errorf("left out %q, sent to %q", left, res.Header().Get("Location"))
 	}
 	if res := postForm(t, srv, "/today/not", token, "id=other"); !strings.Contains(res.Header().Get("Location"), "not+this+week") {

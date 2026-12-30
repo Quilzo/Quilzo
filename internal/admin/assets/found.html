@@ -12,6 +12,7 @@
 {{with .Detail}}<p class="found-detail">{{.}}</p>{{end}}
 <div class="auto-controls">{{if eq .Do "tell"}}<form method="post" action="/found/do"><button type="submit" name="do" value="tell" class="btn-tonal">Tell them</button></form>
 {{else if eq .Where "#business"}}<a class="btn tonal" href="#business">Fill in your details</a>
+{{else if eq .Where "#products"}}<a class="btn tonal" href="#products">See which</a>
 {{else if eq .Where "/online"}}<a class="btn tonal" href="/online">Put it online</a>
 {{else if eq .Where "/publishing"}}<a class="btn tonal" href="/publishing">Go to Publishing</a>
 {{else if eq .Where "/sections"}}<a class="btn tonal" href="/sections">Open Sections</a>
@@ -22,6 +23,23 @@
 {{if .Done}}<details><summary>Already right: {{len .Done}}<span class="chev">{{icon "expand_more"}}</span></summary>
 <ul>{{range .Done}}<li>{{.Good}}</li>{{end}}</ul></details>{{end}}
 </section>
+
+{{with .Products}}{{if .List}}<section aria-labelledby="products">
+<h2 id="products">Your products in shopping searches</h2>
+<p>{{if .Listed}}{{plural .Listed "product is" "products are"}} in a list that shopping searches read, with the price and stock your pages show, always as they are now.{{else}}None of your products is in the list yet: each lacks something it asks for.{{end}}</p>
+{{if .Unlisted}}<div class="table-wrap"><table><thead><tr><th scope="col">Left out</th><th scope="col">What it lacks</th></tr></thead><tbody>
+{{range .Unlisted}}<tr><th scope="row">{{or .Name .ID}}</th><td>{{range $i, $l := .Lacks}}{{if $i}}; {{end}}{{$l}}{{end}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="hint">Mend them under <a href="/records">Records</a>. Something another firm makes has a number under its barcode: put it in a field called <code>gtin</code>, and its maker in one called <code>brand</code>.</p>{{end}}
+<details><summary>Hand it in, once<span class="chev">{{icon "expand_more"}}</span></summary>
+<ol>
+<li>Copy the address: <code>{{.List}}</code></li>
+<li>Open an account at Google Merchant Center, free of charge, and add your products from a file at an address. Give it this one. Google reads it again every day by itself.</li>
+<li>Say there what delivery costs and how long somebody may send a thing back. It must be what your own pages say.</li>
+<li>Microsoft, Meta and Pinterest take the same address.</li>
+{{if .Lines}}<li>ChatGPT’s shopping has a list of its own: <code>{{.Lines}}</code>. A shop applies to OpenAI first, and gives it when it is let in.</li>{{end}}
+</ol></details>
+</section>{{end}}{{end}}
 
 <section aria-labelledby="business">
 <h2 id="business">Your business</h2>

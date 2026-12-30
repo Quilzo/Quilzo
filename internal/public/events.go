@@ -185,6 +185,10 @@ func (st *Site) pageFor(listingName string) (string, string, bool) {
 	if err != nil {
 		return "", "", false
 	}
+	return pageIn(pages, listingName)
+}
+
+func pageIn(pages map[string]any, listingName string) (string, string, bool) {
 	names := make([]string, 0, len(pages))
 	for n := range pages {
 		names = append(names, n)
@@ -201,6 +205,11 @@ func (st *Site) pageFor(listingName string) (string, string, bool) {
 // recordLink is where each record's own page is: found once, for all of
 // them.
 type recordLink struct{ page, key string }
+
+func linksIn(pages map[string]any, listingName string) recordLink {
+	page, key, _ := pageIn(pages, listingName)
+	return recordLink{page, key}
+}
 
 func (st *Site) linksFor(listingName string) recordLink {
 	page, key, _ := st.pageFor(listingName)

@@ -264,6 +264,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	"/catalogue.json": func(e *leakEnv) []leakAsk {
 		return leakGet("/catalogue.json", "/catalogue.json?q="+e.canary)
 	},
+	public.ProductsPath: oneAddress, public.ProductLinesPath: oneAddress,
 	"/.well-known/ucp": oneAddress,
 	"/ucp/": func(e *leakEnv) []leakAsk {
 		return leakGet("/ucp/", "/ucp/catalog/search?query="+e.canary)

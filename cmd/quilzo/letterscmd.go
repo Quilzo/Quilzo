@@ -209,6 +209,11 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 	}
 	out := make([]letters.About, 0, len(list))
 	for _, b := range list {
+		// Nobody is written to about a time that is only held, nor one let go
+		// for want of its deposit: neither was ever theirs.
+		if b.When.Held() || b.When.By == booking.Unpaid {
+			continue
+		}
 		out = append(out, p.aboutBooking(setup, b))
 	}
 	return out, nil

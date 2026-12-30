@@ -85,6 +85,9 @@ func (p *shopProvider) Selling(context.Context) (map[string]bool, error) {
 }
 
 func (p *shopProvider) Orders(context.Context, int) ([]pay.Order, error) { return p.orders, nil }
+func (p *shopProvider) PaidThrough(_ context.Context, l pay.Link) ([]pay.Order, error) {
+	return p.through[l.Ref], p.unread
+}
 
 // shopStore is the demonstration shop, published, with a provider in memory.
 func shopStore(t *testing.T) (string, *shopProvider) {

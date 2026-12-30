@@ -95,6 +95,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	st.Bookings = publicBookings(root)
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
 	st.Reviews = publicReviews(root)
+	st.SellsTo = func() []string { return chatGPTCountries(root) }
 	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }
 	st.Newsletter = publicNewsletter(root)
 	// Buy buttons as the site shows them, so a preview and the gate see the
