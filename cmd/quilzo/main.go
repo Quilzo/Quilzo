@@ -687,7 +687,7 @@ agents and integrations
   quilzo eval cases AGENT | show AGENT | add AGENT --goal G ... | remove AGENT CASE
   quilzo eval add PIPELINE --goal G --page NAME [--claims-has "a | b"] [--claims-never "c"]   a pipeline's case names what it reads
   quilzo eval seed AGENT | import AGENT FILE   the seed set for its kind, or a set from a file
-  quilzo eval jobs [JOB]...           25 building jobs done by the assistant with your model, each on a site that is thrown away
+  quilzo eval jobs [JOB]...           34 jobs, building and advice, done by the assistant with your model, each on a site that is thrown away
   quilzo approvals                         everything waiting for you to decide, and the command for each
   quilzo agent approve RUN STEP [--surface HASH]   show the action a run is waiting on with its hash; with it, let it go ahead
   quilzo agent answer RUN STEP NAME=VALUE  answer the decider's question a run is waiting on

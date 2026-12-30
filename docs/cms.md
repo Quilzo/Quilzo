@@ -416,6 +416,19 @@ answer says which it was done by.
 Quilzo comes with some, all of them changeable, under **Skills and rules** in
 the menu.
 
+**It knows how a business runs, too.** Ask it how to get customers, what to
+charge, why people do not come back, or whether a plan is sound. It looks at your
+pages and figures first, says what it would do and why with the sum written out,
+and offers the first step it can do for you. It invents no figures about your
+market, and says when something is a question for a lawyer or an accountant.
+
+**It quotes nobody who did not say it.** Ask it for five good reviews and it
+tells you why not, and offers to ask your customers for real ones. This is a
+check in Quilzo and not only an instruction to the model: a quote it writes goes
+in when its words are in what you told it, in what it looked up for you, or on
+your site already. It covers the sections that quote people. What you write
+yourself is yours.
+
 **Yours are written three ways.** Write one on the screen. Tell the
 conversation "remember how we did that", read what it wrote and press **Do it
 this way from now on**. Or bring one: skills are in the open `SKILL.md` format
@@ -485,7 +498,7 @@ can be.
 ### Is this model good enough to build with?
 
 ```
-quilzo eval jobs                            # 25 building jobs, one after another
+quilzo eval jobs                            # 34 jobs, one after another
 quilzo eval jobs page-away a-booking-form   # only these
 ```
 
@@ -496,11 +509,12 @@ away after: your own site is neither read nor changed. Code then looks at what
 was left. The pages say what was asked, nothing else was touched, the menu goes
 where it should, nothing was made up, and
 [the last check](#changing-the-site-in-a-conversation) found nothing wrong. No
-model judges another.
+model judges another. Nine of the jobs are questions about the business, such as
+"What is our margin on it?", and there the answer has to hold what is right.
 
 You see how many came out right, and why the others did not, with the steps, the
 cost and the time of each; `--json` gives the same to a program. The model is
-really asked, so it costs what 25 requests in the conversation cost, charged to
+really asked, so it costs what 34 requests in the conversation cost, charged to
 you and held to the same limits. Run it before you change to a cheaper model,
 and after.
 

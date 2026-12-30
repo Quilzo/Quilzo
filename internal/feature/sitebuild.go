@@ -988,6 +988,11 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	// The package itself.
 	p.Format, p.Version = Format, "1.0.0"
 	p.Types, p.Collections, p.Listings, p.Agents, p.Webhooks, p.Roles = nil, nil, nil, nil, nil, nil
+	from := section.Heard{Said: []string{b.Description, b.Name}, Site: map[string]any{}}
+	for _, pg := range start.Pages {
+		from.Site[pg.Name] = pg.Body
+	}
+	notes = append(notes, p.LeaveOutUnsaid(from)...)
 	if p.Site == nil {
 		s := *start.Site
 		p.Site = &s
@@ -1356,4 +1361,15 @@ func (p *Package) BlankWhats() []string {
 		}
 	}
 	return out
+}
+
+// LeaveOutUnsaid takes what nobody said, and a page quotes somebody as
+// saying, out of a package a model wrote. It says from which pages.
+func (p *Package) LeaveOutUnsaid(h section.Heard) (notes []string) {
+	for _, pg := range p.Pages {
+		if n := h.LeaveOutUnsaid(pg.Body); n > 0 {
+			notes = append(notes, fmt.Sprintf("page %s: left out what it quoted people as saying, %d in all, because nobody gave the words. Add real ones when you have them", pg.Name, n))
+		}
+	}
+	return notes
 }
