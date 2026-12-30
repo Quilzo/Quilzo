@@ -385,6 +385,8 @@ var coverage = map[string]surfaces{
 	// what a visitor told this site about themselves, read behind a
 	// sign-in, and a visitor's own agent books through the page.
 	"booking": {GUI: "/bookings", MCP: []string{"booking_times"}},
+	"mail": {GUI: "/mail", NoMCP: "decides which server every letter and every alert goes through, and takes its password; " +
+		"an agent that can change it can silence the alert about itself"},
 	// How the list stands, and an issue proposed, are on MCP; the addresses
 	// are not, and sending to them is a person's, after reading a test.
 	"newsletter": {GUI: "/newsletter", MCP: []string{"newsletter_status", "propose_issue"}},

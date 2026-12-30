@@ -437,8 +437,8 @@ func TestEveryCommandTheDocumentationNamesExists(t *testing.T) {
 
 // Every `quilzo help TOPIC` the program sends somebody to has lines about
 // the topic. `quilzo newsletter status` said "(quilzo help mail)", and
-// there is no mail command: the help printed all of itself, and nothing in
-// it said what goes in mail.json.
+// there was no mail command: the help printed all of itself, and nothing in
+// it said where a mail server is given.
 func TestEveryHelpTheProgramPointsAtSaysSomething(t *testing.T) {
 	topic := regexp.MustCompile(`quilzo help ([a-z][a-z0-9-]*)`)
 	seen := 0
@@ -473,8 +473,8 @@ func TestEveryHelpTheProgramPointsAtSaysSomething(t *testing.T) {
 		t.Fatalf("only %d strings read in the program; the scan is wrong", seen)
 	}
 	for _, p := range newsletterProblems(t.TempDir()) {
-		if strings.HasPrefix(p, "No mail is set up") && (!strings.Contains(p, `"host"`) || !strings.Contains(p, `"from"`)) {
-			t.Errorf("the newsletter's advice does not say what goes in mail.json: %s", p)
+		if strings.HasPrefix(p, "No mail is set up") && (!strings.Contains(p, "quilzo mail set") || !strings.Contains(p, "Settings, Mail")) {
+			t.Errorf("the newsletter's advice does not say where a mail server is given: %s", p)
 		}
 	}
 }

@@ -40,6 +40,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"net"
@@ -193,6 +194,9 @@ type Mailer struct {
 	// TLS is the configuration for the encrypted connection. Nil means a
 	// verified connection to Host's name, which is what it should be.
 	TLS *tls.Config
+	// Patience is how long one letter may take, the usual ten minutes unless
+	// somebody is waiting to hear.
+	Patience time.Duration
 }
 
 func (m Mailer) now() time.Time {
@@ -237,6 +241,108 @@ func (m Mailer) Deliver(msg Message) error {
 // and all behind it, for ever.
 var patience = 10 * time.Minute
 
+// sealer is a connection that whoever opened it encrypts, checking the name of
+// the server at the other end. A program that runs where there is no list of
+// who may vouch for a server can do neither itself (internal/egress/out_js.go).
+// One to port 465 is encrypted from its first byte, and Seal is not called.
+type sealer interface{ Seal() error }
+
+// encrypted is a conversation with the relay on a connection that is
+// encrypted, or an error: there is none that is not. The connection is the
+// caller's to close when there is an error.
+func (m Mailer) encrypted(conn net.Conn, host, port string) (*smtp.Client, smtp.Auth, error) {
+	if s, ok := conn.(sealer); ok {
+		c, err := sealed(conn, s, host, port)
+		return c, plain{m.Username, m.Password}, err
+	}
+	auth := smtp.PlainAuth("", m.Username, m.Password, host)
+	conf := m.TLS
+	if conf == nil {
+		conf = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	}
+	if port == "465" {
+		// Implicit TLS, the submission port that never speaks plaintext.
+		c, err := smtp.NewClient(tls.Client(conn, conf), host)
+		return c, auth, err
+	}
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ok, _ := c.Extension("STARTTLS"); !ok {
+		return nil, nil, inTheClear(host, port)
+	}
+	return c, auth, c.StartTLS(conf)
+}
+
+// inTheClear is refused rather than carried on with. This is the line that
+// most mail libraries make a warning.
+func inTheClear(host, port string) error {
+	return fmt.Errorf("%s does not offer STARTTLS, so this message would cross the "+
+		"network in the clear. There is no flag to permit that", net.JoinHostPort(host, port))
+}
+
+// sealed is the same conversation where the connection encrypts itself.
+func sealed(conn net.Conn, s sealer, host, port string) (*smtp.Client, error) {
+	c, err := smtp.NewClient(conn, host)
+	if err != nil || port == "465" {
+		return c, err
+	}
+	if ok, _ := c.Extension("STARTTLS"); !ok {
+		return nil, inTheClear(host, port)
+	}
+	id, err := c.Text.Cmd("STARTTLS")
+	if err != nil {
+		return nil, err
+	}
+	c.Text.StartResponse(id)
+	_, _, err = c.Text.ReadResponse(220)
+	c.Text.EndResponse(id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Text.R.Buffered() > 0 {
+		// Words slipped in before the encryption would be taken for the
+		// relay's own after it (CVE-2011-0411).
+		return nil, fmt.Errorf("%s said more than it was asked before the connection was encrypted", host)
+	}
+	if err := s.Seal(); err != nil {
+		return nil, err
+	}
+	// The relay does not greet twice, and a conversation begins with one.
+	return smtp.NewClient(&greeted{Conn: conn, first: []byte("220 encrypted\r\n")}, host)
+}
+
+// greeted is a connection with something to read before what comes on it.
+type greeted struct {
+	net.Conn
+	first []byte
+}
+
+func (g *greeted) Read(p []byte) (int, error) {
+	if len(g.first) > 0 {
+		n := copy(p, g.first)
+		g.first = g.first[n:]
+		return n, nil
+	}
+	return g.Conn.Read(p)
+}
+
+// plain is PLAIN on a connection that encrypted itself. smtp's own refuses
+// there, since it knows an encrypted one only by having made it.
+type plain struct{ user, password string }
+
+func (a plain) Start(*smtp.ServerInfo) (string, []byte, error) {
+	return "PLAIN", []byte("\x00" + a.user + "\x00" + a.password), nil
+}
+
+func (plain) Next(_ []byte, more bool) ([]byte, error) {
+	if more {
+		return nil, errors.New("the mail server asked for more than a name and a password")
+	}
+	return nil, nil
+}
+
 func (m Mailer) deliver(to string, body []byte) error {
 	host, port, err := net.SplitHostPort(m.Host)
 	if err != nil {
@@ -246,43 +352,24 @@ func (m Mailer) deliver(to string, body []byte) error {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: 30 * time.Second}).Dial
 	}
-	conf := m.TLS
-	if conf == nil {
-		conf = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-	}
-
 	conn, err := dial("tcp", m.Host)
 	if err != nil {
 		return err
 	}
-	_ = conn.SetDeadline(time.Now().Add(patience))
-	if port == "465" {
-		// Implicit TLS, the submission port that never speaks plaintext.
-		conn = tls.Client(conn, conf)
+	wait := patience
+	if m.Patience > 0 {
+		wait = m.Patience
 	}
-	c, err := smtp.NewClient(conn, host)
+	_ = conn.SetDeadline(time.Now().Add(wait))
+	c, auth, err := m.encrypted(conn, host, port)
 	if err != nil {
 		conn.Close()
 		return err
 	}
 	defer c.Close()
-
-	if port != "465" {
-		ok, _ := c.Extension("STARTTLS")
-		if !ok {
-			// Refused rather than carried on with. This is the line that
-			// most mail libraries make a warning.
-			return fmt.Errorf(
-				"%s does not offer STARTTLS, so this message would cross the "+
-					"network in the clear. There is no flag to permit that", m.Host)
-		}
-		if err := c.StartTLS(conf); err != nil {
-			return err
-		}
-	}
 	if m.Username != "" {
 		// After TLS, never before.
-		if err := c.Auth(smtp.PlainAuth("", m.Username, m.Password, host)); err != nil {
+		if err := c.Auth(auth); err != nil {
 			return err
 		}
 	}

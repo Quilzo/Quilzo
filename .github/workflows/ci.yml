@@ -323,6 +323,8 @@ jobs:
         run: node --version && node --test cloud/test/*.test.mjs
       - name: Both parts build, fit, and are apart
         run: go run ./cloud/build
+      - name: A letter leaves the public part, encrypted
+        run: go build -o "$RUNNER_TEMP/quilzo" ./cmd/quilzo && node cloud/test/letter.mjs "$RUNNER_TEMP/quilzo"
       - name: The serving code, run as it runs there
         run: go test -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./internal/listen
         env:
