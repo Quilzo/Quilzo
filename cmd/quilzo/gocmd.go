@@ -303,7 +303,8 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "buyers_read", NeedsRole: "reader",
 		Summary: "where visitors and buyers came from: for each kind of place, how many came and how many booked, wrote or went to pay; and the owner's own links",
 		Detail: "Counted without cookies and joined on the day alone, so somebody who looks on Monday and books on Tuesday counts for Tuesday's place. " +
-			"says is one sentence when there is enough to say one; when it is empty there is too little to judge by, so say that and draw no conclusion.",
+			"says is one sentence when there is enough to say one; when it is empty there is too little to judge by, so say that and draw no conclusion. " +
+			"voucher_codes are the words a buyer can type at the checkout: write about one as it stands and never make one up. A person makes them, on the Payments screen.",
 		Args:     map[string]string{"days": "how many days, ending today; 90 when left out"},
 		Keywords: []string{"buyers", "customers", "came from", "sources", "referrer", "maps", "search", "poster", "links", "qr", "channel", "marketing", "advert"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
@@ -328,7 +329,19 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 		for _, l := range now.Links {
 			links = append(links, map[string]any{"name": l.Name, "for": l.Title, "address": l.Address, "opens": l.To, "visitors": l.Came, "booked_wrote_or_went_to_pay": l.Did})
 		}
-		b, err := mcpJSON(map[string]any{"days": days, "says": now.Says, "from": from, "links": links})
+		say := map[string]any{"days": days, "says": now.Says, "from": from, "links": links}
+		if codes, err := codesNow(root); err == nil && len(codes) > 0 {
+			var out []map[string]any
+			for _, v := range codes {
+				c := map[string]any{"code": v.Code, "takes": v.Off()}
+				if !v.Until.IsZero() {
+					c["last_day"] = v.Until.Add(-time.Second).In(siteZone(root)()).Format("2006-01-02")
+				}
+				out = append(out, c)
+			}
+			say["voucher_codes"] = out
+		}
+		b, err := mcpJSON(say)
 		return string(b), err
 	})
 	srv.Register(mcp.Operation{

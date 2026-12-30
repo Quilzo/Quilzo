@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/letters"
+	"github.com/quilzo/quilzo/internal/pay"
+)
+
+// Bring a friend (internal/letters/friend.go): the page that the thank-you
+// letter offers to pass on, by one of the owner's own links.
+
+// friendTitle is what the link is for, as Links and Analytics show it.
+const friendTitle = "Bring a friend"
+
+func setFriend(root string, on bool, words, to, code string, caller *Caller) error {
+	s, err := loadLetters(root)
+	if err != nil {
+		return err
+	}
+	var f *letters.Friend
+	if on {
+		f = &letters.Friend{Words: strings.Join(strings.Fields(words), " "), Code: pay.CleanCode(code)}
+		if f.Words == letters.FriendWords {
+			f.Words = ""
+		}
+		if f.Code != "" {
+			if _, ok := codeNow(root, f.Code); !ok {
+				return fmt.Errorf("%s is not a code anybody can use; make it under Payments first", f.Code)
+			}
+		}
+		if err := mayChangeLetters(root, caller); err != nil {
+			return err
+		}
+		if strings.TrimSpace(to) == "" {
+			to = "/"
+		}
+		// The link it had, so that one passed on last month still counts.
+		name := ""
+		if s.Friend != nil {
+			if all, err := loadGoLinks(root); err == nil {
+				if _, ok := all.Get(s.Friend.Link); ok {
+					name = s.Friend.Link
+				}
+			}
+		}
+		l, err := addGoLink(root, name, friendTitle, to, caller)
+		if err != nil {
+			return err
+		}
+		f.Link = l.Name
+	}
+	return changeLetters(root, "letters.friend", map[string]string{"on": strconv.FormatBool(on)}, caller, func(s letters.Setup) (letters.Setup, error) {
+		s.Friend = f
+		return s, s.Validate()
+	})
+}
+
+// codeNow is a voucher code somebody can use now.
+func codeNow(root, code string) (pay.Voucher, bool) {
+	codes, err := codesNow(root)
+	if err != nil {
+		return pay.Voucher{}, false
+	}
+	for _, v := range codes {
+		if v.Code == pay.CleanCode(code) {
+			return v, true
+		}
+	}
+	return pay.Voucher{}, false
+}
+
+// passOn is what the letter says, nothing when its link is gone. A code that
+// has ended is left out: a friend sent to a checkout with a dead code is worse
+// than one sent with none.
+func (p *postman) passOn(time.Time) letters.PassOn {
+	f := p.setup.Friend
+	if f == nil {
+		return letters.PassOn{}
+	}
+	all, err := loadGoLinks(p.root)
+	if err != nil {
+		return letters.PassOn{}
+	}
+	l, ok := all.Get(f.Link)
+	if !ok {
+		return letters.PassOn{}
+	}
+	at, err := goLinkAddress(p.root, l)
+	if err != nil {
+		return letters.PassOn{}
+	}
+	out := letters.PassOn{Words: f.Said(), Href: at}
+	if v, ok := codeNow(p.root, f.Code); ok && f.Code != "" {
+		out.Offer = "The code " + v.Code + " takes " + v.Off() + " for them"
+		if !v.Until.IsZero() {
+			out.Offer += ", until " + v.Until.Add(-time.Second).In(siteZone(p.root)()).Format("2 January")
+		}
+		out.Offer += "."
+	}
+	return out
+}
+
+func friendNow(root string, s letters.Setup) admin.FriendNow {
+	now := admin.FriendNow{Words: letters.FriendWords}
+	if codes, err := codesNow(root); err == nil {
+		for _, v := range codes {
+			now.Codes = append(now.Codes, v.Code)
+		}
+	}
+	f := s.Friend
+	if f == nil {
+		return now
+	}
+	now.On, now.Words, now.Code = true, f.Said(), f.Code
+	if p, err := writing(root); err == nil {
+		said := p.passOn(time.Now())
+		now.Address, now.Offer = said.Href, said.Offer
+	}
+	if links, err := goLinksNow(root, 90); err == nil {
+		for _, l := range links.Links {
+			if l.Name == f.Link {
+				now.To, now.Came = l.To, l.Came
+			}
+		}
+	}
+	switch {
+	case now.Address == "":
+		now.Problem = "The letter says nothing of it: its link was removed, or the site has no address yet. Save it again to put that right."
+	case f.Code != "" && now.Offer == "":
+		now.Problem = "The code " + f.Code + " has ended, so the letter leaves it out."
+	case !s.Sends(letters.Thanks):
+		now.Problem = "The thank-you letter does not go, so nobody reads this."
+	}
+	return now
+}
+
+func friendCmd(root string, args []string, caller *Caller) error {
+	pos, flags := leadingArgs(args, 1)
+	fs := flag.NewFlagSet("letters friend", flag.ContinueOnError)
+	to := fs.String("to", "/", "the page to pass on")
+	code := fs.String("code", "", "a voucher code for the friend")
+	words := fs.String("words", "", "what it says")
+	if err := parseFlags(fs, flags, &pos, 1); err != nil {
+		return err
+	}
+	if len(pos) != 1 || pos[0] != "on" && pos[0] != "off" || pos[0] == "off" && fs.NFlag() > 0 {
+		return errMisused{errors.New(lettersUsage)}
+	}
+	if err := setFriend(root, pos[0] == "on", *words, *to, *code, caller); err != nil {
+		return err
+	}
+	if pos[0] == "off" {
+		w.Human("The thank-you letter no longer says it.\n")
+		return nil
+	}
+	w.Human("The thank-you letter ends with it from now on. quilzo go counts who comes by it.\n")
+	return nil
+}

@@ -28,6 +28,19 @@ type LetterHooks struct {
 	Test func(to string, by Actor) (int, error)
 	// Look is one letter as its reader sees it, about something made up.
 	Look func(kind string) (letters.Letter, error)
+	// Friend has the thank-you letter offer a page to pass on, or not.
+	Friend func(on bool, words, to, code string, by Actor) error
+}
+
+// FriendNow is what the thank-you letter offers to pass on.
+type FriendNow struct {
+	On                              bool
+	Words, To, Code, Address, Offer string
+	// Codes are the voucher codes there are, Came how many came by it in
+	// ninety days, and Problem why the letter says nothing of it.
+	Codes   []string
+	Came    int
+	Problem string
 }
 
 // LettersNow is how things stand.
@@ -42,6 +55,7 @@ type LettersNow struct {
 	Bookings, Shop bool
 	// Went and Failed are the last thirty days, by kind.
 	Went, Failed map[string]int
+	Friend       FriendNow
 }
 
 type letterRow struct {
@@ -153,6 +167,16 @@ func (s *Server) handleLettersDo(w http.ResponseWriter, r *http.Request) {
 			s.showLetters(w, r, p, row, "", row.Problem)
 			return
 		}
+	case "friend", "friend-off":
+		if s.Letters.Friend == nil {
+			http.NotFound(w, r)
+			return
+		}
+		said = "Kept. The next thank-you letter says it."
+		if do == "friend-off" {
+			said = "The thank-you letter no longer says it. The link it gave still opens."
+		}
+		err = s.Letters.Friend(do == "friend", r.PostFormValue("words"), r.PostFormValue("to"), r.PostFormValue("code"), p.actor())
 	case "test":
 		to, n := strings.TrimSpace(r.PostFormValue("to")), 0
 		if n, err = s.Letters.Test(to, p.actor()); err == nil {

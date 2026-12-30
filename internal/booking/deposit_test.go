@@ -39,7 +39,7 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 		t.Error("let go before the half hour was up")
 	}
 	// Paid: kept, and written down once.
-	if y, first, err := b.PaidFor(x.ID, now.Add(10*time.Minute)); err != nil || !first || !y.Kept() || y.Owed() {
+	if y, first, err := b.PaidFor(x.ID, now.Add(10*time.Minute)); err != nil || !first || !y.Kept() || y.Unkept() {
 		t.Errorf("paid: %+v %v %v", y, first, err)
 	}
 	if _, first, _ := b.PaidFor(x.ID, now.Add(20*time.Minute)); first {
@@ -83,7 +83,7 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z, first, err := b.PaidFor(a.ID, now.Add(2*time.Hour)); err != nil || !first || z.Live() || !z.Owed() {
+	if z, first, err := b.PaidFor(a.ID, now.Add(2*time.Hour)); err != nil || !first || z.Live() || !z.Unkept() {
 		t.Errorf("paid for a time that is gone: %+v %v", z, err)
 	}
 	if o, err := b.Find(other.ID); err != nil || !o.Kept() {
@@ -97,8 +97,22 @@ func TestADepositKeepsATimeAndIsNeverLost(t *testing.T) {
 	if _, err := b.Cancel(c.ID, tok, "visitor", now); err != nil {
 		t.Fatal(err)
 	}
-	if z, _, _ := b.PaidFor(c.ID, now.Add(time.Minute)); z.Live() || !z.Owed() {
+	if z, _, _ := b.PaidFor(c.ID, now.Add(time.Minute)); z.Live() || !z.Unkept() {
 		t.Errorf("a cancelled booking stands again: %+v", z)
+	} else if z.GoesBack() {
+		t.Error("one its visitor gave up goes back whatever the terms say")
+	}
+	// What is given back is said once, and never of one that stands.
+	if z, _ := b.Find(a.ID); !z.GoesBack() {
+		t.Errorf("paid for a time somebody else had, and it does not go back: %+v", z)
+	}
+	if z, err := b.GaveBack(a.ID, now.Add(3*time.Hour)); err != nil || z.Back == nil {
+		t.Errorf("given back: %+v %v", z, err)
+	}
+	for _, id := range []string{a.ID, x.ID} {
+		if _, err := b.GaveBack(id, now.Add(4*time.Hour)); !errors.Is(err, ErrNothingOwed) {
+			t.Errorf("%s: %v", id, err)
+		}
 	}
 	if _, _, err := b.PaidFor("../../x", now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an id that is none: %v", err)

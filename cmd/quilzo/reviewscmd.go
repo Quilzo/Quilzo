@@ -122,7 +122,7 @@ func (p *postman) links(kind string, a letters.About, now time.Time) (letters.Li
 		return letters.Links{}, err
 	}
 	at := p.from.Base + public.SaidPath + end
-	return letters.Links{Say: at, Stop: at + "?stop"}, nil
+	return letters.Links{Say: at, Stop: at + "?stop", Friend: p.passOn(now)}, nil
 }
 
 func (p *postman) stopped(email string) bool {

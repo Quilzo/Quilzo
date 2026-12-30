@@ -211,7 +211,8 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 	for _, b := range list {
 		// Nobody is written to about a time that is only held, nor one let go
 		// for want of its deposit: neither was ever theirs.
-		if b.When.Held() || b.When.By == booking.Unpaid {
+		// One the business called off is told of, whoever was paying for it.
+		if b.When.NeverPaid() && (b.When.Live() || b.When.By != "site") {
 			continue
 		}
 		out = append(out, p.aboutBooking(setup, b))
@@ -226,8 +227,21 @@ func (p *postman) aboutBooking(setup *booking.Setup, b booking.Booking) letters.
 			a.What = svc.Title
 		}
 	}
+	if b.When.Paid != nil {
+		// Theirs from when it was paid for, which is when they are told.
+		a.Made, a.Deposit = *b.When.Paid, "Your deposit is paid."
+		switch {
+		case b.When.GoesBack():
+			a.Deposit = "Your deposit goes back to you. If you do not see it within a week, answer this letter."
+		case setup != nil:
+			a.Deposit = strings.TrimSpace(a.Deposit + " " + setup.DepositTerms)
+		}
+	}
 	if !b.When.Live() {
 		a.Cancelled = *b.When.Cancelled
+		if b.When.Paid != nil && b.When.Paid.After(a.Cancelled) {
+			a.Cancelled = *b.When.Paid
+		}
 	}
 	if p.from.Base != "" && b.Who.Page != "" && b.Who.Token != "" {
 		a.Look = p.from.Base + b.Who.Page + "?" + url.Values{"booking": {b.When.ID + "." + b.Who.Token}}.Encode() + "#book"
@@ -262,7 +276,8 @@ func (p *postman) bought() ([]letters.About, error) {
 	var out []letters.About
 	for _, o := range orders {
 		l, ours := book.Named(o.Link)
-		if !o.Paid || !ours {
+		if !o.Paid || !ours || l.OnBooking() {
+			// A deposit is told of with its booking.
 			// The same account may sell elsewhere, and those are not this
 			// site's customers.
 			continue
@@ -453,7 +468,7 @@ func lookAtLetter(root, kind string) (letters.Letter, error) {
 }
 
 func (p *postman) sampleLinks() letters.Links {
-	return letters.Links{Say: p.from.Base + "/", Stop: p.from.Base + "/"}
+	return letters.Links{Say: p.from.Base + "/", Stop: p.from.Base + "/", Friend: p.passOn(time.Now())}
 }
 
 // testLetters sends every letter that goes to one address, each marked as a
@@ -497,6 +512,7 @@ func lettersNow(root string) (admin.LettersNow, error) {
 	if st, err := loadPayState(root); err == nil {
 		now.Shop = st.Provider != ""
 	}
+	now.Friend = friendNow(root, s)
 	now.Went, now.Failed = sentLetters(root).Counts(time.Now().AddDate(0, 0, -30))
 	return now, nil
 }
@@ -508,12 +524,16 @@ func lettersHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Letter
 		Set:  func(kind string, o letters.Own, by admin.Actor) error { return setLetter(root, kind, o, signedIn(by)) },
 		Test: func(to string, by admin.Actor) (int, error) { return testLetters(root, to, signedIn(by)) },
 		Look: func(kind string) (letters.Letter, error) { return lookAtLetter(root, kind) },
+		Friend: func(on bool, words, to, code string, by admin.Actor) error {
+			return setFriend(root, on, words, to, code, signedIn(by))
+		},
 	}
 }
 
 const lettersUsage = "usage: quilzo letters show\n" +
 	"       quilzo letters on | off\n" +
 	"       quilzo letters set KIND [--subject TEXT] [--words TEXT] [--stop | --send] [--usual]\n" +
+	"       quilzo letters friend on [--to /PAGE] [--code CODE] [--words TEXT] | off\n" +
 	"       quilzo letters test ADDRESS\n" +
 	"       quilzo letters send\n" +
 	"KIND is booked, before, cancelled, paid or thanks"
@@ -563,6 +583,12 @@ func cmdLetters(root string, args []string) error {
 				w.Human("  %d could not be sent in the last 30 days\n", n)
 			}
 		}
+		if f := now.Friend; f.On {
+			w.Human("\nBring a friend, in the thank-you letter: %s %s %s\n", printable(f.Words), printable(f.Address), printable(f.Offer))
+			if f.Problem != "" {
+				w.Human("  %s\n", f.Problem)
+			}
+		}
 		return nil
 	case "on", "off":
 		if err := turnLetters(root, args[0] == "on", caller); err != nil {
@@ -574,6 +600,8 @@ func cmdLetters(root string, args []string) error {
 		}
 		w.Human("Letters go out from now on, for what is booked and bought from now on. The admin server sends them; without one, run quilzo letters send from a timer.\n")
 		return nil
+	case "friend":
+		return friendCmd(root, args[1:], caller)
 	case "set":
 		fs := flag.NewFlagSet("letters set", flag.ContinueOnError)
 		subject := fs.String("subject", "", "its subject")

@@ -41,6 +41,20 @@
 <div class="auto-controls"><button type="submit" name="do" value="save">Save</button>{{if .Changed}}<button type="submit" name="do" value="usual" class="btn-text">Go back to the usual words</button>{{end}}</div>
 </form></details>{{end}}
 </li>{{end}}</ul>
+{{with .Now.Friend}}<div class="card" id="friend">
+<h3>Bring a friend{{if .On}} <span class="tag tag-ok">on</span>{{end}}</h3>
+<p>People who were glad they came are who sends the next customer. The thank-you letter can end with a page to pass on, and <a href="/links">Links</a> counts how many come by it.{{if .On}} {{.Came}} came in the last 90 days.{{end}}</p>
+{{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
+{{if $.CanChange}}<details><summary>{{if .On}}Change it{{else}}Set it up{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/letters/do" class="param-form">
+<label for="fr-words">What it says</label><textarea id="fr-words" name="words" rows="2" maxlength="300">{{.Words}}</textarea>
+<label for="fr-to">The page they pass on</label><input id="fr-to" name="to" value="{{.To}}" maxlength="300" placeholder="/book">
+{{if .Codes}}<label for="fr-code">A voucher code for the friend</label><select id="fr-code" name="code"><option value="">None</option>{{$now := .Code}}{{range .Codes}}<option{{if eq . $now}} selected{{end}}>{{.}}</option>{{end}}</select>
+{{else}}<p class="hint">To give the friend something off, make a voucher code under <a href="/pay">Payments</a> first.</p>{{end}}
+<div class="auto-controls"><button type="submit" name="do" value="friend">{{if .On}}Save{{else}}Turn it on{{end}}</button>{{if .On}}<button type="submit" name="do" value="friend-off" class="btn-text">Turn it off</button>{{end}}</div>
+</form></details>{{end}}
+<p class="hint">Nobody is asked who they told, and nothing is given for telling: a prize for it brings people who want the prize.</p>
+</div>{{end}}
 <details><summary>What stands for what<span class="chev">{{icon "expand_more"}}</span></summary>
 <ul>{{range .Marks}}<li><code>{{.Mark}}</code> {{.Means}}</li>{{end}}</ul></details>
 <p class="hint">A note somebody left with their booking is never in a letter, because the address may be a stranger’s. The thank-you letter offers everybody the same places to say how it was, whatever they thought: asking only pleased customers is against the rules of the maps, and the law in many places.</p>

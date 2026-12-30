@@ -1581,6 +1581,9 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, pageWatchJob(root, tplDir))
 	// And deposits on bookings, before the letters that wait for them.
 	jobs = append(jobs, depositsJob(root))
+	// And the box for a voucher code, taken off the checkouts when the last
+	// code there is to type in it has ended.
+	jobs = append(jobs, vouchersJob(root))
 	// And letters to customers, those that fall due by the clock.
 	jobs = append(jobs, lettersJob(root))
 	// And what the security modules registered, each from its own file

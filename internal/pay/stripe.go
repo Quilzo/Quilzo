@@ -206,6 +206,11 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		// Nothing is delivered, and a note about posting would be wrong.
 		opts.Done, opts.ShipTo = "Your deposit is paid and your time is kept. You can close this page.", nil
 	}
+	codes, asked := opts.codes && !o.OnBooking(), "quilzo-link-"+terms+"-"+p.ID
+	if codes {
+		link.Set("allow_promotion_codes", "true")
+		asked += "-codes" // another request, so another key
+	}
 	if opts.Done != "" {
 		link.Set("after_completion[hosted_confirmation][custom_message]", opts.Done)
 	}
@@ -216,13 +221,13 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		ID  string `json:"id"`
 		URL string `json:"url"`
 	}
-	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, "quilzo-link-"+terms+"-"+p.ID, &l); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, asked, &l); err != nil {
 		return Link{}, err
 	}
 	if l.ID == "" || !Checkout(ProviderStripe, l.URL) {
 		return Link{}, fmt.Errorf("Stripe's payment link %q is not at its own checkout", l.URL)
 	}
-	return Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode()}, nil
+	return Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode(), Codes: codes}, nil
 }
 
 // Retire stops a payment link selling. Its orders stay at Stripe.

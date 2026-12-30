@@ -247,7 +247,11 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options, time.Now())
+	codes, err := loadVouchers(root)
+	if err != nil {
+		return fail(err)
+	}
+	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(len(codes.Live(time.Now(), prov.Mode())) > 0), time.Now())
 	// The book is saved whatever happened: a link that was made is a link
 	// that exists, and forgetting it would make it again.
 	if serr := saveJSON(payBookPath(root), book); serr != nil && err == nil {
@@ -394,8 +398,10 @@ func cmdPay(root string, args []string) error {
 		return nil
 	case "orders":
 		return payOrders(root, args[1:], caller)
+	case "voucher":
+		return payVoucherCmd(root, args[1:], caller)
 	}
-	return errMisused{fmt.Errorf("unknown pay command %q; try status, enable, disable, sync or orders", args[0])}
+	return errMisused{fmt.Errorf("unknown pay command %q; try status, enable, disable, sync, voucher or orders", args[0])}
 }
 
 func payStatus(root string) error {
@@ -427,7 +433,7 @@ func payStatus(root string) error {
 		w.Human("payments through %s, turned on by %s on %s\n", st.Provider, strings.Join(st.By, " and "), st.At.Format("2 Jan 2006"))
 	}
 	if kerr != nil {
-		w.Human("  %sno key: quilzo secret set stripe < key.txt (a restricted key: write Prices, Products and Payment Links, read Checkout Sessions)%s\n", yellow, reset)
+		w.Human("  %sno key: quilzo secret set stripe < key.txt (a restricted key: write Prices, Products, Payment Links, Coupons and Promotion Codes, read Checkout Sessions)%s\n", yellow, reset)
 	}
 	if oerr != nil {
 		w.Human("  %s%v%s\n", yellow, oerr, reset)
@@ -691,7 +697,10 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			mode := payKeyMode(root, st.Provider)
 			missing, stale := book.PlanFor(offers, mode)
 			out.Offers, out.ToMake, out.ToRetire = len(offers), len(missing), len(stale)
-			out.Live = book.SellingIn(mode)
+			out.Live, out.Currency = book.SellingIn(mode), "GBP"
+			if len(offers) > 0 {
+				out.Currency = offers[0].Currency
+			}
 			return out, nil
 		},
 		Enable: func(shipTo []string, done string, by admin.Actor) (bool, error) {
@@ -702,7 +711,11 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			}
 			return on, err
 		},
-		Disable: func(by admin.Actor) error { return payDisable(root, signedIn(by)) },
+		Disable:     func(by admin.Actor) error { return payDisable(root, signedIn(by)) },
+		Vouchers:    func(by admin.Actor) ([]admin.VoucherNow, error) { return vouchersNow(root, signedIn(by)) },
+		AddVoucher:  func(v pay.Voucher, by admin.Actor) (pay.Voucher, error) { return addVoucher(root, v, signedIn(by)) },
+		StopVoucher: func(code string, by admin.Actor) error { return stopVoucher(root, code, signedIn(by)) },
+		LastDay:     func(day string) (time.Time, error) { return lastDay(root, day) },
 		Sync: func(by admin.Actor) (int, int, error) {
 			caller := signedIn(by)
 			if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {

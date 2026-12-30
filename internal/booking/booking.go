@@ -328,6 +328,8 @@ type Busy struct {
 	// that was; both are nil where none was asked for (deposit.go).
 	Hold *time.Time `json:"hold,omitempty"`
 	Paid *time.Time `json:"paid,omitempty"`
+	// Back is when somebody said its deposit was given back.
+	Back *time.Time `json:"back,omitempty"`
 }
 
 // End is when the appointment itself ends.

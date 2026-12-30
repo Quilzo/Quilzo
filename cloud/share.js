@@ -249,11 +249,13 @@ export function confined(ops, piece) {
 // How soon the office is told of what a visitor did, by where it was written.
 // An agent somebody is waiting for starts at once; what staff are told of, and
 // agents that start by themselves, within a minute, and then every ten at the
-// most, so that a busy form does not keep the office up all day; the log's box
+// most, so that a busy form does not keep the office up all day; a booking,
+// whose deposit only the office can see paid, in two; the log's box
 // within the hour. While the office is awake it looks by itself.
 const TELL = [
   { dir: STORE + 'chatact/', after: 0, every: 5_000 },
   { dir: STORE + 'events/site/', after: 60_000, every: 600_000 },
+  { dir: STORE + 'bookings/calendar/', after: 120_000, every: 300_000 },
   { dir: STORE + 'logbox/', after: 3_600_000, every: 3_600_000 },
 ];
 

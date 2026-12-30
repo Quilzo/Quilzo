@@ -118,8 +118,7 @@ func seeDeposits(root string, now time.Time) (int, error) {
 			}
 			for _, o := range orders {
 				id, ok := strings.CutPrefix(o.From, public.BookingRef)
-				x, waits := held[id]
-				if !ok || !waits {
+				if _, waits := held[id]; !ok || !waits {
 					continue
 				}
 				// Finished and not yet paid is a bank that takes its time.
@@ -134,7 +133,7 @@ func seeDeposits(root string, now time.Time) (int, error) {
 				}
 				if first {
 					n, paid = n+1, paid+1
-					depositSeen(root, got, x)
+					depositSeen(root, got)
 				}
 			}
 		}
@@ -164,10 +163,10 @@ func seeDeposits(root string, now time.Time) (int, error) {
 
 // depositSeen records a deposit, and tells whoever takes bookings of one that
 // now stands.
-func depositSeen(root string, x, was booking.Busy) {
+func depositSeen(root string, x booking.Busy) {
 	what := "kept"
-	if x.Owed() {
-		what = "owed"
+	if x.Unkept() {
+		what = "to give back"
 	}
 	record(root, audit.Record{Action: "booking.paid", Resource: "/book/" + x.Service, Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true,
 		Detail: map[string]string{"booking": what}})
@@ -200,6 +199,73 @@ func markPaid(root, id string, caller *Caller) error {
 		tellOfBooking(root, "booked", x.Service, x.ID)
 	}
 	return recordE(root, caller.auditRecord("booking.paid", "/book/"+x.Service, audit.Success, map[string]string{"booking": "kept", "how": "said by a person"}))
+}
+
+// gaveBack is the owner saying that a deposit was given back, which they do
+// where it was paid: no money moves here.
+func gaveBack(root, id string, caller *Caller) error {
+	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
+		return err
+	}
+	book, err := openBookings(root)
+	if err != nil {
+		return err
+	}
+	x, err := book.GaveBack(id, time.Now())
+	if err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("booking.deposit-returned", "/book/"+x.Service, audit.Success, map[string]string{"booking": id}))
+}
+
+// depositsWait says why nobody is asked for a deposit a service asks for;
+// "" when they are, or none does.
+func depositsWait(root string, setup *booking.Setup) string {
+	if setup == nil {
+		return ""
+	}
+	var ask []booking.Service
+	for _, s := range setup.Services {
+		if s.Deposit > 0 {
+			ask = append(ask, s)
+		}
+	}
+	if len(ask) == 0 {
+		return ""
+	}
+	st, err := loadPayState(root)
+	if err != nil {
+		return "payments cannot be read: " + err.Error()
+	}
+	if st.Provider == "" {
+		return "payments are off, so nobody is asked for a deposit and bookings are taken without one"
+	}
+	links, err := loadPayBook(root)
+	if err != nil {
+		return "the payment links cannot be read: " + err.Error()
+	}
+	for _, s := range ask {
+		if _, ok := links.Live(pay.DepositOn(s.Name, s.Title, s.Deposit, setup.Currency)); !ok {
+			return "the deposit for " + s.Title + " has no payment link yet, so it is booked without one"
+		}
+	}
+	return ""
+}
+
+// sameDeposits says that two setups ask for the same deposits.
+func sameDeposits(a, b *booking.Setup) bool {
+	of := func(s *booking.Setup) string {
+		out := ""
+		if s != nil {
+			for _, v := range s.Services {
+				if v.Deposit > 0 {
+					out += fmt.Sprintf("%s\x00%s\x00%d\x00%s\x01", v.Name, v.Title, v.Deposit, s.Currency)
+				}
+			}
+		}
+		return out
+	}
+	return of(a) == of(b)
 }
 
 func depositsJob(root string) upkeep.Job {

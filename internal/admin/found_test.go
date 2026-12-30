@@ -90,6 +90,16 @@ func TestGetFoundScreen(t *testing.T) {
 	if _, loc := postFormLoc(t, srv, token, "/found/do", url.Values{"do": {"off"}}); kept != nil || strings.Contains(loc, "e=") {
 		t.Errorf("they are not forgotten: %s", loc)
 	}
+	srv.Found.Look = func() (FoundNow, error) {
+		return FoundNow{Products: ProductsNow{List: "https://harts.example/products.xml", Listed: 3, Unlisted: []found.Product{{ID: "loaf", Name: "Rye loaf", Lacks: []string{"a picture"}}}}}, nil
+	}
+	page = get(t, srv, "/found", token).Body.String()
+	whole(t, page)
+	for _, w := range []string{"https://harts.example/products.xml", "Rye loaf", "a picture"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("%q is not said of the products", w)
+		}
+	}
 	srv.Found.Look = func() (FoundNow, error) { return FoundNow{Broken: "bad letter"}, errors.New("no store") }
 	if page := strings.ToLower(get(t, srv, "/found", token).Body.String()); !strings.Contains(page, "bad letter") || !strings.Contains(page, "no store") {
 		t.Error("what is wrong is not said")

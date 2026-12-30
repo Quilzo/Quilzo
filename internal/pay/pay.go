@@ -133,6 +133,8 @@ type Link struct {
 	// which a link is. Empty on a link made before modes were kept; see
 	// InMode.
 	Mode string `json:"mode,omitempty"`
+	// Codes says that its checkout has a box for a voucher code.
+	Codes bool `json:"codes,omitempty"`
 	// Retired is when it stopped selling; zero while it sells.
 	Retired time.Time `json:"retired,omitempty"`
 }
@@ -374,8 +376,10 @@ type Options struct {
 	// Done is what the checkout says once somebody has paid.
 	Done string `json:"done,omitempty"`
 
-	// had is how many links the book has held for the offer being made.
-	had int
+	// had is how many links the book has held for the offer being made, and
+	// codes whether a buyer has a voucher code to type (WithCodes).
+	had   int
+	codes bool
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -413,6 +417,13 @@ type Provider interface {
 	Orders(ctx context.Context, limit int) ([]Order, error)
 	// PaidThrough is the latest completed checkouts of one link.
 	PaidThrough(ctx context.Context, l Link) ([]Order, error)
+	// MakeVoucher makes a code, StopVoucher ends one, Used is how often one
+	// was, and TakeCodes gives a link's checkout the box to type one in, or
+	// takes it away (voucher.go).
+	MakeVoucher(ctx context.Context, v Voucher, had int) (Voucher, error)
+	StopVoucher(ctx context.Context, v Voucher) error
+	Used(ctx context.Context, v Voucher) (times int, active bool, err error)
+	TakeCodes(ctx context.Context, l Link, on bool) error
 }
 
 // Sync makes the book match what the catalogue offers: a link for every
@@ -487,6 +498,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		b.Retire(l.Ref, now)
 		retired = append(retired, l)
 	}
+	failed = append(failed, b.takeCodes(ctx, p, opts.codes)...)
 	if len(failed) > 0 {
 		shown := failed
 		if len(shown) > 5 {

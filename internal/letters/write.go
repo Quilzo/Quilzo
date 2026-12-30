@@ -29,6 +29,8 @@ type Links struct {
 	// Say is where this customer says how it was, and Stop where they ask
 	// for no more letters like it.
 	Say, Stop string
+	// Friend is what they can pass on, in the thank-you letter.
+	Friend PassOn
 }
 
 // Letter is one ready to send.
@@ -64,6 +66,9 @@ func (s Setup) Write(kind string, a About, f From, l Links) Letter {
 			paras = append(paras, p)
 		}
 	}
+	if a.Deposit != "" && (kind == Booked || kind == Cancelled) {
+		paras = append(paras, a.Deposit)
+	}
 	var buttons []link
 	switch kind {
 	case Booked, Before:
@@ -85,6 +90,9 @@ func (s Setup) Write(kind string, a About, f From, l Links) Letter {
 			buttons = append(buttons, link{label, l.Say})
 		}
 	}
+	if kind != Thanks || l.Friend.Href == "" {
+		l.Friend = PassOn{}
+	}
 	why := "You are getting this because of your booking with " + f.Name + "."
 	if a.Order {
 		why = "You are getting this because of your order from " + f.Name + "."
@@ -105,6 +113,13 @@ func (s Setup) Write(kind string, a About, f From, l Links) Letter {
 	for _, b := range buttons {
 		t.WriteString(b.Label + ": " + b.Href + "\n\n")
 	}
+	if f := l.Friend; f.Href != "" {
+		t.WriteString(f.Words + "\n" + f.Href + "\n")
+		if f.Offer != "" {
+			t.WriteString(f.Offer + "\n")
+		}
+		t.WriteString("\n")
+	}
 	t.WriteString(strings.Join(sign, "\n") + "\n")
 	if f.Base != "" {
 		t.WriteString(f.Base + "\n")
@@ -124,7 +139,7 @@ func (s Setup) Write(kind string, a About, f From, l Links) Letter {
 	}
 	var h bytes.Buffer
 	_ = page.Execute(&h, map[string]any{"Subject": subject, "Name": f.Name, "Paras": paras, "Buttons": buttons, "Sign": sign, "Base": f.Base,
-		"Why": why, "Stop": l.Stop, "Accent": template.CSS(accent)})
+		"Friend": l.Friend, "Why": why, "Stop": l.Stop, "Accent": template.CSS(accent)})
 	return Letter{Subject: subject, Text: t.String(), HTML: h.String()}
 }
 
@@ -141,6 +156,7 @@ var page = template.Must(template.New("letter").Parse(`<!doctype html>
 {{range .Paras}}<p style="margin:0 0 16px;white-space:pre-line;">{{.}}</p>
 {{end}}{{range $i, $b := .Buttons}}{{if $i}}<p style="margin:0 0 20px;"><a href="{{.Href}}" style="color:{{$.Accent}};">{{.Label}}</a></p>
 {{else}}<p style="margin:24px 0 20px;"><a href="{{.Href}}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:{{$.Accent}};color:#ffffff;text-decoration:none;font-weight:600;">{{.Label}}</a></p>
+{{end}}{{end}}{{with .Friend}}{{if .Href}}<p style="margin:24px 0 0;padding:16px 18px;background:#f4f4f2;border-radius:8px;">{{.Words}}<br><a href="{{.Href}}" style="color:{{$.Accent}};">{{.Href}}</a>{{if .Offer}}<br>{{.Offer}}{{end}}</p>
 {{end}}{{end}}<p style="margin:24px 0 0;color:#3d3d3d;">{{range $i, $s := .Sign}}{{if $i}}<br>{{end}}{{.}}{{end}}{{if .Base}}<br><a href="{{.Base}}" style="color:{{.Accent}};">{{.Base}}</a>{{end}}</p>
 </td></tr></table>
 <p style="max-width:560px;margin:16px auto 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5f5f5f;">{{.Why}}{{if .Stop}} <a href="{{.Stop}}" style="color:#5f5f5f;">No more letters asking how it was</a>{{end}}</p>

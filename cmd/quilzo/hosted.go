@@ -194,6 +194,11 @@ func nextDue(root string, now time.Time) (at time.Time, ok bool, err error) {
 	if t, some := nextDeposit(root, now); some {
 		sooner(t)
 	}
+	if v, err := loadVouchers(root); err == nil {
+		if t, some := v.Next(now); some {
+			sooner(t.Add(time.Second))
+		}
+	}
 	if t, some := s.Next(now); some {
 		sooner(t)
 	}

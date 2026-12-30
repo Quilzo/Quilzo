@@ -480,6 +480,9 @@ func (st *Site) bookingTool(service string) (toolSpec, bool) {
 	if svc.Price != "" {
 		desc += ", " + svc.Price
 	}
+	if _, amount := st.depositFor(setup, svc); amount != "" {
+		desc += ", with a deposit of " + amount + " the visitor pays afterwards on Stripe's own page to keep the time. " + setup.DepositTerms + " Made"
+	}
 	desc += ", at one of the free times shown. The visitor reviews the booking and makes it themselves; " +
 		"it can be cancelled from the page shown afterwards."
 	return toolSpec{name: "book-" + svc.Name, description: desc, trap: form.Honeypot,

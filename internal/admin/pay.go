@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,8 +36,10 @@ type PayStatus struct {
 	// Offers are the products for sale; Live the links selling them; ToMake
 	// and ToRetire what a sync would do.
 	Offers, Live, ToMake, ToRetire int
-	Synced                         time.Time
-	Problem                        string
+	// Currency is what most of them are priced in.
+	Currency string
+	Synced   time.Time
+	Problem  string
 	// Waiting is a request to turn payments on that a second administrator
 	// has not decided yet.
 	Waiting bool
@@ -51,6 +54,24 @@ type PayHooks struct {
 	Disable func(by Actor) error
 	Sync    func(by Actor) (made, retired int, err error)
 	Orders  func(limit int, by Actor) ([]pay.Order, error)
+	// Vouchers are the codes a buyer can type now; AddVoucher makes one and
+	// StopVoucher ends one. LastDay is the end of a day on the site's clock.
+	Vouchers    func(by Actor) ([]VoucherNow, error)
+	AddVoucher  func(v pay.Voucher, by Actor) (pay.Voucher, error)
+	StopVoucher func(code string, by Actor) error
+	LastDay     func(day string) (time.Time, error)
+}
+
+// VoucherNow is a code as it stands: Used is how often it was, below zero
+// when that could not be read, and Ended that the payment company says nobody
+// can use it any more.
+type VoucherNow struct {
+	Code  string `json:"code"`
+	Off   string `json:"off"`
+	Until string `json:"until,omitempty"`
+	Most  int    `json:"most,omitempty"`
+	Used  int    `json:"used"`
+	Ended bool   `json:"ended,omitempty"`
 }
 
 func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +96,13 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 		data["Error"] = err.Error()
 	}
 	data["Status"] = st
+	if st.Provider != "" && s.Pay.Vouchers != nil {
+		vs, verr := s.Pay.Vouchers(p.actor())
+		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, true, st.Currency
+		if verr != nil {
+			data["VouchersError"] = verr.Error()
+		}
+	}
 	if st.Provider != "" && r.URL.Query().Get("orders") == "1" {
 		orders, oerr := s.Pay.Orders(25, p.actor())
 		if oerr != nil {
@@ -139,7 +167,48 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		back(fmt.Sprintf("The payment links match the live catalogue: %d new, %d retired.", made, retired), nil)
+	case "voucher":
+		if s.Pay.AddVoucher == nil {
+			http.NotFound(w, r)
+			return
+		}
+		v, err := voucherFromForm(r, s.Pay.LastDay)
+		if err == nil {
+			v, err = s.Pay.AddVoucher(v, p.actor())
+		}
+		if err != nil && v.Ref == "" {
+			back("", err)
+			return
+		}
+		back(v.Code+" takes "+strings.TrimSuffix(v.Off(), " off")+" off at the checkout from now. Tell people about it: nothing on the site does by itself.", err)
+	case "voucher-stop":
+		if s.Pay.StopVoucher == nil {
+			http.NotFound(w, r)
+			return
+		}
+		back("Stopped. Nobody can use that code any more.", s.Pay.StopVoucher(r.FormValue("code"), p.actor()))
 	default:
 		back("", errors.New("say what to do"))
 	}
+}
+
+// voucherFromForm reads the form for a new code.
+func voucherFromForm(r *http.Request, lastDay func(string) (time.Time, error)) (pay.Voucher, error) {
+	v := pay.Voucher{Code: r.FormValue("code")}
+	off, currency := strings.TrimSpace(r.FormValue("off")), strings.ToUpper(strings.TrimSpace(r.FormValue("currency")))
+	var err error
+	if v.Percent, v.Amount, v.Currency, err = pay.ReadOff(off, currency); err != nil {
+		return v, err
+	}
+	if day := strings.TrimSpace(r.FormValue("until")); day != "" && lastDay != nil {
+		if v.Until, err = lastDay(day); err != nil {
+			return v, err
+		}
+	}
+	if n := strings.TrimSpace(r.FormValue("most")); n != "" {
+		if v.Most, err = strconv.Atoi(n); err != nil {
+			return v, errors.New("how many times it can be used is a number")
+		}
+	}
+	return v, nil
 }

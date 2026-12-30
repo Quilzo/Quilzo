@@ -4,6 +4,7 @@
 package booking
 
 import (
+	"errors"
 	"time"
 )
 
@@ -41,9 +42,16 @@ func (b Busy) Held() bool { return b.Live() && b.Hold != nil && b.Paid == nil }
 // Kept is a booking that stands with nothing left to pay to keep it.
 func (b Busy) Kept() bool { return b.Live() && !b.Held() }
 
-// Owed is one that does not stand and whose deposit was paid: whether it goes
-// back is the owner's to say, by the terms they gave.
-func (b Busy) Owed() bool { return !b.Live() && b.Paid != nil }
+// Unkept is one whose deposit was paid and that does not stand.
+func (b Busy) Unkept() bool { return !b.Live() && b.Paid != nil }
+
+// GoesBack is one of those whoever booked did not give up: the site cancelled
+// it, or their money came after somebody else had the time. When they did,
+// the owner's own terms say.
+func (b Busy) GoesBack() bool { return b.Unkept() && b.By != "visitor" }
+
+// NeverPaid is one whose deposit was asked for and did not come.
+func (b Busy) NeverPaid() bool { return b.Hold != nil && b.Paid == nil }
 
 // update changes one booking under the calendar's lock.
 func (b *Book) update(id string, do func(x *Busy) bool) (Busy, error) {
@@ -110,6 +118,27 @@ func (b *Book) LetGo(id string, now time.Time) (x Busy, gone bool, err error) {
 	})
 	return x, gone, err
 }
+
+// GaveBack writes down that a deposit was given back, which was done where it
+// was paid.
+func (b *Book) GaveBack(id string, now time.Time) (Busy, error) {
+	did := false
+	x, err := b.update(id, func(x *Busy) bool {
+		if !x.Unkept() || x.Back != nil {
+			return false
+		}
+		at := now.UTC()
+		x.Back, did = &at, true
+		return true
+	})
+	if err == nil && !did {
+		err = ErrNothingOwed
+	}
+	return x, err
+}
+
+// ErrNothingOwed is a deposit said to be given back that is not owed.
+var ErrNothingOwed = errors.New("that booking has no deposit to give back")
 
 // asked is how long after a time was let go its deposit is still looked for.
 const asked = 48 * time.Hour

@@ -119,9 +119,17 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, `{"error":{"code":"resource_missing","message":"No such payment_link: '%s'"}}`, id)
 			return
 		}
-		f.active[id] = false
-		f.retired = append(f.retired, id)
+		if form["active"] == "false" {
+			f.active[id] = false
+			f.retired = append(f.retired, id)
+		}
 		fmt.Fprint(w, `{}`)
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/coupons":
+		fmt.Fprintf(w, `{"id":"coupon_%d"}`, f.n)
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes"):
+		fmt.Fprintf(w, `{"id":"promo_%d"}`, f.n)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes/promo_"):
+		fmt.Fprint(w, `{"id":"promo_1","active":true,"times_redeemed":3}`)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions":
 		fmt.Fprint(w, `{"data":[{"id":"cs_1","created":1793000000,"amount_total":420,"currency":"gbp",
 			"payment_status":"paid","payment_link":"plink_2",

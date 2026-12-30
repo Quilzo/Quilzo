@@ -67,11 +67,23 @@ func saveBookingSetup(root string, s *booking.Setup, caller *Caller, what string
 	if err != nil {
 		return err
 	}
+	prior, _ := loadBookingSetup(root)
 	if err := atomicfile.Write(bookingSetupPath(root), append(body, '\n'), 0o600); err != nil {
 		return err
 	}
-	return recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
-		"change": what, "services": fmt.Sprint(len(s.Services)), "paused": fmt.Sprint(s.Paused)}))
+	if err := recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
+		"change": what, "services": fmt.Sprint(len(s.Services)), "paused": fmt.Sprint(s.Paused)})); err != nil {
+		return err
+	}
+	if sameDeposits(prior, s) {
+		return nil
+	}
+	// A deposit is paid through a link, made now rather than at the next
+	// publish.
+	if _, _, err := syncPay(root, caller); err != nil {
+		return fmt.Errorf("saved, but the payment links for deposits were not brought up to date, so nobody is asked for one that changed: %w", err)
+	}
+	return nil
 }
 
 // publicBookings is what the site is given: the setup, read per request so
@@ -125,6 +137,8 @@ func cmdBooking(root string, args []string) error {
 		return err
 	case "cancel":
 		return bookingCancelCmd(root, args[1:], caller)
+	case "paid", "returned":
+		return bookingDepositCmd(root, args[0], args[1:], caller)
 	case "pause", "resume":
 		if err := noArguments(args[1:]); err != nil {
 			return err
@@ -133,7 +147,7 @@ func cmdBooking(root string, args []string) error {
 	case "feed":
 		return bookingFeedCmd(root, args[1:], caller)
 	default:
-		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, cancel, pause, resume or feed", args[0])}
+		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, cancel, paid, returned, pause, resume or feed", args[0])}
 	}
 }
 
@@ -185,6 +199,9 @@ func bookingList(root string, args []string, caller *Caller) error {
 	} else if setup.Paused {
 		w.Human("%sbookings are paused: quilzo booking resume%s\n", yellow, reset)
 	}
+	if why := depositsWait(root, setup); why != "" {
+		w.Human("%s%s%s\n", yellow, why, reset)
+	}
 	if len(list) == 0 {
 		w.Human("nothing booked in the next %d days\n", *days)
 		return nil
@@ -197,8 +214,8 @@ func bookingList(root string, args []string, caller *Caller) error {
 	}
 	for _, b := range list {
 		state := ""
-		if !b.When.Live() {
-			state = fmt.Sprintf(" %scancelled by the %s%s", dim, b.When.By, reset)
+		if s := depositState(b.When, loc); s != "" {
+			state = fmt.Sprintf(" %s%s%s", dim, s, reset)
 		}
 		w.Human("%s  %s  %s, %d min  %s <%s>%s%s\n", b.When.Start.In(loc).Format("Mon 2 Jan 15:04"), b.When.ID,
 			b.When.Service, b.When.Minutes, b.Who.Name, b.Who.Email, phoneSuffix(b.Who.Phone), state)
@@ -206,6 +223,51 @@ func bookingList(root string, args []string, caller *Caller) error {
 			w.Human("      %s%s%s\n", dim, strings.ReplaceAll(b.Who.Note, "\n", " / "), reset)
 		}
 	}
+	return nil
+}
+
+// depositState is how a booking stands, when that is not simply kept.
+func depositState(x booking.Busy, loc *time.Location) string {
+	switch {
+	case x.Held():
+		return "waits for its deposit until " + x.Hold.In(loc).Format("15:04")
+	case x.By == booking.Unpaid && x.Paid == nil:
+		return "let go: its deposit did not come"
+	case x.Unkept() && x.Back != nil:
+		return "cancelled, deposit given back"
+	case x.GoesBack():
+		return "cancelled, DEPOSIT TO GIVE BACK at your payment company"
+	case x.Unkept():
+		return "cancelled by the visitor, deposit paid: give it back if your terms say so"
+	case !x.Live():
+		return "cancelled by the " + x.By
+	case x.Paid != nil:
+		return "deposit paid"
+	}
+	return ""
+}
+
+// bookingDepositCmd says of a deposit what only a person can: that it came
+// another way, or that it was given back.
+func bookingDepositCmd(root, what string, args []string, caller *Caller) error {
+	args, err := positionals(args, 1)
+	if err != nil {
+		return err
+	}
+	if len(args) != 1 {
+		return errMisused{fmt.Errorf("usage: quilzo booking %s ID", what)}
+	}
+	if what == "paid" {
+		if err := markPaid(root, args[0], caller); err != nil {
+			return err
+		}
+		w.Human("%s is kept\n", args[0])
+		return nil
+	}
+	if err := gaveBack(root, args[0], caller); err != nil {
+		return err
+	}
+	w.Human("written down: the deposit for %s was given back\n", args[0])
 	return nil
 }
 
@@ -341,6 +403,10 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		map[string]string{"booking": id})); err != nil {
 		return err
 	}
+	if x.NeverPaid() {
+		// It was never told of as a booking, so its end is not either.
+		return untold
+	}
 	tellOfBooking(root, "booking-cancelled", x.Service, id)
 	return untold
 }
@@ -467,6 +533,15 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			return makeBookingFeed(root, s, off, signedIn(by))
 		},
 		Calendar: func() ([]byte, error) { return bookingCalendar(root) },
+		Paid:     func(id string, by admin.Actor) error { return markPaid(root, id, signedIn(by)) },
+		Returned: func(id string, by admin.Actor) error { return gaveBack(root, id, signedIn(by)) },
+		DepositsWait: func() string {
+			s, err := loadBookingSetup(root)
+			if err != nil {
+				return ""
+			}
+			return depositsWait(root, s)
+		},
 		Told: func() bool {
 			s, err := loadLetters(root)
 			m, merr := loadMailer(root)

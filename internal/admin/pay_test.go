@@ -98,3 +98,56 @@ func TestThePaymentsScreen(t *testing.T) {
 		t.Errorf("an author turned payments off: %d", code)
 	}
 }
+
+// A voucher code is made from the form, listed with how often it was used,
+// and stopped.
+func TestVoucherCodesOnThePaymentsScreen(t *testing.T) {
+	srv, token := setup(t)
+	var made pay.Voucher
+	stopped, codes, problem := "", []VoucherNow{}, error(nil)
+	srv.Pay = &PayHooks{
+		Status: func() (PayStatus, error) {
+			return PayStatus{Provider: "stripe", Offers: 2, Live: 2, Currency: "EUR", At: time.Now()}, nil
+		},
+		Vouchers: func(Actor) ([]VoucherNow, error) { return codes, problem },
+		AddVoucher: func(v pay.Voucher, _ Actor) (pay.Voucher, error) {
+			made = v
+			made.Ref = "promo_1"
+			return made, nil
+		},
+		StopVoucher: func(code string, _ Actor) error { stopped = code; return nil },
+		LastDay:     func(day string) (time.Time, error) { return time.Parse("2006-01-02", day) },
+	}
+	page := get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, "Make a code") || !strings.Contains(page, `value="EUR"`) {
+		t.Fatal("no way to make a code")
+	}
+	form := url.Values{"do": {"voucher"}, "code": {"WELCOME10"}, "off": {"10 %"}, "currency": {"EUR"}, "until": {"2027-01-31"}, "most": {"20"}}
+	if _, loc := postFormLoc(t, srv, token, "/pay/act", form); strings.Contains(loc, "e=") || made.Percent != 10 || made.Amount != 0 || made.Most != 20 || made.Until.Day() != 31 {
+		t.Errorf("%s %+v", loc, made)
+	}
+	form.Set("off", "5.00")
+	if postFormLoc(t, srv, token, "/pay/act", form); made.Amount != 500 || made.Currency != "EUR" || made.Percent != 0 {
+		t.Errorf("an amount: %+v", made)
+	}
+	for _, bad := range []url.Values{{"off": {"lots"}}, {"off": {"x%"}}, {"off": {"5%"}, "until": {"soon"}}, {"off": {"5%"}, "most": {"many"}}} {
+		bad.Set("do", "voucher")
+		bad.Set("code", "X10")
+		bad.Set("currency", "EUR")
+		if _, loc := postFormLoc(t, srv, token, "/pay/act", bad); !strings.Contains(loc, "e=") {
+			t.Errorf("%v was taken: %s", bad, loc)
+		}
+	}
+	codes = []VoucherNow{{Code: "WELCOME10", Off: "10% off", Used: 3, Most: 20, Until: "31 January 2027"}, {Code: "OLD", Off: "€5.00 off", Used: -1, Ended: true}}
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	for _, w := range []string{"WELCOME10", "3 of 20", "31 January 2027", "not known", "ended"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the list does not say %q", w)
+		}
+	}
+	if postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"voucher-stop"}, "code": {"OLD"}}); stopped != "OLD" {
+		t.Errorf("stopped %q", stopped)
+	}
+}

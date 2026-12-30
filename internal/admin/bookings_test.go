@@ -116,3 +116,71 @@ func TestCancellingABookingDoesNotSayNoMailIsSent(t *testing.T) {
 		t.Error("with letters on, it still says to tell them yourself")
 	}
 }
+
+// A deposit is set in the form with its words, a booking that waits for one
+// says so, and one that is owed back is on Today until somebody says it was
+// given back.
+func TestDepositsOnTheBookingsScreen(t *testing.T) {
+	srv, token := setup(t)
+	saved := &booking.Setup{Zone: "UTC", Currency: "GBP", DepositTerms: "It comes back if you cancel a day before.", Services: []booking.Service{{Name: "cut", Title: "Haircut", Minutes: 45, Deposit: 1050}}}
+	at, before := time.Now().Add(48*time.Hour).UTC().Truncate(time.Minute), time.Now().Add(-time.Hour)
+	one := func(n string, change func(*booking.Busy)) booking.Booking {
+		b := booking.Booking{When: booking.Busy{ID: "20261103-0123456789a" + n, Service: "cut", Start: at, Minutes: 45, Until: at.Add(time.Hour)}, Who: booking.Details{Name: "Ann " + n, Email: "ann@example.com"}}
+		change(&b.When)
+		return b
+	}
+	var paid, returned string
+	srv.Bookings = &BookingHooks{
+		Setup: func() (*booking.Setup, error) { return saved, nil },
+		List: func(int, int) ([]booking.Booking, error) {
+			return []booking.Booking{
+				one("1", func(b *booking.Busy) { b.Hold = &at }),
+				one("2", func(b *booking.Busy) { b.Hold, b.Paid = &before, &before }),
+				one("3", func(b *booking.Busy) { b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "site" }),
+				one("4", func(b *booking.Busy) { b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "visitor" }),
+				one("5", func(b *booking.Busy) { b.Hold, b.Cancelled, b.By = &before, &before, booking.Unpaid }),
+			}, nil
+		},
+		Save: func(s *booking.Setup, _ string, _ Actor) error {
+			if err := s.Validate(); err != nil {
+				return err
+			}
+			saved = s
+			return nil
+		},
+		Paid:         func(id string, _ Actor) error { paid = id; return nil },
+		Returned:     func(id string, _ Actor) error { returned = id; return nil },
+		DepositsWait: func() string { return "payments are off, so nobody is asked" },
+	}
+	page := get(t, srv, "/bookings", token).Body.String()
+	whole(t, page)
+	for _, w := range []string{"waits for its deposit until", "deposit paid", "deposit to give back", "Give the deposit back if your terms say so", `value="10.50"`, "Deposits: payments are off", "They paid another way"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the screen does not say %q", w)
+		}
+	}
+	if strings.Contains(page, "Ann 5") {
+		t.Error("a time that was never paid for is listed as a booking")
+	}
+	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "Deposit to give back") {
+		t.Error("Today does not say that money is owed")
+	}
+	for do, id := range map[string]*string{"paid": &paid, "returned": &returned} {
+		if _, loc := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {do}, "id": {"20261103-0123456789a1"}}); *id != "20261103-0123456789a1" || strings.Contains(loc, "e=") {
+			t.Errorf("%s: %q %s", do, *id, loc)
+		}
+	}
+	form := url.Values{"do": {"setup"}, "zone": {"UTC"}, "week_tue": {"09:00-12:00"}, "currency": {"eur"}, "deposit_terms": {"It comes back until the day before."},
+		"svc_name": {"cut", "talk"}, "svc_title": {"Haircut", "A talk"}, "svc_minutes": {"45", "30"}, "svc_deposit": {"12.50", ""}}
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", form); strings.Contains(loc, "e=") || saved.Services[0].Deposit != 1250 || saved.Services[1].Deposit != 0 || saved.Currency != "EUR" {
+		t.Errorf("saved %s %+v", loc, saved)
+	}
+	form.Set("deposit_terms", "")
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", form); !strings.Contains(loc, "e=") {
+		t.Error("a deposit whose terms nobody is told")
+	}
+	form["svc_deposit"] = []string{"ten", ""}
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", form); !strings.Contains(loc, "The+deposit+for+Haircut") {
+		t.Errorf("an amount that is none: %s", loc)
+	}
+}

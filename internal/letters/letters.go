@@ -82,6 +82,9 @@ type Setup struct {
 	Since time.Time `json:"since,omitzero"`
 	// Own are the letters whose owner changed them, by kind.
 	Own map[string]Own `json:"own,omitempty"`
+	// Friend is what the thank-you letter says for a friend; nil says
+	// nothing (friend.go).
+	Friend *Friend `json:"friend,omitempty"`
 }
 
 // Own is a letter as its owner has it: not sent, or in other words. An empty
@@ -111,6 +114,9 @@ func Parse(b []byte) (Setup, error) {
 
 // Validate is why a setup cannot be kept.
 func (s Setup) Validate() error {
+	if err := s.Friend.validate(); err != nil {
+		return err
+	}
 	for key, o := range s.Own {
 		k, ok := kindOf(key)
 		if !ok {
@@ -230,6 +236,8 @@ type About struct {
 	// Cancelled is when it was, zero when it stands.
 	Cancelled time.Time
 	Price     string
+	// Deposit is what is said of the deposit paid on a booking.
+	Deposit string
 	// Name and Email are who, as they were typed.
 	Name, Email string
 	// Look is the address where they see it and cancel it.

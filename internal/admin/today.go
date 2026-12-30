@@ -183,6 +183,18 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(n, "Visitor waiting for a reply", "Visitors waiting for a reply", "/inbox", false)
 		}
 	}
+	// Money somebody is owed.
+	if visible["bookings"] && s.Bookings != nil && s.Bookings.List != nil {
+		if list, err := s.Bookings.List(1, 60); err == nil {
+			n := 0
+			for _, b := range list {
+				if b.When.GoesBack() && b.When.Back == nil {
+					n++
+				}
+			}
+			add(n, "Deposit to give back", "Deposits to give back", "/bookings", true)
+		}
+	}
 	// The person's own connected accounts that stop working within the
 	// week, or have: said here, before a post an agent makes with one
 	// fails, rather than after.

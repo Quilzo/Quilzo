@@ -5,6 +5,7 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -76,6 +77,29 @@ func TestLettersScreen(t *testing.T) {
 	do(url.Values{"do": {"off"}})
 	if _, own := s.Own["booked"]; own || s.On {
 		t.Errorf("after: %+v", s)
+	}
+	// Bring a friend.
+	var friend []string
+	srv.Letters.Friend = func(on bool, words, to, code string, _ Actor) error {
+		friend = []string{fmt.Sprint(on), words, to, code}
+		return nil
+	}
+	now, _ := srv.Letters.Now()
+	now.Friend = FriendNow{On: true, Words: "Tell a friend.", To: "/book", Code: "HELLO5", Codes: []string{"HELLO5", "SPRING"}, Came: 4, Problem: "The code has ended."}
+	srv.Letters.Now = func() (LettersNow, error) { return now, nil }
+	page = get(t, srv, "/letters", token).Body.String()
+	whole(t, page)
+	for _, want := range []string{"Bring a friend", "4 came in the last 90 days", "The code has ended.", "<option selected>HELLO5</option>", `value="/book"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q on the page", want)
+		}
+	}
+	do(url.Values{"do": {"friend"}, "words": {"Hi"}, "to": {"/"}, "code": {"SPRING"}})
+	if strings.Join(friend, ",") != "true,Hi,/,SPRING" {
+		t.Errorf("asked for %v", friend)
+	}
+	if do(url.Values{"do": {"friend-off"}}); friend[0] != "false" {
+		t.Errorf("asked for %v", friend)
 	}
 	if res := postForm(t, srv, "/letters/do", token, "do=else"); res.Code != http.StatusBadRequest {
 		t.Errorf("an action there is none of: %d", res.Code)

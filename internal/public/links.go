@@ -123,6 +123,9 @@ func PaidFrom(ref string) string {
 	case analytics.FromSearch, analytics.FromMaps, analytics.FromAssistants, analytics.FromSocial, analytics.FromLetters, analytics.FromSites:
 		return analytics.SourceTitle(ref)
 	}
+	if strings.HasPrefix(ref, BookingRef) {
+		return "a booking"
+	}
 	if name, ok := strings.CutPrefix(ref, "link-"); ok {
 		return "your link " + name
 	}

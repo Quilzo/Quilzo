@@ -40,16 +40,19 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 		for _, m := range letters.Marks {
 			marks[m.Mark] = m.Means
 		}
-		b, err := mcpJSON(map[string]any{"on": now.On, "missing": now.Missing, "takes_bookings": now.Bookings, "takes_payments": now.Shop, "letters": each, "marks": marks})
+		b, err := mcpJSON(map[string]any{"on": now.On, "missing": now.Missing, "takes_bookings": now.Bookings, "takes_payments": now.Shop, "letters": each, "marks": marks,
+			"bring_a_friend": map[string]any{"on": now.Friend.On, "says": now.Friend.Words, "address": now.Friend.Address, "offer": now.Friend.Offer, "came_in_90_days": now.Friend.Came, "problem": now.Friend.Problem}})
 		return string(b), err
 	})
 	srv.Register(mcp.Operation{
 		Name: "letters_set", NeedsRole: "publisher", Writes: true,
 		Summary: "turn the letters customers get on or off, or change one: its subject, its words, whether it goes",
-		Detail: "Give turn, or letter with what changes about it. Keep the marks in braces that letters_read lists: they become the service, the day and the place. " +
+		Detail: "Give turn, or letter with what changes about it, or friend. Keep the marks in braces that letters_read lists: they become the service, the day and the place. " +
 			"Promise nothing in one that the person did not say, and never offer anything for a good review.",
 		Args: map[string]string{"turn": "on or off, for all of them", "letter": "booked, before, cancelled, paid or thanks",
-			"subject": "its subject", "words": "what it says, between the greeting and the name", "send": "yes or no, for this one"},
+			"subject": "its subject", "words": "what it says, between the greeting and the name", "send": "yes or no, for this one",
+			"friend": "on or off: whether the thanks letter ends with a page to pass on to a friend; words is then what it says", "friend_opens": "the page to pass on, such as /book",
+			"friend_code": "a voucher code for the friend, one that buyers_read lists"},
 		Keywords: []string{"letter", "letters", "email", "mail", "reminder", "remind", "confirmation", "thank", "customer", "turn", "on", "off", "change", "write"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
 		if err := noBlanks(a); err != nil {
@@ -58,7 +61,15 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 		text := func(k string) string { s, _ := a[k].(string); return s }
 		turn, kind, send := text("turn"), text("letter"), text("send")
 		var err error
+		friend := text("friend")
 		switch {
+		case friend == "on" || friend == "off":
+			if turn != "" || kind != "" {
+				return nil, &mcp.Refusal{Reason: "change one thing at a time: friend, turn, or a letter"}
+			}
+			err = setFriend(root, friend == "on", text("words"), text("friend_opens"), text("friend_code"), caller)
+		case friend != "":
+			return nil, &mcp.Refusal{Reason: "friend is on or off"}
 		case turn != "" && kind != "" || turn == "" && kind == "":
 			return nil, &mcp.Refusal{Reason: "give turn, or letter with what changes about it"}
 		case turn == "on" || turn == "off":
