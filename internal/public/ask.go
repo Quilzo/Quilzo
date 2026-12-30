@@ -467,6 +467,12 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if st.Assistants.MeaningKey != nil {
 		h.Write([]byte("|" + st.Assistants.MeaningKey(a)))
 	}
+	// And what the business says of itself, which no page's hash covers.
+	says := ""
+	if d, ok := st.business(); ok {
+		says = d.Text(st.Name, time.Now())
+	}
+	h.Write([]byte("|" + says))
 	key := hex.EncodeToString(h.Sum(nil))
 
 	as := st.Assistants
@@ -497,7 +503,7 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if have, _ := kept(); have != nil {
 		return have, nil
 	}
-	passages := assistant.Chunk(pages, a.Reads)
+	passages := append(assistant.Chunk(pages, a.Reads), assistant.Business(pages, a.Reads, says)...)
 	if len(a.Collections) > 0 {
 		passages = append(passages, st.shownRecords(pages, a.Collections).Passages(a.Collections)...)
 	}

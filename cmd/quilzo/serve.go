@@ -245,7 +245,7 @@ func serveAdmin(root string, run adminRun) error {
 	// shows what is in it and does not write manifests, because declaring one
 	// is an administrative act better done where a diff is in front of you.
 	signedIn := sessionCaller
-	srv.Inbox = inboxHooks(root)
+	srv.Inbox = inboxHooks(root, signedIn)
 	srv.Members = membersHooks(root)
 	srv.Boards = boardsHooks(root)
 	srv.MemberRecords = memberRecordsHooks(root)

@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
-	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -134,7 +133,7 @@ func (p *postman) stopped(email string) bool {
 // -- what the owner does ----------------------------------------------------------
 
 func mayAnswerReviews(root string, caller *Caller) error {
-	if strings.HasPrefix(caller.Name, agent.PrincipalPrefix) || strings.HasPrefix(caller.Actor, agent.PrincipalPrefix) && !caller.talk {
+	if caller.aJob() {
 		return errBlocked{errors.New("a review is answered by a person, and no job")}
 	}
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {

@@ -1963,6 +1963,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/boards/act", s.handleBoardsAct)
 	mux.HandleFunc("/members/act", s.handleMembersAct)
 	mux.HandleFunc("/inbox/act", s.handleInboxAct)
+	mux.HandleFunc("/inbox/enquiry", s.handleEnquiryAct)
 	mux.HandleFunc("/inbox/", s.handleConversation)
 	mux.HandleFunc("/assistants", s.handleAssistants)
 	mux.HandleFunc("/assistants/", s.handleAssistant)

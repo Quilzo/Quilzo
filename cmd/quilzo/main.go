@@ -504,8 +504,8 @@ the assistant
                                           what it could not answer, grouped, when chatbot.gaps keeps it
   quilzo assistant embed [NAME]             embed the site's passages now, for chatbot.embeddings
   quilzo assistant list | remove NAME
-  quilzo inbox list | show ASSISTANT/ID     visitors who asked a chatbot for a person
-  quilzo inbox reply ASSISTANT/ID "text"    answer one, as yourself; inbox close ends it
+  quilzo inbox list | show WHICH            everybody waiting: form enquiries, and visitors who asked a chatbot for a person
+  quilzo inbox reply WHICH "text"           answer one, an enquiry by mail; inbox close ends it
   quilzo member list | show ID              the site's accounts (site.members turns them on)
   quilzo member disable | enable | remove ID [--yes]   stop one signing in, or erase it
   quilzo member roles ID [ROLE,ROLE]       what somebody is here, such as manager, for the rules of your apps

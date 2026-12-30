@@ -889,6 +889,36 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Test it** with questions and the pages that should answer them:
   `quilzo assistant eval NAME CASES.jsonl`.
 
+### Answering people
+
+The **Inbox**, under People, is everybody waiting for you in one list: what came
+through your forms from somebody who gave an address, and visitors who asked a
+chatbot for a person. Whoever has waited longest is on top, because the customer
+who waits is the one who buys elsewhere.
+
+Open one, write, and press **Send**. An enquiry is answered by mail in the
+business's name, and what they write back goes to the address you gave under
+[Your business](#being-found-by-customers). The answer is kept beside what they
+sent, so nobody answers it twice, and it goes when theirs does. If you rang them
+instead, press **I answered another way**. Without
+[mail](#the-mail-your-site-sends) the button opens your own mail program.
+
+**Suggest an answer** writes one from your published pages, with a greeting and
+your name around it, for you to finish. Where your pages do not answer, it says
+so and leaves the middle to you: it never makes up a price or a date. What they
+sent is read by a model only if the form tells people that one reads it, which
+it does once a job is let read its answers. Otherwise the pages are searched
+here and nothing is sent anywhere. A job's own draft is in the box already.
+
+```bash
+quilzo inbox
+quilzo inbox show enquiry/contact/3f9a1c22...
+quilzo inbox reply enquiry/contact/3f9a1c22... "Yes, from ten on Saturday."
+```
+
+An enquiry is in the list for 30 days and stays under Forms for as long as the
+form keeps it. No job and no assistant can send an answer: a person does.
+
 ### Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here

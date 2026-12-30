@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
-	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -83,7 +82,7 @@ func changeBusiness(root string, pieces map[string]string, caller *Caller) (busi
 }
 
 func mayChangeBusiness(root string, caller *Caller) error {
-	if strings.HasPrefix(caller.Name, agent.PrincipalPrefix) || strings.HasPrefix(caller.Actor, agent.PrincipalPrefix) && !caller.talk {
+	if caller.aJob() {
 		return errBlocked{errors.New("what the business says of itself is on every page at once, so a person changes it, and no job")}
 	}
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {

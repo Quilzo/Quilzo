@@ -1,0 +1,39 @@
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/inbox">Inbox</a></li></ol></nav>
+<h1>{{.Who}}, through {{.E.About}}</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="hint">Sent {{.Sent}}. An answer goes to {{.E.From}}.</p>
+
+<section class="card" aria-labelledby="they-sent"><h2 id="they-sent">What they sent</h2>
+<dl class="sent-lines">{{range .E.Lines}}<div><dt>{{.Label}}</dt><dd class="as-said">{{.Value}}</dd></div>{{end}}</dl>
+{{if .E.Files}}<p>{{range .E.Files}}<a href="/forms/file?form={{$.E.Form}}&amp;id={{$.E.ID}}&amp;field={{.Field}}" download>Download {{.Name}}</a> {{end}}</p>{{end}}
+</section>
+
+{{range .E.Notes}}{{if not .Reply}}<p class="notice"><strong>{{.Label}}</strong>, by {{.By}}: {{.Text}}</p>{{end}}{{end}}
+
+{{if .E.Replies}}<h2>Answered</h2><ol class="thread" aria-label="Answers">{{range .E.Replies}}<li class="msg"><span class="who">{{.By}} <span class="hint">{{ago .At}}</span></span>
+<span class="as-said">{{if .Text}}{{.Text}}{{else}}Answered another way.{{end}}</span></li>{{end}}</ol>{{end}}
+
+{{if .Sends}}
+<form method="post" action="/inbox/enquiry" class="conv-reply">
+  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}">
+  <p><label for="reply">{{if .E.Replies}}Write again{{else}}Your answer{{end}}</label><textarea id="reply" name="text" rows="10" maxlength="{{.MaxReply}}">{{.Draft}}</textarea></p>
+  {{with .DraftBy}}<p class="hint">Drafted by {{.}}. Read it before it goes.</p>{{end}}
+  {{if .DraftSources}}<p class="hint">From:</p><ul class="hint">{{range .DraftSources}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <p class="hint">It goes by mail in the business’s name{{with .Answers}}, and what they write back goes to {{.}}{{end}}.</p>
+  <p class="actions"><button type="submit" name="do" value="send">Send</button>
+    <button type="submit" name="do" value="suggest" class="btn-tonal">Suggest an answer</button>
+    {{if not .E.Replies}}<button type="submit" name="do" value="done" class="btn-text">I answered another way</button>{{end}}</p>
+</form>
+{{else}}
+<p class="notice">This Quilzo cannot send mail yet, so an answer goes from your own. <a href="/mail">Set up mail</a> and you can answer from here.</p>
+<form method="post" action="/inbox/enquiry" class="conv-reply">
+  <input type="hidden" name="form" value="{{.E.Form}}"><input type="hidden" name="id" value="{{.E.ID}}">
+  {{if .Draft}}<p class="as-said">{{.Draft}}</p>{{end}}
+  <p class="actions"><a class="btn" href="{{.Own}}">Answer from my own mail</a>
+    <button type="submit" name="do" value="suggest" class="btn-tonal">Suggest an answer</button>
+    {{if not .E.Replies}}<button type="submit" name="do" value="done" class="btn-text">I have answered it</button>{{end}}</p>
+</form>
+{{end}}
+{{template "foot" .}}

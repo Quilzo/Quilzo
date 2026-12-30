@@ -41,7 +41,7 @@ func TestANoticeSaysWhatVisitorsAreWaitingOn(t *testing.T) {
 	if subject != "Quilzo: 2 visitors asked the chatbot “help” for a person. They are waiting in the Inbox." {
 		t.Fatalf("%q", subject)
 	}
-	for _, want := range []string{"A form was sent through the form “enquiries”. They are under Forms.",
+	for _, want := range []string{"A form was sent through the form “enquiries”. They are in the Inbox when there is an address to answer, and under Forms.",
 		"The chatbot “help” could not answer a question.", "And 4 more earlier this hour",
 		"Open the admin: https://admin.example.com", "never who or what they wrote"} {
 		if !strings.Contains(body, want) {

@@ -214,15 +214,15 @@ func TestAYesThatFailsIsSaid(t *testing.T) {
 	}
 }
 
-// What a job wrote stands under the message, and Reply opens it in mail,
-// addressed to whoever sent it.
-func TestTheFormsScreenShowsNotesAndAReply(t *testing.T) {
+// Somebody with no mail set up answers from their own program, on a link no
+// draft and no address can add to.
+func TestAnAnswerOpensInTheirOwnMail(t *testing.T) {
 	f := form.Form{Name: "contact", Label: "Contact us", Notice: "x", Fields: []form.Field{{Name: "email", Label: "Email", Kind: form.Email},
 		{Name: "message", Label: "Message", Kind: form.Para}}}
 	s := form.Submission{ID: strings.Repeat("a", 32), Form: "contact", At: time.Now().Unix(),
 		Values: map[string]string{"email": "sam@example.com", "message": "Are you open?"},
 		Notes:  []form.Note{{By: "replies", At: time.Now().Unix(), Label: "Draft reply", Text: "Yes & we are\nopen&bcc=all@example.com", Reply: true}}}
-	to, err := url.Parse(replyTo(&f, s))
+	to, err := url.Parse(mailLink(f.From(s), f.Label, s.Notes[0].Text))
 	if err != nil || to.Scheme != "mailto" || to.Opaque != "sam@example.com" && to.Opaque != "sam%40example.com" ||
 		strings.ReplaceAll(to.Query().Get("body"), "\r\n", "\n") != "Yes & we are\nopen&bcc=all@example.com" ||
 		to.Query().Get("bcc") != "" {
@@ -230,18 +230,18 @@ func TestTheFormsScreenShowsNotesAndAReply(t *testing.T) {
 	}
 	odd := s
 	odd.Values = map[string]string{"email": "sam@example.com?bcc=all@example.com&subject=x"}
-	if to, err := url.Parse(replyTo(&f, odd)); err != nil || to.Query().Get("bcc") != "" {
+	if to, err := url.Parse(mailLink(f.From(odd), f.Label, s.Notes[0].Text)); err != nil || to.Query().Get("bcc") != "" {
 		t.Errorf("an address adds its own headers: %q", to)
 	}
 	long := s
 	long.Notes = []form.Note{{Label: "x", Text: strings.Repeat("é", 4000), Reply: true}}
-	if got := replyTo(&f, long); len(got) > 12000 {
+	if got := mailLink(f.From(long), f.Label, long.Notes[0].Text); len(got) > 12000 {
 		t.Errorf("a link of %d bytes", len(got))
 	}
 	hidden := f
 	hidden.Fields = slices.Clone(f.Fields)
 	hidden.Fields[0].Sensitive = true
-	if got := replyTo(&hidden, s); got != "" {
+	if got := mailLink(hidden.From(s), f.Label, ""); got != "" {
 		t.Errorf("an address the form holds back is on the screen: %q", got)
 	}
 }

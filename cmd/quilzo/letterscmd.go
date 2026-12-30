@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
-	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -55,7 +54,7 @@ func loadLetters(root string) (letters.Setup, error) {
 }
 
 func mayChangeLetters(root string, caller *Caller) error {
-	if strings.HasPrefix(caller.Name, agent.PrincipalPrefix) || strings.HasPrefix(caller.Actor, agent.PrincipalPrefix) && !caller.talk {
+	if caller.aJob() {
 		return errBlocked{errors.New("what customers are sent is decided by a person, and no job")}
 	}
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
