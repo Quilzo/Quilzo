@@ -117,11 +117,12 @@ func (f *fakeSMTP) serve() {
 
 func (f *fakeSMTP) handle(conn net.Conn) {
 	defer func() { conn.Close() }()
-	if f.early {
+	f.mu.Lock()
+	early := f.early
+	f.overTLS = f.overTLS || early
+	f.mu.Unlock()
+	if early {
 		conn = tls.Server(conn, f.tlsConf)
-		f.mu.Lock()
-		f.overTLS = true
-		f.mu.Unlock()
 	}
 	r := bufio.NewReader(conn)
 	say := func(s string) { fmt.Fprintf(conn, "%s\r\n", s) }
@@ -455,7 +456,9 @@ func (s *sealing) Seal() error {
 func TestMailGoesWhereThePlatformEncrypts(t *testing.T) {
 	for _, early := range []bool{false, true} {
 		f := newFakeSMTP(t, !early)
+		f.mu.Lock()
 		f.early = early
+		f.mu.Unlock()
 		m := mailerFor(t, f)
 		var made *sealing
 		if early {
