@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -242,5 +243,81 @@ func TestAFormSentTooSoonKeepsWhatWasWritten(t *testing.T) {
 	}
 	if stamp := tagAttrs(tagOf(t, page, form.StampField))["value"]; stamp == "" {
 		t.Error("the page has no time of its own to send again with")
+	}
+}
+
+// A browser that names no page, as on one with a booking or an app, still has
+// the form come back on the page it was on: the form says which that is.
+func TestARefusedFormSaysWhichPageItWasOn(t *testing.T) {
+	st, _ := withOrder(t, formLayout)
+	if _, err := site.SaveDraft(st.Store, map[string]any{"index": map[string]any{"title": "Home", "form": "order"},
+		"a": map[string]any{"title": "First", "form": "order"}, "order": map[string]any{"title": "Order", "form": "order"}}, "three", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.Publish(st.Store, ""); err != nil {
+		t.Fatal(err)
+	}
+	for at, title := range map[string]string{"/": "Home", "/order": "Order", "/a": "First"} {
+		on := tagAttrs(tagOf(t, getPage(st, at).Body.String(), pageField))["value"]
+		page := post(t, st, "/form/order", written(map[string]string{pageField: on})).Body.String()
+		if !strings.Contains(page, "<title>Not sent yet. "+title+"</title>") {
+			t.Errorf("sent from %s, which says it is %q, it came back elsewhere", at, on)
+		}
+	}
+	page := post(t, st, "/form/order", written(map[string]string{pageField: `"><script>x`})).Body.String()
+	if !strings.Contains(page, "Not sent yet. First") || strings.Contains(page, "<script>x") {
+		t.Error("a page that is not one of this site's is believed")
+	}
+}
+
+// What is put right is sent at once, however fast: the page was read long
+// enough the first time.
+func TestAMendedFormIsTakenAtOnce(t *testing.T) {
+	st, store := withOrder(t, formLayout)
+	first := written(nil)
+	again := post(t, st, "/form/order", first).Body.String()
+	stamp := tagAttrs(tagOf(t, again, form.StampField))["value"]
+	if stamp != first.Get(form.StampField) {
+		t.Error("the page starts its clock again")
+	}
+	w := post(t, st, "/form/order", written(map[string]string{"email": "asa@example.org", form.StampField: stamp}))
+	if w.Code != http.StatusOK {
+		t.Errorf("answered %d", w.Code)
+	}
+	if kept, err := store.List("order"); err != nil || len(kept) != 1 {
+		t.Errorf("%d kept, %v", len(kept), err)
+	}
+}
+
+// The page of one record, a post or something for sale, does as any page: a
+// form on it comes back there, and it speaks the site's language.
+func TestARecordsPageIsAPageLikeAnyOther(t *testing.T) {
+	st := blogSite(t)
+	withForms, _ := withOrder(t, formLayout)
+	st.Forms, st.StampKey = withForms.Forms, withForms.StampKey
+	st.Locales = &i18n.Config{Default: "fr", Locales: []i18n.Locale{"fr"}}
+	if _, err := site.SaveDraft(st.Store, map[string]any{"index": map[string]any{"title": "Crumb"}, "about": map[string]any{"title": "About", "form": "order"},
+		"post": map[string]any{"detail": "latest_posts", "detail_key": "slug", "form": "order"}}, "asks", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.Publish(st.Store, ""); err != nil {
+		t.Fatal(err)
+	}
+	read := getPage(st, "/post/rye").Body.String()
+	if !strings.Contains(read, "(facultatif)") || strings.Contains(read, "(optional)") {
+		t.Error("a post's page has this program's own words in another language than its own")
+	}
+	on := tagAttrs(tagOf(t, read, pageField))["value"]
+	w := post(t, st, "/form/order", written(map[string]string{pageField: on}))
+	page := w.Body.String()
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(page, "Rye, at last") || tagAttrs(tagOf(t, page, "name"))["value"] == "" {
+		t.Errorf("answered %d, and not on the post it was sent from (%q)", w.Code, on)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("ETag") != "" {
+		t.Errorf("what somebody wrote may be kept: %v", w.Header())
+	}
+	page = post(t, st, "/form/order", written(map[string]string{pageField: "post/gone"})).Body.String()
+	if tagAttrs(tagOf(t, page, "name"))["value"] == "" {
+		t.Error("a post taken down took what was written with it")
 	}
 }

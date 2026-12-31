@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"iter"
 	"net/http"
 	"net/url"
 	"slices"
@@ -43,6 +44,50 @@ type formAgain struct {
 
 type formAgainKey struct{}
 
+// pageField carries which page a form stands on.
+//
+// A browser names it too, unless the page or the person asks it not to: one
+// with a booking or an app on it does, and somebody who wrote to the shop from
+// the French page was shown the form again on another, or on none.
+const pageField = "form_page"
+
+// saysPage is a page each form of which says which page it is on.
+func saysPage(page, name string) string {
+	var b strings.Builder
+	done := 0
+	for at := range formsOn(page) {
+		b.WriteString(page[done:at] + `<input type="hidden" name="` + pageField + `" value="` + escape(name) + `">`)
+		done = at
+	}
+	return b.String() + page[done:]
+}
+
+// formsOn is every form of this site's own on a page: where what is in it
+// begins, and its name.
+func formsOn(page string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		for from := 0; ; {
+			i := asciifold.Index(page[from:], "<form")
+			if i < 0 {
+				return
+			}
+			at := from + i
+			end, ok := tagEnd(page, at)
+			if !ok {
+				return
+			}
+			from = end
+			if !isTagBoundary(page, at+len("<form")) {
+				continue
+			}
+			name, ours := strings.CutPrefix(tagAttrs(page[at:end])["action"], "/form/")
+			if ours && !yield(end, strings.TrimSuffix(name, "/")) {
+				return
+			}
+		}
+	}
+}
+
 func formBack(r *http.Request) *formAgain {
 	a, _ := r.Context().Value(formAgainKey{}).(*formAgain)
 	return a
@@ -73,7 +118,7 @@ func (st *Site) refuse(w http.ResponseWriter, r *http.Request, f *form.Form,
 		st.formResult(w, r, f, strings.TrimSpace(a.says+" "+a.list()))
 		return
 	}
-	at := st.formSentFrom(r, f.Name)
+	at := st.formSentFrom(r, f.Name, values[pageField])
 	if at == nil {
 		st.formAlone(w, r, a)
 		return
@@ -104,28 +149,43 @@ func (a *formAgain) label(name string) string {
 }
 
 // formSentFrom is the address of the page a form was sent from: the one the
-// browser names, when it is a page here, and else the first that has the form.
-func (st *Site) formSentFrom(r *http.Request, name string) *url.URL {
+// browser names, or the form itself, when it is a page here, and else the
+// first that has the form.
+func (st *Site) formSentFrom(r *http.Request, name, says string) *url.URL {
 	pages, _, err := st.pages()
 	if err != nil {
 		return nil
 	}
+	query := ""
 	if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host && from.Host != "" {
-		page := strings.Trim(from.Path, "/")
-		if page == "" {
-			page = st.indexName()
+		says, query = strings.Trim(from.Path, "/"), from.RawQuery
+		if says == "" {
+			says = st.indexName()
 		}
-		_, public := pages[page]
-		_, _, members := st.memberPage(page)
-		if public || members {
-			return &url.URL{Path: PagePath(page), RawQuery: from.RawQuery}
-		}
+	}
+	if st.isPage(pages, says) {
+		return &url.URL{Path: PagePath(says), RawQuery: query}
 	}
 	if on := st.pagesOffering(pages, name); len(on) > 0 {
 		slices.Sort(on)
 		return &url.URL{Path: PagePath(on[0])}
 	}
 	return nil
+}
+
+// isPage reports whether a name is a page of this site, one for its members,
+// or that of a record a page draws.
+func (st *Site) isPage(pages map[string]any, name string) bool {
+	if _, public := pages[name]; public {
+		return true
+	}
+	if base, key, two := strings.Cut(name, "/"); two && key != "" && !strings.Contains(key, "/") {
+		if _, draws := detailOf(pages[base]); draws {
+			return true
+		}
+	}
+	_, _, members := st.memberPage(name)
+	return members
 }
 
 // formAlone shows the form on a page of its own: one a chatbot offered is on
@@ -155,19 +215,8 @@ var reComment = lazyre.New(`(?s)<!--.*?-->`)
 
 // into is a page with the form on it filled in again, and whether it has it.
 func (a *formAgain) into(page string) (string, bool) {
-	from := 0
-	for {
-		i := asciifold.Index(page[from:], "<form")
-		if i < 0 {
-			return page, false
-		}
-		at := from + i
-		end, ok := tagEnd(page, at)
-		if !ok {
-			return page, false
-		}
-		from = end
-		if !isTagBoundary(page, at+len("<form")) || strings.TrimSuffix(tagAttrs(page[at:end])["action"], "/") != "/form/"+a.form.Name {
+	for end, name := range formsOn(page) {
+		if name != a.form.Name {
 			continue
 		}
 		stop := asciifold.Index(page[end:], "</form")
@@ -183,6 +232,7 @@ func (a *formAgain) into(page string) (string, bool) {
 		}
 		return out, true
 	}
+	return page, false
 }
 
 // summary is what stands above the form: that it was not sent, and what to
@@ -250,6 +300,13 @@ func (a *formAgain) fill(body string) (string, map[string]string) {
 		attrs := tagAttrs(tag)
 		kind := strings.ToLower(attrs["type"])
 		fl, asked := fields[attrs["name"]]
+		if was := a.values[form.StampField]; attrs["name"] == form.StampField && was != "" && len(a.problems) > 0 {
+			// The time it was first read, which passed: one letter put
+			// right within a second or two was taken for a script's.
+			b.WriteString(body[:at] + withAttr(tag, "value", was))
+			body = body[end:]
+			continue
+		}
 		if !asked || what == "input" && (kind == "hidden" || kind == "submit" || kind == "button" || kind == "image" || kind == "reset") {
 			b.WriteString(body[:end])
 			body = body[end:]

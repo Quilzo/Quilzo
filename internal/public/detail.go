@@ -128,6 +128,8 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 
 	args := firstOf(r.URL.Query())
 	theirs := st.ownTabs(w, r)
+	// A form that was not taken, to be shown again on this page.
+	again, onIt := formBack(r), false
 	draw := func() (string, string, error) {
 		row, err := st.findRecord(d, key, args)
 		if err != nil {
@@ -137,13 +139,17 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		if err != nil {
 			return "", "", err
 		}
-		html = st.native(r, html, r.URL.Path, theirs)
+		if again != nil {
+			html, onIt = again.into(html)
+		}
+		html = st.native(r, saysPage(html, path), r.URL.Path, theirs)
+		html = st.annotateTools(InItsWords(html))
 		return html, st.drawnTag(html, stamps), nil
 	}
 	h := w.Header()
 	// Whoever asks in the same second is given the same drawing, unless
 	// something on it is drawn for one visitor, as page decides it.
-	shared := r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == ""
+	shared := r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == "" && again == nil
 	control := "no-cache"
 	switch {
 	case len(appOn(body)) > 0 && st.memberDataOn(), len(bookingsOnPage(body)) > 0 && st.bookingsOn():
@@ -166,6 +172,10 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		html, tag, err = st.drawings.get(r.URL.Path+"\x00"+from, draw)
 	} else {
 		html, tag, err = draw()
+	}
+	if again != nil && (err != nil || !onIt) {
+		st.formAlone(w, r, again)
+		return true
 	}
 	if err == errNoRecord {
 		// The record's Markdown copy, when KEY.md is not a record's own key:
@@ -193,14 +203,21 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		return true
 	}
 	st.languageOf(base, base, nil).announce(h)
+	if again != nil {
+		control = "no-store"
+	} else {
+		h.Set("ETag", tag)
+	}
 	h.Set("Cache-Control", control)
-	h.Set("ETag", tag)
 	if control != "no-store" && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(html)))
+	if again != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
 	_, _ = io.WriteString(w, html)
 	return true
 }

@@ -1348,6 +1348,11 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		// below this — experiments, the sitemap, feeds — ever sees it.
 		if mbody, oid, isMembers := st.memberPage(name); isMembers {
 			if _, in := st.signedIn(r); !in {
+				if a := formBack(r); a != nil {
+					// Signed out while they were writing.
+					st.formAlone(w, r, a)
+					return
+				}
 				st.membersOnlyGate(w, "/"+name)
 				return
 			}
@@ -1597,6 +1602,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		if again != nil {
 			html, onIt = again.into(html)
 		}
+		html = saysPage(html, name)
 		if live {
 			html = insertBeforeHead(html, liveScript())
 		}
@@ -1643,6 +1649,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	} else {
 		html, tag, err = draw()
 	}
+	if again != nil && (err != nil || !onIt) {
+		st.formAlone(w, r, again)
+		return
+	}
 	if err != nil {
 		problem := "this page could not be assembled"
 		if errors.Is(err, errTemplate) {
@@ -1652,10 +1662,6 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if again != nil {
-		if !onIt {
-			st.formAlone(w, r, again)
-			return
-		}
 		w.Header().Set("Cache-Control", "no-store")
 	} else {
 		w.Header().Set("ETag", tag)
