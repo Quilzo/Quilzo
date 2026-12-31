@@ -1,14 +1,27 @@
-# The Quilzo manual
+# The engine's reference
 
-Quilzo is a web app builder: one AI agent builds your web app, then does its
-daily work, within limits it can't talk its way past. This manual says how to
-use all of it.
+[Quilzo](../README.md) is a program for Windows, for one person on their own
+computer. If that is what you use, read [the guide](manual.md): it is short, and
+this is not.
 
-If you have never made a website, read [Start here](#start-here) and then only
-the part you need. The second half is a reference: you look things up in it, you
-do not read it through.
+This is the reference of the **engine** under it, for people who build on it or
+change it. The engine is the command `quilzo`. It keeps what is made, runs the
+screens where it is made, checks it and turns it into finished pages. It is older
+than the program and can do much more: several people with roles, sign-in for
+visitors, a public site that answers, jobs, agents and evidence for an assessor.
+The program shows the few parts that one person needs, and all of it is still here,
+tested and described.
 
-- [Start here](#start-here): run it, make something, publish it
+Two things follow, and are said once here:
+
+- **A server of your own is not the normal way any more.** This reference says how
+  to run the admin and the site as services, with a proxy, a container or on
+  Cloudflare. The engine can do that and the program does not offer it. No container
+  is published. The normal way online is [finished pages](#put-it-online).
+- **"Your site", "the admin" and "your team" are the engine's own words** for what it
+  runs. In the program there is one person and no sign-in.
+
+- [Start here](#start-here): build it, run it, make something, publish it
 - [Make a website and an app](#make-a-website-and-an-app): the conversation,
   pages, design, forms, bookings, a shop, a newsletter, phones
 - [An app people sign in to](#an-app-people-sign-in-to): accounts, what people
@@ -16,8 +29,8 @@ do not read it through.
 - [Bring things in, and take them out](#bring-things-in-and-take-them-out)
 - [Scripts your people write](#scripts-your-people-write)
 - [Jobs and agents](#jobs-and-agents): work that is done without you
-- [Put it online](#put-it-online): your own Cloudflare account, and a copy of
-  everything to keep
+- [Put it online](#put-it-online): finished pages in your own Cloudflare account,
+  and a copy of everything to keep
 - [Connections and models](#connections-and-models): the services and the model
   you use
 - [Work together and publish](#work-together-and-publish): drafts, reviews,
@@ -25,40 +38,32 @@ do not read it through.
 - [Signing in](#signing-in): who may do what
 - [Security and evidence](#security-and-evidence): the log, the shield, proofs
 - [The security programme](#the-security-programme): risks, controls, approvals
-- [Run it](#run-it): install it, put it on the internet, keep it running
+- [Run it](#run-it): build it, and run it as a service, which is not the normal way
 - [Every feature, and where it is](#every-feature-and-where-it-is): one table
 - [For developers](#for-developers): the interfaces, and how it is built
 
-Every screen of the admin has a Help link that opens the page about it in the
-[illustrated guide](https://quilzo.github.io). On the command line,
 `quilzo help` lists every command and `quilzo COMMAND --help` explains one.
 
 ## Start here
 
-Paste one line. On Windows, in Terminal or PowerShell:
-
-```powershell
-irm https://quilzo.io/install.ps1 | iex
-```
-
-On a Mac or Linux, in a terminal:
+You need Go 1.27 or later, on Windows, Linux or macOS. Build the engine:
 
 ```bash
-curl -fsSL https://quilzo.io/install.sh | sh
+git clone https://github.com/quilzo/quilzo
+cd quilzo
+go build -o quilzo ./cmd/quilzo
 ```
 
-It gets the program, checks it, puts it with your other programs and opens it.
-[INSTALL](../INSTALL) says what goes where, how to take it away, and how to take
-the file from the [latest release](https://github.com/Quilzo/Quilzo/releases/latest)
-yourself. From then on, open Quilzo as you open any program, or run:
+Put it where your shell finds it, and run:
 
 ```bash
 quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
-Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in. A passkey
-is how your phone or computer proves it is you, with a fingerprint, a face or a
-PIN. There is no password to remember.
+Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in.
+A passkey is how your phone or computer proves it is you, with a fingerprint, a face or a
+PIN. There is no password to remember. (The program for Windows needs neither: its window is
+the only way in.)
 
 Two addresses are then yours, on this computer only:
 
@@ -69,12 +74,11 @@ Two addresses are then yours, on this computer only:
 A browser hands your sign-in at `localhost` to every program opened at that name
 on this computer, whatever its port. So while you are signed in, do not open a
 program there that you do not trust, or keep Quilzo in a browser profile of its
-own. A Quilzo that is online has an address of its own, and this does not
-concern it.
+own.
 
 Your work is kept in a folder called `Quilzo` in your home folder, unless there
 is one where you run it or `--root` says where. Run `quilzo start` again
-whenever you want Quilzo running: it makes nothing twice. `--addr` and
+whenever you want it running: it makes nothing twice. `--addr` and
 `--site-addr` move the two addresses, and `--name` says who the first
 administrator is.
 
@@ -148,8 +152,8 @@ From `init --admin` on, the command line asks who is running it.
 
 ### What it runs on
 
-Linux, macOS and Windows, on amd64 and arm64, and as a container. It is one
-file with nothing to install beside it.
+The engine builds and runs on Linux, macOS and Windows, on amd64 and arm64. It is one
+file with nothing to install beside it. The program with the window is for Windows only.
 
 What a job runs on the machine itself needs Linux: a program of its own, its
 browser, the commands of its workspace and its desktop. They run in a box made of
@@ -157,29 +161,6 @@ Linux's namespaces, Landlock and seccomp, and are refused where there is none.
 Everything else runs on all three. On Windows a file is private by the folder it
 is in, so keep the store in your own profile's folder, such as
 `C:\Users\you\quilzo`.
-
-With your computer switched off, it runs on [your own Cloudflare
-account](#put-it-online).
-
-### How it compares
-
-Read on each one's own pages between 27 and 31 December 2026. They change, so follow the link
-before you decide.
-
-| | What they say | With Quilzo |
-|---|---|---|
-| **WordPress** | 11,334 new weaknesses were found around it in 2025, and 91% were in plugins ([Patchstack](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/)) | Forms, bookings, a shop, a newsletter, chatbots and accounts are parts of one program. No plugin to choose, update or be let down by |
-| | The second step at sign-in comes from a plugin ([handbook](https://developer.wordpress.org/advanced-administration/security/mfa/)) | Passkeys from the first minute, and no password anywhere |
-| **EmDash,** from Cloudflare | A theme is an Astro project ([Cloudflare](https://blog.cloudflare.com/emdash-wordpress/)). EmDash Build makes a site from a description; it is an alpha, for hosting companies and platforms to run ([Cloudflare](https://blog.cloudflare.com/emdash-cms-plugin-registry)) | For the owner of the site, today. Say how it should look, show a picture of it, or pick a look. Nobody writes code unless they want to |
-| | Agents work on it from outside, by skills, a command line and MCP ([README](https://github.com/emdash-cms/emdash)) | The assistant is inside, beside the page it is making. Agents from outside may come in too, under the same rules |
-| **Lovable** | $25 or $50 a month for 100 credits; SCIM and audit logs are in the Enterprise plan ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | Free and open source. You pay the model you choose, or run your own. SCIM and a signed log are included |
-| | Lovable hosts the published app ([publishing](https://docs.lovable.dev/features/publish)). The code can be downloaded on a paid plan; your own AWS or Azure is for Enterprise, in beta ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | It is on your own Cloudflare account or your own computer, and the makers of Quilzo see none of it |
-| **Framer** | $10 or $30 a month; single sign-on and SCIM are in the Enterprise plan ([pricing](https://www.framer.com/pricing)) | Single sign-on by SAML or OpenID Connect, and SCIM, are included |
-| **Wix** | A site "needs to be hosted and operated on Wix's servers" ([support](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere)). Studio Two, a new editor for professionals, can export its projects as code ([Wix](https://www.wix.com/press-room/home/post/wix-introduces-studio-two-a-truly-open-ai-native-visual-editor-for-professional-web-creation)) | One file holds everything, with every version, and opens on any computer |
-
-The names are their owners' and are used only to say what is compared.
-[A site you already have](#bringing-a-site-you-already-have) comes in by its
-address.
 
 ### What Quilzo leaves out
 
@@ -191,6 +172,7 @@ address.
 - It is not certified. It is built to help with an assessment, and says what
   [evidence](#evidence-for-an-assessor) it can show.
 - It is young: there is no version 1.0 and no paid support, and one maintainer.
+- Earlier versions than 0.5.0 are no longer offered.
 
 ---
 
@@ -901,7 +883,7 @@ came and how many of them booked, wrote or went to pay: search, maps, an AI
 assistant, a social network, your newsletter, or nowhere that says so. Below
 ten buyers it draws no conclusion. There is no cookie: where somebody came from
 is held in memory for the day beside a number that is thrown away when it is
-over, and only the totals are kept. On Cloudflare, where the site sleeps between
+over, and only the totals are kept. Where the engine itself runs at Cloudflare and the site sleeps between
 visitors, the day's memory is one file that the public side alone can read and
 no backup holds; the next day's first visitor clears it, or the site itself
 within a day. So somebody who looks today and books tomorrow counts for
@@ -1422,7 +1404,7 @@ server needs somebody who may let others in, and the address in
 `security.contact` is told by the way mail went out before, since every alert
 goes by it.
 
-On your own Cloudflare account the ports are 587, 465, 2525 and 2587. Cloudflare
+Where the engine itself runs at Cloudflare the ports are 587, 465, 2525 and 2587. Cloudflare
 lets no mail out by port 25, and mail services do not ask for it. Without a mail
 server the site works, and says where something needed one.
 
@@ -4064,46 +4046,64 @@ the Meetings screen, on the agent interface as `meeting_list`,
 
 ## Put it online
 
-What you make on your computer goes onto your own Cloudflare account, from the
-screen of that name under **Publishing**. It is then open to everybody with your
-computer switched off, and Cloudflare's free plan is enough to begin.
+What goes online is **finished pages**: files, and nothing that runs. They go to the
+person's own Cloudflare account, as static assets, and the free plan is enough. The
+engine stays on the computer, and that computer can be switched off. The
+[guide](manual.md#connect-cloudflare) says how a person does it. This is what happens
+under it.
 
-1. Press **Get a token from Cloudflare**. Their page opens with what is needed
-   already chosen. Sign in or make an account, press **Continue to summary**,
-   then **Create Token**, and copy it.
-2. Paste it, choose the name in the address, and press **Put it online**.
+**What is made.** The published version is written out as files: pages, the lists and
+calendars and the search that belong to them, style sheets, and the pictures a page
+shows, cleaned of the details hidden in them. `internal/finished` makes that set and
+reads it once more.
 
-It takes a minute or two and says how far it is. Then it gives you a link that
-signs you in there once: open it and make a passkey for the new address.
+- **It refuses** when it finds a secret key or a card number, or when a picture cannot be
+  cleaned.
+- **It shows** personal details, names of folders on the computer, links to addresses that
+  only this computer has, links that lead nowhere, and files other than pictures, which go
+  as they are.
+- **It leaves out** what needs something to answer it: forms, bookings, comments, the
+  newsletter's sign-up, the question box, accounts and pages for members. A page gets a
+  way to be in touch instead, when the store holds one.
+
+**How it goes.** `internal/cloudput` asks Cloudflare which files it does not have yet and
+sends those. The free plan takes up to 20,000 files, of up to 25 MB each. What it puts there
+carries a name that begins with `quilzo-app-`, and it never replaces or removes anything it
+did not put there itself. An earlier version can be put back, and all of it taken down.
+
+### The engine itself at Cloudflare: not the normal way any more
+
+Before 0.5.0, Quilzo moved itself to a Cloudflare account and was worked on there. The
+program does not offer that any more. The code for it is still in `cloud/`, and this is
+what it does, for whoever runs one or builds on it.
 
 **Two parts go up.** Everybody talks to the one that holds what is published and
-what people keep in your apps. The other is yours: drafts, people, keys, the
+what people keep in the apps. The other is the owner's: drafts, people, keys, the
 assistant and the activity log. The public one cannot change the site and holds
 none of the owner's keys.
 
-**What moves** is everything you made and everything people sent, straight from
-your computer to your account. The makers of Quilzo see none of it. **What
-stays** is what belongs to one address or one computer: passkeys, sessions and
-tokens, so you invite your team from there; and running commands, the browser
-agents use, and models on your own computer.
+**What moves** is everything that was made and everything people sent, straight from
+the computer to the account. **What stays** is what belongs to one address or one
+computer: passkeys, sessions and tokens, running commands, the browser agents use, and
+models on that computer. The copy left behind says so on every screen and starts nothing
+by itself, so no letter is sent twice.
 
-The token is used for this and not kept: it is in no file, no log and on no
-page. You can delete it at Cloudflare afterwards.
+**How much of the day is used.** The free plan gives an account so much each day, from
+midnight UTC. The screen **Online** says how much of it is used. It counts this
+itself, so it is close and not exact. From 80% every screen says so.
 
-**What is left here is a copy.** Every screen of it says so, and it starts
-nothing by itself, so no letter is sent twice. **Work on this computer again**
-on the same screen makes it the one that works; what is online stays online
-until you delete it at Cloudflare.
+**A lost passkey there.** Set the secret `BEGIN` of the Worker that ends in `-office`, in
+Cloudflare's own settings, to `qzenrol_` and 52 random characters out of a–z and 2–7; then
+open `/enrol/` and that secret at its address. Whoever holds the Cloudflare account can
+always get back in.
 
-To put a newer Quilzo there, or your own domain, open the screen again and paste
-a token. What is kept there stays as it is. A domain is best chosen before
-people sign up, since a passkey belongs to an address.
+**Only encrypted.** Both addresses answer over https alone, and tell browsers to
+stay there. Cloudflare keeps what Quilzo prints, and no list of who asked for
+what, since an address can hold somebody's sign-in link.
 
-**How much of the day is used.** Cloudflare's free plan gives an account so much
-each day, from midnight UTC. Your Quilzo there has a screen, **Online**, that
-says how much of it is used: time awake, requests, what was written and read,
-and space. From 80% every screen says so, with what helps. It counts this
-itself, so it is close and not exact. The paid plan has no daily end.
+`go run ./cloud/build` makes the program that goes there, and `QUILZO_CLOUD` names the
+folder it made. It is checked against the fingerprint it was built with before anything
+is sent.
 
 ### A copy of everything, to keep
 
@@ -4125,27 +4125,9 @@ It asks for the key, reads and checks all of the file before anything is in
 place, and starts with a link to sign in by. Passkeys, sessions, tokens and the
 old addresses stay behind, as they belong to where it came from, and accounts
 you had connected are connected again: their passwords are not in the file.
-**Put it online** takes it to a Cloudflare account again.
 
 The file is a backup like any other, so `quilzo backup verify` checks
 it and `quilzo backup restore` opens it into a folder.
-
-**Lost your passkey there?** Another administrator can send you a link from
-**People**. If you are the only one, open the same screen on your computer,
-paste a token, tick **Give me a new link** and press the button: whoever holds
-the Cloudflare account can always get back in. The link works once, and the log
-says that one was made. Without that computer, set the secret `BEGIN` of the
-Worker that ends in `-office`, in Cloudflare's own settings, to `qzenrol_` and
-52 random characters out of a–z and 2–7; then open `/enrol/` and that secret at
-your Quilzo's address.
-
-**Only encrypted.** Both addresses answer over https alone, and tell browsers to
-stay there. Cloudflare keeps what Quilzo prints, and no list of who asked for
-what, since an address can hold somebody's sign-in link.
-
-The program that goes there is a file of the release you run, and Quilzo checks
-it against the fingerprint it was built with before anything is sent. One built
-by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.
 
 ### An outside assistant that builds the site
 
@@ -6501,14 +6483,15 @@ quilzo review approve --surface HASH --note "read it"
 
 ## Run it
 
-This part is for whoever installs Quilzo and keeps it running.
+This part is for whoever builds the engine, or runs it as a service of their own. **Running
+it as a service is not the normal way any more.** The [program for Windows](../README.md)
+runs the engine for one person, on their own computer, and offers none of what is here.
 
 ### Getting started
 
-Take the latest release (a program for each platform, and the image
-`ghcr.io/quilzo/quilzo`), or build it from source as below.
-[INSTALL](../INSTALL) says how to check a release before you run it, and has the
-usual `make` targets.
+Build it from source, as below. [INSTALL](../INSTALL) has the usual `make` targets, and says
+how to check a file of a [release](https://github.com/Quilzo/Quilzo/releases/latest) before
+you run it.
 
 ### From source
 
@@ -6527,7 +6510,8 @@ quilzo init
 
 ### With Docker
 
-The image is `gcr.io/distroless/static-debian12:nonroot`: the binary, CA
+For people who work on the engine. No image is published: this builds one, on
+`gcr.io/distroless/static-debian12:nonroot`: the binary, CA
 certificates and a passwd entry. No shell, no package manager, no interpreter,
 no libc. It runs as nonroot.
 
@@ -6669,6 +6653,10 @@ words for its tab, and sends what the admin's own forms send, to the admin and
 nowhere else; every screen works without it.
 
 ### Deployment
+
+This is for whoever decides to run the engine on a server all the same, for people who
+work on one site together. The program does not offer it, and nothing about it is needed to
+[put finished pages online](#put-it-online).
 
 Run the admin on loopback behind whatever you already trust, and the site
 process on the interface facing the internet. They share a store directory and
@@ -6897,7 +6885,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
-| put it on your own Cloudflare account | Put it online | - |
+| put the finished pages in your own Cloudflare account | Put it online | - |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |
@@ -7091,7 +7079,7 @@ are fuzzed.
   package you build with the store's tools. It makes no app for Apple's store.
 - Two people cannot type in the same paragraph at the same time and watch each
   other's cursor.
-- There is no version 1.0 yet, no commercial support, and fixes go into the next
+- There is no version 1.0 yet and no commercial support, and fixes go into the next
   release and not into older ones.
 
 ### Contributing

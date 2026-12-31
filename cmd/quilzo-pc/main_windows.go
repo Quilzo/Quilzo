@@ -103,7 +103,7 @@ func tell(d *desk.Desk) {
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer stop()
 	if title, text := d.Evening(ctx); title != "" {
-		_ = winshell.Tell(appID, winshell.Notice{Title: title, Text: text, Link: didLink, Button: "See what I did"})
+		_ = winshell.Tell(called(), winshell.Notice{Title: title, Text: text, Link: didLink, Button: "See what I did"})
 	}
 }
 
@@ -116,6 +116,9 @@ func run() error {
 	}
 	studio := func() (string, error) { return second(at.downloads, at.state) }
 	h := here(studio)
+	if h.store != "" && (what == toInstall || what == toUninstall || what == toFinish) {
+		return nil // the Store's own to do
+	}
 	switch what {
 	case toInstall:
 		return h.renew(false)
@@ -125,7 +128,7 @@ func run() error {
 		return finish(h, at.state, at.work)
 	case toEvening:
 	default:
-		if at.trial {
+		if at.trial || h.store != "" {
 			break
 		}
 		if over, err := h.settle(os.Args[1:]); over || err != nil {
@@ -158,7 +161,7 @@ func run() error {
 	defer web.keep.Close()
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
-			Path: path, Light: desk.Light, Dark: desk.Dark})
+			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
 	}
 	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
 		web.app = a

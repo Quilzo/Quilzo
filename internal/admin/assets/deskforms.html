@@ -1,0 +1,75 @@
+{{template "head" .}}
+<h1>Messages</h1>
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">What people send you from your web app comes here.</p>
+{{if not .Forms}}
+<p>Your web app has no form yet, so nobody can write to you. <a href="/assist">Ask for one</a>, or make one here.</p>
+{{else}}
+<ul class="desk-list">
+  {{range .Forms}}<li>
+    <div><strong><a href="/forms?f={{.Name}}">{{if .Label}}{{.Label}}{{else}}{{.Name}}{{end}}</a></strong> {{if .Closed}}<span class="tag tag-warn">takes no messages</span>{{end}}
+      <div class="hint">{{plural .Count "message" "messages"}}{{if .Oldest}}, the oldest {{ago .Oldest}}{{end}}. Each is deleted by itself after {{.Retention}} days.</div></div>
+    <div class="btn-group">
+      <form method="post" action="/forms/close"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">{{if .Closed}}Take messages again{{else}}Take no more messages{{end}}<span class="visually-hidden">: {{.Name}}</span></button></form>
+      {{if .Count}}<form method="post" action="/forms/export"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">Download them<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
+    </div></li>{{end}}
+</ul>
+{{end}}
+<div data-fresh id="sent">
+{{if .Submissions}}
+<h2>{{.Selected}}</h2>
+<ul class="desk-messages">
+  {{range $sub := .Submissions}}<li id="s-{{$sub.ID}}" class="card">
+    <p class="hint">{{ago $sub.At}}</p>
+    <dl>{{range $f := $.Fields}}<dt>{{$f.Label}}</dt><dd>{{if $f.Sensitive}}<span class="hint">kept, and not shown here</span>{{else}}{{index $sub.Values $f.Name}}{{end}}
+      {{if and (eq (print $f.Kind) "file") (or (not $f.Sensitive) $.CanErase)}}{{range $sub.Files}}{{if eq .Field $f.Name}}<a href="/forms/file?form={{$sub.Form}}&amp;id={{$sub.ID}}&amp;field={{.Field}}" download>Download<span class="visually-hidden"> {{$f.Label}}</span></a>{{end}}{{end}}{{end}}</dd>{{end}}</dl>
+    <form method="post" action="/forms/submission/delete"><input type="hidden" name="form" value="{{$sub.Form}}"><input type="hidden" name="id" value="{{$sub.ID}}">
+      <button type="submit" class="danger">Delete<span class="visually-hidden"> the message of {{ago $sub.At}}</span></button></form>
+  </li>{{end}}
+</ul>
+{{else if .Selected}}<h2>{{.Selected}}</h2><p>Nobody has written here yet.</p>{{end}}
+</div>
+{{if .Forms}}
+<h2 id="erasure">Find a message</h2>
+<form method="get" action="/forms" class="inline" role="search">
+  <span class="pair"><label for="q">A name, an address or a word</label>
+  <input id="q" name="q" value="{{.Query}}" size="32"></span>
+  <button type="submit">Find</button>
+</form>
+{{if .Found}}<ul class="desk-list">{{range .Found}}<li><div>{{range .Shown}}{{.}} {{end}}<div class="hint">{{.Form}}, {{ago .At}}</div></div>
+  <form method="post" action="/forms/submission/delete"><input type="hidden" name="form" value="{{.Form}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="danger">Delete</button></form></li>{{end}}</ul>
+{{else if .Query}}<p>Nothing was found with those words.</p>{{end}}
+{{end}}
+<details><summary>Make a form, or add a question to one<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/forms/save" class="param-form">
+  <label for="f-name">A short name for the form{{template "req"}}</label>
+  <input id="f-name" name="form" required spellcheck="false" autocapitalize="none" pattern="[a-z][a-z0-9\-]*" placeholder="orders" aria-describedby="f-name-h" list="f-names">
+  <datalist id="f-names">{{range .Forms}}<option value="{{.Name}}">{{end}}</datalist>
+  <p class="hint" id="f-name-h">Small letters, no spaces. The name of a form you have adds a question to it.</p>
+  <label for="f-label">The title people see</label>
+  <input id="f-label" name="label" placeholder="Order a cake">
+  <label for="f-notice">What you do with what they send</label>
+  <input id="f-notice" name="notice" placeholder="We use this to answer you and for nothing else." aria-describedby="f-notice-h">
+  <p class="hint" id="f-notice-h">People read this before they send. A new form needs it.</p>
+  <label for="f-flabel">A question on it</label>
+  <input id="f-flabel" name="field_label" placeholder="Your email address">
+  <label for="f-field">A short name for the question</label>
+  <input id="f-field" name="field" spellcheck="false" autocapitalize="none" placeholder="email">
+  <label for="f-kind">What people answer with</label>
+  <select id="f-kind" name="field_kind">{{range .Kinds}}{{$k := .}}{{with kindSaid .}}<option value="{{$k}}">{{.}}</option>{{end}}{{end}}</select>
+  <label for="f-choices">What they can choose, with a comma between</label>
+  <input id="f-choices" name="choices" placeholder="small, large" aria-describedby="f-choices-h">
+  <p class="hint" id="f-choices-h">Only for a question with choices.</p>
+  <p class="check"><input id="f-req" type="checkbox" name="required" value="1"> <label for="f-req">It must be answered</label></p>
+  <p class="actions"><button type="submit">Save</button></p>
+</form>
+<p class="hint">Then put it on a page: open <a href="/">Pages</a>, open the page, and choose it under Form on this page.</p>
+</details>
+{{if and .CanErase .Forms}}<details><summary>Delete every message of a form<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>This cannot be undone.</p>
+{{range .Forms}}<form method="post" action="/forms/purge" class="inline"><input type="hidden" name="form" value="{{.Name}}">
+  <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of {{.Name}}</label></span>
+  <button type="submit" class="danger">Delete them all<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
+</details>{{end}}
+{{template "foot" .}}

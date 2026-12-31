@@ -120,6 +120,10 @@ type adminRun struct {
 	// said, when it is set, says where the admin is in place of the lines
 	// `quilzo serve` says, and answers the address to open (startcmd.go).
 	said func(browse string) string
+	// desk, when it is set, makes this the admin of one person at their own
+	// computer: no sign-in, their screens, and none of the work a server on
+	// the internet does by the clock (onedesk.go).
+	desk *deskRun
 }
 
 // serveAdmin serves the admin until it is told to stop.
@@ -257,7 +261,9 @@ func serveAdmin(root string, run adminRun) error {
 	// change about the people in it: a group mapped to auditor before such
 	// a mapping had to carry the day it ends left them holding auditor with
 	// no end (scim.Handler.SyncRefused).
-	if err := scimHandler(root).SyncRefused(time.Now()); err != nil {
+	if run.desk != nil {
+		srv.Desk, srv.SCIM, srv.Signals = run.desk.Desk, nil, nil
+	} else if err := scimHandler(root).SyncRefused(time.Now()); err != nil {
 		fmt.Fprintf(os.Stderr, "  %sprovisioning: %v%s\n", noteYellow, err, noteReset)
 	}
 	srv.Memory = memoryAdmin(root)
@@ -702,99 +708,13 @@ func serveAdmin(root string, run adminRun) error {
 		Evidence: func() ([]admin.Evidence, error) { return evidenceRows(root) },
 		Site:     func() (sitereport.Report, error) { return buildSiteReport(root, run.templates, time.Now()) },
 	}
-	// Retention. A form declares how long its submissions are kept and, until
-	// this, nothing removed them: the ceiling was a sentence in a policy and
-	// not a thing the program did. See internal/upkeep for why this sweeps
-	// here. Scheduled publishing runs in this server too, on its own timer
-	// below (runScheduler), because it fires to the second and this loop
-	// wakes every quarter of an hour.
-	//
-	// The posture, rescanned on the same schedule, so a check that starts
-	// failing is on the record (and with the security contact) rather than
-	// waiting for somebody to open the Security screen.
-	jobs := upkeepJobs(root, run.templates, postureJob(root, run.templates, posture.ServerFacts{AdminAddr: run.addr,
-		PublicAddr: run.publicAddr, BehindProxy: run.behindProxy}))
 	upkeepCtx, stopUpkeep := context.WithCancel(context.Background())
 	defer stopUpkeep()
-	// The audit log out to a SIEM as it is written, on its own quicker
-	// timer; how it is going is kept where status and posture read it, and
-	// a failure is not written to the log it is failing to send.
-	go upkeep.Run(upkeepCtx, StreamEvery, func(upkeep.Job, int, error) {}, streamJob(root))
-	// A deposit somebody is paying shows within minutes of it, so it has a
-	// quicker timer too. With none waited for it reads the calendar and asks
-	// nobody anything.
-	go upkeep.Run(upkeepCtx, DepositsEvery, func(_ upkeep.Job, _ int, err error) {
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "  %sdeposits: %v%s\n", noteDim, err, noteReset)
-		}
-	}, depositsJob(root))
-	go upkeep.Run(upkeepCtx, upkeep.Every, func(j upkeep.Job, n int, err error) {
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "  %s%s: %v%s\n", noteDim, j.Name, err, noteReset)
-			return
-		}
-		switch j.Name {
-		case "retention":
-			fmt.Printf("  %sretention: removed %s past the period their form "+
-				"declares%s\n", dim, count(n, "submission"), reset)
-		}
-	}, jobs...)
-
-	// Scheduled publishing, at its time, unless this deployment publishes
-	// from a timer of its own. See runScheduler for why it is here and whose
-	// authority each publish goes out on.
-	go runScheduler(upkeepCtx, root, scheduler{
-		templates: run.templates,
-		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") && !movedAway(root) },
-		report: func(f firing, err error) {
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "  %sscheduled publishing: %v%s\n", noteDim, err, noteReset)
-				return
-			}
-			sayFiring(f)
-		},
-	})
-
-	// Chatbots' agent actions (chatact.go): what visitors confirmed they
-	// want a chatbot's agent to do, run on its sponsor's authority.
-	go runChatActions(upkeepCtx, root, func(line string) { fmt.Printf("  %s%s%s\n", dim, line, reset) })
-
-	// Agents started by what happens on the site and by their schedules
-	// (agenttriggers.go): each on its sponsor's authority, checked when it
-	// starts.
-	go runTriggers(upkeepCtx, root, dispatcher{
-		// And whoever booked or cancelled written to (letterscmd.go).
-		booked:  lettersSoon(upkeepCtx, root, func(err error) { fmt.Fprintf(os.Stderr, "  %s%v%s\n", noteDim, err, noteReset) }),
-		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
-		runner:  func() *Caller { return resolveCaller(root, flagToken) },
-		workers: mustConfig(root).Int("agents.trigger_runs"),
-		report: func(line string) {
-			fmt.Printf("  %sagents: %s%s\n", dim, line, reset)
-		},
-		// And staff told what visitors are waiting on (staffnotice.go).
-		noticeTypes: func() map[event.Type]bool { return noticeTypes(root) },
-		notify: func(events []event.Event, held int) {
-			if err := sendStaffNotice(root, events, held); err != nil {
-				sayNoticeError(err)
-			}
-		},
-		// And chatbots asked again what they could not answer, now the
-		// page that answers it may be live (gapscmd.go).
-		published: func(ctx context.Context) {
-			// Embedded first, so the questions asked again below are
-			// asked of chatbots that find passages by meaning too.
-			if said := embedAfterPublish(ctx, root); said != "" {
-				fmt.Printf("  %schatbots: %s%s\n", dim, said, reset)
-			}
-			if said := checkAllGaps(ctx, root); said != "" {
-				fmt.Printf("  %schatbots: %s%s\n", dim, said, reset)
-			}
-			// And search engines told what changed (indexnow.go).
-			if said := indexNowAfterPublish(ctx, root); said != "" {
-				fmt.Printf("  %ssearch engines: %s%s\n", dim, said, reset)
-			}
-		},
-	})
+	if run.desk != nil {
+		go deskWork(upkeepCtx, root)
+	} else {
+		serverWork(upkeepCtx, root, run)
+	}
 
 	// Dual authorisation. The same files and the same engine the command line
 	// uses — a second implementation of an approval rule would be a second
@@ -851,7 +771,20 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
 	srv.Copy = copyHooks(root, run.templates)
+	if run.desk != nil {
+		// Remarks to each other, whose job a page is, and links for
+		// reviewers are between people. There is one.
+		srv.Notes, srv.Checked = nil, nil
+		srv.Copy = deskCopyHooks(root, srv.Copy)
+	}
 	srv.Online = onlineHooks(root, run.templates)
+	if run.desk != nil {
+		online, err := pagesHooks(root, run.templates, run.desk.browse)
+		if err != nil {
+			return err
+		}
+		srv.PagesOnline = online
+	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
@@ -882,7 +815,9 @@ func serveAdmin(root string, run adminRun) error {
 	srv.OnTokenUsed = useRecorder(root)
 	// The agent interface at /mcp, and the OAuth server apps connect
 	// through. Off until mcp.remote is set. See agentinterface.go.
-	wireInterface(root, s, srv, sh, run.templates)
+	if run.desk == nil {
+		wireInterface(root, s, srv, sh, run.templates)
+	}
 	srv.OnBadToken = sh.badToken
 	srv.OnFailedSignIn = sh.failedSignIn
 	srv.OnStrongSignIn = sh.vouch
@@ -1159,7 +1094,7 @@ func serveAdmin(root string, run adminRun) error {
 	// An identity provider, if one is configured. Discovery happens at startup
 	// rather than on the first sign-in, so a misconfiguration is a failure to
 	// start rather than a person who cannot log in and no information about why.
-	if cfg, cerr := loadOIDC(root); cerr == nil && cfg != nil {
+	if cfg, cerr := loadOIDC(root); cerr == nil && cfg != nil && run.desk == nil {
 		secret := os.Getenv(oidcSecretEnv)
 		if secret == "" {
 			return fmt.Errorf(
@@ -1344,6 +1279,12 @@ func serveAdmin(root string, run adminRun) error {
 	httpSrv := &http.Server{Addr: run.addr,
 		Handler: edge(root, "admin.trusted_proxy", sh.guard.Wrap(shield.Admin,
 			dw.Wrap(profileGate(root, profile.AdminSurface, srv.Handler()))))}
+	if run.desk != nil {
+		// Only this computer reaches it (admin.Desk.Guard), and the shield
+		// blocks nobody there.
+		httpSrv.Handler = run.desk.Guard(edge(root, "admin.trusted_proxy",
+			dw.Wrap(profileGate(root, profile.AdminSurface, srv.Handler()))))
+	}
 	hupCtx, stopHup := context.WithCancel(context.Background())
 	defer stopHup()
 	onHangup(hupCtx, "admin", dw.Reload)
@@ -1357,6 +1298,9 @@ func serveAdmin(root string, run adminRun) error {
 	// its proxy at its admin.base_url, https://localhost:8443, and once an
 	// admin on every interface was opened by name its log said to open
 	// http://localhost:8080, which nothing publishes.
+	if run.desk != nil {
+		return serveDesk(run.desk, httpSrv, srv)
+	}
 	browse, renamed := adminAddress(run.addr)
 	base := strings.TrimSuffix(cfg.Raw("admin.base_url"), "/")
 	if base != "" {
@@ -1393,6 +1337,103 @@ func serveAdmin(root string, run adminRun) error {
 	lim.Files = admin.FileBody
 	lim.Shared = sharedPeers(root, "admin.trusted_proxy")
 	return lim.Serve(httpSrv)
+}
+
+// serverWork is what a server does by the clock while it runs: what is due to
+// go goes, what is due to be published is, and agents start on what happens
+// on the site. One person's own computer does deskWork instead.
+func serverWork(upkeepCtx context.Context, root string, run adminRun) {
+	// Retention. A form declares how long its submissions are kept and, until
+	// this, nothing removed them: the ceiling was a sentence in a policy and
+	// not a thing the program did. See internal/upkeep for why this sweeps
+	// here. Scheduled publishing runs in this server too, on its own timer
+	// below (runScheduler), because it fires to the second and this loop
+	// wakes every quarter of an hour.
+	//
+	// The posture, rescanned on the same schedule, so a check that starts
+	// failing is on the record (and with the security contact) rather than
+	// waiting for somebody to open the Security screen.
+	jobs := upkeepJobs(root, run.templates, postureJob(root, run.templates, posture.ServerFacts{AdminAddr: run.addr,
+		PublicAddr: run.publicAddr, BehindProxy: run.behindProxy}))
+	// The audit log out to a SIEM as it is written, on its own quicker
+	// timer; how it is going is kept where status and posture read it, and
+	// a failure is not written to the log it is failing to send.
+	go upkeep.Run(upkeepCtx, StreamEvery, func(upkeep.Job, int, error) {}, streamJob(root))
+	// A deposit somebody is paying shows within minutes of it, so it has a
+	// quicker timer too. With none waited for it reads the calendar and asks
+	// nobody anything.
+	go upkeep.Run(upkeepCtx, DepositsEvery, func(_ upkeep.Job, _ int, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  %sdeposits: %v%s\n", noteDim, err, noteReset)
+		}
+	}, depositsJob(root))
+	go upkeep.Run(upkeepCtx, upkeep.Every, func(j upkeep.Job, n int, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  %s%s: %v%s\n", noteDim, j.Name, err, noteReset)
+			return
+		}
+		switch j.Name {
+		case "retention":
+			fmt.Printf("  %sretention: removed %s past the period their form "+
+				"declares%s\n", dim, count(n, "submission"), reset)
+		}
+	}, jobs...)
+
+	// Scheduled publishing, at its time, unless this deployment publishes
+	// from a timer of its own. See runScheduler for why it is here and whose
+	// authority each publish goes out on.
+	go runScheduler(upkeepCtx, root, scheduler{
+		templates: run.templates,
+		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") && !movedAway(root) },
+		report: func(f firing, err error) {
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "  %sscheduled publishing: %v%s\n", noteDim, err, noteReset)
+				return
+			}
+			sayFiring(f)
+		},
+	})
+
+	// Chatbots' agent actions (chatact.go): what visitors confirmed they
+	// want a chatbot's agent to do, run on its sponsor's authority.
+	go runChatActions(upkeepCtx, root, func(line string) { fmt.Printf("  %s%s%s\n", dim, line, reset) })
+
+	// Agents started by what happens on the site and by their schedules
+	// (agenttriggers.go): each on its sponsor's authority, checked when it
+	// starts.
+	go runTriggers(upkeepCtx, root, dispatcher{
+		// And whoever booked or cancelled written to (letterscmd.go).
+		booked:  lettersSoon(upkeepCtx, root, func(err error) { fmt.Fprintf(os.Stderr, "  %s%v%s\n", noteDim, err, noteReset) }),
+		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
+		runner:  func() *Caller { return resolveCaller(root, flagToken) },
+		workers: mustConfig(root).Int("agents.trigger_runs"),
+		report: func(line string) {
+			fmt.Printf("  %sagents: %s%s\n", dim, line, reset)
+		},
+		// And staff told what visitors are waiting on (staffnotice.go).
+		noticeTypes: func() map[event.Type]bool { return noticeTypes(root) },
+		notify: func(events []event.Event, held int) {
+			if err := sendStaffNotice(root, events, held); err != nil {
+				sayNoticeError(err)
+			}
+		},
+		// And chatbots asked again what they could not answer, now the
+		// page that answers it may be live (gapscmd.go).
+		published: func(ctx context.Context) {
+			// Embedded first, so the questions asked again below are
+			// asked of chatbots that find passages by meaning too.
+			if said := embedAfterPublish(ctx, root); said != "" {
+				fmt.Printf("  %schatbots: %s%s\n", dim, said, reset)
+			}
+			if said := checkAllGaps(ctx, root); said != "" {
+				fmt.Printf("  %schatbots: %s%s\n", dim, said, reset)
+			}
+			// And search engines told what changed (indexnow.go).
+			if said := indexNowAfterPublish(ctx, root); said != "" {
+				fmt.Printf("  %ssearch engines: %s%s\n", dim, said, reset)
+			}
+		},
+	})
 }
 
 // sayServing says where `quilzo serve` listens and where to open it.

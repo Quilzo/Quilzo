@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/beside"
 	"github.com/quilzo/quilzo/internal/desk"
 	"github.com/quilzo/quilzo/internal/window"
@@ -39,8 +40,11 @@ const missing = "A part of Quilzo is not here: the file " + studioExe + ", which
 // Start menu, a line in Windows' list of what is installed, and a time in the
 // evening. The copy is there because somebody tidies the folder they fetched
 // it into; Quilzo does so itself.
+//
+// Where Quilzo came from the Microsoft Store, Windows does all of that but
+// the evening, and store is what it calls Quilzo then.
 type home struct {
-	name, folder string
+	name, folder, store string
 	// studio gives the second program, and leave starts taking all away.
 	studio func() (string, error)
 	leave  func() error
@@ -53,12 +57,29 @@ type home struct {
 }
 
 func here(studio func() (string, error)) *home {
-	h := &home{name: appName, folder: filepath.Join(winshell.Programs(), "Quilzo"), studio: studio}
+	h := &home{name: appName, folder: filepath.Join(winshell.Programs(), "Quilzo"), studio: studio, store: winshell.Package()}
+	if h.store != "" {
+		h.leave = func() error { return desk.Computer{}.Open("ms-settings:appsfeatures") }
+		return h
+	}
 	h.leave = func() error { return exec.Command(h.exe(), "uninstall").Start() } // #nosec G204 -- this program
 	return h
 }
 
-func (h *home) exe() string { return filepath.Join(h.folder, "Quilzo.exe") }
+func (h *home) exe() string {
+	if h.store != "" {
+		return winshell.Alias("Quilzo.exe")
+	}
+	return filepath.Join(h.folder, "Quilzo.exe")
+}
+
+// called is the name its notices go by.
+func called() string {
+	if id := winshell.Package(); id != "" {
+		return id
+	}
+	return appID
+}
 
 // parts are the programs by their names, and where they lie now.
 func (h *home) parts() (map[string]string, error) {
@@ -76,6 +97,9 @@ func (h *home) parts() (map[string]string, error) {
 // Kept says no as well when the copy is of another version than this one, so
 // that putting it there once more brings the new one.
 func (h *home) Kept() bool {
+	if h.store != "" {
+		return true
+	}
 	if !winshell.Has(h.name) {
 		return false
 	}
@@ -89,6 +113,9 @@ func (h *home) Kept() bool {
 }
 
 func (h *home) Keep() error {
+	if h.store != "" {
+		return nil
+	}
 	defer func() { h.mu.Lock(); h.read = false; h.mu.Unlock() }()
 	from, err := h.parts()
 	if err != nil {
@@ -327,7 +354,7 @@ func right(path string) bool {
 	if v, ok := looked.Load(key); ok {
 		return v.(bool)
 	}
-	f, err := os.Open(path) // #nosec G304 -- one of two places for this program's second half
+	f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
 	if err != nil {
 		return false
 	}

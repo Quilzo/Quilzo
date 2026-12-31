@@ -4,9 +4,11 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"debug/pe"
 	"encoding/xml"
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -60,13 +62,53 @@ func TestAVersionIsThreeNumbers(t *testing.T) {
 	}
 }
 
+func twoPrograms(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range programs {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("MZ "+name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestTheZipHoldsBothProgramsAndIsTheSameEachTime(t *testing.T) {
+	t.Chdir("../..")
+	in, out := twoPrograms(t), t.TempDir()
+	a, b := filepath.Join(out, "a.zip"), filepath.Join(out, "b.zip")
+	if err := errors.Join(run([]string{"zip", in, a}), run([]string{"zip", in, b})); err != nil {
+		t.Fatal(err)
+	}
+	one, _ := os.ReadFile(a)
+	two, _ := os.ReadFile(b)
+	if !bytes.Equal(one, two) {
+		t.Error("two zips of the same programs differ")
+	}
+	z, err := zip.OpenReader(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var names []string
+	for _, f := range z.File {
+		names = append(names, f.Name)
+	}
+	if got := strings.Join(names, " "); got != "LICENSE.txt NOTICE.txt Quilzo.exe quilzo-studio.exe" {
+		t.Errorf("it holds %s", got)
+	}
+	if err := os.Remove(filepath.Join(in, "quilzo-studio.exe")); err != nil {
+		t.Fatal(err)
+	}
+	if run([]string{"zip", in, a}) == nil {
+		t.Error("a zip was made with half of Quilzo in it")
+	}
+}
+
 func TestTheStorePackageIsLaidOut(t *testing.T) {
 	t.Chdir("../..") // where it is run from
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "in.exe")
-	if err := os.WriteFile(exe, []byte("MZ"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	exe := twoPrograms(t)
 	who := map[string]string{"STORE_NAME": "1234Some.Quilzo", "STORE_PUBLISHER": "CN=0A-1B", "STORE_PUBLISHER_NAME": `Some & "Sons"`}
 	to := filepath.Join(dir, "out")
 	if err := storePackage("v0.4.1", "amd64", exe, to, func(k string) string { return who[k] }); err != nil {
@@ -91,6 +133,11 @@ func TestTheStorePackageIsLaidOut(t *testing.T) {
 	if m.Identity.Version != "1.4.1.0" || m.Identity.ProcessorArchitecture != "x64" || m.Identity.Name != "1234Some.Quilzo" ||
 		m.Identity.Publisher != "CN=0A-1B" || m.Properties.PublisherDisplayName != `Some & "Sons"` {
 		t.Errorf("%+v", m)
+	}
+	for _, name := range programs {
+		if _, err := os.Stat(filepath.Join(to, name)); err != nil {
+			t.Error(err)
+		}
 	}
 	// Every picture the manifest names is there, at the size its name says.
 	for name, size := range map[string]int{"StoreLogo": 50, "Square150x150Logo": 150, "Square44x44Logo": 44} {

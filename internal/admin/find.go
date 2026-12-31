@@ -132,6 +132,8 @@ func (s *Server) navigableTo(p principal) []find.Destination {
 	for _, d := range visibleTo(s, p) {
 		for _, sc := range Screens() {
 			if sc.Path == d.Path {
+				// By the name and the place the menu gives it.
+				sc.Title, sc.Group = d.Label, d.Group
 				out = append(out, sc)
 				break
 			}

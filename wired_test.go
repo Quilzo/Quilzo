@@ -69,6 +69,8 @@ func TestEveryPackageIsReachedBySomething(t *testing.T) {
 // table: a pattern that excuses one package excuses the next one of that
 // shape, including the one that was an oversight.
 var notImported = map[string]string{
+	"internal/cloudput/pretend": "a Cloudflare for rehearsals, which the tests of the " +
+		"package above and of the screen use, and which the program must not have",
 	"internal/selfvuln/gen": "a release tool, run with go run: it writes the Go vulnerability " +
 		"database snapshot and the feature map internal/selfvuln embeds, and a " +
 		"test there fails when the embedded map no longer matches the source",

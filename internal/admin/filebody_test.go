@@ -39,6 +39,7 @@ func TestEveryRouteThatCarriesAFileIsNamedToTheListener(t *testing.T) {
 		evidenceImportPath: evidence.MaxFile + 1<<20,
 		memberDecidePath:   memberDecideBody,
 		memberBringPath:    memberBringBody,
+		restorePath:        MaxCopy + 1<<20,
 	} {
 		got := FileBody(httptest.NewRequest(http.MethodPost, path, nil))
 		if got != want {

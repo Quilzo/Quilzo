@@ -3950,3 +3950,45 @@ html.waking main.shell > :nth-child(5) { animation-delay: 180ms; } html.waking m
   :root { --on-surface-variant: var(--on-surface); --outline-variant: var(--outline); }
   .card, .notice, input, select, textarea, .change-go, .kind { border: 1px solid var(--outline); }
 }
+
+/* The one press a whole screen is for, and a list that is only a list. */
+button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-size: 1.05rem; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .35rem 0; }
+.plain-list > li + li { border-top: 1px solid var(--outline-variant); }
+
+/* Put it online: what is asked for seldom, each wide enough for a thumb. */
+.pages-more > summary { padding-block: 12px; margin-block: 0; }
+.pages-which { border: 0; padding: 0; margin: 0 0 1rem; }
+.pages-which legend { font-weight: 500; }
+.pages-which label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 400; }
+.pages-which input { margin: 0; }
+
+/* One person at their own computer (desk.go): the first screen, and lists
+   that are rows of words with their buttons beside them. */
+.build-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: 0 0 1rem; overflow: hidden; border: 1px solid var(--outline-variant); border-radius: 1.25rem; background: var(--surface-container-low); color: inherit; text-decoration: none; }
+.build-kinds a:hover { border-color: var(--primary); }
+.build-kinds a > :not(img, .build-blank) { padding: 0 1rem; }
+.build-kinds img, .build-blank { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: .5rem; }
+.build-blank { display: grid; place-items: center; background: var(--primary-container); color: var(--on-primary-container); }
+.build-blank svg { width: 3rem; height: 3rem; }
+.build-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.build-pick img { width: 10rem; height: auto; border-radius: 1rem; }
+.build-say textarea, .build-name input[type="text"] { width: 100%; max-width: 42rem; font-size: 1.125rem; }
+.build-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; }
+.build-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.build-steps .btn { min-width: 15rem; justify-content: center; }
+.build-other summary h2 { display: inline; }
+.desk-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.desk-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--outline-variant); }
+.desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.desk-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.desk-messages dl { margin: 0 0 1rem; }
+.desk-messages dt { font-weight: 600; }
+.desk-messages dd { margin: 0 0 .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk-setting { padding: .5rem 0 1rem; border-top: 1px solid var(--outline-variant); }
+.desk-setting label { display: block; font-weight: 600; }
+.desk-setting input, .desk-setting select { width: 100%; max-width: 32rem; }
+.desk-changes { padding-left: 1.25rem; }
+.desk-fill { min-height: 3.5rem; field-sizing: content; }

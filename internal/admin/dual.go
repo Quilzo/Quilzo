@@ -501,12 +501,12 @@ func (s *Server) handlePeoplePendingCeremony(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	proof, code, err := s.yesOf(r, p, approval.ForDecision, body)
 	if err != nil {
 		writeJSONError(w, code, err)
 		return
 	}
-	decided, err := s.Dual.Decide(d, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	decided, err := s.Dual.Decide(d, s.approver(p), proof, p.actor())
 	if err != nil {
 		approvalError(w, err)
 		return

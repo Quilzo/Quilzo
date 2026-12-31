@@ -335,10 +335,16 @@ func (s *Server) navigation(r *http.Request, p principal, current string) []navG
 		if g == nil {
 			g = &navGroup{Name: first.Group, Path: first.Path, Slug: sectionSlug(first.Group),
 				Icon: sectionPath[first.Group], IconFilled: sectionFilled[first.Group]}
+			if s.Desk != nil {
+				g.Icon, g.IconFilled = iconFor(deskIcons[first.Group]), filledFor(deskIcons[first.Group])
+			}
 			by[first.Group] = g
 		}
 		item := navItem{destination: first, Current: first.Key == current,
 			Icon: iconFor(first.Key), IconFilled: filledFor(first.Key)}
+		if icon := deskIcons[first.Key]; s.Desk != nil && icon != "" {
+			item.Icon, item.IconFilled = iconFor(icon), filledFor(icon)
+		}
 		if len(sub.Screens) > 1 {
 			for _, d := range sub.Screens {
 				here := d.Key == current
@@ -349,8 +355,12 @@ func (s *Server) navigation(r *http.Request, p principal, current string) []navG
 		g.HasCurrent = g.HasCurrent || item.Current || item.Within
 		g.Items = append(g.Items, item)
 	}
-	out := make([]navGroup, 0, len(groups))
-	for _, name := range groups {
+	places := groups
+	if s.Desk != nil {
+		places = deskPlaces
+	}
+	out := make([]navGroup, 0, len(places))
+	for _, name := range places {
 		if g := by[name]; g != nil {
 			out = append(out, *g)
 		}
@@ -567,18 +577,22 @@ func approver(pol *auth.Policy, name string) bool {
 
 // visibleTo is the destinations a principal may use.
 func visibleTo(s *Server, p principal) []destination {
-	out := make([]destination, 0, len(destinations))
-	for _, d := range destinations {
+	table := destinations
+	if s.Desk != nil {
+		table = deskDestinations()
+	}
+	out := make([]destination, 0, len(table))
+	for _, d := range table {
 		if d.Key != "today" && s.PolicyNow() != nil && !s.PolicyNow().Evaluate(p.Name, d.Needs, d.resource()).Allowed &&
 			!(underAnywhere[d.Key] && s.PolicyNow().AnywhereUnder(p.Name, d.Needs, d.resource())) &&
 			!(d.Key == "approvals" && approver(s.PolicyNow(), p.Name)) {
 			continue
 		}
-		if d.Key == "online" && s.Online == nil {
+		if d.Key == "online" && s.Online == nil && s.PagesOnline == nil {
 			continue
 		}
 		// Where it is online already there is nothing to put there.
-		if d.Key == "online" && s.Online.Used != nil {
+		if d.Key == "online" && s.Online != nil && s.Online.Used != nil {
 			d.Label = "Online"
 		}
 		// A screen of a feature the security profile switches off is
@@ -602,6 +616,9 @@ func visibleTo(s *Server, p principal) []destination {
 // and Sign-ins, and Get started linked every reader, author and publisher to
 // People, and each refused them at the end of the link.
 func (s *Server) opens(p principal, key string) bool {
+	if s.Desk != nil {
+		return slices.ContainsFunc(deskDestinations(), func(d destination) bool { return d.Key == key })
+	}
 	for _, d := range destinations {
 		if d.Key == key {
 			return s.allows(p, d.Needs, d.resource())

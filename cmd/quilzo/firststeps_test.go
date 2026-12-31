@@ -306,15 +306,12 @@ func (f *walk) run(line string) {
 // on the system it is for.
 func installed(t *testing.T, line string) string {
 	t.Helper()
-	of := map[string][2]string{
-		"curl -fsSL https://quilzo.io/install.sh | sh": {"install.sh", `then exec "$dir/quilzo" start; fi`},
-		"irm https://quilzo.io/install.ps1 | iex":      {"install.ps1", `Start-Process $link`},
-	}[line]
-	if of[0] == "" {
+	if line != "irm https://quilzo.io/install.ps1 | iex" {
 		return ""
 	}
-	if !strings.Contains(readDoc(t, "scripts/"+of[0]), of[1]) {
-		t.Fatalf("scripts/%s no longer opens Quilzo with %s", of[0], of[1])
+	const opens = `Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\Quilzo.exe')`
+	if !strings.Contains(readDoc(t, "scripts/install.ps1"), opens) {
+		t.Fatalf("scripts/install.ps1 no longer opens Quilzo with %s", opens)
 	}
 	return "quilzo start"
 }
@@ -847,40 +844,15 @@ func (f *walk) siteHome() string {
 	return string(body)
 }
 
-// Each line under the README's Download that installs Quilzo opens it, and
-// ends at an admin its reader is signed in to.
-//
-// It is one command now, and was eight, which once made nobody an
-// administrator, so nobody could be given a passkey. What `serve --open`
-// opens is held by TestServeOpensTheAdminWhereAPasskeyWorks, and the
-// command line's own token by the manual's Getting a token, below.
-func TestTheReadmesDownloadReachesASignedInAdmin(t *testing.T) {
-	var starts []string
-	for _, block := range mdBlocks(t, readDoc(t, "README.md"), "Download") {
-		for _, l := range block {
-			if start := installed(t, l); start != "" {
-				starts = append(starts, start)
-			} else if !strings.HasPrefix(l, "docker run ") {
-				t.Fatalf("not a line that puts Quilzo there and opens it: %s", l)
-			}
-		}
+// The README's Download is one line, for Windows, and what it fetches opens
+// Quilzo once it is there. The window needs no sign-in, so there is none to
+// walk through; the engine's own first lines are walked below.
+func TestTheReadmesDownloadIsOneLineForWindows(t *testing.T) {
+	blocks := mdBlocks(t, readDoc(t, "README.md"), "Download")
+	if len(blocks) != 1 || len(blocks[0]) != 1 || blocks[0][0] != "irm https://quilzo.io/install.ps1 | iex" {
+		t.Fatalf("Download is one line, for Windows: %q", blocks)
 	}
-	if len(starts) != 2 {
-		t.Fatalf("Windows, and a Mac and Linux, have a line each: %v", starts)
-	}
-	f := newWalk(t)
-	f.run(starts[0])
-	for _, surface := range []string{"admin", "site"} {
-		if _, ok := f.serving[surface]; !ok {
-			t.Errorf("the README's line never starts the %s\n%s", surface, f.log.String())
-		}
-	}
-	if len(f.links) == 0 {
-		t.Fatalf("nothing under Download gives its reader a passkey\n%s", f.log.String())
-	}
-	if body := f.enrolAndSignIn(f.links[len(f.links)-1]); !strings.Contains(body, "Get started") {
-		t.Errorf("signed in, Get started is not what it says: %.300s", body)
-	}
+	installed(t, blocks[0][0]) // fails when install.ps1 no longer opens it
 }
 
 // `quilzo help` says what Quilzo is, in the README's words.
@@ -908,18 +880,17 @@ func TestHelpSaysWhatQuilzoIs(t *testing.T) {
 func TestTheReferencesFirstLinesReachASignedInAdmin(t *testing.T) {
 	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "Start here")
 	one := newWalk(t)
-	if installed(t, blocks[0][0]) == "" || installed(t, blocks[1][0]) == "" {
-		t.Fatalf("it does not start with a line for each system: %q", blocks[:2])
-	}
-	one.runAll(blocks[2:3])
+	one.runAll(blocks[:2]) // built from source, and the one command
 	if len(one.links) == 0 {
 		t.Fatalf("the one command gives its reader no link\n%s", one.log.String())
 	}
-	one.enrolAndSignIn(one.links[0])
+	if body := one.enrolAndSignIn(one.links[0]); !strings.Contains(body, "Get started") {
+		t.Errorf("signed in, Get started is not what it says: %.300s", body)
+	}
 
 	// And a step at a time.
 	f := newWalk(t)
-	f.runAll(blocks[3:4])
+	f.runAll(blocks[2:3])
 	if _, ok := f.serving["admin"]; !ok {
 		t.Fatalf("the reference's first lines never start the admin\n%s", f.log.String())
 	}

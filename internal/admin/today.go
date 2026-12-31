@@ -40,6 +40,9 @@ const StartCookie = "quilzo_start"
 
 // startPath is where a sign-in lands.
 func startPath(r *http.Request) string {
+	if atDesk(r) {
+		return deskBuild.Path
+	}
 	if c, err := r.Cookie(StartCookie); err == nil && c.Value == "pages" {
 		return "/"
 	}
@@ -502,6 +505,9 @@ func (s *Server) glance(p principal, visible map[string]bool, now time.Time) tod
 
 // startLabel names startPath's screen, for a link that goes there.
 func startLabel(r *http.Request) string {
+	if atDesk(r) {
+		return deskBuild.Label
+	}
 	if startPath(r) == "/" {
 		return "Pages"
 	}

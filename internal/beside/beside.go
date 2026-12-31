@@ -28,12 +28,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Studio says what is run and where.
@@ -50,6 +52,10 @@ type Studio struct {
 	Sum string
 	// Ready is how long it may take to answer.
 	Ready time.Duration
+	// Browse opens a page in the person's own browser when the studio asks
+	// for it. The studio cannot: what it starts is inside its fence, and a
+	// browser would be closed with it.
+	Browse func(url string)
 }
 
 const (
@@ -70,7 +76,9 @@ type Running struct {
 	in    io.WriteCloser
 	fence fence
 	lines chan answer
-	done  chan struct{}
+	// browse opens a page in the person's browser.
+	browse func(url string)
+	done   chan struct{}
 
 	ask  sync.Mutex // one question at a time
 	stop sync.Once
@@ -83,6 +91,9 @@ type answer struct {
 	Site   string `json:"site"`
 	Open   string `json:"open"`
 	Error  string `json:"error"`
+	// Browse is the one thing it asks for by itself: that the person's own
+	// browser opens a page, where they sign in somewhere.
+	Browse string `json:"browse"`
 }
 
 // Said is a fault the studio told of itself, in words for the person.
@@ -125,7 +136,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	if s.Ready <= 0 {
 		s.Ready = usualReady
 	}
-	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), done: make(chan struct{})} // #nosec G204 -- this program's own second half
+	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, done: make(chan struct{})} // #nosec G204 -- this program's own second half
 	r.cmd.Dir = s.Dir
 	if s.Log != "" {
 		if f, err := os.OpenFile(s.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
@@ -188,7 +199,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	}
 }
 
-var place = regexp.MustCompile(`^http://localhost:[1-9][0-9]{0,4}$`)
+var place = lazyre.New(`^http://localhost:[1-9][0-9]{0,4}$`)
 
 // greet takes the studio's first line. It is this program's own second half,
 // and still only addresses on this PC are taken from it.
@@ -235,12 +246,25 @@ func (r *Running) listen(out io.Reader) {
 		if json.Unmarshal(in.Bytes(), &a) != nil || a == (answer{}) {
 			continue // nothing for us
 		}
+		if a.Browse != "" {
+			if r.browse != nil && mayBrowse(a.Browse) {
+				go r.browse(a.Browse)
+			}
+			continue
+		}
 		select {
 		case r.lines <- a:
 		default: // nobody asked
 		}
 	}
 	_, _ = io.Copy(io.Discard, out) // a line without an end must not hold it up
+}
+
+// mayBrowse says whether the studio may have a page opened in the browser: it
+// is where people sign in to Cloudflare, and nothing else.
+func mayBrowse(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && len(address) < 4096 && u.Scheme == "https" && u.Host == "dash.cloudflare.com" && u.User == nil
 }
 
 // Open asks for an address that leads to a page of the studio.

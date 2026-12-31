@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -532,30 +531,24 @@ func (s *Server) handleReviewCeremony(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	proof, code, err := s.yesOf(r, p, approval.ForDecision, body)
 	if err != nil {
 		writeJSONError(w, code, err)
 		return
 	}
-	decided, err := s.Approvals.Decide(d, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	decided, err := s.Approvals.Decide(d, s.approver(p), proof, p.actor())
 	if err != nil {
 		approvalError(w, err)
 		return
 	}
-	if err := prop.Approve(p.Name, plaintext.Clip(strings.TrimSpace(body.Note), 1000, "…"), collab.Signature{
-		Surface: string(decided.Surface), Evidence: string(decided.Evidence)}, time.Now()); err != nil {
-		writeJSONError(w, http.StatusForbidden, err)
+	if err := s.keepApproval(p, prop, decided, alone, plaintext.Clip(strings.TrimSpace(body.Note), 1000, "…")); err != nil {
+		code := http.StatusInternalServerError
+		if errors.As(err, &errNotTheirs{}) {
+			code = http.StatusForbidden
+		}
+		writeJSONError(w, code, err)
 		return
 	}
-	if err := s.Approvals.Save(prop); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err)
-		return
-	}
-	marked := s.markReviewed(prop.Content, p.Name)
-	// review.approve, as `quilzo review approve` writes it.
-	s.auditPub(p, "review.approve", "/", map[string]string{
-		"commit": shortHash(prop.Content), "alone": strconv.FormatBool(alone), "surface": string(decided.Surface),
-		"reviewed": strconv.Itoa(len(marked))})
 	said := "Approved: your passkey signed " + string(decided.Surface) + ", the change as it is proposed."
 	writeJSON(w, map[string]any{"surface": decided.Surface, "said": said,
 		"next": signFlash(s.flashKey, "/review?m="+url.QueryEscape("recorded"))})

@@ -281,7 +281,7 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 	for i, sc := range theme.Schemes {
 		schemes = append(schemes, choice{Name: sc, Label: schemeLabels[sc], Words: schemeWords[sc], On: i == 0})
 	}
-	levelWords := map[string]string{"standard": "WCAG AA, which publishing requires.", "medium": "Text at 6:1.", "high": "Text at 7:1, WCAG AAA."}
+	levelWords := map[string]string{"standard": "Easy to read for most people. Publishing needs at least this.", "medium": "Stronger.", "high": "The strongest, for tired eyes and bright sun."}
 	for i, l := range theme.ContrastLevels {
 		levels = append(levels, choice{Name: l, Label: strings.ToUpper(l[:1]) + l[1:], Words: levelWords[l], On: i == 0})
 	}

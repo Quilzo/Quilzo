@@ -33,6 +33,7 @@ var (
 	roActivate       = combase.NewProc("RoActivateInstance")
 	createString     = combase.NewProc("WindowsCreateString")
 	deleteString     = combase.NewProc("WindowsDeleteString")
+	kernel32         = syscall.NewLazyDLL("kernel32.dll")
 	shell32          = syscall.NewLazyDLL("shell32.dll")
 	knownFolder      = shell32.NewProc("SHGetKnownFolderPath")
 	setAppID         = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")

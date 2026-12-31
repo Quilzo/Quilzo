@@ -136,7 +136,7 @@ func (s *Server) approver(p principal) approval.Person {
 	if p.Session {
 		kind = audit.KindHuman
 	}
-	return approval.Person{Name: p.Name, Kind: kind, Verified: true, Methods: p.Methods,
+	return approval.Person{Name: p.Name, Kind: kind, Verified: s.Desk == nil, Methods: p.Methods, Console: s.Desk != nil,
 		May: func(act auth.Action, resource string) error {
 			if s.allows(p, act, resource) {
 				return nil
@@ -443,6 +443,17 @@ func (s *Server) startCeremony(w http.ResponseWriter, r *http.Request, p princip
 		http.Error(w, "this is a ceremony endpoint and takes a POST", http.StatusMethodNotAllowed)
 		return
 	}
+	if s.Desk != nil {
+		// One person at their own computer: the press is the yes, and the
+		// challenge holds it to what they were shown (yesOf).
+		ch, err := issueCeremony(p.Name, purpose, of, time.Now())
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, map[string]any{"challenge": ch, "desk": true, "surface": of})
+		return
+	}
 	if s.Passkeys == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, errNoPasskeyStore)
 		return
@@ -458,6 +469,21 @@ func (s *Server) startCeremony(w http.ResponseWriter, r *http.Request, p princip
 		return
 	}
 	writeJSON(w, map[string]any{"challenge": ch, "rpId": party.ID, "surface": of})
+}
+
+// yesOf is the yes a page's script sent, as the proof the approvals module
+// keeps: a passkey's assertion, and at the desk of one person the challenge
+// itself, which was made for what they were shown and is used up here.
+func (s *Server) yesOf(r *http.Request, p principal, purpose approval.Purpose, body ceremonyBody) (approval.Proof, int, error) {
+	if s.Desk == nil {
+		proof, code, err := s.passkeyProof(r, p, purpose, body)
+		return approval.Proof{Passkey: proof}, code, err
+	}
+	c, ok := takeCeremony(body.Challenge, p.Name, time.Now())
+	if !ok || c.purpose != purpose {
+		return approval.Proof{}, http.StatusBadRequest, errors.New("this page has been open too long. Open it again, and press the button again")
+	}
+	return deskProof(c.of), 0, nil
 }
 
 // passkeyProof checks the assertion a page's script sent, live, against the
@@ -589,12 +615,12 @@ func (s *Server) handleApprovalItem(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, err)
 			return
 		}
-		proof, code, err := s.passkeyProof(r, p, approval.ForApproval, body)
+		proof, code, err := s.yesOf(r, p, approval.ForApproval, body)
 		if err != nil {
 			writeJSONError(w, code, err)
 			return
 		}
-		out, err := m.Sign(s.approver(p), id, approval.Proof{Passkey: proof})
+		out, err := m.Sign(s.approver(p), id, proof)
 		if err != nil && (out == nil || !out.Done) {
 			approvalError(w, err)
 			return
@@ -807,12 +833,12 @@ func (s *Server) handleApprovalBatch(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, err)
 			return
 		}
-		proof, code, err := s.passkeyProof(r, p, approval.ForBatch, body)
+		proof, code, err := s.yesOf(r, p, approval.ForBatch, body)
 		if err != nil {
 			writeJSONError(w, code, err)
 			return
 		}
-		out, err := m.SignBatch(s.approver(p), root, approval.Proof{Passkey: proof})
+		out, err := m.SignBatch(s.approver(p), root, proof)
 		if err != nil {
 			approvalError(w, err)
 			return
@@ -1029,12 +1055,12 @@ func (s *Server) handleApprovalReview(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, err)
 			return
 		}
-		proof, code, err := s.passkeyProof(r, p, approval.ForReview, body)
+		proof, code, err := s.yesOf(r, p, approval.ForReview, body)
 		if err != nil {
 			writeJSONError(w, code, err)
 			return
 		}
-		rc, err := m.Review(s.approver(p), id, register.ReviewOutcome(body.Outcome), approval.Proof{Passkey: proof})
+		rc, err := m.Review(s.approver(p), id, register.ReviewOutcome(body.Outcome), proof)
 		if err != nil && !errors.Is(err, register.ErrUnrecorded) {
 			approvalError(w, err)
 			return

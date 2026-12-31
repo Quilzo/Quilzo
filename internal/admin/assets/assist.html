@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>{{if .Empty}}What do you want to make?{{else}}Assistant{{end}}</h1>
+<h1>{{if .Empty}}What do you want to make?{{else if alone}}Ask for changes{{else}}Assistant{{end}}</h1>
 
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -7,7 +7,7 @@
 {{if and .Unconfigured (not .Connect)}}
 <div class="emptystate">
   <p><strong>No model is set up yet, so there is nothing to ask.</strong></p>
-  <p>Ask an administrator to connect one under Models.</p>
+  <p>{{if alone}}<a href="/models">Connect an assistant</a>.{{else}}Ask an administrator to connect one under Models.{{end}}</p>
 </div>
 
 {{else}}
@@ -24,14 +24,14 @@
   <p class="actions">
     <button type="submit" name="mode" value="change">Start</button>
     <button type="submit" class="btn tonal" name="mode" value="plan">Plan it first</button>
-    {{if and .Empty .MayMake}}<button type="submit" class="btn-text" formaction="/make" formnovalidate>Build it without a model</button>{{end}}
+    {{if and .Empty .MayMake (not alone)}}<button type="submit" class="btn-text" formaction="/make" formnovalidate>Build it without a model</button>{{end}}
   </p>
   <p class="check"><input id="a-first" type="checkbox" name="show_first" value="1"{{if .ShowFirst}} checked{{end}}>
-    <label for="a-first">Show me each change before it goes into the draft</label></p>
+    <label for="a-first">Show me each change before it {{if alone}}is made{{else}}goes into the draft{{end}}</label></p>
   {{if .Model}}<p class="hint">What you write, the pages you may read and what it looks up for you are sent to <code>{{.Model}}</code>.</p>
   {{else}}<p class="hint">What you write, the pages you may read and what it looks up for you are sent to whoever you choose here.</p>{{end}}
 </form>
-{{if .Empty}}<p class="help">Or <a href="/make">see what is ready-made</a>.</p>{{end}}
+{{if .Empty}}<p class="help">Or <a href="{{if alone}}/build{{else}}/make{{end}}">see what is ready-made</a>.</p>{{end}}
 
 {{if .Talks}}
 <h2>Your conversations</h2>

@@ -444,5 +444,9 @@ func (st *Site) eventsCalendar(w http.ResponseWriter, r *http.Request) {
 	if only != "" {
 		h.Set("Content-Disposition", `attachment; filename="event.ics"`)
 	}
-	_, _ = w.Write(ical.Write(st.siteLabel()+" events", "Events", events, time.Now()))
+	made := time.Now()
+	if at, err := st.Store.GetCommit(st.served()); err == nil && r.Header.Get(CopyHeader) != "" {
+		made = time.Unix(at.At, 0) // the same copy twice is the same bytes
+	}
+	_, _ = w.Write(ical.Write(st.siteLabel()+" events", "Events", events, made))
 }

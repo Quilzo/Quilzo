@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/listen"
 )
 
 // A copy of everything, to keep: one encrypted file, in the browser of
@@ -27,6 +29,55 @@ type Copy struct {
 	Name func(now time.Time) string
 	// Write writes the file, encrypted with key, and records that it was.
 	Write func(w io.Writer, key string, by Actor) error
+	// Restore reads a copy and leaves it to be opened in the place of what is
+	// here the next time this starts, and Aside is where that then goes. Nil
+	// where a copy is opened from a command line instead.
+	Restore func(file io.Reader, key string, by Actor) error
+	Aside   string
+}
+
+// MaxCopy bounds a copy that is brought back.
+const MaxCopy = 1 << 30
+
+// restorePath is where one is sent.
+const restorePath = "/transfer/restore"
+
+// handleRestore takes a copy to open again.
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	p, ok := s.requireAuth(w, r)
+	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	if s.Copy == nil || s.Copy.Restore == nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := func(e string) {
+		http.Redirect(w, r, "/transfer?"+url.Values{"e": {asNotice(e)}}.Encode(), http.StatusSeeOther)
+	}
+	listen.Receive(r)
+	r.Body = http.MaxBytesReader(w, r.Body, MaxCopy+1<<20)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		back("The file could not be read. It may be too large.")
+		return
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		back("Choose the file of the copy first.")
+		return
+	}
+	defer f.Close()
+	if err := s.Copy.Restore(f, strings.TrimSpace(r.PostFormValue("key")), p.actor()); err != nil {
+		back(err.Error())
+		return
+	}
+	s.render(w, r, "message.html", map[string]any{"Title": "The copy is ready", "Principal": p, "Heading": "The copy is ready",
+		"Body": "Close this window and open your web apps again from Quilzo. Then you see the copy. What is here now is kept in the folder " + s.Copy.Aside + "."})
 }
 
 func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {

@@ -10,10 +10,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // studioExe is the second program, which makes web apps. It lies beside this
@@ -26,7 +26,7 @@ const studioExe = "quilzo-studio.exe"
 
 // outOf are the names Windows gives that folder, with the zip's own in it:
 // Temp1_quilzo.zip, or a number in braces, _quilzo.zip and three letters.
-var outOf = regexp.MustCompile(`(?i)^(?:Temp\d+_|(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|\{[0-9a-f-]{36}\})_)(.+\.zip)(?:\.[0-9a-f]{3})?$`)
+var outOf = lazyre.New(`(?i)^(?:Temp\d+_|(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|\{[0-9a-f-]{36}\})_)(.+\.zip)(?:\.[0-9a-f]{3})?$`)
 
 // maxPart bounds what is taken out.
 const maxPart = 256 << 20

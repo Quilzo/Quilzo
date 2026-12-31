@@ -1,0 +1,16 @@
+{{template "head" .}}
+<h1>A copy of everything</h1>
+<ol class="steps-list">
+  <li class="step"><div class="step-head"><h2>Write down this key</h2></div>
+  <p>It opens this copy, and nothing else does. Keep it apart from the file. Quilzo does not keep it, so nobody can give it to you again.</p>
+  <div class="field"><label for="c-key">The key</label>
+    <input id="c-key" class="mono" value="{{.Key}}" readonly spellcheck="false" autocomplete="off"></div>
+  <p class="actions"><button type="button" class="btn-tonal" data-copy="c-key" data-copied="c-said" hidden>Copy the key</button> <span id="c-said" role="status"></span></p></li>
+  <li class="step"><div class="step-head"><h2>Keep the file</h2></div>
+  <form method="post" action="/transfer/copy">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <button type="submit">Download {{.File}}</button>
+  </form></li>
+</ol>
+<p class="hint">To use it one day, open <a href="/transfer">Backup</a> on this computer or another, and choose Open a copy again.</p>
+{{template "foot" .}}

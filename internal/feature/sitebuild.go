@@ -69,6 +69,18 @@ type SiteBrief struct {
 	// was decided, which whoever writes the pages keeps.
 	Own    *OwnDesign `json:"-"`
 	Design *Design    `json:"-"`
+	// InPlaceOf is the site package whose next version it is, the one
+	// installed, when it is to take that one's place.
+	InPlaceOf string `json:"-"`
+}
+
+// Package is what the package of a site of that name is called: the one it
+// takes the place of, or the name's own.
+func (b SiteBrief) Package(site string) string {
+	if b.InPlaceOf != "" {
+		return b.InPlaceOf
+	}
+	return PackageName(site)
 }
 
 // MaxBrief bounds a brief: a paragraph, not a document.
@@ -597,7 +609,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 		s.Scheme = b.Scheme
 	}
 	p := &Package{
-		Format: Format, Name: PackageName(b.Name), Version: "1.0.0", Title: clip(b.Name, 120),
+		Format: Format, Name: b.Package(b.Name), Version: "1.0.0", Title: clip(b.Name, 120),
 		Purpose: clip("The whole website of "+b.Name+": its pages, menus, forms, question box and look.", 600),
 		Made:    &Made{By: by, From: clip(b.Description, 600), At: now.UTC()},
 		Site:    s,
@@ -1057,8 +1069,8 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		note("site: the look the model chose is hard to read, so the site keeps %s", start.Site.Colour)
 		s.Colour, s.Style = start.Site.Colour, start.Site.Style
 	}
-	if !reName.MatchString(p.Name) {
-		p.Name = PackageName(s.Name)
+	if !reName.MatchString(p.Name) || b.InPlaceOf != "" {
+		p.Name = b.Package(s.Name)
 	}
 	if t := strings.TrimSpace(p.Title); t == "" || len(t) > 120 {
 		p.Title = clip(s.Name, 120)

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/tidy"
 )
 
@@ -113,7 +113,7 @@ func (d *Desk) keep() {
 	}
 }
 
-var talkID = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}$`)
+var talkID = lazyre.New(`^\d{8}-\d{6}\.\d{3}$`)
 
 // open shows a talk from before. The lock is held.
 func (d *Desk) open(id string) error {

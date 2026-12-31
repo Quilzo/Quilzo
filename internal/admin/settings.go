@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,6 +142,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// What the configured accent does, beside it: whether it is the
 		// links' and buttons' colour, in which scheme, and why not.
 		"BrandAccent": Brand{Colour: cfg.Raw("admin.brand.colour")}.AccentNote(),
+		"Few":         deskFew(cfg.Raw),
 	})
 }
 
@@ -156,6 +158,10 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimSpace(r.FormValue("key"))
 	value := strings.TrimSpace(r.FormValue("value"))
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	if s.Desk != nil && !slices.ContainsFunc(deskSettings, func(d deskSetting) bool { return d.Key == key }) {
+		s.settingsProblem(w, r, "that is not one of the settings here")
+		return
+	}
 
 	cfg, err := s.Settings.Load()
 	if err != nil {

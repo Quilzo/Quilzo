@@ -28,6 +28,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 func main() {
@@ -76,7 +78,7 @@ func say(v any) {
 func ports(root string) (a, b net.Listener, err error) {
 	at := filepath.Join(root, "ports.json")
 	var had [2]string
-	if s, err := os.ReadFile(at); err == nil {
+	if s, err := atomicfile.Read(at); err == nil {
 		_ = json.Unmarshal(s, &had)
 	}
 	listen := func(addr string) (net.Listener, error) {

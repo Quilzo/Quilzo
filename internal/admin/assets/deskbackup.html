@@ -1,0 +1,37 @@
+{{template "head" .}}
+<h1>Backup</h1>
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .CanCopy}}
+<h2>Keep a copy of everything</h2>
+<p>Your web app, what visitors sent and every version, in one locked file. Keep it on a memory stick or another computer, in case this one breaks.</p>
+<form method="post" action="/transfer/copy"><p class="actions"><button type="submit">Make a copy</button></p></form>
+{{end}}
+{{if .CanRestore}}
+<h2>Open a copy again</h2>
+<p>It takes the place of what is here now. What is here now is kept beside it, in the folder <code>{{.Aside}}</code>.</p>
+<form method="post" action="/transfer/restore" enctype="multipart/form-data" class="param-form">
+  <label for="r-file">The copy, a file that ends in .qzb{{template "req"}}</label>
+  <input id="r-file" type="file" name="file" accept=".qzb" required>
+  <label for="r-key">Its key{{template "req"}}</label>
+  <input id="r-key" name="key" type="text" class="mono" required maxlength="200" autocomplete="off" spellcheck="false">
+  <p class="actions"><button type="submit">Open this copy</button></p>
+</form>
+{{end}}
+<details><summary>Take your pages to another program<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/transfer/export" class="inline">
+  <span class="pair"><label for="x-format">What for</label>
+  <select id="x-format" name="format">{{range .Formats}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></span>
+  <button type="submit" class="btn-tonal">Download</button>
+</form></details>
+{{if .CanWrite}}<details><summary>Bring pages in from another program<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/transfer/import" enctype="multipart/form-data" class="param-form">
+  <label for="i-file">The file it gave you{{template "req"}}</label>
+  <input id="i-file" type="file" name="file" required>
+  <label for="i-source">What it is</label>
+  <select id="i-source" name="source"><option value="">Work it out from the file</option>{{range .Sources}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+  <p class="check"><input id="i-write" type="checkbox" name="write" value="1"> <label for="i-write">Put the pages in now</label></p>
+  <p class="hint">Without this you see what would come in first.</p>
+  <p class="actions"><button type="submit" class="btn-tonal">Read it</button></p>
+</form></details>{{end}}
+{{template "foot" .}}
