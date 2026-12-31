@@ -190,8 +190,7 @@ func (s *SignIn) Wait(ctx context.Context) (Connection, error) {
 // Cancel stops the sign-in and has the port free when it returns. One that has
 // ended stays as it ended.
 func (s *SignIn) Cancel() {
-	s.halt()
-	_ = s.door.Close()
+	s.halt() // first, for whoever has s.mu may be waiting for something
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.ended {

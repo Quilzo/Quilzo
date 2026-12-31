@@ -497,7 +497,7 @@ func (k *Keeper) owe(o *owed) {
 // next one takes its place.
 func (k *Keeper) check(ctx context.Context, h held) error {
 	of, err := k.reach(ctx, h.Access)
-	if p := (*Problem)(nil); errors.As(err, &p) && p.isKey() ||
+	if p := (*Problem)(nil); errors.As(err, &p) && p.badKey() ||
 		err == nil && !slices.ContainsFunc(of, func(a Account) bool { return a.ID == h.Account }) {
 		k.hear(h.Access, refused)
 		return ErrAgain
@@ -508,8 +508,8 @@ func (k *Keeper) check(ctx context.Context, h held) error {
 	return err
 }
 
-// isKey says whether it is the key that Cloudflare does not take.
-func (p *Problem) isKey() bool {
+// badKey says whether it is the key that Cloudflare does not take.
+func (p *Problem) badKey() bool {
 	return isNo(p.Status) || p.Code == 1000 || p.Code == 6003 || p.Code == 9109
 }
 
