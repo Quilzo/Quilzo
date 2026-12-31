@@ -38,7 +38,7 @@ one you run.
 ## What is protected, and how
 
 Quilzo is a program for Windows, for one person on their own computer. The first rule is that
-nothing leaves it by itself.
+nothing leaves it unless you asked for that.
 
 - **Only this computer.** The window listens for nothing. The part that makes web apps
   answers at an address that only this computer has, under its own name, and refuses a request
@@ -46,6 +46,8 @@ nothing leaves it by itself.
   such an address for your browser to come back with the answer.
 - **A link that works once.** That part opens only by a link which the window asks for, which
   works once and for a minute. The sign-in is held in memory and is gone when Quilzo closes.
+  The copy that you published on this computer has an address of its own, which any browser
+  on this computer can open.
 - **No password, because nothing is reachable.** There is no address that somebody else could
   try one at. Another program that runs under your own Windows account is not kept out: Windows
   lets it read your files, and Quilzo cannot do better than Windows there. Lock the screen when
@@ -54,8 +56,9 @@ nothing leaves it by itself.
   else to them. It does not delete, does not write over, starts no program and sends nothing.
   Each move is written down before it happens, so that it can be taken back.
 - **The connection to Cloudflare is sealed.** Windows locks it for your account on this computer,
-  so a copy of the file opens nowhere else. It goes to Cloudflare and nobody else, and you can
-  end it.
+  so a copy of the file opens nowhere else. It goes to Cloudflare and nobody else. When you
+  disconnect, this computer forgets it. A key that you made at Cloudflare yourself and pasted
+  goes on working there until you delete it there too, and the screen gives you the link.
 - **Only finished files go online,** and none of Quilzo. Nothing at Cloudflare runs our code,
   holds a draft or can reach your computer.
 - **They are read before they go.** A secret key or a card number stops it, and so does a picture

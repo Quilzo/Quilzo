@@ -71,14 +71,14 @@ var (
 	// Most people write their telephone number as they dial it at home. Only
 	// what a page itself calls one is pointed out, or a list of prices and
 	// dates would be a list of telephone numbers.
-	reTel  = lazyre.New(`(?i)href\s*=\s*["']?tel:([+0-9 ().%-]{7,40})`)
+	reTel  = lazyre.New(`(?i)href\s*=\s*["']?tel:([+0-9A-F ().%-]{7,60})`)
 	reCall = lazyre.New(`(?i)\b(?:call|ring|phone|telephone|tel|mobile|cell|whats ?app|viber|sms|text)\b[^0-9+(]{0,24}(\+?\(?[0-9][0-9 ().-]{5,20}[0-9])`)
 )
 
 // numbers are the telephone numbers a page says are ones.
 func numbers(text, words string) []string {
 	var out []string
-	for _, m := range reTel.FindAllStringSubmatch(text, -1) {
+	for _, m := range reTel.FindAllStringSubmatch(html.UnescapeString(text), -1) {
 		if to, err := url.PathUnescape(m[1]); err == nil {
 			out = append(out, strings.TrimSpace(to))
 		}

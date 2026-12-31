@@ -630,6 +630,7 @@ form.inline > * { margin: 0; }
 /* Inside a table cell an inline form is a single button and should not stretch
    the column. */
 td form.inline, th form.inline { margin: 0 0.25rem 0 0; }
+.plain-list form.inline { margin: 0; }
 form.inline input:not([type=checkbox]), form.inline select {
   width: auto; min-width: min(9rem, 100%); max-width: min(20rem, 100%); flex: 0 1 auto;
 }

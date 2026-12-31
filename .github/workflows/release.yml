@@ -111,6 +111,7 @@ jobs:
             bin/quilzo-windows-*.zip
             bin/windows-*/*.exe
             bin/quilzo.cdx.json
+            bin/quilzo.crypto.json
             bin/install.ps1
 
       # The attestation as a file of the release, beside what it attests.

@@ -61,11 +61,11 @@ you made stays.
 
 ## Your first five minutes
 
-1. **Sort your downloads.** Press the card, or write *sort my downloads*. You see a list
+1. **Sort your downloads.** Press **Show me**, or write *sort my downloads*. You see a list
    of what would go where. Nothing moves until you say yes.
 2. **Ask for a file.** Write *where is my ticket?*
 3. **Change your mind.** Write *put them back*, and they are back.
-4. **Make a web app.** Press the card and choose a ready one, such as a business, a café or a portfolio, and
+4. **Make a web app.** Press the button for it, choose a ready one, such as a business, a café or a portfolio, and
    give it a name. It is there to look at in a moment.
 5. **Press on a word and change it.** The same with a picture. **Undo** takes it back.
 
@@ -96,9 +96,10 @@ in. The page says how to reach you instead, when you have told Quilzo how.
   nothing about you.
 - **Your files stay on your computer.** Sorting and finding happen there, without the
   internet.
-- **Nobody else can open your web app while you make it.** It answers only this computer,
-  and only the Quilzo window can open it, with a link that works once. That is why there is
-  no password.
+- **Nobody on another computer can open your web app until you put it online.** The place
+  where you make it opens only in the Quilzo window, with a link that works once. That is why
+  there is no password. The finished copy opens in any browser on this computer, and
+  nowhere else.
 - **A model does not decide what it may do. Quilzo does.** You choose the model and it is
   your own connection. Whatever it is told or tricked into, the rules are kept by the
   program.
@@ -122,8 +123,6 @@ Found a weak spot? Please tell us privately, as [SECURITY.md](SECURITY.md) says.
 - Let several people work in one Quilzo.
 - Come from the Microsoft Store. That is being prepared.
 
-These are planned, and there is no date for any of them.
-
 ## Building it from source
 
 You need Go 1.27 or later and nothing else: `go.mod` asks for no other code, and a test
@@ -133,7 +132,7 @@ fails if that changes.
 git clone https://github.com/quilzo/quilzo
 cd quilzo
 GOOS=windows go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc   # the window
-go build -o quilzo ./cmd/quilzo                                                # the engine under it
+GOOS=windows go build -o quilzo-studio.exe ./cmd/quilzo                        # what makes web apps, beside it
 ```
 
 The window is for Windows. The engine that makes the web apps also builds and runs on Linux

@@ -51,10 +51,10 @@ type Cloudflare struct {
 func With(token string) (*Cloudflare, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return nil, errors.New("paste the token Cloudflare gave you")
+		return nil, errors.New("paste the key Cloudflare gave you")
 	}
 	if len(token) > 512 || strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return nil, errors.New("that is not one of Cloudflare's tokens: copy it again, without anything around it")
+		return nil, errors.New("that is not a key from Cloudflare: copy it again, without anything around it")
 	}
 	return &Cloudflare{API: "https://api.cloudflare.com/client/v4", token: token,
 		Client: fetch.Speaking("cloud", fetch.Public, 15*time.Minute)}, nil
@@ -71,7 +71,7 @@ type Problem struct {
 func (p *Problem) Error() string {
 	switch {
 	case p.Status == http.StatusUnauthorized, p.Code == 9109, p.Code == 10000 && p.Status != http.StatusForbidden, p.Code == 1000, p.Code == 6003:
-		return "Cloudflare does not accept this token. Make a new one and copy all of it"
+		return "Cloudflare does not accept this key. Make a new one and copy all of it"
 	case p.Status == http.StatusForbidden:
 		return "this token may not do that. Make one with the button above, which chooses what it needs"
 	case p.Status == http.StatusTooManyRequests:
@@ -147,7 +147,7 @@ func (c *Cloudflare) Accounts(ctx context.Context) ([]Account, error) {
 		return nil, err
 	}
 	if len(got) == 0 {
-		return nil, errors.New("this token reaches no account. Make one with the button above, which chooses what it needs")
+		return nil, errors.New("this key reaches no account. Make one with the link above, which chooses what it needs")
 	}
 	for _, a := range got {
 		if !isID(a.ID) {

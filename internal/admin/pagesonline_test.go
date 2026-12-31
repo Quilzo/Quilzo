@@ -79,6 +79,12 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	page("It did not work", "The line was cut.", "Send the changes", "!take its place")
 	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
 	page("!The changes are online", "It is online", now.Site, "Send the changes") // something newer waits
+	now.Run.Done, now.Back = "The earlier one is online again", true              // and it was gone back to
+	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You published something new")
+	now.Run.Done, now.Back = "The changes are online", false
+	page("!<time datetime=\"" + now.Earlier[1].When.Format(time.RFC3339) + "\">" + now.Earlier[1].When.Format("2 January, 15:04:05"))
+	now.Earlier[0].Close, now.Earlier[1].Close = true, true
+	page("\">" + now.Earlier[1].When.Format("2 January, 15:04:05") + "</time>, 1 page")
 	now.Changed, now.Run.Note = false, "It takes a minute."
 	page("The changes are online", "It takes a minute.", now.Site, "!Send the changes", "Take it down")
 	now.Run, now.LookWaits = nil, true

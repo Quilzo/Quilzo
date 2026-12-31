@@ -275,7 +275,7 @@ func TestATokenIsPastedOnce(t *testing.T) {
 	b.echo = true
 	other := strings.Replace(pasted, "Abc", "Xyz", 1)
 	if _, err := k.UseToken(t.Context(), other); err == nil || strings.Contains(fmt.Sprintf("%v %+v %#v", err, err, err), other) ||
-		!strings.Contains(err.Error(), "does not accept this token") {
+		!strings.Contains(err.Error(), "does not accept this key") {
 		t.Fatalf("%v", err)
 	}
 	if _, ok := k.Now(); ok {

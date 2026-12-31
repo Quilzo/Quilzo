@@ -26,7 +26,7 @@ func (o *onlineFake) wire(srv *Server) {
 		Now: func() (OnlineNow, error) { return o.now, nil },
 		Accounts: func(_ context.Context, token string) ([]OnlineAccount, error) {
 			if token != "good-token" {
-				return nil, errors.New("Cloudflare does not accept this token")
+				return nil, errors.New("Cloudflare does not accept this key")
 			}
 			return o.accounts, nil
 		},
@@ -52,7 +52,7 @@ func TestPuttingItOnline(t *testing.T) {
 		}
 	}
 	w := postForm(t, srv, "/online/do", tok["dana"], "do=put&token=wrong-token&name=vale-joinery")
-	if body := w.Body.String(); !strings.Contains(body, "does not accept this token") || strings.Contains(body, "wrong-token") || len(o.asked) != 0 {
+	if body := w.Body.String(); !strings.Contains(body, "does not accept this key") || strings.Contains(body, "wrong-token") || len(o.asked) != 0 {
 		t.Errorf("a wrong token: %d %v", w.Code, o.asked)
 	}
 	w = postForm(t, srv, "/online/do", tok["dana"], "do=put&token=good-token&name=Vale-Joinery&domain=vale.example")
