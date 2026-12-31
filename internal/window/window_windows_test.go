@@ -112,7 +112,12 @@ func TestAWindow(t *testing.T) {
 	}
 
 	fell := make(chan string, 20)
-	err := Run(filepath.Join(t.TempDir(), "view"), func(a *App) error {
+	profile, err := os.MkdirTemp("", "view")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(profile) // what the web view has not let go of yet stays; a test's leftovers
+	err = Run(profile, func(a *App) error {
 		since("windows can be opened")
 		app = a
 		var err error
@@ -209,6 +214,27 @@ func TestAWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// The second start of the day: everything is on the disk and known.
+	time.Sleep(2 * time.Second)
+	start = time.Now()
+	err = Run(profile, func(a *App) error {
+		_, err := a.Open(Options{ID: "first", Title: "First", Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/":
+				since("warm: the page is asked for")
+				rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = io.WriteString(rw, "<!doctype html><h1>Here</h1><script>requestAnimationFrame(() => setTimeout(() => fetch('/drawn')))</script>")
+			case "/drawn":
+				since("warm: it is drawn")
+				a.do(func() { a.stop(nil) })
+			}
+		})})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // memory counts what this program and the web view's processes hold for
@@ -216,7 +242,8 @@ func TestAWindow(t *testing.T) {
 func memory() string {
 	out, _ := exec.Command("powershell", "-NoProfile", "-Command",
 		`$v = Get-Process msedgewebview2 -ErrorAction SilentlyContinue; `+
-			`"{0} processes of the web view, {1:n0} MB of their own; this program {2:n0} MB" -f @($v).Count, `+
-			`(($v | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), ((Get-Process -Id `+fmt.Sprint(os.Getpid())+`).PrivateMemorySize64 / 1MB)`).Output()
+			`"{0} processes of the web view, {1:n0} MB of their own, {3:n0} MB in use; this program {2:n0} MB" -f @($v).Count, `+
+			`(($v | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), ((Get-Process -Id `+fmt.Sprint(os.Getpid())+`).PrivateMemorySize64 / 1MB), `+
+			`(($v | Measure-Object WorkingSet64 -Sum).Sum / 1MB)`).Output()
 	return strings.TrimSpace(string(out))
 }

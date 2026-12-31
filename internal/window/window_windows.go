@@ -73,6 +73,8 @@ type App struct {
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
 	env     *object
+	envs    int // how many times the web view was started
+	watched int // which of those is being watched
 	windows map[uintptr]*Window
 	falls   int
 
@@ -166,6 +168,11 @@ func (a *App) do(fn func()) {
 		fn()
 		return
 	}
+	a.later(fn)
+}
+
+// later has fn done after what Windows is telling us now has been heard.
+func (a *App) later(fn func()) {
 	a.mu.Lock()
 	a.jobs = append(a.jobs, fn)
 	a.mu.Unlock()
@@ -387,9 +394,21 @@ func (w *Window) third() *object {
 	return p
 }
 
+// careful tells the page how freely it may use memory: 0 as it likes, 1 as
+// little as it can. An older web view has no such thing.
+func (w *Window) careful(level uintptr) {
+	iid := syscall.GUID{Data1: 0x6921F954, Data2: 0x79B0, Data3: 0x437F, Data4: [8]byte{0xA9, 0x97, 0xC8, 0x58, 0x11, 0x89, 0x7C, 0x68}}
+	var p *object
+	if w.view.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))) == nil && p != nil {
+		_ = p.call(120, level)
+		p.release()
+	}
+}
+
 // rest lets the page of a window nobody sees give its memory back.
 func (w *Window) rest() {
 	_ = w.ctl.call(ctlPutVisible, 0)
+	w.careful(1)
 	if v := w.third(); v != nil {
 		var h *handler
 		h = on(func(a, b uintptr) uintptr { h.done(); return 0 })
@@ -401,6 +420,7 @@ func (w *Window) rest() {
 }
 
 func (w *Window) wake() {
+	w.careful(0)
 	_ = w.ctl.call(ctlPutVisible, 1)
 }
 
@@ -460,6 +480,7 @@ func (w *Window) attach() error {
 		}
 		w.settings()
 		w.listen()
+		w.app.watch(w.view)
 		w.sized(false)
 		_ = w.view.call(viewNavigate, wide(w.at))
 		return 0
@@ -469,6 +490,30 @@ func (w *Window) attach() error {
 		return fmt.Errorf("the window's inside cannot be made: %w", err)
 	}
 	return nil
+}
+
+// watch waits for the process all windows share to end. The web view tells
+// of that itself, but not always: a program that is simply stopped has no
+// last word.
+func (a *App) watch(view *object) {
+	if a.watched == a.envs {
+		return
+	}
+	var pid uint32
+	if view.call(viewBrowserPID, ptr(&pid)) != nil || pid == 0 {
+		return
+	}
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
+	if err != nil {
+		return
+	}
+	a.watched = a.envs
+	which := a.envs
+	go func() {
+		_, _ = syscall.WaitForSingleObject(h, syscall.INFINITE)
+		_ = syscall.CloseHandle(h)
+		a.do(func() { a.again(which) })
+	}()
 }
 
 func (w *Window) settings() {
@@ -533,35 +578,45 @@ func (w *Window) listen() {
 // all windows share.
 func (w *Window) fell(kind int32) {
 	what := map[int32]string{0: "every window", 1: "a page", 2: "a page that did not answer"}[kind]
-	if what == "" {
+	switch {
+	case what == "":
 		return // a helper of the web view, which it starts again itself
+	case kind == 0:
+		which := w.app.envs
+		w.app.later(func() { w.app.again(which) })
+		return
 	}
 	if w.o.Gone != nil {
 		go w.o.Gone(what)
 	}
-	if kind != 0 {
-		w.app.do(func() { _ = w.view.call(viewReload) })
+	w.app.later(func() { _ = w.view.call(viewReload) })
+}
+
+// again starts the web view once more after its shared process has ended,
+// and puts every window's page back. It is told of one end from several
+// sides, and acts once.
+func (a *App) again(which int) {
+	if a.envs != which || len(a.windows) == 0 {
 		return
 	}
-	// Every window hears of this. The first to do so acts for all.
-	a := w.app
-	if a.env == nil {
-		return
-	}
-	a.env.release()
-	a.env = nil
+	a.envs++
 	if a.falls++; a.falls > 5 {
 		a.stop(errors.New("the part of Windows that shows pages keeps stopping"))
 		return
 	}
-	for _, each := range a.windows {
-		each.view.release()
-		each.ctl.release()
-		each.ctl, each.view = nil, nil
+	a.env.release()
+	a.env = nil
+	for _, w := range a.windows {
+		w.view.release()
+		w.ctl.release()
+		w.ctl, w.view = nil, nil
+		if w.o.Gone != nil {
+			go w.o.Gone("every window")
+		}
 	}
 	if err := a.view(func() {
-		for _, each := range a.windows {
-			if err := each.attach(); err != nil {
+		for _, w := range a.windows {
+			if err := w.attach(); err != nil {
 				a.stop(err)
 			}
 		}
