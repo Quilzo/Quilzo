@@ -371,6 +371,9 @@ bookings (appointments on the site: one calendar, its hours, its services; who b
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
                                            a booking section naming a service
   quilzo booking list [--days N] [--past N]   who booked what, when
+  quilzo booking add SERVICE DATE TIME --name NAME [--phone N] [--email A] [--note TEXT]
+                                           write down a booking somebody made by telephone or in person
+  quilzo booking block DATE FROM-TO|all-day [--why TEXT]   a time nobody can book; cancel its ID to open it again
   quilzo booking cancel ID [--erase] [--yes]   cancel for the site; --erase forgets who booked as well
   quilzo booking missed ID [--undo]        nobody came, so nobody is asked how it was
   quilzo booking paid ID                   its deposit came another way, so it is kept

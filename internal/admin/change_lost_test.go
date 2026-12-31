@@ -131,7 +131,7 @@ func TestWordsNobodySawAreNotWrittenOver(t *testing.T) {
 func TestARefusedListKeepsOnlyWhatWasTyped(t *testing.T) {
 	srv, token, other := sharedSite(t)
 	page := get(t, srv, "/change?view=list", token).Body.String()
-	form := formOf(t, page)
+	form := pageForm(t, page)
 	form.Set("v.sections.1.quote.text", "It closes by itself.")
 	form.Set("v.sections.2.cta.title", "Write to us")
 	form.Set("do", "fields@sections.1")
@@ -146,7 +146,7 @@ func TestARefusedListKeepsOnlyWhatWasTyped(t *testing.T) {
 	if !strings.Contains(body, "What you wrote in a part that is gone") || !strings.Contains(body, "Write to us") {
 		t.Error("words written in a part that is gone are gone with it")
 	}
-	again := formOf(t, body)
+	again := pageForm(t, body)
 	if got := again.Get("v.sections.0.features.title"); got != "What we build" {
 		t.Errorf("a box nobody wrote in shows %q, which the page does not say any more", got)
 	}
@@ -160,7 +160,7 @@ func TestARefusedListKeepsOnlyWhatWasTyped(t *testing.T) {
 }
 
 // formOf is the list's form as a browser would send it.
-func formOf(t *testing.T, page string) url.Values {
+func pageForm(t *testing.T, page string) url.Values {
 	t.Helper()
 	form := url.Values{}
 	attr := func(tag, name string) (string, bool) {
@@ -203,7 +203,7 @@ func formOf(t *testing.T, page string) url.Values {
 func TestTheWholeListIsSavedByAnyButton(t *testing.T) {
 	srv, token, _ := sharedSite(t)
 	fresh := func(change ...string) url.Values {
-		return with(formOf(t, get(t, srv, "/change?view=list", token).Body.String()), change...)
+		return with(pageForm(t, get(t, srv, "/change?view=list", token).Body.String()), change...)
 	}
 	press := func(want string, form url.Values) string {
 		t.Helper()
@@ -354,7 +354,7 @@ func TestADayWrittenAnotherWayIsKept(t *testing.T) {
 	if regexp.MustCompile(`<input[^>]*value="We began`).MatchString(page) {
 		t.Error("two lines are in a box of one, which joins them")
 	}
-	form := with(formOf(t, page), "v.title", "Vale Joiners", "do", "fields@")
+	form := with(pageForm(t, page), "v.title", "Vale Joiners", "do", "fields@")
 	postForm(t, srv, "/change", token, form.Encode())
 	if a, b := valueAt(t, srv, "index", "sections.0.timeline.items.0.date"), valueAt(t, srv, "index", "sections.0.timeline.items.0.title"); a != "Spring 2019" || b != "We began\nin a shed" {
 		t.Errorf("saving another box changed the day to %q and the words to %q", a, b)

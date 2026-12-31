@@ -181,6 +181,7 @@ var notADestination = map[string]string{
 	"/sidebar":               "a preference toggle",
 	"/signin":                "reached when not signed in",
 	"/signout":               "a form target",
+	"/tell":                  "the form that says who is told by mail; it is on Bookings, the inbox and Reviews",
 	"/mcp":                   "the agent interface, posted to by programs; Connected apps says where it is",
 	"/a2a":                   "where other agents hand tasks over A2A 1.0, posted to by programs; the agent card says where it is",
 	"/style.css":             "a stylesheet",

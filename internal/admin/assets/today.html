@@ -26,6 +26,7 @@
 
 <section aria-labelledby="waiting">
 <h2 id="waiting">Waiting for you{{if .WaitingTotal}} <span class="count">{{.WaitingTotal}}</span>{{end}}</h2>
+{{if .People}}<p><a href="/inbox"><strong>{{.People}}</strong> {{if eq .People 1}}person is{{else}}people are{{end}} waiting for a reply</a></p>{{end}}
 {{if .Waiting}}<div class="table-wrap"><table class="approvals-table">
   <thead><tr><th scope="col">Waiting on</th><th scope="col">From</th><th scope="col">Commits to</th><th scope="col">Since</th></tr></thead>
   <tbody>{{range .Waiting}}<tr>
@@ -35,7 +36,7 @@
     <td class="when">{{.When}}</td>
   </tr>{{end}}</tbody></table></div>
 {{if .MoreWaiting}}<p><a href="/approvals">{{.MoreWaiting}} more on Approvals</a></p>{{else}}<p class="hint">Questions first, then what cannot be taken back, then the oldest. <a href="/approvals">Approvals</a> groups them by agent.</p>{{end}}
-{{else}}<p>Nothing is waiting for you.</p>{{end}}
+{{else if not .People}}<p>Nothing is waiting for you.</p>{{end}}
 </section>
 
 {{with .Brief}}<section aria-labelledby="brief">

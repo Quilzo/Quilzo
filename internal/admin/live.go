@@ -41,12 +41,12 @@ import (
 // slash is every address below it. Each word is a topic the program knows
 // the place of (Server.Look).
 var liveAbout = map[string][]string{
-	"/today":              {"waiting", "runs", "draft", "events"},
+	"/today":              {"waiting", "runs", "draft", "events", "messages", "bookings"},
 	"/approvals":          {"waiting", "runs", "draft"},
 	"/agents/runs":        {"runs"},
 	"/agents/run/":        {"runs"},
 	"/agents/evals/":      {"evals"},
-	"/inbox":              {"chats"},
+	"/inbox":              {"chats", "messages"},
 	"/inbox/":             {"chats"},
 	"/records":            {"draft"},
 	"/forms":              {"messages"},

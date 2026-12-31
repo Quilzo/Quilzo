@@ -94,7 +94,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 		t.Error("anybody with an id sees a booking")
 	}
 	// Paid.
-	if _, _, err := book.PaidFor(id, 1, *now); err != nil {
+	if _, _, err := book.PaidFor(nil, id, 1, *now); err != nil {
 		t.Fatal(err)
 	}
 	if got = getPage(st, at).Body.String(); !strings.Contains(got, "Your deposit is paid and the time is yours.") || strings.Contains(got, "buy.stripe.com") {
@@ -130,7 +130,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 	}
 	// Paid after somebody else took it: it goes back, and that is said.
 	take(1)
-	if _, _, err := book.PaidFor(id, 1, *now); err != nil {
+	if _, _, err := book.PaidFor(nil, id, 1, *now); err != nil {
 		t.Fatal(err)
 	}
 	if got = getPage(st, at).Body.String(); !strings.Contains(got, "had gone to somebody else, so it goes back to you") {
@@ -173,16 +173,16 @@ func TestWhatIsSaidOfADepositThatWentAstray(t *testing.T) {
 		never string
 	}{
 		"paid in the shop and by the link": {func(b *booking.Book, id, _ string, at time.Time) {
-			_, _, _ = b.PaidFor(id, 0, at)
-			_, _, _ = b.PaidFor(id, 1, at)
+			_, _, _ = b.PaidFor(nil, id, 0, at)
+			_, _, _ = b.PaidFor(nil, id, 1, at)
 		}, "the time is yours", twice},
 		"paid twice and then given up": {func(b *booking.Book, id, token string, at time.Time) {
-			_, _, _ = b.PaidFor(id, 2, at)
+			_, _, _ = b.PaidFor(nil, id, 2, at)
 			_, _ = b.Cancel(id, token, "visitor", at)
 		}, twice, "has given your deposit back"},
 		"paid after the day itself": {func(b *booking.Book, id, _ string, at time.Time) {
 			_, _, _ = b.LetGo(id, at.Add(time.Hour))
-			_, _, _ = b.PaidFor(id, 1, at.AddDate(0, 0, 9))
+			_, _, _ = b.PaidFor(nil, id, 1, at.AddDate(0, 0, 9))
 		}, "came after the time it was for", "somebody else"},
 	} {
 		st, book, _, now := bookingSite(t)

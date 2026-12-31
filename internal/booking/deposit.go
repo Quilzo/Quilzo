@@ -102,7 +102,11 @@ func (b *Book) update(id string, do func(x *Busy) bool) (Busy, error) {
 // back to it may pay twice. All but one of the payments is owed back, and all
 // of them where it had come another way, unless one is what was meant
 // (ByHand).
-func (b *Book) PaidFor(id string, payments int, now time.Time) (x Busy, first bool, err error) {
+func (b *Book) PaidFor(s *Setup, id string, payments int, now time.Time) (x Busy, first bool, err error) {
+	atOnce := 1
+	if s != nil {
+		atOnce = s.AtOnce
+	}
 	x, err = b.update(id, func(x *Busy) bool {
 		if x.Paid != nil {
 			more := payments - x.Payments
@@ -116,8 +120,10 @@ func (b *Book) PaidFor(id string, payments int, now time.Time) (x Busy, first bo
 		x.Paid, x.Payments, x.Extra, first = &at, payments, max(payments-1, 0), true
 		if !x.Live() && x.By == Unpaid && now.Before(x.Start) {
 			// Every booking near it, which may be in the next month's file.
-			if near, err := b.Busy(x.Start, x.Until); err == nil && !clash(near, x.Start, x.Until) {
-				x.Cancelled, x.By = nil, ""
+			if near, err := b.Busy(x.Start, x.Until); err == nil {
+				if free, _ := room(near, x.Start, x.Until, atOnce); free {
+					x.Cancelled, x.By = nil, ""
+				}
 			}
 		}
 		return true

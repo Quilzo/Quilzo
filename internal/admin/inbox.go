@@ -122,6 +122,7 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(first, func(i, j int) bool { return first[i].At.Before(first[j].At) })
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].At.After(rows[j].At) })
 	data["Rows"], data["Waiting"] = append(first, rows...), len(first)
+	s.tellMe(data, r, p, "inbox")
 	s.render(w, r, "inbox.html", data)
 }
 

@@ -9,14 +9,19 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
-	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/mail"
+	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
 // Telling staff what visitors are waiting on.
@@ -28,8 +33,8 @@ import (
 // in notify.events it tells notify.staff: by mail, or through an incoming
 // webhook into Slack, Teams or Discord, whose address is kept sealed.
 //
-// A notice says which chatbot or form and how many, never who or what
-// they wrote: it goes to a mailbox or a channel, which keeps it longer and
+// A notice says which chatbot, form or service and how many, and when a
+// booking is, never who or what they wrote: it goes to a mailbox or a channel, which keeps it longer and
 // shows it to more people than the admin would. Notices are gathered a pass
 // at a time and at most noticesPerHour go in an hour; the rest are counted
 // and said in the next one.
@@ -44,18 +49,130 @@ type noticeState struct {
 	Held int    `json:"held"`
 }
 
-// staffTargets is notify.staff.
+// tellOf is what each screen with the box "Tell me by mail" is about.
+var tellOf = map[string][]event.Type{
+	"bookings": {event.BookingMade, event.BookingCancelled},
+	"inbox":    {event.FormSubmitted, event.HandoffRequested},
+	"reviews":  {event.ReviewLeft},
+}
+
+// toldNow is who is told by mail of what a screen is about.
+func toldNow(root, about string) admin.TellNow {
+	mail := mailNow(root)
+	out := admin.TellNow{Mail: mail.On && mail.Problem == ""}
+	types := noticeTypes(root)
+	if !slices.ContainsFunc(tellOf[about], func(t event.Type) bool { return !types[t] }) {
+		for _, t := range staffTargets(root) {
+			if scheme, to, _ := strings.Cut(t, ":"); strings.EqualFold(scheme, "mailto") {
+				out.To = append(out.To, to)
+			}
+		}
+	}
+	if d, _ := loadBusiness(root); d != nil && len(out.To) == 0 {
+		out.Suggest = d.Email
+	}
+	return out
+}
+
+// tellByMail adds an address to notify.staff, and what the screen is about to
+// notify.events where somebody took it out. With stop the address is told of
+// nothing more.
+func tellByMail(root, about, address string, stop bool, c *Caller) error {
+	if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
+		return err
+	}
+	address = strings.TrimSpace(address)
+	if !stop && (!mailaddr.Valid(address) || strings.ContainsAny(address, ",;'")) {
+		return errors.New("that is not an address mail can go to; write one such as you@example.com")
+	}
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	staff, ours := splitList(cfg.Raw("notify.staff")), ourMail(root)
+	kept := slices.DeleteFunc(slices.Clone(staff), func(t string) bool {
+		return strings.EqualFold(t, "mailto:"+address) || t == config.StaffBusiness && ours != "" && strings.EqualFold(ours, address)
+	})
+	if !stop {
+		kept = append(kept, "mailto:"+address)
+	}
+	events, told := cfg.Strings("notify.events"), map[event.Type]bool{}
+	for _, e := range events {
+		t, _ := event.Parse(strings.TrimSpace(e))
+		told[t] = true
+	}
+	added := 0
+	for _, t := range tellOf[about] {
+		if !stop && !told[t] {
+			events, added = append(events, string(t)), added+1
+		}
+	}
+	if err := cfg.Set("notify.staff", strings.Join(kept, ","), "", c.accepter()); err != nil {
+		return err
+	}
+	if added > 0 {
+		if err := cfg.Set("notify.events", strings.Join(events, ","), "", c.accepter()); err != nil {
+			return err
+		}
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		return err
+	}
+	// How many are told, and never which address.
+	return recordE(root, c.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": "notify.staff",
+		"from": fmt.Sprintf("%d told", len(staff)), "to": fmt.Sprintf("%d told", len(kept)), "about": about}))
+}
+
+func tellHooks(root string, signedIn func(admin.Actor) *Caller) *admin.TellHooks {
+	return &admin.TellHooks{
+		Now: func(about string) admin.TellNow { return toldNow(root, about) },
+		Set: func(about, address string, by admin.Actor) error {
+			return tellByMail(root, about, address, false, signedIn(by))
+		},
+		Stop: func(about, address string, by admin.Actor) error {
+			return tellByMail(root, about, address, true, signedIn(by))
+		},
+	}
+}
+
+// ourMail is the address the business gives as its own, "" while it has
+// given none or no mail can go from here.
+func ourMail(root string) string {
+	d, _ := loadBusiness(root)
+	if d == nil || d.Email == "" {
+		return ""
+	}
+	if m, err := loadMailer(root); m == nil && err == nil {
+		return ""
+	}
+	return d.Email
+}
+
+// staffTargets is who notify.staff says is told, each once.
 func staffTargets(root string) []string {
 	cfg, err := loadConfig(root)
 	if err != nil || cfg == nil {
 		return nil
 	}
-	return splitList(cfg.Raw("notify.staff"))
+	var out []string
+	for _, t := range splitList(cfg.Raw("notify.staff")) {
+		if t == config.StaffBusiness {
+			if t = ourMail(root); t == "" {
+				continue
+			}
+			t = "mailto:" + t
+		}
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, t) }) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
-// noticeTypes is notify.events, when there is anybody to tell.
+// noticeTypes is notify.events, unless nobody is to be told. It is asked every
+// second, so whose address "business" is waits until there is something to say.
 func noticeTypes(root string) map[event.Type]bool {
-	if len(staffTargets(root)) == 0 {
+	if len(mustConfig(root).Strings("notify.staff")) == 0 {
 		return nil
 	}
 	out := map[event.Type]bool{}
@@ -69,13 +186,96 @@ func noticeTypes(root string) map[event.Type]bool {
 	return out
 }
 
-// staffNotice is what a batch of events says, in a person's words.
-func staffNotice(events []event.Event, held int, admin string) (subject, body string) {
+// doneHere is a booking made or cancelled by somebody at the business.
+func doneHere(e event.Event) bool {
+	return (e.Type == event.BookingMade || e.Type == event.BookingCancelled) && e.Kind == string(audit.KindHuman)
+}
+
+// inWords is the events with what each is about by the name people know it by,
+// and when each booking is, by its id.
+func inWords(root string, events []event.Event) ([]event.Event, map[string]string) {
+	out, when := slices.Clone(events), map[string]string{}
+	setup, _ := loadBookingSetup(root)
+	forms, _ := loadForms(root)
+	for i, e := range out {
+		switch e.Type {
+		case event.FormSubmitted:
+			if forms != nil {
+				if f, ok := forms.Get(e.Subject); ok && f.Label != "" {
+					out[i].Subject = f.Label
+				}
+			}
+		case event.BookingMade, event.BookingCancelled, event.ReviewLeft:
+			if setup == nil {
+				continue
+			}
+			if svc, ok := setup.Service(e.Subject); ok && svc.Title != "" {
+				out[i].Subject = svc.Title
+			}
+			loc, err := setup.Location()
+			if e.Type == event.ReviewLeft || err != nil {
+				continue
+			}
+			if book, err := openBookings(root); err == nil {
+				if x, err := book.Find(e.Ref); err == nil {
+					when[e.Ref] = x.Start.In(loc).Format("Monday 2 January at 15:04")
+				}
+			}
+		}
+	}
+	return out, when
+}
+
+// noticeSubject is one kind of thing in few enough words for the list of a
+// mail program. The first line of the letter stood there, cut off in the
+// middle.
+func noticeSubject(t event.Type, about string, n int) string {
+	one, many := strings.ToUpper(event.Describe(t)[:1])+event.Describe(t)[1:], ""
+	switch t {
+	case event.HandoffRequested:
+		one, many, about = "A visitor is waiting for you", "visitors are waiting for you", ""
+	case event.FormSubmitted:
+		one, many = "New message", "new messages"
+	case event.BookingMade:
+		one, many = "New booking", "new bookings"
+	case event.BookingCancelled:
+		one, many = "Booking cancelled", "bookings cancelled"
+	case event.ReviewLeft:
+		one, many = "New review", "new reviews"
+	case event.ApprovalWaiting:
+		one, about = "An agent is waiting for your answer", ""
+	}
+	s := one
+	if n > 1 && many != "" {
+		s = fmt.Sprintf("%d %s", n, many)
+	}
+	if about != "" {
+		s += ": " + onOneLine(about)
+	}
+	return s
+}
+
+// timesOf is when some bookings are, after what is said of them.
+func timesOf(at []string) string {
+	const most = 5
+	if len(at) == 0 {
+		return ""
+	}
+	said := strings.Join(at[:min(len(at), most)], "; ")
+	if len(at) > most {
+		said += fmt.Sprintf("; and %d more", len(at)-most)
+	}
+	return ": " + said
+}
+
+// staffNotice is what a batch of events says, in a person's words; when is the
+// time of each booking, by its id.
+func staffNotice(events []event.Event, when map[string]string, held int, admin string) (subject, body string) {
 	type key struct {
 		t       event.Type
 		subject string
 	}
-	count := map[key]int{}
+	count, times := map[key]int{}, map[key][]string{}
 	var order []key
 	for _, e := range events {
 		k := key{e.Type, e.Subject}
@@ -83,6 +283,9 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 			order = append(order, k)
 		}
 		count[k]++
+		if at := when[e.Ref]; at != "" {
+			times[k] = append(times[k], at)
+		}
 	}
 	// Visitors waiting first: they are why this is sent.
 	rank := func(t event.Type) int {
@@ -115,9 +318,9 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 			lines = append(lines, fmt.Sprintf("The chatbot %s could not answer %s.", about,
 				plural2(n, "a question", "questions")))
 		case event.BookingMade:
-			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was made", "bookings were made"), about))
+			lines = append(lines, fmt.Sprintf("%s for %s%s. Who it is for is under Bookings.", plural2(n, "A booking was made", "bookings were made"), about, timesOf(times[k])))
 		case event.BookingCancelled:
-			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was cancelled", "bookings were cancelled"), about))
+			lines = append(lines, fmt.Sprintf("%s for %s%s. The time can be booked again.", plural2(n, "A booking was cancelled", "bookings were cancelled"), about, timesOf(times[k])))
 		case event.ReviewLeft:
 			lines = append(lines, fmt.Sprintf("%s about %s. Read and answer it under Reviews.",
 				plural2(n, "A customer said how it was", "customers said how it was"), about))
@@ -142,10 +345,16 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 	if admin != "" {
 		lines = append(lines, "", "Open the admin: "+admin)
 	}
-	lines = append(lines, "", "Sent by Quilzo. It says which chatbot or form, never who or what they wrote.")
-	subject = "Quilzo: " + onOneLine(lines[0])
-	if len(subject) > 120 {
-		subject = plaintext.Clip(subject, 117, "...")
+	lines = append(lines, "", "Sent by Quilzo. It says what for, never who or what they wrote.")
+	subject = "More happened on your site"
+	if len(order) > 0 {
+		subject = noticeSubject(order[0].t, order[0].subject, count[order[0]])
+	}
+	if letters := []rune(subject); len(letters) > 60 {
+		subject = strings.TrimSpace(string(letters[:57])) + "..."
+	}
+	if len(order) > 1 {
+		subject += ", and more"
 	}
 	return subject, strings.Join(lines, "\n")
 }
@@ -173,7 +382,8 @@ func sendStaffNotice(root string, events []event.Event, held int) error {
 	if len(targets) == 0 || (len(events) == 0 && held == 0) {
 		return nil
 	}
-	subject, body := staffNotice(events, held, strings.TrimRight(mustConfig(root).Raw("admin.base_url"), "/"))
+	named, when := inWords(root, events)
+	subject, body := staffNotice(named, when, held, strings.TrimRight(mustConfig(root).Raw("admin.base_url"), "/"))
 	var sent, failed []string
 	for _, t := range targets {
 		scheme, rest, _ := strings.Cut(strings.TrimSpace(t), ":")
@@ -227,7 +437,7 @@ func mailNotice(root, to, subject, body string) error {
 	if m == nil {
 		return errNoMail
 	}
-	return m.Send(to, subject, body)
+	return deliverMail(m, mail.Message{To: to, Subject: subject, Body: body})
 }
 
 // hookNotice posts a notice to the incoming webhook a sealed credential

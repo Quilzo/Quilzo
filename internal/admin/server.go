@@ -381,6 +381,9 @@ type Server struct {
 	Found *FoundHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
+	// Tell is who is told by mail that somebody booked, wrote or said how it
+	// was. Nil shows no box for it.
+	Tell *TellHooks
 	// Letters are what customers are sent by themselves. Nil shows the
 	// screen saying so.
 	Letters *LetterHooks
@@ -1963,6 +1966,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
+	mux.HandleFunc("/tell", s.handleTell)
 	mux.HandleFunc("/reviews", s.handleReviews)
 	mux.HandleFunc("/reviews/do", s.handleReviewsDo)
 	mux.HandleFunc("/links", s.handleLinks)
@@ -4341,13 +4345,13 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Unmarked": unmarkedShown, "UnmarkedHidden": unmarkedHidden,
 		"Expired": expiredShown, "ExpiredHidden": expiredHidden,
 		"AIActRefused": aiActShown, "AIActHidden": aiActHidden,
-		"BrokenLinks": broken,
-		"Saved":       r.URL.Query().Get("saved"),
-		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
-		"Nothing":     draft == "" || draft == live,
-		"Staged":      staged,
-		"Promote":     promote,
-		"Blanks":      blanks,
+		"BrokenLinks": broken, "NoService": s.withoutService(p, draft),
+		"Saved":      r.URL.Query().Get("saved"),
+		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"Nothing":    draft == "" || draft == live,
+		"Staged":     staged,
+		"Promote":    promote,
+		"Blanks":     blanks,
 	}
 	if problem != "" {
 		data["Error"] = problem

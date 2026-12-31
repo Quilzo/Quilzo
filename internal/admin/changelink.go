@@ -5,6 +5,7 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -122,6 +123,32 @@ func asKept(path, value string, pages map[string]any) (string, error) {
 		}
 	}
 	return value, nil
+}
+
+// valueFor is asKept, and a name of something of the site's own as it is kept.
+func (s *Server) valueFor(at touched, value string, pages map[string]any) (string, error) {
+	value, err := asKept(at.path, value, pages)
+	if err != nil {
+		return "", err
+	}
+	return s.oneOfOurs(at.where, value)
+}
+
+// oneOfOurs is a value that names something of the site's own, a service to
+// book, by the name it is kept under, or what there is to choose from instead.
+func (s *Server) oneOfOurs(at section.Spot, value string) (string, error) {
+	there := s.choicesFor(at.Kind, at.Field, "")
+	if len(there) == 0 || value == "" {
+		return value, nil
+	}
+	if svc, ok := s.bookable().Called(value); ok {
+		return svc.Name, nil
+	}
+	var names []string
+	for _, c := range there[1:] {
+		names = append(names, c.Label)
+	}
+	return "", fmt.Errorf("that is none of the services people can book. There is: %s. Others are added under Bookings", strings.Join(names, ", "))
 }
 
 // leadTo sends the buttons of a part just added to pages there are. A sample

@@ -7,13 +7,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
-	"github.com/quilzo/quilzo/internal/spend"
 )
 
 // Bookings: who booked what, and how the site takes bookings
@@ -27,6 +25,9 @@ type BookingHooks struct {
 	// List is the bookings from days back to days ahead, with who made
 	// each.
 	List func(back, ahead int) ([]booking.Booking, error)
+	// First is what a first setup starts from: the hours the business has
+	// said it is open.
+	First func() *booking.Setup
 	// Clock is the business's own, for when no setup says one.
 	Clock func() *time.Location
 	// Unsettled is those with a deposit to give back, or that may be, however
@@ -34,6 +35,11 @@ type BookingHooks struct {
 	Unsettled func() ([]booking.Booking, error)
 	// Cancel cancels for the site; erase forgets who booked as well.
 	Cancel func(id string, erase bool, by Actor) error
+	// Add writes down a booking somebody made by telephone or at the door, and
+	// says when it is outside the hours. Block keeps a time that nobody can
+	// book, and says how many were booked in it before, which stand.
+	Add   func(a booking.ByHand, by Actor) (outside bool, err error)
+	Block func(from, to time.Time, why string, by Actor) (stand int, err error)
 	// Save keeps a changed setup; what names the change for the record.
 	Save func(s *booking.Setup, what string, by Actor) error
 	// Feed makes the owner's calendar address, shown once, or turns it off.
@@ -73,6 +79,11 @@ type bookingRow struct {
 	Missed, CanMiss bool
 	// Unsent says that a letter to them has not gone.
 	Unsent bool
+	// Blocked is a time nobody can book, for the reason in Note, and Here one
+	// that somebody here wrote down.
+	Blocked, Here bool
+	// Dial is the number in the telephone they wrote, for a link that rings it.
+	Dial string
 }
 
 // withUnsettled is a list with the bookings that still have a deposit to give
@@ -87,17 +98,6 @@ func (h *BookingHooks) withUnsettled(list []booking.Booking) ([]booking.Booking,
 	}
 	return booking.Together(list, more), nil
 }
-
-type weekRow struct{ Key, Label, Spans string }
-
-// serviceRow is a service in the form, with its deposit as it is typed.
-type serviceRow struct {
-	booking.Service
-	Amount string
-}
-
-var dayLabels = map[string]string{"mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday",
-	"fri": "Friday", "sat": "Saturday", "sun": "Sunday"}
 
 func (s *Server) handleBookings(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireAuth(w, r)
@@ -120,7 +120,7 @@ func (s *Server) handleBookings(w http.ResponseWriter, r *http.Request) {
 }
 
 // bookingsPage fills and renders the screen; feed is a calendar address
-// to show once.
+// to show once. A form in data is one somebody sent that could not be kept.
 func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principal, data map[string]any, feed string) {
 	setup, err := s.Bookings.Setup()
 	if err != nil {
@@ -136,31 +136,22 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 			"wed": {{From: "09:00", To: "17:00"}}, "thu": {{From: "09:00", To: "17:00"}},
 			"fri": {{From: "09:00", To: "17:00"}}},
 			Services: []booking.Service{{Name: "consultation", Title: "Consultation", Minutes: 30}}}
+		if s.Bookings.First != nil {
+			if first := s.Bookings.First(); first != nil {
+				data["FromFound"] = len(first.Week) > 0
+				if len(first.Week) > 0 {
+					shown.Week = first.Week
+				}
+				if first.Zone != "" {
+					shown.Zone = first.Zone
+				}
+			}
+		}
 	}
 	data["Setup"] = shown
-	var week []weekRow
-	for _, d := range booking.Days {
-		var spans []string
-		for _, sp := range shown.Week[d] {
-			spans = append(spans, sp.String())
-		}
-		week = append(week, weekRow{Key: d, Label: dayLabels[d], Spans: strings.Join(spans, ", ")})
-	}
-	data["Week"] = week
-	data["Closed"] = strings.Join(shown.Closed, "\n")
-	data["Ahead"], data["Keep"] = shown.Ahead(), int(shown.Keep()/(24*time.Hour))
-	services := make([]serviceRow, 0, len(shown.Services)+2)
-	for _, sv := range shown.Services {
-		row := serviceRow{Service: sv}
-		if sv.Deposit > 0 {
-			row.Amount = spend.Major(sv.Deposit, shown.Currency)
-		}
-		services = append(services, row)
-	}
-	services = append(services, serviceRow{}, serviceRow{})
-	data["Services"] = services
-	if data["Currency"] = shown.Currency; shown.Currency == "" {
-		data["Currency"] = "GBP"
+	data["Keep"] = int(shown.Keep() / (24 * time.Hour))
+	if data["Form"] == nil {
+		data["Form"] = formOf(shown)
 	}
 	if s.Bookings.DepositsWait != nil {
 		data["DepositsWait"] = s.Bookings.DepositsWait()
@@ -189,6 +180,9 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				// A time somebody held and let go was never a booking.
 				continue
 			}
+			if b.When.Blocked && !b.When.Live() {
+				continue
+			}
 			title := b.When.Service
 			if sv, ok := shown.Service(b.When.Service); ok {
 				title = sv.Title
@@ -200,6 +194,12 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra, ByHand: b.When.ByHand()}
 			row.Unsent = !row.Past && b.Who.Email != "" && s.Bookings.Unsent != nil && s.Bookings.Unsent(b.When.ID)
 			row.Missed = b.When.Missed != nil
+			row.Here, row.Dial = b.Who.Source == booking.Here, dial(b.Who.Phone)
+			if row.Blocked = b.When.Blocked; row.Blocked {
+				row.When += " to " + b.When.End().In(loc).Format("15:04")
+				rows = append(rows, row)
+				continue
+			}
 			row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)
 			if row.CancelledBy == booking.Unpaid {
 				row.CancelledBy = "site: the deposit came too late"
@@ -213,8 +213,20 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 			rows = append(rows, row)
 		}
 		data["Rows"], data["Upcoming"] = rows, upcoming
+		data["CanAdd"] = setup != nil && s.Bookings.Add != nil && s.Bookings.Block != nil
+		today := now.In(loc).Format(time.DateOnly)
+		if data["Today"] = today; data["Add"] == nil {
+			data["Add"] = newAdd(today)
+		}
+		if data["Block"] == nil {
+			data["Block"] = &blockForm{Date: today}
+		}
 	}
 	data["Told"] = s.Bookings.Told != nil && s.Bookings.Told()
+	if setup != nil {
+		data["ToPlace"], data["Beyond"] = s.notPlaced(p, setup), s.beyondHours()
+		s.tellMe(data, r, p, "bookings")
+	}
 	s.render(w, r, "bookings.html", data)
 }
 
@@ -262,6 +274,10 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
 	back := func(msg string, err error) {
 		v := "m=" + url.QueryEscape(msg)
 		if err != nil {
@@ -269,13 +285,61 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/bookings?"+v, http.StatusSeeOther)
 	}
+	// Not kept: the screen again, with what they wrote still in its form.
+	again := func(form string, typed any, problem string) {
+		data := map[string]any{"Title": "Bookings", "Nav": "bookings", "Principal": p, "Error": problem, form: typed, "Status": http.StatusUnprocessableEntity}
+		switch f := typed.(type) {
+		case *bookingForm:
+			data["Problems"] = f.Faults
+		case *addForm:
+			data["Problems"] = f.Faults
+		case *blockForm:
+			data["Problems"] = f.Faults
+		}
+		s.bookingsPage(w, r, p, data, "")
+	}
 	do := r.FormValue("do")
+	if do == "add" || do == "block" {
+		if s.Bookings.Add == nil || s.Bookings.Block == nil {
+			http.NotFound(w, r)
+			return
+		}
+		setup, err := s.Bookings.Setup()
+		if err == nil && setup == nil {
+			err = errors.New("say how the site takes bookings first, below")
+		}
+		if err != nil {
+			back("", err)
+			return
+		}
+		if do == "add" {
+			f := readAdd(r.PostForm)
+			said, problem := f.keep(setup, func(a booking.ByHand) (bool, error) { return s.Bookings.Add(a, p.actor()) })
+			if said != "" {
+				back(said, nil)
+				return
+			}
+			again("Add", f, problem)
+			return
+		}
+		f := readBlock(r.PostForm)
+		said, problem := f.keep(setup, func(from, to time.Time, why string) (int, error) { return s.Bookings.Block(from, to, why, p.actor()) })
+		if said != "" {
+			back(said, nil)
+			return
+		}
+		again("Block", f, problem)
+		return
+	}
 	if do == "cancel" {
 		erase := r.FormValue("erase") == "1"
 		err := s.Bookings.Cancel(r.FormValue("id"), erase, p.actor())
 		msg := "Cancelled. The time is free again."
 		if erase {
 			msg = "Cancelled, and who booked it is forgotten."
+		}
+		if r.FormValue("blocked") == "1" {
+			msg = "That time can be booked again."
 		}
 		back(msg, err)
 		return
@@ -325,14 +389,19 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 		back(map[bool]string{true: "Paused: no new bookings are taken, and those made stand.",
 			false: "Bookings are taken again."}[setup.Paused], err)
 	case "setup":
-		setup, err := setupFromForm(r)
-		if err == nil {
-			if prior, perr := s.Bookings.Setup(); perr == nil && prior != nil {
-				setup.Feed, setup.Paused = prior.Feed, prior.Paused
-			}
-			err = s.Bookings.Save(setup, "setup", p.actor())
+		setup, typed := readSetup(r.PostForm)
+		if len(typed.Faults) > 0 {
+			again("Form", typed, "")
+			return
 		}
-		back("Saved. A page offers these times with a booking section naming a service.", err)
+		if prior, err := s.Bookings.Setup(); err == nil && prior != nil {
+			setup.Feed, setup.Paused = prior.Feed, prior.Paused
+		}
+		if err := s.Bookings.Save(setup, "setup", p.actor()); err != nil {
+			again("Form", typed, asNotice(err.Error()))
+			return
+		}
+		back("Saved.", nil)
 	case "feed", "feed-off":
 		if s.Bookings.Feed == nil {
 			http.NotFound(w, r)
@@ -350,61 +419,4 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}
-}
-
-// setupFromForm reads the setup form: the zone, a line of spans a day,
-// closed dates a line each, the limits, and a row a service.
-func setupFromForm(r *http.Request) (*booking.Setup, error) {
-	s := &booking.Setup{Zone: strings.TrimSpace(r.FormValue("zone")), Week: map[string][]booking.Span{}}
-	for _, d := range booking.Days {
-		for _, part := range strings.Split(r.FormValue("week_"+d), ",") {
-			if part = strings.TrimSpace(part); part == "" {
-				continue
-			}
-			sp, err := booking.ParseSpan(part)
-			if err != nil {
-				return nil, errors.New(dayLabels[d] + ": " + err.Error())
-			}
-			s.Week[d] = append(s.Week[d], sp)
-		}
-	}
-	for _, line := range strings.Split(r.FormValue("closed"), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			s.Closed = append(s.Closed, line)
-		}
-	}
-	num := func(name string) int { n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue(name))); return n }
-	s.NoticeHours, s.AheadDays, s.KeepDays = num("notice"), num("ahead"), num("keep")
-	names, titles := r.Form["svc_name"], r.Form["svc_title"]
-	minutes, buffers := r.Form["svc_minutes"], r.Form["svc_buffer"]
-	prices, abouts, deposits := r.Form["svc_price"], r.Form["svc_about"], r.Form["svc_deposit"]
-	s.DepositTerms = strings.TrimSpace(r.FormValue("deposit_terms"))
-	currency := strings.ToUpper(strings.TrimSpace(r.FormValue("currency")))
-	at := func(list []string, i int) string {
-		if i < len(list) {
-			return strings.TrimSpace(list[i])
-		}
-		return ""
-	}
-	for i := range names {
-		name := strings.ToLower(at(names, i))
-		if name == "" && at(titles, i) == "" {
-			continue
-		}
-		m, _ := strconv.Atoi(at(minutes, i))
-		b, _ := strconv.Atoi(at(buffers, i))
-		var deposit int64
-		if v := at(deposits, i); v != "" {
-			amount, err := spend.ParseAmount(v, currency)
-			if err != nil {
-				return nil, errors.New("The deposit for " + at(titles, i) + ": " + err.Error())
-			}
-			if deposit = amount; deposit > 0 {
-				s.Currency = currency
-			}
-		}
-		s.Services = append(s.Services, booking.Service{Name: name, Title: at(titles, i), Minutes: m, Buffer: b,
-			Price: at(prices, i), About: at(abouts, i), Deposit: deposit})
-	}
-	return s, nil
 }

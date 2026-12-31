@@ -152,6 +152,9 @@
     {{range $files}}<option value="{{if eq .ID $f.Asset}}{{$f.Value}}{{else}}/media/{{.ID}}{{end}}"{{if eq .ID $f.Asset}} selected{{end}}>{{if .Alt}}{{.Alt}}{{else}}{{.Name}}{{end}}</option>{{end}}
   </select>
   <p class="hint" id="{{$f.ID}}-h">{{if index $all.More $f.Takes}}These are your 200 newest. {{end}}<a href="/media">Bring in another</a>, and it is on this list.</p>
+  {{else if $f.Choices}}<select id="{{$f.ID}}" name="v.{{$f.Path}}"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}}>
+    {{range $f.Choices}}<option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
   {{else if eq $f.Kind "icon"}}<select id="{{$f.ID}}" name="v.{{$f.Path}}"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}}>
     <option value="">None</option>
     {{$has := not $f.Value}}{{range $all.Icons}}{{if eq .Name $f.Value}}{{$has = true}}{{end}}{{end}}

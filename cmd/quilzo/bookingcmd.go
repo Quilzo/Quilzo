@@ -52,6 +52,11 @@ func loadBookingSetup(root string) (*booking.Setup, error) {
 	if err := dec.Decode(&s); err != nil {
 		return nil, fmt.Errorf("bookings.json: %w", err)
 	}
+	// Here and nowhere else, so that whatever reads how bookings are taken has
+	// the business's own closed days with it. Details that cannot be read are
+	// said on their own screen, and take nobody's bookings away.
+	d, _ := loadBusiness(root)
+	s.Follow(d)
 	return &s, nil
 }
 
@@ -61,8 +66,12 @@ func saveBookingSetup(root string, s *booking.Setup, caller *Caller, what string
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 		return fmt.Errorf("how the site takes bookings changes what it offers at once, as publishing does: %w", err)
 	}
-	if err := s.Validate(); err != nil {
-		return err
+	// Stopping and starting change nothing that could be wrong, and a setup from
+	// before a rule there is now can still be stopped.
+	if what != "pause" && what != "resume" && what != "feed off" {
+		if err := s.Validate(); err != nil {
+			return err
+		}
 	}
 	body, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -136,6 +145,10 @@ func cmdBooking(root string, args []string) error {
 		body, _ := json.MarshalIndent(bookingExample(), "", "  ")
 		_, err := os.Stdout.Write(append(body, '\n'))
 		return err
+	case "add":
+		return bookingAddCmd(root, args[1:], caller)
+	case "block":
+		return bookingBlockCmd(root, args[1:], caller)
 	case "cancel":
 		return bookingCancelCmd(root, args[1:], caller)
 	case "paid", "returned":
@@ -167,7 +180,7 @@ func cmdBooking(root string, args []string) error {
 	case "feed":
 		return bookingFeedCmd(root, args[1:], caller)
 	default:
-		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, cancel, missed, paid, returned, pause, resume or feed", args[0])}
+		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, add, block, cancel, missed, paid, returned, pause, resume or feed", args[0])}
 	}
 }
 
@@ -243,8 +256,17 @@ func bookingList(root string, args []string, caller *Caller) error {
 		if s := depositState(b.When, loc); s != "" {
 			state = fmt.Sprintf(" %s%s%s", dim, s, reset)
 		}
-		w.Human("%s  %s  %s, %d min  %s <%s>%s%s\n", b.When.Start.In(loc).Format("Mon 2 Jan 15:04"), b.When.ID,
-			b.When.Service, b.When.Minutes, b.Who.Name, b.Who.Email, phoneSuffix(b.Who.Phone), state)
+		at := b.When.Start.In(loc).Format("Mon 2 Jan 15:04")
+		if b.When.Blocked {
+			w.Human("%s  %s  blocked, %d min  %s%s\n", at, b.When.ID, b.When.Minutes, printable(b.Who.Note), state)
+			continue
+		}
+		address := ""
+		if b.Who.Email != "" {
+			address = " <" + b.Who.Email + ">"
+		}
+		w.Human("%s  %s  %s, %d min  %s%s%s%s\n", at, b.When.ID,
+			b.When.Service, b.When.Minutes, b.Who.Name, address, phoneSuffix(b.Who.Phone), state)
 		if b.Who.Note != "" {
 			w.Human("      %s%s%s\n", dim, strings.ReplaceAll(b.Who.Note, "\n", " / "), reset)
 		}
@@ -363,6 +385,7 @@ func bookingSetupCmd(root string, args []string, caller *Caller) error {
 	if err := dec.Decode(&s); err != nil {
 		return fmt.Errorf("%s: %w", args[0], err)
 	}
+	s.NameServices()
 	// The feed is set by `quilzo booking feed`, never by a file.
 	if prior, err := loadBookingSetup(root); err == nil && prior != nil {
 		s.Feed = prior.Feed
@@ -441,18 +464,20 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		}
 	}
 	action := "booking.cancelled"
-	if erase {
+	if x.Blocked {
+		action = "booking.unblock"
+	} else if erase {
 		action = "booking.erased"
 	}
 	if err := recordE(root, caller.auditRecord(action, "/book/"+x.Service, audit.Success,
 		map[string]string{"booking": id})); err != nil {
 		return err
 	}
-	if x.NeverPaid() {
+	if x.NeverPaid() || x.Blocked {
 		// It was never told of as a booking, so its end is not either.
 		return untold
 	}
-	tellOfBooking(root, "booking-cancelled", x.Service, id)
+	bookedHere(root, "booking-cancelled", x.Service, id, caller)
 	return untold
 }
 
@@ -562,6 +587,15 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			return book.List(now.AddDate(0, 0, -back), now.AddDate(0, 0, ahead))
 		},
 		Clock: shopZone(root),
+		First: func() *booking.Setup { return firstBookingSetup(root) },
+		Add: func(a booking.ByHand, by admin.Actor) (bool, error) {
+			_, outside, err := addBooking(root, a, signedIn(by))
+			return outside, err
+		},
+		Block: func(from, to time.Time, why string, by admin.Actor) (int, error) {
+			_, stand, err := blockTime(root, from, to, why, signedIn(by))
+			return stand, err
+		},
 		Unsettled: func() ([]booking.Booking, error) {
 			book, err := openBookings(root)
 			if err != nil {
@@ -676,12 +710,14 @@ func bookingCalendar(root string) ([]byte, error) {
 		if b.When.Held() {
 			title = "Held, not paid yet: " + title
 		}
-		about := strings.TrimSpace(b.Who.Email + " " + b.Who.Phone)
-		if b.Who.Note != "" {
+		who, about := b.Who.Name, strings.TrimSpace(b.Who.Email+" "+b.Who.Phone)
+		if b.When.Blocked {
+			title, who = "Blocked", b.Who.Note
+		} else if b.Who.Note != "" {
 			about += "\n" + b.Who.Note
 		}
 		events = append(events, booking.Event{UID: b.When.ID + "@quilzo", Start: b.When.Start, End: b.When.End(),
-			Summary: title + ": " + b.Who.Name, Description: about, Cancelled: !b.When.Live()})
+			Summary: title + ": " + who, Description: about, Cancelled: !b.When.Live()})
 	}
 	return booking.ICS(siteName(root)+" bookings", events, now), nil
 }

@@ -225,3 +225,22 @@ func TestAFailedPaymentsLongReasonIsCutBetweenCharacters(t *testing.T) {
 		t.Fatalf("ends %q", got[len(got)-3:])
 	}
 }
+
+// What somebody types beside a price is read as they mean it, and a sign of
+// another currency is refused rather than dropped.
+func TestATypedAmount(t *testing.T) {
+	for _, c := range []struct {
+		in, currency string
+		want         int64
+	}{{"£10", "GBP", 1000}, {" £ 10.50 ", "GBP", 1050}, {"10 GBP", "GBP", 1000}, {"gbp 10", "GBP", 1000}, {"12,50", "EUR", 1250}, {"12,50 €", "EUR", 1250},
+		{"1,250.00", "USD", 125000}, {"1,250", "USD", 125000}, {"$10", "AUD", 1000}, {"A$10", "AUD", 1000}, {"¥500", "JPY", 500}, {"£10", "EGP", 1000}, {"10", "SEK", 1000}} {
+		if got, err := ParseTyped(c.in, c.currency); err != nil || got != c.want {
+			t.Errorf("%q in %s: %d %v", c.in, c.currency, got, err)
+		}
+	}
+	for _, c := range [][2]string{{"€10", "GBP"}, {"£10", "EUR"}, {"€10", "SEK"}, {"ten", "GBP"}, {"", "GBP"}, {"from £10", "GBP"}, {"-£10", "GBP"}, {"1,2,3", "GBP"}} {
+		if got, err := ParseTyped(c[0], c[1]); err == nil {
+			t.Errorf("%q in %s is taken as %d", c[0], c[1], got)
+		}
+	}
+}

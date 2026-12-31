@@ -1113,6 +1113,7 @@
     var id = idOf(f), input;
     if (f.kind === "picture") return pictureBox(f, id);
     if (f.kind === "icon") return iconBox(f, id);
+    if (f.choices && f.choices.length) return choiceBox(f, id);
     if (!state.readonly && !blank(f) && asked(says(f)).length && !(chosen && chosen.whole)) return gapBox(f);
     if (f.kind === "link") return linkBox(f, id);
     if (f.kind === "file") return el("div", { "class": "change-field" }, [el("p", { "class": "change-label", text: f.label }), el("p", {}, el("a", { href: "/change?view=list&page=" + encodeURIComponent(page), text: "Choose it on the list" }))]);
@@ -1255,6 +1256,20 @@
     more.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); set(); } });
     shape();
     return el("div", { "class": "change-field" }, [labelOf(f, id), pick, rest, el("p", { id: id + "-e", "class": "hint bad", hidden: true })]);
+  }
+
+  // choiceBox is for what can say only one of a few things of the site's own,
+  // such as which service is booked. With the arrow keys it is chosen when the
+  // list is left, for they pass by the others.
+  function choiceBox(f, id) {
+    var pick = el("select", { id: id, disabled: !!state.readonly, "aria-describedby": id + "-e" }, f.choices.map(function (c) { return el("option", { value: c.value, text: c.label }); }));
+    pick.value = f.value || "";
+    var hand = pointed(pick), left = false;
+    function set() { left = false; f.redraw = true; wait(f, pick.value); keep(f); }
+    pick.addEventListener("change", function () { left = !hand(); if (!left) set(); });
+    pick.addEventListener("blur", function () { if (left) set(); });
+    pick.addEventListener("keydown", function (e) { if (e.key === "Enter" && left) { e.preventDefault(); set(); } });
+    return el("div", { "class": "change-field" }, [labelOf(f, id), pick, el("p", { id: id + "-e", "class": "hint bad", hidden: true })]);
   }
 
   function pictureBox(f, id) {

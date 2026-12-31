@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/medialib"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -274,9 +275,30 @@ func sectionAdd(root string, args []string) error {
 		if where < 0 {
 			where = len(section.On(body))
 		}
-		next, err := section.Insert(body, pos[1], where)
+		own, err := siteOwn(root, body, pos[1])
+		if err != nil {
+			return nil, "", err
+		}
+		next, err := section.InsertWith(body, pos[1], where, own)
 		return next, fmt.Sprintf("add a %s section to %s", pos[1], pos[0]), err
 	})
+}
+
+// siteOwn is what a new section of a kind says of this site instead of the
+// sample: a booking section books a service there is.
+func siteOwn(root string, body any, kind string) (map[string]string, error) {
+	if kind != "booking" {
+		return nil, nil
+	}
+	setup, err := loadBookingSetup(root)
+	if err != nil || setup == nil {
+		return nil, err
+	}
+	svc, ok := setup.NextFor(public.BookedOn(body))
+	if !ok {
+		return nil, nil
+	}
+	return map[string]string{"service": svc.Name}, nil
 }
 
 func sectionRemove(root string, args []string) error {

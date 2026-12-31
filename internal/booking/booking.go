@@ -6,14 +6,15 @@
 //
 // # What it is, and is not
 //
-// One calendar: one person or one room, taking one booking at a time. The
-// site says its hours each week in its own time zone, the days it is
-// closed, and the services it offers, each with how long it takes and how
-// long to leave after it. A visitor picks a free time, says who they are,
-// and is booked; they can add it to their calendar and cancel it from the
-// page they were given. Several staff with calendars of their own, rooms,
-// deposits and recurring appointments are not here: each is a product of
-// its own, and a site that needs one needs a booking system, not a page.
+// One calendar: one person or one room, or several who share its hours, taking
+// as many bookings at a time as there are of them. The site says its hours
+// each week in its own time zone, the days it is closed, and the services it
+// offers, each with how long it takes and how long to leave after it. A
+// visitor picks a free time, says who they are, and is booked; they can add it
+// to their calendar and cancel it from the page they were given. Staff with
+// calendars of their own, rooms and recurring appointments are not here: each
+// is a product of its own, and a site that needs one needs a booking system,
+// not a page.
 //
 // # Who reads what
 //
@@ -36,13 +37,18 @@ package booking
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // a site's zone resolves the same on every host
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/spend"
 )
@@ -56,6 +62,9 @@ type Setup struct {
 	Week map[string][]Span `json:"week"`
 	// Closed are dates, YYYY-MM-DD, with no bookings at all.
 	Closed []string `json:"closed,omitempty"`
+	// AtOnce is how many can be booked for one time, whatever each is for:
+	// two groomers, three chairs. 0 is one.
+	AtOnce int `json:"at_once,omitempty"`
 	// NoticeHours is how soon a booking may start: a time less than this
 	// many hours away is not offered.
 	NoticeHours int `json:"notice_hours,omitempty"`
@@ -75,6 +84,10 @@ type Setup struct {
 	// Feed is the hash of the owner's calendar feed token, empty for no
 	// feed. See FeedHash.
 	Feed string `json:"feed,omitempty"`
+
+	// special are the hours of the days unlike their week, by date: see
+	// Follow. They are the business's, and never kept here.
+	special map[string][]Span
 }
 
 // Service is one thing that can be booked.
@@ -104,12 +117,13 @@ const (
 	MaxSpans     = 4
 	MaxClosed    = 400
 	MaxMinutes   = 8 * 60
+	MaxAtOnce    = 50
 )
 
 var (
 	reName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 	reDate = lazyre.New(`^\d{4}-\d{2}-\d{2}$`)
-	reTime = lazyre.New(`^([01]\d|2[0-3]):[0-5]\d$`)
+	reTime = lazyre.New(`^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$`)
 	// Days are the week's keys, Monday first as people write a week.
 	Days = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 )
@@ -136,7 +150,7 @@ func (s *Span) UnmarshalJSON(b []byte) error {
 // ParseSpan reads "09:00-12:30".
 func ParseSpan(v string) (Span, error) {
 	from, to, ok := strings.Cut(strings.TrimSpace(v), "-")
-	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+	from, to = twoDigits(from), twoDigits(to)
 	if !ok || !reTime.MatchString(from) || !reTime.MatchString(to) {
 		return Span{}, fmt.Errorf("%q is not a span of hours, such as 09:00-12:30", v)
 	}
@@ -144,6 +158,32 @@ func ParseSpan(v string) (Span, error) {
 		return Span{}, fmt.Errorf("%q ends before it starts", v)
 	}
 	return Span{From: from, To: to}, nil
+}
+
+// twoDigits is 9:00 as 09:00.
+func twoDigits(s string) string {
+	if s = strings.TrimSpace(s); len(s) == len("9:00") {
+		return "0" + s
+	}
+	return s
+}
+
+// ParseDay reads a day's hours as people write them, "9-12.30, 1.30pm-5", the
+// way the business's own hours are read, and an empty line as closed.
+func ParseDay(v string) ([]Span, error) {
+	h, err := business.Hours(v)
+	if err != nil || h == "" {
+		return nil, err
+	}
+	var out []Span
+	for _, p := range strings.Split(h, ", ") {
+		from, to, _ := strings.Cut(p, "-")
+		if minutesOf(to) <= minutesOf(from) {
+			return nil, fmt.Errorf("%s goes past midnight; write %s-24:00 here and 00:00-%s on the next day", p, from, to)
+		}
+		out = append(out, Span{From: from, To: to})
+	}
+	return out, nil
 }
 
 func minutesOf(hhmm string) int {
@@ -191,30 +231,93 @@ func (s *Setup) Service(name string) (Service, bool) {
 	return Service{}, false
 }
 
+// Called finds a service by its name, or by its title as people say it.
+func (s *Setup) Called(v string) (Service, bool) {
+	v = strings.TrimSpace(v)
+	if sv, ok := s.Service(v); ok {
+		return sv, true
+	}
+	for _, sv := range s.Services {
+		if strings.EqualFold(sv.Title, v) {
+			return sv, true
+		}
+	}
+	return Service{}, false
+}
+
+// NextFor is the service for one more booking section on a page that books some
+// already: the first it has none of yet.
+func (s *Setup) NextFor(booked []string) (Service, bool) {
+	for _, sv := range s.Services {
+		if !slices.Contains(booked, sv.Name) {
+			return sv, true
+		}
+	}
+	if len(s.Services) == 0 {
+		return Service{}, false
+	}
+	return s.Services[0], true
+}
+
+// Fault is one thing wrong with a setup: where, and what to do about it. One
+// list of them is said on the command line and beside the boxes of the form.
+type Fault struct {
+	// At is what it is about: zone, week.mon, closed, at_once, notice, ahead,
+	// keep, currency, terms, services or feed, and of a service name, title,
+	// minutes, buffer, price, about or deposit.
+	At string
+	// Service is which service it is about, counted from 0, or -1.
+	Service int
+	Says    string
+}
+
 // Validate says everything wrong with a setup at once.
 func (s *Setup) Validate() error {
 	var errs []string
-	bad := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
+	for _, f := range s.Faults() {
+		said := f.Says
+		if day, ok := strings.CutPrefix(f.At, "week."); ok {
+			said = day + ": " + said
+		}
+		if f.Service >= 0 {
+			said = "service " + s.Services[f.Service].Name + ": " + said
+		}
+		errs = append(errs, said)
+	}
+	if len(errs) > 0 {
+		sort.Strings(errs)
+		return fmt.Errorf("the bookings setup is not usable:\n  %s", strings.Join(errs, "\n  "))
+	}
+	return nil
+}
+
+// Faults is everything wrong with a setup.
+func (s *Setup) Faults() []Fault {
+	var out []Fault
+	bad := func(at, f string, a ...any) {
+		out = append(out, Fault{At: at, Service: -1, Says: fmt.Sprintf(f, a...)})
+	}
 	if _, err := s.Location(); err != nil {
-		bad("%v", err)
+		bad("zone", "%v", err)
 	}
 	open := false
-	for day, spans := range s.Week {
+	for _, day := range slices.Sorted(maps.Keys(s.Week)) {
+		spans, at := s.Week[day], "week."+day
 		if !known(day) {
-			bad("%q is not a day; use mon, tue, wed, thu, fri, sat or sun", day)
+			bad(at, "%q is not a day; use mon, tue, wed, thu, fri, sat or sun", day)
 			continue
 		}
 		if len(spans) > MaxSpans {
-			bad("%s has %d spans; at most %d", day, len(spans), MaxSpans)
+			bad(at, "%d spans of hours; at most %d", len(spans), MaxSpans)
 		}
 		sorted := append([]Span(nil), spans...)
 		sort.Slice(sorted, func(i, j int) bool { return sorted[i].From < sorted[j].From })
 		for i, sp := range sorted {
 			if _, err := ParseSpan(sp.String()); err != nil {
-				bad("%s: %v", day, err)
+				bad(at, "%v", err)
 			}
 			if i > 0 && minutesOf(sp.From) < minutesOf(sorted[i-1].To) {
-				bad("%s: %s overlaps %s", day, sp, sorted[i-1])
+				bad(at, "%s overlaps %s", sp, sorted[i-1])
 			}
 		}
 		if len(spans) > 0 {
@@ -222,78 +325,144 @@ func (s *Setup) Validate() error {
 		}
 	}
 	if !open && len(s.Services) > 0 {
-		bad("no day has opening hours, so nothing could be booked")
+		bad("week", "no day has opening hours, so nothing could be booked")
 	}
 	if len(s.Closed) > MaxClosed {
-		bad("%d closed dates; at most %d", len(s.Closed), MaxClosed)
+		bad("closed", "%d closed dates; at most %d", len(s.Closed), MaxClosed)
 	}
 	for _, d := range s.Closed {
 		if _, err := time.Parse("2006-01-02", d); err != nil || !reDate.MatchString(d) {
-			bad("%q is not a date, such as 2026-12-25", d)
+			bad("closed", "%q is not a date, such as 2026-12-25", d)
 		}
+	}
+	if s.AtOnce < 0 || s.AtOnce > MaxAtOnce {
+		bad("at_once", "1 to %d can be booked for one time", MaxAtOnce)
 	}
 	if s.NoticeHours < 0 || s.NoticeHours > 24*30 {
-		bad("notice is 0 to %d hours", 24*30)
+		bad("notice", "notice is 0 to %d hours", 24*30)
 	}
 	if s.AheadDays < 0 || s.AheadDays > MaxAhead {
-		bad("bookings are taken up to %d days ahead", MaxAhead)
+		bad("ahead", "bookings are taken up to %d days ahead", MaxAhead)
 	}
 	if s.KeepDays < 0 || s.KeepDays > MaxKeep {
-		bad("who booked is kept for at most %d days", MaxKeep)
+		bad("keep", "who booked is kept for at most %d days", MaxKeep)
 	}
 	if len(s.Services) > MaxServices {
-		bad("%d services; at most %d", len(s.Services), MaxServices)
+		bad("services", "%d services; at most %d", len(s.Services), MaxServices)
 	}
 	seen, deposits := map[string]bool{}, false
-	for _, sv := range s.Services {
-		if !reName.MatchString(sv.Name) {
-			bad("%q is not a service name: lower case letters, digits and dashes", sv.Name)
+	for i, sv := range s.Services {
+		bad := func(at, f string, a ...any) {
+			out = append(out, Fault{At: at, Service: i, Says: fmt.Sprintf(f, a...)})
 		}
-		if seen[sv.Name] {
-			bad("two services are called %s", sv.Name)
+		if !reName.MatchString(sv.Name) {
+			bad("name", "%q is not a service name: lower case letters, digits and dashes", sv.Name)
+		} else if seen[sv.Name] {
+			bad("name", "two services are called %s", sv.Name)
 		}
 		seen[sv.Name] = true
 		if t := strings.TrimSpace(sv.Title); t == "" || utf8.RuneCountInString(t) > 80 {
-			bad("service %s needs a title of at most 80 characters", sv.Name)
+			bad("title", "say what it is called, in at most 80 characters")
 		}
-		if sv.Minutes < 5 || sv.Minutes > MaxMinutes || sv.Minutes%5 != 0 {
-			bad("service %s takes %d minutes; it takes 5 to %d, in fives", sv.Name, sv.Minutes, MaxMinutes)
+		switch {
+		case sv.Minutes == 0:
+			bad("minutes", "say how many minutes it takes, 5 to %d, in fives", MaxMinutes)
+		case sv.Minutes < 5 || sv.Minutes > MaxMinutes || sv.Minutes%5 != 0:
+			bad("minutes", "it takes %d minutes; it can take 5 to %d, in fives", sv.Minutes, MaxMinutes)
 		}
 		if sv.Buffer < 0 || sv.Buffer > 240 || sv.Buffer%5 != 0 {
-			bad("service %s leaves %d minutes after it; 0 to 240, in fives", sv.Name, sv.Buffer)
+			bad("buffer", "it leaves %d minutes after it; it can leave 0 to 240, in fives", sv.Buffer)
 		}
-		if utf8.RuneCountInString(sv.Price) > 40 || utf8.RuneCountInString(sv.About) > 300 {
-			bad("service %s: a price is at most 40 characters and a description 300", sv.Name)
+		if utf8.RuneCountInString(sv.Price) > 40 {
+			bad("price", "a price is at most 40 characters")
+		}
+		if utf8.RuneCountInString(sv.About) > 300 {
+			bad("about", "a description is at most 300 characters")
 		}
 		if sv.Deposit < 0 || sv.Deposit > MaxDeposit {
-			bad("service %s asks for a deposit no card would pay", sv.Name)
+			bad("deposit", "it asks for a deposit no card would pay")
+		} else if price, err := spend.ParseTyped(sv.Price, s.Currency); err == nil && sv.Deposit > price {
+			// Only against a price that is a plain amount: "from £30" and "ask"
+			// say nothing a deposit can be more than.
+			bad("deposit", "the deposit is more than the price, %s", sv.Price)
 		}
 		deposits = deposits || sv.Deposit > 0
-		for _, v := range []string{sv.Title, sv.Price, sv.About} {
+		for at, v := range map[string]string{"title": sv.Title, "price": sv.Price, "about": sv.About} {
 			if strings.ContainsAny(v, "\r\n\x00") {
-				bad("service %s: one line each, please", sv.Name)
+				bad(at, "one line, please")
 			}
 		}
 	}
 	if utf8.RuneCountInString(s.DepositTerms) > 200 || strings.ContainsAny(s.DepositTerms, "\r\n\x00") {
-		bad("when a deposit comes back is said on one line of at most 200 characters")
+		bad("terms", "when a deposit comes back is said on one line of at most 200 characters")
 	}
 	if deposits {
 		if !spend.ValidCurrency(s.Currency) {
-			bad("a deposit needs its currency, such as GBP")
+			bad("currency", "a deposit needs its currency, such as GBP")
 		}
 		if strings.TrimSpace(s.DepositTerms) == "" {
-			bad("say when a deposit comes back, such as: It comes back if you cancel a day before")
+			bad("terms", "say when a deposit comes back, such as: It comes back if you cancel a day before")
 		}
 	}
 	if s.Feed != "" && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(s.Feed) {
-		bad("the feed is a hash, set by quilzo booking feed")
+		bad("feed", "the feed is a hash, set by quilzo booking feed")
 	}
-	if len(errs) > 0 {
-		sort.Strings(errs)
-		return fmt.Errorf("the bookings setup is not usable:\n  %s", strings.Join(errs, "\n  "))
+	return out
+}
+
+// NameServices gives each service with no name one made from its title, since
+// the name is only how a page and a link say which it is.
+func (s *Setup) NameServices() {
+	taken := map[string]bool{}
+	for _, sv := range s.Services {
+		taken[sv.Name] = true
 	}
-	return nil
+	for i := range s.Services {
+		if s.Services[i].Name != "" {
+			continue
+		}
+		base := NameOf(s.Services[i].Title)
+		name := base
+		for n := 2; taken[name]; n++ {
+			tail := "-" + strconv.Itoa(n)
+			name = strings.TrimRight(base[:min(len(base), maxName-len(tail))], "-") + tail
+		}
+		taken[name], s.Services[i].Name = true, name
+	}
+}
+
+// maxName is how long a service's name may be (reName).
+const maxName = 40
+
+// NameOf is a title as a name: "Café & cake" is cafe-cake, and one with no
+// letter there is a spelling for is "service".
+func NameOf(title string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.ToLower(title) {
+		w, ok := string(r), r >= 'a' && r <= 'z' || r >= '0' && r <= '9'
+		if !ok {
+			w, ok = asciifold.Spell(r)
+		}
+		if !ok {
+			gap = gap || r != '\'' && r != '’'
+			continue
+		}
+		if gap && b.Len() > 0 && w != "" {
+			b.WriteByte('-')
+		}
+		gap = gap && w == ""
+		b.WriteString(w)
+	}
+	name := b.String()
+	if name == "" {
+		return "service"
+	}
+	// The site has addresses of its own at /book/cancel and /book/deposit.
+	if name[0] < 'a' || slices.Contains([]string{"cancel", "deposit", "feed"}, name) {
+		name = "service-" + name
+	}
+	return strings.TrimRight(name[:min(len(name), maxName)], "-")
 }
 
 func known(day string) bool {
@@ -324,6 +493,8 @@ type Busy struct {
 	// the site.
 	Cancelled *time.Time `json:"cancelled,omitempty"`
 	By        string     `json:"by,omitempty"`
+	// Blocked is a time nobody can book, put there by the business itself.
+	Blocked bool `json:"blocked,omitempty"`
 	// Hold is until when it is kept with its deposit not paid, and Paid when
 	// that was; both are nil where none was asked for (deposit.go).
 	Hold *time.Time `json:"hold,omitempty"`
@@ -359,19 +530,100 @@ type Slot struct {
 	Label string // 10:30
 }
 
+// Follow has the calendar keep to the days the business says are unlike their
+// week. They stood on the contact page and not here, so somebody could book a
+// day the site itself said was closed.
+func (s *Setup) Follow(d *business.Details) {
+	s.special = map[string][]Span{}
+	if d == nil {
+		return
+	}
+	for _, sp := range d.Special {
+		day, err := time.Parse(time.DateOnly, sp.From)
+		if err != nil {
+			continue
+		}
+		spans := spansOf(sp.Hours)
+		for last := max(sp.From, sp.To); day.Format(time.DateOnly) <= last; day = day.AddDate(0, 0, 1) {
+			s.special[day.Format(time.DateOnly)] = spans
+		}
+	}
+}
+
+// spansOf is a day's hours as the business keeps them.
+func spansOf(hours string) []Span {
+	var out []Span
+	for _, p := range strings.Split(hours, ", ") {
+		from, to, ok := strings.Cut(p, "-")
+		if !ok {
+			continue
+		}
+		if minutesOf(to) <= minutesOf(from) {
+			to = "24:00" // a bar's evening, of which this day has its part
+		}
+		out = append(out, Span{From: from, To: to})
+	}
+	return out
+}
+
+// WeekOf is the week the business says it is open, to start from; nil when it
+// has not said.
+func WeekOf(d *business.Details) map[string][]Span {
+	if d == nil || d.Hours == nil {
+		return nil
+	}
+	week := map[string][]Span{}
+	for i, hours := range d.Hours {
+		if spans := spansOf(hours); len(spans) > 0 {
+			week[Days[i]] = spans
+		}
+	}
+	return week
+}
+
+// Beyond is the days of the week that can be booked at a time when the business
+// says that it is closed, by the week it gives.
+func (s *Setup) Beyond(open map[string][]Span) []string {
+	var out []string
+	for _, day := range Days {
+		for _, sp := range s.Week[day] {
+			if !slices.ContainsFunc(open[day], func(o Span) bool {
+				return minutesOf(o.From) <= minutesOf(sp.From) && minutesOf(sp.To) <= minutesOf(o.To)
+			}) {
+				out = append(out, day)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// Hours is when bookings are taken on a date: what the business says of that
+// day where it says anything, and its week's otherwise.
+func (s *Setup) Hours(day time.Time) []Span {
+	key := day.Format(time.DateOnly)
+	if slices.Contains(s.Closed, key) {
+		return nil
+	}
+	if spans, ok := s.special[key]; ok {
+		return spans
+	}
+	return s.Week[dayKey(day)]
+}
+
 // Free is the times a service can start, day by day, from now to the end
 // of what is booked ahead: within the hours, not on a closed date, not
 // sooner than the notice, and clear of every standing booking and its
 // buffer, whichever service it was for. Days with nothing free are left
 // out.
+//
+// They follow one another from when the day opens, and after a booking from
+// when it ends: with fixed steps alone, a quarter of an hour booked at nine
+// took the two hours from nine to eleven with it.
 func Free(s *Setup, svc Service, busy []Busy, now time.Time) ([]Day, error) {
 	loc, err := s.Location()
 	if err != nil {
 		return nil, err
-	}
-	closed := map[string]bool{}
-	for _, d := range s.Closed {
-		closed[d] = true
 	}
 	earliest := now.Add(time.Duration(s.NoticeHours) * time.Hour)
 	local := now.In(loc)
@@ -380,58 +632,112 @@ func Free(s *Setup, svc Service, busy []Busy, now time.Time) ([]Day, error) {
 	var days []Day
 	for i := 0; i <= s.Ahead(); i++ {
 		date := first.AddDate(0, 0, i)
-		key := date.Format("2006-01-02")
-		if closed[key] {
-			continue
-		}
 		var slots []Slot
-		for _, sp := range s.Week[dayKey(date)] {
-			// By the clock on the wall, not by adding durations, so a day
-			// the clocks change still offers ten o'clock at ten.
-			for m := minutesOf(sp.From); m+svc.Minutes <= minutesOf(sp.To); m += svc.Minutes + svc.Buffer {
-				start := time.Date(date.Year(), date.Month(), date.Day(), m/60, m%60, 0, 0, loc)
+		for _, sp := range s.Hours(date) {
+			step := max(svc.Minutes+svc.Buffer, 5)
+			for m := minutesOf(sp.From); m+svc.Minutes <= minutesOf(sp.To); {
+				start, was := onWall(date, m), m
+				m += step
 				// A time the clocks skipped is not offered: 01:30 on the
 				// night they go forward does not exist.
-				if start.Hour()*60+start.Minute() != m {
+				if start.Hour()*60+start.Minute() != was || start.Before(earliest) {
 					continue
 				}
-				if start.Before(earliest) || clash(busy, start, start.Add(need)) {
+				if free, next := room(busy, start, start.Add(need), s.AtOnce); !free {
+					next = next.In(loc)
+					if next.Format(time.DateOnly) != date.Format(time.DateOnly) {
+						break
+					}
+					// On to the next five minutes after it, and always further:
+					// an hour the clocks go through twice reads as earlier.
+					m = max((next.Hour()*60+next.Minute()+4)/5*5, was+5)
 					continue
 				}
 				slots = append(slots, Slot{Start: start, Label: start.Format("15:04")})
 			}
 		}
 		if len(slots) > 0 {
-			days = append(days, Day{Date: key, Label: date.Format("Monday 2 January"), Slots: slots})
+			days = append(days, Day{Date: date.Format(time.DateOnly), Label: date.Format("Monday 2 January"), Slots: slots})
 		}
 	}
 	return days, nil
 }
 
-// clash says whether [from, to) meets a standing booking, buffers included
-// on both sides.
-func clash(busy []Busy, from, to time.Time) bool {
-	for _, b := range busy {
-		if b.Live() && from.Before(b.Until) && b.Start.Before(to) {
-			return true
-		}
-	}
-	return false
+// onWall is a time of a day by the clock on the wall, not by adding hours to
+// midnight, so a day the clocks change still offers ten o'clock at ten.
+func onWall(day time.Time, minutes int) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), minutes/60, minutes%60, 0, 0, day.Location())
 }
 
-// Offered says whether a start time is one Free offers for a service now:
-// what a booking is checked against at the moment it is made, so a time
-// that was free when the page was read and is not any more is refused.
+// room says whether one more can be booked from one time to another, and if
+// not, when the first of those in its way is over. A time that was blocked
+// has room for nobody.
+func room(busy []Busy, from, to time.Time, atOnce int) (free bool, next time.Time) {
+	var met []Busy
+	for _, b := range busy {
+		if !b.Live() || !from.Before(b.Until) || !b.Start.Before(to) {
+			continue
+		}
+		met = append(met, b)
+		if next.IsZero() || b.Until.Before(next) {
+			next = b.Until
+		}
+	}
+	free = true
+	for _, b := range met {
+		// How many there are is most when one of them begins.
+		at, n := b.Start, 0
+		if at.Before(from) {
+			at = from
+		}
+		for _, o := range met {
+			if !o.Start.After(at) && at.Before(o.Until) {
+				n++
+			}
+		}
+		if b.Blocked || n >= max(atOnce, 1) {
+			free = false
+		}
+	}
+	return free, next
+}
+
+// Offered says whether a time can be booked: within the hours, not sooner
+// than the notice, and with room. It is what a booking is checked against at
+// the moment it is made, so a time that was free when the page was read and
+// is not any more is refused.
+//
+// Not whether it is one that Free offers at this moment. Those move when
+// somebody else books or cancels earlier the same day, and a time that
+// somebody was shown and that is still free is theirs.
 func Offered(s *Setup, svc Service, busy []Busy, now, start time.Time) bool {
-	days, err := Free(s, svc, busy, now)
+	loc, err := s.Location()
 	if err != nil {
 		return false
 	}
-	for _, d := range days {
-		for _, sl := range d.Slots {
-			if sl.Start.Equal(start) {
-				return true
-			}
+	at, today := start.In(loc), now.In(loc)
+	last := time.Date(today.Year(), today.Month(), today.Day()+s.Ahead()+1, 0, 0, 0, 0, loc)
+	if at.Before(now.Add(time.Duration(s.NoticeHours)*time.Hour)) || !at.Before(last) {
+		return false
+	}
+	if !s.open(svc, at) {
+		return false
+	}
+	free, _ := room(busy, start, start.Add(time.Duration(svc.Minutes+svc.Buffer)*time.Minute), s.AtOnce)
+	return free
+}
+
+// open says whether a service can start at a time within the hours of its
+// day, by the clock the time is given on.
+func (s *Setup) open(svc Service, at time.Time) bool {
+	m := at.Hour()*60 + at.Minute()
+	if !onWall(at, m).Equal(at) {
+		return false // with seconds in it, or the second of an hour that comes twice
+	}
+	for _, sp := range s.Hours(at) {
+		from := minutesOf(sp.From)
+		if m >= from && m+svc.Minutes <= minutesOf(sp.To) && (m%5 == 0 || (m-from)%5 == 0) {
+			return true
 		}
 	}
 	return false

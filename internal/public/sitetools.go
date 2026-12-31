@@ -339,7 +339,7 @@ func (st *Site) toolFreeTimes(_ *http.Request, args map[string]any) (any, string
 				break
 			}
 		}
-		m := map[string]any{"service": svc.Title, "minutes": svc.Minutes, "free": free, "book_on": st.absoluteURL(page) + "#book"}
+		m := map[string]any{"service": svc.Title, "minutes": svc.Minutes, "free": free, "book_on": st.absoluteURL(page) + "?" + url.Values{bookAsked: {svc.Name}}.Encode() + "#book"}
 		if svc.Price != "" {
 			m["price"] = svc.Price
 		}

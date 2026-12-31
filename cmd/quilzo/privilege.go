@@ -823,6 +823,8 @@ var commandNeeds = map[string]need{
 	"booking list":    {action: auth.ActEditDraft},
 	"booking setup":   {action: auth.ActView},
 	"booking example": {action: auth.ActView},
+	"booking add":     {action: auth.ActEditDraft},
+	"booking block":   {action: auth.ActEditDraft},
 	"booking cancel":  {action: auth.ActEditDraft},
 	"booking missed":  {action: auth.ActEditDraft},
 	"booking pause":   {action: auth.ActPublish},

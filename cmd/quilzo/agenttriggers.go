@@ -502,7 +502,7 @@ func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 			for i := range events {
 				e := events[i]
 				st.Cursors[l.Source] = e.Seq
-				if notify[e.Type] {
+				if notify[e.Type] && !doneHere(e) {
 					notices = append(notices, e)
 				}
 				if e.Type == event.PagePublished && l.Source == event.Admin {

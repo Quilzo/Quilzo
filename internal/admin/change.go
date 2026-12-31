@@ -104,6 +104,8 @@ type changeField struct {
 	Look bool `json:"look,omitempty"`
 	// Card is which entry it is in, counted from 1, 0 for the part itself.
 	Card int `json:"card,omitempty"`
+	// Choices are all that it can say, for one that is chosen.
+	Choices []fieldChoice `json:"choices,omitempty"`
 	// AltPath is where the words this page has for a picture are.
 	AltPath string `json:"alt,omitempty"`
 	// Changed is a box that was refused because the page says something else
@@ -264,6 +266,7 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			if sort, _ := section.FileKind(c.Path); sort == string(media.Image) {
 				c.AltPath = c.Path[:strings.LastIndexByte(c.Path, '.')+1] + "alt"
 			}
+			c.Choices = s.choicesFor(kind, f.Path, f.Value)
 			part.Fields = append(part.Fields, c)
 		}
 		st.Parts = append(st.Parts, part)
@@ -846,7 +849,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 				return out, err
 			}
 		}
-		if value, err = asKept(at.path, value, pages); err != nil {
+		if value, err = s.valueFor(at, value, pages); err != nil {
 			return out, err
 		}
 		old, _ := section.Get(body, at.path)
@@ -962,7 +965,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			out.Say, out.called = "“"+block+"” is on the page.", "add “"+block+"”"
 		} else {
 			kind := form.Get("kind")
-			if next, err = section.Insert(pages[name], kind, place); err == nil {
+			if next, err = section.InsertWith(pages[name], kind, place, s.siteOwn(pages[name], kind, "")); err == nil {
 				next = leadTo(next, place, pages)
 			}
 			out.Say, out.called = fmt.Sprintf("“%s” is on the page. Change its words to yours.", section.PlainOf(kind).Name), fmt.Sprintf("add “%s”", section.PlainOf(kind).Name)
@@ -1050,7 +1053,7 @@ func (s *Server) setFields(name string, pages map[string]any, form url.Values) (
 				}
 			}
 		}
-		if value, err = asKept(at.path, value, pages); err != nil {
+		if value, err = s.valueFor(at, value, pages); err != nil {
 			return nil, "", fmt.Errorf("“%s”: %w", label, err)
 		}
 		if n++; n == 1 {

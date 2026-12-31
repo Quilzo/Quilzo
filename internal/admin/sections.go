@@ -13,8 +13,10 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -264,7 +266,7 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	switch strings.TrimSpace(r.FormValue("do")) {
 	case "add":
 		kind := strings.TrimSpace(r.FormValue("kind"))
-		if next, err = section.Insert(body, kind, at); err == nil {
+		if next, err = section.InsertWith(body, kind, at, s.siteOwn(body, kind, r.FormValue("service"))); err == nil {
 			next = leadTo(next, min(at, len(section.On(next))-1), pages)
 		}
 		msg = fmt.Sprintf("“%s” added to %s", section.PlainOf(kind).Name, name)
@@ -354,6 +356,11 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{
 		"did": strings.TrimSpace(r.FormValue("do")),
 	})
+	if r.FormValue("then") == "change" {
+		// From another screen: on to the page itself, where it is seen.
+		http.Redirect(w, r, "/change?"+url.Values{"page": {name}, "m": {"It is at the end of this page. Visitors see it once you publish."}}.Encode(), http.StatusSeeOther)
+		return
+	}
 	s.sectionsRedirect(w, r, name, msg, "")
 }
 
@@ -467,6 +474,8 @@ func (s *Server) handleSectionFields(w http.ResponseWriter, r *http.Request) {
 	for _, f := range viewsOf(fields, name, at, s.listingNames(kind) != nil) {
 		f.Label = section.FieldWords(kind, f.Path)
 		if f.Group == "" {
+			f.Choices = s.choicesFor(kind, f.Path, f.Value)
+			f.NoService = kind == "booking" && f.Path == "service" && f.Choices == nil && s.Bookings != nil
 			own = append(own, f)
 			continue
 		}
@@ -707,6 +716,63 @@ func (s *Server) listingNames(kind string) []string {
 	return set.Names()
 }
 
+// siteOwn is what a new section of a kind says of this site instead of the
+// sample: a booking section books a service there is, the one asked for or the
+// first that the page has no times for yet.
+func (s *Server) siteOwn(body any, kind, service string) map[string]string {
+	setup := s.bookable()
+	if kind != "booking" || setup == nil {
+		return nil
+	}
+	svc, ok := setup.Service(service)
+	if !ok {
+		if svc, ok = setup.NextFor(public.BookedOn(body)); !ok {
+			return nil
+		}
+	}
+	return map[string]string{"service": svc.Name}
+}
+
+// bookable is how the site takes bookings, nil when it takes none.
+func (s *Server) bookable() *booking.Setup {
+	if s.Bookings == nil || s.Bookings.Setup == nil {
+		return nil
+	}
+	setup, err := s.Bookings.Setup()
+	if err != nil {
+		return nil
+	}
+	return setup
+}
+
+// fieldChoice is one thing a field can say, and what it is called.
+type fieldChoice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// choicesFor is what a field of a section can say, when it is one of the
+// site's own few: the services there are to book. What it says now is among
+// them whatever it is, so that opening a page changes nothing on it.
+func (s *Server) choicesFor(kind, field, now string) []fieldChoice {
+	setup := s.bookable()
+	if kind != "booking" || field != "service" || setup == nil || len(setup.Services) == 0 {
+		return nil
+	}
+	var out []fieldChoice
+	if _, ok := setup.Service(now); !ok {
+		says := "Choose a service"
+		if now != "" {
+			says = now + " (cannot be booked)"
+		}
+		out = append(out, fieldChoice{now, says})
+	}
+	for _, sv := range setup.Services {
+		out = append(out, fieldChoice{sv.Name, sv.Title})
+	}
+	return out
+}
+
 // fieldView is one editable value plus what the screen needs to draw it.
 //
 // A thin wrapper rather than fields added to section.Editable, because "this
@@ -734,6 +800,10 @@ type fieldView struct {
 	Suggest bool
 	// Icon says this field names an icon, and offers the set's names.
 	Icon bool
+	// Choices are all that the field can say, for one that is chosen.
+	Choices []fieldChoice
+	// NoService says the choice would be a service, and there is none yet.
+	NoService bool
 }
 
 // viewsOf decorates the editable fields for the screen.

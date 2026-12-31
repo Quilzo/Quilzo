@@ -1,0 +1,13 @@
+{{define "tell-me"}}{{with .}}<section aria-labelledby="tell-me" class="card">
+<h2 id="tell-me">Tell me by mail</h2>
+{{if .To}}<p>These are told by mail when somebody books, cancels, writes to you or says how it was:</p>
+<ul>{{range .To}}<li><form method="post" action="/tell" class="inline"><input type="hidden" name="do" value="stop"><input type="hidden" name="about" value="{{$.About}}"><input type="hidden" name="address" value="{{.}}">{{.}} <button type="submit" class="btn-text">Stop<span class="visually-hidden"> telling {{.}}</span></button></form></li>{{end}}</ul>{{end}}
+{{if not .Mail}}<p>{{if .To}}But no{{else}}No{{end}} mail can be sent from here yet. <a class="btn-text" href="/mail">Set up mail first</a></p>
+{{else}}<form method="post" action="/tell" class="param-form"><input type="hidden" name="about" value="{{.About}}">
+<label for="tell-to">{{if .To}}Tell another address too{{else}}Your email address{{end}} {{template "req"}}</label>
+{{with .Problem}}<p class="kit-field-error" id="tell-to-error"><span class="kit-badge-icon" role="img" aria-label="Error">{{icon "error"}}</span> {{.}}</p>{{end}}
+<input id="tell-to" name="address" type="email" value="{{.Typed}}" required maxlength="200" autocomplete="email"{{if .Problem}} aria-invalid="true" aria-describedby="tell-to-error"{{end}}>
+<div class="auto-controls"><button type="submit" class="btn-tonal">Tell me by mail</button></div>
+</form>
+<p class="hint">A short letter each time somebody books, cancels, writes to you or says how it was. It says for what and when. Who it was stays here.</p>{{end}}
+</section>{{end}}{{end}}

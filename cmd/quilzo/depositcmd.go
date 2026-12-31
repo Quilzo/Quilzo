@@ -138,6 +138,10 @@ func askDeposits(root string, st payState, book *booking.Book, waiting []booking
 	if err != nil {
 		return 0, 0, err
 	}
+	setup, err := loadBookingSetup(root)
+	if err != nil {
+		return 0, 0, err
+	}
 	byService := map[string][]booking.Busy{}
 	for _, x := range waiting {
 		byService[x.Service] = append(byService[x.Service], x)
@@ -199,7 +203,7 @@ func askDeposits(root string, st payState, book *booking.Book, waiting []booking
 			}
 			switch {
 			case times[x.ID] > 0:
-				got, first, err := book.PaidFor(x.ID, times[x.ID], now)
+				got, first, err := book.PaidFor(setup, x.ID, times[x.ID], now)
 				if err != nil {
 					bad = errors.Join(bad, err)
 					continue
@@ -288,12 +292,16 @@ func markPaid(root, id string, caller *Caller) error {
 	if was, err = book.Find(id); err != nil || was.Paid != nil {
 		return err
 	}
-	x, first, err := book.PaidFor(id, 0, now)
+	setup, err := loadBookingSetup(root)
+	if err != nil {
+		return err
+	}
+	x, first, err := book.PaidFor(setup, id, 0, now)
 	if err != nil {
 		return err
 	}
 	if first && x.Live() {
-		tellOfBooking(root, "booked", x.Service, x.ID)
+		bookedHere(root, "booked", x.Service, x.ID, caller)
 	}
 	return recordE(root, caller.auditRecord("booking.paid", "/book/"+x.Service, audit.Success, map[string]string{"booking": "kept", "how": "said by a person"}))
 }

@@ -224,7 +224,7 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 		// Nobody is written to about a time that is only held, nor one let go
 		// for want of its deposit: neither was ever theirs.
 		// One the business called off is told of, whoever was paying for it.
-		if b.When.NeverPaid() && (b.When.Live() || b.When.By != "site") {
+		if b.When.Blocked || b.When.NeverPaid() && (b.When.Live() || b.When.By != "site") {
 			continue
 		}
 		out = append(out, p.aboutBooking(setup, b))

@@ -2425,6 +2425,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 	asked, _ := st.consentAsking()
 	src.Component = st.componentFor(visitorConsent(r, asked))
 	src.AppData = st.appDataFor(r)
+	src.Booking = st.bookingFor(r)
 	return src
 }
 

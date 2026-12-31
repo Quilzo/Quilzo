@@ -204,7 +204,11 @@ func personBookings(q *personQuery) (personKept, error) {
 			continue
 		}
 		ids = append(ids, d.ID)
-		h := personHeld{What: "a booking for " + d.Service, Ref: d.ID, At: d.At.UTC(),
+		what := "a booking for " + d.Service
+		if d.Service == "" {
+			what = "the reason a time was blocked"
+		}
+		h := personHeld{What: what, Ref: d.ID, At: d.At.UTC(),
 			Kept: inDays(keep) + " after the appointment", Why: "to keep the appointment, and to reach whoever made it about it"}
 		if x, err := book.Find(d.ID); err == nil {
 			h.Until = keptUntil(x.End().Add(keep))

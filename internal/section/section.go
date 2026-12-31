@@ -619,6 +619,11 @@ func InsertBlock(body any, block string, at int) (map[string]any, error) {
 // decoded content tree that other requests are reading, and writing into it
 // would change what a concurrent render sees.
 func Insert(body any, kind string, at int) (map[string]any, error) {
+	return InsertWith(body, kind, at, nil)
+}
+
+// InsertWith is Insert with some of the sample's values already the site's own.
+func InsertWith(body any, kind string, at int, own map[string]string) (map[string]any, error) {
 	k, known := Lookup(kind)
 	if !known {
 		return nil, fmt.Errorf(
@@ -637,9 +642,15 @@ func Insert(body any, kind string, at int) (map[string]any, error) {
 			taken[id] = true
 		}
 	}
+	fresh := cloneValue(k.Stub)
+	if m, ok := fresh.(map[string]any); ok {
+		for field, v := range own {
+			m[field] = v
+		}
+	}
 	entry := any(map[string]any{
 		IDField: freshID(taken),
-		k.Name:  cloneValue(k.Stub),
+		k.Name:  fresh,
 	})
 	next := make([]any, 0, len(list)+1)
 	next = append(next, list[:at]...)

@@ -1046,30 +1046,64 @@ form keeps it. No job and no assistant can send an answer: a person does.
 ### Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here
-that is a section, like any other:
+that is a section, like any other. Say the hours and the services on the
+**Bookings** screen: the first time, its week is the one you gave under **Get
+found**. Hours are read as people write them, `9-5` or `9:00-12:30,
+13:30-17:00`, and money too, `£10`; a service needs a title and the minutes it
+takes, and its short name is made from the title. If something cannot be kept,
+the form comes back with everything you typed and says beside each box what to
+change. Then **Put it on a page** asks which page, and puts the free times at
+its end for you to look at and publish. From the command line it is a file:
 
 ```bash
 quilzo booking example > bookings.json    # hours, closed dates, services
 quilzo booking setup bookings.json
+quilzo section add contact booking        # the free times, on a page
 ```
 
-and a `booking` section naming a service on any page. The free times are worked
+A booking section names a service: a new one takes the first the page has no
+times for yet, and another is chosen from a list. If a section names a service
+that is not there, people read on that page that no bookings are taken, so
+Review and `quilzo publish` say so before it goes out. The free times are worked
 out when the page is asked for: within the hours, in the site's own time zone
 and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
-after it. They are radio buttons drawn as chips, so there is no script. A
+after it. A day that is different under **Get found**, a holiday or a short day
+before one, is the same day here, and is not written twice. The hours each week
+are kept apart, since some people work only by appointment on a day the shop is
+shut; both screens say when somebody can book while you are closed. Times follow one
+another from the end of the booking before, so a quarter of an hour at nine
+does not take the morning with it. They are radio buttons drawn as chips, so there is no script. A
 visitor books one and is shown it on the same page, from an address only they
 were given (with a deposit, on a page to pay it first), with a calendar file to add and a button to cancel. The time is
 checked again under a lock as it is booked, so two visitors cannot both get it.
+If it was just taken, or a box is not right, the page is shown again with what
+they typed and says what to change. A telephone number is whatever they write.
+On a page for members, whoever is signed in can book and nobody else.
 
 A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
 by the site to offer free times; and who booked, which the site writes once and
 never reads. Names, addresses and telephone numbers are read on the Bookings
 screen and in `quilzo booking list`, and forgotten a set number of days after
 the appointment. `quilzo booking feed` makes a calendar address for the owner's
-phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own and recurring
-appointments are not here.
+phone that shows times and services, never names. It is one calendar. **How
+many at once** (`at_once` in the file) says how many can be booked for the same
+time, for two groomers or three tables, whatever each is booked for; staff with
+calendars of their own and recurring appointments are not here.
+
+**Somebody rings, or you are away.** On Bookings, **Add a booking yourself**
+writes down who rang and takes the time on the site too. It asks for a name;
+an email address is only needed if they want the letters. It may be outside
+your hours, which is then said. **Block a time** keeps one that nobody can
+book, with a reason only you see, and says how many bookings were in it before.
+**Open this time again** takes it off. For several days, write them under Get
+found, so that the site says you are closed.
+
+```bash
+quilzo booking add haircut 2026-12-22 14:00 --name "Mrs Hill" --phone "01234 567890"
+quilzo booking block 2026-12-23 13:00-14:30 --why dentist
+quilzo booking block 2026-12-24 all-day
+```
 
 **A deposit.** Fewer people forget an appointment they have paid something
 towards. Give a service a deposit under **How the site takes bookings**, say in
@@ -1336,8 +1370,8 @@ with DKIM: that is what lets a mail app trust the one-click headers.
 
 ### The mail your site sends
 
-Sign-up links, review codes, newsletters and alerts go out by a mail server of
-yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
+Sign-up links, review codes, newsletters, alerts and the note that tells you
+somebody booked or wrote go out by a mail server of yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
 the server, a port, the address letters come from, and a user name and password.
 **Send a test** sends one letter and, where the server would not take it, says
 what it said.
@@ -3831,12 +3865,17 @@ another program, which the model never sees, scores them.
 ### Staff hear what visitors are waiting on
 
 A visitor who asks a chatbot for a person and is never answered is the
-commonest way a chatbot fails. `notify.staff` says who is told, by mail or in a
-team channel:
+commonest way a chatbot fails, and a booking nobody saw is a customer at a
+locked door. Once [mail is set up](#the-mail-your-site-sends), a short letter
+goes to the email address you gave under **Get found** whenever a visitor books,
+cancels, writes or says how it was. Bookings, Inbox and Reviews each have a box,
+**Tell me by mail**, that says who is told: write another address in it, or
+press **Stop** beside one. The setting under it is `notify.staff`, which is
+`business` until somebody changes it, and also takes a team channel:
 
 ```
 quilzo secret set team-hook < slack-incoming-webhook.txt
-quilzo config set notify.staff mailto:team@example.com,secret:team-hook
+quilzo config set notify.staff business,mailto:team@example.com,secret:team-hook
 ```
 
 A channel's incoming-webhook address (Slack, Teams or Discord) is a credential,
@@ -3845,14 +3884,16 @@ names it (`secret:NAME`); an address given in the setting itself is refused. The
 notice is posted with the site's webhook client, which will not reach this
 machine or its network and does not follow redirects.
 
-`notify.events` says what staff are told about: a visitor asking for a person
-and a form sent, by default, and any event an agent can start from. An event is
+`notify.events` says what staff are told about: by default a visitor asking for
+a person, a form sent, a booking a visitor made or cancelled, a review, and an
+agent waiting for an answer; and any event an agent can start from. A booking
+you write down or cancel yourself is told to nobody. An event is
 named either way, by its own name (`page.published`) or by the one webhooks are
 told it by (`published`), and so it is in `quilzo webhook add --types` and an
-agent's `--on`. A notice says which chatbot or form and how many, never who or
-what they wrote:
+agent's `--on`. The subject is a few words, `New booking: Haircut`. The letter
+says for what and how many, and when a booking is, never who or what they wrote:
 
-> 2 visitors asked the chatbot "help" for a person. They are waiting in the Inbox.
+> A booking was made for "Haircut": Tuesday 22 December at 14:00. Who it is for is under Bookings.
 
 Notices are gathered a pass at a time, at most thirty go in an hour, and the
 rest are counted in the next. Each is in the audit log (`notify.staff`), naming
