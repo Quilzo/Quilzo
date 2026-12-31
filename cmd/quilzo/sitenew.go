@@ -646,6 +646,7 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 		if stock, err = builderWords(root); err != nil {
 			return 0, nil, err
 		}
+		pages = feature.Unreached(pages, empty)
 	}
 	total := 0
 	var changed []string

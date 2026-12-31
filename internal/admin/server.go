@@ -357,7 +357,8 @@ type Server struct {
 	// Desk makes this the admin of one person at their own computer: they
 	// come in by a link the program hands their window, and are shown what
 	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
-	Desk *Desk
+	Desk      *Desk
+	deskPress deskPress
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -1439,6 +1440,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if _, ok := data["Nav"]; !ok {
 		data["Nav"] = ""
 	}
+	if said, ok := data["Error"].(string); ok && s.Desk != nil {
+		data["Error"] = deskSaid(said)
+	}
 	navKey, _ := data["Nav"].(string)
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
@@ -2300,7 +2304,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle(public.ReportsPath, s.Reports)
 	}
 	if s.Desk != nil {
-		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskGate(mux)))))))
+		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.asScreens(s.deskGate(mux))))))))
 	}
 	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
@@ -4399,6 +4403,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Saved":      r.URL.Query().Get("saved"),
 		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
+		"Unmade":     draft == "" && live == "",
 		"LookWaits":  s.lookWaits(),
 		"Staged":     staged,
 		"Promote":    promote,
@@ -4690,11 +4695,25 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	// The draft as it is now goes live, and one person's screen says which it
-	// showed them: their press is a yes to that one.
-	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
-		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
-		return
+	press := deskForm(r.PostForm)
+	if s.Desk != nil {
+		s.deskPress.mu.Lock()
+		defer s.deskPress.mu.Unlock()
+		at, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
+		if at == "" {
+			http.Redirect(w, r, "/review", http.StatusSeeOther)
+			return
+		}
+		if s.deskPress.form == press && s.deskPress.live == live && live == at {
+			s.saidPublished(w, r, p, false)
+			return
+		}
+		// The draft as it is now goes live, and one person's screen says which
+		// it showed them: their press is a yes to that one.
+		if r.PostForm.Get("shown") != at {
+			s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+			return
+		}
 	}
 	values := writtenIn(r)
 	if s.Desk != nil {
@@ -4765,9 +4784,8 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
-		s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
-			"Site": s.siteAddress(), "Same": len(pub.Changes) == 0 && !designChanged,
-			"Online": s.thenOnline(p)})
+		s.deskPress.form, s.deskPress.live, s.deskPress.then = press, pub.Published, s.thenOnline(p)
+		s.saidPublished(w, r, p, len(pub.Changes) == 0 && !designChanged)
 		return
 	}
 	verb := "are"
@@ -5605,7 +5623,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "message.html", map[string]any{
 			"Title": "Not rolled back", "Principal": p, "Heading": "That version was never live",
 			"Body": "Going back only returns to a version the public has already seen. " +
-				"This one was saved and never published, so it goes through Review, where it is checked.",
+				"This one was saved and never published, so it goes through " + s.says("Review", "Publish") + ", where it is checked.",
 		})
 		return
 	}
@@ -5623,7 +5641,14 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	s.tell("rolled-back", pub)
 	then := s.thenOnline(p)
 	if s.Desk != nil {
-		http.Redirect(w, r, "/history?"+url.Values{"m": {wentBack[then]}}.Encode(), http.StatusSeeOther)
+		says := wentBack[then]
+		if s.deskGoesBack(pub.Previous, target) {
+			says += " What you changed and did not publish yet is kept: it is under Change it by hand, on top of the one you left."
+		}
+		if s.leadsNowhere() {
+			says += " The menu still has a page that this one has not: take it out under Menus."
+		}
+		http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	s.render(w, r, "message.html", map[string]any{

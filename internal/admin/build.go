@@ -536,14 +536,32 @@ func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal
 	if err != nil {
 		data["Error"] = "The list of what you published could not be read: " + err.Error()
 	}
+	// When each became public, and not when it was last worked on: somebody
+	// who publishes on Friday what they wrote on Monday looks for Friday.
+	since := map[string]time.Time{}
+	if log, err := s.Store.RefLog(site.RefLive); err == nil {
+		for _, e := range log {
+			if _, before := since[e.Commit]; !before && !e.At.IsZero() {
+				since[e.Commit] = e.At
+			}
+		}
+	}
+	slices.Reverse(pubs)
+	pg := paginate(r, len(pubs), PageSize)
+	data["Paging"] = pg
 	var list []deskVersion
-	for i := len(pubs) - 1; i >= 0 && len(list) < 100; i-- {
-		c, err := s.Store.GetCommit(pubs[i])
+	start, end := pg.slice(len(pubs))
+	for _, id := range pubs[start:end] {
+		c, err := s.Store.GetCommit(id)
 		if err != nil {
 			continue
 		}
-		v := deskVersion{ID: pubs[i], When: time.Unix(c.At, 0).Local().Format("2 January 2006, 15:04"), Live: pubs[i] == live, WasLive: true}
-		if pages, err := site.PageIDsAt(s.Store, pubs[i]); err == nil {
+		at, ok := since[id]
+		if !ok {
+			at = time.Unix(c.At, 0)
+		}
+		v := deskVersion{ID: id, When: at.Local().Format("2 January 2006, 15:04"), Live: id == live, WasLive: true}
+		if pages, err := site.PageIDsAt(s.Store, id); err == nil {
 			v.Message = strconv.Itoa(len(pages)) + " page" + plural(len(pages))
 		}
 		list = append(list, v)

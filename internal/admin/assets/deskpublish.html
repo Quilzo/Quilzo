@@ -3,7 +3,10 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Saved}}<p class="notice ok" role="status">Saved. It is public after you publish.</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{if and .Nothing (not .LookWaits)}}
+{{if .Unmade}}
+<p>There is nothing to publish yet. Make your web app first, and come back here.</p>
+<p class="actions"><a class="btn" href="/build">Start here</a></p>
+{{else if and .Nothing (not .LookWaits)}}
 <p>Everything you made is published on this computer. There is nothing new.</p>
 <p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}
   <a class="btn tonal" href="/online">Put it online</a> <a class="btn btn-text" href="/change?page=index">Change it</a></p>

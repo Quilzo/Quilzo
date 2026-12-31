@@ -6,6 +6,7 @@ package feature
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,100 @@ func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
 		}
 		if asked[askEmail] < 2 {
 			t.Errorf("%s: the privacy page and the contact page ask for another address each: %v", k.Name, asked)
+		}
+	}
+}
+
+// Whatever is left empty of a beginning, a visitor reads no half of it: no
+// heading over nothing, no blank, and no promise of a way to get in touch where
+// nobody gave one.
+func TestWhatIsLeftEmptyOfABeginningLeavesNoHalf(t *testing.T) {
+	asks := []string{askPhone, askEmail, askAddress}
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		p, err := BuildSite(SiteBrief{Name: "Sample", Kind: k.Name, PagesOnly: true}, "dana", time.Now())
+		if err != nil {
+			t.Fatal(k.Name, err)
+		}
+		stock, whats := map[string]bool{}, map[string]bool{}
+		for _, pg := range p.Pages {
+			eachText(pg.Body, func(s string) { stock[s] = true })
+			for _, b := range section.Unfilled(pg.Body) {
+				whats[b.What] = true
+			}
+		}
+		// Nothing written; one thing alone; all but one.
+		tries := map[string]func(string) bool{"nothing": func(string) bool { return false }, "all": func(string) bool { return true }}
+		for one := range whats {
+			tries["only "+one] = func(w string) bool { return w == one }
+			tries["all but "+one] = func(w string) bool { return w != one }
+		}
+		tries["all but how to get in touch"] = func(w string) bool { return !slices.Contains(asks, w) }
+		for name, wrote := range tries {
+			gone, values := map[string]bool{}, map[string]string{}
+			for w := range whats {
+				values[w] = ""
+				if gone[w] = !wrote(w); wrote(w) {
+					values[w] = "Something"
+				}
+			}
+			pages := map[string]any{}
+			for _, pg := range p.Pages {
+				pages[pg.Name] = pg.Body
+			}
+			reached := slices.ContainsFunc(asks, wrote)
+			for at, body := range Unreached(pages, gone) {
+				body, _ = section.LeaveOut(body, gone, stock)
+				body, _ = section.Fill(body, values)
+				page := body.(map[string]any)
+				b, _ := json.Marshal(page)
+				where := k.Name + ", " + name + ": /" + at
+				if strings.Contains(string(b), "[[") {
+					t.Errorf("%s has a blank left: %s", where, b)
+				}
+				if !reached {
+					for _, promise := range saidOfForms {
+						if strings.Contains(string(b), `"`+promise+`"`) {
+							t.Errorf("%s says %q, and nobody can be reached", where, promise)
+						}
+					}
+				}
+				hero, _ := page["hero"].(map[string]any)
+				parts, _ := page["sections"].([]any)
+				for _, s := range parts {
+					for kind, v := range s.(map[string]any) {
+						part, _ := v.(map[string]any)
+						for _, list := range []string{"items", "rows", "paragraphs"} {
+							if l, has := part[list].([]any); has && (len(l) == 0 || len(l) == 1 && l[0] == "") {
+								t.Errorf("%s has a heading over nothing: %s %v", where, kind, part)
+							}
+						}
+						if kind != "business" {
+							hero = nil // something is there to read
+						}
+					}
+				}
+				if lead, _ := hero["lead"].(string); hero != nil && lead == "" {
+					t.Errorf("%s says nothing at all: %s", where, b)
+				}
+			}
+		}
+	}
+}
+
+func eachText(v any, do func(string)) {
+	switch t := v.(type) {
+	case string:
+		do(t)
+	case map[string]any:
+		for _, e := range t {
+			eachText(e, do)
+		}
+	case []any:
+		for _, e := range t {
+			eachText(e, do)
 		}
 	}
 }
