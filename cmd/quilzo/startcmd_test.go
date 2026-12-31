@@ -153,7 +153,11 @@ func TestStartIsEverythingInOneCommand(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("Not open yet")) {
 		t.Errorf("a site with nothing in it answers %d: %.200s", res.StatusCode, body)
+	}	// By which an update online knows it from nobody answering (cloudput's serves).
+	if res.Header.Get("Content-Security-Policy") == "" {
+		t.Error("the page that says so does not say what it may load")
 	}
+
 	pol, err := loadPolicy(root)
 	if err != nil || len(pol.Bindings) != 1 || pol.Bindings[0].Role != auth.RoleAdmin {
 		t.Fatalf("who may do what: %+v %v", pol.Bindings, err)

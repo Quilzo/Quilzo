@@ -441,8 +441,10 @@ func (d *door) holds(ctx context.Context, site string) error {
 	return nil
 }
 
-// serves is the site answering with a page of its own, whichever: one that
-// was never published answers that it is not open yet.
+// serves is the site answering with a page of its own, whichever. One that has
+// published nothing says that it is not open yet, with a 503, as the platform
+// and the part around the program do when the program is not there: only the
+// program says what its page may load.
 func (d *door) serves(ctx context.Context, site string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
 	if err != nil {
@@ -453,7 +455,8 @@ func (d *door) serves(ctx context.Context, site string) error {
 		return notYet{err}
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 500 {
+	its := resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Content-Security-Policy") != ""
+	if resp.StatusCode >= 500 && !its {
 		return notYet{fmt.Errorf("the site answered %d", resp.StatusCode)}
 	}
 	return nil

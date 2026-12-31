@@ -50,8 +50,10 @@ type world struct {
 	// ran is the versions of each program that were put there, the last one
 	// last; busy is the one of them that answers, which goes on doing so until
 	// the next is to take over at once; broken is one that never answers.
-	ran    map[string][]string
-	busy   map[string]string
+	ran  map[string][]string
+	busy map[string]string
+	// site answers for the site's own page.
+	site   func(http.ResponseWriter)
 	broken string
 }
 
@@ -237,6 +239,9 @@ func (w *world) office(rec http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/" {
+		if w.site != nil {
+			w.site(rec)
+		}
 		return
 	}
 	if r.URL.Path == "/signin" {
@@ -497,6 +502,29 @@ func TestAReleaseThatDoesNotWorkIsTakenBack(t *testing.T) {
 		if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "could not be put back") {
 			t.Errorf("%s broke for good: %v", broken, err)
 		}
+	}
+}
+
+// A site that has published nothing says so with a 503, and is updated like any
+// other. The same number from a part whose program is not there is no answer.
+func TestASiteThatIsNotOpenYetIsUpdated(t *testing.T) {
+	quickly(t)
+	w, c := newWorld(t)
+	ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
+	at, _, err := c.PutOnline(t.Context(), ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.site = func(rec http.ResponseWriter) {
+		rec.Header().Set("Content-Security-Policy", "default-src 'none'")
+		http.Error(rec, "Not open yet", 503)
+	}
+	if _, err := c.Renew(t.Context(), ask, at); err != nil {
+		t.Errorf("%v", err)
+	}
+	w.site = func(rec http.ResponseWriter) { http.Error(rec, "This is not answering just now", 503) }
+	if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "the site answered 503") {
+		t.Errorf("a site without its program passed for one that works: %v", err)
 	}
 }
 
