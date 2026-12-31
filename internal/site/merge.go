@@ -52,7 +52,7 @@ func (m *MergeConflict) Error() string {
 // reported only when it fails is a merge nobody trusts.
 func MergeDraftFrom(s *store.Store, pages map[string]any, message, author,
 	base string) (string, collab.Merged, error) {
-	return mergeDraft(s, pages, message, author, base, base == "")
+	return mergeDraft(s, pages, message, author, base, base == "", nil)
 }
 
 // SaveDraftOver writes pages a caller made from the draft it read itself,
@@ -74,13 +74,13 @@ func MergeDraftFrom(s *store.Store, pages map[string]any, message, author,
 // differently (MergeConflict).
 func SaveDraftOver(s *store.Store, pages map[string]any, message, author,
 	read string) (string, collab.Merged, error) {
-	return mergeDraft(s, pages, message, author, read, false)
+	return mergeDraft(s, pages, message, author, read, false, nil)
 }
 
 // mergeDraft is the merging write, with unsaid set when the caller named no
 // base and an empty base therefore means no check rather than an empty store.
 func mergeDraft(s *store.Store, pages map[string]any, message, author,
-	base string, unsaid bool) (string, collab.Merged, error) {
+	base string, unsaid bool, meta map[string]string) (string, collab.Merged, error) {
 
 	var cid string
 	var merged collab.Merged
@@ -94,7 +94,7 @@ func mergeDraft(s *store.Store, pages map[string]any, message, author,
 		// including its own base check, which stays the safety property.
 		if unsaid || sameCommit(base, current) {
 			var err error
-			cid, err = SaveDraftLocked(s, pages, message, author, base)
+			cid, err = saveDraft(s, pages, message, author, base, meta)
 			return err
 		}
 
@@ -128,7 +128,7 @@ func mergeDraft(s *store.Store, pages map[string]any, message, author,
 		// Written against `current`, not against the base the writer read. The
 		// merge already accounts for everything between them, and passing the
 		// stale base would fail the check this just resolved.
-		cid, err = SaveDraftLocked(s, merged.Pages, message, author, current)
+		cid, err = saveDraft(s, merged.Pages, message, author, current, meta)
 		return err
 	})
 	return cid, merged, err

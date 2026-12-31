@@ -116,3 +116,48 @@ func at(v any, path string) any {
 	}
 	return v
 }
+
+// Whatever can be touched can be changed: every word a layout says is a page's
+// own is one that can be set where it says it is, and drawing the page again
+// shows the new one in its place. What a layout draws from something else is
+// said by name here, so a new field is not forgotten quietly.
+func TestWhateverCanBeTouchedCanBeChanged(t *testing.T) {
+	derived := regexp.MustCompile(`\.(icon_svg|date_on|published_on)$|\.(events|posts|reviews|booking|app_data|comments|business)\.[a-z_]+\.`)
+	for _, st := range All() {
+		src, err := st.HTML()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]map[string]any{"every kind": everyKind(t), st.Name: st.Sample} {
+			traced, err := tmpl.RenderTraced(src, served(body), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range reTracedAs.FindAllStringSubmatch(traced, -1) {
+				path := strings.TrimPrefix(m[1], "page.")
+				if derived.MatchString(m[1]) {
+					continue
+				}
+				if s, _ := at(body, path).(string); reDate.MatchString(s) {
+					if _, err := section.Set(body, path, "some day"); err == nil {
+						t.Errorf("%s through %s: %s is a day and was given words", name, st.Name, path)
+					}
+					continue
+				}
+				next, err := section.Set(body, path, "Touched & changed")
+				if err != nil {
+					t.Errorf("%s through %s: %s: %v", name, st.Name, path, err)
+					continue
+				}
+				again, err := tmpl.RenderTraced(src, served(next), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(again, "<!--qz="+m[1]+"-->Touched &amp; changed<!--/qz-->") &&
+					!strings.Contains(again, "<!--qz="+m[1]+"--><p>Touched &amp; changed</p>") {
+					t.Errorf("%s through %s: %s was changed and is not on the page", name, st.Name, path)
+				}
+			}
+		}
+	}
+}
