@@ -40,6 +40,12 @@ type PayStatus struct {
 	KeyProblem               string
 	// Catalogue is why nothing can be sold, when that is so.
 	Catalogue string
+	// Shelf is the listing of what the site sells, and Shelves those that
+	// could be it while none is.
+	Shelf   *PayShelf
+	Shelves []PayShelf
+	// LeftOut is what is in that listing and not for sale.
+	LeftOut []PayLeftOut
 	// Offers are the products for sale; Live the links selling them; ToMake
 	// and ToRetire what a sync would do.
 	// Products are the offers that are not a deposit on a booking, which
@@ -54,6 +60,21 @@ type PayStatus struct {
 	Waiting bool
 }
 
+// PayShelf is a listing with prices: how many things in it can be sold as
+// the site stands, and as it would once its draft is published.
+type PayShelf struct {
+	Name, Label  string
+	Live, Drafts int
+}
+
+// PayLeftOut is one thing that is listed and not for sale, and why.
+type PayLeftOut struct {
+	Collection string `json:"collection"`
+	Record     string `json:"record"`
+	Name       string `json:"name"`
+	Why        string `json:"why"`
+}
+
 // PayHooks are what the screen asks of the payments.
 type PayHooks struct {
 	Status func() (PayStatus, error)
@@ -61,6 +82,8 @@ type PayHooks struct {
 	// on now, or wait for a second administrator.
 	Enable  func(shipTo []string, done string, by Actor) (on bool, err error)
 	Disable func(by Actor) error
+	// Sell names the listing of what the site sells.
+	Sell func(listing string, by Actor) error
 	// KeepKey tries the provider's key and keeps it; DropKey forgets it,
 	// with payments off, and says what was left at the provider.
 	KeepKey func(ctx context.Context, key string, by Actor) (PayKeyKept, error)
@@ -203,6 +226,12 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 			said += " Your Buy buttons use it from now."
 		}
 		back(said, err)
+	case "sell":
+		if s.Pay.Sell == nil {
+			http.NotFound(w, r)
+			return
+		}
+		back("These are what the site sells now.", s.Pay.Sell(r.FormValue("listing"), p.actor()))
 	case "disable":
 		if err := s.Pay.Disable(p.actor()); err != nil {
 			back("", err)

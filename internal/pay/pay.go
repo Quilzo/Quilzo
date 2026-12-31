@@ -49,6 +49,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/ucp"
 )
@@ -98,24 +99,63 @@ func (o Offer) Display() string { return spend.Display(o.Amount, o.Currency, o.I
 // disagree about a price. A row that is not for sale is no offer: no price,
 // a price of nothing, or a product its availability says cannot be bought.
 func OfferOf(row map[string]any) (Offer, bool) {
+	o, why := offerOf(row)
+	return o, why == ""
+}
+
+// WhyNot is why a row is not for sale, in words that follow what it is
+// called, and "" for one that is.
+func WhyNot(row map[string]any) string {
+	_, why := offerOf(row)
+	return why
+}
+
+func offerOf(row map[string]any) (Offer, string) {
 	p, problem := ucp.FromRow(listing.Row(row), "")
 	if problem != "" || len(p.Variants) != 1 {
-		return Offer{}, false
+		return Offer{}, unpriced(row)
 	}
 	v := p.Variants[0]
-	if v.Price.Amount <= 0 || (v.Availability != nil && !v.Availability.Available) {
-		return Offer{}, false
+	if v.Price.Amount <= 0 {
+		return Offer{}, "its price is nothing"
+	}
+	if v.Availability != nil && !v.Availability.Available {
+		return Offer{}, "it is marked as sold out"
 	}
 	out := Offer{ID: p.ID, Title: p.Title, Amount: v.Price.Amount, Currency: v.Price.Currency}
 	if iv, _ := row["interval"].(string); iv != "" {
 		iv = strings.ToLower(strings.TrimSpace(iv))
 		if !slices.Contains(Intervals, iv) {
 			// A subscription charged on terms nobody can read is no offer.
-			return Offer{}, false
+			return Offer{}, fmt.Sprintf("it is paid every “%s”, and only every week, month or year can be sold", plaintext.Clip(iv, 30, "…"))
 		}
 		out.Interval = iv
 	}
-	return out, true
+	return out, ""
+}
+
+// unpriced is what is wrong with a row that is no product at all.
+func unpriced(row map[string]any) string {
+	text := func(k string) string {
+		s, _ := row[k].(string)
+		return strings.TrimSpace(s)
+	}
+	switch price := row["price"].(type) {
+	case nil:
+		if said := text(listing.PriceDisplay); said != "" {
+			return fmt.Sprintf("“%s” is not a price", plaintext.Clip(said, 40, "…"))
+		}
+		return "it has no price"
+	case string:
+		return fmt.Sprintf("“%s” is not a price", plaintext.Clip(price, 40, "…"))
+	}
+	switch {
+	case text("name") == "" && text("title") == "":
+		return "it has no name"
+	case !spend.ValidCurrency(strings.ToUpper(text("currency"))):
+		return "nothing says which money its price is in, such as GBP"
+	}
+	return fmt.Sprintf("its price, %v, cannot be charged", row["price"])
 }
 
 // Link is a payment link at the provider, for one offer.

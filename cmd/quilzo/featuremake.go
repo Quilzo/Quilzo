@@ -169,7 +169,7 @@ func featureFromCmd(root string, args []string) error {
 	if n == "" {
 		n = strings.TrimSuffix(filepath.Base(pos[0]), filepath.Ext(pos[0]))
 	}
-	in, err := feature.InferIn(n, body, homeMoney(root))
+	in, err := inferFrom(root, n, body)
 	if err != nil {
 		return err
 	}
@@ -207,6 +207,18 @@ func featureFromCmd(root string, args []string) error {
 	w.Human("\nwrote %s and %s (%d records); install both with:\n  quilzo feature install %s --rows %s\n",
 		path, rowsPath, len(in.Rows), path, rowsPath)
 	return nil
+}
+
+// inferFrom makes a package from a spreadsheet or a JSON list, and remembers
+// it as this installation's own making: its page is marked as written by
+// software, as every other page Quilzo makes is. Unmarked, it could not be
+// published by somebody who had only just made it.
+func inferFrom(root, name string, body []byte) (*feature.Inferred, error) {
+	in, err := feature.InferIn(name, body, homeMoney(root))
+	if err != nil {
+		return nil, err
+	}
+	return in, rememberBuilt(root, in.Package, "")
 }
 
 // packageFile is where a package is written when nobody says: its own name.

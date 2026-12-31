@@ -1308,6 +1308,17 @@ server the site works, and says where something needed one.
 
 ### A shop and its catalogue
 
+**From the spreadsheet you have.** On **Make**, under From a spreadsheet, choose
+it. A sheet with a column headed Price becomes a page of things to buy that
+everybody can see: the name, the description and the price, and Sold out where
+a Stock column says 0. Write prices as you do, £12.50, 12.50 or 12,50 €; where
+there is no sign, your country under **Get found** says which money it is. What
+else is in the sheet, such as what a thing cost you, is kept and only you see it.
+Publish the page, then open **Payments** and press **Sell what is in** it.
+Payments names each thing on the list that is not for sale, with the reason and
+a link to put it right. On the Records screen a price is typed and shown in the
+same way; to programs it is a whole number of pence, with `currency` beside it.
+
 A product is a record, and a listing says which products are for sale. From that
 one listing come the shop page, a page for each product, the data search engines
 show, and `/catalogue.json` for programs, so what is public is decided once.
@@ -2543,7 +2554,9 @@ rest by hand. Each value is read as its field's kind: 14/11/2026 and
 14 November 2026 as a date, 7.30pm as a time, £1,250.00 as a number, Yes as
 true. A date that could be the 3rd of April or the 4th of March is asked
 about (`--dates dmy` or `mdy`) rather than read one way, and a value that is
-not its kind is reported with its line.
+not its kind is reported with its line. The price of something for sale is
+£12.50 or 12.50 in a sheet, and pence in the record; whole numbers alone, which
+could be either, are asked about, unless the sheet is one Quilzo wrote.
 
 A row is the record already there when its id column names it, or when its
 key field matches, the page link unless `--key` says another: that record is
@@ -6864,7 +6877,7 @@ quilzo feature remove NAME               # and it is gone, with what it made
 
 - **From a sentence or a spreadsheet:** `quilzo feature draft "…"`, or
   `quilzo feature from FILE.csv`, which writes the package and its rows; install
-  them together with `--rows`.
+  them together with `--rows`. An Excel workbook is read as well.
 - **From what you made by hand:** `quilzo feature capture`.
 - **For somebody else:** `quilzo feature export NAME --sign` signs it with the
   log's keys, and `quilzo feature install FILE --keys head.pub.json` checks them.

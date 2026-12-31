@@ -101,6 +101,38 @@ func TestThePaymentsScreen(t *testing.T) {
 	}
 }
 
+// What to sell is chosen with a button, a list still to be published says so,
+// and what is on the list and not for sale is named with its reason.
+func TestWhatIsSoldIsChosenAndWhatIsLeftOutIsNamed(t *testing.T) {
+	srv, token := setup(t)
+	status, sold := PayStatus{Catalogue: "nothing here has a price yet: name the listing with site.catalogue"}, ""
+	srv.Pay = &PayHooks{Status: func() (PayStatus, error) { return status, nil },
+		Sell: func(name string, by Actor) error { sold = name; return nil }}
+	page := get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, "/make#make-data") || strings.Contains(page, "site.catalogue") {
+		t.Error("with nothing to sell the screen does not say how to begin, or names a setting")
+	}
+	status.Shelves = []PayShelf{{Name: "all_shampoos", Label: "Shampoos", Live: 12}, {Name: "all_treats", Label: "Treats", Drafts: 3}}
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	for _, want := range []string{">Sell what is in Shampoos<", "12 things with a price", "Treats has 3 things with a price, and is not published yet"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the screen does not say %q", want)
+		}
+	}
+	if code, _ := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"sell"}, "listing": {"all_shampoos"}}); code != http.StatusSeeOther || sold != "all_shampoos" {
+		t.Errorf("choosing it: %d %q", code, sold)
+	}
+	status = PayStatus{Shelf: &PayShelf{Name: "all_shampoos"}, Offers: 1, Products: 1,
+		LeftOut: []PayLeftOut{{Collection: "shampoos", Record: "r9", Name: "Gift set", Why: "it has no price"}}}
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, `<a href="/records?c=shampoos&amp;edit=r9#write">Gift set</a>: it has no price.`) {
+		t.Error("what is not for sale is not named")
+	}
+}
+
 // The key is given in a password box, tried, kept and never shown back; one
 // that is kept can be changed or removed, and one that is given where Quilzo
 // is started is not offered to be. The only administrator is not told to

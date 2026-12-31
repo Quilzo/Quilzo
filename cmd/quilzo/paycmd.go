@@ -124,40 +124,12 @@ func payKeyMode(root, provider string) string {
 // liveOffers are what the published catalogue sells: every row of the
 // listing site.catalogue names, at the live site, that is an offer.
 func liveOffers(root string) ([]pay.Offer, error) {
-	out, err := depositOffers(root)
-	if err != nil {
-		return nil, err
-	}
-	_, rows, err := catalogueRows(root, pay.MaxLinks)
-	if errors.Is(err, errNoCatalogue) && len(out) > 0 {
-		// Somebody who takes bookings and sells nothing else has no
-		// catalogue, and needs none.
-		return out, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		if o, ok := pay.OfferOf(r); ok {
-			out = append(out, o)
-		}
-	}
-	return out, nil
+	out, _, err := liveShelf(root)
+	return out, err
 }
 
 // errNoCatalogue is a site that names no catalogue, so sells nothing.
 var errNoCatalogue = errors.New("nothing here has a price yet: name the listing of your products with site.catalogue, or give a service a deposit under Bookings")
-
-// catalogueRows are the rows of the listing site.catalogue names, at the
-// live site, and that listing's name.
-func catalogueRows(root string, most int) (string, []listing.Row, error) {
-	l, idx, err := catalogueOf(root)
-	if err != nil || idx == nil {
-		return "", nil, err
-	}
-	rows, _, err := listing.Every(l, idx, nil, most)
-	return l.Name, rows, err
-}
 
 // catalogueOf is the listing site.catalogue names, and the records it is
 // taken from as they are live; no records while nothing is published.
@@ -437,14 +409,14 @@ func payStatus(root string) error {
 	if err != nil {
 		return err
 	}
-	offers, oerr := liveOffers(root)
+	offers, left, oerr := liveShelf(root)
 	mode := payKeyMode(root, st.Provider)
 	missing, stale := book.PlanFor(offers, mode)
 	live := book.SellingIn(mode)
 	_, kerr := readSecret(root, paySecret)
 	out := map[string]any{"provider": st.Provider, "options": st.Options, "by": st.By, "at": st.At,
 		"synced": st.Synced, "problem": st.Problem, "offers": len(offers), "live_links": live,
-		"to_make": len(missing), "to_retire": len(stale), "key": kerr == nil}
+		"to_make": len(missing), "to_retire": len(stale), "key": kerr == nil, "left_out": left}
 	if oerr != nil {
 		out["catalogue"] = oerr.Error()
 	}
@@ -467,6 +439,13 @@ func payStatus(root string) error {
 			w.Human(", %d to make and %d to retire: quilzo pay sync", len(missing), len(stale))
 		}
 		w.Human("\n")
+		for i, l := range left {
+			if i == 10 {
+				w.Human("  %sand %d more; --json lists them all%s\n", dim, len(left)-i, reset)
+				break
+			}
+			w.Human("  %snot for sale: %s, because %s%s\n", dim, l.Name, l.Why, reset)
+		}
 	}
 	if st.Provider != "" && st.Problem != "" {
 		w.Human("  %sthe last sync stopped: %s%s\n", yellow, st.Problem, reset)
@@ -723,9 +702,13 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			if err != nil {
 				return out, err
 			}
-			offers, oerr := liveOffers(root)
+			offers, left, oerr := liveShelf(root)
 			if oerr != nil {
 				out.Catalogue = oerr.Error()
+			}
+			out.LeftOut = left
+			if out.Shelf, out.Shelves, err = shelves(root); err != nil {
+				return out, err
 			}
 			mode := payKeyMode(root, st.Provider)
 			missing, stale := book.PlanFor(offers, mode)
@@ -749,6 +732,7 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			}
 			return on, err
 		},
+		Sell: func(name string, by admin.Actor) error { return sellFrom(root, name, signedIn(by)) },
 		Disable: func(by admin.Actor) error {
 			_, problem, err := turnPayOff(root, signedIn(by))
 			if err == nil && problem != "" {

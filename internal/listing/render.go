@@ -112,7 +112,7 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 		// capability this language deliberately does not have.
 		rows := make([]any, 0, len(res.Rows))
 		for _, row := range res.Rows {
-			called(l, row)
+			drawn(l, row)
 			rows = append(rows, map[string]any(row))
 		}
 		entry := map[string]any{
@@ -130,10 +130,14 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 	return out, nil
 }
 
-// called gives a row with neither a name nor a title the first words it
-// shows as one: a page draws a record by those two, and a list of samples by
-// their code was a page of empty cards.
-func called(l *Listing, row Row) {
+// drawn gives a row what a page draws it by and the record does not say. One
+// with neither a name nor a title is called by the first words it shows: a
+// list of samples by their code was a page of empty cards. And what is sold
+// out says so, where it had no Buy button and no word about it.
+func drawn(l *Listing, row Row) {
+	if row["availability"] == "sold_out" && row["availability_label"] == nil {
+		row["availability_label"] = "Sold out"
+	}
 	if row["name"] != nil || row["title"] != nil {
 		return
 	}
