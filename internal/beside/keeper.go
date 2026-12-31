@@ -145,11 +145,18 @@ func (k *Keeper) Idle() {
 	}
 	k.idleAt++
 	at := k.idleAt
-	k.idle = time.AfterFunc(k.After, func() {
+	end := time.Now().Add(k.After + patience)
+	var ends func()
+	ends = func() {
 		k.do.Lock()
 		defer k.do.Unlock()
 		k.mu.Lock()
 		r, still := k.runs, k.idleAt == at
+		if still && r != nil && r.Busy() && time.Now().Before(end) {
+			// Something of the person's is on its way. It is let arrive.
+			k.idle = time.AfterFunc(min(k.After, time.Second), ends)
+			still = false
+		}
 		if still {
 			k.runs = nil // what ends now was asked to
 		}
@@ -157,7 +164,25 @@ func (k *Keeper) Idle() {
 		if still && r != nil {
 			r.Stop()
 		}
-	})
+	}
+	k.idle = time.AfterFunc(k.After, ends)
+}
+
+// patience is how long something that is being sent keeps the studio when
+// nobody looks.
+const patience = 10 * time.Minute
+
+// Renew ends the one that runs, so that the next page wanted starts another.
+func (k *Keeper) Renew() {
+	k.do.Lock()
+	defer k.do.Unlock()
+	k.mu.Lock()
+	r := k.runs
+	k.runs = nil
+	k.mu.Unlock()
+	if r != nil {
+		r.Stop()
+	}
 }
 
 // Close ends the studio, and nothing starts one again.

@@ -166,14 +166,15 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 		deskAsks(pipe, desk)
 	}()
 	err = serveAdmin(root, adminRun{addr: ln.Addr().String(), templates: *templates, publicAddr: siteLn.Addr().String(),
-		desk: &deskRun{Desk: desk, ln: ln, stop: stop, site: siteAt, browse: func(u string) { pipe.say(map[string]string{"browse": u}) }, ending: func() { go side.stop() }, ready: func() error {
-			open, err := desk.Open("/build")
-			if err != nil {
-				return err
-			}
-			pipe.say(map[string]any{"ready": true, "studio": desk.Address(), "site": siteAt, "open": open})
-			return nil
-		}}})
+		desk: &deskRun{Desk: desk, owner: owner, ln: ln, stop: stop, site: siteAt, browse: func(u string) { pipe.say(map[string]string{"browse": u}) },
+			busy: func(on bool) { pipe.say(map[string]bool{"busy": on}) }, again: func() { pipe.say(map[string]bool{"again": true}) }, ending: func() { go side.stop() }, ready: func() error {
+				open, err := desk.Open("/build")
+				if err != nil {
+					return err
+				}
+				pipe.say(map[string]any{"ready": true, "studio": desk.Address(), "site": siteAt, "open": open})
+				return nil
+			}}})
 	select {
 	case <-stop:
 		// Asked to end: what was cut off by ending is not a failure.
@@ -186,12 +187,17 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 // deskRun is serveAdmin for one person.
 type deskRun struct {
 	*admin.Desk
-	ln   net.Listener
-	stop <-chan struct{}
+	owner string
+	ln    net.Listener
+	stop  <-chan struct{}
 	// site is where the made site answers, once anybody asks it.
 	site string
 	// browse has the window open a page in the person's browser.
 	browse func(url string)
+	// busy tells the window that something is being sent, and again has it
+	// start this once more.
+	busy  func(on bool)
+	again func()
 	// ready is told when the admin answers, and ending when it is to end.
 	ready  func() error
 	ending func()
@@ -450,7 +456,8 @@ func asideFolder(root string, now time.Time) string {
 // deskCopyHooks lets one person open a copy from their screen. The store is in
 // use while they do, so the copy is read and checked now, and takes the
 // store's place when the studio starts next, before anything has opened it.
-func deskCopyHooks(root string, c *admin.Copy) *admin.Copy {
+func deskCopyHooks(root string, c *admin.Copy, again func()) *admin.Copy {
+	c.Restored = again
 	c.Restore = func(file io.Reader, key string, by admin.Actor) error {
 		k, err := backup.DecodeKey(key)
 		if err != nil {

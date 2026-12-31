@@ -775,11 +775,11 @@ func serveAdmin(root string, run adminRun) error {
 		// Remarks to each other, whose job a page is, and links for
 		// reviewers are between people. There is one.
 		srv.Notes, srv.Checked = nil, nil
-		srv.Copy = deskCopyHooks(root, srv.Copy)
+		srv.Copy = deskCopyHooks(root, srv.Copy, run.desk.again)
 	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
-		online, err := pagesHooks(root, run.templates, run.desk.browse)
+		online, err := pagesHooks(root, run.templates, run.desk)
 		if err != nil {
 			return err
 		}

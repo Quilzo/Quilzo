@@ -196,7 +196,7 @@ func TestOnePersonOpensACopyAgain(t *testing.T) {
 	}
 	homeIs(t, root, "The first")
 	by := admin.Actor{Name: "me", Role: "admin"}
-	c := deskCopyHooks(root, copyHooks(root, templates))
+	c := deskCopyHooks(root, copyHooks(root, templates), nil)
 	key, err := c.Key()
 	if err != nil {
 		t.Fatal(err)

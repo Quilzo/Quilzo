@@ -24,7 +24,9 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/cloudput"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/winkeep"
 )
 
@@ -138,6 +140,9 @@ type pagesOnline struct {
 	in      *cloudput.SignIn
 	several []admin.OnlineAccount
 	why     string
+	// busy tells the window that something is being sent, so that it lets it
+	// arrive. Nil where there is no window.
+	busy func(on bool)
 	// next is who published something while the one before was still going.
 	next *admin.Actor
 	// other is the mark of a web app of the name that was asked for, which
@@ -153,16 +158,41 @@ func newPagesOnline(root, templates string) (*pagesOnline, error) {
 	return &pagesOnline{root: root, templates: templates, keep: cloudput.OpenKeeper(file, winkeep.New(filepath.Dir(file)))}, nil
 }
 
-// pagesHooks is that for the screen of a program one person runs. browse has a
-// page opened in their own browser.
-func pagesHooks(root, templates string, browse func(url string)) (*admin.PagesOnline, error) {
+// pagesHooks is that for the screen of a program one person runs.
+func pagesHooks(root, templates string, desk *deskRun) (*admin.PagesOnline, error) {
 	o, err := newPagesOnline(root, templates)
 	if err != nil {
 		return nil, err
 	}
+	o.busy = desk.busy
+	time.AfterFunc(pagesGoOn, func() { o.goOnAfter(admin.Actor{Name: desk.owner, Role: auth.RoleAdmin}) })
 	h := o.hooks()
-	h.Browse = browse
+	h.Browse = desk.browse
 	return h, nil
+}
+
+// pagesGoOn is how long after a start something that was cut off is sent.
+const pagesGoOn = 5 * time.Second
+
+// goOnAfter sends what was published and did not get there, because there was
+// no line then, or the program was ended: publishing was said to send it. What
+// a newer Quilzo draws differently is not a reason, and neither is a copy
+// somebody opened, which knows what was online when it was made.
+func (o *pagesOnline) goOnAfter(by admin.Actor) {
+	k, err := loadPages(o.root)
+	if err != nil || !k.Auto || k.Unsure || o.working() {
+		return
+	}
+	s, err := open(o.root)
+	if err != nil {
+		return
+	}
+	if live := k.live(); live == nil || live.Commit == "" || live.Commit == s.GetRef(site.RefLive) {
+		return
+	}
+	if _, err := o.published(by); err != nil {
+		o.note("pages.online", audit.Failure, map[string]string{"reason": clip(err.Error(), 300)}, by)
+	}
 }
 
 func (o *pagesOnline) hooks() *admin.PagesOnline {
@@ -391,8 +421,16 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 	ctx, stop := context.WithTimeout(context.Background(), time.Hour)
 	run := &admin.PagesRun{Doing: "Getting ready", Percent: -1}
 	o.run, o.stop, o.other, o.otherName = run, stop, "", ""
+	if o.busy != nil {
+		o.busy(true)
+	}
 	go func() {
 		defer stop()
+		defer func() {
+			if o.busy != nil && !o.working() {
+				o.busy(false)
+			}
+		}()
 		defer o.goOn()
 		var k *pagesKept
 		try := func() (done string, err error) {
@@ -560,10 +598,26 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 			return "", errChanged
 		}
 		was := *k
-		on, err := c.PutPages(ctx, cloudput.Pages{Account: at.Account, Name: name, App: k.App, At: to,
-			Files: fin.Files, Headers: fin.Headers, Redirects: fin.Redirects, Going: func(on cloudput.Online) error {
+		// It is there, whether it was seen or not.
+		there := func(on cloudput.Online) error {
+			err := changePages(o.root, k, func(k *pagesKept) {
+				k.Site, k.Live, k.Unsure = on.Site, on.Build, false
+				k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == on.Build })
+				k.Sets = append(k.Sets, pagesSet{Online: on, When: time.Now().UTC(), Pages: len(fin.Pages), Seen: l.seen, Agreed: l.agreed, Commit: fin.Commit})
+				if n := len(k.Sets); n > setsKept {
+					k.Sets = slices.Clone(k.Sets[n-setsKept:])
+				}
+			})
+			if err != nil {
+				return fmt.Errorf("it is online at %s, and that could not be written down here: %w", on.Site, err)
+			}
+			return nil
+		}
+		_, err = c.PutPages(ctx, cloudput.Pages{Account: at.Account, Name: name, App: k.App, At: to,
+			Files: fin.Files, Headers: fin.Headers, Redirects: fin.Redirects,
+			Going: func(on cloudput.Online) error {
 				return changePages(o.root, k, func(k *pagesKept) { k.Site, k.Unsure = on.Site, true })
-			}}, o.say)
+			}, There: there}, o.say)
 		slow, shut := errors.Is(err, cloudput.ErrSlow), errors.Is(err, cloudput.ErrShut)
 		if err != nil && !slow && !shut {
 			var other *cloudput.Marked
@@ -573,17 +627,6 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 				o.mu.Unlock()
 			}
 			return "", errors.Join(err, o.sure(err, k, was))
-		}
-		// It is there, whether it was seen or not.
-		if serr := changePages(o.root, k, func(k *pagesKept) {
-			k.Site, k.Live, k.Unsure = on.Site, on.Build, shut
-			k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == on.Build })
-			k.Sets = append(k.Sets, pagesSet{Online: on, When: time.Now().UTC(), Pages: len(fin.Pages), Seen: l.seen, Agreed: l.agreed, Commit: fin.Commit})
-			if n := len(k.Sets); n > setsKept {
-				k.Sets = slices.Clone(k.Sets[n-setsKept:])
-			}
-		}); serr != nil {
-			return "", fmt.Errorf("it is online at %s, and that could not be written down here: %w", on.Site, serr)
 		}
 		switch {
 		case slow && ctx.Err() != nil:

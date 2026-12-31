@@ -59,6 +59,8 @@ type Pages struct {
 	// Going is told just before everybody may see it: until then nothing at
 	// that address has changed.
 	Going func(Online) error
+	// There is told when it is, before it is looked at.
+	There func(Online) error
 }
 
 // Address is where a set of pages is to be.
@@ -306,6 +308,11 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 	// What it is called there, to go back to. Not knowing it costs only that.
 	if v, err := steady(ctx, func() (string, error) { return c.Running(ctx, p.Account, p.Name) }); err == nil {
 		on.Version = v
+	}
+	if p.There != nil {
+		if err := p.There(on); err != nil {
+			return on, err
+		}
 	}
 	say(PagesLooking, 0, 0)
 	if p.At.Fresh {

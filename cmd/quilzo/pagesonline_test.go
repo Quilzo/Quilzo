@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -647,5 +649,45 @@ func TestWhatIsSaidIsPlain(t *testing.T) {
 	}
 	if n := isNow(t, o); !n.Changed {
 		t.Error("what cannot be looked at is said to be online")
+	}
+}
+
+// Published where there was no line, or just before the program ended: it goes
+// the next time, as publishing said it would. Nothing else does.
+func TestWhatDidNotGetThereGoesTheNextTime(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	var mu sync.Mutex
+	var heard []bool
+	o.busy = func(on bool) { mu.Lock(); defer mu.Unlock(); heard = append(heard, on) }
+	hears := func() []bool { mu.Lock(); defer mu.Unlock(); return slices.Clone(heard) }
+	o.goOnAfter(by)
+	if n := isNow(t, o); n.Run != nil && !n.Run.Over {
+		t.Error("what is there already goes again")
+	}
+	homeIs(t, root, "Second words")
+	o.goOnAfter(by)
+	if run := over(t, o); run.Done != "The changes are online" || !isSaying(t, sky, "Second words") {
+		t.Errorf("it did not go: %+v", run)
+	}
+	for end := time.Now().Add(5 * time.Second); len(hears()) < 2 && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	if heard := hears(); !slices.Equal(heard, []bool{true, false}) {
+		t.Errorf("the window hears %v", heard)
+	}
+	homeIs(t, root, "Third words")
+	if err := o.auto(false, by); err != nil {
+		t.Fatal(err)
+	}
+	o.goOnAfter(by)
+	if err := o.auto(true, by); err != nil {
+		t.Fatal(err)
+	}
+	if err := changePages(root, nil, func(k *pagesKept) { k.Unsure = true }); err != nil {
+		t.Fatal(err)
+	}
+	o.goOnAfter(by)
+	if isSaying(t, sky, "Third words") || o.working() {
+		t.Error("it goes though somebody wants to send it, or nobody knows what is there")
 	}
 }
