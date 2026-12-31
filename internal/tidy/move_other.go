@@ -15,7 +15,12 @@ import (
 
 // moveNew gives a file a second name, which fails where one is taken, and
 // then ends the first.
-func moveNew(from, to string) error {
+func moveNew(from, to string, want *Move) error {
+	if fi, err := os.Lstat(from); err != nil {
+		return err
+	} else if want != nil && !same(fi, want.Size, want.Mod) {
+		return errChanged
+	}
 	if err := os.Link(from, to); err != nil {
 		if errors.Is(err, fs.ErrExist) || errors.Is(err, fs.ErrNotExist) {
 			return err

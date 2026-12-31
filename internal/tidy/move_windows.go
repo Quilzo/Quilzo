@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 const (
@@ -21,28 +22,81 @@ const (
 	attrRecallOnRead = 0x400000
 )
 
-// moveNew renames a file to a name nothing has. MoveFile, unlike what
-// os.Rename calls, refuses a name that is taken, in one step with the move.
-func moveNew(from, to string) error {
+var setFileInformation = syscall.NewLazyDLL("kernel32.dll").NewProc("SetFileInformationByHandle")
+
+const (
+	fileRenameInfo = 3 // which, unlike its successor, never replaces unless told to
+
+	accessDelete         = 0x00010000
+	accessSynchronize    = 0x00100000
+	accessReadAttributes = 0x00000080
+)
+
+// renameInfo is FILE_RENAME_INFO, whose name goes on past its end.
+type renameInfo struct {
+	replace uint32
+	root    syscall.Handle
+	length  uint32
+	name    [1]uint16
+}
+
+// moveNew renames a file to a name nothing has. The file is opened for
+// this program alone, which fails while any other has it open, however
+// tolerant that one is. Looked at, and moved, is then the same file: no
+// other can take its place between the two. A name that is taken refuses
+// the move, in one step with it.
+func moveNew(from, to string, want *Move) error {
 	a, err := syscall.UTF16PtrFromString(exact(from))
 	if err != nil {
 		return err
 	}
-	b, err := syscall.UTF16PtrFromString(exact(to))
+	name, err := syscall.UTF16FromString(exact(to))
 	if err != nil {
 		return err
 	}
 	// A virus scanner looks at a new file for a moment, and holds it.
 	for pause := 10 * time.Millisecond; ; pause *= 2 {
-		err = syscall.MoveFile(a, b)
-		if err == nil {
-			return nil
+		err = moveAlone(a, name, want)
+		if err == nil || err == errChanged {
+			return err
 		}
 		if !isOpen(err) || pause > 400*time.Millisecond {
 			return &os.LinkError{Op: "move", Old: from, New: to, Err: err}
 		}
 		time.Sleep(pause)
 	}
+}
+
+func moveAlone(from *uint16, to []uint16, want *Move) error {
+	h, err := syscall.CreateFile(from, accessDelete|accessSynchronize|accessReadAttributes, 0, nil,
+		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.CloseHandle(h)
+	if want != nil {
+		var is syscall.ByHandleFileInformation
+		if err := syscall.GetFileInformationByHandle(h, &is); err != nil {
+			return err
+		}
+		if is.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 ||
+			int64(is.FileSizeHigh)<<32|int64(is.FileSizeLow) != want.Size ||
+			!time.Unix(0, is.LastWriteTime.Nanoseconds()).Equal(want.Mod) {
+			return errChanged
+		}
+	}
+	at := unsafe.Offsetof(renameInfo{}.name)
+	// In uint64s, so the structure is aligned as its handle needs.
+	buf := make([]uint64, (int(at)+2*len(to)+7)/8)
+	info := (*renameInfo)(unsafe.Pointer(&buf[0]))
+	info.length = uint32(2 * (len(to) - 1)) // in bytes, without the zero that ends it
+	copy(unsafe.Slice((*uint16)(unsafe.Add(unsafe.Pointer(&buf[0]), at)), len(to)), to)
+	r, _, err := setFileInformation.Call(uintptr(h), fileRenameInfo,
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(8*len(buf)))
+	if r == 0 {
+		return err
+	}
+	return nil
 }
 
 // exact writes a full name so that Windows takes it as it is: longer than

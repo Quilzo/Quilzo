@@ -56,6 +56,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/pdftext"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -475,7 +476,7 @@ func ChunkDocument(id, name, format string, body []byte) ([]Passage, error) {
 	case "md", "txt", "csv":
 		text = string(body)
 	case "pdf":
-		t, err := PDFText(body)
+		t, err := pdftext.Text(body)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}

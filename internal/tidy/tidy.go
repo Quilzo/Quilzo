@@ -59,7 +59,7 @@ func Open(dir, log string) (*Folder, error) {
 	if why := refuse(full); why != "" {
 		return nil, errors.New(why)
 	}
-	logs, err := filepath.Abs(log)
+	logs, err := real(log)
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +87,28 @@ func (f *Folder) at(what string) error {
 		return nil
 	}
 	return f.step(what)
+}
+
+// real is a full name with every link and short name in it followed, also
+// for a folder that is not made yet. "C:\Users\ANNABE~1" and
+// "C:\Users\Annabelle" are one folder, and only one of the two names is
+// seen to hold the other's Downloads.
+func real(p string) (string, error) {
+	full, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	there, rest := full, ""
+	for {
+		if r, err := filepath.EvalSymlinks(there); err == nil {
+			return filepath.Join(r, rest), nil
+		} else if up := filepath.Dir(there); up == there {
+			return "", err
+		} else {
+			rest = filepath.Join(filepath.Base(there), rest)
+			there = up
+		}
+	}
 }
 
 // within reports whether p is dir or inside it.

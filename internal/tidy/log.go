@@ -65,6 +65,9 @@ type Run struct {
 	// Made are the folders this run made, so putting back takes away the
 	// ones that end up empty.
 	Made []string `json:"made,omitempty"`
+
+	// open is a run that has not come to its end, as far as its log says.
+	open bool
 }
 
 // Count is how many of the run's moves are in a state.
@@ -80,7 +83,7 @@ func (r Run) Count(s State) int {
 
 // line is one line of the log.
 type line struct {
-	Is    string    `json:"is"` // run, move, made, or a State
+	Is    string    `json:"is"` // run, move, made, end, or a State
 	N     int       `json:"n,omitempty"`
 	V     int       `json:"v,omitempty"`
 	Dir   string    `json:"dir,omitempty"`
@@ -108,7 +111,7 @@ func (f *Folder) path(id string) string { return filepath.Join(f.log, id+logEnd)
 func (f *Folder) begin(p Plan, by string, now time.Time) (*Run, *os.File, error) {
 	var tail [4]byte
 	_, _ = rand.Read(tail[:])
-	r := &Run{ID: now.UTC().Format("20060102-150405-") + hex.EncodeToString(tail[:]),
+	r := &Run{open: true, ID: now.UTC().Format("20060102-150405-") + hex.EncodeToString(tail[:]),
 		Dir: f.dir, At: now, By: by, Seen: p.Seen, Left: p.Left}
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
@@ -138,17 +141,67 @@ func (f *Folder) begin(p Plan, by string, now time.Time) (*Run, *os.File, error)
 }
 
 // add puts lines at the end of a run's log and takes them into the run.
-func (r *Run) add(w *os.File, lines ...line) error {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
+// They start on a line of their own, whatever the last one was cut off at.
+// When the disk is full, the room kept for this is given up, so that what
+// was moved can still be put back.
+func (f *Folder) add(r *Run, w *os.File, lines ...line) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	b := bytes.NewBufferString("\n")
+	e := json.NewEncoder(b)
 	for _, l := range lines {
 		if err := e.Encode(l); err != nil {
 			return err
 		}
+	}
+	write := func() error {
+		if err := f.at("write a line"); err != nil {
+			return err
+		}
+		_, err := w.Write(b.Bytes())
+		return err
+	}
+	err := write()
+	if err != nil && os.Remove(filepath.Join(f.log, spare)) == nil {
+		err = write()
+	}
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
 		r.take(l)
 	}
-	_, err := w.Write(b.Bytes())
-	return err
+	return nil
+}
+
+// end writes down that a run, or a putting back, came to its end, once
+// everything before that is on the disk.
+func (f *Folder) end(r *Run, w *os.File) error {
+	if err := w.Sync(); err != nil {
+		return err
+	}
+	return errors.Join(f.add(r, w, line{Is: "end"}), w.Sync())
+}
+
+// spare is a file that only holds room on the disk: more than the log of
+// the largest run and of putting it back.
+const (
+	spare     = "room"
+	spareSize = 6 << 20
+)
+
+func (f *Folder) keepSpare() {
+	p := filepath.Join(f.log, spare)
+	if fi, err := os.Stat(p); err == nil && fi.Size() == spareSize {
+		return
+	}
+	// Not zeros: a disk that packs its files would keep no room for them.
+	b := make([]byte, spareSize)
+	_, _ = rand.Read(b)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		_ = os.Remove(p) // a full disk is told of when the log is written
+	}
 }
 
 // take brings a run up to date with one line of its log.
@@ -157,9 +210,13 @@ func (r *Run) take(l line) {
 	case "made":
 		r.Made = append(r.Made, l.To)
 		return
-	case "run", "move":
+	case "end":
+		r.open = false
+		return
+	case "run", "move", "":
 		return
 	}
+	r.open = true
 	if l.N < 1 || l.N > len(r.Moves) {
 		return
 	}
@@ -195,7 +252,7 @@ func (f *Folder) read(id string) (*Run, error) {
 	if fi.Size() > maxLog {
 		return nil, fmt.Errorf("the log of run %s is too large to be one", id)
 	}
-	b, err := os.ReadFile(f.path(id))
+	b, err := atomicfile.Read(f.path(id))
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +270,7 @@ func (f *Folder) read(id string) (*Run, error) {
 			if l.V != logVersion {
 				return nil, fmt.Errorf("the log of run %s was written by a newer Quilzo", id)
 			}
+			r.open = true
 			want, r.Dir, r.At, r.By, r.Seen, r.Left = l.Count, l.Dir, l.At, l.By, l.Seen, l.Left
 		case l.Is == "move" && l.Move != nil && l.N == len(r.Moves)+1:
 			r.Moves = append(r.Moves, Done{Move: *l.Move, N: l.N, State: Waiting, Now: l.Move.From})

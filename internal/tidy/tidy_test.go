@@ -452,6 +452,77 @@ func tear(t testing.TB, f *Folder) {
 	}
 }
 
+// TestAFullDiskCanStillPutBack fills the disk after a run: the room kept
+// for it lets everything come back.
+func TestAFullDiskCanStillPutBack(t *testing.T) {
+	files := map[string]string{"a.jpg": "1", "b.pdf": "2"}
+	f, dir := desk(t, files)
+	r, err := f.Do(context.Background(), look(t, f), "test", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.step = func(what string) error {
+		if _, err := os.Stat(filepath.Join(f.log, spare)); err == nil && what == "write a line" {
+			return errors.New("the disk is full")
+		}
+		return nil
+	}
+	if r, err = f.Undo(context.Background(), r.ID); err != nil || r.Count(Back) != 2 {
+		t.Fatal(r, err)
+	}
+	if got := all(t, dir); fmt.Sprint(got) != fmt.Sprint(files) {
+		t.Fatal(got)
+	}
+}
+
+// TestADiskThatForgot is a power cut after which the log says "moved" and
+// the disk, which had not finished, still has the file at its old name.
+func TestADiskThatForgot(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	r, err := f.Do(context.Background(), look(t, f), "test", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(f.path(r.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	forgot := func() {
+		if err := os.Rename(filepath.Join(dir, "Pictures", "a.jpg"), filepath.Join(dir, "a.jpg")); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Settle(); err != nil {
+			t.Fatal(err)
+		}
+		if r, err = f.read(r.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A run that came to its end is believed: its owner carried this back.
+	forgot()
+	if r.Moves[0].State != Moved {
+		t.Fatalf("%+v", r.Moves[0])
+	}
+	if err := os.Rename(filepath.Join(dir, "a.jpg"), filepath.Join(dir, "Pictures", "a.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	cut := strings.TrimSuffix(string(b), "\n{\"is\":\"end\"}\n")
+	if cut == string(b) {
+		t.Fatal("the log has no end")
+	}
+	if err := os.WriteFile(f.path(r.ID), []byte(cut), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	forgot()
+	if r.Moves[0].State != Stayed || r.Moves[1].State != Moved {
+		t.Fatalf("%+v", r.Moves)
+	}
+	// So the next evening it is sorted, not taken for one put back by hand.
+	if got := where(look(t, f), "a.jpg"); got != "Pictures/a.jpg" {
+		t.Fatal(got)
+	}
+}
+
 // TestBetweenTwoNames is the power going where a move is a second name
 // and then the end of the first.
 func TestBetweenTwoNames(t *testing.T) {
@@ -599,6 +670,17 @@ func TestFoldersThatAreRefused(t *testing.T) {
 	if f, err := Open(dir, filepath.Join(dir, "log")); err == nil {
 		f.Close()
 		t.Error("the log went into the folder it is about")
+	}
+	// Nor by another name of the same folder.
+	other := filepath.Join(t.TempDir(), "other")
+	if err := os.Symlink(dir, other); err == nil {
+		if f, err := Open(dir, filepath.Join(other, "deep", "log")); err == nil {
+			f.Close()
+			t.Error("the log went into the folder it is about, by another name")
+		}
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Error("a folder was made where none may be")
 	}
 }
 

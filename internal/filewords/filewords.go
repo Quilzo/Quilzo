@@ -19,7 +19,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/pdftext"
 )
 
 const (
@@ -49,7 +49,7 @@ func Read(name string, r io.ReaderAt, size int64) (text string) {
 		} else {
 			b = b[:n]
 		}
-		t, err := assistant.PDFStart(b, Most)
+		t, err := pdftext.Start(b, Most)
 		if err != nil {
 			return ""
 		}

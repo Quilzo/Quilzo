@@ -58,6 +58,7 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 	if err := f.settle(); err != nil {
 		return nil, err
 	}
+	f.keepSpare()
 	if len(p.Moves) == 0 {
 		return &Run{Dir: f.dir, At: now, By: by, Seen: p.Seen, Left: p.Left}, nil
 	}
@@ -78,11 +79,11 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 		}
 		// Not being able to write this down loses nothing: settle finds it
 		// on the disk. Going on would, once the disk is full.
-		if err := r.add(w, l); err != nil {
+		if err := f.add(r, w, l); err != nil {
 			return r, fmt.Errorf("stopped, because what is done could not be written down: %w", err)
 		}
 	}
-	return r, w.Sync()
+	return r, f.end(r, w)
 }
 
 // move moves one file, or says why it stays. An error stops the run.
@@ -109,7 +110,7 @@ func (f *Folder) move(r *Run, w *os.File, m Move) (stays string, err error) {
 		if err := f.at("make a folder"); err != nil {
 			return "", err
 		}
-		if err := r.add(w, line{Is: "made", To: at}); err != nil {
+		if err := f.add(r, w, line{Is: "made", To: at}); err != nil {
 			return "", err
 		}
 		if err := f.root.Mkdir(at, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -119,15 +120,21 @@ func (f *Folder) move(r *Run, w *os.File, m Move) (stays string, err error) {
 	if err := f.at("move"); err != nil {
 		return "", err
 	}
-	return f.rename(m.From, m.To), nil
+	return f.rename(m.From, m.To, &m), nil
 }
 
-// rename gives a file a name nothing has, and says why it could not.
-func (f *Folder) rename(from, to string) string {
-	err := moveNew(f.full(from), f.full(to))
+// errChanged is a file that is not the one that was looked at.
+var errChanged = errors.New("the file has changed")
+
+// rename gives a file a name nothing has, and says why it could not. With
+// want, only a file that is still as it was looked at is moved.
+func (f *Folder) rename(from, to string, want *Move) string {
+	err := moveNew(f.full(from), f.full(to), want)
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, errChanged):
+		return "it has changed since I looked"
 	case errors.Is(err, fs.ErrExist):
 		return "something with that name is there now"
 	case errors.Is(err, fs.ErrNotExist):
@@ -157,6 +164,14 @@ func (f *Folder) settle() error {
 		var lines []line
 		for _, d := range r.Moves {
 			if d.State != Waiting && d.State != Going {
+				// A run that did not come to its end may have said "moved"
+				// of a file the disk had not yet moved for good.
+				if r.open && d.State == Moved && !f.is(d.To, d.Move) && f.is(d.From, d.Move) {
+					lines = append(lines, line{N: d.N, Is: string(Stayed), Said: "the power went before it was moved for good"})
+				}
+				if r.open && d.State == Back && !f.is(d.Now, d.Move) && f.is(d.To, d.Move) {
+					lines = append(lines, line{N: d.N, Is: string(Moved), Said: "not put back: the power went before it was"})
+				}
 				continue
 			}
 			// Where it was, and where it was going.
@@ -180,14 +195,14 @@ func (f *Folder) settle() error {
 			}
 			lines = append(lines, l)
 		}
-		if len(lines) == 0 {
+		if len(lines) == 0 && !r.open {
 			continue
 		}
 		w, err := f.reopen(r.ID)
 		if err != nil {
 			return err
 		}
-		err = errors.Join(r.add(w, lines...), w.Sync(), w.Close())
+		err = errors.Join(f.add(r, w, lines...), f.end(r, w), w.Close())
 		if err != nil {
 			return err
 		}
@@ -200,10 +215,6 @@ func (f *Folder) settle() error {
 func (f *Folder) reopen(id string) (*os.File, error) {
 	w, err := os.OpenFile(f.path(id), os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := w.WriteString("\n"); err != nil {
-		w.Close()
 		return nil, err
 	}
 	return w, nil
@@ -291,7 +302,7 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 	if err := f.at("write the log"); err != nil {
 		return r, err
 	}
-	if err := errors.Join(r.add(w, lines...), w.Sync()); err != nil {
+	if err := errors.Join(f.add(r, w, lines...), w.Sync()); err != nil {
 		return r, fmt.Errorf("nothing was put back, because it could not be written down first: %w", err)
 	}
 	for _, g := range lines {
@@ -305,14 +316,14 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 			if err := f.at("put back"); err != nil {
 				return r, err
 			}
-			why = f.rename(d.To, g.To)
+			why = f.rename(d.To, g.To, nil)
 		}
 		if why != "" {
 			l = line{N: g.N, Is: string(Moved), Said: "not put back: " + why}
 		} else if g.To != d.From {
 			l.Said = "its old name was taken, so it is called “" + g.To + "” now"
 		}
-		if err := r.add(w, l); err != nil {
+		if err := f.add(r, w, l); err != nil {
 			return r, err
 		}
 	}
@@ -323,5 +334,5 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 			_ = f.root.Remove(r.Made[i])
 		}
 	}
-	return r, w.Sync()
+	return r, f.end(r, w)
 }

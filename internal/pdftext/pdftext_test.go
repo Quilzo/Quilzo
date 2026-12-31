@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-package assistant
+package pdftext
 
 import (
 	"bytes"
@@ -43,7 +43,7 @@ T* (Refunds take 5 working days.) Tj ET`
 
 func TestTextComesOutOfAPDF(t *testing.T) {
 	for _, flate := range []bool{false, true} {
-		got, err := PDFText(pdfWith([]byte(policy), flate))
+		got, err := Text(pdfWith([]byte(policy), flate))
 		if err != nil {
 			t.Fatalf("flate=%v: %v", flate, err)
 		}
@@ -60,7 +60,7 @@ func TestTextComesOutOfAPDF(t *testing.T) {
 
 // TestAFontChangeDoesNotLoseTheLine — the first version's bug.
 func TestAFontChangeDoesNotLoseTheLine(t *testing.T) {
-	got, err := PDFText(pdfWith([]byte(
+	got, err := Text(pdfWith([]byte(
 		`BT /F1 10 Tf 72 700 Td (The shop is open daily from nine.) Tj /F2 9 Tf ( Closed Sundays and holidays.) Tj ET`), true))
 	if err != nil {
 		t.Fatal(err)
@@ -70,10 +70,23 @@ func TestAFontChangeDoesNotLoseTheLine(t *testing.T) {
 	}
 }
 
+// TestTheStartOfAPDF reads a page and leaves the rest.
+func TestTheStartOfAPDF(t *testing.T) {
+	page := pdfWith([]byte("BT (An invoice for the garden work) Tj ET"), true)
+	book := append(append([]byte(nil), page...), pdfWith([]byte("BT (The second page of it) Tj ET"), true)...)
+	got, err := Start(book, 10)
+	if err != nil || !strings.Contains(got, "invoice") || strings.Contains(got, "second") {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, err = Text(book); err != nil || !strings.Contains(got, "second") {
+		t.Fatalf("%q %v", got, err)
+	}
+}
+
 func TestAScannedPDFSaysSo(t *testing.T) {
 	var out bytes.Buffer
 	out.WriteString("%PDF-1.4\n5 0 obj\n<< /Type /XObject /Subtype /Image /Filter /DCTDecode /Length 4 >>\nstream\n\xff\xd8\xff\xe0\nendstream\nendobj\n")
-	_, err := PDFText(out.Bytes())
+	_, err := Text(out.Bytes())
 	if !errors.Is(err, ErrNoText) || !strings.Contains(err.Error(), "scanned") {
 		t.Fatalf("err = %v", err)
 	}
@@ -81,7 +94,7 @@ func TestAScannedPDFSaysSo(t *testing.T) {
 
 func TestGlyphNumbersAreNotIndexedAsText(t *testing.T) {
 	// Identity-encoded fonts show two-byte glyph ids, which decode as noise.
-	_, err := PDFText(pdfWith([]byte(`BT /F1 12 Tf 72 700 Td <0024005100470003002C0051004E> Tj ET`), true))
+	_, err := Text(pdfWith([]byte(`BT /F1 12 Tf 72 700 Td <0024005100470003002C0051004E> Tj ET`), true))
 	if !errors.Is(err, ErrNoText) {
 		t.Fatalf("noise was accepted as text: %v", err)
 	}
@@ -100,7 +113,7 @@ func TestAFlateBombStopsAtTheLimit(t *testing.T) {
 	pdf = append(pdf, []byte("\nendstream\nendobj\n")...)
 
 	start := time.Now()
-	text, _ := PDFText(pdf)
+	text, _ := Text(pdf)
 	if len(text) > maxPDFText+maxInflate {
 		t.Fatalf("%d bytes of text from a bomb", len(text))
 	}
@@ -137,7 +150,7 @@ func TestManySmallBombsStopAtTheDocumentsLimit(t *testing.T) {
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	text, err := PDFText(out.Bytes())
+	text, err := Text(out.Bytes())
 	runtime.ReadMemStats(&after)
 	if err != nil || !strings.Contains(text, "Refunds take 5 working days.") {
 		t.Fatalf("the text before the bombs was lost: %v %q", err, text)
@@ -176,7 +189,7 @@ func TestWhatTheBudgetLetsThroughIsCheapToRead(t *testing.T) {
 
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		text, err := PDFText(out.Bytes())
+		text, err := Text(out.Bytes())
 		runtime.ReadMemStats(&after)
 		if err != nil || !strings.Contains(text, "Refunds take 5 working days.") {
 			t.Fatalf("%q: the text before it was lost: %v %q", filler, err, text)
@@ -188,7 +201,7 @@ func TestWhatTheBudgetLetsThroughIsCheapToRead(t *testing.T) {
 }
 
 func TestNotAPDF(t *testing.T) {
-	if _, err := PDFText([]byte("hello")); err == nil {
+	if _, err := Text([]byte("hello")); err == nil {
 		t.Fatal("accepted")
 	}
 }

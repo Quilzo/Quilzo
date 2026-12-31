@@ -13,14 +13,15 @@ import (
 	"testing"
 )
 
-// hold opens a file as Word does: others may read it, none may move it.
-func hold(t *testing.T, path string) func() {
+// hold opens a file as a program does, letting others do with it what
+// share says.
+func hold(t *testing.T, path string, share uint32) func() {
 	t.Helper()
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, 0, 0)
+	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, share, nil, syscall.OPEN_EXISTING, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,9 +29,16 @@ func hold(t *testing.T, path string) func() {
 }
 
 func TestAFileOpenInAProgramStays(t *testing.T) {
+	t.Run("as Word holds one", func(t *testing.T) { openStays(t, syscall.FILE_SHARE_READ) })
+	t.Run("by a program that lets it be moved", func(t *testing.T) {
+		openStays(t, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE)
+	})
+}
+
+func openStays(t *testing.T, share uint32) {
 	f, dir := desk(t, map[string]string{"a.docx": "1", "b.docx": "2"})
 	p := look(t, f)
-	let := hold(t, filepath.Join(dir, "a.docx"))
+	let := hold(t, filepath.Join(dir, "a.docx"), share)
 	r, err := f.Do(context.Background(), p, "test", now)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +52,7 @@ func TestAFileOpenInAProgramStays(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	// Open when it is put back, it stays where it is and says so.
-	let = hold(t, filepath.Join(dir, "Other documents", "a.docx"))
+	let = hold(t, filepath.Join(dir, "Other documents", "a.docx"), share)
 	r, err = f.Undo(context.Background(), r.ID)
 	let()
 	if err != nil || r.Count(Moved) != 1 || !strings.Contains(r.Moves[0].Said, "open in another program") {
@@ -61,7 +69,7 @@ func TestANameWindowsWouldShorten(t *testing.T) {
 		t.Skip(err)
 	}
 	defer os.Remove(odd)
-	if why := f.rename("bill.pdf.", "moved.pdf"); why != "" {
+	if why := f.rename("bill.pdf.", "moved.pdf", nil); why != "" {
 		t.Fatal(why)
 	}
 	got := all(t, dir)

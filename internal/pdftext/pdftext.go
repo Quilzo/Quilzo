@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-package assistant
+// Package pdftext reads the text out of a PDF, and says when it cannot.
+package pdftext
 
 import (
 	"bytes"
@@ -65,13 +66,13 @@ var (
 	reOther = lazyre.New(`/Filter\s*(\[\s*)?/(DCTDecode|JPXDecode|CCITTFaxDecode|JBIG2Decode|LZWDecode|RunLengthDecode|ASCII85Decode|ASCIIHexDecode)`)
 )
 
-// PDFText extracts the text of a PDF.
-func PDFText(pdf []byte) (string, error) { return PDFStart(pdf, maxPDFText) }
+// Text extracts the text of a PDF.
+func Text(pdf []byte) (string, error) { return Start(pdf, maxPDFText) }
 
-// PDFStart extracts the text a PDF starts with, and stops once it has as
+// Start extracts the text a PDF starts with, and stops once it has as
 // many bytes of it as asked for. What a letter or a bill is stands on its
 // first page, and a book need not be read to know it is one.
-func PDFStart(pdf []byte, most int) (string, error) {
+func Start(pdf []byte, most int) (string, error) {
 	most = min(most, maxPDFText)
 	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		return "", errors.New("not a PDF")
