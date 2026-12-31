@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/theme"
 	"github.com/quilzo/quilzo/internal/webfont"
@@ -179,14 +180,19 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 	th, problems := theme.New(overrides, s.siteFamilies())
 
 	type item struct {
-		Token      string
-		Kind       string
-		Summary    string
-		Light      string
-		Dark       string
-		Overridden bool
-		IsColour   bool
-		Stacks     []string
+		Token string
+		// Label is what it is called here, and More the rest of what it is.
+		Label, More string
+		// Typed and TypedDark are what somebody wrote that was refused.
+		Typed, TypedDark string
+		Wrong            bool
+		Kind             string
+		Summary          string
+		Light            string
+		Dark             string
+		Overridden       bool
+		IsColour         bool
+		Stacks           []string
 	}
 	// Counted so each group can be a disclosure that says what is inside it.
 	//
@@ -199,6 +205,8 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		Label   string
 		Items   []item
 		Changed int
+		// Open is a group somebody has work in.
+		Open bool
 	}
 	var groups []group
 	index := map[string]int{}
@@ -210,12 +218,16 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		dark, setDark := th.Value(tok.Name, true)
 		it := item{
 			Token: tok.Name, Kind: string(tok.Kind), Summary: tok.Summary,
+			Label: designLabel(tok.Name), More: designMore(tok.Summary),
 			Light: light, Dark: dark,
 			Overridden: setLight || setDark,
 			IsColour:   tok.Kind == theme.Colour,
 		}
 		if tok.Kind == theme.FontStack {
 			it.Stacks = append(theme.StackNames(), s.designFonts()...)
+		}
+		if q := r.URL.Query(); q.Get("t") == tok.Name && q.Get("e") != "" {
+			it.Typed, it.TypedDark, it.Wrong = q.Get("light"), q.Get("dark"), true
 		}
 		i, seen := index[tok.Group]
 		if !seen {
@@ -228,6 +240,7 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		if it.Overridden {
 			groups[i].Changed++
 		}
+		groups[i].Open = groups[i].Open || it.Overridden || it.Wrong
 	}
 
 	var blocking, advisory []theme.Finding
@@ -428,7 +441,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.auditPub(p, "theme.unset", "/", map[string]string{"setting": token})
-		s.designRedirect(w, r, token+" is back to the shipped value", "")
+		s.designRedirect(w, r, "“"+designLabel(token)+"” is as it came", "")
 		return
 	}
 
@@ -452,7 +465,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 	th, problems := theme.New(next, s.siteFamilies())
 	for _, pr := range problems {
 		if pr.Blocking {
-			s.designRedirect(w, r, "", pr.Detail)
+			s.designRefused(w, r, token, pr.Detail)
 			return
 		}
 	}
@@ -461,7 +474,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 	// they fix it — and the whole palette is checked at publish anyway.
 	for _, f := range th.Check() {
 		if f.Blocking && f.Token == token {
-			s.designRedirect(w, r, "", f.Detail)
+			s.designRefused(w, r, token, f.Detail)
 			return
 		}
 	}
@@ -479,7 +492,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, f := range th.Check() {
 			if f.Blocking && !had[f.Detail] {
-				s.designRedirect(w, r, "", f.Detail)
+				s.designRefused(w, r, token, f.Detail)
 				return
 			}
 		}
@@ -489,7 +502,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditPub(p, "theme.set", "/", map[string]string{"setting": token})
-	s.designRedirect(w, r, token+" saved", "")
+	s.designRedirect(w, r, "“"+designLabel(token)+"” is saved", "")
 }
 
 // handleDesignGenerate replaces the palette with one built from a colour,
@@ -697,6 +710,41 @@ func (s *Server) designRedirect(w http.ResponseWriter, r *http.Request, msg, err
 		u += "?m=" + url.QueryEscape(msg)
 	}
 	http.Redirect(w, r, u, http.StatusSeeOther)
+}
+
+// designRefused goes back with what was typed, so that it is mended and not
+// written again.
+func (s *Server) designRefused(w http.ResponseWriter, r *http.Request, token, why string) {
+	http.Redirect(w, r, "/design?"+url.Values{"e": {why}, "t": {token}, "light": {plaintext.Clip(r.FormValue("light"), 200, "")},
+		"dark": {plaintext.Clip(r.FormValue("dark"), 200, "")}}.Encode(), http.StatusSeeOther)
+}
+
+// designLabel is a setting's name for people: the beginning of what it is.
+// The name the stylesheet has for it stands beside it.
+func designLabel(token string) string {
+	tok, known := theme.Lookup(baseToken(token))
+	if !known {
+		return token
+	}
+	name, _ := cutSummary(tok.Summary)
+	return strings.ToUpper(name[:1]) + name[1:]
+}
+
+func designMore(summary string) string {
+	_, more := cutSummary(summary)
+	return more
+}
+
+func cutSummary(s string) (name, more string) {
+	at := strings.IndexAny(s, ":;,(")
+	if at < 1 {
+		return s, ""
+	}
+	name, more = strings.TrimSpace(s[:at]), s[at:]
+	if s[at] != '(' {
+		more = strings.TrimSpace(more[1:])
+	}
+	return name, more
 }
 
 // baseToken strips the scheme suffix, so "primary.dark" is looked up as

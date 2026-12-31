@@ -82,7 +82,8 @@ administrator is.
    makes sourdough, with opening hours and a way to order a cake." Press
    **Start**.
 4. The page beside the conversation shows what was made. Say what to change, or
-   press **Point at it** and click the thing you mean.
+   press **Point at it** and click the thing you mean. To write the words
+   yourself, open **Change a page** and press them.
 5. A blank such as `[[your address]]` is something only you know. Tell the
    assistant, or use Fill in on the Make screen. A page with a blank in it does
    not publish.
@@ -156,19 +157,19 @@ account](#put-it-online).
 
 ### How it compares
 
-Read on each one's own pages on 27 December 2026. They change, so follow the link
+Read on each one's own pages between 27 and 31 December 2026. They change, so follow the link
 before you decide.
 
 | | What they say | With Quilzo |
 |---|---|---|
 | **WordPress** | 11,334 new weaknesses were found around it in 2025, and 91% were in plugins ([Patchstack](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/)) | Forms, bookings, a shop, a newsletter, chatbots and accounts are parts of one program. No plugin to choose, update or be let down by |
 | | The second step at sign-in comes from a plugin ([handbook](https://developer.wordpress.org/advanced-administration/security/mfa/)) | Passkeys from the first minute, and no password anywhere |
-| **EmDash,** from Cloudflare | A theme is an Astro project, in TypeScript ([Cloudflare](https://blog.cloudflare.com/emdash-wordpress/)) | Say how it should look, show a picture of it, or pick a look. Nobody writes code unless they want to |
+| **EmDash,** from Cloudflare | A theme is an Astro project ([Cloudflare](https://blog.cloudflare.com/emdash-wordpress/)). EmDash Build makes a site from a description; it is an alpha, for hosting companies and platforms to run ([Cloudflare](https://blog.cloudflare.com/emdash-cms-plugin-registry)) | For the owner of the site, today. Say how it should look, show a picture of it, or pick a look. Nobody writes code unless they want to |
 | | Agents work on it from outside, by skills, a command line and MCP ([README](https://github.com/emdash-cms/emdash)) | The assistant is inside, beside the page it is making. Agents from outside may come in too, under the same rules |
 | **Lovable** | $25 or $50 a month for 100 credits; SCIM and audit logs are in the Enterprise plan ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | Free and open source. You pay the model you choose, or run your own. SCIM and a signed log are included |
-| | "Lovable hosts the published app for you" ([publishing](https://docs.lovable.dev/features/publish)) | It is on your own Cloudflare account or your own computer, and the makers of Quilzo see none of it |
+| | Lovable hosts the published app ([publishing](https://docs.lovable.dev/features/publish)). The code can be downloaded on a paid plan; your own AWS or Azure is for Enterprise, in beta ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | It is on your own Cloudflare account or your own computer, and the makers of Quilzo see none of it |
 | **Framer** | $10 or $30 a month; single sign-on and SCIM are in the Enterprise plan ([pricing](https://www.framer.com/pricing)) | Single sign-on by SAML or OpenID Connect, and SCIM, are included |
-| **Wix** | A site "needs to be hosted and operated on Wix's servers" ([support](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere)) | One file holds everything, with every version, and opens on any computer |
+| **Wix** | A site "needs to be hosted and operated on Wix's servers" ([support](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere)). Studio Two, a new editor for professionals, can export its projects as code ([Wix](https://www.wix.com/press-room/home/post/wix-introduces-studio-two-a-truly-open-ai-native-visual-editor-for-professional-web-creation)) | One file holds everything, with every version, and opens on any computer |
 
 The names are their owners' and are used only to say what is compared.
 [A site you already have](#bringing-a-site-you-already-have) comes in by its
@@ -518,6 +519,38 @@ really asked, so it costs what 34 requests in the conversation cost, charged to
 you and held to the same limits. Run it before you change to a cheaper model,
 and after.
 
+### Changing a page by pressing on it
+
+Open **Change a page**, under Build. It shows the page as visitors get it. Press
+what you want to change: a word, a picture, a button, a card, or a whole part.
+Its box opens beside the page, or under it on a telephone. No model is needed,
+and nothing is public until you press **Publish**.
+
+- **Words** can be typed on the page itself or in the box. Enter saves, and
+  Escape leaves them as they were.
+- **Pictures** are chosen from your library, or brought in there and then. One
+  sentence says what is in it, for people who cannot see it.
+- **Parts and cards** move up and down, are copied and are taken away, each by a
+  button. With a mouse they can be dragged as well.
+- **Something new** is chosen from drawings of every kind of part, and arrives
+  with words in it to write over.
+- **Things only you know**, such as your telephone number, stand in one list with
+  a box for each, and a way to leave each out.
+- **Undo** and **Put back** are always at the top, in the same place. Undo knows
+  your own last change however long ago it was, and leaves other people's alone.
+
+It is made for hands that shake and for people who see little or nothing.
+Everything that can be dragged can be pressed. One press does one thing, and a
+second one straight after it is not counted. The buttons keep their places, the
+keyboard reaches all of it, and **Show as a list** gives the whole page as labelled
+boxes and buttons in reading order, with no script. Whoever chooses the list is
+given the list next time.
+
+If the connection goes, what you typed waits in the page and is saved when it is
+back. If somebody else changed the page meanwhile, both changes are kept, and
+where you both changed the same words you are told. A page you may look at and not
+change says so.
+
 ### Pages and sections
 
 A page is a list of sections, and a section is one of a set of kinds: a big
@@ -526,8 +559,8 @@ timeline, quotes, prices, questions and answers, a table, people, text, a
 notice, a form, a booking, a list of records and more. `quilzo section kinds`
 lists them all.
 
-Change them on the page's editor, on the Sections screen with buttons, or from
-the command line:
+Change them [by pressing on the page](#changing-a-page-by-pressing-on-it), on the
+page's editor, on the Sections screen with buttons, or from the command line:
 
 ```bash
 quilzo section add index pricing           # arrives with content that can be shown
@@ -647,8 +680,9 @@ older than they should be.
 
 ### Design
 
-The Design screen, or `quilzo theme`, sets how the site looks. You choose from a
-list of named settings: colours for light and dark, typefaces, sizes, spacing,
+The Design screen, or `quilzo theme`, sets how the site looks. It begins with
+**Your colour**: pick one, and every other colour is made to go with it and to be
+read easily. Below it are looks, layouts, typefaces, and a list of named settings: colours for light and dark, typefaces, sizes, spacing,
 corners, borders. The parts underneath, such as how a card is built or where the
 ring round a selected button goes, are the program's, because that is what keeps
 the site usable by everybody.
@@ -5074,7 +5108,9 @@ is how somebody else's view reaches them.
 A site in more than one language keeps each translation as a page of its own
 under the language's name, `fr/about`, and records which version of the source
 it was made from. When the source changes, the translation is stale, and
-`quilzo lang check` says so without anybody having to remember.
+`quilzo lang check` says so without anybody having to remember. On the Languages
+screen and here a language can be written by its name, `French` or `Français`, or
+by its short code.
 
 ```bash
 quilzo lang init en

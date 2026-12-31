@@ -135,12 +135,12 @@ It promises no place in anybody's results, because nobody can.
 | Instead of | You get with Quilzo |
 |---|---|
 | **WordPress** | No plugins to choose, update or be broken into through. In 2025, [91% of the new weaknesses around WordPress](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/) were in plugins |
-| **EmDash,** from Cloudflare | A design by saying what you want, where a theme there is [a TypeScript project](https://blog.cloudflare.com/emdash-wordpress/). The agent that builds it stays to run it |
+| **EmDash,** from Cloudflare | A builder for the owner of the site, today. The one there is [an alpha for hosting companies to run](https://blog.cloudflare.com/emdash-cms-plugin-registry), and a theme is [an Astro project](https://blog.cloudflare.com/emdash-wordpress/). The agent that builds it here stays to run it |
 | **Lovable** | No credits to buy. SCIM and a signed audit log are included, where they are in [the Enterprise plan](https://docs.lovable.dev/introduction/subscription-plans) there |
 | **Framer** | Company sign-in is included, where it is in [the Enterprise plan](https://www.framer.com/pricing) there |
-| **Wix** | A site you can take away in one file, where one there ["needs to be hosted and operated on Wix's servers"](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere) |
+| **Wix** | A site you can take away in one file, with every version. One there ["needs to be hosted and operated on Wix's servers"](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere), unless it is made in [Studio Two](https://www.wix.com/press-room/home/post/wix-introduces-studio-two-a-truly-open-ai-native-visual-editor-for-professional-web-creation), a new editor for professionals that can export code |
 
-Read on their own pages on 27 December 2026.
+Read on their own pages between 27 and 31 December 2026.
 [The longer comparison](docs/cms.md#how-it-compares).
 
 ## How it keeps you safe

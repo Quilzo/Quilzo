@@ -8,6 +8,9 @@
   {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused. <a href="#layer">What was
   refused, with your text kept</a>.</p>{{end}}
 
+<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
+  <a href="#layouts">Layouts</a>, <a href="#install-design">A design from a file</a>, <a href="#design-fonts">Typefaces</a>,
+  <a href="#every-setting">Every colour and size</a></p>
 <p class="hint">
   Colours, type, spacing and shape for the public site. Files are in
   <code>{{.Dir}}</code>. The preview here shows a change at once; the site
@@ -58,7 +61,21 @@
 </div>
 {{end}}
 
-<h2>Look</h2>
+<h2 id="your-colour">Your colour</h2>
+<p class="hint">Pick one, and the site is drawn in colours that go with it. Every colour made passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.</p>
+<form method="post" action="/design/generate" class="design-look">
+  <div class="field"><label for="seed">Your colour</label>
+    <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
+  <fieldset><legend>Scheme</legend>
+    {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+  </fieldset>
+  <fieldset><legend>Contrast</legend>
+    {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+  </fieldset>
+  <button type="submit">Make the palette</button>
+</form>
+
+<h2 id="look">Look</h2>
 <p class="hint">Corners, density and type for the whole site. A style never changes colour.</p>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="style">
@@ -111,23 +128,9 @@
   </fieldset>
   <button type="submit">Use these icons</button>
 </form>
-
-<h2>A palette from one colour</h2>
-<p class="hint">Every colour it makes passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.</p>
-<form method="post" action="/design/generate" class="design-look">
-  <div class="field"><label for="seed">Your colour</label>
-    <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
-  <fieldset><legend>Scheme</legend>
-    {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-  </fieldset>
-  <fieldset><legend>Contrast</legend>
-    {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-  </fieldset>
-  <button type="submit">Make the palette</button>
-</form>
 </fieldset>
 
-<h2>Layouts</h2>
+<h2 id="layouts">Layouts</h2>
 <p class="hint">
   A page uses the layout named in its <code>layout</code> field, or
   <code>page</code> when it names none.
@@ -140,7 +143,7 @@
 {{end}}
 
 {{if or .CanInstall .InstallNeedsPublish}}
-<h2>Install a design</h2>
+<h2 id="install-design">Install a design</h2>
 <p class="hint">
   Replaces the layout and palette in <code>{{.Dir}}</code>. The preview here
   shows it at once; the site serves it from its next publish, when the
@@ -272,17 +275,19 @@
   many are off the theme's default, which is the question you would have
   scrolled to answer.
 */}}
+<h2 id="every-setting">Every colour and size</h2>
+<p class="hint">For one thing at a time. Write a colour as <code>#</code> and three or six letters and digits, such as <code>#1a73e8</code>.</p>
 {{range .Groups}}
-<details class="settinggroup"{{if .Changed}} open{{end}}>
+<details class="settinggroup"{{if .Open}} open{{end}}>
 <summary>
   <h2>{{.Label}}</h2>
-  <span class="hint">{{len .Items}} token{{if ne (len .Items) 1}}s{{end}}{{if .Changed}}, {{.Changed}} changed{{end}}</span>
+  <span class="hint">{{len .Items}} setting{{if ne (len .Items) 1}}s{{end}}{{if .Changed}}, {{.Changed}} changed{{end}}</span>
   <span class="chev">{{icon "expand_more"}}</span>
 </summary>
 <div class="table-wrap">
 <table>
   <thead><tr>
-    <th scope="col">Token</th>
+    <th scope="col">Setting</th>
     <th scope="col">Light</th>
     <th scope="col">Dark</th>
     <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -291,8 +296,8 @@
   {{range .Items}}
   <tr>
     <th scope="row">
-      <code>{{.Token}}</code>
-      <div class="hint">{{.Summary}}</div>
+      {{.Label}}
+      <div class="hint">{{with .More}}{{.}} {{end}}<code>{{.Token}}</code></div>
     </th>
     <td>{{if .IsColour}}{{swatch .Light}}{{end}}{{if .Overridden}}<strong>{{.Light}}</strong>{{else}}{{.Light}}{{end}}</td>
     <td>{{if .IsColour}}{{swatch .Dark}}{{.Dark}}{{else}}<span class="hint">both schemes</span>{{end}}</td>
@@ -300,26 +305,26 @@
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
         {{if .Stacks}}
-        <label class="visually-hidden" for="v-{{.Token}}">Value for {{.Token}}</label>
+        <label class="visually-hidden" for="v-{{.Token}}">{{.Label}}</label>
         <select id="v-{{.Token}}" name="light">
           <option value="">unchanged</option>
           {{range .Stacks}}<option value="{{.}}">{{.}}</option>{{end}}
         </select>
         {{else}}
-        <input name="light" value="{{.Light}}" size="10" spellcheck="false"
-          aria-label="Light value for {{.Token}}">
+        <input name="light" value="{{or .Typed .Light}}" size="10" spellcheck="false"
+          aria-label="{{.Label}}{{if .IsColour}}, light{{end}}"{{if .Wrong}} aria-invalid="true"{{end}}>
         {{if .IsColour}}
-        <input name="dark" value="{{.Dark}}" size="10" spellcheck="false"
-          aria-label="Dark value for {{.Token}}">
+        <input name="dark" value="{{or .TypedDark .Dark}}" size="10" spellcheck="false"
+          aria-label="{{.Label}}, dark"{{if .Wrong}} aria-invalid="true"{{end}}>
         {{end}}
         {{end}}
-        <button type="submit">Set<span class="visually-hidden"> {{.Token}}</span></button>
+        <button type="submit">Set<span class="visually-hidden">: {{.Label}}</span></button>
       </form>
       {{if .Overridden}}
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
         <input type="hidden" name="reset" value="1">
-        <button type="submit">Reset<span class="visually-hidden"> {{.Token}}</span></button>
+        <button type="submit">Reset<span class="visually-hidden">: {{.Label}}</span></button>
       </form>
       {{end}}
     </td>
@@ -337,10 +342,6 @@
 <ul class="hint">{{range .Advisory}}<li>{{.Detail}}</li>{{end}}</ul>
 {{end}}
 
-<p class="hint">
-  Write a colour as <code>#</code> and three or six hex digits, such as
-  <code>#1a73e8</code>.
-</p>
 
 {{with .Install}}
 <h2 id="install">Installed as an app</h2>

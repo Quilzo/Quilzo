@@ -36,7 +36,7 @@
   <input type="hidden" name="at" value="{{.At}}">
   <input type="hidden" name="base" value="{{.Base}}">
   {{/* What Enter in a field presses: the first button, which would otherwise be one that leaves for the library. */}}
-  <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save this section</button>
+  <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save this part</button>
 
   {{/*
     One partial, used twice. These were two copies of the same markup and they
@@ -46,7 +46,7 @@
     that stops happening again.
   */}}
   {{if .Own}}
-  <h2>The section</h2>
+  <h2>What it says</h2>
   {{range .Own}}{{template "editfield" .}}{{end}}
   {{end}}
 
@@ -55,7 +55,7 @@
   {{range .Fields}}{{template "editfield" .}}{{end}}
   {{end}}
 
-  <p><button type="submit">Save this section</button></p>
+  <p><button type="submit">Save this part</button></p>
 </form>
 
 {{if .Blocks}}
@@ -117,7 +117,7 @@
 {{end}}
 {{if .NotesOn}}
 <section class="notes" aria-labelledby="sn-h">
-  <h2 id="sn-h">Notes on this section</h2>
+  <h2 id="sn-h">Notes on this part</h2>
   {{if .ID}}
   {{if .Notes}}
   <ul class="notelist">
@@ -127,8 +127,8 @@
         <span class="hint">{{.When}}</span></p>
       <p class="notetext">{{.Text}}</p>
       {{if .Stale}}
-      <p class="notice warn">Written against an earlier version of this
-        section.</p>
+      <p class="notice warn">Written about an earlier version of this
+        part.</p>
       {{end}}
       <form method="post" action="/notes/resolve" class="inline">
         <input type="hidden" name="page" value="{{$.Page}}">
@@ -140,7 +140,7 @@
     {{end}}
   </ul>
   {{else}}
-  <p class="hint">Nothing outstanding on this section.</p>
+  <p class="hint">Nothing is waiting on this part.</p>
   {{end}}
 
   <form method="post" action="/notes/add" class="notefield">
@@ -152,14 +152,14 @@
       <textarea id="sn-text" name="text" rows="3" required
                 aria-describedby="sn-help"
                 placeholder="this quote needs a source"></textarea>
-      <p id="sn-help" class="help">About this section, not the page. It stays
-        with it when something is added above, and says so if the section
-        changes underneath it.</p>
+      <p id="sn-help" class="help">About this part, not the page. It stays
+        with it when something is added above, and says so if the part
+        changes after it.</p>
     </div>
     <button type="submit">Leave the note</button>
   </form>
   {{else}}
-  <p class="hint">This section has no name yet, so a note could not stay with
+  <p class="hint">This part has no name yet, so a note could not stay with
     it. Move it up and down once and it will have one.</p>
   {{end}}
 </section>

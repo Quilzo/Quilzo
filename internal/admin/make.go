@@ -165,7 +165,7 @@ func (s *Server) renderMake(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	if r.URL.Query().Get("m") != "" && s.Store.GetRef(site.RefDraft) != "" {
 		if pages, err := site.PageIDsAt(s.Store, s.Store.GetRef(site.RefDraft)); err == nil && pages["index"] != "" {
-			data["See"] = "/preview/index"
+			data["See"] = "/change?page=index"
 		}
 	}
 	if s.Features == nil {

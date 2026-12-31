@@ -4690,8 +4690,8 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	if len(pub.Changes) == 1 {
 		verb = "is"
 	}
-	body := fmt.Sprintf("%d change%s %s now live. The previous version is "+
-		"still stored, so rolling back moves a pointer.",
+	body := fmt.Sprintf("%d change%s %s now live. The version before is "+
+		"kept, so you can go back to it on History.",
 		len(pub.Changes), plural(len(pub.Changes)), verb)
 	switch {
 	case !designChanged && len(pub.Changes) == 0 && pub.Previous == pub.Published:

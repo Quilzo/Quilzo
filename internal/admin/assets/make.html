@@ -1,7 +1,7 @@
 {{template "head" .}}
 <h1>Make</h1>
 <p class="lead">A feature is one package: the types, records, listings, forms, pages, menus, chatbots, agents and webhooks it needs. A whole site is one too. Check what it would store, show, send and change, install it as one decision, and take it back as one.</p>
-{{if .Message}}<p class="notice ok" role="status">{{.Message}}{{with .See}} <a href="{{.}}">See your first page</a>{{end}}</p>{{end}}
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}{{with .See}} <a href="{{.}}">See your first page, and change it</a>{{end}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Secrets}}<section aria-labelledby="make-secrets" class="card"><h2 id="make-secrets">Webhook secrets</h2>
 <p>Each receiving server checks the signature with its secret. Copy them now; Quilzo shows them once.</p>

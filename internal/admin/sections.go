@@ -463,6 +463,7 @@ func (s *Server) handleSectionFields(w http.ResponseWriter, r *http.Request) {
 	var blocks []block
 	index := map[string]int{}
 	for _, f := range viewsOf(fields, name, at, s.listingNames(kind) != nil) {
+		f.Label = section.FieldWords(kind, f.Path)
 		if f.Group == "" {
 			own = append(own, f)
 			continue
@@ -471,7 +472,7 @@ func (s *Server) handleSectionFields(w http.ResponseWriter, r *http.Request) {
 		if !seen {
 			list, idx := splitGroup(f.Group)
 			blocks = append(blocks, block{
-				Group: f.Group, Label: labelOfGroup(f.Group),
+				Group: f.Group, Label: section.FieldWords(kind, f.Group),
 				List: list, Index: idx,
 			})
 			i = len(blocks) - 1
@@ -676,13 +677,6 @@ func splitGroup(group string) (string, int) {
 		return list, 0
 	}
 	return list, n
-}
-
-// labelOfGroup writes a group the way somebody reads it: items.2 is the third
-// one, because a person counting cards starts at one.
-func labelOfGroup(group string) string {
-	list, idx := splitGroup(group)
-	return fmt.Sprintf("%s %d", strings.ReplaceAll(list, "_", " "), idx+1)
 }
 
 func firstNonEmpty(values ...string) string {
