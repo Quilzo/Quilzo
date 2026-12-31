@@ -14,7 +14,7 @@
   <div><dt>Views</dt><dd>{{.S.Views}}</dd></div>
   <div><dt>Visitor-days</dt><dd>{{.S.Visitors}}</dd></div>
   <div><dt>Prefetched</dt><dd>{{.S.Prefetch}}</dd></div>
-  {{if .Conversion}}<div><dt>Converted</dt><dd>{{.Conversion}}</dd></div>{{end}}
+  {{if .Conversion}}<div><dt>Booked, wrote or went to pay</dt><dd>{{.S.Did}} <span class="hint">({{.Conversion}})</span></dd></div>{{end}}
 </dl>
 {{if .S.Views}}<figure class="chart">
   <svg viewBox="0 0 600 140" role="img" aria-labelledby="chart-cap" preserveAspectRatio="none">
@@ -60,18 +60,19 @@
       <input type="hidden" name="from" value="{{.Name}}"><input type="hidden" name="to" value="/{{.Suggest}}">
       <button type="submit" class="btn-text">Redirect it<span class="visually-hidden"> {{.Name}} to /{{.Suggest}}</span></button></form>{{end}}
   {{else}}<span class="hint">no close page</span>{{end}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="notice">Every address people asked for was there.</p>{{end}}
+</tbody></table></div>{{else}}<p class="notice">Every address people asked for is there now.</p>{{end}}
 
 <h2 id="no-results">Searches that found nothing</h2>
 {{if .S.NoResults}}<p class="hint">What readers searched for that the site does not say, in their words, with addresses and
   numbers masked. Each is a page somebody could write.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Search</th><th scope="col">Times</th></tr></thead><tbody>
 {{range .S.NoResults}}<tr><th scope="row">{{.Name}}</th><td>{{.Count}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="notice">Every search found something.</p>{{end}}
+</tbody></table></div>{{else}}<p class="notice">Every search finds something now.</p>{{end}}
 
-<h2>Conversions</h2>
-{{if .S.Goals}}<div class="table-wrap"><table><thead><tr><th scope="col">Goal</th><th scope="col">Visitors</th></tr></thead><tbody>
+<h2>What visitors did</h2>
+{{if .S.Goals}}<p class="hint">Somebody who did two of these is on two lines, once a day on each.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">What</th><th scope="col">Visitors</th></tr></thead><tbody>
 {{range .S.Goals}}<tr><th scope="row"><code>{{.Name}}</code></th><td>{{.Count}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="notice">No form sent or chatbot question answered yet.</p>{{end}}
+</tbody></table></div>{{else}}<p class="notice">Nobody has sent a form, booked or asked a question yet.</p>{{end}}
 {{end}}
 {{template "foot" .}}

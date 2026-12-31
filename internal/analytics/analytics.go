@@ -516,6 +516,10 @@ type Summary struct {
 	Views     int
 	Visitors  int
 	Prefetch  int
+	// Did is the visitors who booked, wrote or went to pay, each once a day
+	// however much they did. Goals cannot be added up to it: one visitor who
+	// booked and wrote is in two of them.
+	Did       int
 	Pages     []Ranked
 	Referrers []Ranked
 	Goals     []Ranked
@@ -533,6 +537,9 @@ func Summarise(days []Day) Summary {
 		s.Views += d.Views
 		s.Visitors += d.Visitors
 		s.Prefetch += d.Prefetch
+		for _, n := range d.Acted[did] {
+			s.Did += n
+		}
 		for p, v := range d.Pages {
 			r := pages[p]
 			if r == nil {

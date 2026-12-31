@@ -20,6 +20,8 @@ import (
 
 // Analytics is the site's traffic, counted without a script or a cookie.
 type Analytics struct {
+	// Read is the days, without the addresses that lead somewhere by now and
+	// the searches that find something: nobody can do anything about those.
 	Read func(days int) ([]analytics.Day, error)
 	// Buyers is where buyers came from in those days, with the owner's own
 	// links by name, and one sentence of it when there is enough to say one.
@@ -131,11 +133,7 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	}
 	conv := ""
 	if sum.Visitors > 0 {
-		total := 0
-		for _, g := range sum.Goals {
-			total += g.Count
-		}
-		conv = fmt.Sprintf("%.1f%%", float64(total)/float64(sum.Visitors)*100)
+		conv = fmt.Sprintf("%.1f%%", float64(sum.Did)/float64(sum.Visitors)*100)
 	}
 	data["S"], data["Bars"], data["Days"], data["Peak"] = sum, bars, days, peak
 	data["Conversion"] = conv
@@ -154,6 +152,10 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		row := missingRow{Ranked: m}
 		if m.Name != analytics.Other {
 			row.Suggest, _ = seo.Suggest(m.Name, live)
+			// Asked for before the page was there, and nothing to send on.
+			if from, err := seo.Path(m.Name); err == nil && from == "/"+row.Suggest {
+				continue
+			}
 		}
 		missing = append(missing, row)
 	}

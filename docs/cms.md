@@ -865,8 +865,9 @@ is made from has to name these two as well; Get found says so when it does not.
 
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
-meant and a **Redirect it** button, and searches that found nothing. Analytics
-uses no cookies. The same from the command line:
+meant and a **Redirect it** button, and searches that found nothing. One leaves
+the list once a page is there or a search finds something. Analytics uses no
+cookies. The same from the command line:
 
 ```bash
 quilzo redirect list

@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -238,5 +239,22 @@ func TestAdviceFollowedIsNotGivenAgain(t *testing.T) {
 	}
 	if d := days[0]; len(d.Missing) != 1 || d.Missing["/nowhere"] != 7 || len(d.NoResults) != 1 || d.NoResults["parking"] != 5 {
 		t.Errorf("still said: %v %v", d.Missing, d.NoResults)
+	}
+	// The Analytics screen leaves out the same.
+	if err := os.MkdirAll(analyticsDir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	today := day()[0]
+	today.Date = time.Now().UTC().Format("2006-01-02")
+	b, _ := json.Marshal(today)
+	if err := os.WriteFile(filepath.Join(analyticsDir(root), today.Date+".json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := analyticsCapability(root).Read(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := analytics.Summarise(list); len(sum.Missing) != 1 || sum.Missing[0].Name != "/nowhere" || len(sum.NoResults) != 1 {
+		t.Errorf("the screen still says: %v %v", sum.Missing, sum.NoResults)
 	}
 }
