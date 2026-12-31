@@ -95,7 +95,7 @@
   <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
 </form>
 {{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
-  <ul class="plain-list">{{range .Earlier}}<li>{{template "pages-when" .When}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}
+  <ul class="plain-list">{{range .Earlier}}<li><span>{{template "pages-when" .When}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
     {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
     <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
     <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04"}}</span></button></form>{{end}}</li>{{end}}</ul></details>{{end}}
