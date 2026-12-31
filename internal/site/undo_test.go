@@ -224,7 +224,7 @@ func TestAPressIsDoneOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _, err := SaveDraftOnce(u.s, map[string]any{"index": map[string]any{"title": "two"}}, "edit", "ann", read, "a-mark")
+			_, _, err := SaveDraftOnce(u.s, map[string]any{"index": map[string]any{"title": "two"}}, "edit", "", nil, "ann", read, "a-mark")
 			var before *PressedBefore
 			if errors.As(err, &before) && before.Commit != "" {
 				twice.Add(1)

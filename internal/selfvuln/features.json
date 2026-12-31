@@ -187,7 +187,8 @@
    "mcp",
    "scim",
    "signals",
-   "signup"
+   "signup",
+   "uploads"
   ],
   "flag": [
    "*"
@@ -264,6 +265,9 @@
    "uploads"
   ],
   "io/fs": [
+   "*"
+  ],
+  "log": [
    "*"
   ],
   "maps": [

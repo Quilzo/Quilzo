@@ -1146,6 +1146,16 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 			status, conflict = http.StatusForbidden, &Error{Error: "not permitted", Detail: why}
 			return nil
 		}
+		// A block shows on this page what is kept on its own, so one the
+		// caller may not read is not put here to be read.
+		if b := site.NewlyShown(pages[name], fields, func(b string) bool {
+			visible, _ := s.visibleTo(tok, b, pages[b])
+			return visible && s.may(r, auth.ActView, "/"+b) == nil
+		}); b != "" {
+			status, conflict = http.StatusForbidden, &Error{Error: "not permitted",
+				Detail: fmt.Sprintf("the page would show the block %s, which you may not read", b)}
+			return nil
+		}
 		current := ""
 		if exists {
 			tree, err := s.tree(draft)

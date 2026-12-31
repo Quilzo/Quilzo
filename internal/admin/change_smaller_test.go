@@ -156,15 +156,17 @@ func TestEveryPressOnEveryPartIsAnswered(t *testing.T) {
 
 // TestALinkIsWrittenAsPeopleWriteOne in the box and in the list.
 func TestALinkIsWrittenAsPeopleWriteOne(t *testing.T) {
-	has := func(name string) bool { return name == "contact" || name == "index" || name == "about.us" }
+	pages := map[string]any{"contact": 1, "index": 1, "about.us": 1, "our-prices": 1, "2026-2027": 1, "123456": 1}
 	for value, want := range map[string]string{
 		"": "", " /contact ": "/contact", "contact": "/contact", "index": "/", "about.us": "/about.us", "#prices": "#prices",
 		"example.com": "https://example.com", "www.example.co.uk/a?b=c": "https://www.example.co.uk/a?b=c", "https://example.com/": "https://example.com/",
 		"hello@example.com": "mailto:hello@example.com", "mailto: hello@example.com": "mailto:hello@example.com",
 		"+44 (0)20 7946 0123": "tel:+4402079460123", "020-7946 0123": "tel:02079460123", "tel:٠٢٠ ٧٩٤٦ ٠١٢٣": "tel:02079460123", "०१-४२३४५६७": "tel:014234567",
-		"tel:112": "tel:112", "tel:*123#": "tel:*123#",
+		"tel:112": "tel:112", "tel:*123#": "tel:*123#", "Contact": "/contact", "2026-2027": "/2026-2027", "123456": "/123456", "/2024-12-31": "/2024-12-31", "#2024-2025": "#2024-2025", "030/123456": "tel:030123456",
+		"mailto:hello\u200b@exam\tple.com": "mailto:hello@example.com", "tel:02241 / 123456": "tel:02241123456", "CONTACT": "/contact", "Our prices": "/our-prices", "https://hello@example.com": "mailto:hello@example.com",
+		"मेरो.नेपाल": "https://मेरो.नेपाल", "http://localhost:8080/a": "http://localhost:8080/a",
 	} {
-		if got, err := linkOf(value, has); err != nil || got != want {
+		if got, err := linkOf(value, pages); err != nil || got != want {
 			t.Errorf("%q is kept as %q (%v), want %q", value, got, err, want)
 		}
 	}
@@ -172,9 +174,10 @@ func TestALinkIsWrittenAsPeopleWriteOne(t *testing.T) {
 		"tel:": errNoPhone, "tel:ring us": errNoPhone, "tel:call 020 7946 0123": errNoPhone, "tel:+": errNoPhone,
 		"tel:020 7946 0123 07700 900123": errTwoPhones, "tel:+44 20 7946 +44 77": errTwoPhones,
 		"mailto:": errNoMail, "mailto:hello": errNoMail, "me@example": errNoMail, "mailto:a@b.com, c@d.com": errNoMail,
-		"javascript:alert(1)": errNoSuchLink, "contact.html": errNoSuchLink, "our prices": errNoSuchLink, "prices": errNoSuchLink,
+		"javascript:alert(1)": errNoSuchLink, "contact.html": errNoSuchLink, "their prices": errNoSuchLink, "prices": errNoWebsite,
+		"facebook": errNoWebsite, "555 0123 / 555 0124": errTwoPhones, "tel:555 0123/555 0124": errTwoPhones, "https://facebook": errNoWebsite, "https://contact": errNoWebsite, "https://me@example.com/a": errNoWebsite,
 	} {
-		if got, err := linkOf(value, has); err != why {
+		if got, err := linkOf(value, pages); err != why {
 			t.Errorf("%q is kept as %q (%v), want %v", value, got, err, why)
 		}
 	}
@@ -332,7 +335,7 @@ func TestSmallPicturesAreChosenByWhatTheyShow(t *testing.T) {
 		t.Fatalf("answered %d with %d (%v)", w.Code, len(a.Icons), err)
 	}
 	for i, d := range a.Icons {
-		if d.Line == "" || d.Words == "" || i > 0 && d.Words < a.Icons[i-1].Words {
+		if d.Line == "" || d.Words == "" || d.Also == "" || i > 0 && d.Words < a.Icons[i-1].Words {
 			t.Errorf("%+v cannot be drawn or found", d)
 		}
 	}

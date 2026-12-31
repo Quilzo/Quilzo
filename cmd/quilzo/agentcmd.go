@@ -854,6 +854,18 @@ func agentCheckRun(root string, args []string) error {
 	return runErr
 }
 
+// runGate is pageGate for a run on somebody's behalf: it puts no block on a
+// page that they may not read themselves (hiddenReuse).
+func runGate(root string, c *Caller) func(string, map[string]any) error {
+	gate := pageGate(root)
+	return func(page string, body map[string]any) error {
+		if why := hiddenReuse(root, c, page, body); why != "" {
+			return errors.New(why)
+		}
+		return gate(page, body)
+	}
+}
+
 // pageGate is the type gate, as an agent executor takes it.
 //
 // Loaded per call rather than captured once: a run can outlive an operator
@@ -1659,7 +1671,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				// And written for whoever started the run, which the
 				// approval gate reads from the commit.
 				For:     from.startedBy(caller),
-				Gate:    pageGate(root),
+				Gate:    runGate(root, caller),
 				Propose: proposeCommit(root, s, m.Name, caller),
 				Written: func(page string) {
 					markAgentWrite(root, s, page, m.Name, out.Model, goal,

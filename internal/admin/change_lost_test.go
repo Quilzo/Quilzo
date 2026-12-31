@@ -325,9 +325,11 @@ func TestUndoIsAboutWhatIsOnTheScreen(t *testing.T) {
 	if got := strings.Join(logged, ", "); got != "section.edit /hours words, section.edit /index down" {
 		t.Errorf("the log says %q", got)
 	}
+	// They are two steps in the history: what was written, and what was pressed.
 	c, _ := srv.Store.GetCommit(srv.Store.GetRef(site.RefDraft))
-	if c.Message != "move “Cards” down on index, and words on hours" {
-		t.Errorf("the history says %q", c.Message)
+	before, _ := srv.Store.GetCommit(c.Parents[0])
+	if c.Message != "move “Cards” down on index" || !strings.HasSuffix(before.Message, " on hours") || strings.Contains(before.Message, "index") {
+		t.Errorf("the history says %q after %q", c.Message, before.Message)
 	}
 }
 

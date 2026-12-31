@@ -5,12 +5,14 @@ package admin
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // What only the person knows, asked for where it is needed.
@@ -25,6 +27,9 @@ import (
 type fillBlank struct {
 	What, Label string
 	On          []string
+	// Leaves are the sentences that lose a part of themselves when it is left
+	// out, as they would read then.
+	Leaves []string
 }
 
 // blanksFor is what the draft still needs, for somebody who may write it
@@ -38,13 +43,25 @@ func (s *Server) blanksFor(p principal) ([]fillBlank, error) {
 		return nil, err
 	}
 	var list []fillBlank
+	_, bodies, _, err := s.draftFor(p)
+	if err != nil {
+		return nil, err
+	}
 	for _, what := range whats {
 		label := what
 		if r, size := utf8.DecodeRuneInString(label); size > 0 {
 			label = string(unicode.ToUpper(r)) + label[size:]
 		}
 		pages, _ := s.readablePages(p, on[what])
-		list = append(list, fillBlank{What: what, Label: label, On: pages})
+		var leaves []string
+		for _, page := range pages {
+			for _, l := range looseOn(page, page, bodies, what) {
+				if says := plaintext.Clip(l.Says, 160, "…"); len(leaves) < 3 && !slices.Contains(leaves, says) {
+					leaves = append(leaves, says)
+				}
+			}
+		}
+		list = append(list, fillBlank{What: what, Label: label, On: pages, Leaves: leaves})
 	}
 	return list, nil
 }

@@ -5,6 +5,8 @@ package site
 
 import (
 	"fmt"
+	"maps"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/store"
@@ -79,9 +81,13 @@ func SaveDraftOver(s *store.Store, pages map[string]any, message, author,
 
 // SaveDraftOnce is SaveDraftOver for a press with a mark of its own. Asked a
 // second time by the same press it saves nothing and answers *PressedBefore.
-func SaveDraftOnce(s *store.Store, pages map[string]any, message, author,
+//
+// called is what the change is called for whoever made it, and on the pages it
+// was to (Did).
+func SaveDraftOnce(s *store.Store, pages map[string]any, message, called string, on []string, author,
 	read, once string) (string, collab.Merged, error) {
-	return mergeDraft(s, pages, message, author, read, false, map[string]string{press: once})
+	return mergeDraft(s, pages, message, author, read, false,
+		map[string]string{press: once, did: called, didOn: strings.Join(on, "\n")})
 }
 
 // mergeDraft is the merging write, with unsaid set when the caller named no
@@ -91,9 +97,7 @@ func mergeDraft(s *store.Store, pages map[string]any, message, author,
 
 	var cid string
 	var merged collab.Merged
-	if meta[press] == "" {
-		delete(meta, press)
-	}
+	maps.DeleteFunc(meta, func(k, v string) bool { return v == "" || k == didOn && meta[did] == "" })
 	err := s.WithRefLock(func() error {
 		// Asked under the lock, so that of two that arrive together one is
 		// the second.

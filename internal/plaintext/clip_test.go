@@ -260,9 +260,9 @@ var notText = map[string]string{
 		"into the whole string",
 	"internal/apiimport/apiimport.go opName n": "reWord has replaced " +
 		"everything but A to Z, a to z and 0 to 9",
-	"internal/feature/infer.go Infer base": "slug keeps a to z, 0 to 9 and " +
+	"internal/feature/infer.go InferIn base": "slug keeps a to z, 0 to 9 and " +
 		"hyphens, and the hyphens have become underscores",
-	"internal/feature/infer.go Infer listName": `"all_" and base, which is ASCII`,
+	"internal/feature/infer.go InferIn listName": `"all_" and base, which is ASCII`,
 	"internal/research/literature.go SuggestKey base": "only a to z are " +
 		"written into it",
 	"internal/agentbox/openshell.go SandboxName n": "reSandboxName has " +

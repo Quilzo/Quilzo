@@ -538,6 +538,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 	before = strings.Replace(before, centredActions, "", 1)
 	before = strings.Replace(before, accountBeside, "", 1)
 	before = strings.Replace(before, ".timeline time, .timeline .when {", ".timeline time {", 1)
+	before = strings.Replace(before, ".slots legend { padding: 0; font-weight", ".slots legend { font-weight", 1)
 	before = strings.Replace(before, centredEyebrow, "", 1)
 	before = strings.Replace(before, bandPaddingNow, bandPaddingBefore, 1)
 	before = strings.Replace(before, transitionsNow, transitionsBefore, 1)
@@ -551,7 +552,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		before = strings.Replace(before, now, readableBefore[i], 1)
 	}
 	if got := sum(before); got != componentsBefore {
-		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons, the account link's row and a date in words: %s", got)
+		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons, the account link's row, a date in words and the heading over the free times: %s", got)
 	}
 }
 

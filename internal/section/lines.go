@@ -114,6 +114,9 @@ func EditLine(body any, path, do string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(segs) < 2 {
+		return nil, errNowhere // "sections.0.prose.3", which names no list.
+	}
 	list, i := segs[len(segs)-2], number(segs[len(segs)-1])
 	in := holds(inner, segs[:len(segs)-2])
 	lines, _ := in[list].([]any)
@@ -136,11 +139,14 @@ func AddLine(body any, path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(segs) < 3 {
+		return nil, errNowhere // Lines are a list in a card.
+	}
 	spot, _ := Find(body, path+".0")
 	segs = segs[:len(segs)-1]
 	list := segs[len(segs)-1]
 	in := holds(inner, segs[:len(segs)-1])
-	if in == nil || len(segs) < 2 || LinesOf(spot.Kind) != list {
+	if in == nil || LinesOf(spot.Kind) != list {
 		return nil, errNowhere
 	}
 	lines, isList := in[list].([]any)

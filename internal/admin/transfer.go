@@ -5,6 +5,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -309,7 +310,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		// language, so a token issued `--locales fr` replaced the English
 		// page here, and started English pages.
 		for _, pg := range rep.Pages {
-			why := s.fieldsLimit(p, auth.ActEditDraft, pg.Name, pg.Fields)
+			why := cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, pg.Name, pg.Fields), s.hiddenReuse(p, pg.Name, pg.Fields))
 			if old, exists := pages[pg.Name]; exists && why == "" {
 				why = s.fieldsLimit(p, auth.ActEditDraft, pg.Name, old)
 			}

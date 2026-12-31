@@ -6,6 +6,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,22 +24,31 @@ import (
 // owner, so what cannot be meant is refused with what to write instead.
 
 var (
-	errNoSuchLink = errors.New("that address cannot be linked to. A link goes to a page of yours, like /contact, to a website, like https://example.com, or to tel: or mailto:")
+	errNoSuchLink = errors.New("nothing is found there. Write the name of a page of yours, a website like example.com, a telephone number, or a mail address")
 	errNoPhone    = errors.New("that is not a telephone number. Write one number, with nothing beside it, like +44 20 7946 0123")
 	errTwoPhones  = errors.New("that is more than one telephone number, and a button calls one. Write one of them")
 	errNoMail     = errors.New("that is not a mail address. Write one, like hello@example.com")
+	errNoWebsite  = errors.New("that is not the whole address of a website, and no page of yours is called that. Write all of it, like facebook.com/yourname")
 )
 
 // website is an address of a website written without its https.
-var website = lazyre.New(`(?i)^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}(:\d+)?([/?#]\S*)?$`)
+var website = lazyre.New(`(?i)^[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)*\.[\p{L}\p{M}]{2,24}(:\d+)?([/?#]\S*)?$`)
 
 // aFile is what looks like one and is a page of an old site.
 var aFile = lazyre.New(`(?i)^[^/]*\.(html?|php|aspx?|pdf)$`)
 
-// linkOf is a link as a page keeps it, from what somebody wrote. has is
-// whether there is a page of a name.
-func linkOf(value string, has func(string) bool) (string, error) {
+// linkOf is a link as a page keeps it, from what somebody wrote. A page is meant
+// by its name however it is written: Contact, contact and Our prices.
+func linkOf(value string, pages map[string]any) (string, error) {
+	// A page there is comes before anything it could be read as: one named by
+	// a year is no telephone number.
 	value = strings.TrimSpace(value)
+	if name := pageNamed(pages, value); !strings.ContainsAny(value, ":/#?") && pages[name] != nil {
+		if name == "index" {
+			return "/", nil
+		}
+		return "/" + name, nil
+	}
 	scheme, rest, _ := strings.Cut(value, ":")
 	switch strings.ToLower(scheme) {
 	case "tel":
@@ -47,20 +57,28 @@ func linkOf(value string, has func(string) bool) (string, error) {
 		return mailOf(rest)
 	}
 	switch {
-	case value == "":
-		return "", nil
 	case !strings.ContainsAny(value, ":/ ") && strings.Contains(value, "@"):
 		return mailOf(value)
-	case !strings.ContainsFunc(value, notOfPhone) && countDigits(value) >= 6:
+	case !strings.HasPrefix(value, "/") && !strings.HasPrefix(value, "#") && !strings.ContainsFunc(value, notOfPhone) && countDigits(value) >= 6:
 		return phoneOf(value)
-	case value == "index":
-		return "/", nil
-	case has(value):
-		return "/" + value, nil
-	case website.MatchString(value) && !aFile.MatchString(value):
+	case value == "":
+		return "", nil
+	}
+	if website.MatchString(value) && !aFile.MatchString(value) {
 		value = "https://" + value
 	}
+	if u, err := url.Parse(value); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		switch host := u.Hostname(); {
+		case u.User != nil && strings.Trim(u.Path, "/") == "":
+			return mailOf(u.User.String() + "@" + host)
+		case u.User != nil || !strings.ContainsAny(host, ".:") && host != "localhost":
+			return "", errNoWebsite
+		}
+	}
 	// Words that are the name of no page would lead to one that is not there.
+	if tmpl.Linkable(value) && !strings.ContainsAny(value, ":/#?. ") {
+		return "", errNoWebsite
+	}
 	if !tmpl.Linkable(value) || !strings.ContainsAny(value, ":/#?") {
 		return "", errNoSuchLink
 	}
@@ -90,7 +108,7 @@ func phoneOf(value string) (string, error) {
 	switch {
 	case strings.TrimSpace(value) == "" || digits < 2 || strings.ContainsFunc(value, notOfPhone):
 		return "", errNoPhone
-	case digits > mostDigits || strings.Count(value, "+") > 1:
+	case digits > mostDigits || strings.Count(value, "+") > 1 || twoPhones(value):
 		return "", errTwoPhones
 	}
 	return "tel:" + strings.Map(func(r rune) rune {
@@ -101,8 +119,25 @@ func phoneOf(value string) (string, error) {
 	}, plaintext.Digits(value)), nil
 }
 
+// twoPhones is whether a stroke stands between two numbers. In one it stands
+// after the few digits of the place: 030/123456.
+func twoPhones(value string) bool {
+	for _, part := range strings.Split(value, "/") {
+		if countDigits(part) < 6 {
+			return false
+		}
+	}
+	return strings.Contains(value, "/")
+}
+
 func mailOf(value string) (string, error) {
-	value = strings.TrimSpace(value)
+	// Copied text brings marks nobody sees, and no address has them.
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u00a0' {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(value))
 	addr, _, _ := strings.Cut(value, "?")
 	name, host, ok := strings.Cut(addr, "@")
 	if !ok || name == "" || !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.ContainsAny(value, " ,;<>\"") || strings.Contains(host, "@") {
@@ -116,13 +151,35 @@ func mailOf(value string) (string, error) {
 func asKept(path, value string, pages map[string]any) (string, error) {
 	switch kindOf(section.Editable{Path: path}) {
 	case "link":
-		return linkOf(value, func(name string) bool { _, ok := pages[name]; return ok })
+		return linkOf(value, pages)
 	case "icon":
 		if value != "" && !icons.Has(value) {
 			return "", errors.New("there is no small picture of that name. Choose one of those there are")
 		}
 	}
 	return value, nil
+}
+
+// leadsTo says where a link goes when that is not how it was written, "" when
+// it is: somebody who wrote a word sees that it was taken for a page of theirs.
+func leadsTo(wrote, kept string) string {
+	if kept == "" {
+		return " The button goes nowhere yet."
+	}
+	if wrote = strings.TrimSpace(wrote); wrote == "" || strings.ContainsAny(wrote, ":/#?") {
+		return ""
+	}
+	switch scheme, rest, _ := strings.Cut(kept, ":"); {
+	case kept == "/":
+		return " It goes to your first page."
+	case strings.HasPrefix(kept, "/"):
+		return " It goes to your page “" + kept[1:] + "”."
+	case scheme == "tel":
+		return " It calls " + rest + "."
+	case scheme == "mailto":
+		return " It writes to " + rest + "."
+	}
+	return ""
 }
 
 // valueFor is asKept, and a name of something of the site's own as it is kept.

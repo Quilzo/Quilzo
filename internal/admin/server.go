@@ -53,6 +53,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -4143,7 +4144,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	pages[name] = body
 	// The page as this save leaves it, whose language the form may change
 	// (fieldsLimit), as well as the page as it was (can).
-	if why := s.fieldsLimit(p, auth.ActEditDraft, name, body); why != "" {
+	if why := cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, name, body), s.hiddenReuse(p, name, body)); why != "" {
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusForbidden,
 			"Title": "Not permitted", "Principal": p,
 			"Heading": "This credential cannot do that",
@@ -5459,8 +5460,14 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		was[c] = true
 	}
 	for _, h := range hist {
+		// What was changed is said in the page's own words to whoever may read
+		// every page it was to.
+		says := h.Commit.Message
+		if called, on := site.Did(h.Commit); called != "" && !slices.ContainsFunc(on, func(page string) bool { return !s.allows(p, auth.ActView, pageResource(page)) }) {
+			says = strings.Replace(says, plainMessage(says), called+" on "+strings.Join(on, ", "), 1)
+		}
 		entries = append(entries, entry{
-			ID: h.ID, Short: h.ID[:12], Message: h.Commit.Message,
+			ID: h.ID, Short: h.ID[:12], Message: says,
 			Author: h.Commit.Author, Live: h.ID == live, WasLive: was[h.ID],
 		})
 	}
@@ -5668,7 +5675,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		out = injectBar(out, previewBar(name, body, t, typed, mayEdit))
 	}
 	if touch {
-		out = insertAfterTag(out, "<head", changeMeta(s.changeStateOf(p, name, base, pages)))
+		st := s.changeStateOf(p, name, base, pages)
+		s.sinceDrawn(&st, r.URL.Query().Get("then"), pages, r.URL.Query()["at"])
+		out = insertAfterTag(out, "<head", changeMeta(st))
 	}
 
 	// The one document this origin may frame, and only this origin: the
