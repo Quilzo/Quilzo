@@ -1523,6 +1523,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	data["BrandStyle"] = s.Brand.Style()
 	data["DocURL"] = DocURL(docFor(navKey))
 	data["DocsBase"] = DocsBase
+	if s.Desk != nil {
+		data["DocURL"], data["DocsBase"] = deskHelp(navKey), deskHelp("")
+	}
 	// The mark, from the one place it is defined.
 	data["MarkPath"] = MarkPath
 	data["MarkLoop"], data["MarkTail"] = MarkLoop, MarkTail

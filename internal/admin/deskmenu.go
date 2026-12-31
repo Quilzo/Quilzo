@@ -39,6 +39,18 @@ type deskScreen struct {
 // deskPlaces are the places, in order.
 var deskPlaces = []string{"Make", "Visitors", "Online", "Settings"}
 
+// deskHelp is where help with a screen is, for one person: the guide of the
+// program they have, and not that of the server it can be.
+func deskHelp(screen string) string {
+	switch screen {
+	case "online":
+		return "https://quilzo.io/online/"
+	case "models":
+		return "https://quilzo.io/guide/#ai"
+	}
+	return "https://quilzo.io/guide/"
+}
+
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
 var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings"}

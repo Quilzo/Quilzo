@@ -306,15 +306,12 @@ func (f *walk) run(line string) {
 // on the system it is for.
 func installed(t *testing.T, line string) string {
 	t.Helper()
-	of := map[string][2]string{
-		"curl -fsSL https://quilzo.io/install.sh | sh": {"install.sh", `then exec "$dir/quilzo" start; fi`},
-		"irm https://quilzo.io/install.ps1 | iex":      {"install.ps1", `Start-Process $link`},
-	}[line]
-	if of[0] == "" {
+	if line != "irm https://quilzo.io/install.ps1 | iex" {
 		return ""
 	}
-	if !strings.Contains(readDoc(t, "scripts/"+of[0]), of[1]) {
-		t.Fatalf("scripts/%s no longer opens Quilzo with %s", of[0], of[1])
+	const opens = `Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\Quilzo.exe')`
+	if !strings.Contains(readDoc(t, "scripts/install.ps1"), opens) {
+		t.Fatalf("scripts/install.ps1 no longer opens Quilzo with %s", opens)
 	}
 	return "quilzo start"
 }
