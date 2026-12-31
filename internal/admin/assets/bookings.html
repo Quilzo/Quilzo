@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>Bookings</h1>
-<p class="lead">Appointments taken on the site: one calendar, its hours each week, the days it is closed, and the services it offers. A page offers the free times with a booking section naming a service. Who booked is read here and nowhere else.</p>
+<p class="lead">{{if alone}}People book a time with you in your web app. Say here when you are open and what they can book, and choose the page they book on.{{else}}Appointments taken on the site: one calendar, its hours each week, the days it is closed, and the services it offers. A page offers the free times with a booking section naming a service. Who booked is read here and nowhere else.{{end}}</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Problems}}{{template "kit-errors" .Problems}}<p class="notice">Nothing was kept yet. What you wrote is still in the boxes.</p>{{end}}
@@ -16,7 +16,7 @@
 {{if or .Rows (not .Unset)}}<section aria-labelledby="bookings-ahead">
 <h2 id="bookings-ahead">Booked</h2>
 {{if .Setup.Paused}}<p class="notice" role="status">Paused: no new bookings are taken, and those made stand.</p>{{end}}
-{{with .Beyond}}<p class="notice" role="status">People can book on {{.}} at times when you say under <a href="/found">Get found</a> that you are closed. If that is not what you want, change the hours below, or there.</p>{{end}}
+{{if not alone}}{{with .Beyond}}<p class="notice" role="status">People can book on {{.}} at times when you say under <a href="/found">Get found</a> that you are closed. If that is not what you want, change the hours below, or there.</p>{{end}}{{end}}
 {{with .DepositsWait}}<p class="notice" role="status">Deposits: {{.}}. <a href="/pay">Payments</a> says what is missing.</p>{{end}}
 <div data-fresh id="now">
 {{if .Rows}}<div class="table-wrap"><table>
@@ -69,7 +69,7 @@
 {{with .Block}}<details{{if .Faults}} open{{end}}><summary>Block a time<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="block">
-<p class="hint">For the dentist, or a job away from the shop. Nobody can book it, and nobody sees why. For a holiday of several days, write them once under <a href="/found">Get found</a>: your page then says that you are closed, too.</p>
+<p class="hint">For the dentist, or a job away from the shop. Nobody can book it, and nobody sees why. {{if not alone}}For a holiday of several days, write them once under <a href="/found">Get found</a>: your page then says that you are closed, too.{{end}}</p>
 <label for="block-date">Day {{template "req"}}</label>{{template "kit-field-error" (.At "block-date")}}
 <input id="block-date" name="date" type="date" min="{{$.Today}}" value="{{.Date}}" required{{template "bad-box" (.At "block-date")}}>
 <label for="block-from">From</label>{{template "kit-field-error" (.At "block-from")}}
@@ -98,12 +98,12 @@
 {{if eq (len .Services) 1}}<input type="hidden" name="service" value="{{(index .Services 0).Name}}">{{else}}<label for="place-service">What</label>
 <select id="place-service" name="service">{{range .Services}}<option value="{{.Name}}">{{.Title}}</option>{{end}}</select>{{end}}
 <label for="place-page">On which page</label>
-<select id="place-page" name="page">{{range .Pages}}<option value="{{.}}">{{if eq . "index"}}The front page{{else}}{{.}}{{end}}</option>{{end}}</select>
+<select id="place-page" name="page">{{range .Pages}}<option value="{{.}}">{{if alone}}{{pageSaid .}}{{else if eq . "index"}}The front page{{else}}{{.}}{{end}}</option>{{end}}</select>
 <div class="auto-controls"><button type="submit">Put it there</button></div>
 </form>
 <p class="hint">The free times go at the end of that page. You see it first, and visitors do once you publish.</p>
 </section>{{end}}
-{{template "tell-me" .Tell}}
+{{if not alone}}{{template "tell-me" .Tell}}{{end}}
 
 {{if .CanSetup}}<section aria-labelledby="bookings-setup">
 <h2 id="bookings-setup">How the site takes bookings</h2>
@@ -113,12 +113,12 @@
 <input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Europe/London"{{template "bad-box" (.At "bk-zone")}}>
 <p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
 <fieldset><legend>Hours each week</legend>
-<p class="hint">{{if $.FromFound}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
+<p class="hint">{{if and $.FromFound (not alone)}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
 {{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<label for="bk-week-{{.Key}}">{{.Label}}</label>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}>
 {{end}}</fieldset>
 <label for="bk-closed">Also closed on</label>{{template "kit-field-error" (.At "bk-closed")}}
 <textarea id="bk-closed" name="closed" rows="3" placeholder="2026-12-25"{{template "bad-box" (.At "bk-closed")}}>{{.Closed}}</textarea>
-<p class="hint">One date a line, such as 2026-12-25. The days that are different under <a href="/found">Get found</a> hold here already: a day closed there cannot be booked.</p>
+<p class="hint">One date a line, such as 2026-12-25.{{if not alone}} The days that are different under <a href="/found">Get found</a> hold here already: a day closed there cannot be booked.{{end}}</p>
 <label for="bk-at-once">How many at once</label>{{template "kit-field-error" (.At "bk-at-once")}}<input id="bk-at-once" name="at_once" type="number" min="1" max="50" value="{{.AtOnce}}"{{template "bad-box" (.At "bk-at-once")}}>
 <p class="hint">How many people can be booked for the same time: 1 when you work alone, 2 for two of you, or two tables.</p>
 <label for="bk-notice">Least notice, in hours</label>{{template "kit-field-error" (.At "bk-notice")}}<input id="bk-notice" name="notice" type="number" min="0" max="720" value="{{.Notice}}"{{template "bad-box" (.At "bk-notice")}}>

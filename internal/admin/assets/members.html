@@ -66,9 +66,9 @@
   <button type="submit">Make an invitation</button>
 </form>
 {{if .Invites}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th><th scope="col">Roles</th><th scope="col">Accounts left</th><th scope="col">Made by</th><th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th>{{if not alone}}<th scope="col">Roles</th>{{end}}<th scope="col">Accounts left</th>{{if not alone}}<th scope="col">Made by</th>{{end}}<th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{{range .Invites}}<tr>
-    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td><td>{{.Roles}}</td><td>{{.People}}</td><td>{{.By}}</td><td>{{.Until}}</td>
+    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td>{{if not alone}}<td>{{.Roles}}</td>{{end}}<td>{{.People}}</td>{{if not alone}}<td>{{.By}}</td>{{end}}<td>{{.Until}}</td>
     <td><form method="post" action="/members/act"><input type="hidden" name="do" value="revoke"><input type="hidden" name="hash" value="{{.Hash}}">
       <button type="submit" class="quiet">Withdraw<span class="visually-hidden"> {{.Short}}</span></button></form></td>
   </tr>{{end}}</tbody></table></div>{{else}}<p>No unused invitations.</p>{{end}}

@@ -37,15 +37,16 @@
     <div class="talk-send">
       <label for="t-mode" class="visually-hidden">What to do with it</label>
       <select id="t-mode" name="mode">
-        <option value="change">Change the site</option>
+        <option value="change">Change {{if alone}}it{{else}}the site{{end}}</option>
         <option value="plan">Plan it first</option>
         <option value="discuss">Only talk</option>
       </select>
       <button type="submit" data-send>Send</button>
     </div>
     {{template "showdesign" .}}
-    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
-      Start with <code>/</code> to name {{if alone}}a way of working you kept{{else}}<a href="/skills">a skill</a>{{end}}.{{end}}</p>{{end}}
+    {{if and alone .Model}}<p class="hint">What you write goes to {{.Model}}, with the pages of your web app.</p>
+    {{else if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
+      Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>
   <form method="post" action="/assist/{{.Talk.ID}}" data-stop{{if not .Busy}} hidden{{end}}>
     <button type="submit" class="btn tonal" name="do" value="stop">Stop</button>
@@ -59,7 +60,7 @@
     <form method="get" action="/assist/{{.Talk.ID}}" class="inline">
       <label for="t-page">Page</label>
       <select id="t-page" name="page" data-page-pick>
-        {{$page := .Page}}{{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{.}}</option>{{end}}
+        {{$page := .Page}}{{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
       </select>
       <noscript><button type="submit" class="btn tonal">Show</button></noscript>
     </form>
@@ -75,7 +76,7 @@
     </form>{{else if .MayPublish}}<a class="btn" href="/review">Review and publish</a>{{end}}
   </div>
   <div class="talk-frame" data-frame>
-    {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="{{if alone}}The page{{else}}The draft of{{end}} {{.Page}}"></iframe>
+    {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="{{if alone}}{{pageSaid .Page}}{{else}}The draft of {{.Page}}{{end}}"></iframe>
     {{else}}<div class="emptystate"><p>Your site shows here as soon as it has a page.</p></div>{{end}}
   </div>
 </section>

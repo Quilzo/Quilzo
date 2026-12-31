@@ -18,7 +18,7 @@
 {{end}}
 <div data-fresh id="sent">
 {{if .Submissions}}
-<h2>{{.Selected}}</h2>
+<h2>{{with .SelectedLabel}}{{.}}{{else}}{{pageSaid .Selected}}{{end}}</h2>
 <ul class="desk-messages">
   {{range $sub := .Submissions}}<li id="s-{{$sub.ID}}" class="card">
     <p class="hint">{{ago $sub.At}}</p>
@@ -28,7 +28,7 @@
       <button type="submit" class="danger">Delete<span class="visually-hidden"> the message of {{ago $sub.At}}</span></button></form>
   </li>{{end}}
 </ul>
-{{else if .Selected}}<h2>{{.Selected}}</h2><p>Nobody has written here yet.</p>{{end}}
+{{else if .Selected}}<h2>{{with .SelectedLabel}}{{.}}{{else}}{{pageSaid .Selected}}{{end}}</h2><p>Nobody has written here yet.</p>{{end}}
 </div>
 {{if .Forms}}
 <h2 id="erasure">Find a message</h2>
@@ -43,19 +43,15 @@
 {{end}}
 <details><summary>Make a form, or add a question to one<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/forms/save" class="param-form">
-  <label for="f-name">A short name for the form{{template "req"}}</label>
-  <input id="f-name" name="form" required spellcheck="false" autocapitalize="none" pattern="[a-z][a-z0-9\-]*" placeholder="orders" aria-describedby="f-name-h" list="f-names">
-  <datalist id="f-names">{{range .Forms}}<option value="{{.Name}}">{{end}}</datalist>
-  <p class="hint" id="f-name-h">Small letters, no spaces. The name of a form you have adds a question to it.</p>
-  <label for="f-label">The title people see</label>
-  <input id="f-label" name="label" placeholder="Order a cake">
+  <label for="f-name">Which form</label>
+  <select id="f-name" name="form"><option value="">A new one</option>{{range .Forms}}<option value="{{.Name}}"{{if eq .Name $.Selected}} selected{{end}}>Add a question to “{{if .Label}}{{.Label}}{{else}}{{.Name}}{{end}}”</option>{{end}}</select>
+  <label for="f-label">The title people see, for a new one</label>
+  <input id="f-label" name="label" maxlength="80" placeholder="Order a cake">
   <label for="f-notice">What you do with what they send</label>
   <input id="f-notice" name="notice" placeholder="We use this to answer you and for nothing else." aria-describedby="f-notice-h">
   <p class="hint" id="f-notice-h">People read this before they send. A new form needs it.</p>
-  <label for="f-flabel">A question on it</label>
-  <input id="f-flabel" name="field_label" placeholder="Your email address">
-  <label for="f-field">A short name for the question</label>
-  <input id="f-field" name="field" spellcheck="false" autocapitalize="none" placeholder="email">
+  <label for="f-flabel">A question on it{{template "req"}}</label>
+  <input id="f-flabel" name="field_label" required maxlength="80" placeholder="Your email address">
   <label for="f-kind">What people answer with</label>
   <select id="f-kind" name="field_kind">{{range .Kinds}}{{$k := .}}{{with kindSaid .}}<option value="{{$k}}">{{.}}</option>{{end}}{{end}}</select>
   <label for="f-choices">What they can choose, with a comma between</label>
@@ -64,12 +60,12 @@
   <p class="check"><input id="f-req" type="checkbox" name="required" value="1"> <label for="f-req">It must be answered</label></p>
   <p class="actions"><button type="submit">Save</button></p>
 </form>
-<p class="hint">Then put it on a page: open <a href="/">Pages</a>, open the page, and choose it under Form on this page.</p>
+<p class="hint">Then put it on a page: open <a href="/">Pages</a>, press the three dots beside the page, then “Its form”, and choose it.</p>
 </details>
 {{if and .CanErase .Forms}}<details><summary>Delete every message of a form<span class="chev">{{icon "expand_more"}}</span></summary>
 <p>This cannot be undone.</p>
 {{range .Forms}}<form method="post" action="/forms/purge" class="inline"><input type="hidden" name="form" value="{{.Name}}">
-  <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of {{.Name}}</label></span>
+  <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of “{{if .Label}}{{.Label}}{{else}}{{.Name}}{{end}}”</label></span>
   <button type="submit" class="danger">Delete them all<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
 </details>{{end}}
 {{template "foot" .}}

@@ -30,10 +30,8 @@ type Copy struct {
 	// Write writes the file, encrypted with key, and records that it was.
 	Write func(w io.Writer, key string, by Actor) error
 	// Restore reads a copy and leaves it to be opened in the place of what is
-	// here the next time this starts, and Aside is where that then goes. Nil
-	// where a copy is opened from a command line instead.
+	// here the next time this starts. Nil where a copy is opened from a command line instead.
 	Restore func(file io.Reader, key string, by Actor) error
-	Aside   string
 }
 
 // MaxCopy bounds a copy that is brought back.
@@ -77,7 +75,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "message.html", map[string]any{"Title": "The copy is ready", "Principal": p, "Heading": "The copy is ready",
-		"Body": "Close this window and open your web apps again from Quilzo. Then you see the copy. What is here now is kept in the folder " + s.Copy.Aside + "."})
+		"Body": "Close this window and open your web apps again from Quilzo. Then you see the copy. What is here now is kept too, in a folder beside it whose name begins with “before”."})
 }
 
 func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {

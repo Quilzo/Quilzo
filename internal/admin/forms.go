@@ -95,11 +95,11 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	// made to work: every submission came back with the deliberately
 	// uninformative answer a spam script gets, and there was nothing else to
 	// read. Printing the markup is the fix, because the rule is about markup.
-	embed := ""
+	embed, label := "", ""
 	if selected != "" {
 		f, ok := set.Get(selected)
 		if ok {
-			fields, readBy, sentOn = f.Fields, f.ReadBy, f.SentOn
+			label, fields, readBy, sentOn = f.Label, f.Fields, f.ReadBy, f.SentOn
 			embed = form.Embed(f)
 		}
 		all, _ := s.Forms.Store.List(selected)
@@ -121,7 +121,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "forms.html", map[string]any{
 		"Nav": "forms", "Title": "Forms", "Principal": p,
-		"Forms": rows, "Selected": selected, "Submissions": subs,
+		"Forms": rows, "Selected": selected, "SelectedLabel": label, "Submissions": subs,
 		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "SentOn": sentOn, "Found": found, "Query": r.URL.Query().Get("q"),
 		"Embed": embed,
 		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number, form.Date,
@@ -251,6 +251,32 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("form"))
+	if s.Desk != nil {
+		// The short names a page and a file know a form and its questions
+		// by, made from what they are called.
+		if name == "" {
+			name = fieldName(r.FormValue("label"), "form", len(set.Forms)+1)
+			if _, taken := set.Get(name); taken {
+				s.formRedirect(w, r, "", "There is a form of that title already. Choose it in the list, or give this one another title.")
+				return
+			}
+		}
+		if r.FormValue("field") == "" {
+			n := 1
+			if f, ok := set.Get(name); ok {
+				n = len(f.Fields) + 1
+			}
+			r.Form.Set("field", fieldName(r.FormValue("field_label"), "question", n))
+		}
+		switch {
+		case name == "":
+			s.formRedirect(w, r, "", "Give the form a title.")
+			return
+		case r.FormValue("field") == "":
+			s.formRedirect(w, r, "", "Write the question.")
+			return
+		}
+	}
 	f, exists := set.Get(name)
 	// A form that is there may be on a page now, and asks visitors for what
 	// is added to it from this moment.
@@ -334,7 +360,22 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditPub(p, "form.save", "/", map[string]string{"form": name})
-	s.formRedirect(w, r, "saved "+name, "")
+	s.formRedirect(w, r, s.says("saved "+name, "Saved."), "")
+}
+
+// fieldName is a title as the short name something is known by: "Order a
+// cake" is order_a_cake. One with no Latin letter in it, as every title in
+// Nepali is, is known by its number.
+func fieldName(title, kind string, n int) string {
+	name := latinName(title)
+	if name == "" && strings.TrimSpace(title) != "" {
+		name = kind + "_" + strconv.Itoa(n)
+	}
+	return name
+}
+
+func latinName(title string) string {
+	return strings.TrimLeft(strings.ReplaceAll(sheet.Slug(title), "-", "_"), "_0123456789")
 }
 
 // handleFormClose stops a form taking anything more, keeping what it has.
@@ -367,7 +408,11 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "form.close", "/", map[string]string{
 		"form": f.Name, "state": state})
-	s.formRedirect(w, r, f.Name+" is now "+state, "")
+	said := f.Name + " is now " + state
+	if s.Desk != nil {
+		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages here now."}[state]
+	}
+	s.formRedirect(w, r, said, "")
 }
 
 // handleSubmissionDelete removes one.
@@ -388,7 +433,7 @@ func (s *Server) handleSubmissionDelete(w http.ResponseWriter, r *http.Request) 
 	// retention period must not be where the deleted data survives.
 	s.auditPub(p, "submission.delete", "/"+f,
 		map[string]string{"submission": id})
-	s.formRedirect(w, r, "deleted", "")
+	s.formRedirect(w, r, s.says("deleted", "Deleted."), "")
 }
 
 // handleFormPurge removes everything a form gathered.
@@ -413,7 +458,7 @@ func (s *Server) handleFormPurge(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "form.purge", "/"+name,
 		map[string]string{"removed": strconv.Itoa(n)})
-	s.formRedirect(w, r, "removed "+countOf(n, "submission", "submissions"), "")
+	s.formRedirect(w, r, s.says("removed "+countOf(n, "submission", "submissions"), "Every message is deleted."), "")
 }
 
 // handleFormExport writes submissions as CSV.

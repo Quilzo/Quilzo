@@ -108,3 +108,67 @@ func TestMarkupAReaderWouldSeeIsFound(t *testing.T) {
 		t.Errorf("found %q\nwant  %q", got, want)
 	}
 }
+
+// What nobody wrote anything for goes with what was said around it, where the
+// page is public the same moment (LeaveOut).
+func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
+	stock := map[string]bool{"Ours": true, "Food": true, "Dishes": true, "Dish": true, "Price": true, "Why": true, "Fast": true, "Sunday": true, "[[a dish]]": true}
+	gone := map[string]bool{"your name": true, "a dish": true, "its price": true, "your hours": true, "a quote": true, "a lead": true}
+	page := func(sections ...any) map[string]any {
+		return map[string]any{"title": "Menu", "hero": map[string]any{"title": "Menu", "lead": "[[a lead]]", "style": "plain"}, "sections": sections}
+	}
+	prose := func(words ...any) map[string]any {
+		return map[string]any{"id": "a1", "prose": map[string]any{"title": "Ours", "paragraphs": words}}
+	}
+	row := func(boxes ...any) map[string]any { return map[string]any{"cells": boxes} }
+	table := func(rows ...any) map[string]any {
+		return map[string]any{"id": "t1", "table": map[string]any{"title": "Food", "caption": "Dishes", "columns": []any{"Dish", "Price"}, "rows": rows}}
+	}
+	for name, c := range map[string]struct{ in, out map[string]any }{
+		"the sentence, and not the rest of the paragraph": {page(prose("The site is run by [[your name]]. Write to us.")),
+			page(prose("Write to us."))},
+		"the paragraph, where that was all of it": {page(prose("Made by [[your name]].", "By hand.")), page(prose("By hand."))},
+		"the part, where that was all of it":      {page(prose("Made by [[your name]]."), prose("By hand.")), page(prose("By hand."))},
+		"the row nobody wrote in":                 {page(table(row("[[a dish]]", "[[its price]]"), row("Momo", "250"))), page(table(row("Momo", "250")))},
+		"the row that names a day and no hours":   {page(table(row("Sunday", "[[your hours]]"), row("Monday", "9-5"))), page(table(row("Monday", "9-5")))},
+		// What somebody wrote themselves is never taken from them.
+		"a price, and not the dish they wrote": {page(table(row("Momo", "[[its price]]"))), page(table(row("Momo", "")))},
+		"the words under a title they wrote": {page(map[string]any{"id": "p", "prose": map[string]any{"title": "Mum's kitchen", "paragraphs": []any{"[[a quote]]"}}}),
+			page(map[string]any{"id": "p", "prose": map[string]any{"title": "Mum's kitchen", "paragraphs": []any{""}}})},
+		"nothing of a row whose dish is still to be asked": {page(table(row("[[another dish]]", "[[its price]]"))), page(table(row("[[another dish]]", "")))},
+		"a card with nothing but its symbol": {page(map[string]any{"id": "f", "features": map[string]any{"title": "Why", "items": []any{
+			map[string]any{"icon": "star", "title": "Fast", "body": "[[a quote]]"}, map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}}),
+			page(map[string]any{"id": "f", "features": map[string]any{"title": "Why", "items": []any{
+				map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before, _ := json.Marshal(c.in)
+			got, left := LeaveOut(c.in, gone, stock)
+			if !left {
+				t.Fatal("nothing went")
+			}
+			if after, _ := json.Marshal(c.in); string(after) != string(before) {
+				t.Error("the page passed in was changed")
+			}
+			for _, b := range Unfilled(got) {
+				if gone[b.What] {
+					t.Errorf("still to fill in: %v", b)
+				}
+			}
+			want := c.out
+			want["hero"].(map[string]any)["lead"] = ""
+			g, _ := json.Marshal(got)
+			w, _ := json.Marshal(want)
+			if string(g) != string(w) {
+				t.Errorf("got  %s\nwant %s", g, w)
+			}
+		})
+	}
+	// A blank somebody did write for is not touched, nor one that is still to
+	// be asked about, and a page with none of these is the same page.
+	kept := page(prose("At [[your address]]."))
+	kept["hero"].(map[string]any)["lead"] = "Fresh."
+	if got, left := LeaveOut(kept, gone, stock); left || len(Unfilled(got)) != 1 {
+		t.Errorf("%v %v", got, left)
+	}
+}

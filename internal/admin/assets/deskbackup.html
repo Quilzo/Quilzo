@@ -9,7 +9,7 @@
 {{end}}
 {{if .CanRestore}}
 <h2>Open a copy again</h2>
-<p>It takes the place of what is here now. What is here now is kept beside it, in the folder <code>{{.Aside}}</code>.</p>
+<p>It takes the place of what is here now. What is here now is kept too, in a folder beside it whose name begins with “before”.</p>
 <form method="post" action="/transfer/restore" enctype="multipart/form-data" class="param-form">
   <label for="r-file">The copy, a file that ends in .qzb{{template "req"}}</label>
   <input id="r-file" type="file" name="file" accept=".qzb" required>

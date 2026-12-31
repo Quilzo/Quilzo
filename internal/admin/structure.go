@@ -292,6 +292,10 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	draft, _ := site.PagesAt(s.Store, site.RefDraft)
+	if s.Desk != nil && strings.TrimSpace(r.FormValue("item_label")) == "" {
+		s.structRedirect(w, r, "", "Write the words people press.")
+		return
+	}
 	if label := strings.TrimSpace(r.FormValue("item_label")); label != "" {
 		// After what is there, unless a place was asked for: an entry with no
 		// order went to the front of the menu.
@@ -340,7 +344,7 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "menu.save", "/", map[string]string{
 		"menu": name, "item": r.FormValue("item_label")})
-	s.structRedirect(w, r, "saved "+name, "")
+	s.structRedirect(w, r, s.says("saved "+name, "It is in the menu."), "")
 }
 
 // handleMenuItemRemove deletes one entry.
@@ -388,7 +392,7 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "menu.item.remove", "/", map[string]string{
 		"menu": name, "item": id})
-	s.structRedirect(w, r, "removed the entry", "")
+	s.structRedirect(w, r, s.says("removed the entry", "It is out of the menu. The page is still there."), "")
 }
 
 // nextID mints an identifier for a new entry.

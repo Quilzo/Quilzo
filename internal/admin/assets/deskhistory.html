@@ -1,5 +1,7 @@
 {{template "head" .}}
 <h1>Go back</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 <p>Everything you published is kept. Choose an earlier one, and that is what people see again. Nothing is lost: what you leave stays in this list.</p>
 <ol class="desk-list">
   {{range $i, $e := .Entries}}{{if or .Live .WasLive}}<li>

@@ -184,6 +184,15 @@ const methodDesk = "desk"
 
 type deskKey struct{}
 
+// says is what is told after something was done: to a team in the words its
+// screens use, and to one person at their own computer in theirs.
+func (s *Server) says(team, alone string) string {
+	if s.Desk != nil {
+		return alone
+	}
+	return team
+}
+
 // atDesk is whether a request came through the one person's door.
 func atDesk(r *http.Request) bool { return r.Context().Value(deskKey{}) != nil }
 

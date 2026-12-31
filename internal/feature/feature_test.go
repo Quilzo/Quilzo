@@ -205,6 +205,9 @@ func TestThePlanRefusesWhatSomebodyElseMade(t *testing.T) {
 	st := State{Current: map[Ref]json.RawMessage{page: raw(t, map[string]any{"title": "Mine"})}}
 	if pl := p.MakePlan(st, nil); len(pl.Conflicts) != 1 || !strings.Contains(pl.Conflicts[0], "a person") {
 		t.Errorf("conflicts %v", pl.Conflicts)
+	} else if len(pl.Taken) != 1 || pl.Taken[0] != page {
+		// By name as well, for a screen that offers to make room.
+		t.Errorf("what is in the way is %v", pl.Taken)
 	}
 	st.Owner = map[Ref]string{page: "other-feature"}
 	if pl := p.MakePlan(st, nil); len(pl.Conflicts) != 1 || !strings.Contains(pl.Conflicts[0], "other-feature") {

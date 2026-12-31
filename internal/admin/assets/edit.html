@@ -31,7 +31,7 @@
     <input type="hidden" name="__seo" value="1">
     <p><input id="f-noindex" type="checkbox" name="__noindex" value="1"{{if .NoIndex}} checked{{end}}>
       <label for="f-noindex">Leave this page out of search results</label></p>
-    {{if not .Type}}<label for="f-canonical">Published first at</label>
+    {{if not (or .Type alone)}}<label for="f-canonical">Published first at</label>
     <input id="f-canonical" name="__canonical" type="url" inputmode="url" value="{{.Canonical}}"
            placeholder="https://" aria-describedby="canon-help">
     <p id="canon-help" class="help">Only for a page that copies one published elsewhere: search engines are sent there, and
@@ -51,10 +51,10 @@
     is not there for Sections to open, so it is saved first and Sections
     opened on it; one that is there is a link away.
   */}}
-  {{if not .Type}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
+  {{if and alone .Exists}}<a class="btn btn-tonal" href="/change?page={{.Name}}">Change what is on it</a>{{else if not .Type}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
   {{else}}<button class="btn-tonal" type="submit" name="__then" value="sections">Save, then add sections</button>{{end}}{{end}}
   <p class="help">{{if alone}}Saving keeps it here. Your web app shows it after you publish.{{else}}Saving writes a draft. Nothing is public until someone publishes.{{end}} The preview shows
-    what you have typed, unsaved.{{if not .Type}} Sections put headings, pictures, lists and more on the page.{{end}}</p>
+    what you have typed, unsaved.{{if not (or .Type alone)}} Sections put headings, pictures, lists and more on the page.{{end}}</p>
 </form>
 
 <div class="edit-details">

@@ -207,6 +207,14 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 				" — supply a reason to make this change")
 			return
 		}
+		if s.Desk != nil {
+			said := strings.TrimPrefix(err.Error(), key+": ")
+			if key == "site.timezone" {
+				said = "There is no clock of that name. Write the first letters of your city, and choose from the list."
+			}
+			s.settingsProblem(w, r, said)
+			return
+		}
 		s.settingsProblem(w, r, err.Error())
 		return
 	}

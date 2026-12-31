@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -55,7 +56,6 @@ var deskScreens = []deskScreen{
 	{Key: "assist", Place: "Make", Label: "Ask for changes"},
 	{Key: "change", Place: "Make", Label: "Change it by hand"},
 	{Key: "pages", Place: "Make", Beside: "change"},
-	{Key: "sections", Place: "Make", Beside: "change"},
 	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus"},
 	{Key: "design", Place: "Make", Label: "Look"},
 	{Key: "media", Place: "Make", Label: "Pictures and files"},
@@ -75,6 +75,7 @@ var deskScreens = []deskScreen{
 	{Key: "models", Place: "Settings", Label: "Your assistant"},
 	{Key: "settings", Place: "Settings", Label: "Settings"},
 
+	{Key: "sections", Not: "the parts of a page are put in order on the page itself, under Change it by hand"},
 	{Key: "skills", Not: "written with the chat, which keeps what it is told"},
 	{Key: "research", Not: "a study with sources, for somebody who answers for one"},
 	{Key: "decisions", Not: "rules that decide for an organisation"},
@@ -141,7 +142,6 @@ var deskOpens = map[string]bool{
 	// the chat, and what it asks
 	"/build/": true, "/assist/": true, "/agents/steps/": true, "/connections/change": true, "/connections/callback": true,
 	connectionsAnswers: true, ConnectionsDocumentPath: true, connectionsDocuments: true,
-	"/make/import": true, exportUploadPath: true, "/make/act": true, "/make/fill": true,
 	// pages
 	"/": true, "/page/": true, "/save": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
 	"/sections/edit": true, "/sections/fields": true, "/structure/menu": true, "/structure/menu/item/remove": true,
@@ -154,7 +154,7 @@ var deskOpens = map[string]bool{
 	"/records/save": true, "/records/delete": true, recordUploadPath: true, "/records/export": true,
 	// what visitors send
 	"/forms/save": true, "/forms/close": true, "/forms/export": true, "/forms/expire": true, "/forms/purge": true,
-	"/forms/submission/delete": true, "/forms/file": true, "/inbox/enquiry": true,
+	"/forms/submission/delete": true, "/forms/file": true, "/analytics/redirect": true,
 	"/bookings/act": true, "/bookings/calendar.ics": true, "/pay/act": true, "/members/act": true,
 	// live, online and kept
 	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
@@ -194,11 +194,23 @@ func deskAllows(pattern string) bool {
 	return deskOpens[pattern] || slices.ContainsFunc(deskDestinations(), func(d destination) bool { return d.Path == pattern })
 }
 
+// deskLeads are the screens whose work one person does somewhere else, and
+// where: an old link, or one in something a check says, leads there.
+var deskLeads = map[string]string{"/sections": "/change", "/sections/edit": "/change", "/sections/fields": "/change"}
+
 // deskGate closes what one person is not shown. Without it an old link, or an
 // address typed from the manual, led into a screen of a server.
 func (s *Server) deskGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := mux.Handler(r); !deskAllows(pattern) || pattern == "/" && r.URL.Path != "/" {
+		_, pattern := mux.Handler(r)
+		if to := deskLeads[pattern]; to != "" && r.Method == http.MethodGet {
+			if page := r.URL.Query().Get("page"); page != "" {
+				to += "?page=" + url.QueryEscape(page)
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther)
+			return
+		}
+		if !deskAllows(pattern) || pattern == "/" && r.URL.Path != "/" {
 			p, ok := s.deskAuth(w, r)
 			if !ok {
 				return
