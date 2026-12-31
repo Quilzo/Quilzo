@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,8 +63,9 @@ func backupKey() ([]byte, error) {
 }
 
 // backupSources are the files a backup of this store holds: the store, its
-// history's objects last (after the pointers to them, so every pointer
-// taken points at an object taken too), and the layouts beside it.
+// history's objects last, and the layouts beside it. What is saved while they
+// are written is found by listing them again (sourcesAgain), so every pointer
+// taken points at an object taken too.
 //
 // Not a backup kept among them, which is no part of the store. Each was
 // collected with the rest, so with backup.dir inside the store, or a backup
@@ -92,7 +94,9 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		// and are not opened twice to be told so.
 		return !strings.HasPrefix(rel, "objects/") && isBackupFile(filepath.Join(root, filepath.FromSlash(rel)))
 	}
-	srcs, err := backup.Collect(root, "store", skip, "objects")
+	// What is large and never changes comes last: it takes longest to be
+	// sent, and all that names it is then read at one time.
+	srcs, err := backup.Collect(root, "store", skip, "media", "objects")
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +112,24 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		}
 	}
 	return srcs, nil
+}
+
+// sourcesAgain lists the sources of a backup once more while it is written
+// (backup.Write), but for the file it is written to.
+func sourcesAgain(root, templates, file string) func() ([]backup.Source, error) {
+	return func() ([]backup.Source, error) {
+		srcs, err := backupSources(root, templates)
+		if file == "" || err != nil {
+			return srcs, err
+		}
+		for prefix, dir := range map[string]string{"store": root, "templates": templates} {
+			if rel, err := filepath.Rel(absPath(dir), absPath(file)); err == nil {
+				own := prefix + "/" + filepath.ToSlash(rel)
+				srcs = slices.DeleteFunc(srcs, func(s backup.Source) bool { return s.Path == own })
+			}
+		}
+		return srcs, nil
+	}
 }
 
 // isBackupFile reports whether the file at p is a backup: named as one,
@@ -203,7 +225,7 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 	}
 	defer os.Remove(tmp)
 	h := sha256.New()
-	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now)
+	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now, sourcesAgain(root, templates, tmp))
 	if err == nil {
 		// On the disk before it has its name and an earlier one is let go.
 		err = out.Sync()
