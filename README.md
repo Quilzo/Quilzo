@@ -130,8 +130,8 @@ You need Go 1.27 or later and nothing else: `go.mod` asks for no other code, and
 fails if that changes.
 
 ```bash
-git clone https://github.com/Quilzo/Quilzo.git
-cd Quilzo
+git clone https://github.com/quilzo/quilzo
+cd quilzo
 GOOS=windows go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc   # the window
 go build -o quilzo ./cmd/quilzo                                                # the engine under it
 ```

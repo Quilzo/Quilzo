@@ -49,8 +49,8 @@ Two things follow, and are said once here:
 You need Go 1.27 or later, on Windows, Linux or macOS. Build the engine:
 
 ```bash
-git clone https://github.com/Quilzo/Quilzo.git
-cd Quilzo
+git clone https://github.com/quilzo/quilzo
+cd quilzo
 go build -o quilzo ./cmd/quilzo
 ```
 
