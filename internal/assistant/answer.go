@@ -118,6 +118,19 @@ func RespondTo(ctx context.Context, a Assistant, idx *Index, m Model,
 			MaxQuestion)
 	}
 
+	// What is certain is said as it is, with a model and without one.
+	if idx != nil && idx.plain != nil {
+		if says, from := idx.plain(question); says != "" {
+			line := Sentence{Text: says, Supported: true}
+			for i, p := range from {
+				ans.Sources = append(ans.Sources, Hit{Passage: p, Score: 1})
+				line.Cites = append(line.Cites, i+1)
+			}
+			ans.Text, ans.Kept = says, []Sentence{line}
+			return ans, nil
+		}
+	}
+
 	previous = boundText(oneLine(previous), MaxQuestion)
 	asked := question
 	hits := idx.Retrieve(question, a.depth())

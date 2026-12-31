@@ -117,7 +117,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return refuse(err)
 		}
-		return proposed(pr, p, map[string]any{"to_fill": built.Fill})
+		return proposed(pr, p, map[string]any{"to_fill": built.Fill, "not_built": built.NotBuilt})
 	})
 
 	srv.Register(mcp.Operation{

@@ -39,7 +39,7 @@ func cmdAnalytics(root string, args []string) error {
 		return err
 	}
 	buyers, says := buyersFrom(links, d)
-	if w.JSON(map[string]any{"views": s.Views, "visitors": s.Visitors,
+	if w.JSON(map[string]any{"views": s.Views, "visitors": s.Visitors, "did": s.Did,
 		"prefetched": s.Prefetch, "pages": s.Pages, "referrers": s.Referrers,
 		"goals": s.Goals, "buyers": buyers, "says": says}) {
 		return nil
@@ -67,7 +67,14 @@ func cmdAnalytics(root string, args []string) error {
 func analyticsCapability(root string) *admin.Analytics {
 	return &admin.Analytics{
 		Read: func(days int) ([]analytics.Day, error) {
-			return analytics.Read(analyticsDir(root), days, time.Now())
+			now := time.Now()
+			list, err := analytics.Read(analyticsDir(root), days, now)
+			if err != nil {
+				return nil, err
+			}
+			// A page made since is not looked for and not found any more, and
+			// was offered a redirect from its own address to itself.
+			return list, leaveOutMended(root, list, now)
 		},
 		Buyers: func(days []analytics.Day) ([]analytics.SourceRow, string) {
 			links, err := loadGoLinks(root)

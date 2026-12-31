@@ -467,12 +467,12 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if st.Assistants.MeaningKey != nil {
 		h.Write([]byte("|" + st.Assistants.MeaningKey(a)))
 	}
-	// And what the business says of itself, which no page's hash covers.
-	says := ""
-	if d, ok := st.business(); ok {
-		says = d.Text(st.Name, st.today())
+	// And what the business says of itself and what can be booked, which no
+	// page's hash covers.
+	facts := st.facts(pages).Passages(a.Reads)
+	for _, p := range facts {
+		h.Write([]byte("|" + p.ID + "\x00" + p.Text))
 	}
-	h.Write([]byte("|" + says))
 	key := hex.EncodeToString(h.Sum(nil))
 
 	as := st.Assistants
@@ -503,7 +503,7 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if have, _ := kept(); have != nil {
 		return have, nil
 	}
-	passages := append(assistant.Chunk(pages, a.Reads), assistant.Business(pages, a.Reads, says)...)
+	passages := append(assistant.Chunk(pages, a.Reads), facts...)
 	if len(a.Collections) > 0 {
 		passages = append(passages, st.shownRecords(pages, a.Collections).Passages(a.Collections)...)
 	}
@@ -530,6 +530,14 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if as.Meaning != nil {
 		idx = idx.WithMeaning(as.Meaning(a, idx.Passages))
 	}
+	idx = idx.WithPlain(func(question string) (string, []assistant.Passage) {
+		// Read again for each question: it is open now or it is not.
+		now, _, err := st.pages()
+		if err != nil {
+			return "", nil
+		}
+		return st.facts(now).Answer(a, question)
+	})
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.cache == nil {

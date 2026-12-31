@@ -214,6 +214,12 @@ quilzo site fill "your address=4 Mill Lane, Leeds"
 quilzo publish
 ```
 
+What a sentence asks for and a page cannot hold is named, not left out in
+silence: taking bookings, a deposit, things to buy, and the hours you are open.
+Each needs something only you know, so once the site is installed **Make** and
+**Fill in** have a button to the screen each is made on, until it is. Services
+you name in the sentence are on the pages by those names.
+
 The kind of site (business, product, restaurant, portfolio, community, event,
 or app: something people sign in to and work in)
 picks the pages and sections; a model, when one is allowed, rewrites the words
@@ -886,6 +892,8 @@ van or a partner a link of its own, such as `yours.example/go/window`, with its
 code to scan, as a picture or as a drawing a printer can make any size. It
 opens a page of your site and nothing else, and the page it opens can be
 changed after it is printed. You see how many came by each and what they did.
+The codes are there once the site is online: the address of your own computer
+opens for nobody else.
 
 ```sh
 quilzo go add "Poster in the window" --to /book
@@ -915,8 +923,9 @@ is made from has to name these two as well; Get found says so when it does not.
 
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
-meant and a **Redirect it** button, and searches that found nothing. Analytics
-uses no cookies. The same from the command line:
+meant and a **Redirect it** button, and searches that found nothing. One leaves
+the list once a page is there or a search finds something. Analytics uses no
+cookies. The same from the command line:
 
 ```bash
 quilzo redirect list
@@ -996,6 +1005,11 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Every sentence names the page it came from.** With no model, a chatbot
   quotes your pages. With one, each sentence it writes is checked against the
   page it cites and left out if the page does not say it.
+- **It answers the plain questions in a line:** where you are, how to reach you, whether you are
+  open now, on Saturday or on New Year's Day, and what a thing costs. The answers
+  are your details under [Get found](#being-found-by-customers), your services
+  and prices under Bookings, and your products' prices, where a page shows them.
+  This is in English; in another language it finds the page that says so.
 - **It keeps nothing visitors ask,** unless you turn on `chatbot.gaps`. Then the
   questions it could not answer are kept, with personal details masked, so
   somebody can write the page that answers them (`quilzo assistant gaps NAME`).
@@ -1394,6 +1408,18 @@ server the site works, and says where something needed one.
 
 ### A shop and its catalogue
 
+**From the spreadsheet you have.** On **Make**, under From a spreadsheet, choose
+it. A sheet with a column headed Price becomes a page of things to buy that
+everybody can see: the name, the description and the price, and Sold out where
+a Stock column says 0. Write prices as you do, £12.50, 12.50 or 12,50 €; where
+there is no sign, your country under **Get found** says which money it is. What
+else is in the sheet, such as what a thing cost you, is kept and only you see it.
+Your site's menu leads to the page once it is published. Publish it, then open
+**Payments** and press **Sell what is in** it.
+Payments names each thing on the list that is not for sale, with the reason and
+a link to put it right. On the Records screen a price is typed and shown in the
+same way; to programs it is a whole number of pence, with `currency` beside it.
+
 A product is a record, and a listing says which products are for sale. From that
 one listing come the shop page, a page for each product, the data search engines
 show, and `/catalogue.json` for programs, so what is public is decided once.
@@ -1430,10 +1456,24 @@ of yours. `quilzo demo remove` takes it out again and leaves what you changed.
 
 Quilzo sells without holding card numbers, orders or addresses. The provider's hosted checkout takes the card and the
 address; Quilzo makes a payment link for each published price and shows a Buy
-button only where the link charges exactly what the page says:
+button only where the link charges exactly what the page says.
+
+**The key.** Stripe takes the cards and pays you, so you need an account there.
+Under **Payments**, press **Get the key from Stripe**, make a restricted key, and
+paste it in the box. The screen lists what the key has to be allowed. Quilzo
+tries it once, keeps it sealed as it keeps a model's key, and never shows it
+again. A key with `test` in it takes no real money, so you can buy from yourself
+first. Under **Change or remove the key** a new key of the same Stripe account
+takes over at once. One of another account, or for real money where the last was
+for trying, decides who is paid, so where there are two administrators the second
+one has to agree: turn payments off, paste it, and ask again. Removing the key
+turns payments off. This works in the same way on an online Quilzo. Quilzo needs
+no signing secret from Stripe, because it takes no messages from there: it asks.
+
+On the machine:
 
 ```bash
-quilzo secret set stripe < key.txt          # a restricted key is enough
+quilzo secret set stripe          # a restricted key is enough
 quilzo pay enable stripe --ship-to GB,IE    # a second administrator approves
 quilzo pay                                  # products for sale, links selling
 quilzo pay orders                           # read from Stripe, not kept here
@@ -1476,6 +1516,10 @@ quilzo pay voucher add FIVER --off 5.00 --in GBP
 quilzo pay voucher                        # how often each was used
 quilzo pay voucher stop WELCOME10
 ```
+
+A code takes something off; it is not a gift voucher somebody can spend. To sell
+one of those, add it to what you sell as any other thing, "Gift voucher, £45",
+write down who bought it, and take it off by hand when it is brought to you.
 
 A restricted key has to be allowed to write Coupons and Promotion Codes for this,
 beside Prices, Products and Payment Links.
@@ -2615,7 +2659,9 @@ rest by hand. Each value is read as its field's kind: 14/11/2026 and
 14 November 2026 as a date, 7.30pm as a time, £1,250.00 as a number, Yes as
 true. A date that could be the 3rd of April or the 4th of March is asked
 about (`--dates dmy` or `mdy`) rather than read one way, and a value that is
-not its kind is reported with its line.
+not its kind is reported with its line. The price of something for sale is
+£12.50 or 12.50 in a sheet, and pence in the record; whole numbers alone, which
+could be either, are asked about, unless the sheet is one Quilzo wrote.
 
 A row is the record already there when its id column names it, or when its
 key field matches, the page link unless `--key` says another: that record is
@@ -6946,7 +6992,7 @@ quilzo feature remove NAME               # and it is gone, with what it made
 
 - **From a sentence or a spreadsheet:** `quilzo feature draft "…"`, or
   `quilzo feature from FILE.csv`, which writes the package and its rows; install
-  them together with `--rows`.
+  them together with `--rows`. An Excel workbook is read as well.
 - **From what you made by hand:** `quilzo feature capture`.
 - **For somebody else:** `quilzo feature export NAME --sign` signs it with the
   log's keys, and `quilzo feature install FILE --keys head.pub.json` checks them.

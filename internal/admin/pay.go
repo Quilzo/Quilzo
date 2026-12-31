@@ -4,6 +4,8 @@
 package admin
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,7 +15,9 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Payments: selling what the catalogue lists through the provider's own
@@ -32,10 +36,19 @@ type PayStatus struct {
 	By       []string
 	At       time.Time
 	// Key says the provider's key is set, and LiveKey that it takes real
-	// money rather than test payments.
-	Key, LiveKey bool
+	// money rather than test payments. KeyOutside is one given where Quilzo
+	// is started, which no screen changes, and KeyProblem why the one that is
+	// kept is of no use.
+	Key, LiveKey, KeyOutside bool
+	KeyProblem               string
 	// Catalogue is why nothing can be sold, when that is so.
 	Catalogue string
+	// Shelf is the listing of what the site sells, and Shelves those that
+	// could be it while none is.
+	Shelf   *PayShelf
+	Shelves []PayShelf
+	// LeftOut is what is in that listing and not for sale.
+	LeftOut []PayLeftOut
 	// Offers are the products for sale; Live the links selling them; ToMake
 	// and ToRetire what a sync would do.
 	// Products are the offers that are not a deposit on a booking, which
@@ -50,6 +63,21 @@ type PayStatus struct {
 	Waiting bool
 }
 
+// PayShelf is a listing with prices: how many things in it can be sold as
+// the site stands, and as it would once its draft is published.
+type PayShelf struct {
+	Name, Label  string
+	Live, Drafts int
+}
+
+// PayLeftOut is one thing that is listed and not for sale, and why.
+type PayLeftOut struct {
+	Collection string `json:"collection"`
+	Record     string `json:"record"`
+	Name       string `json:"name"`
+	Why        string `json:"why"`
+}
+
 // PayHooks are what the screen asks of the payments.
 type PayHooks struct {
 	Status func() (PayStatus, error)
@@ -57,6 +85,12 @@ type PayHooks struct {
 	// on now, or wait for a second administrator.
 	Enable  func(shipTo []string, done string, by Actor) (on bool, err error)
 	Disable func(by Actor) error
+	// Sell names the listing of what the site sells.
+	Sell func(listing string, by Actor) error
+	// KeepKey tries the provider's key and keeps it; DropKey forgets it,
+	// with payments off, and says what was left at the provider.
+	KeepKey func(ctx context.Context, key string, by Actor) (PayKeyKept, error)
+	DropKey func(by Actor) (problem string, err error)
 	Sync    func(by Actor) (made, retired int, err error)
 	Orders  func(limit int, by Actor) ([]pay.Order, error)
 	// Vouchers are the codes a buyer can type now; AddVoucher makes one and
@@ -65,6 +99,13 @@ type PayHooks struct {
 	AddVoucher  func(v pay.Voucher, by Actor) (pay.Voucher, error)
 	StopVoucher func(code string, by Actor) error
 	LastDay     func(day string) (time.Time, error)
+}
+
+// PayKeyKept is what came of a key: whether it takes real money, whether
+// payments are on with it, and which links of the last one were left.
+type PayKeyKept struct {
+	Live, On bool
+	Problem  string
 }
 
 // VoucherNow is a code as it stands: Used is how often it was, below zero
@@ -90,10 +131,16 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
+	s.showPay(w, r, p, r.URL.Query().Get("m"), r.URL.Query().Get("e"), nil)
+}
+
+// showPay draws the screen; typed is a form that was refused, whose boxes
+// keep what was in them.
+func (s *Server) showPay(w http.ResponseWriter, r *http.Request, p principal, message, problem string, typed map[string]string) {
 	// Orders name people and where they live: never kept by a browser.
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Payments", "Nav": "pay", "Principal": p,
-		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")}
+		"Message": message, "Error": problem, "Typed": typed}
 	if s.Pay == nil {
 		data["Unavailable"] = "This build was started without payments wired in."
 		s.render(w, r, "pay.html", data)
@@ -103,7 +150,13 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		data["Error"] = err.Error()
 	}
-	data["Status"] = st
+	data["Status"], data["CanKey"], data["Alone"] = st, s.Pay.KeepKey != nil && !st.KeyOutside, s.onlyAdministrator(p.Name)
+	data["Here"] = s.Online == nil || s.Online.Used == nil
+	var ships []string
+	for _, c := range st.Options.ShipTo {
+		ships = append(ships, cmp.Or(business.CountryName(c), c))
+	}
+	data["Ships"] = strings.Join(ships, ", ")
 	if st.Provider != "" && s.Pay.Vouchers != nil {
 		vs, verr := s.Pay.Vouchers(p.actor())
 		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0 || verr != nil, st.Currency
@@ -141,27 +194,64 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string, err error) {
 		v := "m=" + url.QueryEscape(msg)
 		if err != nil {
-			v = "e=" + url.QueryEscape(err.Error())
+			v = "e=" + url.QueryEscape(sentenceCase(err.Error()))
 		}
 		http.Redirect(w, r, "/pay?"+v, http.StatusSeeOther)
 	}
+	again := func(err error, names ...string) {
+		typed := map[string]string{"do": r.FormValue("do")}
+		for _, n := range names {
+			typed[n] = plaintext.Clip(r.FormValue(n), 2000, "")
+		}
+		s.showPay(w, r, p, "", sentenceCase(err.Error()), typed)
+	}
 	switch r.FormValue("do") {
 	case "enable":
-		var shipTo []string
-		for _, c := range strings.Split(r.FormValue("ship_to"), ",") {
-			if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-				shipTo = append(shipTo, c)
-			}
+		shipTo, err := business.ReadCountries(r.FormValue("ship_to"))
+		if err != nil {
+			again(err, "ship_to", "done")
+			return
 		}
 		on, err := s.Pay.Enable(shipTo, strings.TrimSpace(r.FormValue("done")), p.actor())
 		switch {
 		case err != nil:
-			back("", err)
+			again(err, "ship_to", "done")
 		case on:
 			back("Payments are on. Every published price now has a Buy button.", nil)
 		default:
 			back("Turning payments on waits for a second administrator, in Approvals.", nil)
 		}
+	case "key", "key-remove":
+		if s.Pay.KeepKey == nil || s.Pay.DropKey == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if r.FormValue("do") == "key-remove" {
+			problem, err := s.Pay.DropKey(p.actor())
+			if err == nil && problem != "" {
+				err = fmt.Errorf("the key is gone and payments are off, but Stripe did not take back every link. Turn those off there: %s", problem)
+			}
+			back("The key is gone, and payments are off.", err)
+			return
+		}
+		kept, err := s.Pay.KeepKey(r.Context(), r.FormValue("key"), p.actor())
+		if err == nil && kept.Problem != "" {
+			err = fmt.Errorf("the key is kept, but Stripe did not take back every link of the last one. Turn those off there: %s", kept.Problem)
+		}
+		said := "Stripe took the key, and it is kept. It is for trying: no real money is taken."
+		if kept.Live {
+			said = "Stripe took the key, and it is kept. It takes real money."
+		}
+		if kept.On {
+			said += " Your Buy buttons use it from now."
+		}
+		back(said, err)
+	case "sell":
+		if s.Pay.Sell == nil {
+			http.NotFound(w, r)
+			return
+		}
+		back("These are what the site sells now.", s.Pay.Sell(r.FormValue("listing"), p.actor()))
 	case "disable":
 		if err := s.Pay.Disable(p.actor()); err != nil {
 			back("", err)
@@ -185,7 +275,7 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 			v, err = s.Pay.AddVoucher(v, p.actor())
 		}
 		if err != nil && v.Ref == "" {
-			back("", err)
+			again(err, "code", "off", "currency", "until", "most")
 			return
 		}
 		back(v.Code+" takes "+strings.TrimSuffix(v.Off(), " off")+" off at the checkout from now. Tell people about it: nothing on the site does by itself.", err)

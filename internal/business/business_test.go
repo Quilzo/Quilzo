@@ -245,3 +245,15 @@ func TestThePiecesReadBack(t *testing.T) {
 		}
 	}
 }
+
+func TestCountriesAreReadAsPeopleWriteThem(t *testing.T) {
+	for said, want := range map[string]string{
+		"": "", " , ;\n": "", "gb, ie": "GB IE", "UK": "GB", "United Kingdom, Ireland and": "?", "united kingdom; IRELAND\nGB": "GB IE", "the Netherlands": "NL", "USA": "US",
+		"Réunion": "RE", "Narnia": "?", "ZZ": "?",
+	} {
+		got, err := ReadCountries(said)
+		if (want == "?") != (err != nil) || err == nil && strings.Join(got, " ") != want {
+			t.Errorf("%q: %v %v", said, got, err)
+		}
+	}
+}

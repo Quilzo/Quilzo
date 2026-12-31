@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -37,6 +38,17 @@ func TestAPrintedLinkSaysWhatItBrought(t *testing.T) {
 	}
 	if _, err := goLinkCode(root, "poster-in-the-window", "png"); err == nil {
 		t.Error("a code was made for no address")
+	}
+	// The address of this computer, which every Quilzo starts with, is no
+	// address for a poster: the code opened for nobody else.
+	for _, here := range []string{"http://localhost:8080", "http://127.0.0.1:8081", "http://[::1]:8081", "http://192.168.1.20:8080", "http://bakery.local", "http://bakery"} {
+		setConfigs(t, root, map[string]string{"site.base_url": here})
+		if now, err := goLinksNow(root, 90); err != nil || !strings.Contains(now.Missing, "only on this computer") || strings.Contains(now.Links[0].Address, "://") {
+			t.Errorf("at %s: %q %q %v", here, now.Missing, now.Links[0].Address, err)
+		}
+		if _, err := goLinkCode(root, "poster-in-the-window", "png"); err == nil {
+			t.Errorf("a code was made for %s", here)
+		}
 	}
 	setSite(t, root)
 
@@ -227,5 +239,22 @@ func TestAdviceFollowedIsNotGivenAgain(t *testing.T) {
 	}
 	if d := days[0]; len(d.Missing) != 1 || d.Missing["/nowhere"] != 7 || len(d.NoResults) != 1 || d.NoResults["parking"] != 5 {
 		t.Errorf("still said: %v %v", d.Missing, d.NoResults)
+	}
+	// The Analytics screen leaves out the same.
+	if err := os.MkdirAll(analyticsDir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	today := day()[0]
+	today.Date = time.Now().UTC().Format("2006-01-02")
+	b, _ := json.Marshal(today)
+	if err := os.WriteFile(filepath.Join(analyticsDir(root), today.Date+".json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := analyticsCapability(root).Read(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := analytics.Summarise(list); len(sum.Missing) != 1 || sum.Missing[0].Name != "/nowhere" || len(sum.NoResults) != 1 {
+		t.Errorf("the screen still says: %v %v", sum.Missing, sum.NoResults)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -22,11 +23,14 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/gaps"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -462,10 +466,8 @@ func assistantKnowledgeOf(root string, a assistant.Assistant, c *Caller, visible
 	if visible {
 		read = public.VisibleAt(pages, time.Now())
 	}
-	passages := assistant.Chunk(read, a.Reads)
-	if d, berr := loadBusiness(root); berr == nil && d != nil {
-		passages = append(passages, assistant.Business(read, a.Reads, d.Text(siteName(root), time.Now().In(shopZone(root)())))...)
-	}
+	facts := siteFacts(root, read)
+	passages := append(assistant.Chunk(read, a.Reads), facts.Passages(a.Reads)...)
 	// The records, as those pages show them: a visitor's chatbot reads no
 	// record and no field a page does not show (public.ShownRecords).
 	recs, warnings := assistantRecords(root, s, read, a)
@@ -485,7 +487,49 @@ func assistantKnowledgeOf(root string, a assistant.Assistant, c *Caller, visible
 	}
 	passages, held := screenKnowledge(a, passages)
 	warnings = append(warnings, held...)
-	return withMeaning(root, a, assistant.NewIndex(passages), c), warnings, nil
+	idx := withMeaning(root, a, assistant.NewIndex(passages), c)
+	return idx.WithPlain(func(q string) (string, []assistant.Passage) { return facts.Answer(a, q) }), warnings, nil
+}
+
+// siteFacts are what the business says of itself and what can be booked, as
+// the site's own chatbots have them.
+func siteFacts(root string, pages map[string]any) public.Facts {
+	f := public.Facts{Pages: pages, Name: siteName(root), Now: time.Now().In(shopZone(root)())}
+	if d, err := loadBusiness(root); err == nil {
+		f.Business = d
+	}
+	if cfg, err := loadConfig(root); err == nil {
+		f.Catalogue = strings.TrimSpace(cfg.Raw("site.catalogue"))
+	}
+	// Read when a price is first asked for, and once for all the questions
+	// asked together.
+	f.Goods = sync.OnceValue(func() []public.Good {
+		l, idx, err := catalogueOf(root)
+		if err != nil || idx == nil {
+			return nil
+		}
+		rows, _, err := listing.Every(l, idx, nil, prodlist.Most)
+		if err != nil {
+			return nil
+		}
+		return public.GoodsFrom(public.WithPages(pages, l.Name, rows), siteBaseURL(root), f.Name)
+	})
+	setup, err := loadBookingSetup(root)
+	if err != nil || setup == nil {
+		return f
+	}
+	f.Bookings = setup
+	links := &payReader{root: root}
+	f.Deposit = func(svc booking.Service) string {
+		if svc.Deposit <= 0 {
+			return ""
+		}
+		if _, ok := links.Deposit(svc, setup.Currency); !ok {
+			return ""
+		}
+		return spend.Display(svc.Deposit, setup.Currency, "")
+	}
+	return f
 }
 
 // assistantRecords are the records of the collections an assistant reads,

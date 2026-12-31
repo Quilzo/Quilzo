@@ -4,6 +4,8 @@
 package admin
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -40,7 +42,7 @@ func TestThePaymentsScreen(t *testing.T) {
 	}
 
 	page := get(t, srv, "/pay", token).Body.String()
-	if !strings.Contains(page, "restricted key") || strings.Contains(page, `value="enable"`) {
+	if !strings.Contains(page, "secret set stripe") || strings.Contains(page, `value="enable"`) {
 		t.Fatal("with no key the screen offers to turn payments on, or does not say how to set one")
 	}
 	whole(t, page)
@@ -55,6 +57,16 @@ func TestThePaymentsScreen(t *testing.T) {
 	if code != http.StatusSeeOther || !strings.Contains(loc, "second+administrator") || enabled != 1 ||
 		strings.Join(shipTo, ",") != "GB,IE" {
 		t.Fatalf("asking went %d to %q, shipping to %v", code, loc, shipTo)
+	}
+	// Written as people write them; and what is refused is still in its box.
+	postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"enable"}, "ship_to": {"UK, Ireland"}})
+	if strings.Join(shipTo, ",") != "GB,IE" || enabled != 2 {
+		t.Errorf("shipping to %v", shipTo)
+	}
+	refused := postForm(t, srv, "/pay/act", token, url.Values{"do": {"enable"}, "ship_to": {"UK, Narnia"}, "done": {"Thank you, <b>friend</b>."}}.Encode())
+	if b := refused.Body.String(); refused.Code != http.StatusOK || enabled != 2 || !strings.Contains(b, "Narnia” is no country") ||
+		!strings.Contains(b, `value="UK, Narnia"`) || !strings.Contains(b, "Thank you, &lt;b&gt;friend&lt;/b&gt;.</textarea>") {
+		t.Errorf("what was refused is gone from its box: %d %s", refused.Code, b)
 	}
 
 	status.Waiting = true
@@ -96,6 +108,111 @@ func TestThePaymentsScreen(t *testing.T) {
 	}
 	if code, _ := postFormLoc(t, srv, rae, "/pay/act", url.Values{"do": {"disable"}}); code != http.StatusForbidden || disabled != 1 {
 		t.Errorf("an author turned payments off: %d", code)
+	}
+}
+
+// What to sell is chosen with a button, a list still to be published says so,
+// and what is on the list and not for sale is named with its reason.
+func TestWhatIsSoldIsChosenAndWhatIsLeftOutIsNamed(t *testing.T) {
+	srv, token := setup(t)
+	status, sold := PayStatus{Catalogue: "nothing here has a price yet: name the listing with site.catalogue"}, ""
+	srv.Pay = &PayHooks{Status: func() (PayStatus, error) { return status, nil },
+		Sell: func(name string, by Actor) error { sold = name; return nil }}
+	page := get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, "/make#make-data") || strings.Contains(page, "site.catalogue") {
+		t.Error("with nothing to sell the screen does not say how to begin, or names a setting")
+	}
+	status.Shelves = []PayShelf{{Name: "all_shampoos", Label: "Shampoos", Live: 12}, {Name: "all_treats", Label: "Treats", Drafts: 3}}
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	for _, want := range []string{">Sell what is in Shampoos<", "12 things with a price", "Treats has 3 things with a price, and is not published yet"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the screen does not say %q", want)
+		}
+	}
+	if code, _ := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"sell"}, "listing": {"all_shampoos"}}); code != http.StatusSeeOther || sold != "all_shampoos" {
+		t.Errorf("choosing it: %d %q", code, sold)
+	}
+	status = PayStatus{Shelf: &PayShelf{Name: "all_shampoos"}, Offers: 1, Products: 1,
+		LeftOut: []PayLeftOut{{Collection: "shampoos", Record: "r9", Name: "Gift set", Why: "it has no price"}}}
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, `<a href="/records?c=shampoos&amp;edit=r9#write">Gift set</a>: it has no price.`) {
+		t.Error("what is not for sale is not named")
+	}
+}
+
+// The key is given in a password box, tried, kept and never shown back; one
+// that is kept can be changed or removed, and one that is given where Quilzo
+// is started is not offered to be. The only administrator is not told to
+// wait for another.
+func TestTheStripeKeyIsGivenInABox(t *testing.T) {
+	srv, token := setup(t)
+	status, given, removed, wrong := PayStatus{Offers: 2}, "", 0, error(nil)
+	srv.Pay = &PayHooks{
+		Status: func() (PayStatus, error) { return status, nil },
+		Enable: func([]string, string, Actor) (bool, error) { return true, nil },
+		KeepKey: func(_ context.Context, key string, by Actor) (PayKeyKept, error) {
+			given = key
+			return PayKeyKept{Live: true, On: status.Provider != ""}, wrong
+		},
+		DropKey: func(Actor) (string, error) { removed++; return "", nil },
+	}
+	const key = "rk_live_0123456789abcdef"
+	page := get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, `name="key" type="password"`) || strings.Contains(page, "A second administrator") || strings.Contains(page, `value="enable"`) {
+		t.Fatal("no box for the key, or the only administrator is told to wait for another")
+	}
+	code, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key"}, "key": {key}})
+	if code != http.StatusSeeOther || given != key || !strings.Contains(loc, "real+money") || strings.Contains(loc, key) {
+		t.Fatalf("giving the key: %d %s", code, loc)
+	}
+	wrong = errors.New("Stripe did not take that key")
+	if _, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key"}, "key": {key}}); !strings.Contains(loc, "e=") || strings.Contains(loc, key) {
+		t.Errorf("a key that was refused: %s", loc)
+	}
+
+	status.Key, status.LiveKey = true, true
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	for _, want := range []string{"Change or remove the key", `value="enable"`, ">Turn payments on<", "it takes real money"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("with a key the screen does not say %q", want)
+		}
+	}
+	if _, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key-remove"}}); removed != 1 || !strings.Contains(loc, "gone") {
+		t.Errorf("removing it: %s", loc)
+	}
+
+	status.Provider, status.At = "stripe", time.Now()
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, "Remove the key and turn payments off") {
+		t.Error("with payments on the key cannot be removed")
+	}
+	status.KeyOutside = true
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if strings.Contains(page, `type="password"`) || !strings.Contains(page, "QUILZO_SECRET_STRIPE") {
+		t.Error("a key given where Quilzo is started is offered to be changed here")
+	}
+	status = PayStatus{KeyProblem: "It cannot be used any more."}
+	if page = get(t, srv, "/pay", token).Body.String(); !strings.Contains(page, "cannot be used any more") {
+		t.Error("a key of no use is not said to be one")
+	}
+
+	if err := srv.Policy.Grant(auth.Binding{Principal: "rae", Role: auth.RoleAuthor, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	rae, _, err := srv.Tokens.IssueSession("rae", "rae", auth.RoleAuthor, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given = ""
+	if code, _ := postFormLoc(t, srv, rae, "/pay/act", url.Values{"do": {"key"}, "key": {key}}); code != http.StatusForbidden || given != "" {
+		t.Errorf("an author gave the key: %d", code)
 	}
 }
 
@@ -141,8 +258,11 @@ func TestVoucherCodesOnThePaymentsScreen(t *testing.T) {
 		bad.Set("do", "voucher")
 		bad.Set("code", "X10")
 		bad.Set("currency", "EUR")
-		if _, loc := postFormLoc(t, srv, token, "/pay/act", bad); !strings.Contains(loc, "e=") {
-			t.Errorf("%v was taken: %s", bad, loc)
+		// Refused, with everything still in its box.
+		w := postForm(t, srv, "/pay/act", token, bad.Encode())
+		b := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(b, `role="alert"`) || !strings.Contains(b, `name="code" value="X10"`) || !strings.Contains(b, `name="off" value="`+bad.Get("off")+`"`) {
+			t.Errorf("%v was taken, or is gone from its box: %d", bad, w.Code)
 		}
 	}
 	codes = []VoucherNow{{Code: "WELCOME10", Off: "10% off", Used: 3, Most: 20, Until: "31 January 2027"}, {Code: "OLD", Off: "€5.00 off", Used: -1, Ended: true}}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -125,13 +126,34 @@ func leadsSomewhere(root, to string) error {
 	return nil
 }
 
-// goLinkAddress is a link's whole address, for paper.
+// goLinkAddress is a link's whole address, for paper: one that everybody can
+// open. A Quilzo on somebody's own computer has the address of that computer
+// from its first start, and a poster was printed with it.
 func goLinkAddress(root string, l golink.Link) (string, error) {
 	base := siteBaseURL(root)
-	if u, err := url.Parse(base); err != nil || u.Host == "" {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
 		return "", errors.New("a code needs the site's own address: put the site online, or set site.base_url under Settings")
 	}
+	if onlyHere(u.Hostname()) {
+		return "", fmt.Errorf("the site is only on this computer so far, at %s, and a code with that address would open for nobody else. Put it online first", u.Host)
+	}
 	return strings.TrimRight(base, "/") + golink.Path + l.Name, nil
+}
+
+// onlyHere says that a host is this computer or one on the same network, by
+// its name alone.
+func onlyHere(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast()
+	}
+	for _, end := range []string{".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa"} {
+		if strings.HasSuffix(host, end) {
+			return true
+		}
+	}
+	return !strings.Contains(host, ".")
 }
 
 func goLinkCode(root, name, as string) ([]byte, error) {
@@ -262,7 +284,7 @@ func cmdGo(root string, args []string) error {
 		}
 		at, aerr := goLinkAddress(root, l)
 		if aerr != nil {
-			w.Human("%s%s opens %s\n", golink.Path, l.Name, l.To)
+			w.Human("%s%s opens %s\nNo code to print yet: %v.\n", golink.Path, l.Name, l.To, aerr)
 			return nil
 		}
 		w.Human("%s opens %s\nIts code to print: quilzo go code %s %s.png\n", at, l.To, l.Name, l.Name)

@@ -43,11 +43,17 @@ const StripeVersion = "2024-06-20"
 // restricted key, test or live, without saying anything about it.
 func ValidStripeKey(k string) bool {
 	for _, p := range []string{"sk_test_", "sk_live_", "rk_test_", "rk_live_"} {
-		if strings.HasPrefix(k, p) && len(k) > len(p)+10 && !strings.ContainsAny(k, " \t\r\n") {
+		if strings.HasPrefix(k, p) && len(k) > len(p)+10 && len(k) <= 512 && strings.IndexFunc(k, notInKey) < 0 {
 			return true
 		}
 	}
 	return false
+}
+
+// notInKey is a character no Stripe key has: a space, or the dots of one
+// copied where Stripe shows only its ends.
+func notInKey(r rune) bool {
+	return r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
 }
 
 // Live reports whether the key takes real money.

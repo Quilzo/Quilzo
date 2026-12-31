@@ -92,8 +92,9 @@ type SiteKind struct {
 	Picture string `json:"picture,omitempty"`
 	// words in a description suggest this kind.
 	words string
-	// pages are its pages before the ones every site has.
-	pages func(name string) []sitePage
+	// pages are its pages before the ones every site has, with the services
+	// the description names (asked.go).
+	pages func(name string, services []string) []sitePage
 	// data is what the people who sign in keep in it, for an app. An app has
 	// its own pages and the privacy page, and nothing a visitor to a website
 	// would look for: no contact page, no question box.
@@ -191,12 +192,8 @@ var siteKinds = []SiteKind{
 			"accountant accounting bookkeeping clinic dentist dental therapist therapy salon barber hairdresser " +
 			"garage repair cleaning cleaner builder firm practice tutor tutoring coach coaching landscaping " +
 			"gardener gardening vet physio physiotherapy decorator roofer locksmith removals",
-		pages: func(name string) []sitePage {
-			services := []any{
-				card("bolt", mark("your first service"), mark("what your first service is, and who it is for")),
-				card("handshake", mark("your second service"), mark("what your second service is, and who it is for")),
-				card("schedule", mark("your third service"), mark("what your third service is, and who it is for")),
-			}
+		pages: func(name string, named []string) []sitePage {
+			services := serviceCards(named)
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -233,7 +230,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#3355ff", Style: "signal", Picture: "/art/layers.jpg",
 		words: "app software saas platform product startup api tool plugin extension device gadget " +
 			"subscription dashboard automation integration",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -285,7 +282,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
 		words: "restaurant cafe café coffee bakery bakehouse bar pub bistro kitchen pizzeria pizza deli diner " +
 			"brewery takeaway catering tearoom food brunch patisserie wine",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -341,7 +338,7 @@ var siteKinds = []SiteKind{
 		words: "portfolio photographer photography designer illustrator illustration artist art architect " +
 			"architecture maker potter ceramics painter painting creative freelance freelancer filmmaker " +
 			"animator animation sculptor jeweller weaver",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			work := []any{
 				obj{"image": "", "alt": "", "caption": mark("a piece of work")},
 				obj{"image": "", "alt": "", "caption": mark("another piece")},
@@ -378,7 +375,7 @@ var siteKinds = []SiteKind{
 		words: "charity nonprofit non-profit volunteer volunteering club community association society foundation " +
 			"church mosque temple synagogue school parish group trust cooperative co-op union scouts choir " +
 			"team league allotment residents",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -418,7 +415,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#c2185b", Style: "poster", Picture: "/art/stage.jpg",
 		words: "conference festival wedding event meetup summit workshop gig concert exhibition fair race " +
 			"marathon party celebration retreat hackathon launch reunion ceremony",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -467,7 +464,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#0f766e", Style: "studio",
 		words: "sign-in signin login log-in account member task todo to-do chore rota tracker track tracking kanban board " +
 			"team teammate colleague staff shared together assign add keep done internal intranet",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{{name: "index", body: obj{
 				"title":        name,
 				"members_only": true,
@@ -614,7 +611,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 			main.Items = append(main.Items, menu.Item{ID: sp.name, Label: sp.label, Kind: menu.Page, Target: sp.name, Order: order})
 		}
 	}
-	for _, sp := range kind.pages(b.Name) {
+	for _, sp := range kind.pages(b.Name, ServicesNamed(b.Description)) {
 		add(sp)
 	}
 	if kind.Picture != "" {

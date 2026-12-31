@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/xlsx"
 )
 
@@ -50,10 +51,11 @@ func workbook(body []byte) (*grid, error) {
 		g.notes = append(g.notes, fmt.Sprintf("only its first sheet, %q, is read", sh.Name))
 	}
 	hidden, unsaid, wrong := 0, 0, 0
+	shapes := map[string]shape{}
 	for _, r := range sh.Rows {
 		rec := []string{}
 		for _, c := range r.Cells {
-			text := cellText(c)
+			text := cellText(c, shapes)
 			if strings.TrimSpace(text) == "" {
 				if c.Formula != "" {
 					unsaid++
@@ -104,7 +106,7 @@ func workbook(body []byte) (*grid, error) {
 }
 
 // cellText is a cell as a CSV of the sheet would hold it.
-func cellText(c xlsx.Cell) string {
+func cellText(c xlsx.Cell, shapes map[string]shape) string {
 	switch {
 	case c.Kind == xlsx.Date && c.Date.Year() < 1901:
 		return c.Date.Format("15:04") // a time of day, which Excel counts from 1900
@@ -113,7 +115,61 @@ func cellText(c xlsx.Cell) string {
 	case c.Kind == xlsx.Date:
 		return c.Date.Format("2006-01-02 15:04")
 	case c.Kind == xlsx.Number:
-		return strconv.FormatFloat(c.Number, 'f', -1, 64)
+		// Worked out once for each format: a sheet has a handful, and may
+		// have a million cells.
+		sh, ok := shapes[c.Format]
+		if !ok {
+			sh = shapeOf(c.Format)
+			shapes[c.Format] = sh
+		}
+		return sh.of(c.Number)
 	}
 	return c.Text
+}
+
+var (
+	twoPlaces = lazyre.New(`0\.00?(?:[^0]|$)`)
+	// moneySign is a currency in a number's format: [$£-809], [$EUR], "£" or
+	// a sign as it is.
+	moneySign = lazyre.New(`\[\$([^\]\-]{1,4})(?:-[^\]]*)?\]|"\s*([^"]{1,4}?)\s*"|\\?([$£€¥₹₩₽₦₱฿₺₴])`)
+)
+
+// moneySigns are the signs a number is read with beside it (values.go).
+const moneySigns = "$£€¥₹₩₽₦₱฿₺₴"
+
+// shape is how a number format shows a number, as far as it says what the
+// number is: two decimals, and the sign of a currency.
+type shape struct {
+	sign string
+	two  bool
+}
+
+func shapeOf(format string) shape {
+	format, _, _ = strings.Cut(format, ";")
+	sh := shape{two: twoPlaces.MatchString(format)}
+	if m := moneySign.FindStringSubmatch(format); m != nil {
+		// One written in letters, kr or CHF, is left for the sheet's own
+		// column or the business's country to say: a number is not read with
+		// letters beside it. Nor is a word such as "kg" money.
+		if sh.sign = strings.TrimSpace(m[1] + m[2] + m[3]); len([]rune(sh.sign)) != 1 || !strings.Contains(moneySigns, sh.sign) {
+			return shape{}
+		}
+	}
+	return sh
+}
+
+// of is a number as its cell shows it where that is money or has two
+// decimals. A price list says £12.00, and the file holds 12 and how to show
+// it: read as 12 it could be twelve pounds or twelve pence.
+func (sh shape) of(n float64) string {
+	plain := strconv.FormatFloat(n, 'f', -1, 64)
+	if sh.two {
+		if _, decimals, _ := strings.Cut(plain, "."); len(decimals) < 2 {
+			plain = strconv.FormatFloat(n, 'f', 2, 64)
+		}
+	}
+	if rest, minus := strings.CutPrefix(plain, "-"); minus {
+		return "-" + sh.sign + rest
+	}
+	return sh.sign + plain
 }

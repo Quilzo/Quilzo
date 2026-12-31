@@ -373,6 +373,15 @@ func TestMakeBuildsAWholeSiteAndListsWhatToFillIn(t *testing.T) {
 		}
 	}
 	whole(t, body)
+	if strings.Contains(body, "You asked for these too") {
+		t.Error("nothing more was asked for, and the check page says there was")
+	}
+	body = postForm(t, srv, "/make/site", token, url.Values{"description": {"Dog grooming. People book a wash or a full groom and pay a deposit."},
+		"name": {"Muddy Paws"}}.Encode()).Body.String()
+	if !strings.Contains(body, "You asked for these too") || !strings.Contains(body, "<li>Booking a time</li><li>Paying a deposit</li>") {
+		t.Error("what was asked for and not built is not said before it is installed")
+	}
+	whole(t, body)
 
 	// What was written is still there beside what was wrong with it.
 	res = postForm(t, srv, "/make/site", token, url.Values{"description": {"A bakery with a <café>"}, "kind": {"restaurant"},
@@ -408,7 +417,10 @@ func TestFillInWritesTheBlanksIntoTheDraft(t *testing.T) {
 		filled = v
 		return 3, []string{"contact", "visit"}, nil
 	}
-	if page := get(t, srv, "/make", token).Body.String(); !strings.Contains(page, "2 things to fill in") {
+	srv.Features.NotBuilt = func() []feature.Wanted { return feature.NotBuilt("People book a wash. Open on Saturday.", nil) }
+	made := get(t, srv, "/make", token).Body.String()
+	whole(t, made)
+	if !strings.Contains(made, "2 things to fill in") {
 		t.Error("Make does not say there are blanks to fill in")
 	}
 	page := get(t, srv, "/make/fill", token).Body.String()
@@ -416,6 +428,11 @@ func TestFillInWritesTheBlanksIntoTheDraft(t *testing.T) {
 		t.Fatal("the Fill in screen does not list the blanks")
 	}
 	whole(t, page)
+	for _, screen := range []string{made, page} {
+		if !strings.Contains(screen, `href="/bookings">Take bookings</a>`) || !strings.Contains(screen, `href="/found#business">Say when you are open</a>`) {
+			t.Error("what was asked for and not built has no button")
+		}
+	}
 
 	code, loc := postFormLoc(t, srv, token, "/make/fill", url.Values{"what": {"your address", "your opening hours"},
 		"value0": {"4 Mill Lane, Leeds"}, "value1": {""}, "leave1": {"1"}})

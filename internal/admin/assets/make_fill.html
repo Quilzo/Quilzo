@@ -3,6 +3,7 @@
 <p class="lead">The site builder leaves a blank wherever a page needs a fact it was not given, such as an address, a price or opening hours, rather than make one up. Write each one in once, and it goes into every page it is on. Leave it out takes the blank off the page, and a sentence that was only the blank with it. A page with a blank left is not published.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{template "notbuilt" .NotBuilt}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>
 {{else if .Blanks}}<form method="post" action="/make/fill" class="param-form">
 {{template "fillblanks" .Blanks}}
@@ -11,3 +12,6 @@
 <p class="hint">Only what you write in changes; anything left empty stays a blank for later. On the machine: <code>quilzo site fill</code> lists them, <code>quilzo site fill "WHAT=VALUE"</code> fills one.</p>
 {{else if not .Error}}<p>Nothing to fill in: no page in the draft has a blank left.</p>{{end}}
 {{template "foot" .}}
+{{define "notbuilt"}}{{if .}}<section aria-labelledby="not-built" class="card"><h2 id="not-built">You asked for these too</h2>
+<p>They are not on the pages yet, because each needs something only you know. Each is made on a screen of its own.</p>
+<ul class="found-list">{{range .}}<li>{{.What}}. <a class="btn tonal" href="{{.At}}">{{.Do}}</a></li>{{end}}</ul></section>{{end}}{{end}}

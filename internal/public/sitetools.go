@@ -14,7 +14,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/listing"
-	"github.com/quilzo/quilzo/internal/pay"
 	"github.com/quilzo/quilzo/internal/prodlist"
 )
 
@@ -145,6 +144,22 @@ func (st *Site) goodsTag() (string, *listing.Listing) {
 		map[string]string{"listing": string(def), "shop": st.Name, "base": strings.TrimRight(st.BaseURL, "/")}), []string{st.Catalogue}), l
 }
 
+// saleOf is a row of the catalogue as a thing for sale, on the site at base.
+func saleOf(row listing.Row, base, shop string) forSale {
+	g := forSale{}
+	g.Item, g.lacks = prodlist.Of(row, strings.TrimRight(base, "/"), shop)
+	g.says = g.Price
+	if text, ok := listing.WrittenPrice(row); ok {
+		// As the page has it, and with how often it is paid where that is not
+		// once: of what is sold out too.
+		g.says = text
+	} else if text, _ := row[listing.PriceDisplay].(string); g.Price == "" {
+		g.says = strings.TrimSpace(text) // such as "Ask us", where a price would be
+	}
+	g.page, _ = row["url"].(string)
+	return g
+}
+
 // goods are the catalogue's products, each with the address of its page.
 func (st *Site) goods() []forSale {
 	tag, l := st.goodsTag()
@@ -169,15 +184,9 @@ func (st *Site) goods() []forSale {
 	}
 	out := make([]forSale, 0, len(rows))
 	for _, row := range st.WithPages(st.Catalogue, rows) {
-		g := forSale{}
-		g.Item, g.lacks = prodlist.Of(row, strings.TrimRight(st.BaseURL, "/"), st.Name)
-		g.says = g.Price
-		if o, ok := pay.OfferOf(row); ok {
-			// With how often it is paid, where that is not once.
-			g.says = o.Display()
-		}
-		if at, _ := row["url"].(string); at != "" {
-			g.page = st.onSite(at)
+		g := saleOf(row, st.BaseURL, st.Name)
+		if g.page != "" {
+			g.page = st.onSite(g.page)
 		}
 		out = append(out, g)
 	}

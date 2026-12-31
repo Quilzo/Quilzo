@@ -12,9 +12,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -270,5 +272,38 @@ func TestOnlyTheBuildersBlanksHoldAPageBack(t *testing.T) {
 	}
 	if _, _, err := fillSite(root, map[string]string{"-f file": "x"}, asAdmin("dana")); err == nil {
 		t.Fatal("a person's own brackets were filled in as a blank")
+	}
+}
+
+// A groomer's sentence asks for bookings, a deposit, a shop and hours. Each
+// is named until it is set up, and none once it is, or in a month.
+func TestWhatASiteWasAskedForIsNamedUntilItIsMade(t *testing.T) {
+	root, _ := siteStore(t)
+	built := builtAndInstalled(t, root, feature.SiteBrief{Name: "Muddy Paws", Description: "Dog grooming, and a small shop of shampoos. " +
+		"People book a wash, a full groom or nail clipping and pay a deposit. Open Tuesday to Saturday."}, false)
+	names := func(list []feature.Wanted) string {
+		var out []string
+		for _, wanted := range list {
+			out = append(out, wanted.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	const all = "bookings deposit shop hours"
+	if names(built.NotBuilt) != all || names(notBuilt(root, time.Now())) != all {
+		t.Fatalf("named as built %q and once installed %q", names(built.NotBuilt), names(notBuilt(root, time.Now())))
+	}
+	if got := notBuilt(root, time.Now().AddDate(0, 0, 40)); len(got) != 0 {
+		t.Errorf("still said after a month: %v", got)
+	}
+	setup := booking.Setup{Zone: "Europe/London", Currency: "GBP", Services: []booking.Service{{Name: "wash", Title: "Wash", Minutes: 60}},
+		Week: map[string][]booking.Span{"tue": {{From: "09:00", To: "17:00"}}}}
+	if err := saveBookingSetup(root, &setup, asAdmin("dana"), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(businessPath(root), []byte(`{"name":"Muddy Paws","hours":["","09:00-17:00","","","","",""]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(notBuilt(root, time.Now())); got != "deposit shop" {
+		t.Errorf("with bookings and hours set up, %q is named", got)
 	}
 }

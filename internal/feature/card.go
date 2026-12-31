@@ -85,12 +85,27 @@ func words(name string) []string {
 }
 
 // fieldClass says whether a type's field holds personal or special data.
-func fieldClass(f schema.Field) string {
+func fieldClass(f schema.Field) string { return classOf(f, words(f.Name+" "+f.Label)) }
+
+// fieldClassIn is fieldClass in a type. Of something with a price, a name is
+// what it is called, and its condition or an age range is not a person's: a
+// list of shampoos was said to hold personal data.
+func fieldClassIn(t schema.Type, f schema.Field) string {
+	ws := words(f.Name + " " + f.Label)
+	if t.Priced() {
+		named := !slices.ContainsFunc(ws, func(w string) bool { return !thingWords[w] && w != "brand" && w != "of" && w != "the" })
+		ages := slices.Contains(ws, "range") || slices.Contains(ws, "group")
+		ws = slices.DeleteFunc(ws, func(w string) bool { return w == "name" && named || w == "condition" || w == "age" && ages })
+	}
+	return classOf(f, ws)
+}
+
+func classOf(f schema.Field, ws []string) string {
 	class := ""
 	if f.Kind == schema.Email {
 		class = "personal"
 	}
-	for _, w := range words(f.Name + " " + f.Label) {
+	for _, w := range ws {
 		if specialWords[w] {
 			return "special"
 		}
@@ -118,7 +133,7 @@ func (p *Package) MakeCard() Card {
 	for _, t := range p.Types {
 		var personal, special []string
 		for _, f := range t.Fields {
-			switch fieldClass(f) {
+			switch fieldClassIn(t, f) {
 			case "special":
 				special = append(special, f.Name)
 			case "personal":

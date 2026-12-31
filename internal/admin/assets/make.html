@@ -14,6 +14,7 @@
 <div class="auto-controls"><a class="btn" href="/make/proposal?id={{.ID}}">Read it</a>
 <form method="post" action="/make/proposal"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do" value="dismiss"><button type="submit" class="btn-text">Set aside</button></form></div></li>{{end}}</ul>
 </section>{{end}}
+{{template "notbuilt" .NotBuilt}}
 {{if .Blanks}}<div class="notice" role="status"><p><strong>{{.Blanks}} {{if eq .Blanks 1}}thing{{else}}things{{end}} to fill in</strong> before the pages they are on can be published: facts only you know, which the site builder left blank rather than make up. <a href="/make/fill">Fill them in</a></p></div>{{end}}
 {{if .CanSite}}<section aria-labelledby="make-site">
 <h2 id="make-site">Build a whole site</h2>
@@ -91,11 +92,11 @@
 <section aria-labelledby="make-data">
 <h2 id="make-data">From a spreadsheet</h2>
 <form method="post" action="/make/from" enctype="multipart/form-data" class="param-form">
-  <label for="make-data-file">CSV or JSON file {{template "req"}}</label><input id="make-data-file" type="file" name="data" accept=".csv,text/csv,application/json,.json" required>
+  <label for="make-data-file">The spreadsheet {{template "req"}}</label><input id="make-data-file" type="file" name="data" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,.tsv,text/csv,application/json,.json" aria-describedby="make-data-hint" required>
   <label for="make-data-name">Call it</label><input id="make-data-name" name="name" maxlength="60" placeholder="The file's name">
   <div class="auto-controls"><button type="submit" class="btn-tonal">Read it<span class="visually-hidden">: the spreadsheet</span></button></div>
 </form>
-<p class="hint">Each column's kind comes from its values. Its rows are imported with the feature, once it is approved; the package itself carries no data.</p>
+<p class="hint" id="make-data-hint">From Excel, Google Sheets, Numbers or anything else that saves a sheet or a CSV, with a heading over each column. A column headed Price makes a page of things to buy, for everybody; any other list is for people who sign in. You read what it would make before anything is added.</p>
 </section>
 <section aria-labelledby="make-add">
 <h2 id="make-add">Add a feature</h2>

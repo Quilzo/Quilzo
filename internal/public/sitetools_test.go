@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -165,6 +166,38 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 	// what the listing keeps to itself is kept here too.
 	if strings.Index(got, "Indigo") > strings.Index(got, "Cotton") || strings.Contains(got, "SECRET") {
 		t.Errorf("%s", got)
+	}
+	// The site's own question box has the price as well, and where it is.
+	facts := st.facts(nil)
+	if says, from := facts.Answer(assistant.Assistant{}, "How much is the indigo ink?"); says != "Indigo ink & pen: £12.00." || len(from) != 1 || from[0].Link() != "/product/indigo-ink" {
+		t.Errorf("asked of a product's price: %q %+v", says, from)
+	}
+	if says, _ := facts.Answer(assistant.Assistant{}, "how much are cotton notebooks"); says != "Cotton notebook: £18.00. It is sold out just now." {
+		t.Errorf("asked of what is sold out: %q", says)
+	}
+	if says, _ := facts.Answer(assistant.Assistant{Pages: []string{"about"}}, "How much is the indigo ink?"); says != "" {
+		t.Errorf("one kept to a page it is not on was told: %q", says)
+	}
+	// One with no page of its own is on the page that lists it, and one on no
+	// page at all is not told.
+	noPage := Facts{Catalogue: "shampoos", Goods: func() []Good {
+		return GoodsFrom([]listing.Row{{"id": "oat", "name": "Oat shampoo", "price": float64(1250), "currency": "GBP"},
+			{"id": "brush", "name": "Brush", "price": float64(900), "currency": "GBP", "url": "https://elsewhere.example/brush"},
+			{"id": "gift", "name": "Gift set", "currency": "GBP", listing.PriceDisplay: "Ask us"}}, "https://harts.example", "Hart's")
+	}, Pages: map[string]any{"about": map[string]any{"title": "About"},
+		"shop": map[string]any{"title": "Our shampoos", "sections": []any{map[string]any{"listing": map[string]any{"name": "shampoos"}}}}}}
+	for q, want := range map[string]string{"How much is the oat shampoo?": "Oat shampoo: £12.50.", "what does a brush cost": "Brush: £9.00.",
+		"Do you sell brushes?": "Brush: £9.00.", "Do you sell any oat shampoo?": "Oat shampoo: £12.50.", "Can I buy a brush here?": "Brush: £9.00.", "How much is the gift set?": "Gift set: Ask us."} {
+		if says, from := noPage.Answer(assistant.Assistant{}, q); says != want || len(from) != 1 || from[0].Link() != "/shop" || from[0].Title != "Our shampoos" {
+			t.Errorf("%q: %q %+v", q, says, from)
+		}
+		if says, _ := noPage.Answer(assistant.Assistant{Pages: []string{"about"}}, q); says != "" {
+			t.Errorf("one kept to a page that does not list it was told: %q", says)
+		}
+	}
+	delete(noPage.Pages, "shop")
+	if says, _ := noPage.Answer(assistant.Assistant{}, "How much is the oat shampoo?"); says != "" {
+		t.Errorf("told of what no page shows: %q", says)
 	}
 	if got := said(t, st, "products", map[string]any{"query": "club"}); !strings.Contains(got, "£9.00 a month") || strings.Contains(got, "in_stock") {
 		t.Errorf("by the month: %s", got)

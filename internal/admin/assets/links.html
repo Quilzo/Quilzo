@@ -3,7 +3,7 @@
 <p class="lead">A link of its own for each thing you print or post: the poster in the window, the card, your listing on the map. Each opens your site, and shows you which of them bring people who book and buy.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{with .Now.Missing}}<p class="notice">{{.}} The links are ready, and the codes to print follow.</p>{{end}}
+{{with .Now.Missing}}<p class="notice">{{.}} The links are kept, and the codes to print are here then.</p>{{end}}
 
 {{if .CanChange}}<section aria-labelledby="links-new" class="card"><h2 id="links-new">Make one</h2>
 <form method="post" action="/links/do" class="param-form">
@@ -35,6 +35,6 @@
 <p class="hint">Removed, whatever it is printed on leads nowhere.</p>
 <button type="submit" name="do" value="remove" class="btn-danger">Remove this link</button></form></details>{{end}}</div>
 </li>{{end}}</ul></section>
-<p class="hint">Your code holds your own address and nothing else, so it works for as long as your site does. Print it at least 2 cm wide, dark on light.</p>{{end}}
+{{if not .Now.Missing}}<p class="hint">Your code holds your own address and nothing else, so it works for as long as your site does. Print it at least 2 cm wide, dark on light.</p>{{end}}{{end}}
 <p>Where everybody came from, these and all the rest, is under <a href="/analytics#buyers">Analytics</a>.</p>
 {{template "foot" .}}

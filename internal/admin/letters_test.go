@@ -40,6 +40,22 @@ func lettersOver(s *letters.Setup) *LetterHooks {
 	}
 }
 
+// What it says after saving is what the letter says from then on.
+func TestSavingALetterSaysWhatItSaysNow(t *testing.T) {
+	srv, token := setup(t)
+	srv.Letters = lettersOver(&letters.Setup{})
+	for _, c := range []struct{ sent, words, want string }{
+		{"1", "Lovely.", "Kept. The next one says this."}, {"1", " \r\n", "It says the usual words again."}, {"", "Lovely.", "Kept. This letter does not go out"}} {
+		v := url.Values{"do": {"save"}, "kind": {"booked"}, "subject": {"See you"}, "words": {c.words}}
+		if c.sent != "" {
+			v.Set("sent", c.sent)
+		}
+		if got, err := url.QueryUnescape(postForm(t, srv, "/letters/do", token, v.Encode()).Header().Get("Location")); err != nil || !strings.Contains(got, c.want) {
+			t.Errorf("saved with %q, sent %q: %s", c.words, c.sent, got)
+		}
+	}
+}
+
 // Each letter is read, changed and put back, and all of them are tried and
 // switched.
 func TestLettersScreen(t *testing.T) {
