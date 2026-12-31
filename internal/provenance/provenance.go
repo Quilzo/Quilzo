@@ -205,6 +205,48 @@ func (i *Index) Get(page string) (Record, bool) {
 	return r, ok
 }
 
+// ByHand moves the records of the pages a person changed by hand on to what
+// they are now, and returns the pages it recorded.
+//
+// was and now map each page to its content before and after the change. A page
+// that was not there is the person's. One whose record described what they
+// changed stays what it was made of: a model's words a person changed are part
+// a model's and are still marked, and nobody is recorded as having reviewed
+// the words as they stand. One whose words nobody accounted for before the
+// change is left so, unless its last record names a model: whoever changed a
+// sentence of it did not write the rest, and a person has to say who did.
+func (i *Index) ByHand(was, now map[string]string, by string, at int64) []string {
+	if strings.TrimSpace(by) == "" {
+		return nil
+	}
+	var out []string
+	for page, hash := range now {
+		before, existed := was[page]
+		if before == hash {
+			continue
+		}
+		r, had := i.Get(page)
+		model := had && r.SourceType.RequiresDisclosure()
+		switch {
+		case !existed:
+			r = Record{SourceType: HumanEdits}
+		case model:
+			r.SourceType = CompositeWithTrainedAlgorithmicMedia
+			r.ReviewedBy, r.ReviewedAt, r.ReviewNote = "", 0, ""
+		case had && r.ContentHash == before:
+			r = Record{SourceType: HumanEdits}
+		default:
+			continue
+		}
+		r.ContentHash, r.Author, r.At, r.Note = hash, by, at, "changed by hand"
+		if i.Set(page, r) == nil {
+			out = append(out, page)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Reviewed records by, a person, as having reviewed each model-written page
 // a change puts live, and returns the pages it marked.
 //

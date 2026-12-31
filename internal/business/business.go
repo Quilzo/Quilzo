@@ -300,10 +300,13 @@ func hours(s string) (string, error) {
 		if !ok || !ok1 || !ok2 {
 			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", strings.TrimSpace(p))
 		}
-		// "9-5" is a day's work and not a night's, and which of the two a time
-		// before the first one means is only certain when it is written whole.
-		if to < from && (from < 12*60 || strings.HasSuffix(strings.TrimSpace(a), "m")) && !reWhole.MatchString(strings.TrimSpace(b)) {
-			return "", fmt.Errorf("does %q end in the afternoon or at night? Write it whole, such as 09:00-17:00 or 9am-5pm", strings.TrimSpace(p))
+		// "9-5" is a day's work: a closing time written as a bare number
+		// before the opening one is the afternoon's or evening's, when that
+		// is still after opening. "9pm-2" and "18-2" are a night's. What was
+		// understood is written back whole, where it can be seen and put
+		// right.
+		if to < from && to+12*60 > from && !reWhole.MatchString(strings.TrimSpace(b)) {
+			to += 12 * 60
 		}
 		if from == to || from < end || to < from && i < len(parts)-1 {
 			return "", fmt.Errorf("%q does not follow from what is before it", strings.TrimSpace(p))

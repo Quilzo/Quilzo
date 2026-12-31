@@ -45,7 +45,7 @@
     <legend class="sr">{{if .Hero}}Which picture or recording goes behind the hero{{else}}Which {{.Kind}} goes in {{.Path}}{{end}}</legend>
 
     <label class="pick pick-none">
-      <input type="radio" name="{{if .Hero}}media{{else}}v.{{.Path}}{{end}}" value=""{{if not .Current}} checked{{end}}>
+      <input type="radio" name="{{if .Hero}}media{{else}}v.{{.Path}}{{end}}" value="" required{{if and (not .Current) (not .Shown)}} checked{{end}}>
       <span class="pick-body">
         <span class="pick-name">Nothing</span>
         <span class="hint">{{if .Hero}}No backdrop: the hero is drawn on the

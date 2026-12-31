@@ -62,6 +62,10 @@ type Kind struct {
 	Optional []string
 }
 
+// SampleAlt stands where a new picture's description goes. It is about no
+// picture, so a page that shows it under one is not published (internal/a11y).
+const SampleAlt = "Describe what is in the picture, for somebody who cannot see it"
+
 // kinds is the catalogue, in the order somebody building a page reads it.
 var kinds = []Kind{
 	{
@@ -238,7 +242,7 @@ var kinds = []Kind{
 			// picker is how a file gets attached.
 			"items": []any{
 				map[string]any{"image": "",
-					"alt":     "Describe what is in the picture, for somebody who cannot see it",
+					"alt":     SampleAlt,
 					"caption": "A caption"},
 			},
 		},

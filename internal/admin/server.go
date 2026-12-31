@@ -4151,6 +4151,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	was := s.Store.GetRef(site.RefDraft)
 	commit, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
 		r.FormValue("__base"))
 	if err != nil {
@@ -4171,6 +4172,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	// editing the text of a live legal page left an entry saying it was
 	// published and nothing saying who changed what, while the same edit from
 	// a script was recorded in full.
+	s.byHand(p, was, commit)
 	s.audit("content.save", pageResource(name), map[string]string{
 		"by": p.Name, "commit": shortHash(commit), "message": msg,
 	})
