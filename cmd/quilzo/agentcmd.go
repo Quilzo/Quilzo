@@ -263,12 +263,6 @@ func agentUsage() error {
   draft "WHAT IT IS FOR" a model drafts one; the checker says what it could do; nothing is saved
   declare FILE [--widen] save a declaration written out, checked again on the way in; an
                          amendment that widens what it may do is refused until --widen, with the list
-  import FILE [--save] [-o DIR] [--from F] [--name N]
-                         bring in an agent from another platform: OpenAI Assistants, Claude Code
-                         subagents, Google ADK, Microsoft 365 Copilot, Agent Spec, Letta, Bedrock,
-                         CrewAI, AutoGen; says what was kept, changed, left out and is yours to decide
-  export NAME [--to F] [-o PATH]  the declaration in another platform's format
-  formats                what import reads and export writes
   sponsor NAME PERSON    who answers for it, a person who works here; it stops when they no longer can
   sends NAME [grant TOOL --why REASON | revoke TOOL]
                          the tools it sends through from runs nobody started without a person

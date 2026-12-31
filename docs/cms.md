@@ -66,6 +66,12 @@ Two addresses are then yours, on this computer only:
 - `http://localhost:8081` is the **site**, what visitors will see. It says it is
   not open yet until you publish something.
 
+A browser hands your sign-in at `localhost` to every program opened at that name
+on this computer, whatever its port. So while you are signed in, do not open a
+program there that you do not trust, or keep Quilzo in a browser profile of its
+own. A Quilzo that is online has an address of its own, and this does not
+concern it.
+
 Your work is kept in a folder called `Quilzo` in your home folder, unless there
 is one where you run it or `--root` says where. Run `quilzo start` again
 whenever you want Quilzo running: it makes nothing twice. `--addr` and
