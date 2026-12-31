@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // A package's entries in a menu it did not make.
@@ -20,6 +21,19 @@ import (
 
 // MenuEntry is the kind of a block that is one entry of somebody else's menu.
 const MenuEntry = "menu-entry"
+
+// ShowIn puts the package's page in a menu, when everybody may open it: a
+// page of things to buy that nothing led to was found by nobody.
+func (in *Inferred) ShowIn(name string) {
+	pg := in.Package.Pages[0]
+	if pg.Body["members_only"] != nil {
+		return
+	}
+	label, _ := pg.Body["title"].(string)
+	in.Package.Menus = []menu.Menu{{Name: name, Items: []menu.Item{
+		{ID: pg.Name, Label: plaintext.Clip(label, menu.MaxLabel-len("…"), "…"), Kind: menu.Page, Target: pg.Name, Order: 1}}}}
+	in.Notes = append(in.Notes, "it is at the end of your site's menu")
+}
 
 // MenuEntryRef names one entry of a menu.
 func MenuEntryRef(menu, id string) Ref { return Ref{Kind: MenuEntry, Name: menu + "/" + id} }

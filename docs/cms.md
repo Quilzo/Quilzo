@@ -1328,7 +1328,8 @@ everybody can see: the name, the description and the price, and Sold out where
 a Stock column says 0. Write prices as you do, £12.50, 12.50 or 12,50 €; where
 there is no sign, your country under **Get found** says which money it is. What
 else is in the sheet, such as what a thing cost you, is kept and only you see it.
-Publish the page, then open **Payments** and press **Sell what is in** it.
+Your site's menu leads to the page once it is published. Publish it, then open
+**Payments** and press **Sell what is in** it.
 Payments names each thing on the list that is not for sale, with the reason and
 a link to put it right. On the Records screen a price is typed and shown in the
 same way; to programs it is a whole number of pence, with `currency` beside it.

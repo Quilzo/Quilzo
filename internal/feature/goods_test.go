@@ -62,6 +62,15 @@ func TestASheetWithPricesIsAShopPage(t *testing.T) {
 	if in.Rows[2][listing.PriceDisplay] != "ask us" || in.Rows[1]["price"] != int64(900) || in.Rows[1]["availability"] != "sold_out" {
 		t.Errorf("rows: %v", in.Rows)
 	}
+	in.ShowIn("main")
+	if err := p.Validate(Checks{}); err != nil || len(p.Menus) != 1 || p.Menus[0].Items[0].Target != "shampoos" {
+		t.Errorf("the menu does not lead to it: %+v %v", p.Menus, err)
+	}
+	if people, err := InferIn("callers", []byte("name,price,phone\nAnna,£3,01632 960001\n"), ""); err != nil || people.Package.Pages[0].Body["members_only"] == nil {
+		t.Errorf("a list with telephone numbers is for everybody: %v", err)
+	} else if people.ShowIn("main"); len(people.Package.Menus) != 0 {
+		t.Error("the menu leads to a page for members only")
+	}
 	if c := p.MakeCard(); c.Approvers != 1 || strings.Contains(fmt.Sprint(c.Stores), "about people") {
 		t.Errorf("a list of shampoos is said to hold personal data: %+v", c)
 	}

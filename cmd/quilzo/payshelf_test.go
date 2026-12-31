@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/pay"
 )
 
@@ -38,6 +39,9 @@ func TestAShopkeepersSheetIsSold(t *testing.T) {
 		return st
 	}
 
+	if err := saveMenus(root, &menu.Set{Menus: []menu.Menu{{Name: "main", Items: []menu.Item{{ID: "home", Label: "Elsewhere", Kind: menu.External, Target: "https://harts.example/", Order: 3}}}}}); err != nil {
+		t.Fatal(err)
+	}
 	body, rows, n, _, _, err := makes.FromData("Shampoos", []byte("Product,Price,Description,Stock,Cost price\n"+
 		"Oat shampoo,£12.50,Gentle on sore skin,4,£3\nBoar brush,£9,For short coats,0,£2\nGift set,ask us,A box of three,2,£11\n"), dana)
 	if err != nil || n != 3 {
@@ -76,6 +80,9 @@ func TestAShopkeepersSheetIsSold(t *testing.T) {
 		t.Fatalf("on sale: %v %v %+v", on, err, prov.made)
 	}
 
+	if set, err := loadMenus(root); err != nil || len(set.Menus[0].Items) != 2 || set.Menus[0].Items[1].Target != "shampoos" || set.Menus[0].Items[1].Order < 4 {
+		t.Errorf("nothing leads to it: %+v %v", set, err)
+	}
 	page := starterPage(t, root, "/shampoos")
 	for _, want := range []string{"Oat shampoo", "£12.50", "Gentle on sore skin", "Buy for £12.50", "£9.00", "ask us", "Sold out"} {
 		if !strings.Contains(page, want) {

@@ -218,6 +218,13 @@ func inferFrom(root, name string, body []byte) (*feature.Inferred, error) {
 	if err != nil {
 		return nil, err
 	}
+	menus, err := loadMenus(root)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := menus.Get("main"); ok {
+		in.ShowIn("main")
+	}
 	return in, rememberBuilt(root, in.Package, "")
 }
 
