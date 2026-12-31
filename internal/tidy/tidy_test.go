@@ -113,12 +113,7 @@ func how() How {
 
 func look(t testing.TB, f *Folder) Plan {
 	t.Helper()
-	// On Windows a file is as new as its making, which a test cannot set.
-	h := how()
-	if runtime.GOOS == "windows" {
-		h.Now, h.Fresh = time.Now().Add(time.Hour), 0
-	}
-	p, err := f.Look(context.Background(), h)
+	p, err := f.Look(context.Background(), how())
 	if err != nil {
 		t.Fatal(err)
 	}
