@@ -118,6 +118,18 @@ func newPagesOnline(root, templates string) (*pagesOnline, error) {
 	return &pagesOnline{root: root, templates: templates, keep: cloudput.OpenKeeper(file, winkeep.New(filepath.Dir(file)))}, nil
 }
 
+// pagesHooks is that for the screen of a program one person runs. browse has a
+// page opened in their own browser.
+func pagesHooks(root, templates string, browse func(url string)) (*admin.PagesOnline, error) {
+	o, err := newPagesOnline(root, templates)
+	if err != nil {
+		return nil, err
+	}
+	h := o.hooks()
+	h.Browse = browse
+	return h, nil
+}
+
 func (o *pagesOnline) hooks() *admin.PagesOnline {
 	return &admin.PagesOnline{Now: o.now, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
 		Disconnect: o.disconnect, Put: o.put, Back: o.back, Down: o.down, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}

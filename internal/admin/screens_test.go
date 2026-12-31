@@ -178,6 +178,8 @@ func TestEveryScreenSurvivesWithNothingWiredIn(t *testing.T) {
 // filtered by a pattern — a pattern would also excuse the next thing that
 // happens to match it.
 var notAScreen = map[string]string{
+	"/build": "is the first screen of the studio one person has at their own computer, and a server that many share " +
+		"answers 404 there (build.go)",
 	"/forms/file": "is a download of a file a submission carries, reached from the Forms screen's link with the submission named; " +
 		"with none named there is nothing to give, so it answers 404",
 	"/links/code": "is a link's code as a file, reached from the Links screen with the link named; with none named it answers " +
