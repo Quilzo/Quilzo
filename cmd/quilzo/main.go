@@ -798,7 +798,7 @@ interface
                                             SIGHUP (systemctl reload); the rate limits
                                             and the fediverse still wait for one
   quilzo studio [--addr HOST:PORT]         record the screen into the library
-  quilzo studio --templates DIR            the admin for one person at this computer, run by the Quilzo window
+  quilzo studio --templates=DIR            the admin for one person at this computer, run by the Quilzo window
   quilzo audit [DIR]                       templates that disable escaping
   quilzo scan [--fail-on SEV]              XSS, injection and leaked secrets
   quilzo scan --rules                      what is checked, and why
