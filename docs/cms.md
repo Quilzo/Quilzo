@@ -1195,7 +1195,8 @@ timer.
 
 ### What customers say
 
-The thank-you letter asks how it was. The link in it opens a page of your own
+The thank-you letter asks how it was, at most once in sixty days of the same
+person, however often they come. The link in it opens a page of your own
 site with five choices, a box for a few words and the name to show. What they
 say is on your site at once, wherever a page has a `reviews` section, with the
 average worked out from everybody's. They can come back to the same page to
@@ -1225,7 +1226,8 @@ A site made before there were reviews, or with a layout of your own, may have no
 place for a `reviews` or a `business` section, and both screens say so. Choose
 your starter again under **Design**, or run `quilzo template use sections
 --force`: either keeps your words and replaces a layout of your own. To keep
-that one, ask the assistant to add the section to it.
+that one, whoever made it copies the parts with `s.reviews` and `s.business` from
+a starter's `page.html` into it.
 
 No stars are put in the data for search engines about the business itself:
 Google shows none that a business gathered about itself. What somebody said is

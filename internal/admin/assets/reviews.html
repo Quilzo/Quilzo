@@ -4,7 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-{{if .Now.NoPlace}}<p class="notice" role="status">The layout of your site has no place for a <strong>reviews</strong> section, so none on a page would show. Every starter’s has: choosing yours again under <a href="/design">Design</a> brings it and keeps your words. It replaces a layout of your own; there, ask the assistant to add the section instead.</p>{{end}}
+{{if .Now.NoPlace}}<p class="notice" role="status">The layout of your site has no place for a <strong>reviews</strong> section, so none on a page would show. Every starter’s has: choosing yours again under <a href="/design">Design</a> brings it and keeps your words. It replaces a layout of your own: whoever made that one can add the section to it instead.</p>{{end}}
 <section aria-labelledby="reviews-sum" class="card">
 {{if .Now.Sum.Count}}<h2 id="reviews-sum">{{.Now.Sum.Average}} out of 5, from {{if eq .Now.Sum.Count 1}}1 customer{{else}}{{.Now.Sum.Count}} customers{{end}}</h2>
 <ul class="star-bars">{{range .Bars}}<li><span>{{.N}} {{if eq .N 1}}star{{else}}stars{{end}}</span> <meter min="0" max="100" value="{{.Share}}" aria-label="{{.N}} stars"></meter> <span>{{.Count}}</span></li>{{end}}</ul>
