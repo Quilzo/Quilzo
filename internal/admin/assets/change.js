@@ -1520,6 +1520,7 @@
     var hand = pointed(pick), left = false;
     pick.addEventListener("change", function () {
       shape();
+      if (!(keyOf(f) in waiting)) wrong(f, "");
       left = !hand();
       if (!rest.hidden) { more.value = ""; if (!left) more.focus(); } else if (!left) set();
     });
@@ -1537,6 +1538,8 @@
       tell("It goes where it went.");
     });
     more.addEventListener("change", set);
+    // Left with nothing in it, there is no change to hear of.
+    more.addEventListener("blur", function () { if (!more.value.trim() && pick.value !== had) set(); });
     more.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); set(); } });
     shape();
     return el("div", { "class": "change-field" }, [labelOf(f, id), pick, rest, el("p", { id: id + "-e", "class": "hint bad", hidden: true })]);
