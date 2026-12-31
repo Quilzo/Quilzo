@@ -318,6 +318,6 @@ func TestNothingRunsPastTheEdge(t *testing.T) {
 			t.Errorf("in the %s style the menu slides off the edge: %s", style, m)
 		}
 	}
-	needs(t, ".site-header .nav ul { flex-wrap: wrap; }", "body { overflow-wrap: break-word; }", ".hero-split > *, .grid > *, .field > * { min-width: 0; }",
+	needs(t, ".site-header .nav ul { flex-wrap: wrap; }", "body { overflow-wrap: break-word; }", "main .btn { max-width: 100%; white-space: normal; text-align: center; }", ":is(.hero-split, .split, .with-side, .detail-grid, .grid, .quotes, .posts, .blog-item, .event-item, .steps > li, .tab-panel, .gallery, .people, .plan li, .spec, .booking-form, .newsletter-form, .post-form, .field) > * { min-width: 0; }",
 		"@media (prefers-contrast: more) {", "--outline-variant: var(--on-surface); --on-surface-variant: var(--on-surface);", `a[href^="tel:"], .state { unicode-bidi: plaintext; }`)
 }

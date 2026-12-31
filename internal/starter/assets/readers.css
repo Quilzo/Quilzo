@@ -22,7 +22,12 @@
 /* A word wider than its place, in large letters or in German, goes on in the
    next line. It went past the edge, and took the page with it. */
 body { overflow-wrap: break-word; }
-.hero-split > *, .grid > *, .field > * { min-width: 0; }
+:is(.hero-split, .split, .with-side, .detail-grid, .grid, .quotes, .posts, .blog-item, .event-item, .steps > li, .tab-panel, .gallery, .people, .plan li, .spec, .booking-form, .newsletter-form, .post-form, .field) > * { min-width: 0; }
+main .btn { max-width: 100%; white-space: normal; text-align: center; }
+:where(.section-head, .hero, .stack) > * { max-width: 100%; }
+.tab-list, .tab, .tab span, .period, .donut-figure { min-width: 0; max-width: 100%; }
+.price { flex-wrap: wrap; }
+.faq summary, .tab span, .section-head > *, :is(p, .actions, .plan) > .btn, .donut-figure { overflow-wrap: anywhere; }
 
 /* A telephone number and a change run their own way whatever way the page
    runs: +44 113 read 113 44+ in an Arabic one, and +18% read 18%+. */
