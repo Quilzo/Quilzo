@@ -268,3 +268,384 @@ func TestWhatIsNotOursAndWhatIsSecretStays(t *testing.T) {
 		t.Error("a key went online")
 	}
 }
+
+// online is a web app that is online, connected and all.
+func isOnline(t *testing.T) (o *pagesOnline, sky *pretend.Cloudflare, root string, by admin.Actor) {
+	t.Helper()
+	o, sky, root = onDesk(t)
+	by = admin.Actor{Name: "me", Role: "admin"}
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
+		t.Fatal(err)
+	}
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	return o, sky, root, by
+}
+
+func goes(t *testing.T, o *pagesOnline, name string, by admin.Actor) {
+	t.Helper()
+	look, err := o.look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.put(name, look.Seen, by); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func isNow(t *testing.T, o *pagesOnline) admin.PagesNow {
+	t.Helper()
+	n, err := o.now()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// until waits for the work to come to a step.
+func until(t *testing.T, o *pagesOnline, doing string) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if n := isNow(t, o); n.Run != nil && n.Run.Doing == doing {
+			return
+		}
+	}
+	t.Fatalf("it never comes to %q", doing)
+}
+
+func isSaying(t *testing.T, sky *pretend.Cloudflare, words string) bool {
+	t.Helper()
+	return sky.Says("my-shop", words)
+}
+
+// The power goes, or the window is closed, while the pages are becoming
+// public. The next time it is known here that they may be there, and they can
+// be finished or taken down, under the name they have.
+func TestWhatWasCutOffIsKnownTheNextTime(t *testing.T) {
+	o, sky, root := onDesk(t)
+	by := admin.Actor{Name: "me", Role: "admin"}
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
+		t.Fatal(err)
+	}
+	again := func() *pagesOnline {
+		t.Helper()
+		n, err := newPagesOnline(root, o.templates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.keep.HTTP = o.keep.HTTP
+		return n
+	}
+	// Another program looks at the same folder at the very moment Cloudflare
+	// has the pages: that is what is left of a program that was ended there.
+	var left []byte
+	sky.Meanwhile = func(r *http.Request) int {
+		if r.Method == http.MethodPut {
+			left, _ = os.ReadFile(pagesPath(root))
+		}
+		return 0
+	}
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); run.Problem != "" || len(left) == 0 {
+		t.Fatal(run, len(left))
+	}
+	sky.Meanwhile = nil
+	if err := os.WriteFile(pagesPath(root), left, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := again()
+	n := isNow(t, p)
+	if !strings.HasPrefix(n.Site, "https://my-shop.") || !n.Unsure {
+		t.Fatalf("nobody knows of it: %+v", n)
+	}
+	if what, err := p.published(by); err != nil || what != admin.ItWaits {
+		t.Errorf("published over what is not known: %s %v", what, err)
+	}
+	goes(t, p, "another-name", by)
+	if run := over(t, p); run.Done != "It is online" || len(sky.Scripts) != 1 {
+		t.Errorf("finished: %+v, %d there", run, len(sky.Scripts))
+	}
+	if n := isNow(t, p); n.Unsure || n.Changed || len(n.Earlier) != 1 {
+		t.Errorf("after it is finished: %+v", n)
+	}
+	if err := os.WriteFile(pagesPath(root), left, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p = again(); p.down(by) != nil {
+		t.Fatal("it cannot be taken down")
+	}
+	if run := over(t, p); run.Problem != "" || len(sky.Scripts) != 0 || isNow(t, p).Site != "" {
+		t.Errorf("taken down: %+v", run)
+	}
+}
+
+// Whatever Cloudflare refuses did not happen, and is not left as a doubt.
+func TestARefusalLeavesNoDoubt(t *testing.T) {
+	o, sky, root := onDesk(t)
+	by := admin.Actor{Name: "me", Role: "admin"}
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
+		t.Fatal(err)
+	}
+	refuse := func(method, end string, status int) {
+		sky.Meanwhile = func(r *http.Request) int {
+			if r.Method == method && strings.HasSuffix(r.URL.Path, end) {
+				return status
+			}
+			return 0
+		}
+	}
+	refuse(http.MethodPut, "/my-shop", 400)
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); run.Problem == "" {
+		t.Error("a refusal is a success")
+	}
+	if n := isNow(t, o); n.Site != "" || n.Unsure {
+		t.Errorf("refused the first time: %+v", n)
+	}
+	sky.Meanwhile = nil
+	goes(t, o, "my-shop", by)
+	over(t, o)
+	homeIs(t, root, "Second words")
+	refuse(http.MethodPut, "/my-shop", 403)
+	goes(t, o, "", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "Disconnect Cloudflare below") {
+		t.Errorf("not allowed: %+v", run)
+	}
+	if n := isNow(t, o); n.Site == "" || n.Unsure || !n.Changed {
+		t.Errorf("refused at a change: %+v", n)
+	}
+	// The address does not open: it is there, and not to be seen. A press
+	// finishes it.
+	refuse(http.MethodPost, "/my-shop/subdomain", 500)
+	goes(t, o, "", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "their address was not opened") {
+		t.Errorf("the address does not open: %+v", run)
+	}
+	if n := isNow(t, o); !n.Unsure {
+		t.Errorf("an address that is shut is taken for open: %+v", n)
+	}
+	// And while Cloudflare is out of order, nobody knows.
+	refuse(http.MethodPut, "/my-shop", 502)
+	goes(t, o, "", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "busy or being mended") {
+		t.Errorf("Cloudflare out of order: %+v", run)
+	}
+	if n := isNow(t, o); !n.Unsure {
+		t.Error("a doubt is forgotten")
+	}
+	sky.Meanwhile = nil
+	goes(t, o, "", by)
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Second words") || isNow(t, o).Unsure {
+		t.Errorf("finished: %+v", run)
+	}
+}
+
+// Stop does not say that nothing happened when it did.
+func TestStopSaysWhatIsTrue(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	cloudput.Waits.Look = 20 * time.Second
+	stopAt := func(method, end string) {
+		sky.Meanwhile = func(r *http.Request) int {
+			if r.Method == method && strings.HasSuffix(r.URL.Path, end) {
+				o.halt()
+			}
+			return 0
+		}
+	}
+	homeIs(t, root, "Second words")
+	stopAt(http.MethodPost, "/assets-upload-session")
+	goes(t, o, "", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "What was online before is online still") || isSaying(t, sky, "Second words") {
+		t.Errorf("stopped before: %+v", run)
+	}
+	stopAt(http.MethodPut, "/my-shop")
+	goes(t, o, "", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "halfway") || !isNow(t, o).Unsure {
+		t.Errorf("stopped halfway: %+v", run)
+	}
+	sky.Meanwhile = nil
+	// While it looks whether it is there, it is.
+	sky.Slow = true
+	goes(t, o, "", by)
+	until(t, o, cloudput.PagesLooking)
+	o.halt()
+	if run := over(t, o); run.Problem != "" || run.Done != "The changes are online" || !strings.Contains(run.Note, "To undo it") {
+		t.Errorf("stopped while it looks: %+v", run)
+	}
+	sky.Slow = false
+	if n := isNow(t, o); n.Unsure || n.Changed || !isSaying(t, sky, "Second words") {
+		t.Errorf("after it: %+v", n)
+	}
+	stopAt(http.MethodPost, "/my-shop/subdomain")
+	if err := o.down(by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); !strings.Contains(run.Problem, "halfway") || !isNow(t, o).Unsure {
+		t.Errorf("stopped while it is taken down: %+v", run)
+	}
+	if sky.Scripts["my-shop"].Open {
+		t.Error("the rehearsal is not what it says")
+	}
+	stopAt(http.MethodPost, "/my-shop/deployments")
+	if err := o.back(isNow(t, o).Earlier[1].Build, by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); !strings.Contains(run.Problem, "halfway") || !isNow(t, o).Unsure {
+		t.Errorf("stopped while it goes back: %+v", run)
+	}
+	sky.Meanwhile = nil
+	if err := o.back(isNow(t, o).Earlier[1].Build, by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); run.Problem != "" || isNow(t, o).Unsure || !sky.Scripts["my-shop"].Open || isSaying(t, sky, "Second words") {
+		t.Errorf("gone back after all: %+v", run)
+	}
+}
+
+// What is published while another is on its way goes after it, and what came
+// of the first is not said of the second.
+func TestTwoPublishingsInARow(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	first := true
+	sky.Meanwhile = func(r *http.Request) int {
+		if first && r.Method == http.MethodPut {
+			first = false
+			homeIs(t, root, "Third words")
+			if what, err := o.published(by); err != nil || what != admin.ItGoes {
+				t.Error(what, err)
+			}
+		}
+		return 0
+	}
+	homeIs(t, root, "Second words")
+	if what, err := o.published(by); err != nil || what != admin.ItGoes {
+		t.Fatal(what, err)
+	}
+	for end := time.Now().Add(20 * time.Second); !isSaying(t, sky, "Third words"); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the second never goes")
+		}
+	}
+	for n := isNow(t, o); n.Run != nil && !n.Run.Over; n = isNow(t, o) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n := isNow(t, o); n.Changed || n.Run == nil || n.Run.Done == "" {
+		t.Errorf("after both: %+v %+v", n, n.Run)
+	}
+	homeIs(t, root, "Write to sita@somewhere.org")
+	if what, err := o.published(by); err != nil || what != admin.ItWaits {
+		t.Errorf("an address nobody was shown: %s %v", what, err)
+	}
+	if n := isNow(t, o); n.Run != nil || !n.Changed {
+		t.Errorf("what waits is said to be online: %+v", n)
+	}
+	goes(t, o, "", by)
+	over(t, o)
+	homeIs(t, root, "Write to sunil@somewhere.org or sita@somewhere.org")
+	if what, err := o.published(by); err != nil || what != admin.ItWaits {
+		t.Errorf("a second person's address went by itself: %s %v", what, err)
+	}
+}
+
+// A setting changed while one is on its way stays changed when that ends.
+func TestAnotherWebAppBegunMeanwhileStaysHere(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	sky.Meanwhile = func(r *http.Request) int {
+		if r.Method == http.MethodPut {
+			if err := o.auto(false, by); err != nil {
+				t.Error(err)
+			}
+		}
+		return 0
+	}
+	homeIs(t, root, "Second words")
+	if what, _ := o.published(by); what != admin.ItGoes {
+		t.Fatal(what)
+	}
+	over(t, o)
+	if n := isNow(t, o); n.Auto {
+		t.Error("the end of the one before put it back")
+	}
+	homeIs(t, root, "Another web app")
+	if what, _ := o.published(by); what != admin.ItWaits || isSaying(t, sky, "Another web app") {
+		t.Errorf("another web app: %s", what)
+	}
+}
+
+// A copy from before it was online, on a new computer: the pages there are
+// this person's own, and they can say so. Nobody else's are ever offered.
+func TestAnOlderCopyMayHaveItsOwnBack(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	if err := os.Remove(pagesPath(root)); err != nil {
+		t.Fatal(err)
+	}
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "put there with Quilzo before") {
+		t.Errorf("its own: %+v", run)
+	}
+	if n := isNow(t, o); n.Other != "my-shop" || n.Site != "" {
+		t.Errorf("it is not asked: %+v", n)
+	}
+	homeIs(t, root, "Words of the copy")
+	look, err := o.look()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.mine(look.Seen, by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Words of the copy") || len(sky.Scripts) != 1 {
+		t.Errorf("taken over: %+v", run)
+	}
+	if o.mine(look.Seen, by) == nil || isNow(t, o).Other != "" {
+		t.Error("it is still asked")
+	}
+	sky.Scripts["theirs"] = &pretend.Script{Tags: []string{"quilzo", "quilzo-app-<b>"}}
+	if err := changePages(root, nil, func(k *pagesKept) { *k = pagesKept{Auto: true} }); err != nil {
+		t.Fatal(err)
+	}
+	goes(t, o, "theirs", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "Choose another name") || isNow(t, o).Other != "" {
+		t.Errorf("somebody else's is offered: %+v", run)
+	}
+}
+
+// What is said when there is no line is for a person, and what belongs to
+// another account is said to.
+func TestWhatIsSaidIsPlain(t *testing.T) {
+	o, sky, root, by := isOnline(t)
+	homeIs(t, root, "Second words")
+	for i := range 40 {
+		sky.LostBefore[sky.Calls+1+i] = true
+	}
+	goes(t, o, "", by)
+	if run := over(t, o); run.Problem != "Cloudflare was not reached. Look whether this computer is online, and try again." {
+		t.Errorf("no line: %q", run.Problem)
+	}
+	clear(sky.LostBefore)
+	if err := changePages(root, nil, func(k *pagesKept) { k.Account = strings.Repeat("9", 32) }); err != nil {
+		t.Fatal(err)
+	}
+	n := isNow(t, o)
+	if !n.Pasted {
+		t.Error("nobody is told that the key goes on working")
+	}
+	if err := o.back(n.Earlier[0].Build, by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); !strings.Contains(run.Problem, "at another Cloudflare account") {
+		t.Errorf("back with another account: %q", run.Problem)
+	}
+	// Nothing can be made ready, so it is not said that all of it is online.
+	if err := os.Rename(o.templates, o.templates+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(o.templates, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := isNow(t, o); !n.Changed {
+		t.Error("what cannot be looked at is said to be online")
+	}
+}

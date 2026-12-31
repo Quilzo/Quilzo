@@ -651,15 +651,38 @@ func (k *Keeper) keep(ctx context.Context, h held, a Account) (Connection, error
 		return Connection{}, err
 	}
 	defer unlock()
+	was, why := k.read()
 	h.Account, h.Name, h.Since = a.ID, a.Name, k.clock().Truncate(time.Second)
 	if err := k.write(h); err != nil {
 		return Connection{}, err
+	}
+	if why == nil && !was.Over {
+		if last := k.owing(was.Refresh); last != "" {
+			was.Refresh = last
+		}
+		if was.Refresh != h.Refresh {
+			k.end(was)
+		}
 	}
 	k.hear(h.Access, good)
 	k.mu.Lock()
 	k.choice, k.owed = nil, nil
 	k.mu.Unlock()
 	return h.connection(), nil
+}
+
+// end has Cloudflare end a sign-in nobody here has any more: one that another
+// took the place of, or whose account was never chosen. Nobody waits for it,
+// and one that cannot be told is as it was before anybody told.
+func (k *Keeper) end(h held) {
+	if h.How == ByToken || h.Refresh == "" {
+		return
+	}
+	go func() {
+		ctx, stop := context.WithTimeout(context.Background(), each)
+		defer stop()
+		_ = k.tell(ctx, h.Refresh, h.Client)
+	}()
 }
 
 // Disconnect forgets the connection, whatever else goes wrong, and then has

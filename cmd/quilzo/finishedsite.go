@@ -5,9 +5,13 @@ package main
 
 import (
 	"errors"
+	"time"
 
+	"github.com/quilzo/quilzo/internal/experiment"
 	finishing "github.com/quilzo/quilzo/internal/finished"
+	"github.com/quilzo/quilzo/internal/personalise"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -18,8 +22,10 @@ type finishedSite struct {
 	finishing.Set
 	Headers, Redirects string
 	Left               []public.Left
-	// Commit is what was published when it was made.
-	Commit string
+	// Commit is what was published when it was made. LookWaits is that the
+	// look was changed after that, and is not published yet.
+	Commit    string
+	LookWaits bool
 }
 
 var errNothingPublished = errors.New("nothing is published yet. Press Publish first: only what is published goes online")
@@ -41,6 +47,14 @@ func finishSite(root, templates, at string) (*finishedSite, error) {
 	if err != nil {
 		return nil, err
 	}
+	// What the running site has besides: where moved pages went, when each one
+	// was last changed, and which pages are other versions of a page.
+	if st.Redirects, err = servedRedirects(root, ""); err != nil {
+		return nil, err
+	}
+	st.LastChanged = func(head string) (map[string]time.Time, error) { return seo.LastChanged(s, head, 5000) }
+	st.Experiments = func() (*experiment.Set, error) { return experiment.Load(experimentsPath(root)) }
+	st.Personalise = func() (*personalise.Set, error) { return personalise.Load(personalisePath(root)) }
 	left, err := st.LeftOut()
 	if err != nil {
 		return nil, err
@@ -60,5 +74,12 @@ func finishSite(root, templates, at string) (*finishedSite, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit}, nil
+	// Only what was published goes online, and that is the look as well. The
+	// folder holds it as it is now, and the store which one was published.
+	was := publishedDesign(root)
+	waits := was != "" && was != designDigest(design)
+	if waits {
+		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look and have not published it yet. Press Publish first, and it goes online with your pages."})
+	}
+	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits}, nil
 }

@@ -24,22 +24,22 @@
   <form method="post" action="/online/do"><input type="hidden" name="do" value="stop"><button type="submit" class="btn-text">Stop</button></form>
 </div>
 
-{{else if and .Run .Run.Problem}}
+{{else}}
+{{if .Run}}{{if .Run.Problem}}
 <div class="card bad" role="alert">
   <h2>It did not work</h2>
   <p>{{.Run.Problem}}</p>
-  <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit">All right</button></form>
-</div>
-
-{{else if .Run}}
-<div class="card ok" role="status">
-  <h2>{{.Run.Done}}</h2>
-  {{with .Site}}<p><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}{{template "newtab"}}</a></p>
-  <p class="actions"><a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
+  {{if and .Other $.Look (not $.Look.Stops)}}
+  <p>If <strong>{{.Other}}</strong> is this web app, put there from another computer or before you opened a copy of it, what you published here can take its place. If it is another one of yours, choose another name below.</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="mine"><input type="hidden" name="seen" value="{{$.Look.Seen}}">
+    <p class="actions"><button type="submit" class="btn-outlined">It is this one, take its place</button></p></form>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit" class="btn-text">All right</button></form>
 </div>
+{{else if not .Site}}
+<div class="card ok" role="status"><h2>{{.Run.Done}}</h2></div>
+{{end}}{{end}}
 
-{{else if .Waiting}}
+{{if .Waiting}}
 <div class="card" role="status" aria-live="polite">
   <h2>Cloudflare is open in your browser</h2>
   <p>Sign in there, or make a free account, and press <strong>Allow</strong>. This page goes on by itself.</p>
@@ -74,20 +74,30 @@
 <p class="hint">Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer. The key to the account is locked on this computer, and you can take it away at any time.</p>
 
 {{else if .Site}}
-<div class="card ok">
-  <h2>It is online</h2>
+{{if .Unsure}}
+<div class="card warn" role="status">
+  <h2>This was not finished</h2>
+  <p>It was cut off, or its address did not open. People may see the new one, the one before, or nothing at <a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a>.</p>
+  <p>Send it once more, or take it off the internet below.</p>
+</div>
+{{else}}
+<div class="card ok" role="status">
+  <h2>{{if and .Run .Run.Done (not .Changed)}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
   <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
   {{if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
-  {{else}}<p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>{{end}}
-  {{if not .Changed}}<p class="actions"><a class="btn" href="{{.Site}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
+  {{else}}{{if .Run}}{{with .Run.Note}}<p>{{.}}</p>{{end}}{{end}}
+  <p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>
+  {{if .LookWaits}}<p>You changed the look since then. It goes online when you publish it. <a href="/review">Go to Publish</a></p>{{end}}
+  <p class="actions"><a class="btn" href="{{.Site}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
 </div>
+{{end}}
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
-{{with $.Look}}{{if $.Now.Changed}}
+{{with $.Look}}{{if or $.Now.Changed $.Now.Unsure}}
 <h2>What is sent</h2>
 {{template "pages-look" .}}
 {{if not .Stops}}<form method="post" action="/online/do">
   <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
-  <p class="actions"><button type="submit">Send the changes</button></p>
+  <p class="actions"><button type="submit">{{if $.Now.Unsure}}Send it once more{{else}}Send the changes{{end}}</button></p>
 </form>{{end}}{{end}}{{end}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="{{if .Auto}}0{{else}}1{{end}}">
@@ -121,6 +131,7 @@
 {{template "pages-disconnect" .}}
 {{end}}
 {{end}}
+{{end}}
 {{template "foot" .}}
 
 {{define "pages-token"}}
@@ -139,4 +150,5 @@
 
 {{define "pages-disconnect"}}<details class="pages-more"><summary>Disconnect Cloudflare<span class="chev">{{icon "expand_more"}}</span></summary>
   <p>Connected to <strong>{{.Account}}</strong>. This computer forgets the key.{{if .Site}} What is online stays there, and cannot be changed from here until you connect again.{{end}}</p>
+  {{if .Pasted}}<p>The key itself goes on working at Cloudflare. To end it for good, <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">delete it there{{template "newtab"}}</a> as well.</p>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="disconnect"><button type="submit" class="btn-outlined">Disconnect</button></form></details>{{end}}

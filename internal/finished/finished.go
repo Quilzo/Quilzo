@@ -13,6 +13,7 @@ package finished
 
 import (
 	"cmp"
+	"fmt"
 	"html"
 	"maps"
 	"net/url"
@@ -62,6 +63,40 @@ var (
 	reOnPC  = lazyre.New(`(?i)\b[a-z]:[\\/]+(?:users|documents and settings)[\\/]+[^\\/\s"'<>]+|file:///|/home/[a-z0-9_.-]+/|/Users/[A-Za-z0-9_.-]+/`)
 	reFocus = lazyre.New(`(?m)^(?:img\[src="/media/[0-9a-f]{64}"\](?:,\n| ))+\{ object-position: [^}]*\}\n`)
 )
+
+// mostBytes is how large one file can be online: what Cloudflare takes.
+const mostBytes = 25 << 20
+
+var (
+	// Most people write their telephone number as they dial it at home. Only
+	// what a page itself calls one is pointed out, or a list of prices and
+	// dates would be a list of telephone numbers.
+	reTel  = lazyre.New(`(?i)href\s*=\s*["']?tel:([+0-9 ().%-]{7,40})`)
+	reCall = lazyre.New(`(?i)\b(?:call|ring|phone|telephone|tel|mobile|cell|whats ?app|viber|sms|text)\b[^0-9+(]{0,24}(\+?\(?[0-9][0-9 ().-]{5,20}[0-9])`)
+)
+
+// numbers are the telephone numbers a page says are ones.
+func numbers(text, words string) []string {
+	var out []string
+	for _, m := range reTel.FindAllStringSubmatch(text, -1) {
+		if to, err := url.PathUnescape(m[1]); err == nil {
+			out = append(out, strings.TrimSpace(to))
+		}
+	}
+	for _, m := range reCall.FindAllStringSubmatch(words, -1) {
+		out = append(out, m[1])
+	}
+	return slices.DeleteFunc(out, func(s string) bool { n := len(digits(s)); return n < 7 || n > 15 })
+}
+
+func digits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, s)
+}
 
 // written are the kinds of file that are words.
 var written = map[string]bool{".html": true, ".css": true, ".js": true, ".json": true, ".xml": true, ".txt": true, ".md": true,
@@ -146,6 +181,10 @@ func (s *Set) pictures(names []string, get func(string) (media.File, []byte, err
 			continue
 		}
 		called := cmp.Or(f.Name, "A file")
+		if len(body) > mostBytes {
+			s.Stops = append(s.Stops, Say{At: used[id], What: fmt.Sprintf("%s is %d MB, and online one file can be 25 MB at most. Make it shorter or smaller, or take it off the page.", called, (len(body)+1<<20-1)>>20)})
+			continue
+		}
 		if f.Kind == media.Image {
 			clean, err := media.Bare(strings.ToLower(f.Format), body, f.Origin.SourceType)
 			if err != nil {
@@ -154,7 +193,18 @@ func (s *Set) pictures(names []string, get func(string) (media.File, []byte, err
 			}
 			body = clean
 		} else {
-			s.Looks = append(s.Looks, Say{At: used[id], What: called + " goes online as it is, with everything written in it."})
+			say := " goes online as it is, with everything written in it."
+			if f.Format == "mp4" {
+				if bare, told, err := media.BareFilm(body); err == nil {
+					body, say = bare, ""
+					if told {
+						say = " may say where it was taken: the camera wrote something beside the picture, and that goes online with it."
+					}
+				}
+			}
+			if say != "" {
+				s.Looks = append(s.Looks, Say{At: used[id], What: called + say})
+			}
 		}
 		s.Files["media/"+id] = body
 		exts[id] = f.Extension()
@@ -165,7 +215,7 @@ func (s *Set) pictures(names []string, get func(string) (media.File, []byte, err
 
 // look reads every text once more.
 func (s *Set) look(own []string) {
-	seen := map[string]bool{}
+	seen, called := map[string]bool{}, map[string]bool{}
 	say := func(to *[]Say, at, what string) {
 		if !seen[what] {
 			seen[what] = true
@@ -194,7 +244,21 @@ func (s *Set) look(own []string) {
 				say(&s.Stops, at, "There is "+h.Shown+" on "+at+". Take it out first.")
 				continue
 			}
-			say(&s.Looks, at, "Everybody will see "+h.Shown+".")
+			switch h.Kind {
+			case pii.Email:
+				say(&s.Looks, at, "Everybody will see the email address "+strings.ToLower(h.Whole)+".")
+			case pii.Phone:
+				called[digits(h.Whole)] = true
+				say(&s.Looks, at, "Everybody will see the telephone number "+h.Whole+".")
+			default:
+				say(&s.Looks, at, "Everybody will see "+h.Shown+".")
+			}
+		}
+		for _, n := range numbers(text, words) {
+			if d := digits(n); !called[d] {
+				called[d] = true
+				say(&s.Looks, at, "Everybody will see the telephone number "+n+".")
+			}
 		}
 	}
 }

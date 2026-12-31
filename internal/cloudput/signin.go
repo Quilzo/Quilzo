@@ -145,11 +145,14 @@ func (k *Keeper) Start(ctx context.Context) (*SignIn, error) {
 // stopSigning stops a sign-in that is going on, and drops a choice that waits.
 func (k *Keeper) stopSigning() {
 	k.mu.Lock()
-	s := k.signing
+	s, c := k.signing, k.choice
 	k.signing, k.choice = nil, nil
 	k.mu.Unlock()
 	if s != nil {
 		s.Cancel()
+	}
+	if c != nil {
+		k.end(c.it)
 	}
 }
 

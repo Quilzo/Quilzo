@@ -83,3 +83,67 @@ func TestWhatShouldNotBeSeenIsFound(t *testing.T) {
 		t.Errorf("an ordinary page: %v %v %v", s.Looks, s.Stops, err)
 	}
 }
+
+// What somebody may want on a page is named in full, so that they can tell
+// which it is, and a second one is not taken for the first.
+func TestAnAddressAndANumberAreNamed(t *testing.T) {
+	none := func(string) (media.File, []byte, error) { return media.File{}, nil, errors.New("gone") }
+	looks := func(body string) (out []string) {
+		t.Helper()
+		s, err := Make(map[string][]byte{"index.html": page(body), "a.md": []byte(body)}, none, nil)
+		if err != nil || len(s.Stops) > 0 {
+			t.Fatal(s.Stops, err)
+		}
+		for _, l := range s.Looks {
+			out = append(out, strings.TrimSuffix(strings.TrimPrefix(l.What, "Everybody will see "), "."))
+		}
+		return out
+	}
+	for body, want := range map[string][]string{
+		"sita@gmail.com and Sunil@gmail.com, sita@gmail.com":       {"the email address sita@gmail.com", "the email address sunil@gmail.com"},
+		"Call mum on 9841-234567":                                  {"the telephone number 9841-234567"},
+		"WhatsApp: (555) 123-4567, tel. (555) 123-4567":            {"the telephone number (555) 123-4567"},
+		"+977 9841234567":                                          {"the telephone number +977 9841234567"},
+		`<a href="tel:%2B441632960961">ring us</a>`:                {"the telephone number +441632960961"},
+		"Call us at +977 9841234567":                               {"the telephone number +977 9841234567"},
+		"2026-12-31, 1 200 000 rupees, order 20794609581, 020 794": nil,
+		"Call us before 12.30 or after 14.00":                      nil,
+		"text of 2 000 words, phone case 12.50":                    nil,
+	} {
+		if got := looks(body); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", body, got)
+		}
+	}
+}
+
+// A file that is too large is called by its own name, on the page it is on,
+// and a film goes without where it was taken.
+func TestAFilmIsLookedAtBeforeItGoes(t *testing.T) {
+	get := func(f media.File, body []byte) func(string) (media.File, []byte, error) {
+		return func(string) (media.File, []byte, error) { return f, body, nil }
+	}
+	show := func() map[string][]byte {
+		return map[string][]byte{"film/index.html": page(`<video src="/media/` + id("a") + `"></video>`)}
+	}
+	film := media.File{Name: "birthday.mp4", Kind: media.Video, Format: "mp4"}
+	s, err := Make(show(), get(film, make([]byte, mostBytes+1)), nil)
+	if err != nil || len(s.Stops) != 1 || s.Stops[0].At != "/film" || !strings.HasPrefix(s.Stops[0].What, "birthday.mp4 is 26 MB, ") || s.Bytes() > mostBytes {
+		t.Errorf("too large: %+v %v", s.Stops, err)
+	}
+	place := "\x00\x00\x00\x1a\xa9xyz+27.7172+085.3240/"
+	udta := "\x00\x00\x00\x22udta" + place
+	moov := "\x00\x00\x00\x2amoov" + udta
+	s, err = Make(show(), get(film, []byte(moov)), nil)
+	if err != nil || len(s.Looks)+len(s.Stops) != 0 {
+		t.Errorf("a film nothing is wrong with: %+v %v", s, err)
+	}
+	for name, b := range s.Files {
+		if strings.Contains(string(b), "27.71") {
+			t.Errorf("%s says where it was taken", name)
+		}
+	}
+	film.Format, film.Name = "webm", "birthday.webm"
+	if s, _ = Make(show(), get(film, []byte(moov)), nil); len(s.Looks) != 1 || !strings.Contains(s.Looks[0].What, "birthday.webm goes online as it is") {
+		t.Errorf("a film that is not cleaned: %+v", s.Looks)
+	}
+}

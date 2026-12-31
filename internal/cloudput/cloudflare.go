@@ -76,6 +76,8 @@ func (p *Problem) Error() string {
 		return "this token may not do that. Make one with the button above, which chooses what it needs"
 	case p.Status == http.StatusTooManyRequests:
 		return "Cloudflare is asked too often just now. Try again in a few minutes"
+	case p.Status >= 500, p.Said == "" && p.Status/100 == 2:
+		return "Cloudflare is busy or being mended just now. Try again in a few minutes"
 	case p.Said == "":
 		return fmt.Sprintf("Cloudflare answered %d and did not say why", p.Status)
 	}
@@ -95,12 +97,12 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 	}
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("Cloudflare was not reached: %w", err)
+		return unreached(err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("Cloudflare was not heard out: %w", err)
+		return unreached(err)
 	}
 	var said struct {
 		Success bool

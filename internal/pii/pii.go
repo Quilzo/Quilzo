@@ -49,6 +49,10 @@ type Hit struct {
 	Kind Kind
 	// Shown is the finding with all but its end masked.
 	Shown string
+	// Whole is all of an email address or a telephone number, which are what
+	// somebody may well want on a page. It is for that person's own screen,
+	// and for no log.
+	Whole string
 }
 
 var (
@@ -91,12 +95,12 @@ func Scan(text string, allowed []string) []Hit {
 			continue
 		}
 		local := m[:strings.IndexByte(m, '@')]
-		out = append(out, Hit{Kind: Email, Shown: "the email address " + local[:min(1, len(local))] + "…@" + domain})
+		out = append(out, Hit{Kind: Email, Shown: "the email address " + local[:min(1, len(local))] + "…@" + domain, Whole: m})
 	}
 	for _, m := range rePhone.FindAllString(text, -1) {
 		digits := onlyDigits(m)
 		if len(digits) >= 9 && len(digits) <= 15 {
-			out = append(out, Hit{Kind: Phone, Shown: "a telephone number ending " + digits[len(digits)-3:]})
+			out = append(out, Hit{Kind: Phone, Shown: "a telephone number ending " + digits[len(digits)-3:], Whole: m})
 		}
 	}
 	return out

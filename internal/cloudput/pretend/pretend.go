@@ -59,9 +59,14 @@ type Cloudflare struct {
 	Calls               int
 	LostBefore, LostNow map[int]bool
 	Busy                int // how many answers of 429 come first
-	Expire              int // how many uploads find their mark run out
-	Sent                int // files that went up
-	Log                 []string
+	// Meanwhile is told of a call before it is answered, and answers it with
+	// that status where it is not 0.
+	Meanwhile func(*http.Request) int
+	// Slow is that no address shows anything yet.
+	Slow   bool
+	Expire int // how many uploads find their mark run out
+	Sent   int // files that went up
+	Log    []string
 }
 
 // Script is one program there, and all it was before.
@@ -112,6 +117,12 @@ func (s *Cloudflare) api(w http.ResponseWriter, r *http.Request) {
 	no := func(status, code int) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": code, "message": "no"}}})
+	}
+	if s.Meanwhile != nil {
+		if status := s.Meanwhile(r); status != 0 {
+			no(status, 1)
+			return
+		}
 	}
 	if s.Busy > 0 {
 		s.Busy--
@@ -281,12 +292,21 @@ func (s *Cloudflare) api(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Says is whether the first page that a program there answers with has words
+// in it. It can be asked while something is sent.
+func (s *Cloudflare) Says(name, words string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it := s.Scripts[name]
+	return it != nil && strings.Contains(string(s.Files[it.Versions[it.Live]["/index.html"]]), words)
+}
+
 // page answers as the finished pages would. html_handling is
 // "drop-trailing-slash" there.
 func (s *Cloudflare) page(w http.ResponseWriter, r *http.Request) {
 	name, _, _ := strings.Cut(r.URL.Host, ".")
 	it := s.Scripts[name]
-	if it == nil || !it.Open {
+	if it == nil || !it.Open || s.Slow {
 		w.WriteHeader(404)
 		return
 	}
