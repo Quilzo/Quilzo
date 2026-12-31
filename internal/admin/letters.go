@@ -146,7 +146,7 @@ func (s *Server) handleLettersDo(w http.ResponseWriter, r *http.Request) {
 	switch do := r.PostFormValue("do"); do {
 	case "on":
 		if err = s.Letters.Turn(true, p.actor()); err == nil {
-			said = "Letters go out from now on, for what is booked and bought from now on."
+			said = "Letters go out from now on, for what is booked and bought from now on and for visits still to come."
 		}
 	case "off":
 		if err = s.Letters.Turn(false, p.actor()); err == nil {

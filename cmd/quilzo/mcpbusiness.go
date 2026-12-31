@@ -52,7 +52,7 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		args[f.Key] = f.What
 	}
 	srv.Register(mcp.Operation{
-		Name: "business_set", NeedsRole: "publisher", Writes: true,
+		Name: "business_set", NeedsRole: "publisher", Writes: true, Publishes: true,
 		Summary: "change what the business says of itself: name, kind, address, opening hours, holidays, telephone",
 		Detail: "On every page with a business section at once, and told to search engines and assistants. Only the pieces given change; " +
 			"one given empty is taken out. Never fill in what nobody told you. Where customers do not come to it, no street is kept.",
@@ -77,7 +77,7 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
-		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now())
+		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(shopZone(root)()))
 		if m := d.Missing(); len(m) > 0 {
 			said += "Not said yet: " + strings.Join(m, ", ")
 		}

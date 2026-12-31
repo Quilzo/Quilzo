@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
@@ -18,6 +20,11 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
 	"github.com/quilzo/quilzo/internal/letters"
+	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
+	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/search"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/whatnext"
 )
 
@@ -34,8 +41,11 @@ func nextFacts(root string, now time.Time) (whatnext.Facts, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Points, f.Pages, f.Index = foundpkg.Look(s), s.Pages, s.Index
+	f.Points, f.Site = foundpkg.Look(s), s
 	if f.Days, err = analytics.Read(analyticsDir(root), whatnext.Looked, now); err != nil {
+		return f, err
+	}
+	if err := leaveOutMended(root, f.Days, now); err != nil {
 		return f, err
 	}
 	waited := func(at time.Time) {
@@ -177,5 +187,82 @@ func cmdNext(root string, args []string) error {
 		return nil
 	}
 	w.Human("%s\n  %s\n  Where: %s in the admin. Not for you? quilzo next skip\n", printable(n.Step.Title), printable(n.Step.Why), n.Step.Where)
+	return nil
+}
+
+// leaveOutMended takes out of the days what somebody has done something about
+// since: an address that has a page now or sends on to one, and a search that
+// finds something. The figures are of four weeks, and advice that stays when
+// it has been followed is not believed a second time.
+func leaveOutMended(root string, days []analytics.Day, now time.Time) error {
+	s, err := openEncrypted(root)
+	if err != nil {
+		return err
+	}
+	pages := map[string]any{}
+	if live := s.GetRef(site.RefLive); live != "" {
+		all, err := site.PagesAt(s, live)
+		if err != nil {
+			return err
+		}
+		pages = site.Visible(all, now)
+	}
+	redirects, err := servedRedirects(root, "")
+	if err != nil {
+		// Said where redirects are kept. Here it only means that none sends
+		// anybody on.
+		redirects = nil
+	}
+	keys := map[string]map[string]bool{}
+	there := func(path string) bool {
+		if redirects != nil {
+			if _, ok := redirects.Lookup(path); ok {
+				return true
+			}
+		}
+		name := strings.Trim(path, "/")
+		if _, ok := pages[name]; ok {
+			return true
+		}
+		// A record's own page, under the page that draws them.
+		i := strings.LastIndex(name, "/")
+		if i < 1 {
+			return false
+		}
+		d, ok := render.DetailOf(pages[name[:i]])
+		if !ok || !d.Declared() {
+			return false
+		}
+		if keys[name[:i]] == nil {
+			has := map[string]bool{}
+			if l, idx, err := liveRecords(root, d.Listing); err == nil && idx != nil {
+				rows, _, _ := listing.Every(l, idx, nil, prodlist.Most)
+				for _, row := range rows {
+					if k, _ := row[d.Key].(string); k != "" {
+						has[k] = true
+					}
+				}
+			}
+			keys[name[:i]] = has
+		}
+		key, err := url.PathUnescape(name[i+1:])
+		return err == nil && keys[name[:i]][key]
+	}
+	var words *search.Index
+	for _, d := range days {
+		for path := range d.Missing {
+			if there(path) {
+				delete(d.Missing, path)
+			}
+		}
+		for q := range d.NoResults {
+			if words == nil {
+				words = search.Build("", pages)
+			}
+			if len(words.Search(q, 1)) > 0 {
+				delete(d.NoResults, q)
+			}
+		}
+	}
 	return nil
 }

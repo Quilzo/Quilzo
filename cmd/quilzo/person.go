@@ -24,6 +24,7 @@ import (
 	"github.com/quilzo/quilzo/internal/meeting"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/rated"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/register/side"
 )
@@ -149,6 +150,12 @@ func submissionValues(st *form.Store, s form.Submission) map[string]any {
 	if s.Source != "" {
 		v["sent_from"] = s.Source
 	}
+	if len(s.Replies) > 0 {
+		v["answered"] = s.Replies
+	}
+	if len(s.Notes) > 0 {
+		v["notes"] = s.Notes
+	}
 	withFileValues(v, s.Files, func(ref form.FileRef) (form.FileRef, []byte, error) {
 		_, data, err := st.File(s.Form, s.ID, ref.Field)
 		return ref, data, err
@@ -232,6 +239,55 @@ func personBookings(q *personQuery) (personKept, error) {
 				n++
 			}
 			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personReviews is what they were asked about, and said, after a visit or an
+// order: filed under a keyed hash of the address the question went to.
+func personReviews(q *personQuery) (personKept, error) {
+	var k personKept
+	st := saidStore(q.root)
+	if _, err := os.Stat(st.Dir); errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	who, err := reviewWho(q.root, q.addr)
+	if err != nil {
+		return k, err
+	}
+	all, err := st.By(who)
+	if err != nil {
+		return k, err
+	}
+	answers, err := loadReviewAnswers(q.root)
+	if err != nil {
+		return k, err
+	}
+	var ids []string
+	for _, e := range all {
+		ids = append(ids, e.ID)
+		h := personHeld{What: "a review of " + e.What + ", shown on the site", Ref: e.ID, At: e.Asked.UTC(),
+			Kept: "until they take it back, or it is erased", Why: "they said how it was, for the next customer to read"}
+		if e.Said == nil {
+			h.What, h.Kept, h.Until = "a question how "+e.What+" was, not answered", inDays(rated.Keep)+" after it was asked", keptUntil(e.Asked.Add(rated.Keep))
+			h.Why = "to know their answer from anybody else's"
+		}
+		if q.values {
+			h.Values = map[string]any{"about": e.What, "day": e.Day}
+			if e.Said != nil {
+				h.Values["stars"], h.Values["words"], h.Values["name"], h.Values["said"] = e.Said.Stars, e.Said.Words, e.Said.Name, e.Said.At
+			}
+			if a := answers[e.ID]; a.Words != "" {
+				h.Values["answered"] = a.Words
+			}
+		}
+		k.held = append(k.held, h)
+	}
+	if len(ids) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n, err := forgetReviews(q.root, ids, c)
+			return personErased{Erased: n}, err
 		}
 	}
 	return k, nil

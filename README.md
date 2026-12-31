@@ -117,10 +117,10 @@ from your own figures, and does what it can of it.
 
 - **[Be found](docs/cms.md#being-found-by-customers).** Say once when you are open and
   where you are, and search engines, maps and AI assistants read it. Your products go into
-  the lists that Google's free listings, Microsoft, Meta, Pinterest and ChatGPT read, and a
-  customer's own Claude or ChatGPT can ask your site what it sells and when you are free.
+  the lists that Google's free listings, Microsoft, Meta and Pinterest read, and ChatGPT's
+  where it sells, and a customer's own Claude or ChatGPT can ask your site what it sells and when you are free.
 - **[Lose nobody who comes](docs/cms.md#writing-to-customers).** Reminders before a visit,
-  thanks after it, reviews only a real customer can write, and one inbox with whoever has
+  thanks after it, reviews only somebody who booked or bought can write, and one inbox with whoever has
   waited longest on top.
 - **[Get paid](docs/cms.md#taking-payments).** A Buy button, a deposit on a booking, a
   subscription, a voucher code. The card is taken by Stripe, in your account; Quilzo takes

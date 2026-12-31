@@ -84,8 +84,8 @@ func addVoucher(root string, v pay.Voucher, caller *Caller) (made pay.Voucher, e
 	if err != nil {
 		return made, err
 	}
-	if what := v.TooMuch(offers); what != "" {
-		return made, fmt.Errorf("that would give away %s for nothing; take off less, or a part of the price", what)
+	if what := v.TooMuch(offers); v.Amount > 0 && what != "" {
+		return made, fmt.Errorf("that would leave nothing to pay for %s, or less than a card can be charged; take off less, or a part of the price", what)
 	}
 	err = changeVouchers(root, caller, func(ctx context.Context, p pay.Provider, all *pay.Vouchers) (err error) {
 		made, err = all.Add(ctx, p, v, time.Now())
@@ -153,9 +153,13 @@ func vouchersNow(root string, caller *Caller) ([]admin.VoucherNow, error) {
 	prov, perr := payProvider(root, st.Provider)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	offers, err := liveOffers(root)
+	if err != nil && !errors.Is(err, errNoCatalogue) {
+		return nil, err
+	}
 	out := make([]admin.VoucherNow, 0, len(codes))
 	for _, v := range codes {
-		now := admin.VoucherNow{Code: v.Code, Off: v.Off(), Most: v.Most, Used: -1}
+		now := admin.VoucherNow{Code: v.Code, Off: v.Off(), Most: v.Most, Used: -1, NotOn: v.TooMuch(offers)}
 		if !v.Until.IsZero() {
 			// The day it can still be used on, and not the midnight after.
 			now.Until = v.Until.Add(-time.Second).In(siteZone(root)()).Format("2 January 2006")
@@ -203,6 +207,9 @@ func payVoucherCmd(root string, args []string, caller *Caller) error {
 				until = ", until " + v.Until
 			}
 			w.Human("%s  %s%s, %s\n", v.Code, v.Off, until, used)
+			if v.NotOn != "" {
+				w.Human("    %sit would leave too little to pay for %s, whose checkout takes no code while this one can be used%s\n", yellow, v.NotOn, reset)
+			}
 		}
 		return err
 	case "add":
@@ -253,9 +260,14 @@ func payVoucherCmd(root string, args []string, caller *Caller) error {
 	return errMisused{fmt.Errorf("unknown voucher command %q; try list, add or stop", args[0])}
 }
 
+// spentEvery is how often it is asked whether a code that can be used so many
+// times has been.
+const spentEvery = time.Hour
+
 // vouchersJob brings the checkouts into line when a code has ended by itself,
 // or when they could not all be told of one.
 func vouchersJob(root string) upkeep.Job {
+	var asked time.Time
 	return upkeep.Job{Name: "vouchers", Do: func(now time.Time) (int, error) {
 		st, err := loadPayState(root)
 		if err != nil || st.Provider == "" || movedAway(root) {
@@ -270,10 +282,52 @@ func vouchersJob(root string) upkeep.Job {
 			return 0, err
 		}
 		mode := payKeyMode(root, st.Provider)
-		if !book.CodesDue(mode, len(all.Live(now, mode)) > 0) {
+		if now.Sub(asked) >= spentEvery {
+			asked = now
+			if all, err = endSpent(root, now); err != nil {
+				return 0, err
+			}
+		}
+		if !book.CodesDue(mode, all.Live(now, mode)) {
 			return 0, nil
 		}
 		_, _, err = syncPay(root, &Caller{Name: "quilzo", Kind: audit.KindService, Verified: true})
 		return 1, err
 	}}
+}
+
+// endSpent writes down which codes have been used as often as they could be,
+// so that no letter offers one and no checkout asks for one. It answers the
+// codes as they then are.
+func endSpent(root string, now time.Time) (*pay.Vouchers, error) {
+	unlock, err := holdPay(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	all, err := loadVouchers(root)
+	if err != nil {
+		return nil, err
+	}
+	st, err := loadPayState(root)
+	if err != nil || st.Provider == "" {
+		return all, err
+	}
+	prov, err := payProvider(root, st.Provider)
+	if err != nil {
+		return all, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ended, err := all.Spent(ctx, prov, now)
+	if len(ended) > 0 {
+		if serr := saveJSON(voucherPath(root), all); serr != nil {
+			return all, serr
+		}
+		for _, code := range ended {
+			record(root, audit.Record{Action: "pay.voucher-spent", Resource: "/pay", Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true,
+				Detail: map[string]string{"code": code}})
+		}
+	}
+	return all, err
 }

@@ -32,11 +32,18 @@ type note struct {
 	Failed time.Time `json:"failed,omitzero"`
 }
 
-// MaxTries is how often one is tried, a quarter of an hour or more apart.
+// MaxTries is how often one is tried: again after a quarter of an hour, then
+// after twice as long each time and no more than two hours, so that a mail
+// server away for a morning loses nobody their letter.
 const (
-	MaxTries = 5
+	MaxTries = 8
 	Again    = 15 * time.Minute
+	most     = 2 * time.Hour
 )
+
+func (n note) again() time.Time {
+	return n.Failed.Add(min(Again<<max(n.Tries-1, 0), most))
+}
 
 func (s Sent) path(kind, id string) string {
 	h := sha256.Sum256([]byte(id))
@@ -62,7 +69,28 @@ func (s Sent) Has(kind, id string, now time.Time) bool {
 		// Not known is not a reason to write to somebody twice.
 		return true
 	}
-	return ok && (n.Gone || n.Failed.IsZero() || n.Tries >= MaxTries || now.Sub(n.Failed) < Again)
+	return ok && (n.Gone || n.Failed.IsZero() || n.Tries >= MaxTries || now.Before(n.again()))
+}
+
+// Later says that a letter has not gone and will be tried, and when: the zero
+// time when it was not tried yet.
+func (s Sent) Later(kind, id string) (at time.Time, ok bool) {
+	n, had, err := s.read(kind, id)
+	switch {
+	case err != nil:
+		return at, false
+	case !had:
+		return at, true
+	case n.Gone || n.Failed.IsZero() || n.Tries >= MaxTries:
+		return at, false
+	}
+	return n.again(), true
+}
+
+// Stuck says that a letter should have gone and could not, so far or for good.
+func (s Sent) Stuck(kind, id string) bool {
+	n, had, err := s.read(kind, id)
+	return err == nil && had && !n.Gone && !n.Failed.IsZero()
 }
 
 // Send notes a letter, has it delivered, and notes how that went.

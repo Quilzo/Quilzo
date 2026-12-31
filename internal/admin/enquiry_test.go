@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,9 @@ func TestEverybodyWaitingIsInOneList(t *testing.T) {
 		if v.Get("id") == "" {
 			v.Set("id", "e1")
 		}
+		if e := all[v.Get("id")]; e != nil && v.Get("seen") == "" {
+			v.Set("seen", strconv.Itoa(len(e.Replies)))
+		}
 		w := postForm(t, srv, "/inbox/enquiry", token, v.Encode())
 		return w.Code, w.Body.String()
 	}
@@ -94,6 +98,11 @@ func TestEverybodyWaitingIsInOneList(t *testing.T) {
 	}
 	if code, _ := act(url.Values{"do": {"send"}, "text": {"We do,\r\nfrom ten."}}); code != http.StatusSeeOther || len(sent) != 1 || sent[0] != "ann@example.com|We do,\nfrom ten." {
 		t.Errorf("sending: %d %q", code, sent)
+	}
+	// Whoever had the page open from before is shown that it was answered, with
+	// their own words still in the box.
+	if code, body := act(url.Values{"do": {"send"}, "seen": {"0"}, "text": {"From nine."}}); code != http.StatusOK || len(sent) != 1 || !strings.Contains(body, "From nine.") || !strings.Contains(body, "from ten.") {
+		t.Errorf("answered twice: %d %q", code, sent)
 	}
 	if code, _ := act(url.Values{"do": {"done"}, "id": {"e2"}, "text": {"half written"}}); code != http.StatusSeeOther || len(sent) != 1 || all["e2"].Waiting() {
 		t.Errorf("answered another way: %d %q", code, sent)

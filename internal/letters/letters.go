@@ -235,7 +235,10 @@ type About struct {
 	Made, Start, End time.Time
 	// Cancelled is when it was, zero when it stands.
 	Cancelled time.Time
-	Price     string
+	// ByThem says that the customer cancelled it, and Missed that nobody
+	// came.
+	ByThem, Missed bool
+	Price          string
 	// Deposit is what is said of the deposit paid on a booking.
 	Deposit string
 	// Name and Email are who, as they were typed.
@@ -254,13 +257,18 @@ type Due struct {
 const morning = 10
 
 // PerAddress is how many new bookings in a day one address is written to
-// about. The rest are booked all the same.
+// about, and how many on one day it is reminded of. The rest are booked all
+// the same.
 const PerAddress = 3
+
+// PaidWithin is how many days after somebody went to pay it may still be
+// said that they did. No letter is about an older order.
+const PaidWithin = 14
 
 // window is when a letter about something goes: from, and until when it
 // still makes sense to send it.
 func (s Setup) window(kind string, a About, zone *time.Location) (from, until time.Time, ok bool) {
-	if a.Made.Before(s.Since) && kind != Before && kind != Thanks {
+	if a.Made.Before(s.Since) && (kind == Booked || kind == Paid) {
 		return from, until, false
 	}
 	at := func(t time.Time, days int) time.Time {
@@ -273,21 +281,31 @@ func (s Setup) window(kind string, a About, zone *time.Location) (from, until ti
 		return a.Made, a.Made.Add(24 * time.Hour), !a.Order && stands
 	case Before:
 		// One booked after that moment has just had the first letter.
+		// It says tomorrow, so it goes while that is so.
 		from = at(a.Start, -1)
-		return from, a.Start.Add(-2 * time.Hour), !a.Order && stands && a.Made.Before(from)
+		day := a.Start.In(zone)
+		until = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, zone)
+		if last := a.Start.Add(-2 * time.Hour); last.Before(until) {
+			until = last
+		}
+		return from, until, !a.Order && stands && a.Made.Before(from)
 	case Cancelled:
 		if a.Cancelled.Before(s.Since) || !a.Cancelled.Before(a.Start) {
 			return from, until, false
 		}
 		return a.Cancelled, a.Cancelled.Add(24 * time.Hour), !a.Order && !stands
 	case Paid:
-		return a.Made, a.Made.Add(48 * time.Hour), a.Order
+		// Made when the checkout was, and a bank may take a week and more
+		// after that to pay.
+		return a.Made, a.Made.AddDate(0, 0, PaidWithin), a.Order
 	case Thanks:
-		from = at(a.End, 1)
+		came := a.End
+		from = at(came, 1)
 		if a.Order {
-			from = at(a.Made, 7)
+			came = a.Made
+			from = at(came, 7)
 		}
-		return from, from.Add(5 * 24 * time.Hour), stands && !from.Before(s.Since)
+		return from, from.Add(5 * 24 * time.Hour), stands && !a.Missed && !came.Before(s.Since)
 	}
 	return from, until, false
 }
@@ -318,6 +336,16 @@ func (s Setup) Due(all []About, zone *time.Location, now time.Time, k Known) []D
 			switch who := strings.ToLower(a.Email); kind.Key {
 			case Booked:
 				if !fewEnough(all, a) {
+					continue
+				}
+			case Before:
+				if !fewThatDay(all, a, zone) {
+					continue
+				}
+			case Cancelled:
+				// One the business calls off is told of whatever else there is:
+				// a person did that, and somebody would come for nothing.
+				if a.ByThem && !fewEnough(all, a) {
 					continue
 				}
 			case Thanks:
@@ -357,8 +385,21 @@ func (s Setup) Next(all []About, zone *time.Location, now time.Time) (at time.Ti
 	return at, ok
 }
 
+// fewThatDay says whether a booking is among the first of the day it is on by
+// the same address: somebody with a visit a week is reminded of each.
+func fewThatDay(all []About, a About, zone *time.Location) bool {
+	n, day := 0, a.Start.In(zone).Format(time.DateOnly)
+	for _, b := range all {
+		if !b.Order && b.Cancelled.IsZero() && b.ID != a.ID && strings.EqualFold(b.Email, a.Email) && b.Start.In(zone).Format(time.DateOnly) == day && b.Start.Before(a.Start) {
+			n++
+		}
+	}
+	return n < PerAddress
+}
+
 // fewEnough says whether a booking is among the first of its day by the same
-// address.
+// address. An address is typed by whoever books, and need not be theirs: it is
+// not to be filled by booking and cancelling all day.
 func fewEnough(all []About, a About) bool {
 	n := 0
 	for _, b := range all {

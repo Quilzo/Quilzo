@@ -74,7 +74,9 @@ func (s Speculation) Valid() bool {
 // speculation kinds cannot drift into different shapes.
 //
 // The URL pattern is every path on this origin, minus the ones that are not
-// documents. "where" with an href_matches pattern is same-origin by
+// documents, and minus the two that lead away and count who goes: a buyer whose
+// browser had fetched the way to pay before the press was never counted.
+// "where" with an href_matches pattern is same-origin by
 // construction: a relative pattern matches only this site.
 func (s Speculation) rules() string {
 	kind := string(s)
@@ -89,6 +91,8 @@ func (s Speculation) rules() string {
         "and": [
           { "href_matches": "/*" },
           { "not": { "href_matches": "/media/*" } },
+          { "not": { "href_matches": "/buy/*" } },
+          { "not": { "href_matches": "/go/*" } },
           { "not": { "href_matches": "/*\\?*" } },
           { "not": { "selector_matches": "[rel~=nofollow]" } }
         ]

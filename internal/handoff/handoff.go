@@ -521,3 +521,13 @@ func (s Store) walk(fn func(assistant, id string, f os.DirEntry) error) error {
 	}
 	return nil
 }
+
+// Since is when a visitor began to wait: the first thing they said after the
+// last answer.
+func (c Conversation) Since() time.Time {
+	at := c.Last
+	for i := len(c.Messages) - 1; i >= 0 && c.Messages[i].From == Visitor; i-- {
+		at = c.Messages[i].At
+	}
+	return at
+}

@@ -46,6 +46,21 @@ func TestALinkAndTheTillLeadOnAndAreCounted(t *testing.T) {
 	if at := ask(st.goToPay, "end", "7sIabc", "").Header().Get("Location"); at != "https://buy.stripe.com/7sIabc" {
 		t.Errorf("sent to %q", at)
 	}
+	// A browser that fetches ahead has not pressed anything.
+	for h, end := range map[string]string{"end": "7sIabc", "name": "Window"} {
+		r := httptest.NewRequest(http.MethodGet, "https://harts.example/x", nil)
+		r.SetPathValue(h, end)
+		r.Header.Set("Sec-Purpose", "prefetch")
+		res := httptest.NewRecorder()
+		if h == "end" {
+			st.goToPay(res, r)
+		} else {
+			st.followLink(res, r)
+		}
+		if res.Code != http.StatusServiceUnavailable || res.Header().Get("Cache-Control") != "no-store" || res.Header().Get("Location") != "" {
+			t.Errorf("fetched ahead: %d %v", res.Code, res.Header())
+		}
+	}
 	res := ask(st.followLink, "name", "Window", "")
 	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/book#free" || res.Header().Get("Cache-Control") != "no-store" || res.Header().Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("the link: %d %v", res.Code, res.Header())

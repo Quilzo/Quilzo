@@ -54,7 +54,7 @@ func TestAVoucherCodeFromMakingToItsLastDay(t *testing.T) {
 	if _, err := addVoucher(root, ten, author); err == nil {
 		t.Error("an author gave money away")
 	}
-	if _, err := addVoucher(root, pay.Voucher{Code: "ALL", Amount: 1_000_00, Currency: prov.made[0].Currency}, dana); err == nil || !strings.Contains(err.Error(), "for nothing") {
+	if _, err := addVoucher(root, pay.Voucher{Code: "ALL", Amount: 1_000_00, Currency: prov.made[0].Currency}, dana); err == nil || !strings.Contains(err.Error(), "nothing to pay for") {
 		t.Errorf("a code for more than a product costs: %v", err)
 	}
 	v, err := addVoucher(root, ten, dana)
@@ -142,16 +142,16 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 	}
 	job := asAdmin("dana")
 	job.Actor = "agent/helper"
-	if err := setFriend(root, true, "", "/book", "", job); err == nil {
+	if err := setFriend(root, true, friendOf("", "/book", ""), job); err == nil {
 		t.Error("a job changed what customers are sent")
 	}
-	if err := setFriend(root, true, "", "/nowhere", "", dana); err == nil {
+	if err := setFriend(root, true, friendOf("", "/nowhere", ""), dana); err == nil {
 		t.Error("a page there is none of")
 	}
-	if err := setFriend(root, true, "", "/book", "FREE", dana); err == nil || !strings.Contains(err.Error(), "not a code") {
+	if err := setFriend(root, true, friendOf("", "/book", "FREE"), dana); err == nil || !strings.Contains(err.Error(), "not a code") {
 		t.Errorf("a code there is none of: %v", err)
 	}
-	if err := setFriend(root, true, "", "/book", "", dana); err != nil {
+	if err := setFriend(root, true, friendOf("", "/book", ""), dana); err != nil {
 		t.Fatal(err)
 	}
 	if got := look(); !strings.Contains(got, "Know somebody who would like this too? Pass this on to them:\nhttps://harts.example/go/bring-a-friend\n") {
@@ -179,7 +179,11 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := buildMCP(root, storeAt(t, root), dana, "")
-	if _, err := callTool(t, srv, "quilzo_write", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
+	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
+		t.Fatal(err)
+	}
+	// One thing changed leaves the others as they were.
+	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend."}); err != nil {
 		t.Fatal(err)
 	}
 	if got := look(); !strings.Contains(got, "Tell a friend.\nhttps://harts.example/go/bring-a-friend\nThe code HELLO5 takes 5% off for them.") {
@@ -207,7 +211,7 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 	if n, err := testLetters(root, "dana@example.com", dana); err != nil || n != 5 || !strings.Contains(got[4].HTML, "/go/bring-a-friend") {
 		t.Errorf("sent %d %v", n, err)
 	}
-	if err := setFriend(root, false, "", "", "", dana); err != nil {
+	if err := setFriend(root, false, friendOf("", "", ""), dana); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(look(), "/go/") {
@@ -275,3 +279,5 @@ func TestAShopsProductsAreListedForShoppingSearches(t *testing.T) {
 		t.Errorf("taken away: %v", err)
 	}
 }
+
+func friendOf(words, to, code string) friendSet { return friendSet{&words, &to, &code} }

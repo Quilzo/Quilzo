@@ -5,15 +5,18 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/pay"
@@ -73,6 +76,11 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 		target, _, _ = strings.Cut(target, "#")
 		r := httptest.NewRequest(method, target, strings.NewReader(v.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if e := v.Get("email"); e != "" {
+			// Each from a place of their own: so many bookings from one are
+			// too many.
+			r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1000", e[0])
+		}
 		w := httptest.NewRecorder()
 		site.ServeHTTP(w, r)
 		return w
@@ -122,7 +130,7 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if see(now) != 0 {
 		t.Error("changed with nothing paid")
 	}
-	p.through[ref] = []pay.Order{{Ref: "cs_1", From: "booking-" + id}, {Ref: "cs_0", From: "search", Paid: true}, {Ref: "cs_9", From: "booking-20260101-aaaaaaaa", Paid: true}}
+	p.through[ref] = []pay.Order{{Ref: "cs_1", From: "booking-" + id, At: now}, {Ref: "cs_0", From: "search", Paid: true}, {Ref: "cs_9", From: "booking-20260101-aaaaaaaa", Paid: true}}
 	if see(now.Add(2*time.Hour)) != 0 {
 		t.Error("let go while the bank takes its time")
 	}
@@ -144,8 +152,9 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if body := ask("GET", at+"&n=2", nil).Body.String(); !strings.Contains(body, "the time is yours") {
 		t.Errorf("paid, the page says:\n%s", body)
 	}
-	if _, ok := nextDeposit(root, now); ok {
-		t.Error("still looks for one that was paid")
+	// Looked at for a day more, now and then, in case they pay again.
+	if next, ok := nextDeposit(root, now); !ok || next.Sub(now) < time.Hour {
+		t.Errorf("one that was paid is looked at again at %v", next)
 	}
 
 	// Not paid, it is let go after its half hour and the bank's minutes.
@@ -201,6 +210,85 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if strings.Contains(log, "@example.com") {
 		t.Error("the log names a customer")
 	}
+	// Given up while they were paying: the money is seen, and goes back.
+	_, fourth := take(len(slots)-4, "dot@example.com")
+	if err := cancelBooking(root, fourth, false, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	p.through[ref] = append(p.through[ref], pay.Order{Ref: "cs_4", From: "booking-" + fourth, Paid: true, At: now})
+	owed := func() []string {
+		t.Helper()
+		all, err := bookingHooks(root, nil).Unsettled()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range all {
+			if b.When.Owed() {
+				out = append(out, b.When.ID)
+			}
+		}
+		return out
+	}
+	if see(time.Now()) != 1 || !slices.Equal(owed(), []string{fourth}) {
+		t.Errorf("paid as it was cancelled, and owed are %v", owed())
+	}
+	if err := gaveBack(root, fourth, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	// Paid twice, since the page still said to: one goes back, and the
+	// booking stands.
+	p.through[ref] = append(p.through[ref], pay.Order{Ref: "cs_5", From: "booking-" + third, Paid: true, At: now})
+	if see(time.Now()); !slices.Equal(owed(), []string{third}) {
+		t.Errorf("paid twice, and owed are %v", owed())
+	}
+	if err := gaveBack(root, third, asAdmin("dana")); err != nil || len(owed()) != 0 {
+		t.Errorf("one of two given back: %v, owed %v", err, owed())
+	}
+	// Finished at the checkout with a transfer that never arrives: the time
+	// is kept for days, and not for good.
+	_, fifth := take(len(slots)-5, "eve@example.com")
+	p.through[ref] = append(p.through[ref], pay.Order{Ref: "cs_6", From: "booking-" + fifth, At: now})
+	x, err := findBooking(root, fifth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := now.Add(slowPay)
+	if day := x.Start.Add(-slowDay); day.Before(last) {
+		last = day
+	}
+	if last.Sub(now) > 3*time.Hour {
+		if see(last.Add(-time.Hour)) != 0 {
+			t.Error("let go while a bank transfer is on its way")
+		}
+	}
+	if see(last.Add(time.Hour)) != 1 {
+		t.Error("a payment that never came keeps the time for good")
+	}
+	// Not allowed to ask: nobody's time is let go, and the screen says why
+	// until it can be asked again.
+	_, sixth := take(len(slots)-6, "fay@example.com")
+	p.unread = errors.New("this key may not read checkouts")
+	late := time.Now().Add(3 * time.Hour)
+	if n, err := seeDeposits(root, late); n != 0 || err == nil {
+		t.Errorf("not allowed to ask: %d %v", n, err)
+	}
+	if why := depositsWait(root, s); !strings.Contains(why, "may not read checkouts") {
+		t.Errorf("the screen says %q", why)
+	}
+	p.unread = nil
+	if see(late) != 1 || depositsWait(root, s) != "" {
+		t.Errorf("asked again, and the screen still says %q; %s", depositsWait(root, s), sixth)
+	}
+	// The key changed to a live one with somebody at a test checkout: that
+	// is no money, and the time is let go. The other way about it is.
+	p.live = true
+	take(len(slots)-6, "gus@example.com")
+	if see(time.Now().Add(3*time.Hour)) != 1 {
+		t.Error("a test payment keeps a time of a shop open for real")
+	}
+	p.live = false
+
 	// A price that changes makes another link, and takes the old one away.
 	for i := range s.Services {
 		if s.Services[i].Name == "visit" {
@@ -210,4 +298,50 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if err := saveBookingSetup(root, s, asAdmin("dana"), "setup"); err != nil || len(p.made) != 2 || len(p.retired) != 1 {
 		t.Errorf("changed: %v, made %d, retired %v", err, len(p.made), p.retired)
 	}
+	// The last deposit taken away, with nothing else for sale, takes its link
+	// away too: somebody who kept its address pays for nothing.
+	for i := range s.Services {
+		s.Services[i].Deposit = 0
+	}
+	if err := saveBookingSetup(root, s, asAdmin("dana"), "setup"); err != nil || len(p.retired) != 2 {
+		t.Errorf("the last one: %v, retired %v", err, p.retired)
+	}
+	if st, err := loadPayState(root); err != nil || st.Problem != "" {
+		t.Errorf("payments say %q %v", st.Problem, err)
+	}
+}
+
+// A feature that brings a deposit, or takes one away, brings its link or
+// takes that away with it.
+func TestAFeaturesDepositsBringTheirLinks(t *testing.T) {
+	root, _ := lettersStore(t)
+	seedPolicy(t, root, [2]string{"dana", "admin"})
+	p := &shopProvider{}
+	payProviderSeam = func(string) (pay.Provider, error) { return p, nil }
+	t.Cleanup(func() { payProviderSeam = nil })
+	if err := savePayState(root, payState{Provider: pay.ProviderStripe}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := loadBookingSetup(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Currency, s.DepositTerms, s.Services[0].Deposit = "GBP", "It comes back.", 1500
+	if err := applyBookings(root, &feature.Package{Name: "visits", Version: "1", Bookings: s}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.made) != 1 {
+		t.Fatalf("made %+v", p.made)
+	}
+	if err := releaseBookings(root, "visits", asAdmin("dana")); err != nil || len(p.retired) != 1 {
+		t.Errorf("taken away: %v, retired %v", err, p.retired)
+	}
+}
+
+func findBooking(root, id string) (booking.Busy, error) {
+	b, err := openBookings(root)
+	if err != nil {
+		return booking.Busy{}, err
+	}
+	return b.Find(id)
 }

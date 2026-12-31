@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -157,12 +158,8 @@ func answerReview(root, id string, words, hidden *string, caller *Caller) error 
 	if err != nil {
 		return err
 	}
-	a, err := loadReviewAnswers(root)
-	if err != nil {
-		return err
-	}
 	detail := map[string]string{"review": id}
-	a, err = a.With(id, func(one *rated.Answer) error {
+	if err := changeReviewAnswer(root, id, func(one *rated.Answer) error {
 		if words != nil {
 			one.Words, one.At = *words, time.Now().UTC()
 			if strings.TrimSpace(*words) == "" {
@@ -175,7 +172,32 @@ func answerReview(root, id string, words, hidden *string, caller *Caller) error 
 			detail["hidden"] = *hidden
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("review.answered", "/reviews", audit.Success, detail))
+}
+
+// changeReviewAnswer changes what the owner did about one review, with nobody
+// else at it. nil forgets it.
+func changeReviewAnswer(root, id string, do func(*rated.Answer) error) error {
+	unlock, err := atomicfile.Lock(reviewAnswersPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	a, err := loadReviewAnswers(root)
+	if err != nil {
+		return err
+	}
+	if do != nil {
+		a, err = a.With(id, do)
+	} else if _, ok := a[id]; ok {
+		a = maps.Clone(a)
+		delete(a, id)
+	} else {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -183,10 +205,26 @@ func answerReview(root, id string, words, hidden *string, caller *Caller) error 
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(reviewAnswersPath(root), append(b, '\n'), 0o600); err != nil {
-		return err
+	return atomicfile.Write(reviewAnswersPath(root), append(b, '\n'), 0o600)
+}
+
+// forgetReviews takes reviews away for good, with what was answered: they are
+// their writer's, who asked to be forgotten.
+func forgetReviews(root string, ids []string, caller *Caller) (int, error) {
+	n := 0
+	for _, id := range ids {
+		if err := saidStore(root).Forget(id); err != nil && !errors.Is(err, rated.ErrNoEntry) {
+			return n, err
+		}
+		if err := changeReviewAnswer(root, id, nil); err != nil {
+			return n, err
+		}
+		n++
+		if err := recordE(root, caller.auditRecord("review.forgotten", "/reviews", audit.Success, map[string]string{"review": id})); err != nil {
+			return n, err
+		}
 	}
-	return recordE(root, caller.auditRecord("review.answered", "/reviews", audit.Success, detail))
+	return n, nil
 }
 
 // fullReviewID is the one review an id, or the start of one, names.
@@ -214,6 +252,7 @@ func reviewsNow(root string) (admin.ReviewsNow, error) {
 	}
 	now.Answers, err = loadReviewAnswers(root)
 	now.All, now.Sum = all, rated.Sum(all, "")
+	now.OldLayout = !layoutDraws("reviews")
 	if s, lerr := loadLetters(root); lerr == nil {
 		now.Asking = s.Sends(letters.Thanks)
 	}
@@ -240,7 +279,7 @@ const reviewsUsage = "usage: quilzo reviews list\n" +
 // cmdReviews is `quilzo reviews …`.
 func cmdReviews(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"list"}
+		args = []string{bareRuns["reviews"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {

@@ -470,7 +470,7 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	// And what the business says of itself, which no page's hash covers.
 	says := ""
 	if d, ok := st.business(); ok {
-		says = d.Text(st.Name, time.Now())
+		says = d.Text(st.Name, st.today())
 	}
 	h.Write([]byte("|" + says))
 	key := hex.EncodeToString(h.Sum(nil))

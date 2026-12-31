@@ -133,6 +133,11 @@ type Link struct {
 	// which a link is. Empty on a link made before modes were kept; see
 	// InMode.
 	Mode string `json:"mode,omitempty"`
+	// Charged is the amount the provider was given, where it counts a
+	// currency another way than the world does (charged). A link of such a
+	// currency without it was made before that was known, and sells at a
+	// hundredth or a hundred times its price.
+	Charged int64 `json:"charged,omitempty"`
 	// Codes says that its checkout has a box for a voucher code.
 	Codes bool `json:"codes,omitempty"`
 	// Retired is when it stopped selling; zero while it sells.
@@ -177,11 +182,17 @@ func (b *Book) Live(o Offer) (Link, bool) {
 		return Link{}, false
 	}
 	for _, l := range b.Links {
-		if l.Live() && l.Offer == o {
+		if l.Live() && l.Offer == o && l.right() {
 			return l, true
 		}
 	}
 	return Link{}, false
+}
+
+// right says that a link charges what its offer says.
+func (l Link) right() bool {
+	n, err := charged(l.Amount, l.Currency)
+	return err == nil && (n == l.Amount || n == l.Charged)
 }
 
 // had is how many links the book holds for an offer, retired ones too.
@@ -227,7 +238,7 @@ func (b *Book) Plan(offers []Offer) (missing []Offer, retire []Link) {
 	}
 	if b != nil {
 		for _, l := range b.Links {
-			if l.Live() && !want[l.Offer] {
+			if l.Live() && (!want[l.Offer] || !l.right()) {
 				retire = append(retire, l)
 			}
 		}
@@ -377,9 +388,9 @@ type Options struct {
 	Done string `json:"done,omitempty"`
 
 	// had is how many links the book has held for the offer being made, and
-	// codes whether a buyer has a voucher code to type (WithCodes).
+	// codes the voucher codes a buyer may have to type (WithCodes).
 	had   int
-	codes bool
+	codes []Voucher
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -415,8 +426,10 @@ type Provider interface {
 	// key it holds: active, in its account and in its mode.
 	Selling(ctx context.Context) (map[string]bool, error)
 	Orders(ctx context.Context, limit int) ([]Order, error)
-	// PaidThrough is the latest completed checkouts of one link.
-	PaidThrough(ctx context.Context, l Link) ([]Order, error)
+	// OrdersSince is every completed checkout since a time.
+	OrdersSince(ctx context.Context, since time.Time) ([]Order, error)
+	// PaidThrough is the completed checkouts of one link since a time.
+	PaidThrough(ctx context.Context, l Link, since time.Time) ([]Order, error)
 	// MakeVoucher makes a code, StopVoucher ends one, Used is how often one
 	// was, and TakeCodes gives a link's checkout the box to type one in, or
 	// takes it away (voucher.go).
@@ -498,7 +511,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		b.Retire(l.Ref, now)
 		retired = append(retired, l)
 	}
-	failed = append(failed, b.takeCodes(ctx, p, opts.codes)...)
+	failed = append(failed, b.takeCodes(ctx, p, opts)...)
 	if len(failed) > 0 {
 		shown := failed
 		if len(shown) > 5 {

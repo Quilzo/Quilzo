@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -130,6 +131,7 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 		return b
 	}
 	var paid, returned string
+	var missed []string
 	srv.Bookings = &BookingHooks{
 		Setup: func() (*booking.Setup, error) { return saved, nil },
 		List: func(int, int) ([]booking.Booking, error) {
@@ -139,6 +141,8 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 				one("3", func(b *booking.Busy) { b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "site" }),
 				one("4", func(b *booking.Busy) { b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "visitor" }),
 				one("5", func(b *booking.Busy) { b.Hold, b.Cancelled, b.By = &before, &before, booking.Unpaid }),
+				one("7", func(b *booking.Busy) { b.Start = before; b.Until = before.Add(time.Minute) }),
+				one("8", func(b *booking.Busy) { b.Start, b.Missed = before, &before }),
 			}, nil
 		},
 		Save: func(s *booking.Setup, _ string, _ Actor) error {
@@ -148,13 +152,26 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 			saved = s
 			return nil
 		},
+		Unsettled: func() ([]booking.Booking, error) {
+			// One of last spring, which the list does not reach.
+			return []booking.Booking{one("9", func(b *booking.Busy) {
+				b.Start = b.Start.AddDate(0, -7, 0)
+				b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "site"
+			})}, nil
+		},
+		Missed: func(id string, back bool, _ Actor) error {
+			missed = append(missed, fmt.Sprint(id[len(id)-1:], back))
+			return nil
+		},
+		Asked:        func(id string) bool { return !strings.HasSuffix(id, "7") },
+		Unsent:       func(id string) bool { return strings.HasSuffix(id, "1") },
 		Paid:         func(id string, _ Actor) error { paid = id; return nil },
 		Returned:     func(id string, _ Actor) error { returned = id; return nil },
 		DepositsWait: func() string { return "payments are off, so nobody is asked" },
 	}
 	page := get(t, srv, "/bookings", token).Body.String()
 	whole(t, page)
-	for _, w := range []string{"waits for its deposit until", "deposit paid", "deposit to give back", "Give the deposit back if your terms say so", `value="10.50"`, "Deposits: payments are off", "They paid another way"} {
+	for _, w := range []string{"waits for its deposit until", "deposit paid", "deposit to give back", "Give the deposit back if your terms say so", `value="10.50"`, "Deposits: payments are off", "They paid another way", "Ann 9", "did not come", "a letter to them has not gone"} {
 		if !strings.Contains(page, w) {
 			t.Errorf("the screen does not say %q", w)
 		}
@@ -164,6 +181,14 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 	}
 	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "Deposit to give back") {
 		t.Error("Today does not say that money is owed")
+	}
+	if n := strings.Count(page, `value="missed"`); n != 1 || strings.Count(page, `value="came"`) != 1 {
+		t.Errorf("%d can be said not to have come", n)
+	}
+	postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"missed"}, "id": {"20261103-0123456789a7"}})
+	postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"came"}, "id": {"20261103-0123456789a8"}})
+	if fmt.Sprint(missed) != "[7false 8true]" {
+		t.Errorf("said of %v", missed)
 	}
 	for do, id := range map[string]*string{"paid": &paid, "returned": &returned} {
 		if _, loc := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {do}, "id": {"20261103-0123456789a1"}}); *id != "20261103-0123456789a1" || strings.Contains(loc, "e=") {

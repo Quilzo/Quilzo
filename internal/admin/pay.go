@@ -23,6 +23,9 @@ import (
 
 // PayStatus is what the screen says about payments.
 type PayStatus struct {
+	// Writes says that buyers are written to, for which their names and
+	// addresses are read from the provider (Letters).
+	Writes bool
 	// Provider is who takes the money; empty is off.
 	Provider string
 	Options  pay.Options
@@ -74,6 +77,9 @@ type VoucherNow struct {
 	Most  int    `json:"most,omitempty"`
 	Used  int    `json:"used"`
 	Ended bool   `json:"ended,omitempty"`
+	// NotOn is something for sale that it would leave too little to pay for,
+	// so that the checkout there takes no code.
+	NotOn string `json:"not_on,omitempty"`
 }
 
 func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {

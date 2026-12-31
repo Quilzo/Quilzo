@@ -9,7 +9,7 @@
 {{with .Now.Missing}}<p class="notice bad">{{.}}</p>
 <p><a class="btn tonal" href="{{if $.Now.NoMail}}/mail{{else}}/online{{end}}">{{if $.Now.NoMail}}Give your mail server{{else}}Put it online{{end}}</a></p>
 {{else}}{{if .Now.On}}<p>{{if .Went}}{{.Went}} sent in the last 30 days.{{else}}None has been due yet.{{end}}</p>
-{{else}}<p>Read the letters below, send yourself all of them, and turn them on. Nobody is written to about anything booked or bought before that, except for a visit still to come.</p>{{end}}{{end}}
+{{else}}<p>Read the letters below, send yourself all of them, and turn them on. Nobody is written to about anything booked or bought before that, except about a visit still to come: its reminder, that it is called off, and thanks after it.</p>{{end}}{{end}}
 {{if not (or .Now.Bookings .Now.Shop)}}<p class="hint">This site takes no <a href="/bookings">bookings</a> and no <a href="/pay">payments</a> yet, so there is nobody to write to.</p>{{end}}
 {{if .CanChange}}<div class="auto-controls">
 {{if .Now.On}}<form method="post" action="/letters/do"><button type="submit" name="do" value="off" class="btn-tonal">Turn them off</button></form>
@@ -26,7 +26,7 @@
 <ul class="found-list">{{range .Rows}}<li class="card" id="letter-{{.Key}}">
 <h3>{{.Title}}{{if .Off}} <span class="tag">not sent</span>{{end}}{{if .Changed}} <span class="tag tag-changed">your words</span>{{end}}</h3>
 <p class="hint">{{.When}}{{if .Went}} {{.Went}} in the last 30 days.{{end}}</p>
-{{if .Failed}}<p class="notice bad">{{.Failed}} could not be sent in the last 30 days: the mail server would not take them.</p>{{end}}
+{{if .Failed}}<p class="notice bad">{{.Failed}} could not be sent in the last 30 days, though each was tried for most of a day. <a href="/bookings">Bookings</a> marks whose has not gone, so you can ring them.</p>{{end}}
 <details><summary>See it<span class="chev">{{icon "expand_more"}}</span></summary>
 <iframe class="letter-look" src="/letters/look?kind={{.Key}}" title="{{.Title}}: the letter as it arrives" loading="lazy" sandbox></iframe></details>
 {{if $.CanChange}}<details{{if .Problem}} open{{end}}><summary>Change it<span class="chev">{{icon "expand_more"}}</span></summary>
@@ -48,8 +48,9 @@
 {{if $.CanChange}}<details><summary>{{if .On}}Change it{{else}}Set it up{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/letters/do" class="param-form">
 <label for="fr-words">What it says</label><textarea id="fr-words" name="words" rows="2" maxlength="300">{{.Words}}</textarea>
-<label for="fr-to">The page they pass on</label><input id="fr-to" name="to" value="{{.To}}" maxlength="300" placeholder="/book">
+<label for="fr-to">The page they pass on</label><input id="fr-to" name="to" value="{{.To}}" maxlength="300" placeholder="/shop">
 {{if .Codes}}<label for="fr-code">A voucher code for the friend</label><select id="fr-code" name="code"><option value="">None</option>{{$now := .Code}}{{range .Codes}}<option{{if eq . $now}} selected{{end}}>{{.}}</option>{{end}}</select>
+<p class="hint">A code takes something off what is sold at a Buy button. It does nothing on a booking or its deposit, so do not give one with a page to book on.</p>
 {{else}}<p class="hint">To give the friend something off, make a voucher code under <a href="/pay">Payments</a> first.</p>{{end}}
 <div class="auto-controls"><button type="submit" name="do" value="friend">{{if .On}}Save{{else}}Turn it on{{end}}</button>{{if .On}}<button type="submit" name="do" value="friend-off" class="btn-text">Turn it off</button>{{end}}</div>
 </form></details>{{end}}

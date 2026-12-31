@@ -1,9 +1,10 @@
 {{template "head" .}}
 <h1>Reviews</h1>
-<p class="lead">What customers say about what they booked or bought. Each comes from a link sent for one booking or order, so nobody else can add one, and every one is counted.</p>
+<p class="lead">What customers say about what they booked or bought. Only somebody who booked or bought here is asked, once for each, and every answer is counted.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
+{{if .Now.OldLayout}}<p class="notice" role="status">Your site was made before there was a <strong>reviews</strong> section, and its layout draws none. Choose your starter again under <a href="/design">Design</a>: your words stay, a layout you changed by hand does not. After that, one on a page shows these.</p>{{end}}
 <section aria-labelledby="reviews-sum" class="card">
 {{if .Now.Sum.Count}}<h2 id="reviews-sum">{{.Now.Sum.Average}} out of 5, from {{if eq .Now.Sum.Count 1}}1 customer{{else}}{{.Now.Sum.Count}} customers{{end}}</h2>
 <ul class="star-bars">{{range .Bars}}<li><span>{{.N}} {{if eq .N 1}}star{{else}}stars{{end}}</span> <meter min="0" max="100" value="{{.Share}}" aria-label="{{.N}} stars"></meter> <span>{{.Count}}</span></li>{{end}}</ul>
@@ -36,7 +37,7 @@
 <form method="post" action="/reviews/do" class="param-form"><input type="hidden" name="id" value="{{.ID}}">
 <fieldset><legend>They are kept off the page because</legend>
 {{range $.Reasons}}<p><label><input type="radio" name="because" value="{{.Key}}" required> {{.Says}}</label></p>{{end}}</fieldset>
-<p class="hint">The page says which. The stars are counted all the same: a bad review is no reason, here or in the law.</p>
+<p class="hint">Their name goes with the words, and the page says why. The stars are counted all the same: a bad review is no reason, here or in the law.</p>
 <div class="auto-controls"><button type="submit" name="do" value="hide" class="btn-tonal">Take the words off</button></div></form></details>{{end}}{{end}}
 </li>{{end}}</ul>
 {{if .More}}<p class="hint">And {{.More}} older ones, which <code>quilzo reviews list</code> shows.</p>{{end}}

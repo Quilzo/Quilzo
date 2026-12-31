@@ -184,11 +184,11 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Money somebody is owed.
-	if visible["bookings"] && s.Bookings != nil && s.Bookings.List != nil {
-		if list, err := s.Bookings.List(1, 60); err == nil {
+	if visible["bookings"] && s.Bookings != nil && s.Bookings.Unsettled != nil {
+		if list, err := s.Bookings.Unsettled(); err == nil {
 			n := 0
 			for _, b := range list {
-				if b.When.GoesBack() && b.When.Back == nil {
+				if b.When.Owed() {
 					n++
 				}
 			}

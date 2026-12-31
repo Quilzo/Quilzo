@@ -20,9 +20,12 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/experiment"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/pay"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/public"
@@ -61,6 +64,12 @@ func changeBusiness(root string, pieces map[string]string, caller *Caller) (busi
 	if err := mayChangeBusiness(root, caller); err != nil {
 		return business.Details{}, err
 	}
+	// Two changes at once are two changes, and not the later one alone.
+	unlock, err := atomicfile.Lock(businessPath(root) + ".lock")
+	if err != nil {
+		return business.Details{}, err
+	}
+	defer unlock()
 	var d business.Details
 	// Details that cannot be read are no start for new ones, and all of them
 	// given again are.
@@ -69,7 +78,7 @@ func changeBusiness(root string, pieces map[string]string, caller *Caller) (busi
 	} else if was != nil {
 		d = *was
 	}
-	d, err := d.With(pieces)
+	d, err = d.With(pieces)
 	if err != nil {
 		return d, err
 	}
@@ -98,6 +107,11 @@ func forgetBusiness(root string, caller *Caller) error {
 	if err := mayChangeBusiness(root, caller); err != nil {
 		return err
 	}
+	unlock, err := atomicfile.Lock(businessPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := os.Remove(businessPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -132,7 +146,7 @@ func foundSite(root string) (foundpkg.Site, error) {
 	rules, _ := personalise.Load(personalisePath(root))
 	locales, _ := loadLocales(root)
 	variants := public.Variants(exps, rules, visible, out.Index, locales)
-	out.Listed, out.Unlisted = productsNow(root, out.Base, strings.TrimSpace(cfg.Raw("site.name")), pages)
+	priced := productsNow(root, strings.TrimSpace(cfg.Raw("site.name")), pages, &out)
 	for name, body := range visible {
 		if _, stands := render.DetailOf(body); stands {
 			continue
@@ -143,7 +157,7 @@ func foundSite(root string) (foundpkg.Site, error) {
 			out.Pages[name] = body
 		}
 	}
-	out.Priced = out.Listed > 0 || pricedOnBooking(root, out.Pages)
+	out.Priced = priced || pricedOnBooking(root, out.Pages)
 	return out, nil
 }
 
@@ -163,24 +177,42 @@ func pricedOnBooking(root string, pages map[string]any) bool {
 	return false
 }
 
-// productsNow is how many products are in the lists shopping searches read,
-// and what each of the others lacks.
-func productsNow(root, base, shop string, pages map[string]any) (int, []foundpkg.Product) {
-	name, rows, err := catalogueRows(root, prodlist.Most)
-	if err != nil {
-		return 0, nil
+// productsNow fills in what is for sale: how many products are in the lists
+// shopping searches read, what each of the others lacks, and what the records
+// say that the listing of them leaves out. It answers whether one says its
+// price, which it may without being in any list.
+func productsNow(root, shop string, pages map[string]any, out *foundpkg.Site) (priced bool) {
+	l, idx, err := catalogueOf(root)
+	if err != nil || idx == nil {
+		return false
 	}
-	n := 0
-	var left []foundpkg.Product
-	for _, row := range public.WithPages(pages, name, rows) {
-		it, lacks := prodlist.Of(row, base, shop)
+	rows, _, err := listing.Every(l, idx, nil, prodlist.Most)
+	if err != nil {
+		return false
+	}
+	for _, row := range public.WithPages(pages, l.Name, rows) {
+		it, lacks := prodlist.Of(row, out.Base, shop)
+		if o, ok := pay.OfferOf(row); ok && o.Amount > 0 || it.Price != "" && !slices.Contains(lacks, "a price") {
+			priced = true
+		}
 		if len(lacks) == 0 {
-			n++
+			out.Listed++
 			continue
 		}
-		left = append(left, foundpkg.Product{ID: it.ID, Name: cmp.Or(it.Title, it.ID, "one with no name"), Lacks: lacks})
+		out.Unlisted = append(out.Unlisted, foundpkg.Product{ID: it.ID, Name: cmp.Or(it.Title, it.ID, "one with no name"), Lacks: lacks})
 	}
-	return n, left
+	if st, err := loadPayState(root); err == nil && st.Provider != "" && priced {
+		out.Sold = l.Name
+	}
+	for _, f := range []string{"gtin", "brand", "mpn", "condition"} {
+		if !l.Exposes() && !slices.Contains(l.Fields, f) && slices.ContainsFunc(idx.Records, func(r collection.Record) bool {
+			v, _ := r.Fields[f].(string)
+			return strings.TrimSpace(v) != ""
+		}) {
+			out.Unseen = append(out.Unseen, f)
+		}
+	}
+	return priced
 }
 
 // sellsTo is the countries a shop delivers to, or the one it is in.
@@ -269,13 +301,20 @@ func keepProof(root, word string, caller *Caller) error {
 	return recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": key}))
 }
 
+// layoutDraws says whether the site's page layout has a place for a kind of
+// section. Layouts are the site's own files, and a newer program changes none.
+func layoutDraws(kind string) bool {
+	b, err := atomicfile.Read(filepath.Join(newsletterDesignDir, "page.html"))
+	return err != nil || strings.Contains(string(b), "s."+kind)
+}
+
 func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHooks {
 	return &admin.FoundHooks{
 		Look: func() (admin.FoundNow, error) {
 			s, err := foundSite(root)
 			now := admin.FoundNow{Points: foundpkg.Look(s), Broken: s.Broken, Site: strings.TrimSpace(mustConfig(root).Raw("site.name"))}
 			if s.Listed+len(s.Unlisted) > 0 && strings.HasPrefix(s.Base, "https://") {
-				now.Products = admin.ProductsNow{List: s.Base + public.ProductsPath, Listed: s.Listed, Unlisted: s.Unlisted}
+				now.Products = admin.ProductsNow{List: s.Base + public.ProductsPath, Listed: s.Listed, Unlisted: s.Unlisted, Unseen: s.Unseen, Catalogue: strings.TrimSpace(mustConfig(root).Raw("site.catalogue"))}
 				if len(chatGPTCountries(root)) > 0 {
 					now.Products.Lines = s.Base + public.ProductLinesPath
 				}
@@ -283,7 +322,7 @@ func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHoo
 			if s.Business != nil {
 				now.Set, now.Texts = true, s.Business.Texts()
 			}
-			now.Asked = siteAsked(root, s)
+			now.Asked, now.OldLayout = siteAsked(root, s), !layoutDraws("business")
 			return now, err
 		},
 		Save: func(pieces map[string]string, by admin.Actor) error {
@@ -304,7 +343,7 @@ const businessUsage = "usage: quilzo business show\n" +
 // cmdBusiness is `quilzo business …`.
 func cmdBusiness(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"show"}
+		args = []string{bareRuns["business"]}
 	}
 	if args[0] != "set" {
 		if err := noArguments(args[1:]); err != nil {
@@ -326,7 +365,7 @@ func cmdBusiness(root string, args []string) error {
 				"  quilzo business set kind=bakery reach=visit street=\"4 Mill Lane\" town=Leeds country=GB phone=\"+44 113 496 0000\" hours=\"Mon-Fri 9:00-17:00\"\n")
 			return nil
 		}
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now())), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(shopZone(root)()))), "\n") {
 			w.Human("%s\n", printable(line))
 		}
 		if m := d.Missing(); len(m) > 0 {

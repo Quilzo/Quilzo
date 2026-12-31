@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -147,8 +148,12 @@ type Reply struct {
 // MaxReplies is how many answers are kept beside one submission.
 const MaxReplies = 20
 
-// Answered writes an answer beside a submission.
-func (st *Store) Answered(form, id string, r Reply) error {
+// ErrAnswered is said when somebody else answered in the meantime.
+var ErrAnswered = errors.New("somebody answered this one while you were writing. Read theirs first, and send yours if it is still needed")
+
+// Answered writes an answer beside a submission that had seen of them when it
+// was written, so that two people do not answer one without knowing.
+func (st *Store) Answered(form, id string, seen int, r Reply) error {
 	r.Text = strings.TrimSpace(plaintext.Clean(r.Text))
 	switch {
 	case r.By == "":
@@ -163,7 +168,19 @@ func (st *Store) Answered(form, id string, r Reply) error {
 		if len(s.Replies) >= MaxReplies {
 			return fmt.Errorf("there are %d answers beside it already, which is as many as are kept: write from your own mail from here on", MaxReplies)
 		}
+		if len(s.Replies) != seen {
+			return ErrAnswered
+		}
 		s.Replies = append(s.Replies, r)
+		return nil
+	})
+}
+
+// Unanswered takes an answer away again that could not be sent.
+func (st *Store) Unanswered(form, id string, r Reply) error {
+	r.Text = strings.TrimSpace(plaintext.Clean(r.Text))
+	return st.change(form, id, func(s *Submission) error {
+		s.Replies = slices.DeleteFunc(s.Replies, func(had Reply) bool { return had == r })
 		return nil
 	})
 }

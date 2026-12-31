@@ -90,7 +90,7 @@ func TestWhoeverBooksIsWrittenTo(t *testing.T) {
 	if err != nil || who.Token == "" || !x.Matches(who.Token) {
 		t.Fatalf("the token kept is not the one that opens it: %v", err)
 	}
-	link := "https://harts.example/visit?booking=" + x.ID + "." + who.Token + "#book"
+	link := "https://harts.example/visit?booking=" + x.ID + "." + who.Token + "&utm_source=letter#book"
 	if !strings.Contains(got[0].Body, "See it, or cancel it: "+link) || !strings.Contains(got[0].Body, "4 Mill Lane, Leeds") {
 		t.Errorf("the letter:\n%s", got[0].Body)
 	}
@@ -208,7 +208,15 @@ type paidOrders struct {
 	err    error
 }
 
-func (p *paidOrders) Orders(context.Context, int) ([]pay.Order, error) { return p.orders, p.err }
+func (p *paidOrders) OrdersSince(_ context.Context, since time.Time) ([]pay.Order, error) {
+	var out []pay.Order
+	for _, o := range p.orders {
+		if !o.At.Before(since) {
+			out = append(out, o)
+		}
+	}
+	return out, p.err
+}
 
 // Whoever paid through one of this site's links is thanked, and whoever paid
 // the same account for something else is not this site's to write to.

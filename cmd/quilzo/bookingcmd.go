@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -120,7 +121,7 @@ func publicBookings(root string) *public.Bookings {
 // cmdBooking is `quilzo booking …`.
 func cmdBooking(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"list"}
+		args = []string{bareRuns["booking"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {
@@ -139,6 +140,25 @@ func cmdBooking(root string, args []string) error {
 		return bookingCancelCmd(root, args[1:], caller)
 	case "paid", "returned":
 		return bookingDepositCmd(root, args[0], args[1:], caller)
+	case "missed":
+		pos, flags := leadingArgs(args[1:], 1)
+		fs := flag.NewFlagSet("booking missed", flag.ContinueOnError)
+		undo := fs.Bool("undo", false, "they came after all")
+		if err := parseFlags(fs, flags, &pos, 1); err != nil {
+			return err
+		}
+		if len(pos) != 1 {
+			return errMisused{errors.New("usage: quilzo booking missed ID [--undo]")}
+		}
+		if err := missedBooking(root, pos[0], *undo, caller); err != nil {
+			return err
+		}
+		if *undo {
+			w.Human("Written down: they came.\n")
+			return nil
+		}
+		w.Human("Written down: nobody came, so nobody is asked how it was.\n")
+		return nil
 	case "pause", "resume":
 		if err := noArguments(args[1:]); err != nil {
 			return err
@@ -147,7 +167,7 @@ func cmdBooking(root string, args []string) error {
 	case "feed":
 		return bookingFeedCmd(root, args[1:], caller)
 	default:
-		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, cancel, paid, returned, pause, resume or feed", args[0])}
+		return errMisused{fmt.Errorf("unknown booking command %q; try list, setup, example, cancel, missed, paid, returned, pause, resume or feed", args[0])}
 	}
 }
 
@@ -191,6 +211,12 @@ func bookingList(root string, args []string, caller *Caller) error {
 	if err != nil {
 		return err
 	}
+	// And whoever is owed money, however long ago they came.
+	owed, err := book.Unsettled(now)
+	if err != nil {
+		return err
+	}
+	list = booking.Together(list, owed)
 	if w.JSON(map[string]any{"bookings": list}) {
 		return nil
 	}
@@ -241,10 +267,19 @@ func depositState(x booking.Busy, loc *time.Location) string {
 		return "cancelled by the visitor, deposit paid: give it back if your terms say so"
 	case !x.Live():
 		return "cancelled by the " + x.By
+	case x.Extra > 0:
+		return "DEPOSIT PAID MORE THAN ONCE: give " + count(x.Extra, "payment") + " back at your payment company"
 	case x.Paid != nil:
-		return "deposit paid"
+		return "deposit paid" + didNotCome(x)
 	}
-	return ""
+	return strings.TrimPrefix(didNotCome(x), ", ")
+}
+
+func didNotCome(x booking.Busy) string {
+	if x.Missed == nil {
+		return ""
+	}
+	return ", did not come"
 }
 
 // bookingDepositCmd says of a deposit what only a person can: that it came
@@ -516,6 +551,13 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			now := time.Now()
 			return book.List(now.AddDate(0, 0, -back), now.AddDate(0, 0, ahead))
 		},
+		Unsettled: func() ([]booking.Booking, error) {
+			book, err := openBookings(root)
+			if err != nil {
+				return nil, err
+			}
+			return book.Unsettled(time.Now())
+		},
 		Cancel: func(id string, erase bool, by admin.Actor) error {
 			return cancelBooking(root, id, erase, signedIn(by))
 		},
@@ -542,12 +584,53 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			}
 			return depositsWait(root, s)
 		},
+		Missed: func(id string, back bool, by admin.Actor) error { return missedBooking(root, id, back, signedIn(by)) },
+		Asked: func(id string) bool {
+			s, err := loadLetters(root)
+			return err != nil || !s.Sends(letters.Thanks) || saidStore(root).Has(id)
+		},
+		Unsent: func(id string) bool {
+			s := sentLetters(root)
+			return s.Stuck(letters.Booked, id) || s.Stuck(letters.Before, id) || s.Stuck(letters.Cancelled, id)
+		},
 		Told: func() bool {
 			s, err := loadLetters(root)
-			m, merr := loadMailer(root)
-			return err == nil && merr == nil && m != nil && s.Sends(letters.Cancelled)
+			if err != nil || !s.Sends(letters.Cancelled) {
+				return false
+			}
+			_, err = newPostman(root)
+			return err == nil
 		},
 	}
+}
+
+// missedBooking writes down that nobody came, so that nobody who did not is
+// asked how it was. Once they were asked it is too late: what somebody said is
+// not taken away by saying that they were never there.
+func missedBooking(root, id string, back bool, caller *Caller) error {
+	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
+		return err
+	}
+	// They may have been asked how it was. Until they say, the link they were
+	// sent can be stopped; what somebody said is not taken away by saying that
+	// they were never there.
+	if !back && saidStore(root).Has(id) {
+		return errors.New("they have said how it was, and that stays: answer it under Reviews")
+	}
+	book, err := openBookings(root)
+	if err != nil {
+		return err
+	}
+	x, err := book.Missed(id, back, time.Now())
+	if err != nil {
+		return err
+	}
+	if !back {
+		if err := saidStore(root).Unask(id); err != nil {
+			return err
+		}
+	}
+	return recordE(root, caller.auditRecord("booking.missed", "/book/"+x.Service, audit.Success, map[string]string{"booking": id, "missed": strconv.FormatBool(!back)}))
 }
 
 // bookingCalendar is the bookings ahead as a calendar file, who booked
@@ -572,11 +655,17 @@ func bookingCalendar(root string) ([]byte, error) {
 	}
 	var events []booking.Event
 	for _, b := range list {
+		if b.When.NeverPaid() && !b.When.Live() {
+			continue // held and let go: never a booking
+		}
 		title := b.When.Service
 		if setup != nil {
 			if svc, ok := setup.Service(b.When.Service); ok {
 				title = svc.Title
 			}
+		}
+		if b.When.Held() {
+			title = "Held, not paid yet: " + title
 		}
 		about := strings.TrimSpace(b.Who.Email + " " + b.Who.Phone)
 		if b.Who.Note != "" {
@@ -594,9 +683,11 @@ func bookingCalendar(root string) ([]byte, error) {
 func applyBookings(root string, pkg *feature.Package, caller *Caller) error {
 	s := *pkg.Bookings
 	s.Feed = ""
-	if prior, err := loadBookingSetup(root); err != nil {
+	prior, err := loadBookingSetup(root)
+	if err != nil {
 		return err
-	} else if prior != nil {
+	}
+	if prior != nil {
 		s.Feed, s.Paused = prior.Feed, s.Paused || prior.Paused
 	}
 	if err := s.Validate(); err != nil {
@@ -609,16 +700,32 @@ func applyBookings(root string, pkg *feature.Package, caller *Caller) error {
 	if err := atomicfile.Write(bookingSetupPath(root), append(body, '\n'), 0o600); err != nil {
 		return err
 	}
-	return recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
-		"change": "feature", "feature": pkg.Name, "version": pkg.Version, "services": fmt.Sprint(len(s.Services))}))
+	if err := recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
+		"change": "feature", "feature": pkg.Name, "version": pkg.Version, "services": fmt.Sprint(len(s.Services))})); err != nil {
+		return err
+	}
+	if !sameDeposits(prior, &s) {
+		syncPayAfterLive(root, caller)
+	}
+	return nil
 }
 
 // releaseBookings takes a package's bookings setup away: no new bookings
 // are taken, and those made stand, listed and kept for their time.
 func releaseBookings(root, pkg string, caller *Caller) error {
+	prior, err := loadBookingSetup(root)
+	if err != nil {
+		return err
+	}
 	if err := os.Remove(bookingSetupPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
-		"change": "removed with the feature", "feature": pkg}))
+	if err := recordE(root, caller.auditRecord("booking.setup", "/", audit.Success, map[string]string{
+		"change": "removed with the feature", "feature": pkg})); err != nil {
+		return err
+	}
+	if !sameDeposits(prior, nil) {
+		syncPayAfterLive(root, caller)
+	}
+	return nil
 }

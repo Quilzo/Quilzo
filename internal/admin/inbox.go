@@ -66,15 +66,6 @@ type inboxRow struct {
 	At time.Time
 }
 
-// waitingSince is when the first of what nobody has answered yet was said.
-func waitingSince(c handoff.Conversation) time.Time {
-	at := c.Last
-	for i := len(c.Messages) - 1; i >= 0 && c.Messages[i].From == handoff.Visitor; i-- {
-		at = c.Messages[i].At
-	}
-	return at
-}
-
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.inboxReady(w, r)
 	if !ok {
@@ -116,7 +107,7 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case c.Waiting():
 			row.State, row.Tone = "waiting for you", "warning"
-			row.At = waitingSince(c)
+			row.At = c.Since()
 			row.When = agoText(now.Sub(row.At))
 			first = append(first, row)
 			continue

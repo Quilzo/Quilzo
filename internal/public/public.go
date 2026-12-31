@@ -117,6 +117,9 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Zone is the clock on the business's own wall, which its hours are on.
+	// Nil is the site's (listing.Zone).
+	Zone func() *time.Location
 	// Links are the owner's own short links, read per request.
 	Links func() (*golink.Set, error)
 	// Till is the checkout an address under /buy/ leads to, by the last
@@ -185,7 +188,10 @@ type Site struct {
 	// (searchIndex). A server started before a page was published could
 	// otherwise never find it.
 	IndexLive bool
-	searchMu  sync.Mutex
+	// shelf is what is for sale, worked out once (sitetools.go).
+	shelf shelf
+
+	searchMu sync.Mutex
 	// visibleIdx is the index a visitor's search is answered from: of the
 	// pages they may read now, and nothing else, kept under visibleKey
 	// until that set changes (visibleSearch).
@@ -2121,7 +2127,7 @@ func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	}
 	if d, ok := st.business(); ok {
 		fmt.Fprintf(w, "## About the business\n\n")
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.now())), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.today())), "\n") {
 			fmt.Fprintf(w, "- %s\n", line)
 		}
 		fmt.Fprintf(w, "\n")

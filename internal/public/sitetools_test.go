@@ -103,6 +103,11 @@ func TestAnAssistantReadsFreeTimes(t *testing.T) {
 	if got := said(t, st, "free_times", map[string]any{"from": "2026-11-10"}); strings.Contains(got, "2026-11-03") || !strings.Contains(got, "2026-11-10") {
 		t.Errorf("from a day: %s", got)
 	}
+	for from, says := range map[string]string{"next Tuesday": "written such as", "10/11/2026": "written such as", "2031-01-01": "bookings are taken up to"} {
+		if got := said(t, st, "free_times", map[string]any{"from": from}); !strings.Contains(got, says) || !strings.Contains(got, "isError") {
+			t.Errorf("from %s: %s", from, got)
+		}
+	}
 	if got := said(t, st, "free_times", map[string]any{"service": "massage"}); !strings.Contains(got, "isError") {
 		t.Errorf("a service there is not: %s", got)
 	}
@@ -126,6 +131,9 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 			"description": "Iron gall, blue-black.", "availability": "in_stock", "sku": "SKU-SECRET-1"}},
 		{ID: "22222222222222222222222222222222", Fields: map[string]any{"name": "Cotton notebook", "slug": "notebook", "price": float64(1800), "currency": "GBP",
 			"description": "Rag paper, sewn. Takes ink well.", "availability": "out_of_stock"}},
+		// By the month, and with nothing said of how many there are.
+		{ID: "33333333333333333333333333333333", Fields: map[string]any{"name": "Pen club", "slug": "club", "price": float64(900), "currency": "GBP",
+			"description": "A nib in the post.", "interval": "month"}},
 	}
 	tree, _, err := collection.PutMany(st.Store, "", "products", recs, time.Now())
 	if err != nil {
@@ -133,7 +141,7 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 	}
 	set := &listing.Set{}
 	if err := set.Add(listing.Listing{Name: "catalogue", Label: "The catalogue", Collection: "products", Sort: "name", Rows: 20,
-		Fields: []string{"name", "slug", "price", "currency", "description", "availability"}}); err != nil {
+		Fields: []string{"name", "slug", "price", "currency", "description", "availability", "interval"}}); err != nil {
 		t.Fatal(err)
 	}
 	st.Listings = &listing.Resolver{Store: st.Store, Set: set, Live: func() string { return tree }}
@@ -148,7 +156,7 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 		t.Fatalf("offered %q", got)
 	}
 	got := said(t, st, "products", map[string]any{"query": "ink"})
-	for _, want := range []string{"Indigo ink", "12.00 GBP", "https://harts.example/product/indigo-ink", `\"in_stock\":false`, `\"found\":2`} {
+	for _, want := range []string{"Indigo ink", "£12.00", "https://harts.example/product/indigo-ink", `\"in_stock\":false`, `\"found\":2`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in %s", want, got)
 		}
@@ -157,6 +165,23 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 	// what the listing keeps to itself is kept here too.
 	if strings.Index(got, "Indigo") > strings.Index(got, "Cotton") || strings.Contains(got, "SECRET") {
 		t.Errorf("%s", got)
+	}
+	if got := said(t, st, "products", map[string]any{"query": "club"}); !strings.Contains(got, "£9.00 a month") || strings.Contains(got, "in_stock") {
+		t.Errorf("by the month: %s", got)
+	}
+	// The catalogue is worked out once for what is published, and again when
+	// that changes.
+	was := &st.goods()[0]
+	if &st.goods()[0] != was {
+		t.Error("worked out again for every question")
+	}
+	recs[0].Fields["price"] = float64(1300)
+	old := tree
+	if tree, _, err = collection.PutMany(st.Store, tree, "products", recs[:1], time.Now()); err != nil || tree == old {
+		t.Fatalf("not changed: %v", err)
+	}
+	if got := said(t, st, "products", map[string]any{"query": "indigo"}); !strings.Contains(got, "£13.00") {
+		t.Errorf("the price of before: %s", got)
 	}
 	if got := said(t, st, "products", map[string]any{"query": "bicycle"}); !strings.Contains(got, `\"found\":0`) {
 		t.Errorf("nothing found: %s", got)
@@ -179,5 +204,26 @@ func TestTheSiteShowsItIsItsOwners(t *testing.T) {
 	st.OpenAIProof = "abc-123"
 	if res := get(st, ProofPath, nil); res.Code != 200 || res.Body.String() != "abc-123" || !strings.HasPrefix(res.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("%d %q %v", res.Code, res.Body.String(), res.Header())
+	}
+}
+
+// A shop in Los Angeles closed for Christmas is closed there all that day,
+// wherever its site is kept.
+func TestHoursAreOnTheShopsOwnClock(t *testing.T) {
+	st := shopSite(t)
+	d, err := business.Details{}.With(map[string]string{"kind": "shop", "reach": "online", "phone": "+1 213 555 0100", "hours": "Mon-Sun 9:00-17:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Special = []business.Special{{From: "2026-12-25"}}
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Name, st.Business, st.Zone = "Hart's", func() (*business.Details, error) { return &d, nil }, func() *time.Location { return la }
+	st.Federation = &Federation{Now: func() time.Time { return time.Date(2026, 12, 25, 18, 0, 0, 0, la) }}
+	searchable(t, st)
+	if got := said(t, st, "business_details", nil); !strings.Contains(got, "25 December") {
+		t.Errorf("at six on Christmas Day it is forgotten: %s", got)
 	}
 }

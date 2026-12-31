@@ -149,7 +149,9 @@ type Operation struct {
 	// decision it should not retry.
 	Required []string
 	Writes   bool
-	// Publishes marks a write that reaches readers. It is called through
+	// Publishes marks a write that reaches readers or customers at once: the
+	// draft going live, an answer under a review, the letters customers get,
+	// a link that opens. It is called through
 	// quilzo_publish and no other tool, so the tool a host lets an agent
 	// draft with is not the one that makes the draft live.
 	Publishes bool
@@ -167,6 +169,19 @@ type Operation struct {
 	// the compliance area. Without them the operation refused there what
 	// its command allowed.
 	AlsoIn []string
+}
+
+// Tool is the tool an operation is called through.
+func (op Operation) Tool() string {
+	switch {
+	case op.isCheck():
+		return "quilzo_check"
+	case op.Publishes:
+		return "quilzo_publish"
+	case op.Writes:
+		return "quilzo_write"
+	}
+	return "quilzo_read"
 }
 
 // isCheck reports whether an operation is one of the checks that gate
@@ -348,7 +363,7 @@ func (s *Server) tools() []Tool {
 			Name: "quilzo_write",
 			Description: "Change a draft. Never publishes. Content written here is " +
 				"recorded as AI-generated.",
-			InputSchema: s.writeSchema(),
+			InputSchema: s.writeSchema("a write operation name from quilzo_find"),
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
 		},
 		{
@@ -362,13 +377,14 @@ func (s *Server) tools() []Tool {
 	if s.publishes() {
 		tools = append(tools, Tool{
 			Name: "quilzo_publish",
-			Description: "Make the draft live for readers. The checks that gate " +
-				"publishing run first and refuse if any fails.",
-			InputSchema: opSchema("a publish operation name from quilzo_find"),
+			Description: "Do what people outside see at once: make the draft live, " +
+				"after the checks that gate publishing, or change what customers are " +
+				"told, such as an answer to a review or the letters they get.",
+			InputSchema: s.writeSchema("a publish operation name from quilzo_find"),
 			// Destructive in the sense hosts read it: what readers see is
 			// replaced. Open world, because they are outside this program.
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true,
-				"idempotentHint": true, "openWorldHint": true},
+				"idempotentHint": false, "openWorldHint": true},
 		})
 	}
 	return tools
@@ -402,14 +418,14 @@ func opSchema(desc string) map[string]any {
 	}
 }
 
-// IdempotencyKey is the argument of quilzo_write that names a write, so
+// IdempotencyKey is the argument of the tools that write that names a write, so
 // the same write sent again is answered as the first time.
 const IdempotencyKey = "idempotency_key"
 
-// writeSchema is quilzo_write's input: an operation, its arguments, and,
+// writeSchema is the input of quilzo_write and quilzo_publish: an operation, its arguments, and,
 // where this server keeps keys, one naming the write.
-func (s *Server) writeSchema() map[string]any {
-	schema := opSchema("a write operation name from quilzo_find")
+func (s *Server) writeSchema(desc string) map[string]any {
+	schema := opSchema(desc)
 	if s.Once != nil {
 		schema["properties"].(map[string]any)[IdempotencyKey] = map[string]any{
 			"type": "string", "minLength": 1, "maxLength": idempotency.MaxKey,
@@ -541,8 +557,8 @@ func (s *Server) HandleContext(ctx context.Context, req Request) *Response {
 
 const instructions = "Call quilzo_find first to discover operations, and list_rules " +
 	"before you change anything: it says what never happens here. " +
-	"Writes go to a draft and never publish; publishing is quilzo_publish, " +
-	"which a person may be asked about first. Content you write is " +
+	"quilzo_write goes to a draft and never publishes; what readers or " +
+	"customers see at once is quilzo_publish, which a person may be asked about first. Content you write is " +
 	"recorded as AI-generated, which the EU AI Act requires."
 
 // initialize answers a legacy client's handshake.
@@ -681,7 +697,7 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	// does nothing else.
 	if op.Publishes && kind != "publish" {
 		return nil, &Error{Code: CodeInvalidParams,
-			Message: fmt.Sprintf("%q makes the draft live; call it through quilzo_publish", opName)}
+			Message: fmt.Sprintf("%q is seen by people outside at once; call it through quilzo_publish", opName)}
 	}
 	if !op.Publishes && kind == "publish" {
 		return nil, &Error{Code: CodeInvalidParams,
@@ -722,9 +738,9 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 
 	key, _ := p.Arguments[IdempotencyKey].(string)
 	switch {
-	case key != "" && kind != "write":
+	case key != "" && !op.Writes:
 		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
-			"%s is taken by quilzo_write alone: %s does nothing more when it is sent again", IdempotencyKey, p.Name)}
+			"%s names a write: %s does nothing more when it is sent again", IdempotencyKey, p.Name)}
 	case key != "" && s.Once == nil:
 		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
 			"this server keeps no %s, so the write would be done again each time it is sent; send it without one",
@@ -1091,16 +1107,7 @@ func (s *Server) describe(ops []Operation) string {
 		return "no operations available"
 	}
 	for _, op := range ops {
-		tool := "quilzo_read"
-		if op.Writes {
-			tool = "quilzo_write"
-		}
-		if op.Publishes {
-			tool = "quilzo_publish"
-		}
-		if op.isCheck() {
-			tool = "quilzo_check"
-		}
+		tool := op.Tool()
 		fmt.Fprintf(&b, "%s — %s\n", op.Name, op.Summary)
 		fmt.Fprintf(&b, "  call: %s{operation:%q, arguments:{...}}\n", tool, op.Name)
 		if len(op.Args) > 0 {

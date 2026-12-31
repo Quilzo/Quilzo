@@ -83,7 +83,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 		t.Error("anybody with an id sees a booking")
 	}
 	// Paid.
-	if _, _, err := book.PaidFor(id, *now); err != nil {
+	if _, _, err := book.PaidFor(id, 1, *now); err != nil {
 		t.Fatal(err)
 	}
 	if got = getPage(st, at).Body.String(); !strings.Contains(got, "Your deposit is paid and the time is yours.") || strings.Contains(got, "buy.stripe.com") {
@@ -119,7 +119,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 	}
 	// Paid after somebody else took it: it goes back, and that is said.
 	take(1)
-	if _, _, err := book.PaidFor(id, *now); err != nil {
+	if _, _, err := book.PaidFor(id, 1, *now); err != nil {
 		t.Fatal(err)
 	}
 	if got = getPage(st, at).Body.String(); !strings.Contains(got, "had gone to somebody else, so it goes back to you") {
@@ -137,7 +137,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 	u, _ = url.Parse(at)
 	id, token, _ = strings.Cut(u.Query().Get("b"), ".")
 	postTo(st, "/book/cancel", url.Values{"page": {"book"}, "id": {id}, "token": {token}})
-	if got = getPage(st, at).Body.String(); !strings.Contains(got, "Nothing was paid for it.") || len(told) != 0 {
+	if got = getPage(st, at).Body.String(); !strings.Contains(got, "No deposit has come for it.") || len(told) != 0 {
 		t.Errorf("given up while held, told %v:\n%s", told, got)
 	}
 

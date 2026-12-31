@@ -76,15 +76,17 @@ func Shown(all []Entry, answers Answers, of string, most int, business string, z
 		if len(rows) >= most {
 			break
 		}
+		a := answers[e.ID]
+		why := reason(a.Hidden)
 		who := e.Said.Name
-		if who == "" {
+		if who == "" || why != "" {
+			// A name can hold what the words were hidden for.
 			who = "A customer"
 		}
 		when := e.Day.In(zone).Format("January 2006")
 		row := map[string]any{"stars": Stars(e.Said.Stars), "out_of": fmt.Sprintf("%d out of 5", e.Said.Stars), "who": who, "what": e.What, "when": when}
 		line := fmt.Sprintf("%d out of 5, %s, %s, %s", e.Said.Stars, who, e.What, when)
-		a := answers[e.ID]
-		switch why := reason(a.Hidden); {
+		switch {
 		case why != "":
 			row["hidden"] = "The words are not shown because " + why + ". The stars are counted."
 			line += ". " + row["hidden"].(string)
@@ -93,8 +95,12 @@ func Shown(all []Entry, answers Answers, of string, most int, business string, z
 			line += ": " + strings.Join(strings.Fields(e.Said.Words), " ")
 		}
 		if a.Words != "" {
-			row["answer"], row["by"] = paragraphs(a.Words), business
-			line += " " + business + " answered: " + strings.Join(strings.Fields(a.Words), " ")
+			by := business
+			if e.Said.Changed.After(a.At) {
+				by = "Before this was changed, " + business
+			}
+			row["answer"], row["by"] = paragraphs(a.Words), by
+			line += " " + by + " answered: " + strings.Join(strings.Fields(a.Words), " ")
 		}
 		rows = append(rows, row)
 		plain = append(plain, line)

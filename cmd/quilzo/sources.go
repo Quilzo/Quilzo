@@ -94,6 +94,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	st.MemberData = &public.MemberData{Set: func() (*memberdata.Set, error) { return memberdata.Load(root) }}
 	st.Bookings = publicBookings(root)
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }
 	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }

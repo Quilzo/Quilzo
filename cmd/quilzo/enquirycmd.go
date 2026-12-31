@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/mail"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Enquiries: what somebody sent through a form and can be answered, in the
@@ -131,7 +132,8 @@ func draftEnquiry(root string, e admin.Enquiry, caller *Caller) (string, []strin
 		// one does (form.Form.Told). Otherwise their question is looked up
 		// on the pages here, and goes nowhere.
 		a := assistant.Assistant{Name: "enquiries", Title: name, UseModel: len(f.ReadBy) > 0}
-		text, sources, err = answerFrom(root, a, e.Said, caller.Name)
+		// The start of a long one says what it is about.
+		text, sources, err = answerFrom(root, a, plaintext.Clip(e.Said, assistant.MaxQuestion-3, "…"), caller.Name)
 		if err != nil && !errors.Is(err, errSiteSilent) {
 			return "", nil, err
 		}
@@ -152,9 +154,14 @@ func replyEnquiry(root string, e admin.Enquiry, text string, caller *Caller) err
 			return err
 		}
 	}
+	seen, known := len(e.Replies), e.At != 0
 	e, _, err := getEnquiry(root, e.Form, e.ID)
 	if err != nil {
 		return err
+	}
+	if !known {
+		// Named from the command line, and read just now.
+		seen = len(e.Replies)
 	}
 	st, err := openSubmissions(root)
 	if err != nil {
@@ -167,8 +174,12 @@ func replyEnquiry(root string, e admin.Enquiry, text string, caller *Caller) err
 	if len(e.Replies) >= form.MaxReplies {
 		return errors.New("this one has been answered as often as is kept: write from your own mail from here on")
 	}
-	action := "enquiry.answered"
-	if text != "" {
+	action, reply := "enquiry.answered", form.Reply{By: caller.Name, At: time.Now().Unix(), Text: text}
+	if text == "" {
+		if err := st.Answered(e.Form, e.ID, seen, reply); err != nil {
+			return err
+		}
+	} else {
 		p, err := writing(root)
 		if err != nil {
 			return err
@@ -184,18 +195,16 @@ func replyEnquiry(root string, e admin.Enquiry, text string, caller *Caller) err
 		if p.from.Business != nil {
 			m.ReplyTo = p.from.Business.Email
 		}
+		// Kept first, so that nobody else sends one in the same moment.
+		if err := st.Answered(e.Form, e.ID, seen, reply); err != nil {
+			return err
+		}
 		if err := deliverMail(mailer, m); err != nil {
-			return fmt.Errorf("it was not sent: %w", err)
+			return errors.Join(fmt.Errorf("it was not sent: %w", err), st.Unanswered(e.Form, e.ID, reply))
 		}
 		action = "enquiry.sent"
 	}
-	kept := st.Answered(e.Form, e.ID, form.Reply{By: caller.Name, Text: text})
-	// On the record whether or not it could be kept: it has gone.
-	rec := recordE(root, caller.auditRecord(action, "/forms/"+e.Form, audit.Success, map[string]string{"submission": e.ID}))
-	if kept != nil {
-		return fmt.Errorf("it was sent, and could not be kept here: %w", kept)
-	}
-	return rec
+	return recordE(root, caller.auditRecord(action, "/forms/"+e.Form, audit.Success, map[string]string{"submission": e.ID}))
 }
 
 func enquiryHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Enquiries {

@@ -4,6 +4,8 @@
 package public
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"maps"
 	"net/http"
 	"strings"
@@ -54,8 +56,9 @@ func (st *Site) productList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the catalogue could not be read", http.StatusInternalServerError)
 		return
 	}
-	tag := `"` + st.timedTag(renderTag(st.Catalogue, st.dataTree(), []string{l.Collection},
-		map[string]string{"list": r.URL.Path, "shop": st.Name, "base": base, "to": strings.Join(to, " ")}), []string{st.Catalogue}) + `"`
+	goodsTag, _ := st.goodsTag()
+	sum := sha256.Sum256([]byte(goodsTag + "\x00" + r.URL.Path + "\x00" + strings.Join(to, " ")))
+	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
 	h := w.Header()
 	h.Set("ETag", tag)
 	h.Set("Cache-Control", "public, max-age=0, must-revalidate")
@@ -63,16 +66,15 @@ func (st *Site) productList(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	rows, _, err := listing.Every(l, idx, nil, prodlist.Most)
-	if err != nil {
+	if _, _, err := listing.Every(l, idx, nil, 1); err != nil {
 		// A listing that needs to be told something, which nobody can here.
 		http.Error(w, "the catalogue's listing cannot be read whole", http.StatusInternalServerError)
 		return
 	}
-	items := make([]prodlist.Item, 0, len(rows))
-	for _, row := range st.WithPages(st.Catalogue, rows) {
-		if it, lacks := prodlist.Of(row, base, st.Name); len(lacks) == 0 {
-			items = append(items, it)
+	var items []prodlist.Item
+	for _, g := range st.goods() {
+		if len(g.lacks) == 0 {
+			items = append(items, g.Item)
 		}
 	}
 	var out []byte

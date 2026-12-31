@@ -159,13 +159,33 @@ func (s Store) Ask(about, what, of, who string, day, now time.Time) (string, err
 		return "", err
 	}
 	token, id := base64.RawURLEncoding.EncodeToString(raw), ID(about)
+	// The day on their own calendar. As a moment it was the day before for a
+	// visit in the morning east of London.
+	day = time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC)
 	return id + "/" + token, s.change(id, func(e *Entry, had bool) error {
 		if had && e.Said != nil {
 			return errors.New("they have said how it was already")
 		}
-		*e = Entry{ID: id, What: what, Of: of, Who: who, Day: day.UTC(), Asked: now.UTC(), Token: hash(token)}
+		*e = Entry{ID: id, What: what, Of: of, Who: who, Day: day, Asked: now.UTC(), Token: hash(token)}
 		return nil
 	})
+}
+
+// Has says that somebody said how one was.
+func (s Store) Has(about string) bool {
+	e, err := s.read(ID(about))
+	return err == nil && e.Said != nil
+}
+
+// Unask stops the link sent about one, unless they have said how it was.
+func (s Store) Unask(about string) error {
+	if e, err := s.read(ID(about)); errors.Is(err, ErrNoEntry) || err == nil && e.Said != nil {
+		return nil
+	}
+	if err := s.Forget(ID(about)); err != nil && !errors.Is(err, ErrNoEntry) {
+		return err
+	}
+	return nil
 }
 
 func (e Entry) opens(token string, now time.Time) bool {

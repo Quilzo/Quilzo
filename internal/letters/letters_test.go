@@ -52,10 +52,12 @@ func TestWhenEachLetterGoes(t *testing.T) {
 		want string
 	}{
 		{noon, a, "booked a"}, {noon.Add(23 * time.Hour), a, "booked a"}, {noon.Add(25 * time.Hour), a, ""},
-		{at(17, 9), a, ""}, {at(17, 10), a, "before a"}, {at(18, 11), a, "before a"}, {at(18, 12), a, ""},
+		{at(17, 9), a, ""}, {at(17, 10), a, "before a"}, {at(17, 23), a, "before a"}, {at(18, 0), a, ""}, {at(18, 9), a, ""},
 		{at(19, 9), a, ""}, {at(19, 10), a, "thanks a"}, {at(24, 9), a, "thanks a"}, {at(24, 11), a, ""},
 		{noon, off, ""}, {noon.Add(time.Hour), off, "cancelled c"}, {at(17, 10), off, ""}, {at(19, 10), off, ""},
-		{noon, order, "paid o"}, {noon.Add(49 * time.Hour), order, ""}, {at(21, 10), order, "thanks o"}, {at(27, 10), order, ""},
+		// A bank may take days to pay.
+		{noon, order, "paid o"}, {noon.Add(49 * time.Hour), order, "paid o"}, {at(21, 10), order, "paid o, thanks o"}, {at(27, 10), order, "paid o"},
+		{at(28, 13), order, ""},
 	} {
 		if got := kinds(on.Due([]About{c.what}, london, c.now, never)); got != c.want {
 			t.Errorf("at %s: %q, not %q", c.now.In(london).Format("2 Jan 15:04"), got, c.want)
@@ -253,7 +255,15 @@ func TestEachIsSentOnce(t *testing.T) {
 		if err := s.Send(Booked, "b", at, send(away)); !errors.Is(err, away) || !s.Has(Booked, "b", at.Add(time.Minute)) {
 			t.Errorf("try %d: %v", i, err)
 		}
-		at = at.Add(Again)
+		// After a quarter of an hour, then twice as long each time.
+		wait := []time.Duration{15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 2 * time.Hour, 2 * time.Hour, 2 * time.Hour, 0}[i]
+		if when, ok := s.Later(Booked, "b"); ok != (i < MaxTries-1) || ok && !when.Equal(at.Add(wait)) {
+			t.Errorf("after try %d: again at %v, %v", i, when, ok)
+		}
+		if i < MaxTries-1 && !s.Has(Booked, "b", at.Add(wait-time.Second)) {
+			t.Errorf("tried again too soon after %d", i)
+		}
+		at = at.Add(wait)
 	}
 	if !s.Has(Booked, "b", at.Add(time.Hour)) {
 		t.Error("it is tried for ever")
@@ -270,5 +280,62 @@ func TestEachIsSentOnce(t *testing.T) {
 	}
 	if err := os.WriteFile(s.path(Booked, "a"), []byte("{"), 0o600); err != nil || !s.Has(Booked, "a", noon) {
 		t.Error("one nobody can read is sent again")
+	}
+}
+
+// Nobody is asked how it was who never came, or who came or bought before
+// letters were switched on; and somebody who books and cancels all day under
+// another's address does not fill it.
+func TestWhoIsNotWrittenTo(t *testing.T) {
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, london) }
+	missed := visit("m", noon, at(18, 14))
+	missed.Missed = true
+	past := visit("p", noon.AddDate(0, 0, -5), noon.Add(-3*time.Hour))
+	order := About{ID: "o", Order: true, What: "Mug", Made: noon.AddDate(0, 0, -5), Email: "o@example.com"}
+	for _, c := range []struct {
+		a   About
+		now time.Time
+	}{{missed, at(19, 10)}, {past, at(15, 10)}, {order, at(16, 11)}} {
+		if got := kinds(on.Due([]About{c.a}, london, c.now, never)); got != "" {
+			t.Errorf("%s is written to: %s", c.a.ID, got)
+		}
+	}
+	// Booked before they were on and called off after: told.
+	old := visit("c", noon.AddDate(0, 0, -5), at(18, 14))
+	old.Cancelled = noon.Add(time.Hour)
+	if got := kinds(on.Due([]About{old}, london, noon.Add(2*time.Hour), never)); got != "cancelled c" {
+		t.Errorf("nobody tells them it is off: %q", got)
+	}
+	var many []About
+	for i := range 8 {
+		a := visit(string(rune('a'+i)), noon.Add(time.Duration(i)*time.Minute), at(18, 9+i))
+		a.ByThem = true
+		a.Email = "victim@example.com"
+		many = append(many, a)
+	}
+	if got := on.Due(many, london, at(17, 10), never); len(got) != PerAddress {
+		t.Errorf("%d reminders to one address", len(got))
+	}
+	for i := range many {
+		many[i].Cancelled = noon.Add(time.Hour)
+	}
+	if got := on.Due(many, london, noon.Add(2*time.Hour), never); len(got) != PerAddress {
+		t.Errorf("%d letters that it is off to one address", len(got))
+	}
+	// Called off by the business, each is told of; and somebody who comes on
+	// several days is reminded of each.
+	for i := range many {
+		many[i].ByThem = false
+	}
+	if got := on.Due(many, london, noon.Add(2*time.Hour), never); len(got) != len(many) {
+		t.Errorf("%d of %d are told that it is off", len(got), len(many))
+	}
+	for i := range many {
+		many[i].Cancelled, many[i].Start = time.Time{}, at(18, 14).AddDate(0, 0, i)
+	}
+	for i := range many {
+		if got := kinds(on.Due(many, london, at(17, 10).AddDate(0, 0, i), sent(Thanks))); !strings.Contains(got, "before "+many[i].ID) {
+			t.Errorf("not reminded of visit %d: %q", i, got)
+		}
 	}
 }

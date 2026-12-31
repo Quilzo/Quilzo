@@ -22,7 +22,7 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary: "where visitors and buyers came from: for each kind of place, how many came and how many booked, wrote or went to pay; and the owner's own links",
 		Detail: "Counted without cookies and joined on the day alone, so somebody who looks on Monday and books on Tuesday counts for Tuesday's place. " +
 			"says is one sentence when there is enough to say one; when it is empty there is too little to judge by, so say that and draw no conclusion. " +
-			"voucher_codes are the words a buyer can type at the checkout: write about one as it stands and never make one up. A person makes them, on the Payments screen.",
+			"voucher_codes, given to whoever may publish, are the words a buyer can type at the checkout: write about one as it stands and never make one up. A person makes them, on the Payments screen.",
 		Args:     map[string]string{"days": "how many days, ending today; 90 when left out"},
 		Keywords: []string{"buyers", "customers", "came from", "sources", "referrer", "maps", "search", "poster", "links", "qr", "channel", "marketing", "advert"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
@@ -44,11 +44,18 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 			from = append(from, map[string]any{"from": r.Title, "visitors": r.Visitors, "booked": r.Booked, "wrote": r.Wrote, "went_to_pay": r.Paying, "joined_newsletter": r.Joined})
 		}
 		links := []map[string]any{}
+		writes := authorise(root, caller, auth.ActEditDraft, "/") == nil
 		for _, l := range now.Links {
+			if !writes {
+				// As the Links screen asks.
+				break
+			}
 			links = append(links, map[string]any{"name": l.Name, "for": l.Title, "address": l.Address, "opens": l.To, "visitors": l.Came, "booked_wrote_or_went_to_pay": l.Did})
 		}
 		say := map[string]any{"days": days, "says": now.Says, "from": from, "links": links}
-		if codes, err := codesNow(root); err == nil && len(codes) > 0 {
+		// A code may have been made for a few people and told to nobody else.
+		may := authorise(root, caller, auth.ActPublish, "/") == nil
+		if codes, err := codesNow(root); may && err == nil && len(codes) > 0 {
 			var out []map[string]any
 			for _, v := range codes {
 				c := map[string]any{"code": v.Code, "takes": v.Off()}
@@ -63,7 +70,7 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 		return string(b), err
 	})
 	srv.Register(mcp.Operation{
-		Name: "link_add", NeedsRole: "publisher", Writes: true,
+		Name: "link_add", NeedsRole: "publisher", Writes: true, Publishes: true,
 		Summary: "make a short link of the owner's own for one thing they print or post, so that who comes by it is counted; its code to print is on the Links screen",
 		Detail:  "One for each poster, card, profile or partner, called what the owner would call it. It opens a page of this site and nothing else.",
 		Args: map[string]string{"title": "what it is for, such as: Poster in the window", "to": "the page it opens, such as /book; the front page when left out",

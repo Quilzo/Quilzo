@@ -52,10 +52,35 @@ func (r *payReader) Deposit(svc booking.Service, currency string) (string, bool)
 	return l.URL, true
 }
 
-// depositGrace is how long after a hold ends its deposit is still waited
-// for: somebody who pressed Pay in the last minute is at the bank's own
-// check while it passes.
-const depositGrace = 5 * time.Minute
+const (
+	// depositGrace is how long after a hold ends its deposit is still waited
+	// for: somebody who pressed Pay in the last minute is at the bank's own
+	// check while it passes.
+	depositGrace = 5 * time.Minute
+	// slowPay is how long a payment that somebody has finished and that has
+	// not arrived keeps a time: a transfer from a bank account takes days,
+	// and one that never comes must not keep it for good.
+	slowPay = 3 * 24 * time.Hour
+	// slowDay is how long before the appointment that ends in any case, so
+	// that somebody else can still take the time.
+	slowDay = 24 * time.Hour
+)
+
+// letGo says that a held booking has waited long enough. finished is when
+// somebody finished paying with a payment that has not arrived.
+func letGo(x booking.Busy, finished, now time.Time) bool {
+	if !x.Held() || now.Before(x.Hold.Add(depositGrace)) {
+		return false
+	}
+	if finished.IsZero() {
+		return true
+	}
+	until := finished.Add(slowPay)
+	if last := x.Start.Add(-slowDay); last.Before(until) {
+		until = last
+	}
+	return !now.Before(until)
+}
 
 // seeDeposits asks which of the deposits waited for were paid, writes that
 // down, and lets go of the times whose deposit did not come. It answers how
@@ -64,15 +89,11 @@ func seeDeposits(root string, now time.Time) (int, error) {
 	if movedAway(root) {
 		return 0, nil
 	}
-	setup, err := loadBookingSetup(root)
-	if err != nil || setup == nil {
-		return 0, err
-	}
 	book, err := openBookings(root)
 	if err != nil {
 		return 0, err
 	}
-	waiting, err := book.Awaiting(setup, now)
+	waiting, err := book.Awaiting(now)
 	if err != nil || len(waiting) == 0 {
 		return 0, err
 	}
@@ -85,92 +106,147 @@ func seeDeposits(root string, now time.Time) (int, error) {
 		// be asked, so nothing is let go: Bookings shows them to the owner.
 		return 0, nil
 	}
+	n, paid, err := askDeposits(root, st, book, waiting, now)
+	if serr := keepUnseen(root, st, err); serr != nil {
+		err = errors.Join(err, serr)
+	}
+	if paid > 0 {
+		// Whoever has just paid is written to now, not at the next round.
+		if _, lerr := sendLetters(root, now); lerr != nil {
+			err = errors.Join(err, lerr)
+		}
+	}
+	return n, err
+}
+
+// askDeposits is seeDeposits' question to the payment company.
+func askDeposits(root string, st payState, book *booking.Book, waiting []booking.Busy, now time.Time) (n, paid int, bad error) {
 	prov, err := payProvider(root, st.Provider)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	links, err := loadPayBook(root)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	byService := map[string]map[string]booking.Busy{}
+	byService := map[string][]booking.Busy{}
 	for _, x := range waiting {
-		if byService[x.Service] == nil {
-			byService[x.Service] = map[string]booking.Busy{}
-		}
-		byService[x.Service][x.ID] = x
+		byService[x.Service] = append(byService[x.Service], x)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	n, paid := 0, 0
-	var bad error
 	for service, held := range byService {
-		all := true
+		// Of each: in how many payments it was paid, when one that has not
+		// arrived was finished, and whether anything is not known of it,
+		// which is not the same as not paid.
+		times, slow, unsure := map[string]int{}, map[string]time.Time{}, map[string]bool{}
 		for _, l := range links.Deposits(service) {
-			if l.InMode() != prov.Mode() {
+			var since time.Time
+			sold := held[:0:0]
+			for _, x := range held {
+				// A link retired before a time was held cannot have sold it.
+				made := x.Hold.Add(-booking.HoldFor)
+				if l.Live() || l.Retired.After(made) {
+					sold = append(sold, x)
+					if since.IsZero() || made.Before(since) {
+						since = made
+					}
+				}
+			}
+			if len(sold) == 0 {
 				continue
 			}
-			orders, err := prov.PaidThrough(ctx, l)
+			var orders []pay.Order
+			switch {
+			case l.InMode() == prov.Mode():
+				orders, err = prov.PaidThrough(ctx, l, since.Add(-time.Hour))
+			case l.InMode() == pay.ModeLive:
+				// Real money, which a test key cannot ask about.
+				err = errors.New("the Stripe key is a test key, and somebody was asked for a deposit of real money before it was changed")
+			default:
+				continue // a test payment, with the shop open for real since
+			}
 			if err != nil {
-				// Not known is not unpaid.
-				bad, all = errors.Join(bad, err), false
+				bad = errors.Join(bad, err)
+				for _, x := range sold {
+					unsure[x.ID] = true
+				}
 				continue
 			}
 			for _, o := range orders {
 				id, ok := strings.CutPrefix(o.From, public.BookingRef)
-				if _, waits := held[id]; !ok || !waits {
-					continue
+				switch {
+				case !ok:
+				case o.Paid:
+					times[id]++
+				case o.At.After(slow[id]):
+					slow[id] = o.At
 				}
-				// Finished and not yet paid is a bank that takes its time.
-				delete(held, id)
-				if !o.Paid {
-					continue
-				}
-				got, first, err := book.PaidFor(id, now)
+			}
+		}
+		for _, x := range held {
+			switch {
+			case times[x.ID] > 0:
+				got, first, err := book.PaidFor(x.ID, times[x.ID], now)
 				if err != nil {
 					bad = errors.Join(bad, err)
 					continue
 				}
 				if first {
 					n, paid = n+1, paid+1
-					depositSeen(root, got)
+				}
+				if first || got.Extra > x.Extra {
+					depositSeen(root, got, first)
+				}
+			case !unsure[x.ID] && letGo(x, slow[x.ID], now):
+				if _, gone, err := book.LetGo(x.ID, now); err != nil {
+					bad = errors.Join(bad, err)
+				} else if gone {
+					n++
+					record(root, audit.Record{Action: "booking.let-go", Resource: "/book/" + x.Service, Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true})
 				}
 			}
 		}
-		if !all {
-			continue
-		}
-		for id, x := range held {
-			if !x.Held() || now.Before(x.Hold.Add(depositGrace)) {
-				continue
-			}
-			if _, gone, err := book.LetGo(id, now); err != nil {
-				bad = errors.Join(bad, err)
-			} else if gone {
-				n++
-				record(root, audit.Record{Action: "booking.let-go", Resource: "/book/" + x.Service, Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true})
-			}
-		}
 	}
-	if paid > 0 {
-		// Whoever has just paid is written to now, not at the next round.
-		if _, err := sendLetters(root, now); err != nil {
-			bad = errors.Join(bad, err)
-		}
+	return n, paid, bad
+}
+
+// keepUnseen keeps why deposits could not be asked about, for the screen,
+// when that has changed.
+func keepUnseen(root string, was payState, why error) error {
+	said := ""
+	if why != nil {
+		said = clip(why.Error(), 300)
 	}
-	return n, bad
+	if said == was.Unseen {
+		return nil
+	}
+	unlock, err := holdPay(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	st, err := loadPayState(root)
+	if err != nil || st.Provider == "" {
+		return err
+	}
+	st.Unseen = said
+	return savePayState(root, st)
 }
 
 // depositSeen records a deposit, and tells whoever takes bookings of one that
 // now stands.
-func depositSeen(root string, x booking.Busy) {
+func depositSeen(root string, x booking.Busy, first bool) {
 	what := "kept"
-	if x.Unkept() {
+	switch {
+	case x.Unkept():
 		what = "to give back"
+	case x.Extra > 0:
+		what = "kept, and paid for more than once"
 	}
 	record(root, audit.Record{Action: "booking.paid", Resource: "/book/" + x.Service, Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true,
 		Detail: map[string]string{"booking": what}})
-	if x.Live() {
+	if first && x.Live() {
 		tellOfBooking(root, "booked", x.Service, x.ID)
 	}
 }
@@ -191,7 +267,7 @@ func markPaid(root, id string, caller *Caller) error {
 	if !was.Held() {
 		return fmt.Errorf("booking %s does not wait for a deposit", id)
 	}
-	x, first, err := book.PaidFor(id, time.Now())
+	x, first, err := book.PaidFor(id, 0, time.Now())
 	if err != nil {
 		return err
 	}
@@ -240,6 +316,9 @@ func depositsWait(root string, setup *booking.Setup) string {
 	if st.Provider == "" {
 		return "payments are off, so nobody is asked for a deposit and bookings are taken without one"
 	}
+	if st.Unseen != "" {
+		return "which were paid could not be asked, so the times are kept until it can be: " + st.Unseen
+	}
 	links, err := loadPayBook(root)
 	if err != nil {
 		return "the payment links cannot be read: " + err.Error()
@@ -277,22 +356,23 @@ const DepositsEvery = 2 * time.Minute
 
 // nextDeposit is when to look next, for the part that sleeps until then.
 func nextDeposit(root string, now time.Time) (time.Time, bool) {
-	setup, err := loadBookingSetup(root)
-	if err != nil || setup == nil {
-		return time.Time{}, false
-	}
 	book, err := openBookings(root)
 	if err != nil {
 		return time.Time{}, false
 	}
-	waiting, err := book.Awaiting(setup, now)
+	waiting, err := book.Awaiting(now)
 	if err != nil || len(waiting) == 0 {
 		return time.Time{}, false
 	}
+	next := 12 * time.Hour
 	for _, x := range waiting {
-		if x.Held() && now.Before(x.Hold.Add(2*depositGrace)) {
+		switch {
+		case x.Paid == nil && now.Before(x.Hold.Add(2*depositGrace)):
+			// Held, or given up with somebody perhaps at the checkout still.
 			return now.Add(DepositsEvery), true
+		case x.Live() || now.Sub(*x.Hold) < 48*time.Hour:
+			next = time.Hour
 		}
 	}
-	return now.Add(time.Hour), true
+	return now.Add(next), true
 }

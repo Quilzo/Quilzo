@@ -21,7 +21,7 @@ func TestAVoucherIsMadeAtStripeAndTheCheckoutsTakeIt(t *testing.T) {
 	offers := []Offer{sourdough, deposit}
 	sync := func() {
 		t.Helper()
-		if _, _, err := Sync(ctx, s, b, offers, Options{ShipTo: []string{"GB"}, Done: "We post it."}.WithCodes(len(all.Live(time.Now(), s.Mode())) > 0), time.Now()); err != nil {
+		if _, _, err := Sync(ctx, s, b, offers, Options{ShipTo: []string{"GB"}, Done: "We post it."}.WithCodes(all.Live(time.Now(), s.Mode())), time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestAVoucherIsMadeAtStripeAndTheCheckoutsTakeIt(t *testing.T) {
 		}
 	}
 	bread, _ := b.Live(sourdough)
-	if len(box) != 1 || box["/v1/payment_links/"+bread.Ref] != "true" || !bread.Codes || b.CodesDue(ModeTest, true) || !b.CodesDue(ModeTest, false) {
+	if len(box) != 1 || box["/v1/payment_links/"+bread.Ref] != "true" || !bread.Codes || b.CodesDue(ModeTest, all.All) || !b.CodesDue(ModeTest, nil) {
 		t.Errorf("told %v, kept %+v", box, bread)
 	}
 	n := len(f.forms)
@@ -74,6 +74,7 @@ func TestAVoucherIsMadeAtStripeAndTheCheckoutsTakeIt(t *testing.T) {
 	if err != nil || again.Ref == v.Ref {
 		t.Errorf("made again: %+v %v", again, err)
 	}
+	f.used = 3
 	if times, active, err := s.Used(ctx, again); err != nil || times != 3 || !active {
 		t.Errorf("used %d %v %v", times, active, err)
 	}

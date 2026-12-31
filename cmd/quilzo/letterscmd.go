@@ -69,6 +69,11 @@ func changeLetters(root, action string, detail map[string]string, caller *Caller
 	if err := mayChangeLetters(root, caller); err != nil {
 		return err
 	}
+	unlock, err := atomicfile.Lock(lettersPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	s, err := loadLetters(root)
 	if err != nil {
 		return err
@@ -193,6 +198,12 @@ const (
 	lettersAhead = 400
 )
 
+// buyersAreWrittenTo says whether any letter goes to somebody who paid.
+func buyersAreWrittenTo(root string) bool {
+	s, err := loadLetters(root)
+	return err == nil && (s.Sends(letters.Paid) || s.Sends(letters.Thanks))
+}
+
 // booked is every booking near enough to write about.
 func (p *postman) booked(now time.Time) ([]letters.About, error) {
 	book, err := openBookings(p.root)
@@ -221,7 +232,7 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 }
 
 func (p *postman) aboutBooking(setup *booking.Setup, b booking.Booking) letters.About {
-	a := letters.About{ID: b.When.ID, What: b.When.Service, Of: "service:" + b.When.Service, Made: b.Who.At, Start: b.When.Start, End: b.When.End(), Name: b.Who.Name, Email: b.Who.Email}
+	a := letters.About{ID: b.When.ID, What: b.When.Service, Of: "service:" + b.When.Service, Made: b.Who.At, Start: b.When.Start, End: b.When.End(), Name: b.Who.Name, Email: b.Who.Email, Missed: b.When.Missed != nil}
 	if setup != nil {
 		if svc, ok := setup.Service(b.When.Service); ok && svc.Title != "" {
 			a.What = svc.Title
@@ -238,20 +249,20 @@ func (p *postman) aboutBooking(setup *booking.Setup, b booking.Booking) letters.
 		}
 	}
 	if !b.When.Live() {
-		a.Cancelled = *b.When.Cancelled
+		a.Cancelled, a.ByThem = *b.When.Cancelled, b.When.By == "visitor"
 		if b.When.Paid != nil && b.When.Paid.After(a.Cancelled) {
 			a.Cancelled = *b.When.Paid
 		}
 	}
 	if p.from.Base != "" && b.Who.Page != "" && b.Who.Token != "" {
-		a.Look = p.from.Base + b.Who.Page + "?" + url.Values{"booking": {b.When.ID + "." + b.Who.Token}}.Encode() + "#book"
+		a.Look = p.from.Base + b.Who.Page + "?" + url.Values{"booking": {b.When.ID + "." + b.Who.Token}, "utm_source": {"letter"}}.Encode() + "#book"
 	}
 	return a
 }
 
 // bought is what was paid for lately, read from the payment company and kept
 // nowhere. Nothing is asked for while no letter is about it.
-func (p *postman) bought() ([]letters.About, error) {
+func (p *postman) bought(now time.Time) ([]letters.About, error) {
 	if !p.setup.Sends(letters.Paid) && !p.setup.Sends(letters.Thanks) {
 		return nil, nil
 	}
@@ -265,7 +276,7 @@ func (p *postman) bought() ([]letters.About, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	orders, err := prov.Orders(ctx, 100)
+	orders, err := prov.OrdersSince(ctx, now.AddDate(0, 0, -letters.PaidWithin))
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +333,7 @@ func sendLetters(root string, now time.Time) (int, error) {
 	}
 	// A payment company that does not answer keeps nobody from hearing about
 	// their booking.
-	orders, problem := p.bought()
+	orders, problem := p.bought(now)
 	all = append(all, orders...)
 	went, failed := map[string]int{}, 0
 	due := p.setup.Due(all, p.from.Zone, now, letters.Known{Sent: func(kind, id string) bool { return p.sent.Has(kind, id, now) }, Stopped: p.stopped})
@@ -334,6 +345,11 @@ func sendLetters(root string, now time.Time) (int, error) {
 			continue
 		}
 		problem = errors.Join(problem, fmt.Errorf("a letter could not be sent: %w", err))
+		if errors.Is(err, mail.ErrNobody) {
+			// Somebody who typed their address wrong keeps nobody else from
+			// theirs.
+			continue
+		}
 		if failed++; failed >= lettersGiveUp {
 			break
 		}
@@ -400,12 +416,37 @@ func nextLetter(root string, now time.Time) (time.Time, bool) {
 	ok := false
 	if all, err := p.booked(now); err == nil {
 		at, ok = p.setup.Next(all, p.from.Zone, now)
+		if again, left := p.leftOver(all, now); left && (!ok || again.Before(at)) {
+			at, ok = again, true
+		}
 	}
 	// Nobody tells this side of a payment, so it looks.
 	if st, err := loadPayState(root); err == nil && st.Provider != "" && (p.setup.Sends(letters.Paid) || p.setup.Sends(letters.Thanks)) {
 		if look := now.Add(time.Hour); !ok || look.Before(at) {
 			at, ok = look, true
 		}
+	}
+	return at, ok
+}
+
+// leftOver is when to try again what is due and did not go: more than one pass
+// sends, or a mail server that was away.
+func (p *postman) leftOver(all []letters.About, now time.Time) (at time.Time, ok bool) {
+	if m, err := loadMailer(p.root); err != nil || m == nil {
+		// Waking up mends neither.
+		return at, false
+	}
+	due := p.setup.Due(all, p.from.Zone, now, letters.Known{Stopped: p.stopped, Sent: func(kind, id string) bool {
+		_, later := p.sent.Later(kind, id)
+		return !later
+	}})
+	for _, d := range due {
+		if t, _ := p.sent.Later(d.Kind, d.About.ID); !t.IsZero() && (!ok || t.Before(at)) {
+			at, ok = t, true
+		}
+	}
+	if !ok && len(due) > 0 {
+		at, ok = now.Add(time.Minute), true
 	}
 	return at, ok
 }
@@ -426,7 +467,11 @@ func sayCancelled(root, id string, now time.Time) (bool, error) {
 		return false, err
 	}
 	x, err := book.Find(id)
-	if err != nil || x.Live() || !now.Before(x.Start) || p.sent.Has(letters.Cancelled, id, now) {
+	switch {
+	case err != nil || x.Live() || !now.Before(x.Start) || p.sent.Has(letters.Cancelled, id, now):
+		return false, nil
+	case x.NeverPaid() && x.By != "site", now.Sub(*x.Cancelled) > 24*time.Hour:
+		// It was never theirs, or it is old news.
 		return false, nil
 	}
 	who, err := book.ReadDetails(id)
@@ -525,7 +570,7 @@ func lettersHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Letter
 		Test: func(to string, by admin.Actor) (int, error) { return testLetters(root, to, signedIn(by)) },
 		Look: func(kind string) (letters.Letter, error) { return lookAtLetter(root, kind) },
 		Friend: func(on bool, words, to, code string, by admin.Actor) error {
-			return setFriend(root, on, words, to, code, signedIn(by))
+			return setFriend(root, on, friendSet{&words, &to, &code}, signedIn(by))
 		},
 	}
 }
@@ -541,7 +586,7 @@ const lettersUsage = "usage: quilzo letters show\n" +
 // cmdLetters is `quilzo letters …`.
 func cmdLetters(root string, args []string) error {
 	if len(args) == 0 {
-		args = []string{"show"}
+		args = []string{bareRuns["letters"]}
 	}
 	caller := resolveCaller(root, flagToken)
 	switch args[0] {

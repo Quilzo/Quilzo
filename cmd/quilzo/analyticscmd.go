@@ -53,7 +53,7 @@ func cmdAnalytics(root string, args []string) error {
 		w.Human("  %6d  %s\n", p.Count, p.Name)
 	}
 	for _, b := range buyers {
-		w.Human("  %sfrom%s %s  %d, of whom %d booked, wrote or went to pay\n", dim, reset, printable(b.Title), b.Visitors, b.Did())
+		w.Human("  %sfrom%s %s  %d, of whom %d booked, wrote or went to pay\n", dim, reset, printable(b.Title), b.Visitors, b.Did)
 	}
 	if says != "" {
 		w.Human("  %s\n", says)

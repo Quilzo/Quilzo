@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,7 +14,10 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/letters"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Bring a friend (internal/letters/friend.go): the page that the thank-you
@@ -22,18 +26,30 @@ import (
 // friendTitle is what the link is for, as Links and Analytics show it.
 const friendTitle = "Bring a friend"
 
-func setFriend(root string, on bool, words, to, code string, caller *Caller) error {
+// friendSet is what changes about it: nil leaves a piece as it was.
+type friendSet struct{ words, to, code *string }
+
+func setFriend(root string, on bool, set friendSet, caller *Caller) error {
 	s, err := loadLetters(root)
 	if err != nil {
 		return err
 	}
 	var f *letters.Friend
 	if on {
-		f = &letters.Friend{Words: strings.Join(strings.Fields(words), " "), Code: pay.CleanCode(code)}
+		f = &letters.Friend{}
+		if s.Friend != nil {
+			*f = *s.Friend
+		}
+		if set.words != nil {
+			f.Words = strings.Join(strings.Fields(*set.words), " ")
+		}
 		if f.Words == letters.FriendWords {
 			f.Words = ""
 		}
-		if f.Code != "" {
+		if set.code != nil {
+			f.Code = pay.CleanCode(*set.code)
+		}
+		if f.Code != "" && set.code != nil {
 			if _, ok := codeNow(root, f.Code); !ok {
 				return fmt.Errorf("%s is not a code anybody can use; make it under Payments first", f.Code)
 			}
@@ -41,17 +57,17 @@ func setFriend(root string, on bool, words, to, code string, caller *Caller) err
 		if err := mayChangeLetters(root, caller); err != nil {
 			return err
 		}
-		if strings.TrimSpace(to) == "" {
-			to = "/"
-		}
 		// The link it had, so that one passed on last month still counts.
-		name := ""
+		name, to := "", "/"
 		if s.Friend != nil {
 			if all, err := loadGoLinks(root); err == nil {
-				if _, ok := all.Get(s.Friend.Link); ok {
-					name = s.Friend.Link
+				if had, ok := all.Get(s.Friend.Link); ok {
+					name, to = had.Name, had.To
 				}
 			}
+		}
+		if set.to != nil {
+			to = cmp.Or(strings.TrimSpace(*set.to), "/")
 		}
 		l, err := addGoLink(root, name, friendTitle, to, caller)
 		if err != nil {
@@ -138,6 +154,8 @@ func friendNow(root string, s letters.Setup) admin.FriendNow {
 		now.Problem = "The letter says nothing of it: its link was removed, or the site has no address yet. Save it again to put that right."
 	case f.Code != "" && now.Offer == "":
 		now.Problem = "The code " + f.Code + " has ended, so the letter leaves it out."
+	case f.Code != "" && onlyBooks(root, now.To):
+		now.Problem = "The code " + f.Code + " takes something off what is sold at a Buy button, and " + now.To + " has none: a booking and its deposit take no code. Pass on a page that sells, or give no code."
 	case !s.Sends(letters.Thanks):
 		now.Problem = "The thank-you letter does not go, so nobody reads this."
 	}
@@ -156,7 +174,18 @@ func friendCmd(root string, args []string, caller *Caller) error {
 	if len(pos) != 1 || pos[0] != "on" && pos[0] != "off" || pos[0] == "off" && fs.NFlag() > 0 {
 		return errMisused{errors.New(lettersUsage)}
 	}
-	if err := setFriend(root, pos[0] == "on", *words, *to, *code, caller); err != nil {
+	var set friendSet
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "words":
+			set.words = words
+		case "to":
+			set.to = to
+		case "code":
+			set.code = code
+		}
+	})
+	if err := setFriend(root, pos[0] == "on", set, caller); err != nil {
 		return err
 	}
 	if pos[0] == "off" {
@@ -164,5 +193,21 @@ func friendCmd(root string, args []string, caller *Caller) error {
 		return nil
 	}
 	w.Human("The thank-you letter ends with it from now on. quilzo go counts who comes by it.\n")
+	if s, err := loadLetters(root); err == nil {
+		if why := friendNow(root, s).Problem; why != "" {
+			w.Human("%s%s%s\n", yellow, why, reset)
+		}
+	}
 	return nil
+}
+
+// onlyBooks says whether a page takes bookings and sells nothing.
+func onlyBooks(root, path string) bool {
+	s, err := openEncrypted(root)
+	if err != nil {
+		return false
+	}
+	pages, err := site.PagesAt(s, site.RefLive)
+	body := pages[cmp.Or(strings.Trim(path, "/"), "home")]
+	return err == nil && len(public.BookedOn(body)) > 0 && len(listing.On(body)) == 0
 }
