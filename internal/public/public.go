@@ -1634,7 +1634,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 			at = "/"
 		}
 		html = st.native(r, html, at, theirs)
-		html = st.annotateTools(html)
+		html = st.annotateTools(InItsWords(html))
 		return html, st.drawnTag(html, stamps), nil
 	}
 	var html, tag string

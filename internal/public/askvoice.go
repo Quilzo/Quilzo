@@ -43,6 +43,14 @@ func (st *Site) siteLang() string {
 	return "en"
 }
 
+// siteDir is the way that language runs where it is not left to right.
+func (st *Site) siteDir() string {
+	if st.Locales != nil && st.Locales.Default.Dir() == "rtl" {
+		return "rtl"
+	}
+	return ""
+}
+
 // voiceSnippet is the script and what it reads, for the end of the body.
 // Every value is the server's own: a validated assistant name, a language
 // tag from the site's configuration, and icon path data from the built-in

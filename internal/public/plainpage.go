@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/phrase"
 )
 
 // plainPage is what the site says where it has no page of its owner's to
@@ -34,16 +36,21 @@ type plainPage struct {
 }
 
 func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainPage) {
-	lang, dir, en := "en", "ltr", ""
+	lang, dir := "en", "ltr"
 	if st.Locales != nil && st.Locales.Default != "" {
 		lang, dir = string(st.Locales.Default), st.Locales.Default.Dir()
 	}
-	if lang != "en" && !strings.HasPrefix(lang, "en-") {
-		en = ` lang="en" dir="ltr"`
-	}
-	theirs := en
-	if p.own {
-		theirs = ""
+	// This program's words in the site's language, or marked as English where
+	// it has none for them; the site's own words as they are.
+	say := func(text string, own bool) (is, en string) {
+		if own {
+			return text, ""
+		}
+		is, have := phrase.Say(lang, text)
+		if !have {
+			en = ` lang="en" dir="ltr"`
+		}
+		return is, en
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -68,14 +75,14 @@ func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainP
 		class = " " + escape(p.class)
 	}
 	if p.linkText != "" {
-		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(p.linkText))
+		words, en := say(p.linkText, false)
+		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(words))
 	}
-	titled, text := en, ""
-	if p.more != "" {
-		titled = theirs
-	}
+	title, titled := say(p.title, p.own && p.more != "")
+	text := ""
 	if p.text != "" {
-		text = "<p" + theirs + ">" + escape(p.text) + "</p>\n"
+		words, en := say(p.text, p.own)
+		text = "<p" + en + ">" + escape(words) + "</p>\n"
 	}
 	page := fmt.Sprintf(`<!doctype html>
 <html lang="%s" dir="%s">
@@ -98,8 +105,8 @@ body{font-family:system-ui,sans-serif}
 %s%s%s</main>
 </body>
 </html>
-`, escape(lang), escape(dir), escape(p.title), escape(name), head, class, called, titled, escape(p.title), text, p.more, link)
-	_, _ = io.WriteString(w, st.native(r, page, r.URL.Path, false))
+`, escape(lang), escape(dir), escape(title), escape(name), head, class, called, titled, escape(title), text, p.more, link)
+	_, _ = io.WriteString(w, InItsWords(st.native(r, page, r.URL.Path, false)))
 }
 
 // NotOpen is the header, and what it says, by which an update of a Quilzo

@@ -826,7 +826,7 @@ func (st *Site) renderAsk(w http.ResponseWriter, r *http.Request, v askView, sta
 		// Built from an id checked against the library; see icon.go.
 		"Icon": template.HTML(st.iconLink()),
 		"V":    v, "Honeypot": form.Honeypot, "StampField": form.StampField,
-		"Tools": !st.ToolsOff, "Voice": st.voiceHTML(v.Assistant), "Lang": st.siteLang(),
+		"Tools": !st.ToolsOff, "Voice": st.voiceHTML(v.Assistant), "Lang": st.siteLang(), "Dir": st.siteDir(),
 	})
 }
 
@@ -882,7 +882,8 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 	if rerr != nil {
 		return "", false
 	}
-	out := st.annotateTools(st.injectHead(html, askPageName, hash, body))
+	html = st.languageOf(askPageName, askPageName, nil).in(st.injectHead(html, askPageName, hash, body))
+	out := st.annotateTools(InItsWords(html))
 	if snippet := st.voiceSnippet(v.Assistant); snippet != "" {
 		if i := strings.LastIndex(out, "</body>"); i >= 0 {
 			out = out[:i] + snippet + out[i:]
@@ -901,7 +902,7 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 // opened at the box, somebody who hears the page was told to ask another
 // question and not that the first had been answered.
 var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
-<html lang="{{.Lang}}"><head><meta charset="utf-8">
+<html lang="{{.Lang}}"{{with .Dir}} dir="{{.}}"{{end}}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.V.Assistant.Title}}</title>
 <link rel="stylesheet" href="/site.css">

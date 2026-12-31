@@ -225,12 +225,12 @@ func (st *Site) actWait(w http.ResponseWriter, r *http.Request, a assistant.Assi
 	}
 	st.writeNative(w, http.StatusOK, at, false, actTemplate, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
 		"Embedded": embedded, "Panel": panel, "Person": res.State == chatact.Person, "Failed": res.State == chatact.Failed,
-		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(),
+		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(), "Dir": st.siteDir(),
 		"Conversation": conversation, "Days": a.Keep(), "Stalled": stalled, "Stopped": stopped})
 }
 
 var actTemplate = template.Must(template.New("act").Parse(`<!doctype html>
-<html lang="{{.Lang}}"><head><meta charset="utf-8">
+<html lang="{{.Lang}}"{{with .Dir}} dir="{{.}}"{{end}}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.A.Title}}</title>

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/markup"
 )
 
 // Which part of a page a value on it came from.
@@ -54,7 +55,7 @@ func RenderTraced(src string, data map[string]any, mark Marker) (string, error) 
 	if err := walk(nodes, data, &out, b, 0); err != nil {
 		return "", err
 	}
-	return out.String(), nil
+	return markup.Distinct(out.String()), nil
 }
 
 // path is where a value named p in the template is in the data.

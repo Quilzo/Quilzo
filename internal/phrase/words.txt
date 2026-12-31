@@ -1,0 +1,2133 @@
+# What this program says on a site's own pages, in the languages people add
+# most. One phrase to a paragraph: the English first, then a line for each
+# language it is certain in. A phrase with no line for a language stays
+# English there, and is marked as English for a screen reader.
+#
+# "button: Ask" is the phrase only where it is all of a button, for a word
+# short enough to be somebody's own elsewhere. "~" is found inside a longer
+# text. {1} is what stands there, {d1} a date and {n1} a number.
+
+Skip to main content
+es Saltar al contenido principal
+fr Aller au contenu principal
+de Zum Hauptinhalt springen
+it Vai al contenuto principale
+pt Ir para o conteúdo principal
+nl Naar de hoofdinhoud
+pl Przejdź do głównej treści
+ar انتقل إلى المحتوى الرئيسي
+hi मुख्य सामग्री पर जाएँ
+ne मुख्य सामग्रीमा जानुहोस्
+zh 跳到主要内容
+ja 本文へ移動
+
+a: Account
+es Cuenta
+fr Compte
+de Konto
+it Account
+pt Conta
+nl Account
+pl Konto
+ar الحساب
+hi खाता
+ne खाता
+zh 账户
+ja アカウント
+
+Stop the moving background
+es Detener el fondo en movimiento
+fr Arrêter l’arrière-plan animé
+de Bewegten Hintergrund anhalten
+it Ferma lo sfondo in movimento
+pt Parar o fundo em movimento
+nl Bewegende achtergrond stoppen
+pl Zatrzymaj ruchome tło
+ar إيقاف الخلفية المتحركة
+hi हिलती पृष्ठभूमि रोकें
+zh 停止背景动画
+ja 背景の動きを止める
+
+Search this site
+es Buscar en este sitio
+fr Rechercher sur ce site
+de Diese Website durchsuchen
+it Cerca nel sito
+pt Pesquisar neste site
+nl Zoeken op deze site
+pl Szukaj w tej witrynie
+ar البحث في هذا الموقع
+hi इस साइट पर खोजें
+ne यस साइटमा खोज्नुहोस्
+zh 搜索本站
+ja このサイトを検索
+
+button: Search
+es Buscar
+fr Rechercher
+de Suchen
+it Cerca
+pt Pesquisar
+nl Zoeken
+pl Szukaj
+ar بحث
+hi खोजें
+ne खोज्नुहोस्
+zh 搜索
+ja 検索
+
+legend: Show
+es Mostrar
+fr Afficher
+de Anzeigen
+it Mostra
+pt Mostrar
+nl Tonen
+pl Pokaż
+ar عرض
+hi दिखाएँ
+ne देखाउनुहोस्
+zh 显示
+ja 表示
+
+Nothing here yet.
+es Todavía no hay nada aquí.
+fr Rien ici pour le moment.
+de Hier ist noch nichts.
+it Qui non c’è ancora nulla.
+pt Ainda não há nada aqui.
+nl Hier staat nog niets.
+pl Nic tu jeszcze nie ma.
+ar لا يوجد شيء هنا بعد.
+hi यहाँ अभी कुछ नहीं है।
+ne यहाँ अहिलेसम्म केही छैन।
+zh 这里还没有内容。
+ja まだ何もありません。
+
+Scroll for more.
+es Desplácese para ver más.
+fr Faites défiler pour en voir plus.
+de Scrollen, um mehr zu sehen.
+it Scorri per vedere altro.
+pt Deslize para ver mais.
+nl Scroll voor meer.
+pl Przewiń, aby zobaczyć więcej.
+ar مرّر لرؤية المزيد.
+hi और देखने के लिए स्क्रॉल करें।
+ne थप हेर्न स्क्रोल गर्नुहोस्।
+zh 滚动查看更多。
+ja スクロールすると続きが見られます。
+
+Your question
+es Su pregunta
+fr Votre question
+de Ihre Frage
+it La tua domanda
+pt A sua pergunta
+nl Uw vraag
+pl Twoje pytanie
+ar سؤالك
+hi आपका प्रश्न
+ne तपाईंको प्रश्न
+zh 您的问题
+ja ご質問
+
+button: Ask
+es Preguntar
+fr Poser la question
+de Fragen
+it Chiedi
+pt Perguntar
+nl Vragen
+pl Zapytaj
+ar اسأل
+hi पूछें
+ne सोध्नुहोस्
+zh 提问
+ja 質問する
+
+Or try
+es O pruebe
+fr Ou essayez
+de Oder versuchen Sie
+it Oppure prova
+pt Ou experimente
+nl Of probeer
+pl Lub spróbuj
+ar أو جرّب
+hi या आज़माएँ
+zh 或者试试
+ja またはこちら
+
+h2: Comments
+es Comentarios
+fr Commentaires
+de Kommentare
+it Commenti
+pt Comentários
+nl Reacties
+pl Komentarze
+ar التعليقات
+hi टिप्पणियाँ
+ne टिप्पणीहरू
+zh 评论
+ja コメント
+
+Your comment
+es Su comentario
+fr Votre commentaire
+de Ihr Kommentar
+it Il tuo commento
+pt O seu comentário
+nl Uw reactie
+pl Twój komentarz
+ar تعليقك
+hi आपकी टिप्पणी
+ne तपाईंको टिप्पणी
+zh 您的评论
+ja コメント
+
+Posting needs an account on this site, and a person reads each post before it is shown.
+es Para publicar hace falta una cuenta en este sitio, y una persona lee cada mensaje antes de mostrarlo.
+fr Pour publier, il faut un compte sur ce site, et une personne lit chaque message avant qu’il soit affiché.
+de Zum Schreiben brauchen Sie ein Konto auf dieser Website, und ein Mensch liest jeden Beitrag, bevor er erscheint.
+it Per pubblicare serve un account su questo sito, e una persona legge ogni messaggio prima che venga mostrato.
+nl Om te plaatsen hebt u een account op deze site nodig, en een mens leest elk bericht voordat het verschijnt.
+pl Aby pisać, trzeba mieć konto w tej witrynie, a każdy wpis przed publikacją czyta człowiek.
+zh 发布需要本站账户，每条内容都会经人工阅读后才显示。
+ja 投稿にはこのサイトのアカウントが必要です。投稿は人が確認してから表示されます。
+
+Posting needs an account on this site.
+es Para publicar hace falta una cuenta en este sitio.
+fr Pour publier, il faut un compte sur ce site.
+de Zum Schreiben brauchen Sie ein Konto auf dieser Website.
+it Per pubblicare serve un account su questo sito.
+pt Para publicar, precisa de uma conta neste site.
+nl Om te plaatsen hebt u een account op deze site nodig.
+pl Aby pisać, trzeba mieć konto w tej witrynie.
+ar يلزم حساب في هذا الموقع للنشر.
+hi पोस्ट करने के लिए इस साइट पर खाता चाहिए।
+ne पोस्ट गर्न यस साइटमा खाता चाहिन्छ।
+zh 发布需要本站账户。
+ja 投稿にはこのサイトのアカウントが必要です。
+
+a: Sign in
+es Iniciar sesión
+fr Se connecter
+de Anmelden
+it Accedi
+pt Entrar
+nl Inloggen
+pl Zaloguj się
+ar تسجيل الدخول
+hi साइन इन करें
+ne साइन इन गर्नुहोस्
+zh 登录
+ja サインイン
+
+button: Post
+es Publicar
+fr Publier
+de Veröffentlichen
+it Pubblica
+pt Publicar
+nl Plaatsen
+pl Opublikuj
+ar نشر
+hi पोस्ट करें
+ne पोस्ट गर्नुहोस्
+zh 发布
+ja 投稿する
+
+h2: What's on
+es Próximos eventos
+fr Événements à venir
+de Veranstaltungen
+it Prossimi eventi
+pt Próximos eventos
+nl Agenda
+pl Nadchodzące wydarzenia
+ar الفعاليات القادمة
+hi आगामी कार्यक्रम
+ne आगामी कार्यक्रमहरू
+zh 近期活动
+ja 今後のイベント
+
+No events are listed here yet.
+
+Nothing is planned just now.
+es Por ahora no hay nada previsto.
+fr Rien n’est prévu pour le moment.
+de Zurzeit ist nichts geplant.
+it Al momento non c’è nulla in programma.
+pt Por enquanto, não há nada previsto.
+nl Er staat nu niets gepland.
+pl Na razie nic nie jest zaplanowane.
+ar لا يوجد شيء مقرر حالياً.
+hi अभी कुछ तय नहीं है।
+ne अहिले केही तय छैन।
+zh 目前没有安排。
+ja 現在、予定はありません。
+
+a: Tickets
+es Entradas
+fr Billets
+de Tickets
+it Biglietti
+nl Tickets
+pl Bilety
+ar التذاكر
+hi टिकट
+ne टिकट
+zh 门票
+ja チケット
+
+Add to calendar
+es Añadir al calendario
+fr Ajouter au calendrier
+de Zum Kalender hinzufügen
+it Aggiungi al calendario
+pt Adicionar ao calendário
+nl Toevoegen aan agenda
+pl Dodaj do kalendarza
+ar أضف إلى التقويم
+hi कैलेंडर में जोड़ें
+ne क्यालेन्डरमा थप्नुहोस्
+zh 添加到日历
+ja カレンダーに追加
+
+Add to your calendar
+es Añadir a su calendario
+fr Ajouter à votre calendrier
+de Zu Ihrem Kalender hinzufügen
+it Aggiungi al tuo calendario
+pt Adicionar ao seu calendário
+nl Toevoegen aan uw agenda
+pl Dodaj do swojego kalendarza
+ar أضف إلى تقويمك
+hi अपने कैलेंडर में जोड़ें
+ne आफ्नो क्यालेन्डरमा थप्नुहोस्
+zh 添加到您的日历
+ja カレンダーに追加
+
+Subscribe to these in your calendar
+
+h2: Latest posts
+es Últimas entradas
+fr Derniers articles
+de Neueste Beiträge
+it Ultimi articoli
+pt Publicações recentes
+nl Nieuwste berichten
+pl Najnowsze wpisy
+ar أحدث المقالات
+hi नई पोस्ट
+ne नयाँ पोस्टहरू
+zh 最新文章
+ja 最新の記事
+
+No posts are listed here yet.
+
+There are no posts this far back.
+
+Nothing has been written here yet.
+es Todavía no se ha escrito nada aquí.
+fr Rien n’a encore été écrit ici.
+de Hier wurde noch nichts geschrieben.
+it Qui non è stato ancora scritto nulla.
+pt Ainda não foi escrito nada aqui.
+nl Hier is nog niets geschreven.
+pl Nic tu jeszcze nie napisano.
+ar لم يُكتب شيء هنا بعد.
+hi यहाँ अभी कुछ नहीं लिखा गया है।
+ne यहाँ अहिलेसम्म केही लेखिएको छैन।
+zh 这里还没有文章。
+ja まだ記事はありません。
+
+Newer posts
+es Entradas más recientes
+fr Articles plus récents
+de Neuere Beiträge
+it Articoli più recenti
+pt Publicações mais recentes
+nl Nieuwere berichten
+pl Nowsze wpisy
+ar مقالات أحدث
+hi नई पोस्ट
+ne नयाँ पोस्टहरू
+zh 较新的文章
+ja 新しい記事
+
+Older posts
+es Entradas anteriores
+fr Articles plus anciens
+de Ältere Beiträge
+it Articoli meno recenti
+pt Publicações mais antigas
+nl Oudere berichten
+pl Starsze wpisy
+ar مقالات أقدم
+hi पुरानी पोस्ट
+ne पुराना पोस्टहरू
+zh 较早的文章
+ja 古い記事
+
+All posts
+es Todas las entradas
+fr Tous les articles
+de Alle Beiträge
+it Tutti gli articoli
+pt Todas as publicações
+nl Alle berichten
+pl Wszystkie wpisy
+ar جميع المقالات
+hi सभी पोस्ट
+ne सबै पोस्टहरू
+zh 所有文章
+ja すべての記事
+
+Follow these in a feed reader
+
+h2: Work it out
+
+This part of the page is not available here.
+
+Cookie choices
+es Opciones de cookies
+fr Choix des cookies
+de Cookie-Einstellungen
+it Scelte sui cookie
+pt Opções de cookies
+nl Cookiekeuzes
+pl Ustawienia plików cookie
+ar خيارات ملفات تعريف الارتباط
+hi कुकी विकल्प
+ne कुकी विकल्पहरू
+zh Cookie 选项
+ja Cookie の設定
+
+h2: Find us
+es Dónde estamos
+fr Nous trouver
+de So finden Sie uns
+it Dove siamo
+pt Onde estamos
+nl Hier vindt u ons
+pl Jak nas znaleźć
+ar كيف تجدنا
+hi हमारा पता
+ne हाम्रो ठेगाना
+zh 找到我们
+ja アクセス
+
+We come to you: {1}
+es Vamos a su casa: {1}
+fr Nous nous déplaçons : {1}
+de Wir kommen zu Ihnen: {1}
+it Veniamo da te: {1}
+nl Wij komen naar u toe: {1}
+pl Dojeżdżamy do klienta: {1}
+ar نأتي إليك: {1}
+hi हम आपके पास आते हैं: {1}
+ne हामी तपाईंकहाँ आउँछौं: {1}
+zh 上门服务：{1}
+ja 出張対応：{1}
+
+Show it on a map
+es Ver en el mapa
+fr Voir sur la carte
+de Auf der Karte zeigen
+it Mostra sulla mappa
+pt Ver no mapa
+nl Op de kaart tonen
+pl Pokaż na mapie
+ar عرض على الخريطة
+hi नक्शे पर देखें
+ne नक्सामा हेर्नुहोस्
+zh 在地图上查看
+ja 地図で見る
+
+When we are open
+es Horario
+fr Horaires d’ouverture
+de Öffnungszeiten
+it Orari di apertura
+pt Horário de funcionamento
+nl Openingstijden
+pl Godziny otwarcia
+ar ساعات العمل
+hi खुलने का समय
+ne खुल्ने समय
+zh 营业时间
+ja 営業時間
+
+Different on these days
+es Horario distinto estos días
+fr Horaires différents ces jours-là
+de Abweichend an diesen Tagen
+it Orari diversi in questi giorni
+pt Horário diferente nestes dias
+nl Anders op deze dagen
+pl Inaczej w te dni
+ar ساعات مختلفة في هذه الأيام
+hi इन दिनों समय अलग है
+ne यी दिनहरूमा समय फरक छ
+zh 以下日期时间不同
+ja 次の日は時間が異なります
+
+dd: Closed
+es Cerrado
+fr Fermé
+de Geschlossen
+it Chiuso
+pt Fechado
+nl Gesloten
+pl Nieczynne
+ar مغلق
+hi बंद
+ne बन्द
+zh 休息
+ja 休み
+
+dd: Open all day
+es Abierto las 24 horas
+fr Ouvert 24 h sur 24
+de Rund um die Uhr geöffnet
+it Aperto 24 ore su 24
+pt Aberto 24 horas
+nl Dag en nacht open
+pl Czynne całą dobę
+ar مفتوح على مدار 24 ساعة
+hi 24 घंटे खुला
+ne 24 घण्टा खुला
+zh 24 小时营业
+ja 24時間営業
+
+dt: Every day
+es Todos los días
+fr Tous les jours
+de Täglich
+it Tutti i giorni
+pt Todos os dias
+nl Elke dag
+pl Codziennie
+ar كل يوم
+hi हर दिन
+ne हरेक दिन
+zh 每天
+ja 毎日
+
+h2: What customers say
+es Lo que dicen los clientes
+fr Ce que disent nos clients
+de Das sagen unsere Kunden
+it Cosa dicono i clienti
+pt O que dizem os clientes
+nl Wat klanten zeggen
+pl Co mówią klienci
+ar ماذا يقول العملاء
+hi ग्राहक क्या कहते हैं
+ne ग्राहकहरू के भन्छन्
+zh 顾客评价
+ja お客様の声
+
+{n1} out of 5
+es {1} de 5
+fr {1} sur 5
+de {1} von 5
+it {1} su 5
+pt {1} de 5
+nl {1} van de 5
+pl {1} na 5
+ar {1} من 5
+hi 5 में से {1}
+ne 5 मध्ये {1}
+zh {1} 分（满分 5 分）
+ja 5点中{1}点
+
+Each is from somebody who booked or bought here. Every one is counted, whatever it says.
+es Cada opinión es de alguien que reservó o compró aquí. Se cuentan todas, digan lo que digan.
+fr Chaque avis vient d’une personne qui a réservé ou acheté ici. Tous sont comptés, quoi qu’ils disent.
+de Jede Bewertung stammt von jemandem, der hier gebucht oder gekauft hat. Alle zählen, egal was darin steht.
+it Ogni recensione è di chi ha prenotato o comprato qui. Contano tutte, qualunque cosa dicano.
+nl Elke beoordeling is van iemand die hier heeft geboekt of gekocht. Ze tellen allemaal mee, wat er ook in staat.
+
+h2: Get our news
+es Reciba nuestras noticias
+fr Recevoir nos nouvelles
+de Neuigkeiten erhalten
+it Ricevi le nostre novità
+pt Receba as nossas novidades
+nl Ontvang ons nieuws
+pl Otrzymuj nasze wiadomości
+ar احصل على أخبارنا
+hi हमारी खबरें पाएँ
+ne हाम्रा समाचार पाउनुहोस्
+zh 订阅我们的消息
+ja お知らせを受け取る
+
+Your email
+es Su correo electrónico
+fr Votre adresse e-mail
+de Ihre E-Mail-Adresse
+it La tua email
+pt O seu e-mail
+nl Uw e-mailadres
+pl Twój adres e-mail
+ar بريدك الإلكتروني
+hi आपका ईमेल
+ne तपाईंको इमेल
+zh 您的电子邮箱
+ja メールアドレス
+
+button: Subscribe
+es Suscribirse
+fr S’abonner
+de Abonnieren
+it Iscriviti
+nl Aanmelden
+pl Zapisz się
+ar اشترك
+hi सदस्यता लें
+ne सदस्यता लिनुहोस्
+zh 订阅
+ja 登録する
+
+Sign-ups are not taken just now.
+es Por ahora no se admiten suscripciones.
+fr Les inscriptions sont fermées pour le moment.
+de Anmeldungen sind zurzeit nicht möglich.
+it Al momento le iscrizioni sono chiuse.
+pt As inscrições estão fechadas por enquanto.
+nl Aanmelden is nu niet mogelijk.
+pl Zapisy są na razie zamknięte.
+ar التسجيل مغلق حالياً.
+zh 目前暂不接受订阅。
+ja 現在、登録を受け付けていません。
+
+We mail you a link to confirm first, and send nothing until you do. Every issue has a link to stop it.
+es Primero le enviamos un enlace para confirmar, y nada más hasta que lo haga. Cada envío lleva un enlace para darse de baja.
+fr Nous vous envoyons d’abord un lien de confirmation, et rien d’autre tant que vous n’avez pas confirmé. Chaque envoi contient un lien de désinscription.
+de Wir senden Ihnen zuerst einen Link zur Bestätigung und sonst nichts, bis Sie bestätigt haben. In jeder Ausgabe steht ein Link zum Abbestellen.
+it Prima ti inviamo un link di conferma, e nient’altro finché non confermi. Ogni invio ha un link per annullare l’iscrizione.
+nl We sturen u eerst een link om te bevestigen, en verder niets tot u dat doet. In elk bericht staat een link om u af te melden.
+pl Najpierw wyślemy link do potwierdzenia i nic więcej, dopóki go nie potwierdzisz. W każdej wiadomości jest link do rezygnacji.
+
+h2: Book a time
+es Reserve una hora
+fr Prendre rendez-vous
+de Termin buchen
+it Prenota un orario
+pt Marcar um horário
+nl Een afspraak maken
+pl Zarezerwuj termin
+ar احجز موعداً
+hi समय बुक करें
+ne समय बुक गर्नुहोस्
+zh 预约时间
+ja 予約する
+
+strong: You are booked
+es Su reserva está confirmada
+fr Votre réservation est confirmée
+de Ihr Termin ist gebucht
+it La tua prenotazione è confermata
+pt A sua reserva está confirmada
+nl Uw afspraak staat vast
+pl Rezerwacja potwierdzona
+ar تم تأكيد حجزك
+hi आपकी बुकिंग हो गई है
+ne तपाईंको बुकिङ भयो
+zh 预约成功
+ja 予約が完了しました
+
+for {d1}, {2}.
+es : {1}, {2}.
+fr  : {1}, {2}.
+de : {1}, {2}.
+it : {1}, {2}.
+pt : {1}, {2}.
+nl : {1}, {2}.
+pl : {1}, {2}.
+ar : {1}، {2}.
+hi : {1}, {2}।
+ne : {1}, {2}।
+zh ：{1}，{2}。
+ja ：{1}、{2}
+
+Keep this page's address: it is how you see this booking again, or cancel it.
+es Guarde la dirección de esta página: con ella puede volver a ver esta reserva o cancelarla.
+fr Gardez l’adresse de cette page : elle vous permet de revoir cette réservation ou de l’annuler.
+de Bewahren Sie die Adresse dieser Seite auf: Damit können Sie die Buchung wieder ansehen oder absagen.
+it Conserva l’indirizzo di questa pagina: serve a rivedere la prenotazione o ad annullarla.
+pt Guarde o endereço desta página: serve para voltar a ver esta reserva ou cancelá-la.
+nl Bewaar het adres van deze pagina: daarmee kunt u deze boeking terugzien of annuleren.
+pl Zachowaj adres tej strony: dzięki niemu możesz wrócić do tej rezerwacji lub ją odwołać.
+ar احتفظ بعنوان هذه الصفحة: به يمكنك رؤية هذا الحجز مرة أخرى أو إلغاؤه.
+zh 请保存本页网址：您可以用它再次查看或取消此预约。
+ja このページのアドレスを保存してください。予約の確認や取り消しに使います。
+
+button: Cancel this booking
+es Cancelar esta reserva
+fr Annuler cette réservation
+de Diese Buchung absagen
+it Annulla questa prenotazione
+pt Cancelar esta reserva
+nl Deze boeking annuleren
+pl Odwołaj tę rezerwację
+ar إلغاء هذا الحجز
+hi यह बुकिंग रद्द करें
+ne यो बुकिङ रद्द गर्नुहोस्
+zh 取消此预约
+ja この予約を取り消す
+
+strong: Cancelled.
+es Cancelada.
+fr Annulée.
+de Abgesagt.
+it Annullata.
+pt Cancelada.
+nl Geannuleerd.
+pl Odwołano.
+ar تم الإلغاء.
+hi रद्द हो गई।
+ne रद्द भयो।
+zh 已取消。
+ja 取り消しました。
+
+{d1} is free again.
+es {1} vuelve a estar libre.
+de {1} ist wieder frei.
+it {1} è di nuovo libero.
+nl {1} is weer vrij.
+
+Bookings are not taken here.
+es Aquí no se aceptan reservas.
+fr Les réservations ne se prennent pas ici.
+de Hier werden keine Buchungen angenommen.
+it Qui non si accettano prenotazioni.
+pt Aqui não se aceitam reservas.
+nl Hier kunt u niet boeken.
+pl Tutaj nie przyjmujemy rezerwacji.
+ar لا تُقبل الحجوزات هنا.
+zh 此处不接受预约。
+ja ここでは予約を受け付けていません。
+
+Bookings are not being taken just now.
+es Por ahora no se aceptan reservas.
+fr Les réservations sont fermées pour le moment.
+de Zurzeit werden keine Buchungen angenommen.
+it Al momento non si accettano prenotazioni.
+pt Por enquanto não se aceitam reservas.
+nl Boeken is nu niet mogelijk.
+pl Na razie nie przyjmujemy rezerwacji.
+ar لا تُقبل الحجوزات حالياً.
+hi अभी बुकिंग नहीं ली जा रही है।
+ne अहिले बुकिङ लिइँदैन।
+zh 目前暂不接受预约。
+ja 現在、予約を受け付けていません。
+
+No times are free just now. Please look again soon.
+es Por ahora no hay horas libres. Vuelva a mirar pronto.
+fr Aucun créneau n’est libre pour le moment. Revenez bientôt.
+de Zurzeit ist kein Termin frei. Bitte schauen Sie bald wieder vorbei.
+it Al momento non ci sono orari liberi. Torna a vedere presto.
+pt Por enquanto não há horários livres. Volte a ver em breve.
+nl Er zijn nu geen tijden vrij. Kijk binnenkort nog eens.
+pl Na razie nie ma wolnych terminów. Zajrzyj wkrótce.
+ar لا توجد مواعيد متاحة حالياً. يرجى المحاولة لاحقاً.
+hi अभी कोई समय खाली नहीं है। कृपया जल्द ही फिर देखें।
+ne अहिले कुनै समय खाली छैन। कृपया पछि फेरि हेर्नुहोस्।
+zh 目前没有空闲时间，请稍后再来查看。
+ja 現在、空いている時間はありません。またご確認ください。
+
+Choose a time ({1})
+es Elija una hora ({1})
+fr Choisissez une heure ({1})
+de Wählen Sie eine Uhrzeit ({1})
+it Scegli un orario ({1})
+pt Escolha um horário ({1})
+nl Kies een tijd ({1})
+pl Wybierz godzinę ({1})
+ar اختر وقتاً ({1})
+hi समय चुनें ({1})
+ne समय छान्नुहोस् ({1})
+zh 选择时间（{1}）
+ja 時間を選んでください（{1}）
+
+Later dates
+es Fechas posteriores
+fr Dates suivantes
+de Spätere Termine
+it Date successive
+pt Datas posteriores
+nl Latere data
+pl Późniejsze terminy
+ar تواريخ لاحقة
+hi बाद की तारीखें
+ne पछिका मितिहरू
+zh 更晚的日期
+ja もっと先の日付
+
+label: Your name
+es Su nombre
+fr Votre nom
+de Ihr Name
+it Il tuo nome
+pt O seu nome
+nl Uw naam
+pl Imię i nazwisko
+ar اسمك
+hi आपका नाम
+ne तपाईंको नाम
+zh 您的姓名
+ja お名前
+
+label: Telephone
+es Teléfono
+fr Téléphone
+de Telefon
+it Telefono
+pt Telefone
+nl Telefoon
+pl Telefon
+ar الهاتف
+hi फ़ोन
+ne फोन
+zh 电话
+ja 電話番号
+
+(optional)
+es (opcional)
+fr (facultatif)
+de (optional)
+it (facoltativo)
+pt (opcional)
+nl (optioneel)
+pl (opcjonalnie)
+ar (اختياري)
+hi (वैकल्पिक)
+ne (वैकल्पिक)
+zh （可选）
+ja （任意）
+
+label: Anything we should know
+es ¿Algo que debamos saber?
+fr Y a-t-il quelque chose que nous devrions savoir ?
+de Was sollten wir wissen?
+it C’è qualcosa che dovremmo sapere?
+pt Há algo que devamos saber?
+nl Is er iets dat we moeten weten?
+pl Czy jest coś, o czym powinniśmy wiedzieć?
+ar هل هناك ما يجب أن نعرفه؟
+hi क्या हमें कुछ जानना चाहिए?
+ne हामीले जान्नुपर्ने केही छ?
+zh 有什么需要我们了解的吗？
+ja 伝えておきたいこと
+
+button: Book
+es Reservar
+fr Réserver
+de Buchen
+it Prenota
+pt Reservar
+nl Boeken
+pl Zarezerwuj
+ar احجز
+hi बुक करें
+ne बुक गर्नुहोस्
+zh 预约
+ja 予約する
+
+Your name and how to reach you are kept to look after this booking, and forgotten {n1} days after it.
+es Guardamos su nombre y sus datos de contacto para atender esta reserva, y los borramos {1} días después.
+fr Votre nom et vos coordonnées sont conservés pour gérer cette réservation, puis effacés {1} jours après.
+de Ihr Name und Ihre Kontaktdaten werden für diese Buchung gespeichert und {1} Tage danach gelöscht.
+it Il tuo nome e i tuoi contatti sono conservati per gestire questa prenotazione e cancellati {1} giorni dopo.
+nl Uw naam en contactgegevens worden bewaard voor deze boeking en {1} dagen erna gewist.
+pl Twoje imię i dane kontaktowe przechowujemy na potrzeby tej rezerwacji i usuwamy {1} dni po niej.
+ar نحتفظ باسمك وبيانات الاتصال بك من أجل هذا الحجز، ونحذفها بعد {1} يوماً منه.
+zh 您的姓名和联系方式仅为此预约保存，并在预约 {1} 天后删除。
+ja お名前と連絡先はこの予約のために保存し、予約日の{1}日後に削除します。
+
+dt: Where
+es Dónde
+fr Où
+de Wo
+it Dove
+pt Onde
+nl Waar
+pl Gdzie
+ar المكان
+hi कहाँ
+ne कहाँ
+zh 地点
+ja 場所
+
+dt: Price
+es Precio
+fr Prix
+de Preis
+it Prezzo
+pt Preço
+nl Prijs
+pl Cena
+ar السعر
+hi कीमत
+ne मूल्य
+zh 价格
+ja 価格
+
+Last updated {d1}.
+es Última actualización: {1}.
+fr Dernière mise à jour : {1}.
+de Zuletzt aktualisiert: {1}.
+it Ultimo aggiornamento: {1}.
+pt Última atualização: {1}.
+nl Laatst bijgewerkt: {1}.
+pl Ostatnia aktualizacja: {1}.
+ar آخر تحديث: {1}.
+hi पिछला अपडेट: {1}।
+ne पछिल्लो अपडेट: {1}।
+zh 最后更新：{1}。
+ja 最終更新：{1}
+
+nav: Main
+es Principal
+fr Principal
+de Hauptmenü
+it Principale
+pt Principal
+nl Hoofdmenu
+pl Główne
+ar الرئيسية
+hi मुख्य
+ne मुख्य
+zh 主导航
+ja メイン
+
+nav: Breadcrumb
+es Ruta de navegación
+fr Fil d’Ariane
+de Sie sind hier
+it Percorso di navigazione
+nl Kruimelpad
+pl Ścieżka nawigacji
+ar مسار التنقل
+zh 面包屑导航
+ja パンくずリスト
+
+nav: Footer
+es Pie de página
+fr Pied de page
+de Fußzeile
+it Piè di pagina
+pt Rodapé
+nl Voettekst
+pl Stopka
+ar تذييل الصفحة
+zh 页脚
+ja フッター
+
+nav: More posts
+es Más entradas
+fr Autres articles
+de Weitere Beiträge
+it Altri articoli
+pt Mais publicações
+nl Meer berichten
+pl Więcej wpisów
+ar المزيد من المقالات
+hi और पोस्ट
+ne थप पोस्टहरू
+zh 更多文章
+ja その他の記事
+
+button: Send
+es Enviar
+fr Envoyer
+de Senden
+it Invia
+pt Enviar
+nl Versturen
+pl Wyślij
+ar إرسال
+hi भेजें
+ne पठाउनुहोस्
+zh 发送
+ja 送信
+
+~We keep your answers for {n1} days, then delete them.
+es Guardamos sus respuestas durante {1} días y después las borramos.
+fr Nous conservons vos réponses pendant {1} jours, puis nous les supprimons.
+de Wir bewahren Ihre Antworten {1} Tage auf und löschen sie dann.
+it Conserviamo le tue risposte per {1} giorni, poi le cancelliamo.
+nl We bewaren uw antwoorden {1} dagen en wissen ze daarna.
+pl Przechowujemy Twoje odpowiedzi przez {1} dni, a potem je usuwamy.
+ar نحتفظ بإجاباتك لمدة {1} يوماً ثم نحذفها.
+hi हम आपके जवाब {1} दिन रखते हैं, फिर मिटा देते हैं।
+ne हामी तपाईंका जवाफ {1} दिन राख्छौं, त्यसपछि मेटाउँछौं।
+zh 我们会保留您的回答 {1} 天，然后删除。
+ja ご回答は{1}日間保存し、その後削除します。
+
+Not sent yet. One answer needs another look.
+es Aún no se ha enviado. Revise una respuesta.
+fr Pas encore envoyé. Une réponse est à revoir.
+de Noch nicht gesendet. Bitte prüfen Sie eine Antwort.
+it Non ancora inviato. Controlla una risposta.
+pt Ainda não foi enviado. Reveja uma resposta.
+nl Nog niet verstuurd. Kijk één antwoord na.
+pl Jeszcze nie wysłano. Sprawdź jedną odpowiedź.
+ar لم يُرسل بعد. راجع إجابة واحدة.
+hi अभी नहीं भेजा गया। एक जवाब फिर से देखें।
+ne अझै पठाइएको छैन। एउटा जवाफ फेरि हेर्नुहोस्।
+zh 尚未发送。请检查一项回答。
+ja まだ送信されていません。1つの回答を確認してください。
+
+Not sent yet. {n1} answers need another look.
+es Aún no se ha enviado. Revise {1} respuestas.
+fr Pas encore envoyé. {1} réponses sont à revoir.
+de Noch nicht gesendet. Bitte prüfen Sie {1} Antworten.
+it Non ancora inviato. Controlla {1} risposte.
+pt Ainda não foi enviado. Reveja {1} respostas.
+nl Nog niet verstuurd. Kijk {1} antwoorden na.
+pl Jeszcze nie wysłano. Odpowiedzi do sprawdzenia: {1}.
+ar لم يُرسل بعد. عدد الإجابات التي يجب مراجعتها: {1}.
+hi अभी नहीं भेजा गया। {1} जवाब फिर से देखें।
+ne अझै पठाइएको छैन। {1} जवाफ फेरि हेर्नुहोस्।
+zh 尚未发送。请检查 {1} 项回答。
+ja まだ送信されていません。{1}つの回答を確認してください。
+
+title: ~Not sent yet.
+es Aún no se ha enviado.
+fr Pas encore envoyé.
+de Noch nicht gesendet.
+it Non ancora inviato.
+pt Ainda não foi enviado.
+nl Nog niet verstuurd.
+pl Jeszcze nie wysłano.
+ar لم يُرسل بعد.
+hi अभी नहीं भेजा गया।
+ne अझै पठाइएको छैन।
+zh 尚未发送。
+ja まだ送信されていません。
+
+This was not accepted. Wait a few seconds, then press the button again.
+es No se ha aceptado. Espere unos segundos y vuelva a pulsar el botón.
+fr L’envoi n’a pas été accepté. Attendez quelques secondes, puis appuyez de nouveau sur le bouton.
+de Das wurde nicht angenommen. Warten Sie ein paar Sekunden und drücken Sie dann noch einmal auf den Knopf.
+it Non è stato accettato. Aspetta qualche secondo, poi premi di nuovo il pulsante.
+nl Dit is niet aangenomen. Wacht een paar seconden en druk dan nog eens op de knop.
+pl Nie przyjęto. Poczekaj kilka sekund i naciśnij przycisk jeszcze raz.
+ar لم يُقبل الإرسال. انتظر بضع ثوانٍ ثم اضغط الزر مرة أخرى.
+zh 提交未被接受。请等几秒钟，然后再按一次按钮。
+ja 送信できませんでした。数秒待ってから、もう一度ボタンを押してください。
+
+Fill this in.
+es Rellene esta casilla.
+fr Remplissez cette case.
+de Bitte ausfüllen.
+it Compila questo campo.
+pt Preencha este campo.
+nl Vul dit in.
+pl Wypełnij to pole.
+ar املأ هذه الخانة.
+hi इसे भरें।
+ne यो भर्नुहोस्।
+zh 请填写此项。
+ja 入力してください。
+
+Choose one.
+es Elija una opción.
+fr Choisissez une option.
+de Bitte wählen.
+it Scegli un’opzione.
+pt Escolha uma opção.
+nl Kies er een.
+pl Wybierz jedną opcję.
+ar اختر واحداً.
+hi एक चुनें।
+ne एउटा छान्नुहोस्।
+zh 请选择一项。
+ja 1つ選んでください。
+
+Choose a day.
+es Elija un día.
+fr Choisissez un jour.
+de Bitte wählen Sie einen Tag.
+it Scegli un giorno.
+pt Escolha um dia.
+nl Kies een dag.
+pl Wybierz dzień.
+ar اختر يوماً.
+hi एक दिन चुनें।
+ne एउटा दिन छान्नुहोस्।
+zh 请选择日期。
+ja 日付を選んでください。
+
+Choose a file.
+es Elija un archivo.
+fr Choisissez un fichier.
+de Bitte wählen Sie eine Datei.
+it Scegli un file.
+nl Kies een bestand.
+pl Wybierz plik.
+ar اختر ملفاً.
+hi एक फ़ाइल चुनें।
+ne एउटा फाइल छान्नुहोस्।
+zh 请选择文件。
+ja ファイルを選んでください。
+
+Tick this box to send the form.
+es Marque esta casilla para enviar el formulario.
+fr Cochez cette case pour envoyer le formulaire.
+de Setzen Sie hier ein Häkchen, um das Formular zu senden.
+it Spunta questa casella per inviare il modulo.
+pt Assinale esta caixa para enviar o formulário.
+nl Vink dit vakje aan om het formulier te versturen.
+pl Zaznacz to pole, aby wysłać formularz.
+ar ضع علامة في هذا المربع لإرسال النموذج.
+hi फ़ॉर्म भेजने के लिए इस बॉक्स पर टिक करें।
+ne फाराम पठाउन यो बाकसमा चिन्ह लगाउनुहोस्।
+zh 请勾选此框以发送表单。
+ja 送信するにはここにチェックを入れてください。
+
+This is not a whole email address. One looks like name@example.com.
+es No es una dirección de correo completa. Un ejemplo: nombre@example.com.
+fr Ce n’est pas une adresse e-mail complète. Exemple : nom@example.com.
+de Das ist keine vollständige E-Mail-Adresse. Beispiel: name@example.com.
+it Non è un indirizzo email completo. Esempio: nome@example.com.
+pt Não é um endereço de e-mail completo. Exemplo: nome@example.com.
+nl Dit is geen volledig e-mailadres. Voorbeeld: naam@example.com.
+pl To nie jest pełny adres e-mail. Przykład: imie@example.com.
+ar هذا ليس عنوان بريد إلكتروني كاملاً. مثال: name@example.com
+hi यह पूरा ईमेल पता नहीं है। उदाहरण: name@example.com
+ne यो पूरा इमेल ठेगाना होइन। उदाहरण: name@example.com
+zh 这不是完整的电子邮箱地址。例如：name@example.com
+ja メールアドレスが正しくありません。例：name@example.com
+
+Fill this in again. It is private, so it is not shown here.
+es Rellénelo otra vez. Es privado, así que no se muestra aquí.
+fr Remplissez de nouveau cette case. C’est privé, donc rien n’est affiché ici.
+de Bitte noch einmal ausfüllen. Es ist vertraulich und wird hier nicht gezeigt.
+it Compila di nuovo. È riservato, quindi qui non viene mostrato.
+pt Preencha outra vez. É privado, por isso não aparece aqui.
+nl Vul dit opnieuw in. Het is privé en wordt hier niet getoond.
+pl Wypełnij ponownie. To dane prywatne, więc nie są tu pokazane.
+
+Choose the file again. A page cannot do that for you.
+es Elija el archivo otra vez. Una página no puede hacerlo por usted.
+fr Choisissez de nouveau le fichier. Une page ne peut pas le faire pour vous.
+de Bitte wählen Sie die Datei noch einmal. Eine Seite kann das nicht für Sie tun.
+it Scegli di nuovo il file. Una pagina non può farlo per te.
+nl Kies het bestand opnieuw. Een pagina kan dat niet voor u doen.
+pl Wybierz plik ponownie. Strona nie może zrobić tego za Ciebie.
+
+# The question about scripts.
+
+This site runs some scripts only if you agree. The ones it needs to work always run.
+es Este sitio solo ejecuta algunos scripts si usted acepta. Los que necesita para funcionar se ejecutan siempre.
+fr Ce site n’exécute certains scripts que si vous êtes d’accord. Ceux dont il a besoin pour fonctionner s’exécutent toujours.
+de Einige Skripte laufen auf dieser Website nur, wenn Sie zustimmen. Die für den Betrieb nötigen laufen immer.
+it Questo sito esegue alcuni script solo se accetti. Quelli necessari al funzionamento sono sempre attivi.
+pt Este site só executa alguns scripts se você concordar. Os necessários ao funcionamento são sempre executados.
+nl Deze site voert sommige scripts alleen uit als u akkoord gaat. De scripts die nodig zijn om te werken, draaien altijd.
+pl Niektóre skrypty działają na tej stronie tylko za Twoją zgodą. Te niezbędne do działania są zawsze włączone.
+zh 部分脚本仅在您同意后才会运行。网站正常工作所必需的脚本始终运行。
+ja 一部のスクリプトは、同意いただいた場合にのみ実行されます。動作に必要なものは常に実行されます。
+
+summary: Choose which
+es Elegir cuáles
+fr Choisir lesquels
+de Auswählen
+it Scegli quali
+pt Escolher quais
+nl Kies welke
+pl Wybierz, które
+ar اختر أيها
+hi चुनें कि कौन से
+ne कुन कुन छान्नुहोस्
+zh 自行选择
+ja 選択する
+
+Scripts that need your consent
+es Scripts que necesitan su consentimiento
+fr Scripts nécessitant votre consentement
+de Skripte, die Ihre Einwilligung brauchen
+it Script che richiedono il tuo consenso
+pt Scripts que precisam do seu consentimento
+nl Scripts waarvoor uw toestemming nodig is
+pl Skrypty wymagające Twojej zgody
+zh 需要您同意的脚本
+ja 同意が必要なスクリプト
+
+Preferences: remembering choices you make on this site
+
+Statistics: counting how the site is used
+
+Marketing: advertising, and following visits across sites
+
+Your browser asks sites not to sell or share your data, so these stay off.
+
+~(sends to {1})
+
+button: Save my choices
+es Guardar mis opciones
+fr Enregistrer mes choix
+de Auswahl speichern
+it Salva le mie scelte
+pt Salvar minhas escolhas
+nl Mijn keuzes opslaan
+pl Zapisz mój wybór
+ar حفظ اختياراتي
+hi मेरी पसंद सहेजें
+ne मेरो छनोट सुरक्षित गर्नुहोस्
+zh 保存我的选择
+ja 選択を保存
+
+button: Necessary only
+es Solo los necesarios
+fr Nécessaires uniquement
+de Nur notwendige
+it Solo i necessari
+pt Só os necessários
+nl Alleen noodzakelijke
+pl Tylko niezbędne
+ar الضرورية فقط
+hi केवल ज़रूरी
+ne आवश्यक मात्र
+zh 仅限必要
+ja 必要なもののみ
+
+button: Accept all
+es Aceptar todos
+fr Tout accepter
+de Alle akzeptieren
+it Accetta tutti
+pt Aceitar todos
+nl Alles accepteren
+pl Zaakceptuj wszystkie
+ar قبول الكل
+hi सभी स्वीकार करें
+ne सबै स्वीकार गर्नुहोस्
+zh 全部接受
+ja すべて許可
+
+# The pages of its own: a chatbot's, and the plain ones.
+
+Ask another question
+es Haga otra pregunta
+fr Poser une autre question
+de Weitere Frage stellen
+it Fai un’altra domanda
+pt Faça outra pergunta
+nl Stel nog een vraag
+pl Zadaj kolejne pytanie
+ar اطرح سؤالاً آخر
+hi एक और प्रश्न पूछें
+ne अर्को प्रश्न सोध्नुहोस्
+zh 再问一个问题
+ja 別の質問をする
+
+Ask something else
+es Preguntar otra cosa
+fr Poser une autre question
+de Etwas anderes fragen
+it Chiedi altro
+pt Perguntar outra coisa
+nl Iets anders vragen
+pl Zapytaj o coś innego
+ar اسأل عن شيء آخر
+hi कुछ और पूछें
+ne अरू केही सोध्नुहोस्
+zh 问别的问题
+ja 別のことを質問する
+
+h2: Sources
+es Fuentes
+fr Sources
+de Quellen
+it Fonti
+pt Fontes
+nl Bronnen
+pl Źródła
+ar المصادر
+hi स्रोत
+ne स्रोतहरू
+zh 来源
+ja 出典
+
+section: Answer
+es Respuesta
+fr Réponse
+de Antwort
+it Risposta
+pt Resposta
+nl Antwoord
+pl Odpowiedź
+ar الإجابة
+hi जवाब
+ne जवाफ
+zh 回答
+ja 回答
+
+Did this answer help?
+es ¿Le ha servido esta respuesta?
+fr Cette réponse vous a-t-elle aidé ?
+de War diese Antwort hilfreich?
+it Questa risposta ti è stata utile?
+pt Esta resposta ajudou?
+nl Heeft dit antwoord geholpen?
+pl Czy ta odpowiedź pomogła?
+ar هل كانت هذه الإجابة مفيدة؟
+hi क्या इस जवाब से मदद मिली?
+ne के यो जवाफले मद्दत गर्‍यो?
+zh 这个回答有帮助吗？
+ja この回答は役に立ちましたか？
+
+button: Yes
+es Sí
+fr Oui
+de Ja
+it Sì
+pt Sim
+nl Ja
+pl Tak
+ar نعم
+hi हाँ
+ne हो
+zh 是
+ja はい
+
+button: No
+es No
+fr Non
+de Nein
+it No
+pt Não
+nl Nee
+pl Nie
+ar لا
+hi नहीं
+ne होइन
+zh 否
+ja いいえ
+
+Talk to a person instead
+es Hablar con una persona
+fr Parler plutôt à une personne
+de Lieber mit einem Menschen sprechen
+it Parla invece con una persona
+pt Falar com uma pessoa
+nl Liever met een mens praten
+pl Porozmawiaj z człowiekiem
+ar التحدث إلى شخص
+hi किसी व्यक्ति से बात करें
+ne मान्छेसँग कुरा गर्नुहोस्
+zh 与真人交谈
+ja 人と話す
+
+What would you like to ask?
+es ¿Qué le gustaría preguntar?
+fr Que souhaitez-vous demander ?
+de Was möchten Sie fragen?
+it Cosa vorresti chiedere?
+pt O que gostaria de perguntar?
+nl Wat wilt u vragen?
+pl O co chcesz zapytać?
+ar ماذا تود أن تسأل؟
+hi आप क्या पूछना चाहते हैं?
+ne तपाईं के सोध्न चाहनुहुन्छ?
+zh 您想问什么？
+ja 何を質問しますか？
+
+Sending this starts a conversation that somebody at the business will read and answer. Unlike your questions to the assistant, it is kept: for {1} days after it last moves, then deleted. Please do not include passwords or card numbers.
+
+button: Send to a person
+es Enviar a una persona
+fr Envoyer à une personne
+de An einen Menschen senden
+it Invia a una persona
+pt Enviar a uma pessoa
+nl Naar een mens sturen
+pl Wyślij do człowieka
+ar إرسال إلى شخص
+hi किसी व्यक्ति को भेजें
+ne मान्छेलाई पठाउनुहोस्
+zh 发送给真人
+ja 人に送る
+
+~You are talking to an automated assistant, not a person.
+es Está hablando con un asistente automático, no con una persona.
+fr Vous parlez à un assistant automatique, pas à une personne.
+de Sie sprechen mit einem automatischen Assistenten, nicht mit einem Menschen.
+it Stai parlando con un assistente automatico, non con una persona.
+pt Está a falar com um assistente automático, não com uma pessoa.
+nl U praat met een automatische assistent, niet met een mens.
+pl Rozmawiasz z automatycznym asystentem, a nie z człowiekiem.
+ar أنت تتحدث إلى مساعد آلي، وليس إلى شخص.
+hi आप एक स्वचालित सहायक से बात कर रहे हैं, किसी व्यक्ति से नहीं।
+ne तपाईं स्वचालित सहायकसँग कुरा गर्दै हुनुहुन्छ, मान्छेसँग होइन।
+zh 您正在与自动助手对话，而不是真人。
+ja 自動応答のアシスタントが回答しています。人ではありません。
+
+~Answers come from this site's pages, and every sentence links to where it came from. Nothing you ask is stored.
+
+~Answers come from this site's pages, and every sentence links to where it came from. A question it cannot answer, or whose answer you say did not help, is kept for a while with email addresses, telephone and card numbers, and the names and street addresses it recognises taken out, so the site can say it better; nothing else you ask is stored.
+
+I could not find that on this site.
+es No he encontrado eso en este sitio.
+fr Je n’ai pas trouvé cela sur ce site.
+de Das habe ich auf dieser Website nicht gefunden.
+it Non l’ho trovato in questo sito.
+pt Não encontrei isso neste site.
+nl Dat heb ik op deze site niet gevonden.
+pl Nie udało mi się znaleźć tego w tej witrynie.
+ar لم أجد ذلك في هذا الموقع.
+hi मुझे यह इस साइट पर नहीं मिला।
+ne मैले यो यस साइटमा भेटिनँ।
+zh 我在本站没有找到相关内容。
+ja このサイトでは見つかりませんでした。
+
+Check what will be asked, change anything that is wrong, and press to ask it. It may make a change for you once you do.
+
+Check what will be asked, change anything that is wrong, and press to ask it. It only looks things up; it changes nothing.
+
+I have filled in what I could. Check it, change anything that is wrong, and send it yourself — nothing is sent until you do.
+
+That question could not be read.
+
+Working on it. This page shows the answer when it is ready.
+
+A person needs to look at this, and will. You do not need to ask again: once they have, the answer is shown on this page.
+
+A person needs to look at this, and will. You do not need to ask again: they answer you in a conversation of your own.
+
+Check again
+
+Go to your conversation
+
+Keep that conversation's address
+
+~to come back to it; it is the only way back. It is kept for {n1} days after it last moves, then deleted.
+
+This cannot be done just now: nothing is taking requests at the moment. If that changes in the next few minutes, the answer is shown on this page; if not, it will not be done, and you could try again later, or ask a person.
+
+This could not be finished: what was doing it stopped. You could try again later, or ask a person.
+
+This could not be answered here, and nobody has been asked to look at it. You could try again later, or contact the business another way.
+
+This could not be done just now. You could try again later, or ask a person.
+
+Page not found
+es Página no encontrada
+fr Page introuvable
+de Seite nicht gefunden
+it Pagina non trovata
+pt Página não encontrada
+nl Pagina niet gevonden
+pl Nie znaleziono strony
+ar الصفحة غير موجودة
+hi पेज नहीं मिला
+ne पृष्ठ भेटिएन
+zh 找不到页面
+ja ページが見つかりません
+
+There is nothing at this address. It may have been moved or removed.
+es No hay nada en esta dirección. Puede que se haya movido o eliminado.
+fr Il n’y a rien à cette adresse. La page a peut-être été déplacée ou supprimée.
+de Unter dieser Adresse gibt es nichts. Vielleicht wurde die Seite verschoben oder entfernt.
+it Non c’è nulla a questo indirizzo. Forse la pagina è stata spostata o rimossa.
+pt Não há nada neste endereço. A página pode ter sido movida ou removida.
+nl Er staat niets op dit adres. Misschien is de pagina verplaatst of verwijderd.
+pl Pod tym adresem nic nie ma. Strona mogła zostać przeniesiona lub usunięta.
+ar لا يوجد شيء في هذا العنوان. ربما نُقلت الصفحة أو أُزيلت.
+hi इस पते पर कुछ नहीं है। हो सकता है पेज हटा दिया गया हो या कहीं और चला गया हो।
+ne यो ठेगानामा केही छैन। पृष्ठ सारिएको वा हटाइएको हुन सक्छ।
+zh 此地址没有内容。页面可能已被移动或删除。
+ja このアドレスには何もありません。移動または削除された可能性があります。
+
+Go to the home page
+es Ir a la página de inicio
+fr Aller à la page d’accueil
+de Zur Startseite
+it Vai alla pagina iniziale
+pt Ir para a página inicial
+nl Naar de startpagina
+pl Przejdź do strony głównej
+ar الانتقال إلى الصفحة الرئيسية
+hi होम पेज पर जाएँ
+ne गृहपृष्ठमा जानुहोस्
+zh 前往首页
+ja ホームページへ
+
+Thank you
+es Gracias
+fr Merci
+de Vielen Dank
+it Grazie
+pt Obrigado
+nl Dank u wel
+pl Dziękujemy
+ar شكراً لك
+hi धन्यवाद
+ne धन्यवाद
+zh 谢谢
+ja ありがとうございます
+
+Your message has been received.
+es Hemos recibido su mensaje.
+fr Votre message a bien été reçu.
+de Ihre Nachricht ist angekommen.
+it Il tuo messaggio è stato ricevuto.
+pt A sua mensagem foi recebida.
+nl Uw bericht is ontvangen.
+pl Twoja wiadomość dotarła.
+ar تم استلام رسالتك.
+hi आपका संदेश मिल गया है।
+ne तपाईंको सन्देश प्राप्त भयो।
+zh 我们已收到您的消息。
+ja メッセージを受け取りました。
+
+Back to the site
+es Volver al sitio
+fr Retour au site
+de Zurück zur Website
+it Torna al sito
+pt Voltar ao site
+nl Terug naar de site
+pl Wróć do witryny
+ar العودة إلى الموقع
+hi साइट पर वापस जाएँ
+ne साइटमा फर्कनुहोस्
+zh 返回网站
+ja サイトに戻る
+
+Not just now
+es Ahora mismo no
+fr Pas pour le moment
+de Zurzeit nicht
+it Non in questo momento
+nl Nu even niet
+pl Nie teraz
+zh 暂时无法显示
+ja 現在ご覧いただけません
+
+This site cannot be shown at the moment. Please try again in a few minutes.
+es Este sitio no se puede mostrar en este momento. Vuelva a intentarlo en unos minutos.
+fr Ce site ne peut pas être affiché pour le moment. Réessayez dans quelques minutes.
+de Diese Website kann gerade nicht angezeigt werden. Bitte versuchen Sie es in ein paar Minuten noch einmal.
+it Al momento questo sito non può essere mostrato. Riprova tra qualche minuto.
+pt Este site não pode ser mostrado neste momento. Tente novamente dentro de alguns minutos.
+nl Deze site kan nu niet worden getoond. Probeer het over een paar minuten opnieuw.
+pl Tej witryny nie można teraz wyświetlić. Spróbuj ponownie za kilka minut.
+ar لا يمكن عرض هذا الموقع الآن. يرجى المحاولة مرة أخرى بعد بضع دقائق.
+hi यह साइट अभी नहीं दिखाई जा सकती। कृपया कुछ मिनट बाद फिर कोशिश करें।
+ne यो साइट अहिले देखाउन सकिँदैन। कृपया केही मिनेटपछि फेरि प्रयास गर्नुहोस्।
+zh 目前无法显示本站。请几分钟后再试。
+ja 現在、このサイトを表示できません。数分後にもう一度お試しください。
+
+You are offline
+es No tiene conexión
+fr Vous êtes hors connexion
+de Sie sind offline
+it Sei offline
+pt Está sem ligação à internet
+nl U bent offline
+pl Jesteś offline
+ar أنت غير متصل بالإنترنت
+hi आप ऑफ़लाइन हैं
+ne तपाईं अफलाइन हुनुहुन्छ
+zh 您已离线
+ja オフラインです
+
+This page opens when the connection is back. What you opened before may still be here.
+es Esta página se abre cuando vuelva la conexión. Lo que abrió antes puede seguir aquí.
+fr Cette page s’ouvrira au retour de la connexion. Ce que vous avez déjà ouvert est peut-être encore là.
+de Diese Seite öffnet sich, sobald die Verbindung wieder da ist. Was Sie schon geöffnet hatten, ist vielleicht noch hier.
+it Questa pagina si apre quando torna la connessione. Quello che hai già aperto potrebbe essere ancora qui.
+nl Deze pagina opent als de verbinding terug is. Wat u eerder opende, staat hier misschien nog.
+pl Ta strona otworzy się, gdy wróci połączenie. To, co było już otwarte, może nadal tu być.
+zh 恢复连接后即可打开此页面。您之前打开过的内容可能仍可查看。
+ja 接続が戻るとこのページが開きます。以前に開いたものはまだ見られるかもしれません。
+
+Try again
+es Volver a intentarlo
+fr Réessayer
+de Noch einmal versuchen
+it Riprova
+pt Tentar novamente
+nl Opnieuw proberen
+pl Spróbuj ponownie
+ar حاول مرة أخرى
+hi फिर कोशिश करें
+ne फेरि प्रयास गर्नुहोस्
+zh 重试
+ja もう一度試す
+
+# What a form asks and says about itself.
+
+Only if “{1}” is ticked.
+es Solo si ha marcado «{1}».
+fr Seulement si « {1} » est coché.
+de Nur wenn „{1}“ angekreuzt ist.
+it Solo se «{1}» è spuntato.
+pt Só se «{1}» estiver assinalado.
+nl Alleen als ‘{1}’ is aangevinkt.
+pl Tylko jeśli zaznaczono „{1}”.
+ar فقط إذا تم تحديد «{1}».
+zh 仅当勾选了“{1}”时填写。
+ja 「{1}」にチェックを入れた場合のみ。
+
+Only if “{1}” is {2}.
+es Solo si «{1}» es {2}.
+fr Seulement si « {1} » est {2}.
+de Nur wenn „{1}“ {2} ist.
+it Solo se «{1}» è {2}.
+pt Só se «{1}» for {2}.
+nl Alleen als ‘{1}’ {2} is.
+pl Tylko jeśli „{1}” to {2}.
+ar فقط إذا كان «{1}» هو {2}.
+zh 仅当“{1}”为“{2}”时填写。
+ja 「{1}」が「{2}」の場合のみ。
+
+~What your answers are for:
+es Para qué usamos sus respuestas:
+fr À quoi servent vos réponses :
+de Wofür wir Ihre Antworten brauchen:
+it A cosa servono le tue risposte:
+pt Para que servem as suas respostas:
+nl Waarvoor uw antwoorden zijn:
+pl Do czego służą Twoje odpowiedzi:
+zh 您的回答将用于：
+ja ご回答の利用目的：
+
+~We rely on {1}.
+
+This page was open for more than a day, so this was not sent. Look through what you wrote, then press the button again.
+es Esta página llevaba abierta más de un día, así que no se ha enviado. Repase lo que escribió y vuelva a pulsar el botón.
+fr Cette page était ouverte depuis plus d’un jour, donc rien n’a été envoyé. Relisez ce que vous avez écrit, puis appuyez de nouveau sur le bouton.
+de Diese Seite war länger als einen Tag offen, deshalb wurde nichts gesendet. Prüfen Sie, was Sie geschrieben haben, und drücken Sie dann noch einmal auf den Knopf.
+it Questa pagina era aperta da più di un giorno, quindi non è stato inviato nulla. Rileggi quello che hai scritto e premi di nuovo il pulsante.
+nl Deze pagina stond langer dan een dag open, daarom is dit niet verstuurd. Kijk na wat u schreef en druk dan nog eens op de knop.
+
+This form is closed just now, so this was not sent.
+es Este formulario está cerrado ahora, así que no se ha enviado.
+fr Ce formulaire est fermé pour le moment, donc rien n’a été envoyé.
+de Dieses Formular ist zurzeit geschlossen, deshalb wurde nichts gesendet.
+it Al momento questo modulo è chiuso, quindi non è stato inviato nulla.
+nl Dit formulier is nu gesloten, daarom is dit niet verstuurd.
+pl Ten formularz jest teraz zamknięty, więc nic nie wysłano.
+zh 此表单目前已关闭，因此未发送。
+ja このフォームは現在受け付けていないため、送信されませんでした。
+
+There is a character here that cannot be read. Type it again.
+
+Write a number, such as {1} or {2}.
+es Escriba un número, por ejemplo {1} o {2}.
+fr Écrivez un nombre, par exemple {1} ou {2}.
+de Bitte eine Zahl eingeben, zum Beispiel {1} oder {2}.
+it Scrivi un numero, per esempio {1} o {2}.
+pt Escreva um número, por exemplo {1} ou {2}.
+nl Vul een getal in, bijvoorbeeld {1} of {2}.
+pl Wpisz liczbę, na przykład {1} lub {2}.
+ar اكتب رقماً، مثل {1} أو {2}.
+hi एक संख्या लिखें, जैसे {1} या {2}।
+ne एउटा संख्या लेख्नुहोस्, जस्तै {1} वा {2}।
+zh 请填写数字，例如 {1} 或 {2}。
+ja 数字を入力してください（例：{1}、{2}）。
+
+Write a day, such as {1}.
+es Escriba una fecha, por ejemplo {1}.
+fr Écrivez une date, par exemple {1}.
+de Bitte ein Datum eingeben, zum Beispiel {1}.
+it Scrivi una data, per esempio {1}.
+pt Escreva uma data, por exemplo {1}.
+nl Vul een datum in, bijvoorbeeld {1}.
+pl Wpisz datę, na przykład {1}.
+ar اكتب تاريخاً، مثل {1}.
+hi एक तारीख लिखें, जैसे {1}।
+ne एउटा मिति लेख्नुहोस्, जस्तै {1}।
+zh 请填写日期，例如 {1}。
+ja 日付を入力してください（例：{1}）。
+
+Write this on one line.
+es Escríbalo en una sola línea.
+fr Écrivez cela sur une seule ligne.
+de Bitte in eine einzige Zeile schreiben.
+it Scrivilo su una sola riga.
+pt Escreva numa só linha.
+nl Schrijf dit op één regel.
+pl Napisz to w jednym wierszu.
+zh 请写在一行内。
+ja 1行で入力してください。
+
+This is {n1} letters long, and the most is {n2}. Make it shorter.
+es Tiene {1} letras y el máximo es {2}. Hágalo más corto.
+fr Ce texte fait {1} lettres et le maximum est {2}. Raccourcissez-le.
+de Das sind {1} Zeichen, höchstens {2} sind möglich. Bitte kürzen.
+it Sono {1} lettere e il massimo è {2}. Accorcialo.
+pt Tem {1} letras e o máximo é {2}. Encurte o texto.
+nl Dit zijn {1} letters en het maximum is {2}. Maak het korter.
+zh 您写了 {1} 个字，最多 {2} 个。请缩短。
+ja {1}文字あります。{2}文字以内にしてください。
+
+A lot was sent from here in a short time. Wait a minute, go back in your browser, and press the button again.
+
+What you sent could not be kept just now. Go back in your browser and try again in a few minutes.
+
+That was too much to send at once. Go back in your browser, make it shorter, and press the button again.
+
+~We keep your answers for a year, then delete them.
+es Guardamos sus respuestas durante un año y después las borramos.
+fr Nous conservons vos réponses pendant un an, puis nous les supprimons.
+de Wir bewahren Ihre Antworten ein Jahr auf und löschen sie dann.
+it Conserviamo le tue risposte per un anno, poi le cancelliamo.
+nl We bewaren uw antwoorden een jaar en wissen ze daarna.
+pl Przechowujemy Twoje odpowiedzi przez rok, a potem je usuwamy.
+ar نحتفظ بإجاباتك لمدة سنة ثم نحذفها.
+hi हम आपके जवाब एक साल रखते हैं, फिर मिटा देते हैं।
+ne हामी तपाईंका जवाफ एक वर्ष राख्छौं, त्यसपछि मेटाउँछौं।
+zh 我们会保留您的回答一年，然后删除。
+ja ご回答は1年間保存し、その後削除します。
+
+~An AI model reads your answers to help us deal with them.
+
+~We keep your answers for {1}, then delete them.
+
+# A search, a shop, reviews and the rest of what the layouts say.
+
+Answer from {1}
+es Respuesta de {1}
+fr Réponse de {1}
+de Antwort von {1}
+it Risposta di {1}
+pt Resposta de {1}
+nl Antwoord van {1}
+pl Odpowiedź: {1}
+ar إجابة من {1}
+zh 来自 {1} 的回答
+ja {1}の回答
+
+a: Ask a follow-up
+es Hacer otra pregunta
+fr Poser une question complémentaire
+de Weiterfragen
+it Fai un’altra domanda
+pt Fazer outra pergunta
+nl Doorvragen
+pl Zapytaj dalej
+zh 继续提问
+ja 続けて質問する
+
+~Every sentence links to the page it came from.
+es Cada frase enlaza con la página de la que procede.
+fr Chaque phrase renvoie à la page dont elle provient.
+de Jeder Satz verweist auf die Seite, von der er stammt.
+it Ogni frase rimanda alla pagina da cui proviene.
+nl Elke zin linkt naar de pagina waar hij vandaan komt.
+pl Każde zdanie zawiera link do strony, z której pochodzi.
+zh 每句话都附有来源页面的链接。
+ja 各文には出典ページへのリンクがあります。
+
+Nothing matched “{1}”. Every word has to appear somewhere on a page, so fewer words find more.
+es No hay resultados para «{1}». Todas las palabras tienen que aparecer en una página: con menos palabras encontrará más.
+fr Aucun résultat pour « {1} ». Tous les mots doivent figurer sur une page : avec moins de mots, vous trouverez plus.
+de Nichts gefunden zu „{1}“. Alle Wörter müssen auf einer Seite vorkommen: Mit weniger Wörtern finden Sie mehr.
+it Nessun risultato per «{1}». Tutte le parole devono comparire in una pagina: con meno parole trovi di più.
+pt Nenhum resultado para «{1}». Todas as palavras têm de aparecer numa página: com menos palavras encontra mais.
+nl Niets gevonden voor ‘{1}’. Alle woorden moeten op een pagina staan: met minder woorden vindt u meer.
+pl Brak wyników dla „{1}”. Wszystkie słowa muszą wystąpić na stronie, więc mniej słów da więcej wyników.
+ar لا توجد نتائج لـ «{1}». يجب أن تظهر كل الكلمات في الصفحة، لذا ستجد أكثر بكلمات أقل.
+zh 没有找到与“{1}”匹配的内容。页面必须包含所有词语，减少词语可以找到更多结果。
+ja 「{1}」に一致するものはありません。すべての語を含むページだけが見つかるため、語を減らすと見つかりやすくなります。
+
+Nothing matched “{1}”.
+es No hay resultados para «{1}».
+fr Aucun résultat pour « {1} ».
+de Nichts gefunden zu „{1}“.
+it Nessun risultato per «{1}».
+pt Nenhum resultado para «{1}».
+nl Niets gevonden voor ‘{1}’.
+pl Brak wyników dla „{1}”.
+ar لا توجد نتائج لـ «{1}».
+hi “{1}” के लिए कुछ नहीं मिला।
+ne “{1}” का लागि केही भेटिएन।
+zh 没有找到与“{1}”匹配的内容。
+ja 「{1}」に一致するものはありません。
+
+{n1} result(s) for “{2}”.
+es Resultados para «{2}»: {1}.
+fr Résultats pour « {2} » : {1}.
+de Ergebnisse für „{2}“: {1}.
+it Risultati per «{2}»: {1}.
+pt Resultados para «{2}»: {1}.
+nl Resultaten voor ‘{2}’: {1}.
+pl Wyniki dla „{2}”: {1}.
+ar نتائج «{2}»: {1}.
+hi “{2}” के नतीजे: {1}।
+ne “{2}” का नतिजा: {1}।
+zh “{2}”的结果：{1} 条。
+ja 「{2}」の検索結果：{1}件
+
+matched in {1}
+
+a: Buy for {1}
+es Comprar por {1}
+fr Acheter pour {1}
+de Kaufen für {1}
+it Acquista a {1}
+pt Comprar por {1}
+nl Kopen voor {1}
+pl Kup za {1}
+ar اشترِ مقابل {1}
+hi {1} में खरीदें
+ne {1} मा किन्नुहोस्
+zh 购买（{1}）
+ja 購入（{1}）
+
+a: Buy
+es Comprar
+fr Acheter
+de Kaufen
+it Acquista
+pt Comprar
+nl Kopen
+pl Kup
+ar شراء
+hi खरीदें
+ne किन्नुहोस्
+zh 购买
+ja 購入
+
+span: for {1}
+es para {1}
+fr pour {1}
+de für {1}
+it per {1}
+pt para {1}
+nl voor {1}
+pl : {1}
+ar : {1}
+hi : {1}
+ne : {1}
+zh ：{1}
+ja ：{1}
+
+span: edited
+es editado
+fr modifié
+de bearbeitet
+it modificato
+pt editado
+nl bewerkt
+pl edytowano
+ar معدّل
+hi संपादित
+ne सम्पादित
+zh 已编辑
+ja 編集済み
+
+p: online
+es en línea
+fr en ligne
+de online
+it online
+pt online
+nl online
+pl online
+ar عبر الإنترنت
+hi ऑनलाइन
+ne अनलाइन
+zh 线上
+ja オンライン
+
+dt: Online
+es En línea
+fr En ligne
+de Online
+it Online
+pt Online
+nl Online
+pl Online
+ar عبر الإنترنت
+hi ऑनलाइन
+ne अनलाइन
+zh 线上
+ja オンライン
+
+This part of the page runs a script that needs your consent to {1} scripts.
+
+~, from {n1} customers
+es , de {1} clientes
+fr , par {1} clients
+de , von {1} Kunden
+it , da {1} clienti
+pt , de {1} clientes
+nl , van {1} klanten
+ar ، من {1} من العملاء
+hi , {1} ग्राहकों से
+ne , {1} ग्राहकबाट
+zh ，来自 {1} 位顾客
+ja （{1}人のお客様）
+
+~, from 1 customer
+es , de 1 cliente
+fr , par 1 client
+de , von 1 Kunden
+it , da 1 cliente
+pt , de 1 cliente
+nl , van 1 klant
+pl , od 1 klienta
+ar ، من عميل واحد
+hi , 1 ग्राहक से
+ne , 1 ग्राहकबाट
+zh ，来自 1 位顾客
+ja （1人のお客様）
+
+strong: {1} answered
+es {1} respondió
+fr {1} a répondu
+de {1} hat geantwortet
+it {1} ha risposto
+pt {1} respondeu
+nl {1} antwoordde
+pl Odpowiedź: {1}
+ar رد {1}
+hi {1} का जवाब
+ne {1} को जवाफ
+zh {1} 回复
+ja {1}の返信
+
+Leave this empty
+es Deje esto vacío
+fr Laissez ceci vide
+de Bitte leer lassen
+it Lascia vuoto
+pt Deixe em branco
+nl Laat dit leeg
+pl Zostaw to puste
+ar اترك هذا فارغاً
+hi इसे खाली छोड़ें
+ne यो खाली छोड्नुहोस्
+zh 请留空
+ja 空欄のままにしてください
+
+p: ~, {n1} minutes
+es , {1} minutos
+fr , {1} minutes
+de , {1} Minuten
+it , {1} minuti
+pt , {1} minutos
+nl , {1} minuten
+pl , {1} min
+ar ، {1} دقيقة
+hi , {1} मिनट
+ne , {1} मिनेट
+zh ，{1} 分钟
+ja 、{1}分
+
+p: Updated
+es Actualizado:
+fr Mis à jour le
+de Aktualisiert:
+it Aggiornato:
+pt Atualizado:
+nl Bijgewerkt:
+pl Zaktualizowano:
+ar حُدّث:
+hi अपडेट:
+ne अद्यावधिक:
+zh 更新于
+ja 更新：
+
+span: Newer
+es Más reciente
+fr Plus récent
+de Neuer
+it Più recente
+pt Mais recente
+nl Nieuwer
+pl Nowszy
+ar الأحدث
+hi नई
+ne नयाँ
+zh 较新
+ja 新しい記事
+
+span: Older
+es Anterior
+fr Plus ancien
+de Älter
+it Meno recente
+pt Mais antigo
+nl Ouder
+pl Starszy
+ar الأقدم
+hi पुरानी
+ne पुरानो
+zh 较早
+ja 古い記事
+
+h2: Tags
+es Etiquetas
+fr Mots-clés
+de Schlagwörter
+it Etichette
+pt Etiquetas
+nl Labels
+pl Tagi
+ar الوسوم
+hi टैग
+ne ट्याग
+zh 标签
+ja タグ
+
+On this page
+es En esta página
+fr Sur cette page
+de Auf dieser Seite
+it In questa pagina
+pt Nesta página
+nl Op deze pagina
+pl Na tej stronie
+ar في هذه الصفحة
+hi इस पेज पर
+ne यस पृष्ठमा
+zh 本页内容
+ja このページの内容
+
+h2: Reference
+es Referencia
+fr Référence
+de Referenz
+it Riferimento
+pt Referência
+nl Naslag
+ar مرجع
+hi संदर्भ
+ne सन्दर्भ
+zh 参考
+ja リファレンス
+
+strong: A customer
+es Un cliente
+fr Un client
+de Ein Kunde
+it Un cliente
+pt Um cliente
+nl Een klant
+pl Klient
+ar عميل
+hi एक ग्राहक
+ne एक ग्राहक
+zh 一位顾客
+ja お客様
+
+The words are not shown because {1}. The stars are counted.
+
+# When a booking is not taken.
+
+~This is not booked yet.
+es Todavía no está reservado.
+fr Ce n’est pas encore réservé.
+de Es ist noch nichts gebucht.
+it Non è ancora prenotato.
+pt Ainda não está reservado.
+nl Er is nog niets geboekt.
+pl Jeszcze nic nie zarezerwowano.
+ar لم يتم الحجز بعد.
+hi अभी बुकिंग नहीं हुई है।
+ne अझै बुकिङ भएको छैन।
+zh 尚未预约。
+ja まだ予約されていません。
+
+~That time has just been taken, or is no longer offered. Choose another.
+es Esa hora acaba de ocuparse o ya no se ofrece. Elija otra.
+fr Ce créneau vient d’être pris ou n’est plus proposé. Choisissez-en un autre.
+de Dieser Termin wurde gerade vergeben oder wird nicht mehr angeboten. Bitte wählen Sie einen anderen.
+it Quell’orario è appena stato preso o non è più disponibile. Scegline un altro.
+pt Esse horário acabou de ser ocupado ou já não está disponível. Escolha outro.
+nl Die tijd is net bezet of wordt niet meer aangeboden. Kies een andere.
+pl Ten termin właśnie zajęto albo nie jest już dostępny. Wybierz inny.
+ar هذا الموعد حُجز للتو أو لم يعد متاحاً. اختر موعداً آخر.
+hi यह समय अभी-अभी भर गया है या अब उपलब्ध नहीं है। कोई और चुनें।
+ne यो समय भर्खरै लिइयो वा अब उपलब्ध छैन। अर्को छान्नुहोस्।
+zh 该时间刚被预约，或已不再提供。请选择其他时间。
+ja その時間は埋まったか、受け付けを終了しました。別の時間を選んでください。
+
+~This page was opened more than a day ago. Choose a time again.
+es Esta página se abrió hace más de un día. Elija otra vez una hora.
+fr Cette page a été ouverte il y a plus d’un jour. Choisissez de nouveau une heure.
+de Diese Seite wurde vor mehr als einem Tag geöffnet. Bitte wählen Sie noch einmal eine Uhrzeit.
+it Questa pagina è stata aperta più di un giorno fa. Scegli di nuovo un orario.
+nl Deze pagina is meer dan een dag geleden geopend. Kies opnieuw een tijd.
+
+~Choose a time.
+es Elija una hora.
+fr Choisissez une heure.
+de Bitte wählen Sie eine Uhrzeit.
+it Scegli un orario.
+pt Escolha um horário.
+nl Kies een tijd.
+pl Wybierz godzinę.
+ar اختر وقتاً.
+hi समय चुनें।
+ne समय छान्नुहोस्।
+zh 请选择时间。
+ja 時間を選んでください。
+
+~That was not accepted. Wait a few seconds, choose a time and press the button again.
+
+~That booking has already started, so it cannot be cancelled here.
+
+~That booking could not be found. The address may be incomplete.
+
+~Say your name and an email address we can reach you at.
+es Indique su nombre y un correo electrónico donde podamos contactarle.
+fr Indiquez votre nom et une adresse e-mail où nous pouvons vous joindre.
+de Bitte geben Sie Ihren Namen und eine E-Mail-Adresse an, unter der wir Sie erreichen.
+it Indica il tuo nome e un indirizzo email a cui possiamo contattarti.
+nl Vul uw naam in en een e-mailadres waarop we u kunnen bereiken.
+
+~Write a name.
+es Escriba un nombre.
+fr Écrivez un nom.
+de Bitte einen Namen eingeben.
+it Scrivi un nome.
+pt Escreva um nome.
+nl Vul een naam in.
+pl Wpisz imię.
+ar اكتب اسماً.
+hi नाम लिखें।
+ne नाम लेख्नुहोस्।
+zh 请填写姓名。
+ja お名前を入力してください。
+
+~Write an email address, such as you@example.com.
+es Escriba un correo electrónico, por ejemplo you@example.com.
+fr Écrivez une adresse e-mail, par exemple you@example.com.
+de Bitte eine E-Mail-Adresse eingeben, zum Beispiel you@example.com.
+it Scrivi un indirizzo email, per esempio you@example.com.
+pt Escreva um endereço de e-mail, por exemplo you@example.com.
+nl Vul een e-mailadres in, bijvoorbeeld you@example.com.
+pl Wpisz adres e-mail, na przykład you@example.com.
+ar اكتب عنوان بريد إلكتروني، مثل you@example.com.
+hi ईमेल पता लिखें, जैसे you@example.com।
+ne इमेल ठेगाना लेख्नुहोस्, जस्तै you@example.com।
+zh 请填写电子邮箱地址，例如 you@example.com。
+ja メールアドレスを入力してください（例：you@example.com）。
+
+~That is not an email address. Write one such as you@example.com.
+es Eso no es un correo electrónico. Escriba uno como you@example.com.
+fr Ce n’est pas une adresse e-mail. Écrivez-en une comme you@example.com.
+de Das ist keine E-Mail-Adresse. Bitte so eingeben: you@example.com.
+it Non è un indirizzo email. Scrivine uno come you@example.com.
+pt Isso não é um endereço de e-mail. Escreva um como you@example.com.
+nl Dat is geen e-mailadres. Vul er een in zoals you@example.com.
+pl To nie jest adres e-mail. Wpisz go w takiej postaci: you@example.com.
+ar هذا ليس عنوان بريد إلكتروني. اكتب عنواناً مثل you@example.com.
+hi यह ईमेल पता नहीं है। ऐसा लिखें: you@example.com।
+ne यो इमेल ठेगाना होइन। यसरी लेख्नुहोस्: you@example.com।
+zh 这不是电子邮箱地址。请按此格式填写：you@example.com。
+ja メールアドレスではありません。you@example.com のように入力してください。

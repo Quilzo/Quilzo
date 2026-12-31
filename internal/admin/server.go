@@ -5639,6 +5639,11 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			out = public.InLanguage(out, locales, name)
 		}
 	}
+	// Not where the words are changed by touching them: what is touched is
+	// what is stored.
+	if !touch {
+		out = public.InItsWords(out)
+	}
 	out = public.WithApp(out, body)
 
 	// The ways back into what you are looking at. See previewbar.go: the page

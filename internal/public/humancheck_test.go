@@ -93,7 +93,7 @@ func TestAPageOpenedYesterdayIsTreatedAsEachRouteAlwaysTreatedIt(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"the form": "opened more than a day ago", "a booking": "old", "the sign-up": "person",
+		"the form": "open for more than a day", "a booking": "old", "the sign-up": "person",
 	} {
 		route := map[string]humanRoute{"the form": formRoute, "a booking": bookingRoute, "the sign-up": signUpRoute}[name]
 		if got := route(t, c, 0); got != want {
@@ -122,8 +122,8 @@ func formRoute(t *testing.T, c humanCase, _ int) string {
 		return fmt.Sprintf("told %v", *heard)
 	case len(subs) == 1:
 		return "person"
-	case strings.Contains(w.Body.String(), "opened more than a day ago"):
-		return "opened more than a day ago"
+	case strings.Contains(w.Body.String(), "open for more than a day"):
+		return "open for more than a day"
 	}
 	return fmt.Sprintf("answered %d: %s", w.Code, w.Body.String())
 }

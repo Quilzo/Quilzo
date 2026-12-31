@@ -5144,6 +5144,21 @@ passkey, and the glossary and the reviewers are set there. An agent drafts with
 `translator` archetype is one that does those two things and cannot write a page
 any other way.
 
+**The words Quilzo says itself** are the few on every site that nobody there
+wrote: "Skip to main content", "Choose a time", "(optional)", the days of the
+week, what a form says when an answer is missing. On a page in Spanish, French,
+German, Italian, Portuguese, Dutch, Polish, Arabic, Hindi, Nepali, Chinese (in
+its simplified writing) or Japanese they are in that language. They are part of
+the program and were not written by a translator, so have somebody who speaks
+the language read a page through once. A sentence there are no certain words
+for stays English and is marked as English in the page, as all of them are in
+any other language, so a screen reader reads it by English rules. The time of a
+place keeps the place's English name.
+
+To say one of them your own way, write it in the page: a part's heading and
+the words on its button are fields of the part, a form's questions and thanks
+are the form's, and what you write stays as you wrote it.
+
 ### Backups
 
 A backup is everything, encrypted, and read back before it is called one:
