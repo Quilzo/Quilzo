@@ -34,6 +34,7 @@ func places() (downloads, state string, err error) {
 var opened = func(*window.App, *window.Window) {}
 
 func run() error {
+	window.Alone()
 	downloads, state, err := places()
 	if err != nil {
 		return err
@@ -41,7 +42,6 @@ func run() error {
 	if !window.Lone("desk") {
 		return nil // the one that runs comes to the front
 	}
-	window.Alone()
 	debug.SetGCPercent(50)          // this program keeps little, and memory is the person's
 	debug.SetMemoryLimit(256 << 20) // what it reads inside files is let go before more is asked for
 	if err := os.MkdirAll(state, 0o700); err != nil {

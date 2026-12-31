@@ -35,8 +35,8 @@ import (
 // Light and Dark are the colours of the paper, as in desk.css, for the
 // window's frame and for the moment before the page is there.
 const (
-	Light uint32 = 0xf4f2ec
-	Dark  uint32 = 0x161514
+	Light uint32 = 0xf0f4f9
+	Dark  uint32 = 0x1e1f20
 )
 
 // Copies is where a second file with the same contents goes.
@@ -85,6 +85,7 @@ type Desk struct {
 	last    int // the number given to a turn last; none is given twice
 	runs    map[string]*tidy.Run
 	order   []string // the runs, newest first
+	unread  bool     // the log of a run could not be read
 	plan    *plan
 	work    *work
 	idle    sync.WaitGroup
@@ -115,6 +116,7 @@ type plan struct {
 	words []string
 	// learned is the word a rule was made of from that file.
 	learned string
+	begins  map[string]string // how the papers that were read begin
 }
 
 // work is what is being done now.
@@ -123,6 +125,8 @@ type work struct {
 	kind string // "look", "move", "back", "read"
 	n    int
 	stop context.CancelFunc
+	// begins is how each paper read begins, by its name.
+	begins map[string]string
 }
 
 // New opens the screen. What a run cut off by a power cut left open is
@@ -135,12 +139,17 @@ func New(o Options) (*Desk, error) {
 		o.Name = filepath.Base(o.Folder)
 	}
 	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}}
+	// Settings nobody can read are put beside, and the first ones, which ask
+	// before anything moves, are used: a few switches are not worth a
+	// program that does not start.
 	b, err := atomicfile.Read(d.settingsFile())
 	if err == nil {
 		err = json.Unmarshal(b, &d.set)
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("the settings cannot be read: %w", err)
+	lost := err != nil && !errors.Is(err, os.ErrNotExist)
+	if lost {
+		d.set = settings{}
+		_ = os.Rename(d.settingsFile(), d.settingsFile()+".unread")
 	}
 	if d.folder, err = openFolder(o.Folder, filepath.Join(o.State, "sorted")); err != nil {
 		return nil, err
@@ -154,6 +163,9 @@ func New(o Options) (*Desk, error) {
 	d.reload()
 	for _, r := range cut {
 		d.add(turn{Card: "cut", Run: r.ID})
+	}
+	if lost {
+		d.add(turn{Say: "I could not read what you had set, so I am back to how I began: I ask before I move anything. What I learned from you has to be shown to me again."})
 	}
 	return d, nil
 }
@@ -200,7 +212,8 @@ func (d *Desk) touch() {
 
 // reload reads the runs again.
 func (d *Desk) reload() {
-	runs, _ := d.folder.Runs()
+	runs, err := d.folder.Runs()
+	d.unread = err != nil
 	d.order = d.order[:0]
 	for _, r := range runs {
 		d.runs[r.ID] = r
@@ -238,10 +251,23 @@ func (d *Desk) begin(t turn, kind string, fn func(ctx context.Context, w *work))
 	return true
 }
 
-// ended puts what came of the work in the place where it was told of.
+// ended puts what came of the work in the place where it was told of. What
+// moved files is told of in any case; what only looked belongs to the talk
+// it was asked in, and ends with it.
 func (d *Desk) ended(w *work, t turn) {
 	d.work = nil
+	if !d.has(w.turn) && (w.kind == "look" || w.kind == "read") {
+		d.touch()
+		return
+	}
 	d.replace(w.turn, t)
+}
+
+// leave stops what is only looking, when the talk it was asked in is left.
+func (d *Desk) leave() {
+	if d.work != nil && (d.work.kind == "look" || d.work.kind == "read") {
+		d.work.stop()
+	}
 }
 
 // Look looks at the folder and says what it would do, or does it at once
@@ -257,18 +283,22 @@ func (d *Desk) look(again bool, then func(*plan)) {
 			Copies: Copies, Inside: d.reading(w)})
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		if err != nil {
+		if err == nil {
+			err = ctx.Err()
+		}
+		// A list is only ever open where it can be seen.
+		if err != nil || !d.has(w.turn) {
 			d.ended(w, d.failed(ctx, err))
 			return
 		}
-		d.plan = &plan{turn: w.turn, base: p, off: map[string]bool{}, stay: map[string]bool{}}
+		d.plan = &plan{turn: w.turn, base: p, off: map[string]bool{}, stay: map[string]bool{}, begins: w.begins}
 		for _, l := range p.Left {
 			if l.Why == tidy.Unknown {
 				d.plan.asked = append(d.plan.asked, l.Name)
 			}
 		}
 		switch {
-		case auto && len(p.Moves) > 0:
+		case auto && d.set.Auto && !d.set.Off && len(p.Moves) > 0:
 			d.work.kind = "move"
 			d.touch()
 			d.mu.Unlock()
@@ -295,8 +325,15 @@ func (d *Desk) reading(w *work) func(string, io.ReaderAt, int64) string {
 	var told time.Time
 	return func(name string, r io.ReaderAt, size int64) string {
 		s := filewords.Read(name, r, size)
+		begins := opening(s)
 		d.mu.Lock()
 		w.n++
+		if w.begins == nil {
+			w.begins = map[string]string{}
+		}
+		if begins != "" && len(w.begins) < maxBegins {
+			w.begins[name] = begins
+		}
 		if now := time.Now(); now.Sub(told) > 200*time.Millisecond {
 			told = now
 			d.touch()
@@ -304,6 +341,19 @@ func (d *Desk) reading(w *work) func(string, io.ReaderAt, int64) string {
 		d.mu.Unlock()
 		return s
 	}
+}
+
+// maxBegins is how many papers' first words are kept for the questions about
+// files nobody could tell.
+const maxBegins = 2000
+
+// opening is what a paper begins with, for somebody to know it by.
+func opening(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return s
 }
 
 // do makes the moves the person said yes to. The lock is held.
@@ -355,7 +405,7 @@ func (d *Desk) back(id string, which []int) {
 		return
 	}
 	d.begin(turn{}, "back", func(ctx context.Context, w *work) {
-		_, err := d.folder.Undo(ctx, id, which...)
+		done, err := d.folder.Undo(ctx, id, which...)
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.reload()
@@ -366,6 +416,12 @@ func (d *Desk) back(id string, which []int) {
 		}
 		t := turn{Card: "back", Run: id}
 		if len(which) == 1 {
+			for _, m := range done.Moves {
+				if m.N == which[0] && m.State != tidy.Back {
+					d.ended(w, turn{Say: "“" + path.Base(m.To) + "” was not put back: " + strings.TrimPrefix(m.Said, "not put back: ") + "."})
+					return
+				}
+			}
 			t.One = which[0] + 1
 		}
 		d.ended(w, t)

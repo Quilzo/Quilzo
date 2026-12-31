@@ -10,6 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{{if eq .Screen "did"}}What I did – {{else if eq .Screen "sorter"}}{{.Name}} – {{end}}Quilzo</title>
+<link rel="preload" href="/quilzo-ui.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/desk.css?{{.CSS}}">
 <script src="/desk.js?{{.JS}}" defer></script>
 </head>
@@ -34,6 +35,7 @@
   <div class="scroll" id="scroll">
   {{if not .Talking}}
     <section class="hello" id="hello">
+      <span class="hero" aria-hidden="true">{{icon "folder"}}</span>
       <h1>{{.Hello}}</h1>
       {{if .Off}}<p>The sorter for your {{.Name}} is on hold.</p>
       {{else if .Loose}}<p>There {{if eq .Loose 1}}is{{else}}are{{end}} <strong>{{files .Loose}}</strong> in your {{.Name}}. {{if .Auto}}I can put them in order now.{{else}}I can put them in order. First I show you what I would do, and nothing moves until you say yes.{{end}}</p>
@@ -59,7 +61,7 @@
         {{if eq .Card "did"}}<p>All of it is written down.</p><div class="asks"><a class="soft" href="/did">{{icon "history"}}See what I did</a></div>{{end}}
         {{if eq .Card "off"}}<p>The sorter is on hold, so I leave your {{$.Name}} alone.</p>
           <form method="post" action="/hold">{{template "keys" $}}<button class="do">Let it work again</button></form>{{end}}
-        {{with .Work}}<div class="work"><p>{{.Say}}{{if .N}} <span class="quiet">{{if eq .N 1}}1 paper{{else}}{{.N}} papers{{end}} read so far.</span>{{end}}</p><div class="bar" aria-hidden="true"><i></i></div>
+        {{with .Work}}<div class="work"><span class="load" aria-hidden="true"><i></i></span><p>{{.Say}}{{if .N}} <span class="quiet">{{if eq .N 1}}1 paper{{else}}{{.N}} papers{{end}} read so far.</span>{{end}}</p>
           <form method="post" action="/stop">{{template "keys" $}}<button class="plain">Stop</button></form></div>{{end}}
         {{with .Plan}}
           {{if .Groups}}<h3>I would put away {{files .Count}}. Nothing has moved yet.</h3>
@@ -108,6 +110,7 @@
 {{else if eq .Screen "did"}}
   <div class="scroll" id="scroll"><div class="paper" id="paper">
     <h1>What I did</h1>
+    {{if .Unread}}<div class="note bad"><p>I could not read what I wrote down about one of the times, so it is not here. Its files are where they were put.</p></div>{{end}}
     {{if .Runs}}<p class="lead">Each time, newest first. You can put any file back, now or in a year.</p>
     {{range .Runs}}<section class="run" id="r{{.ID}}"><h2>{{.When}}</h2>{{template "ran" (pair $ .)}}</section>{{end}}
     {{else}}<p class="lead">Nothing yet. When I put files away, every one is written here.</p>{{end}}

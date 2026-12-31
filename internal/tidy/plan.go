@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Move is one file and where it goes, both inside the folder.
@@ -88,7 +89,7 @@ func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
 	if why := f.notAFolder(folder); why != "" {
 		return p, errors.New(why)
 	}
-	to, _, err := f.free(folder, item{name: name, fi: fi}, taken, false)
+	to, _, err := f.free(context.Background(), folder, item{name: name, fi: fi}, taken, false)
 	if err != nil {
 		return p, err
 	}
@@ -119,6 +120,9 @@ func (p Plan) Check() error {
 		from[l.Name] = true
 	}
 	for _, m := range p.Moves {
+		if !utf8.ValidString(m.From) || !utf8.ValidString(m.To) {
+			return fmt.Errorf("%q cannot be written down as it is", m.From)
+		}
 		if from[m.From] || to[fold(m.To)] {
 			return fmt.Errorf("%q or %q is in the plan twice", m.From, m.To)
 		}
@@ -224,13 +228,16 @@ func (f *Folder) Look(ctx context.Context, how How) (Plan, error) {
 			p.Left = append(p.Left, Left{it.name, why})
 			continue
 		}
-		to, twin, err := f.free(folder, it, taken, m.Rule != "Copies" && copies != "")
+		if err := ctx.Err(); err != nil {
+			return p, err
+		}
+		to, twin, err := f.free(ctx, folder, it, taken, m.Rule != "Copies" && copies != "")
 		if err != nil {
 			p.Left = append(p.Left, Left{it.name, err.Error()})
 			continue
 		}
 		if twin != "" {
-			if to, _, err = f.free(copies, it, taken, false); err != nil || f.notAFolder(copies) != "" {
+			if to, _, err = f.free(ctx, copies, it, taken, false); err != nil || f.notAFolder(copies) != "" {
 				p.Left = append(p.Left, Left{it.name, "the same file is already in “" + folder + "”"})
 				continue
 			}
@@ -269,6 +276,10 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			busy[fold(own)] = "it is open in another program"
 		}
 	}
+	var self fs.FileInfo
+	if exe, err := os.Executable(); err == nil {
+		self, _ = os.Stat(exe)
+	}
 	var out []item
 	for _, e := range all {
 		name := e.Name()
@@ -289,6 +300,17 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		}
 		if !fi.Mode().IsRegular() {
 			stay("it is a link to something else")
+			continue
+		}
+		// Windows lets a name hold half of a letter, where a program cut it
+		// off in an emoji. The log could not say it, so nor could it be put
+		// back.
+		if !utf8.ValidString(name) {
+			stay("its name has a broken letter in it")
+			continue
+		}
+		if self != nil && os.SameFile(self, fi) {
+			stay("it is Quilzo itself")
 			continue
 		}
 		it := item{name: name, fi: fi, arrived: arrived(fi)}
@@ -320,7 +342,7 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 
 // inside gives the words of a file that may be read.
 func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) string {
-	if read == nil || it.fi.Size() == 0 || it.fi.Size() > MaxInside || !here(it.fi) {
+	if read == nil || it.fi.Size() == 0 || it.fi.Size() > MaxInside || !Here(it.fi) {
 		return ""
 	}
 	r, err := f.root.Open(it.name)
@@ -352,12 +374,15 @@ func (f *Folder) notAFolder(folder string) string {
 
 // free finds a name nothing has. With twins, it stops at a file that has
 // the same contents and says which.
-func (f *Folder) free(folder string, it item, taken map[string]bool, twins bool) (to, twin string, err error) {
+func (f *Folder) free(ctx context.Context, folder string, it item, taken map[string]bool, twins bool) (to, twin string, err error) {
 	want := folder + "/" + it.name
 	for n := 1; n < 1000; n++ {
 		to = want
 		if n > 1 {
 			to = numbered(want, n)
+		}
+		if tooLong(f.full(to)) && !tooLong(f.full(it.name)) {
+			return "", "", errors.New("its name is too long for a folder in here: other programs could not open it")
 		}
 		fi, err := f.root.Lstat(to)
 		switch {
@@ -367,9 +392,12 @@ func (f *Folder) free(folder string, it item, taken map[string]bool, twins bool)
 			}
 		case err != nil:
 			return "", "", fmt.Errorf("a name like this cannot be made in “%s”", folder)
-		case twins && fi.Mode().IsRegular() && fi.Size() == it.fi.Size() && it.fi.Size() > 0 && here(fi) && here(it.fi):
-			a, errA := f.sum(it.name)
-			b, errB := f.sum(to)
+		case twins && fi.Mode().IsRegular() && fi.Size() == it.fi.Size() && it.fi.Size() > 0 && Here(fi) && Here(it.fi):
+			a, errA := f.sum(ctx, it.name)
+			b, errB := f.sum(ctx, to)
+			if ctx.Err() != nil {
+				return "", "", ctx.Err()
+			}
 			if errA == nil && errB == nil && a == b {
 				return "", to, nil
 			}
@@ -383,7 +411,7 @@ func (f *Folder) free(folder string, it item, taken map[string]bool, twins bool)
 func (f *Folder) copiesAmong(ctx context.Context, items []item) (map[string]string, error) {
 	bySize := map[int64][]item{}
 	for _, it := range items {
-		if it.fi.Size() > 0 && here(it.fi) {
+		if it.fi.Size() > 0 && Here(it.fi) {
 			bySize[it.fi.Size()] = append(bySize[it.fi.Size()], it)
 		}
 	}
@@ -407,7 +435,10 @@ func (f *Folder) copiesAmong(ctx context.Context, items []item) (map[string]stri
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			s, err := f.sum(it.name)
+			s, err := f.sum(ctx, it.name)
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if err != nil {
 				continue // it is sorted by its name, as if alone
 			}
@@ -436,14 +467,28 @@ func isNumbered(name string) bool {
 	return true
 }
 
-func (f *Folder) sum(name string) (out [32]byte, err error) {
+// until is a file read until somebody says stop: a film is minutes long to
+// read, too.
+type until struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (u until) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
+}
+
+func (f *Folder) sum(ctx context.Context, name string) (out [32]byte, err error) {
 	r, err := f.root.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		return out, err
 	}
 	defer r.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, r); err != nil {
+	if _, err := io.Copy(h, until{ctx, r}); err != nil {
 		return out, err
 	}
 	h.Sum(out[:0])

@@ -13,9 +13,11 @@ import (
 	"net/textproto"
 	"net/url"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/wincom"
@@ -105,6 +107,7 @@ type Window struct {
 	hwnd uintptr
 	ctl  *wincom.Object
 	view *wincom.Object
+	ends []time.Time // when its page ended, in the last minute
 	ctx  context.Context
 	end  context.CancelFunc
 	// at is the page it shows, to come back to when its process has ended.
@@ -687,6 +690,13 @@ func (w *Window) fell(kind int32) {
 	}
 	if w.o.Gone != nil {
 		go w.o.Gone(what)
+	}
+	// A page that ends again and again would be put back without end.
+	now := time.Now()
+	w.ends = append(slices.DeleteFunc(w.ends, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
+	if len(w.ends) > 3 {
+		w.app.stop(errors.New("the page keeps stopping"))
+		return
 	}
 	w.app.later(func() { _ = w.view.Call(viewReload) })
 }

@@ -289,8 +289,10 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 	defer w.Close()
 
 	// Where each will go is written down first, as moves are.
+	// All of several put back is no wish about each; one file put back is,
+	// whichever button was pressed.
 	var lines []line
-	if len(only) == 0 {
+	if len(only) == 0 && r.Count(Moved) > 1 {
 		lines = append(lines, line{Is: "all"})
 	}
 	taken := map[string]bool{}
@@ -301,7 +303,9 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 		}
 		fi, err := f.root.Lstat(d.To)
 		if err != nil || !fi.Mode().IsRegular() {
-			lines = append(lines, line{N: d.N, Is: string(Lost), Said: "it is no longer where I put it"})
+			// It may be back when its folder has its name again or its disk is
+			// in, so it is not given up.
+			lines = append(lines, line{N: d.N, Is: string(Moved), Said: "not put back: it is no longer where I put it"})
 			continue
 		}
 		to := d.From

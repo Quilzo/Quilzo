@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/filewords"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/logo"
+	"github.com/quilzo/quilzo/internal/material"
 	"github.com/quilzo/quilzo/internal/tidy"
 )
 
@@ -75,7 +75,7 @@ func mark(b []byte) string {
 	return base64.RawURLEncoding.EncodeToString(h[:6])
 }
 
-var styles = append([]byte(logo.CSS), pageCSS...)
+var styles = append([]byte(material.Tokens+logo.CSS), pageCSS...)
 
 var cssMark, jsMark = mark(styles), mark(pageJS)
 
@@ -93,6 +93,7 @@ type view struct {
 	Turns             []turnView
 	Talks             []fromBefore
 	Runs              []*runView
+	Unread            bool
 	Rules             []ruleView
 	Talking           bool
 }
@@ -201,6 +202,7 @@ func (d *Desk) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /desk.css", file("text/css; charset=utf-8", styles))
+	mux.HandleFunc("GET /quilzo-ui.woff2", file("font/woff2", material.Font))
 	mux.HandleFunc("GET /desk.js", file("text/javascript; charset=utf-8", pageJS))
 	mux.HandleFunc("GET /{$}", d.show)
 	mux.HandleFunc("GET /did", d.show)
@@ -212,7 +214,7 @@ func (d *Desk) Handler() http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
@@ -283,6 +285,7 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 	return map[string]func(url.Values) error{
 		"say": func(f url.Values) error { d.said(f.Get("text")); return nil },
 		"new": func(url.Values) error {
+			d.leave()
 			d.shut()
 			d.talk = talk{At: d.o.Now()}
 			d.touch()
@@ -381,8 +384,18 @@ func (d *Desk) put(name, folder string) error {
 	}
 	p := d.plan
 	p.base = next
+	// A folder that was to stay gets this file and no other.
+	for _, m := range next.Moves {
+		if g := group(m); m.From == name && p.off[g] {
+			for _, o := range next.Moves {
+				if group(o) == g {
+					p.stay[o.From] = true
+				}
+			}
+			delete(p.off, g)
+		}
+	}
 	delete(p.stay, name)
-	delete(p.off, strings.Split(folder, "/")[0])
 	p.next(name)
 	p.put, p.to, p.words, p.learned = name, folder, tidy.Words(name), ""
 	d.touch()
@@ -474,7 +487,7 @@ func (d *Desk) peek(w http.ResponseWriter, r *http.Request) {
 	}
 	defer root.Close()
 	fi, err := root.Lstat(name)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxPicture {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxPicture || !tidy.Here(fi) {
 		http.NotFound(w, r)
 		return
 	}
@@ -486,7 +499,7 @@ func (d *Desk) peek(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxPicture))
 	kind := http.DetectContentType(b)
-	if err != nil || !slices.Contains(pictures, kind) {
+	if err != nil || !slices.Contains(pictures, kind) || points(b) == 0 || points(b) > maxPoints {
 		http.NotFound(w, r)
 		return
 	}
@@ -522,7 +535,7 @@ func (d *Desk) see(at string) *view {
 	v.Cleans = d.o.Shell != nil && d.o.Shell.Cleans()
 	switch at {
 	case "/did":
-		v.At, v.Screen = at, "did"
+		v.At, v.Screen, v.Unread = at, "did", d.unread
 		for _, id := range d.order {
 			v.Runs = append(v.Runs, d.run(d.runs[id], 0))
 		}
@@ -733,25 +746,14 @@ func (d *Desk) unsureView() *unsureView {
 		return v
 	}
 	defer root.Close()
-	f, err := root.Open(v.Name)
-	if err != nil {
-		return v
-	}
-	defer f.Close()
-	fi, err := f.Stat()
+	fi, err := root.Lstat(v.Name)
 	if err != nil || !fi.Mode().IsRegular() {
 		return v
 	}
 	v.When, v.Size = day(fi.ModTime(), d.o.Now()), size(fi.Size())
 	v.Folders = d.folders(fi.ModTime())
-	v.Picture = tidy.Kind(v.Name) == tidy.Picture && fi.Size() <= maxPicture
-	if !v.Picture && fi.Size() <= tidy.MaxInside {
-		s := strings.Join(strings.Fields(filewords.Read(v.Name, f, fi.Size())), " ")
-		if r := []rune(s); len(r) > 240 {
-			s = string(r[:240]) + "…"
-		}
-		v.Begins = s
-	}
+	v.Picture = tidy.Kind(v.Name) == tidy.Picture && fi.Size() <= maxPicture && tidy.Here(fi)
+	v.Begins = p.begins[v.Name]
 	return v
 }
 

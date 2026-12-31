@@ -48,7 +48,7 @@ var now = time.Date(2026, 12, 31, 19, 30, 0, 0, time.Local)
 func shelf(t testing.TB) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "Downloads")
-	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64)
+	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x10" + strings.Repeat("x", 64)
 	for name, s := range map[string]string{
 		"Invoice 2041.txt":           "Invoice number 2041. Amount due 40. Bill to: Asha.",
 		"electricity bill march.txt": "a bill",
@@ -93,6 +93,7 @@ type person struct {
 	page   string
 	at     string
 	asks   []string // what the computer was told to open or show
+	was    map[string]string
 	cleans bool
 }
 

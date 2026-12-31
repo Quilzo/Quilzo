@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/wincom"
@@ -120,22 +121,38 @@ func Lone(name string) bool {
 	if h == 0 || err != already {
 		return true
 	}
-	if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
-		_, _, _ = allowFront.Call(^uintptr(0))
-		_, _, _ = postMessage.Call(in, wmShow, 0, 0)
+	// One that has no window left is just ending: it is waited for, rather
+	// than a press that does nothing.
+	for range 60 {
+		if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
+			_, _, _ = allowFront.Call(^uintptr(0))
+			_, _, _ = postMessage.Call(in, wmShow, 0, 0)
+			return false
+		}
+		_ = syscall.CloseHandle(syscall.Handle(h))
+		time.Sleep(100 * time.Millisecond)
+		if h, _, err = createMutex.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide(`Local\Quilzo.`+name)))); h == 0 || err != already {
+			return true
+		}
 	}
 	return false
 }
 
 // Alone takes from this program's surroundings what would change how the
 // web view is started: another program's trial, or somebody's wish to look
-// into the pages.
+// into the pages. And it has Windows look for its own libraries in its own
+// folder only: beside this program, which may lie in Downloads, anybody's
+// file can have the name of one. It is called before anything else.
 func Alone() {
+	_, _, _ = kernel32.NewProc("SetDefaultDllDirectories").Call(0x800)
 	for _, e := range os.Environ() {
 		if name, _, _ := strings.Cut(e, "="); strings.HasPrefix(strings.ToUpper(name), "WEBVIEW2_") {
 			_ = os.Unsetenv(name)
 		}
 	}
+	// The registry is asked for the same only where none of these is set, so
+	// one is, to what is set already.
+	_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--no-pings")
 }
 
 // Say shows a few words in a box of Windows' own, for when there is no

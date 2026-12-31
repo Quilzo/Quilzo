@@ -105,6 +105,13 @@ const oldest = "110.0.1587.40"
 // the places of ICoreWebView2EnvironmentOptions.
 type options struct{ table *[11]uintptr }
 
+// more is the same object by ICoreWebView2EnvironmentOptions3, which asks who
+// is told when a part of the web view falls. What a page held can be in such
+// a report, so it is this program and not Microsoft.
+type more struct{ table *[5]uintptr }
+
+var isMore = syscall.GUID{Data1: 0x4A5C436E, Data2: 0xA9E3, Data3: 0x4A2E, Data4: [8]byte{0x89, 0xC3, 0x91, 0x0D, 0x35, 0x13, 0xF5, 0xCC}}
+
 var isOptions = syscall.GUID{Data1: 0x2FDE08A8, Data2: 0x1E9A, Data3: 0x4766, Data4: [8]byte{0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5}}
 
 var theOptions = sync.OnceValue(func() *options {
@@ -116,21 +123,33 @@ var theOptions = sync.OnceValue(func() *options {
 	}
 	no := syscall.NewCallback(func(uintptr, uintptr) uintptr { return wincom.NotImplemented })
 	one := syscall.NewCallback(func(uintptr) uintptr { return 1 })
-	return &options{table: &[11]uintptr{
-		syscall.NewCallback(func(this uintptr, iid *syscall.GUID, out *uintptr) uintptr {
-			if *iid == isOptions || *iid == wincom.IsUnknown {
-				wincom.Trace("the options are", *iid)
-				*out = this
-				return 0
-			}
+	o, m := &options{}, &more{}
+	ask := syscall.NewCallback(func(_ uintptr, iid *syscall.GUID, out *uintptr) uintptr {
+		switch *iid {
+		case isOptions, wincom.IsUnknown:
+			*out = uintptr(unsafe.Pointer(o))
+		case isMore:
+			*out = uintptr(unsafe.Pointer(m))
+		default:
 			wincom.Trace("the options are no", *iid)
 			*out = 0
 			return wincom.NoInterface
-		}), one, one,
+		}
+		wincom.Trace("the options are", *iid)
+		return 0
+	})
+	m.table = &[5]uintptr{ask, one, one,
+		syscall.NewCallback(func(_ uintptr, out *int32) uintptr { *out = 1; return 0 }), no}
+	theMore = m
+	o.table = &[11]uintptr{ask, one, one,
 		say(asked), no, say(""), no, say(oldest), no,
 		syscall.NewCallback(func(_ uintptr, out *int32) uintptr { *out = 0; return 0 }), no,
-	}}
+	}
+	return o
 })
+
+// theMore keeps the second face of the options for as long as the first.
+var theMore *more
 
 var coTaskMemAlloc = syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemAlloc")
 
@@ -182,7 +201,7 @@ func (a *App) view(then func()) error {
 		then()
 		return 0
 	})
-	const installed = 1
+	const installed = 0 // and kept up to date by Windows; 1 is a copy of a program's own
 	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(a.profile))), uintptr(unsafe.Pointer(theOptions())), h.Ptr())
 	if err := wincom.Result(r); err != nil {
 		h.Done()

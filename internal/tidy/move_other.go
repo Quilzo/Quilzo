@@ -40,7 +40,10 @@ func hidden(name string, _ fs.FileInfo) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$")
 }
 
-func here(fs.FileInfo) bool { return true }
+// Here reports whether a file's contents are on this computer.
+func Here(fs.FileInfo) bool { return true }
+
+func tooLong(string) bool { return false }
 
 func arrived(fi fs.FileInfo) time.Time { return fi.ModTime() }
 

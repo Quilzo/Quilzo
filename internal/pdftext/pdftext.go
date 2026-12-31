@@ -112,8 +112,10 @@ func Start(pdf []byte, most int) (string, error) {
 				continue
 			}
 			data = plain
+		} else if inflated += len(data); inflated > maxInflated {
+			break
 		}
-		showText(data, &out)
+		showText(data, &out, most)
 		if out.Len() > most {
 			break
 		}
@@ -185,7 +187,7 @@ func nextStream(b []byte) (dict, data, rest []byte, ok bool) {
 // already shown. The first version had one, and cleared it on any operator
 // that was not a text operator — so a font change after Tj discarded the
 // text Tj had just shown.
-func showText(cs []byte, out *strings.Builder) {
+func showText(cs []byte, out *strings.Builder, most int) {
 	var operands, line []string
 	flush := func() {
 		if len(line) > 0 {
@@ -195,7 +197,10 @@ func showText(cs []byte, out *strings.Builder) {
 		}
 	}
 	i := 0
-	for i < len(cs) {
+	for i < len(cs) && out.Len() <= most {
+		if len(line) > maxOperands {
+			flush() // a line of its own, rather than all of a file held at once
+		}
 		c := cs[i]
 		switch {
 		case c == '(':

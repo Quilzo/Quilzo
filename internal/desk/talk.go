@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/tidy"
 )
 
 // A talk is kept as what was said and which run a card is about, and never
@@ -63,6 +64,11 @@ func (d *Desk) add(t turn) int {
 	d.touch()
 	d.keep()
 	return t.ID
+}
+
+// has says whether a turn is in the talk that is open.
+func (d *Desk) has(id int) bool {
+	return slices.ContainsFunc(d.talk.Turns, func(t turn) bool { return t.ID == id })
 }
 
 // replace puts a turn in the place of another, or at the end when that one
@@ -124,10 +130,13 @@ func (d *Desk) open(id string) error {
 			t.Turns[i] = turn{ID: t.Turns[i].ID, Say: "This was cut off here."}
 		}
 	}
-	d.talk, d.plan = t, nil
-	for _, u := range t.Turns {
-		d.last = max(d.last, u.ID)
+	d.leave()
+	// Numbers are given anew: those of an earlier start are used again now.
+	for i := range t.Turns {
+		d.last++
+		t.Turns[i].ID = d.last
 	}
+	d.talk, d.plan = t, nil
 	d.touch()
 	return nil
 }
@@ -199,13 +208,21 @@ func (d *Desk) said(s string) {
 	case "no":
 		d.drop()
 	case "back":
-		for _, id := range d.order {
-			if r := d.runs[id]; r.Count("moved") > 0 {
-				d.back(id, nil)
+		// Only the last time: "put them back" said twice is not a wish about
+		// what was done in spring.
+		if len(d.order) > 0 {
+			if r := d.runs[d.order[0]]; r.Count(tidy.Moved) > 0 {
+				d.back(r.ID, nil)
 				return
 			}
+			d.add(turn{Say: "What I moved last is back already. What I did before that is here, and you can put any of it back:", Card: "did"})
+			return
 		}
-		d.add(turn{Say: "There is nothing to put back. Every file is where you left it."})
+		if d.unread {
+			d.add(turn{Say: "I cannot read what I wrote down about the last times, so I do not know."})
+			return
+		}
+		d.add(turn{Say: "There is nothing to put back. I have not moved any file yet."})
 	case "stop":
 		if d.work != nil {
 			d.work.stop()
@@ -232,6 +249,10 @@ func (d *Desk) said(s string) {
 
 // drop is "not now": nothing is remembered against anything on the list.
 func (d *Desk) drop() {
+	if d.work != nil {
+		d.work.stop() // what is said then is what came of it
+		return
+	}
 	if d.plan == nil {
 		d.add(turn{Say: "All right."})
 		return
@@ -244,13 +265,15 @@ func (d *Desk) drop() {
 // What can be said without a model. Each is a word that begins an ask, or a
 // whole short answer; the rest is what is asked about.
 var (
-	sorts   = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter", "declutter"}
-	finds   = []string{"find", "where", "search", "locate"}
-	backs   = []string{"undo", "revert"}
-	helps   = []string{"help", "hello", "hi", "hey", "namaste"}
-	yes     = []string{"yes", "ok", "okay", "yeah", "yep", "sure", "please", "go", "do it", "go on", "go ahead", "put them away", "put away", "yes please", "put them in order"}
-	no      = []string{"no", "nope", "not now", "later", "cancel", "never mind", "nevermind", "no thanks", "no thank you"}
-	stops   = []string{"stop", "wait", "halt", "stop it"}
+	sorts  = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter", "declutter"}
+	finds  = []string{"find", "where", "search", "locate"}
+	backs  = []string{"undo", "revert"}
+	helps  = []string{"help", "hello", "hi", "hey", "namaste"}
+	yes    = []string{"yes", "ok", "okay", "yeah", "yep", "sure", "please", "go", "do it", "go on", "go ahead", "put them away", "put away", "yes please", "put them in order"}
+	no     = []string{"no", "nope", "not now", "later", "cancel", "never mind", "nevermind", "no thanks", "no thank you"}
+	stops  = []string{"stop", "wait", "halt", "stop it"}
+	things = []string{"downloads", "download", "folder", "everything", "all", "them", "things", "stuff", "mess", "up", "out", "now", "again", "neatly", "properly",
+		"quilzo", "papers", "documents", "computer", "would", "will", "new", "ones", "here", "there", "be", "let's", "lets", "us", "we", "just"}
 	fillers = []string{"a", "an", "the", "my", "me", "is", "are", "for", "of", "in", "to", "it", "that", "this", "those", "file", "files", "called", "named",
 		"please", "can", "could", "you", "i", "did", "put", "from", "with", "and", "about", "some", "any", "find", "where", "search", "locate", "look", "show",
 		"open", "get", "have", "do", "does", "go", "went", "s", "where's", "wheres", "on", "at", "want", "need", "see"}
@@ -280,6 +303,7 @@ func understand(s string, open bool) (what, rest string) {
 		}
 		return false
 	}
+	asks := len(ws) > 0 && (near(ws[0], "find") || near(ws[0], "search") || near(ws[0], "locate") || strings.HasPrefix(ws[0], "where") || contains("look for", "looking for"))
 	switch {
 	case slices.Contains(stops, low):
 		return "stop", ""
@@ -287,18 +311,17 @@ func understand(s string, open bool) (what, rest string) {
 		return "yes", ""
 	case slices.Contains(no, low):
 		return "no", ""
+	case asks && len(words(low)) > 0:
+		return "find", strings.Join(words(low), " ")
 	case contains("put them back", "put it back", "put everything back", "put all back", "put back", "move them back", "bring them back", "bring back") || has(backs):
 		return "back", ""
 	case contains("what did you do", "what have you done", "what you did", "history"):
 		return "did", ""
 	case contains("what can you do", "what do you do", "how does this work", "what can i do", "what can i say"):
 		return "help", ""
-	case len(ws) > 0 && (near(ws[0], "find") || near(ws[0], "search") || near(ws[0], "locate") || strings.HasPrefix(ws[0], "where") || contains("look for", "looking for")):
-		if w := words(low); len(w) > 0 {
-			return "find", strings.Join(w, " ")
-		}
+	case asks:
 		return "help", ""
-	case has(sorts):
+	case has(sorts) && onlySorting(ws):
 		return "sort", ""
 	case low == "downloads" || low == "my downloads":
 		return "sort", ""
@@ -310,6 +333,23 @@ func understand(s string, open bool) (what, rest string) {
 		}
 	}
 	return "", ""
+}
+
+// onlySorting says whether nothing is spoken of but putting the folder in
+// order. "Order confirmation shoes" is a file somebody looks for.
+func onlySorting(ws []string) bool {
+	for i, w := range ws {
+		w = strings.Trim(w, ",.!?;:'\"")
+		known := func(list []string) bool { return slices.ContainsFunc(list, func(l string) bool { return near(w, l) }) }
+		switch {
+		case i == 0 && w != "order" && w != "orders" && known(sorts):
+			return true
+		case w == "" || known(sorts) || known(things) || slices.Contains(fillers, w):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // words are the words that say which file, without those that only ask.
@@ -333,7 +373,7 @@ func near(w, want string) bool {
 		return true
 	}
 	a, b := []rune(w), []rune(want)
-	if len(b) < 4 || len(a) < 4 && len(b) > 4 || len(a) > len(b)+1 || len(b) > len(a)+1 || a[0] != b[0] {
+	if len(b) < 4 || len(a) < 4 || len(a) > len(b)+1 || len(b) > len(a)+1 || a[0] != b[0] {
 		return false
 	}
 	i := 0

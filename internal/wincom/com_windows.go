@@ -6,6 +6,7 @@ package wincom
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -119,6 +120,7 @@ func Wide(s string) *uint16 {
 type Handler struct {
 	table *[4]uintptr
 	do    func(a, b uintptr) uintptr
+	refs  atomic.Int32 // ours, until it is done with, and those Windows holds
 }
 
 // kept holds the handlers Windows has been given, so they are not swept
@@ -130,18 +132,19 @@ var kept struct {
 
 var handlerTable = sync.OnceValue(func() *[4]uintptr {
 	return &[4]uintptr{
-		syscall.NewCallback(func(this uintptr, iid *syscall.GUID, out *uintptr) uintptr {
+		syscall.NewCallback(func(this *Handler, iid *syscall.GUID, out *uintptr) uintptr {
 			if ofCOM(*iid) {
 				Trace("a handler is no", *iid)
 				*out = 0
 				return NoInterface
 			}
 			Trace("a handler is", *iid)
-			*out = this
+			this.refs.Add(1)
+			*out = this.Ptr()
 			return 0
 		}),
-		syscall.NewCallback(func(uintptr) uintptr { return 1 }),
-		syscall.NewCallback(func(uintptr) uintptr { return 1 }),
+		syscall.NewCallback(func(this *Handler) uintptr { return uintptr(this.refs.Add(1)) }),
+		syscall.NewCallback(func(this *Handler) uintptr { return uintptr(this.let()) }),
 		syscall.NewCallback(func(this *Handler, a, b uintptr) uintptr { return this.do(a, b) }),
 	}
 })
@@ -166,6 +169,7 @@ var Trace = func(string, syscall.GUID) {}
 
 func On(do func(a, b uintptr) uintptr) *Handler {
 	h := &Handler{table: handlerTable(), do: do}
+	h.refs.Store(1)
 	kept.Lock()
 	if kept.all == nil {
 		kept.all = map[*Handler]struct{}{}
@@ -179,10 +183,18 @@ func On(do func(a, b uintptr) uintptr) *Handler {
 func (h *Handler) Ptr() uintptr { return uintptr(unsafe.Pointer(h)) }
 
 // Done says that Windows will not call it any more.
-func (h *Handler) Done() {
-	kept.Lock()
-	delete(kept.all, h)
-	kept.Unlock()
+// It may be called from within the call itself: the handler stays for as long
+// as Windows holds it.
+func (h *Handler) Done() { h.let() }
+
+func (h *Handler) let() int32 {
+	n := h.refs.Add(-1)
+	if n == 0 {
+		kept.Lock()
+		delete(kept.all, h)
+		kept.Unlock()
+	}
+	return max(n, 0)
 }
 
 // At takes a pointer Windows handed to a callback.

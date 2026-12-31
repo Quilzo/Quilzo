@@ -342,7 +342,7 @@ func TestUndo(t *testing.T) {
 	if got := all(t, dir); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}
-	if r.Count(Lost) != 1 || r.Count(Back) != 3 {
+	if r.Count(Moved) != 1 || r.Count(Back) != 3 {
 		t.Fatalf("%+v", r.Moves)
 	}
 	// The folders it made are gone; the one that was there is not.
@@ -935,5 +935,84 @@ func BenchmarkLook(b *testing.B) {
 	f, _ := desk(b, files)
 	for b.Loop() {
 		look(b, f)
+	}
+}
+
+// A name with half of a letter in it cannot be written down, so its file is
+// not moved: it could never be put back.
+func TestABrokenNameStays(t *testing.T) {
+	f, dir := desk(t, map[string]string{"bill.pdf": "b"})
+	name := "invoice \xed\xa0\xbd.pdf"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("i"), 0o644); err != nil {
+		t.Skip("such a name cannot be made here")
+	}
+	old := now.Add(-240 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+		t.Fatal(err)
+	}
+	p := look(t, f)
+	for _, m := range p.Moves {
+		if m.From == name {
+			t.Error("it would be moved")
+		}
+	}
+}
+
+// A look that is stopped ends inside a file, and not after it.
+func TestALargeFileCanBeStopped(t *testing.T) {
+	f, dir := desk(t, nil)
+	put(t, dir, "film.mp4", strings.Repeat("x", 1<<20), now.Add(-240*time.Hour))
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if _, err := f.sum(ctx, "film.mp4"); !errors.Is(err, context.Canceled) {
+		t.Errorf("read to the end: %v", err)
+	}
+}
+
+// What was away for a moment can be put back later.
+func TestAFolderRenamedForAMoment(t *testing.T) {
+	f, dir := desk(t, map[string]string{"setup.exe": "s", "b.exe": "b"})
+	r, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := filepath.Join(dir, "Programs"), filepath.Join(dir, "Old programs")
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = f.Undo(context.Background(), r.ID); err != nil || r.Count(Moved) != 2 {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if err := os.Rename(to, from); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = f.Undo(context.Background(), r.ID); err != nil || r.Count(Back) != 2 {
+		t.Fatalf("%v %+v", err, r)
+	}
+}
+
+// The large button of a run of one file means the same as the small one.
+func TestOneFilePutBackStays(t *testing.T) {
+	f, _ := desk(t, map[string]string{"setup.exe": "s"})
+	r, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Undo(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := look(t, f); len(p.Moves) != 0 {
+		t.Errorf("it would be moved again: %+v", p.Moves)
+	}
+}
+
+// One log nobody can read holds up nothing.
+func TestADamagedLogHoldsUpNoLook(t *testing.T) {
+	f, _ := desk(t, map[string]string{"setup.exe": "s"})
+	if err := os.WriteFile(f.path("20261201-100000-0123abcd"), []byte("{\"is\":\"run\",\"v\":1,\"count\":4}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := look(t, f); len(p.Moves) != 1 {
+		t.Errorf("%+v", p)
 	}
 }

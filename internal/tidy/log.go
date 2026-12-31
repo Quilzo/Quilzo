@@ -335,10 +335,11 @@ func mark(name string, size int64, mod time.Time) string {
 // each evening would be an argument with their owner. A whole run put back
 // is no such wish.
 func (f *Folder) wasPutBack() (map[string]bool, error) {
-	runs, err := f.Runs()
-	if err != nil && len(runs) == 0 {
+	if _, err := os.ReadDir(f.log); err != nil {
 		return nil, err
 	}
+	// One log that cannot be read holds up no other work.
+	runs, _ := f.Runs()
 	out := map[string]bool{}
 	for _, r := range runs {
 		for _, d := range r.Moves {

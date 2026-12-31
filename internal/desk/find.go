@@ -28,6 +28,7 @@ type one struct {
 	name string // inside the folder, with "/"
 	size int64
 	mod  time.Time
+	here bool // it is on this PC, and not fetched when it is read
 }
 
 // everything lists the folder's files and those in its folders, without
@@ -59,7 +60,7 @@ func (d *Desk) everything(ctx context.Context) []one {
 			return nil
 		}
 		if fi, err := e.Info(); err == nil {
-			out = append(out, one{p, fi.Size(), fi.ModTime()})
+			out = append(out, one{p, fi.Size(), fi.ModTime(), tidy.Here(fi)})
 		}
 		return nil
 	})
@@ -171,7 +172,7 @@ func (d *Desk) find(want string, inside bool) {
 				if ctx.Err() != nil || len(out) == maxFound {
 					break
 				}
-				if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides || o.size > tidy.MaxInside {
+				if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides || o.size > tidy.MaxInside || !o.here {
 					continue
 				}
 				f, err := root.Open(filepath.FromSlash(o.name))

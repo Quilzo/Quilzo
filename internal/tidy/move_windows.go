@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -132,12 +133,16 @@ func hidden(name string, fi fs.FileInfo) bool {
 		d.FileAttributes&(syscall.FILE_ATTRIBUTE_HIDDEN|syscall.FILE_ATTRIBUTE_SYSTEM) != 0
 }
 
-// here reports whether a file's contents are on this computer, so that
+// Here reports whether a file's contents are on this computer, so that
 // reading it does not fetch it from a cloud.
-func here(fi fs.FileInfo) bool {
+func Here(fi fs.FileInfo) bool {
 	d := attributes(fi)
 	return d == nil || d.FileAttributes&(attrOffline|attrRecallOnOpen|attrRecallOnRead) == 0
 }
+
+// tooLong reports whether most programs could not open a file of this name
+// any more. Quilzo could, and so could move it there.
+func tooLong(full string) bool { return len(utf16.Encode([]rune(full))) > 259 }
 
 // arrived is when a file came to this folder: a program that fetches one
 // may give it the date it had where it came from.
