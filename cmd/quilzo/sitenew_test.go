@@ -187,13 +187,13 @@ func TestASiteAModelWroteIsMarkedAsOne(t *testing.T) {
 }
 
 // Without a model and without a name, nothing can name the site, and the
-// person is told why rather than given "Your site".
-func TestASiteWithNoNameAndNoModelSaysWhy(t *testing.T) {
+// person is asked for one rather than given "Your site".
+func TestASiteWithNoNameAndNoModelAsksForOne(t *testing.T) {
 	root, _ := siteStore(t)
 	draftModelSeam = func(string) (assist.Model, string) { return nil, "no model is configured" }
 	t.Cleanup(func() { draftModelSeam = nil })
 	_, err := buildSite(context.Background(), root, feature.SiteBrief{Description: "A bakery"}, true, asAdmin("dana"))
-	if err == nil || !strings.Contains(err.Error(), "no model is configured") {
+	if err == nil || !strings.Contains(err.Error(), "what is it called?") {
 		t.Fatalf("%v", err)
 	}
 }
