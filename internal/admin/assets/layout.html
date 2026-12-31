@@ -393,11 +393,12 @@
   (WCAG technique G201), and rel=noopener noreferrer so the manual gets no
   handle on this window and no address of the screen it was opened from.
 */}}
-{{if not alone}}<footer class="shell">
-  <p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help with this screen{{template "newtab"}}</a>
+<footer class="shell">
+  {{if alone}}<p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help{{template "newtab"}}</a></p>
+  {{else}}<p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help with this screen{{template "newtab"}}</a>
     — the same link, in the same place, on every page.
-    <span class="nobreak"><a href="{{.DocsBase}}" target="_blank" rel="noopener noreferrer">All documentation{{template "newtab"}}</a>.</span></p>
-</footer>{{end}}
+    <span class="nobreak"><a href="{{.DocsBase}}" target="_blank" rel="noopener noreferrer">All documentation{{template "newtab"}}</a>.</span></p>{{end}}
+</footer>
 </body>
 </html>
 {{end}}

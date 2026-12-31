@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -31,6 +33,7 @@ var (
 	roActivate       = combase.NewProc("RoActivateInstance")
 	createString     = combase.NewProc("WindowsCreateString")
 	deleteString     = combase.NewProc("WindowsDeleteString")
+	kernel32         = syscall.NewLazyDLL("kernel32.dll")
 	shell32          = syscall.NewLazyDLL("shell32.dll")
 	knownFolder      = shell32.NewProc("SHGetKnownFolderPath")
 	setAppID         = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
@@ -371,11 +374,13 @@ func Tell(id string, n Notice) error {
 }
 
 var (
-	advapi32  = syscall.NewLazyDLL("advapi32.dll")
-	setKey    = advapi32.NewProc("RegSetKeyValueW")
-	deleteKey = advapi32.NewProc("RegDeleteTreeW")
-	createKey = advapi32.NewProc("RegCreateKeyExW")
-	ownFolder = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
+	advapi32     = syscall.NewLazyDLL("advapi32.dll")
+	setKey       = advapi32.NewProc("RegSetKeyValueW")
+	deleteKey    = advapi32.NewProc("RegDeleteTreeW")
+	createKey    = advapi32.NewProc("RegCreateKeyExW")
+	imageName    = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
+	systemFolder = syscall.NewLazyDLL("kernel32.dll").NewProc("GetSystemDirectoryW")
+	ownFolder    = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
 )
 
 // Programs is the folder for a person's own programs.
@@ -412,65 +417,288 @@ func Alike(a, b string) bool {
 	return err == nil && bytes.Equal(x, y)
 }
 
-// Install copies a program to where it stays. One that runs from there can be
-// renamed but not written over, so it is put aside and removed the next time.
-func Install(from, to string) error {
-	aside := to + ".old"
-	_ = os.Remove(aside)
-	if Same(from, to) {
-		return nil
+// aside is what a program is called that was replaced while it ran: Windows
+// lets one be renamed then, but not written over or removed.
+const aside = ".old"
+
+// Install puts programs into the folder where they stay, from where they lie
+// now, by name. Either all of them are there afterwards or what was there
+// before still is. One that runs is put aside, and goes the next time.
+func Install(dir string, from map[string]string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
-	b, err := atomicfile.Read(from)
+	Sweep(dir)
+	const coming = ".new"
+	var names []string
+	defer func() {
+		for name := range from {
+			_ = os.Remove(filepath.Join(dir, name+coming))
+		}
+	}()
+	for name, path := range from {
+		if Same(path, filepath.Join(dir, name)) {
+			continue
+		}
+		b, err := atomicfile.Read(path)
+		if err != nil {
+			return err
+		}
+		if err := atomicfile.Write(filepath.Join(dir, name+coming), b, 0o700); err != nil {
+			return err
+		}
+		names = append(names, name)
+	}
+	put := map[string]string{} // what was put aside, by its name
+	back := func() {
+		for name, old := range put {
+			_ = os.Remove(filepath.Join(dir, name))
+			_ = atomicfile.Replace(old, filepath.Join(dir, name))
+		}
+	}
+	for _, name := range names {
+		at := filepath.Join(dir, name)
+		if there(at) {
+			old := at + aside
+			for n := 2; there(old); n++ { // one from before still runs
+				old = fmt.Sprintf("%s%s%d", at, aside, n)
+			}
+			if err := atomicfile.Replace(at, old); err != nil {
+				back()
+				return fmt.Errorf("%s is in use and cannot be replaced; close Quilzo and try again: %w", name, err)
+			}
+			put[name] = old
+		}
+		if err := atomicfile.Replace(at+coming, at); err != nil {
+			back()
+			return err
+		}
+	}
+	Sweep(dir)
+	return nil
+}
+
+func there(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// Sweep removes the programs that were put aside and have ended since.
+func Sweep(dir string) {
+	old, _ := filepath.Glob(filepath.Join(dir, "*.exe"+aside+"*"))
+	for _, f := range old {
+		_ = os.Remove(f)
+	}
+}
+
+// holds is what the copy started by Last is told in its surroundings: the
+// number of the handle that takes its file away.
+const holds = "QUILZO_HOLDS"
+
+// Last runs a copy of this program, which calls Gone as the last thing it
+// does and is no longer there soon after. A program cannot remove itself while
+// it runs, and the last step of taking one away is to remove it.
+func Last(args ...string) error {
+	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+	b, err := atomicfile.Read(self)
+	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(to, b, 0o700); err == nil {
+	f, err := os.CreateTemp("", "Quilzo-*.exe")
+	if err != nil {
+		return err
+	}
+	at := f.Name()
+	_, err = f.Write(b)
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(at)
+		return err
+	}
+	// The file goes when the last hold on it that says so is let go, but not
+	// while the program in it runs. So the copy is given that hold, and hands
+	// it on at its end to a program that ends a little after.
+	const goes, remove = 0x04000000, 0x00010000
+	inherited := &syscall.SecurityAttributes{InheritHandle: 1}
+	inherited.Length = uint32(unsafe.Sizeof(*inherited))
+	h, err := syscall.CreateFile(wincom.Wide(at), remove, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE, inherited, syscall.OPEN_EXISTING, goes, 0)
+	if err != nil {
+		_ = os.Remove(at)
+		return err
+	}
+	defer syscall.CloseHandle(h)
+	cmd := exec.Command(at, args...) // #nosec G204 -- this program itself
+	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", holds, h))
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
+// Gone hands the hold on this copy's file to a small program of Windows' own
+// that does nothing for two seconds. This program ends right after.
+func Gone() {
+	n, err := strconv.ParseUint(os.Getenv(holds), 10, 32)
+	if err != nil || n == 0 {
+		return
+	}
+	buf := make([]uint16, 300)
+	if n, _, _ := systemFolder.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n == 0 || int(n) >= len(buf) {
+		return
+	}
+	dir := syscall.UTF16ToString(buf)
+	cmd := exec.Command(filepath.Join(dir, "PING.EXE"), "-n", "3", "127.0.0.1") // #nosec G204 -- waits, and sends nothing out of this PC
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(n)}}
+	_ = cmd.Start()
+}
+
+// Running are the programs that were started out of a folder, by the numbers
+// Windows gives them, but not this one.
+func Running(dir string) []int {
+	all, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
 		return nil
 	}
-	if err := atomicfile.Replace(to, aside); err != nil {
-		return fmt.Errorf("Quilzo is open from another place; close it and try again: %w", err)
+	defer syscall.CloseHandle(all)
+	var out []int
+	e := syscall.ProcessEntry32{}
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = syscall.Process32First(all, &e); err == nil; err = syscall.Process32Next(all, &e) {
+		if pid := int(e.ProcessID); pid != 0 && pid != os.Getpid() && within(dir, programOf(e.ProcessID)) {
+			out = append(out, pid)
+		}
 	}
-	return atomicfile.Write(to, b, 0o700)
+	return out
 }
+
+func within(dir, path string) bool {
+	return path != "" && strings.EqualFold(filepath.Clean(dir), filepath.Dir(filepath.Clean(path)))
+}
+
+func programOf(pid uint32) string {
+	const onlyAsk = 0x1000
+	h, err := syscall.OpenProcess(onlyAsk, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer syscall.CloseHandle(h)
+	buf := make([]uint16, 32<<10)
+	n := uint32(len(buf))
+	if ok, _, _ := imageName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); ok == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
+}
+
+// End ends a program that did not end when it was asked to.
+func End(pid int) {
+	if h, err := syscall.OpenProcess(syscall.PROCESS_TERMINATE, false, uint32(pid)); err == nil {
+		_ = syscall.TerminateProcess(h, 1)
+		_ = syscall.CloseHandle(h)
+	}
+}
+
+// under opens a key of the person's own registry, and makes it.
+func under(key string, do func(syscall.Handle) error) error {
+	k, err := syscall.UTF16PtrFromString(key)
+	if err != nil {
+		return err
+	}
+	var h syscall.Handle
+	if r, _, _ := createKey.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(k)), 0, 0, 0, syscall.KEY_WRITE, 0, uintptr(unsafe.Pointer(&h)), 0); r != 0 {
+		return syscall.Errno(r)
+	}
+	defer syscall.RegCloseKey(h)
+	return do(h)
+}
+
+func words(h syscall.Handle, name, value string) error {
+	v, err := syscall.UTF16FromString(value)
+	if err != nil {
+		return err
+	}
+	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_SZ, uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+func number(h syscall.Handle, name string, value uint32) error {
+	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_DWORD, uintptr(unsafe.Pointer(&value)), 4); r != 0 {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+func forget(key string) error {
+	r, _, _ := deleteKey.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(wincom.Wide(key))))
+	if r != 0 && syscall.Errno(r) != syscall.ERROR_FILE_NOT_FOUND {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+const installed = `Software\Microsoft\Windows\CurrentVersion\Uninstall\`
+
+// List puts a program on Windows' own list of what is installed, from where
+// a person can take it away again.
+func List(key string, l Listed) error {
+	var size uint64
+	es, _ := os.ReadDir(l.Folder)
+	for _, e := range es {
+		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
+			size += uint64(fi.Size())
+		}
+	}
+	return under(installed+key, func(h syscall.Handle) error {
+		for _, v := range [][2]string{{"DisplayName", l.Name}, {"DisplayVersion", l.Version}, {"Publisher", l.By}, {"DisplayIcon", l.Exe},
+			{"InstallLocation", l.Folder}, {"UninstallString", `"` + l.Exe + `" ` + l.Remove}} {
+			if err := words(h, v[0], v[1]); err != nil {
+				return err
+			}
+		}
+		for name, n := range map[string]uint32{"EstimatedSize": uint32(size / 1024), "NoModify": 1, "NoRepair": 1} {
+			if err := number(h, name, n); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// VersionListed is the version the list has a program with, or empty.
+func VersionListed(key string) string {
+	var h syscall.Handle
+	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, wincom.Wide(installed+key), 0, syscall.KEY_READ, &h) != nil {
+		return ""
+	}
+	defer syscall.RegCloseKey(h)
+	var kind uint32
+	buf := make([]uint16, 128)
+	n := uint32(2 * len(buf))
+	if syscall.RegQueryValueEx(h, wincom.Wide("DisplayVersion"), nil, &kind, (*byte)(unsafe.Pointer(&buf[0])), &n) != nil || kind != syscall.REG_SZ {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n/2])
+}
+
+// Unlist takes it off the list.
+func Unlist(key string) error { return forget(installed + key) }
 
 // Link has addresses that begin with a word opened by a program, which gets
 // the whole address as its one argument and has to read it with care: any
 // page of the web can ask for one.
 func Link(word, exe string) error {
 	root := `Software\Classes\` + word
-	set := func(key, name, value string) error {
-		k, err := syscall.UTF16PtrFromString(key)
-		if err != nil {
-			return err
-		}
-		var h syscall.Handle
-		if r, _, _ := createKey.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(k)), 0, 0, 0, syscall.KEY_WRITE, 0, uintptr(unsafe.Pointer(&h)), 0); r != 0 {
-			return syscall.Errno(r)
-		}
-		defer syscall.RegCloseKey(h)
-		v := syscall.StringToUTF16(value)
-		if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_SZ, uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
-			return syscall.Errno(r)
-		}
-		return nil
-	}
-	if err := set(root, "", "URL:"+word); err != nil {
-		return err
-	}
-	if err := set(root, "URL Protocol", ""); err != nil {
-		return err
-	}
-	return set(root+`\shell\open\command`, "", `"`+exe+`" "%1"`)
+	err := under(root, func(h syscall.Handle) error {
+		return errors.Join(words(h, "", "URL:"+word), words(h, "URL Protocol", ""))
+	})
+	return errors.Join(err, under(root+`\shell\open\command`, func(h syscall.Handle) error { return words(h, "", `"`+exe+`" "%1"`) }))
 }
 
 // Unlink ends it.
-func Unlink(word string) error {
-	r, _, _ := deleteKey.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(wincom.Wide(`Software\Classes\`+word))))
-	if r != 0 && syscall.Errno(r) != syscall.ERROR_FILE_NOT_FOUND {
-		return syscall.Errno(r)
-	}
-	return nil
-}
+func Unlink(word string) error { return forget(`Software\Classes\` + word) }

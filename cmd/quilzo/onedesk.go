@@ -104,7 +104,7 @@ func plainly(err error) string {
 		s = "something went wrong"
 	}
 	s = strings.ToUpper(s[:1]) + s[1:]
-	if !strings.HasSuffix(s, ".") {
+	if !strings.ContainsAny(s[len(s)-1:], ".!?") {
 		s += "."
 	}
 	return s
@@ -166,7 +166,7 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 		deskAsks(pipe, desk)
 	}()
 	err = serveAdmin(root, adminRun{addr: ln.Addr().String(), templates: *templates, publicAddr: siteLn.Addr().String(),
-		desk: &deskRun{Desk: desk, ln: ln, stop: stop, site: siteAt, ending: func() { go side.stop() }, ready: func() error {
+		desk: &deskRun{Desk: desk, ln: ln, stop: stop, site: siteAt, browse: func(u string) { pipe.say(map[string]string{"browse": u}) }, ending: func() { go side.stop() }, ready: func() error {
 			open, err := desk.Open("/build")
 			if err != nil {
 				return err
@@ -190,6 +190,8 @@ type deskRun struct {
 	stop <-chan struct{}
 	// site is where the made site answers, once anybody asks it.
 	site string
+	// browse has the window open a page in the person's browser.
+	browse func(url string)
 	// ready is told when the admin answers, and ending when it is to end.
 	ready  func() error
 	ending func()
@@ -503,9 +505,9 @@ func openWaitingCopy(root, templates string) error {
 		if _, err := os.Stat(m.from); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := os.Rename(m.from, m.to); err != nil {
+		if err := atomicfile.Replace(m.from, m.to); err != nil {
 			for i := len(done) - 1; i >= 0; i-- {
-				_ = os.Rename(done[i].to, done[i].from)
+				_ = atomicfile.Replace(done[i].to, done[i].from)
 			}
 			return fmt.Errorf("the copy could not take the place of what is here, which is as it was: %w", err)
 		}

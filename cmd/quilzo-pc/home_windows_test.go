@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,8 @@ import (
 )
 
 func TestOnlyWhatIsKnownIsWanted(t *testing.T) {
-	for in, want := range map[string]int{"": toTalk, "evening": toEvening, "quilzo:did": toShow, "quilzo:did/": toShow,
+	for in, want := range map[string]int{"": toTalk, "evening": toEvening, "quilzo:did": toShow, "quilzo:did/": toShow, "quilzo:saved": toSaved,
+		"install": toInstall, "uninstall": toUninstall, "finish": toFinish, "quilzo:uninstall": toTalk, "quilzo:install": toTalk, "quilzo:finish/": toTalk,
 		"quilzo:evening": toTalk, "quilzo:did?x=1": toTalk, "EVENING": toTalk, `quilzo:did" evening`: toTalk, "/did": toTalk} {
 		if got := wanted([]string{in}); got != want {
 			t.Errorf("%q is taken as %d, want %d", in, got, want)
@@ -31,8 +33,17 @@ func TestKeptOnThisPC(t *testing.T) {
 	if os.Getenv("QUILZO_WINSHELL_TRIAL") == "" {
 		t.Skip("QUILZO_WINSHELL_TRIAL is not set")
 	}
-	h := &home{name: "Quilzo trial, to be removed", folder: filepath.Join(winshell.Programs(), "Quilzo trial")}
+	studio := filepath.Join(t.TempDir(), "second.exe")
+	if err := os.WriteFile(studio, []byte("the studio"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := &home{name: "Quilzo trial, to be removed", folder: filepath.Join(winshell.Programs(), "Quilzo trial"), studio: func() (string, error) { return "", errors.New(missing) }}
+	h.leave = func() error { return errors.Join(h.out(), h.programsGone()) }
 	t.Cleanup(func() { _ = h.Leave() })
+	if err := h.Keep(); err == nil || h.Kept() {
+		t.Error("one of two programs was put on the PC")
+	}
+	h.studio = func() (string, error) { return studio, nil }
 	if h.Kept() || h.Evenings() {
 		t.Fatal("it is kept already")
 	}
@@ -47,6 +58,12 @@ func TestKeptOnThisPC(t *testing.T) {
 	out, err := exec.Command("reg", "query", `HKCU\Software\Classes\quilzo\shell\open\command`, "/ve").CombinedOutput()
 	if err != nil || !strings.Contains(string(out), `Quilzo.exe" "%1"`) {
 		t.Errorf("links do not open it: %v %s", err, out)
+	}
+	if v := winshell.VersionListed(h.name); v != version {
+		t.Errorf("Windows lists version %q", v)
+	}
+	if b, err := os.ReadFile(filepath.Join(h.folder, studioExe)); string(b) != "the studio" {
+		t.Errorf("the second program: %q %v", b, err)
 	}
 	// Another version there is not this one, and is replaced when asked.
 	if err := os.WriteFile(h.exe(), []byte("older"), 0o700); err != nil {
@@ -64,6 +81,9 @@ func TestKeptOnThisPC(t *testing.T) {
 	}
 	if _, err := os.Lstat(h.folder); h.Kept() || h.Evenings() || err == nil {
 		t.Error("something stayed behind")
+	}
+	if winshell.VersionListed(h.name) != "" {
+		t.Error("it stays on Windows' list")
 	}
 	if exec.Command("reg", "query", `HKCU\Software\Classes\quilzo`).Run() == nil {
 		t.Error("the links stayed")

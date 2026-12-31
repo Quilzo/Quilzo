@@ -45,6 +45,10 @@ func TestNothingReachesTheNetworkOutsideThisPackage(t *testing.T) {
 		"internal/agentbox/forward.go": "joins a port inside an agent program's " +
 			"box to its run's service on a unix socket on this machine; nothing " +
 			"leaves the host here, and the run's proxy goes through egress.Allowed",
+		"cmd/quilzo/lazysite.go": "hands a connection on to the made site's own " +
+			"listener, which this process opened on 127.0.0.1",
+		"cmd/quilzo/onedesk.go": "asks ::1, this computer, whether another " +
+			"program answers at the port it is about to use",
 		"scripts/genicons/main.go": "a maintainer runs it by hand to " +
 			"refresh the icon set from Google's Material Symbols; the " +
 			"program never fetches an icon",

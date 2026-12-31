@@ -4,14 +4,12 @@
 package window
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"unsafe"
 
@@ -91,19 +89,28 @@ func registry(root syscall.Handle, path, name string) string {
 	return syscall.UTF16ToString(buf[:size/2])
 }
 
-// asked is how the web view is started: with nothing it would do by itself
-// on the network, and no name that leads anywhere. A page's requests never
-// get that far; this is for what is not a request.
-const asked = `--host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking --disable-component-update ` +
-	`--disable-domain-reliability --no-pings --force-webrtc-ip-handling-policy=disable_non_proxied_udp ` +
-	`--disable-features=msSmartScreenProtection,OptimizationHints,Translate`
+// asked is how each web view is started: with nothing it would do by itself
+// on the network. Then comes which names lead anywhere, for what is not a
+// request and never gets to this program: none, or this PC alone. An address
+// in figures counts as a name there. There is no proxy either, which such a
+// rule does not reach; looking for one also took its time.
+const (
+	asked = `--disable-background-networking --disable-component-update --no-proxy-server ` +
+		`--disable-domain-reliability --no-pings --force-webrtc-ip-handling-policy=disable_non_proxied_udp ` +
+		`--disable-features=msSmartScreenProtection,OptimizationHints,Translate `
+	nowhere  = `--host-resolver-rules="MAP * ^NOTFOUND"`
+	hereOnly = `--host-resolver-rules="MAP * ^NOTFOUND , EXCLUDE localhost"`
+)
 
 // oldest is the first web view that has all this program asks of one.
 const oldest = "110.0.1587.40"
 
 // options is what the web view asks how it is to be started. Its table has
 // the places of ICoreWebView2EnvironmentOptions.
-type options struct{ table *[11]uintptr }
+type options struct {
+	table *[11]uintptr
+	more  *more // its second face, kept for as long as the first
+}
 
 // more is the same object by ICoreWebView2EnvironmentOptions3, which asks who
 // is told when a part of the web view falls. What a page held can be in such
@@ -114,7 +121,14 @@ var isMore = syscall.GUID{Data1: 0x4A5C436E, Data2: 0xA9E3, Data3: 0x4A2E, Data4
 
 var isOptions = syscall.GUID{Data1: 0x2FDE08A8, Data2: 0x1E9A, Data3: 0x4766, Data4: [8]byte{0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5}}
 
-var theOptions = sync.OnceValue(func() *options {
+// kept holds what each engine says of itself: the web view asks for it from
+// where the collector of this program does not look.
+var kept = map[string]*options{}
+
+func optionsFor(asked string) *options {
+	if o := kept[asked]; o != nil {
+		return o
+	}
 	say := func(text string) uintptr {
 		return syscall.NewCallback(func(_ uintptr, out **uint16) uintptr {
 			*out = handOver(text)
@@ -140,16 +154,14 @@ var theOptions = sync.OnceValue(func() *options {
 	})
 	m.table = &[5]uintptr{ask, one, one,
 		syscall.NewCallback(func(_ uintptr, out *int32) uintptr { *out = 1; return 0 }), no}
-	theMore = m
+	o.more = m
 	o.table = &[11]uintptr{ask, one, one,
 		say(asked), no, say(""), no, say(oldest), no,
 		syscall.NewCallback(func(_ uintptr, out *int32) uintptr { *out = 0; return 0 }), no,
 	}
+	kept[asked] = o
 	return o
-})
-
-// theMore keeps the second face of the options for as long as the first.
-var theMore *more
+}
 
 var coTaskMemAlloc = syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemAlloc")
 
@@ -166,46 +178,4 @@ func handOver(s string) *uint16 {
 	p := *(**uint16)(unsafe.Pointer(&r))
 	copy(unsafe.Slice(p, len(u)), u)
 	return p
-}
-
-// view starts the web view, and calls then when it is ready.
-//
-// Microsoft gives a small library to find and start it. That one is a file
-// to ship and to keep up to date, and what it does is what stands here:
-// it finds the newest web view and calls this one function of it.
-func (a *App) view(then func()) error {
-	path, err := find()
-	if err != nil {
-		return err
-	}
-	lib, err := syscall.LoadLibrary(path)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoView, err)
-	}
-	create, err := syscall.GetProcAddress(lib, "CreateWebViewEnvironmentWithOptionsInternal")
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoView, err)
-	}
-	if err := os.MkdirAll(a.profile, 0o700); err != nil {
-		return err
-	}
-	var h *wincom.Handler
-	h = wincom.On(func(r, p uintptr) uintptr {
-		h.Done()
-		if err := wincom.Result(r); err != nil {
-			a.stop(fmt.Errorf("the part of Windows that shows pages does not start: %w", err))
-			return 0
-		}
-		a.env = wincom.At(p)
-		_ = a.env.Call(1) // it is ours to keep
-		then()
-		return 0
-	})
-	const installed = 0 // and kept up to date by Windows; 1 is a copy of a program's own
-	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(a.profile))), uintptr(unsafe.Pointer(theOptions())), h.Ptr())
-	if err := wincom.Result(r); err != nil {
-		h.Done()
-		return fmt.Errorf("the part of Windows that shows pages does not start: %w", err)
-	}
-	return nil
 }

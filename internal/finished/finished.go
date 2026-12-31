@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+// Package finished makes the set of files that goes online, and looks at it
+// before it does.
+//
+// What is made on somebody's computer goes to a place where everybody can
+// read it, and some of what is on a computer is nobody's business. So nothing
+// is taken along because it was there: a picture goes when a page shows it,
+// cleaned of what its file says besides, and every text is read once more for
+// keys, card numbers and the ways a computer's own files are named.
+package finished
+
+import (
+	"cmp"
+	"html"
+	"maps"
+	"net/url"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/pii"
+	"github.com/quilzo/quilzo/internal/render"
+)
+
+// Set is what goes online.
+type Set struct {
+	Files map[string][]byte
+	// Pages are the addresses people can open, first page first.
+	Pages []Page
+	// Stops are reasons not to put it online. With one, it does not go.
+	Stops []Say
+	// Looks are what to look at first: it can go, and somebody might not
+	// want it to.
+	Looks []Say
+}
+
+// Page is one address, and what it is called.
+type Page struct{ At, Title string }
+
+// Say is something about one page, or about all of it with no At.
+type Say struct{ At, What string }
+
+// Bytes is how much it is.
+func (s Set) Bytes() (n int64) {
+	for _, b := range s.Files {
+		n += int64(len(b))
+	}
+	return n
+}
+
+var (
+	reMedia = lazyre.New(`/media/([0-9a-f]{64})`)
+	rePost  = lazyre.New(`(?is)<form\b[^>]*\bmethod\s*=\s*["']?post\b[^>]*>.*?</form\s*>`)
+	reTitle = lazyre.New(`(?is)<title[^>]*>(.*?)</title>`)
+	reTag   = lazyre.New(`(?is)<script\b.*?</script\s*>|<style\b.*?</style\s*>|<[^>]*>`)
+	reGoes  = lazyre.New(`(?is)\b(?:href|src|action|poster)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	reOnPC  = lazyre.New(`(?i)\b[a-z]:[\\/]+(?:users|documents and settings)[\\/]+[^\\/\s"'<>]+|file:///|/home/[a-z0-9_.-]+/|/Users/[A-Za-z0-9_.-]+/`)
+	reFocus = lazyre.New(`(?m)^(?:img\[src="/media/[0-9a-f]{64}"\](?:,\n| ))+\{ object-position: [^}]*\}\n`)
+)
+
+// written are the kinds of file that are words.
+var written = map[string]bool{".html": true, ".css": true, ".js": true, ".json": true, ".xml": true, ".txt": true, ".md": true,
+	".webmanifest": true, ".ics": true, ".svg": true}
+
+func isText(name string) bool { return written[path.Ext(name)] || path.Ext(name) == "" }
+
+// Make adds to the pages the pictures and other files they use, and looks at
+// all of it. get reads one from the library. own are the mail domains of the
+// person whose site it is.
+func Make(pages map[string][]byte, get func(id string) (media.File, []byte, error), own []string) (Set, error) {
+	s := Set{Files: maps.Clone(pages)}
+	names := slices.Sorted(maps.Keys(pages))
+	for _, name := range names {
+		if path.Ext(name) != ".html" {
+			continue
+		}
+		body := string(s.Files[name])
+		if cut := rePost.ReplaceAllString(body, ""); cut != body {
+			// Written by hand into a layout, so nothing before this knew.
+			s.Files[name] = []byte(cut)
+			s.Looks = append(s.Looks, Say{At: atOf(name), What: "A form is left out: nothing online answers it."})
+		}
+	}
+	if err := s.pictures(names, get); err != nil {
+		return Set{}, err
+	}
+	s.look(own)
+	s.links()
+	for _, name := range names {
+		if path.Ext(name) != ".html" || name == "404.html" || strings.HasPrefix(name, "_") || name == "offline/index.html" {
+			continue
+		}
+		p := Page{At: atOf(name), Title: atOf(name)}
+		if m := reTitle.FindSubmatch(s.Files[name]); m != nil {
+			p.Title = cmp.Or(strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " "), p.Title)
+		}
+		s.Pages = append(s.Pages, p)
+	}
+	slices.SortStableFunc(s.Pages, func(a, b Page) int {
+		return cmp.Or(cmp.Compare(strings.Count(strings.TrimRight(a.At, "/"), "/"), strings.Count(strings.TrimRight(b.At, "/"), "/")), cmp.Compare(a.At, b.At))
+	})
+	return s, nil
+}
+
+// atOf is the address a file is opened at.
+func atOf(name string) string {
+	return "/" + strings.TrimSuffix(strings.TrimSuffix(name, "index.html"), "/")
+}
+
+// pictures brings in what the pages show, and only that.
+func (s *Set) pictures(names []string, get func(string) (media.File, []byte, error)) error {
+	used := map[string]string{} // and the first page it is on
+	css := string(s.Files["site.css"])
+	placed := reFocus.FindAllString(css, -1)
+	s.Files["site.css"] = []byte(reFocus.ReplaceAllString(css, ""))
+	for _, name := range names {
+		if !isText(name) {
+			continue
+		}
+		for _, m := range reMedia.FindAllStringSubmatch(string(s.Files[name]), -1) {
+			if id := m[1]; used[id] == "" {
+				used[id] = atOf(name)
+			}
+		}
+	}
+	// Where a picture is cut from is said in the style, for every picture
+	// there is. Only for those that go.
+	for _, rule := range placed {
+		if m := reMedia.FindStringSubmatch(rule); used[m[1]] != "" {
+			s.Files["site.css"] = append(s.Files["site.css"], rule...)
+		}
+	}
+	if len(css) == 0 {
+		delete(s.Files, "site.css")
+	}
+	exts := map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(used)) {
+		f, body, err := get(id)
+		if err != nil {
+			s.Looks = append(s.Looks, Say{At: used[id], What: "A picture or file on this page is not in your library any more."})
+			continue
+		}
+		called := cmp.Or(f.Name, "A file")
+		if f.Kind == media.Image {
+			clean, err := media.Bare(strings.ToLower(f.Format), body, f.Origin.SourceType)
+			if err != nil {
+				s.Stops = append(s.Stops, Say{At: used[id], What: "The picture " + called + " may say who made it or where it was taken, and that cannot be taken out of this kind of file. Save it as PNG or JPG, and put it in again."})
+				continue
+			}
+			body = clean
+		} else {
+			s.Looks = append(s.Looks, Say{At: used[id], What: called + " goes online as it is, with everything written in it."})
+		}
+		s.Files["media/"+id] = body
+		exts[id] = f.Extension()
+	}
+	s.Files = render.Named(s.Files, exts)
+	return nil
+}
+
+// look reads every text once more.
+func (s *Set) look(own []string) {
+	seen := map[string]bool{}
+	say := func(to *[]Say, at, what string) {
+		if !seen[what] {
+			seen[what] = true
+			*to = append(*to, Say{At: at, What: what})
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		if !isText(name) {
+			continue
+		}
+		text, at := string(s.Files[name]), atOf(name)
+		if len(codescan.SecretSpans(text)) > 0 {
+			say(&s.Stops, at, "There is a secret key on "+at+". Take it out: whoever has it can use what it opens.")
+		}
+		words := text
+		if path.Ext(name) == ".html" {
+			words = html.UnescapeString(reTag.ReplaceAllString(text, " "))
+		} else if name != "find.json" && !strings.HasSuffix(name, ".md") && !strings.HasSuffix(name, ".txt") && !strings.HasSuffix(name, ".ics") {
+			continue
+		}
+		if m := reOnPC.FindString(words); m != "" {
+			say(&s.Looks, at, "It names a place on your computer: "+m)
+		}
+		for _, h := range pii.Scan(words, own) {
+			if h.Kind.Blocking() {
+				say(&s.Stops, at, "There is "+h.Shown+" on "+at+". Take it out first.")
+				continue
+			}
+			say(&s.Looks, at, "Everybody will see "+h.Shown+".")
+		}
+	}
+}
+
+// links looks whether what a page points at is there.
+func (s *Set) links() {
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		if path.Ext(name) != ".html" {
+			continue
+		}
+		at, told := atOf(name), map[string]bool{}
+		for _, m := range reGoes.FindAllStringSubmatch(string(s.Files[name]), -1) {
+			to := html.UnescapeString(m[1] + m[2])
+			u, err := url.Parse(strings.TrimSpace(to))
+			if err != nil || told[to] {
+				continue
+			}
+			told[to] = true
+			if u.Host != "" {
+				if onlyHere(u.Hostname()) {
+					s.Looks = append(s.Looks, Say{At: at, What: "A link goes to " + u.Host + ", which only your own computer or network has."})
+				}
+				continue
+			}
+			if u.Scheme != "" || u.Path == "" {
+				if u.Scheme == "file" {
+					s.Looks = append(s.Looks, Say{At: at, What: "A link goes to a file on your computer."})
+				}
+				continue
+			}
+			if !s.Has(path.Join("/", u.Path)) {
+				s.Looks = append(s.Looks, Say{At: at, What: "A link goes to " + u.Path + ", and there is nothing there."})
+			}
+		}
+	}
+}
+
+// Has says whether an address of the set opens something.
+func (s *Set) Has(at string) bool {
+	name := strings.Trim(at, "/")
+	for _, n := range []string{name, path.Join(name, "index.html"), name + ".html"} {
+		if _, ok := s.Files[n]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyHere(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, end := range []string{"localhost", ".localhost", ".invalid", ".local", ".internal", ".lan", ".home.arpa"} {
+		if host == strings.TrimPrefix(end, ".") || strings.HasSuffix(host, "."+strings.TrimPrefix(end, ".")) {
+			return true
+		}
+	}
+	if strings.ContainsAny(host, ":") || strings.Trim(host, "0123456789.") == "" {
+		return isLocalIP(host)
+	}
+	return !strings.Contains(host, ".")
+}

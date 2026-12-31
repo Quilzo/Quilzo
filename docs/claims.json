@@ -1,25 +1,24 @@
 {
   "claims": [
     {
-      "claim": "Releases of Quilzo are published, the first on 2 December 2026: for each, a static binary for Linux, macOS and Windows on amd64 and arm64 with checksums, bills of materials and build-provenance attestations, and an image at ghcr.io/quilzo/quilzo tagged with its version, which anybody can pull without signing in.",
-      "source": "GitHub's REST API for Quilzo/Quilzo (GET /repos/Quilzo/Quilzo/releases/latest and its assets), and an anonymous pull token from ghcr.io for quilzo/quilzo, with which GET /v2/quilzo/quilzo/manifests/VERSION (the latest tag without its v) answers 200",
-      "date": "2026-12-02",
-      "recheck_by": "2027-12-02",
-      "says": "latest release",
+      "claim": "No version of Quilzo before 0.5.0 is on offer: the repository has no release and no tag from before it, and the container image that earlier versions had cannot be pulled without signing in.",
+      "source": "GitHub's REST API for Quilzo/Quilzo (GET /repos/Quilzo/Quilzo/releases and /tags, both empty), and ghcr.io, which refuses an anonymous pull token for quilzo/quilzo",
+      "date": "2026-12-31",
+      "recheck_by": "2027-01-31",
+      "says": "no longer offered",
       "in": [
         "README.md",
         "INSTALL",
+        "NEWS",
         "SECURITY.md",
-        "docs/cms.md",
-        "deploy/README.md",
-        "deploy/compose.env.example"
+        "docs/cms.md"
       ],
       "never": [
         "no release is published yet",
-        "none is published yet",
-        "once there is a release",
-        "there is no image to pull",
-        "latest follows releases"
+        "ghcr.io/quilzo/quilzo",
+        "brew install quilzo",
+        "winget install quilzo",
+        "npm install quilzo"
       ]
     },
     {

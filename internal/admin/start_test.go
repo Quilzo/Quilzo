@@ -212,7 +212,7 @@ func TestGetStartedSaysWhatQuilzoIsAndReachesAnAgent(t *testing.T) {
 	srv.Agents = &Agents{Load: func() (map[string]agent.Manifest, error) { return declared, nil }}
 
 	body := get(t, srv, "/start", token).Body.String()
-	if !strings.Contains(strings.Join(strings.Fields(body), " "), "one AI agent builds your web app, then does its daily work, within limits it can't talk its way past") {
+	if !strings.Contains(strings.Join(strings.Fields(body), " "), "One AI agent builds a web app here, then does its daily work, within limits it can't talk its way past") {
 		t.Error("Get started does not say what Quilzo is")
 	}
 	step := regexp.MustCompile(`(?s)<li class="step[^"]*">\s*<div class="step-head">\s*<h3>Declare an agent</h3>(.*?)</li>`)

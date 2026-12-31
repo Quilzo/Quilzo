@@ -68,6 +68,8 @@ type siteOpts struct {
 	// Commit, when set, is the one commit served, whatever Ref names: the
 	// leak check serves the commit about to be published (leakcheck.go).
 	Commit string
+	// FilesOnly is a site made to be put online as files (finishedsite.go).
+	FilesOnly bool
 	// Note receives the diagnostics a person watching a server start wants to
 	// see. Nil for callers that are not starting a server.
 	Note func(format string, a ...any)
@@ -641,6 +643,13 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if locales, lerr := loadLocales(root); lerr == nil && locales != nil &&
 		len(locales.Locales) > 1 {
 		st.Locales = locales
+	}
+	if opt.FilesOnly {
+		// Nothing answers there, so nothing that would is offered.
+		st.FilesOnly = true
+		st.OfflineForms = false
+		st.Members, st.Boards, st.MemberData, st.Newsletter, st.Bookings = nil, nil, nil, nil, nil
+		st.Push, st.Share, st.Signals, st.Assistants = nil, nil, nil, nil
 	}
 	return st, nil
 }

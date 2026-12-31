@@ -7,11 +7,162 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
 )
+
+func TestMain(m *testing.M) {
+	switch { // this test as a program that is somewhere for a while
+	case len(os.Args) == 2 && os.Args[1] == "stay":
+		time.Sleep(time.Minute)
+		return
+	case len(os.Args) == 3 && os.Args[1] == "last":
+		time.Sleep(300 * time.Millisecond)
+		self, _ := os.Executable()
+		_ = os.WriteFile(os.Args[2], []byte(self), 0o600)
+		Gone()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func write(t *testing.T, at, s string) string {
+	t.Helper()
+	if err := os.WriteFile(at, []byte(s), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+func names(t *testing.T, dir string) string {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range es {
+		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		out = append(out, e.Name()+"="+string(b[:min(len(b), 5)]))
+	}
+	return strings.Join(out, " ")
+}
+
+// TestProgramsAreReplacedTogether puts two programs where they stay, then
+// newer ones while an older one of them runs, and then some that cannot all
+// come.
+func TestProgramsAreReplacedTogether(t *testing.T) {
+	from, dir := t.TempDir(), filepath.Join(t.TempDir(), "Programs", "Quilzo")
+	parts := func(s string) map[string]string {
+		return map[string]string{"A.exe": write(t, filepath.Join(from, s+"A"), s), "B.exe": write(t, filepath.Join(from, s+"B"), s)}
+	}
+	if err := Install(dir, parts("one")); err != nil || names(t, dir) != "A.exe=one B.exe=one" {
+		t.Fatal(err, names(t, dir))
+	}
+	if err := Install(dir, parts("two")); err != nil || names(t, dir) != "A.exe=two B.exe=two" {
+		t.Fatal(err, names(t, dir))
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(dir, map[string]string{"A.exe": self, "B.exe": write(t, filepath.Join(from, "x"), "two")}); err != nil {
+		t.Fatal(err)
+	}
+	if Running(dir) != nil {
+		t.Error("something runs there already")
+	}
+	runs := exec.Command(filepath.Join(dir, "A.exe"), "stay")
+	if err := runs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if got := Running(dir); !slices.Equal(got, []int{runs.Process.Pid}) {
+		t.Errorf("%v run there, and it is %d", got, runs.Process.Pid)
+	}
+	for _, s := range []string{"three", "four"} { // the one that runs stays aside meanwhile
+		if err := Install(dir, parts(s)); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(t, dir); got != "A.exe="+s[:min(len(s), 5)]+" A.exe.old=MZ\x90\x00\x03 B.exe="+s {
+			t.Errorf("%q", got)
+		}
+	}
+	End(runs.Process.Pid)
+	_ = runs.Wait()
+	bad := parts("five")
+	bad["B.exe"] = filepath.Join(from, "none")
+	if err := Install(dir, bad); err == nil {
+		t.Error("a program that is not there was put there")
+	}
+	if got := names(t, dir); got != "A.exe=four B.exe=four" {
+		t.Errorf("after one that failed: %s", got)
+	}
+	if err := Install(dir, map[string]string{"A.exe": filepath.Join(dir, "A.exe")}); err != nil || names(t, dir) != "A.exe=four B.exe=four" {
+		t.Error("from where it is:", err, names(t, dir))
+	}
+}
+
+func TestTheListOfWhatIsInstalled(t *testing.T) {
+	asked(t)
+	const key = "QuilzoTrial"
+	dir := t.TempDir()
+	exe := write(t, filepath.Join(dir, "Quilzo.exe"), strings.Repeat("x", 5000))
+	t.Cleanup(func() { _ = Unlist(key) })
+	if v := VersionListed(key); v != "" {
+		t.Fatal(v)
+	}
+	for _, v := range []string{"0.5.0", "0.5.1"} {
+		if err := List(key, Listed{Name: trial, Version: v, By: "Somebody", Folder: dir, Exe: exe, Remove: "uninstall"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := VersionListed(key); got != v {
+			t.Errorf("version %q, want %q", got, v)
+		}
+	}
+	out, err := exec.Command("reg", "query", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\`+key).CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := strings.Join(strings.Fields(string(out)), " ")
+	for _, want := range []string{"DisplayName REG_SZ " + trial, "Publisher REG_SZ Somebody", "DisplayIcon REG_SZ " + exe, "InstallLocation REG_SZ " + dir,
+		`UninstallString REG_SZ "` + exe + `" uninstall`, "EstimatedSize REG_DWORD 0x4", "NoModify REG_DWORD 0x1", "NoRepair REG_DWORD 0x1"} {
+		if !strings.Contains(have, want) {
+			t.Errorf("the list does not have %s:\n%s", want, have)
+		}
+	}
+	if err := Unlist(key); err != nil || VersionListed(key) != "" {
+		t.Errorf("it stays on the list: %v", err)
+	}
+	if err := Unlist(key); err != nil {
+		t.Errorf("taking off what is not on it: %v", err)
+	}
+}
+
+func TestACopyThatGoesWhenItEnds(t *testing.T) {
+	said := filepath.Join(t.TempDir(), "said")
+	if err := Last("last", said); err != nil {
+		t.Fatal(err)
+	}
+	var at string
+	for end := time.Now().Add(20 * time.Second); at == "" && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		b, _ := os.ReadFile(said)
+		at = string(b)
+	}
+	if at == "" {
+		t.Fatal("the copy did not run")
+	}
+	for end := time.Now().Add(15 * time.Second); there(at) && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	}
+	if there(at) {
+		t.Errorf("%s stayed", at)
+		_ = os.Remove(at)
+	}
+}
 
 // The trial writes into the Start menu and the planner of the computer it
 // runs on and takes it out again, so it runs only where it is asked to.

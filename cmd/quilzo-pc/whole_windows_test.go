@@ -1,0 +1,551 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/quilzo/quilzo/internal/desk"
+	"github.com/quilzo/quilzo/internal/winshell"
+)
+
+var (
+	user32        = syscall.NewLazyDLL("user32.dll")
+	eachWindow    = user32.NewProc("EnumWindows")
+	windowText    = user32.NewProc("GetWindowTextW")
+	windowClass   = user32.NewProc("GetClassNameW")
+	windowProcess = user32.NewProc("GetWindowThreadProcessId")
+	windowSeen    = user32.NewProc("IsWindowVisible")
+	windowItem    = user32.NewProc("GetDlgItem")
+	postTo        = user32.NewProc("PostMessageW")
+)
+
+// top is a window on the screen.
+type top struct {
+	hwnd         uintptr
+	pid          int
+	title, class string
+}
+
+func windows() (out []top) {
+	_, _, _ = eachWindow.Call(syscall.NewCallback(func(h, _ uintptr) uintptr {
+		if seen, _, _ := windowSeen.Call(h); seen == 0 {
+			return 1
+		}
+		var pid uint32
+		_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+		var a, b [512]uint16
+		_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
+		_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
+		out = append(out, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
+		return 1
+	}), 0)
+	return out
+}
+
+// whole is somebody at a PC on which Quilzo was never before.
+type whole struct {
+	*testing.T
+	h        *home
+	pictures string
+}
+
+func (t *whole) until(what string, within time.Duration, is func() bool) time.Duration {
+	t.Helper()
+	start := time.Now()
+	for !is() {
+		if time.Since(start) > within {
+			t.picture("never-came")
+			t.Fatalf("not within %v: %s\nwindows: %+v", within, what, windows())
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	took := time.Since(start)
+	t.Logf("%-52s %6d ms", what, took.Milliseconds())
+	return took
+}
+
+// window waits for one of Quilzo's with a title.
+func (t *whole) window(title string, within time.Duration) (w top) {
+	t.Helper()
+	t.until("a window “"+title+"”", within, func() bool {
+		for _, o := range windows() {
+			if o.title == title && strings.HasPrefix(o.class, "Quilzo") {
+				w = o
+				return true
+			}
+		}
+		return false
+	})
+	return w
+}
+
+func (t *whole) no(title string) {
+	t.Helper()
+	t.until("no window “"+title+"” any more", 15*time.Second, func() bool {
+		return !slices.ContainsFunc(windows(), func(o top) bool { return o.title == title && strings.HasPrefix(o.class, "Quilzo") })
+	})
+}
+
+// box answers a question of Windows' own and gives its words.
+func (t *whole) box(has string, answer uintptr) string {
+	t.Helper()
+	var words string
+	t.until("a box that says “"+has+"”", 90*time.Second, func() bool {
+		for _, o := range windows() {
+			if o.class != "#32770" || o.title != "Quilzo" {
+				continue
+			}
+			item, _, _ := windowItem.Call(o.hwnd, 0xffff)
+			var b [2048]uint16
+			_, _, _ = user32.NewProc("SendMessageW").Call(item, 0x000D, 2048, uintptr(unsafe.Pointer(&b[0])))
+			if words = syscall.UTF16ToString(b[:]); strings.Contains(words, has) {
+				t.picture("box-" + regexp.MustCompile(`\W+`).ReplaceAllString(strings.ToLower(has), "-"))
+				_, _, _ = postTo.Call(o.hwnd, 0x0111, answer, 0)
+				return true
+			}
+		}
+		return false
+	})
+	return words
+}
+
+func (t *whole) hand(w top, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("powershell", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `testdata\hand.ps1`, "-Window", strconv.FormatUint(uint64(w.hwnd), 10)}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.picture("not-pressed")
+		t.Fatalf("%q in “%s”: %v\n%s", args, w.title, err, out)
+	}
+	return string(out)
+}
+
+// reads gives what a screen reader finds in a window, once some of it is
+// there.
+func (t *whole) reads(w top, want ...string) (s string) {
+	t.Helper()
+	t.until(fmt.Sprintf("“%s” reads %q", w.title, want), 30*time.Second, func() bool {
+		s = t.hand(w, "-Read")
+		return !slices.ContainsFunc(want, func(x string) bool { return !strings.Contains(s, x) })
+	})
+	return s
+}
+
+func (t *whole) press(w top, name string) { t.Helper(); t.hand(w, "-Name", name) }
+
+func (t *whole) say(w top, s string) {
+	t.Helper()
+	t.hand(w, "-Name", "Ask Quilzo", "-Text", s)
+	t.press(w, "Send")
+}
+
+func (t *whole) shut(w top) { _, _, _ = postTo.Call(w.hwnd, 0x0010, 0, 0) }
+
+func (t *whole) picture(name string) {
+	if t.pictures == "" {
+		return
+	}
+	shot := filepath.Join(t.pictures, "whole-"+name+".png")
+	if out, err := exec.Command("powershell", "-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('`+shot+`')`).CombinedOutput(); err != nil {
+		t.Logf("no picture: %v %.200s", err, out)
+	}
+}
+
+// memory is what all of Quilzo takes for itself, in megabytes: this program,
+// the studio, and the web view's processes.
+func (t *whole) memory(when string, most int) {
+	t.Helper()
+	out, err := exec.Command("powershell", "-NoProfile", "-Command", `$all = Get-CimInstance Win32_Process
+$own = $all | Where-Object { $_.Name -in 'Quilzo.exe','quilzo-studio.exe' }
+$view = $all | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*\Quilzo\view*' }
+function mb($p) { [int](($p | ForEach-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).PrivateMemorySize64 } | Measure-Object -Sum).Sum / 1MB) }
+"{0} {1} {2} {3} {4}" -f (mb ($own | Where-Object Name -eq 'Quilzo.exe')), (mb ($own | Where-Object Name -eq 'quilzo-studio.exe')), (mb $view), @($view).Count, @($all | Where-Object { $_.Name -in 'conhost.exe' -and $_.ParentProcessId -in $own.ProcessId }).Count`).Output()
+	var program, studio, view, processes, consoles int
+	if _, e := fmt.Sscan(string(out), &program, &studio, &view, &processes, &consoles); err != nil || e != nil {
+		t.Errorf("the memory was not measured: %v %v %q", err, e, out)
+		return
+	}
+	t.Logf("%s: %d MB in all: this program %d, the studio %d, %d processes of the web view %d", when, program+studio+view, program, studio, processes, view)
+	if program+studio+view > most {
+		t.Errorf("%s: more than %d MB", when, most)
+	}
+}
+
+func (t *whole) limit(what string, took, most time.Duration) {
+	t.Helper()
+	if took > most {
+		t.Errorf("%s took %v, and it may take %v", what, took.Round(time.Millisecond), most)
+	}
+}
+
+// TestTheWholeOfIt is Quilzo on a PC from the first day to the last: it is
+// fetched, put on the PC, used, cut off, replaced by a newer one while it is
+// open, and taken away, with the finished programs and everything done by
+// what the screen offers. It changes the PC, so it runs where asked: on one
+// that is thrown away after.
+func TestTheWholeOfIt(tt *testing.T) {
+	built := os.Getenv("QUILZO_WHOLE")
+	if built == "" {
+		tt.Skip("QUILZO_WHOLE is not set")
+	}
+	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
+	downloads, err := desk.Downloads()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := desk.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	person, _ := os.UserHomeDir()
+	work := filepath.Join(person, "Quilzo")
+	for _, dir := range []string{t.h.folder, state, work} {
+		if _, err := os.Lstat(dir); err == nil {
+			t.Fatalf("%s is there already: this is no fresh PC", dir)
+		}
+	}
+	for _, v := range []string{"0.5.0", "0.5.1"} { // as somebody has it who fetched it
+		if err := os.CopyFS(filepath.Join(downloads, "quilzo_"+v), os.DirFS(filepath.Join(built, v))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bill := filepath.Join(downloads, "Invoice 7.txt")
+	if err := os.WriteFile(bill, []byte("Invoice 7, amount due 12"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, second := filepath.Join(downloads, "quilzo_0.5.0", "Quilzo.exe"), filepath.Join(downloads, "quilzo_0.5.1", "Quilzo.exe")
+	open := func(exe string) *exec.Cmd {
+		t.Helper()
+		cmd := exec.Command(exe)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = cmd.Wait() }()
+		return cmd
+	}
+	there := func(path string) bool { _, err := os.Lstat(path); return err == nil }
+	runs := func() int { return len(winshell.Running(t.h.folder)) }
+	key := regexp.MustCompile(`\s+`)
+	registry := func(path string) string {
+		out, err := exec.Command("reg", "query", path, "/s").CombinedOutput()
+		if err != nil {
+			return ""
+		}
+		return key.ReplaceAllString(string(out), " ")
+	}
+
+	t.Log("— fetched, and opened from Downloads")
+	open(first)
+	w := t.window("Quilzo", 20*time.Second)
+	t.press(w, "Put it on this PC")
+	t.until("Quilzo is on this PC", 30*time.Second, func() bool { return winshell.VersionListed(appName) == "0.5.0" && winshell.Has(appName) })
+	t.picture("installed")
+	if !winshell.Alike(first, t.h.exe()) || !there(filepath.Join(t.h.folder, studioExe)) {
+		t.Fatal("the programs are not in their folder")
+	}
+	if s := registry(`HKCU\Software\Classes\quilzo`); !strings.Contains(s, `"`+t.h.exe()+`" "%1"`) {
+		t.Errorf("links: %s", s)
+	}
+	t.shut(w)
+	t.no("Quilzo")
+
+	t.Log("— opened from the Start menu")
+	entry := filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs\Quilzo.lnk`)
+	if err := (desk.Computer{}).Open(entry); err != nil {
+		t.Fatal(err)
+	}
+	took := t.until("its window is there", 20*time.Second, func() bool {
+		return slices.ContainsFunc(windows(), func(o top) bool { return o.title == "Quilzo" && strings.HasPrefix(o.class, "Quilzo") })
+	})
+	t.limit("the window", took, 3*time.Second)
+	w = t.window("Quilzo", time.Second)
+	t.until("it is the one that is kept", 5*time.Second, func() bool { return slices.Contains(winshell.Running(t.h.folder), w.pid) })
+	if s := t.reads(w, "Make a web app"); strings.Contains(s, "Put it on this PC") {
+		t.Errorf("the first screen reads:\n%s", s)
+	}
+	t.memory("with the first screen", 210)
+
+	t.Log("— a web app is made")
+	t.say(w, "make a website for Asha’s bakery")
+	took = t.until("the window for it is there", 20*time.Second, func() bool { return len(windowsOf(w.pid)) == 2 })
+	t.limit("the window for web apps", took, 3*time.Second)
+	start := time.Now()
+	web := t.window("What shall it be?", 30*time.Second)
+	t.limit("the first page of the studio", time.Since(start), 8*time.Second)
+	t.reads(web, "What shall it be?")
+	t.picture("studio")
+	t.memory("with a web app open", 420)
+	for _, o := range windows() {
+		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
+			t.Errorf("a black window is on the screen: %+v", o)
+		}
+	}
+	if there, name := (&webs{dir: work}).Made(); !there || name != "Asha’s bakery" {
+		t.Errorf("made: %v, %q", there, name)
+	}
+
+	t.Log("— the studio falls, and is opened again where it was")
+	studios := func() (pids []int) {
+		for _, pid := range winshell.Running(t.h.folder) {
+			if pid != w.pid {
+				pids = append(pids, pid)
+			}
+		}
+		return pids
+	}
+	if n := len(studios()); n != 2 {
+		t.Errorf("%d processes of the studio run, and not one with its site", n)
+	}
+	for _, pid := range studios() {
+		winshell.End(pid)
+	}
+	stopped := t.window("Your web app – Quilzo", 10*time.Second)
+	t.reads(stopped, "This part of Quilzo stopped.")
+	t.picture("stopped")
+	t.press(stopped, "Open again")
+	web = t.window("What shall it be?", 20*time.Second)
+
+	t.Log("— its window is closed, and its memory comes back")
+	t.shut(web)
+	t.until("the studio has ended", after+15*time.Second, func() bool { return len(studios()) == 0 })
+	if !there(filepath.Join(work, ".quilzo", "saved.txt")) {
+		t.Error("the studio was ended before it could save")
+	}
+	t.say(w, "open my website")
+	t.window("The stand-in studio", 20*time.Second)
+
+	t.Log("— Quilzo itself is cut off")
+	winshell.End(w.pid)
+	t.until("nothing of it runs on", 10*time.Second, func() bool { return runs() == 0 })
+
+	t.Log("— a newer one is opened from Downloads while the older is open")
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	t.reads(w, "Asha’s bakery", "Open my web app")
+	t.press(w, "Open my web app")
+	t.window("The stand-in studio", 20*time.Second)
+	old := w.pid
+	open(second)
+	if s := t.box("Quilzo 0.5.0 is on this PC.", 6); !strings.Contains(s, "What you made stays.") {
+		t.Error(s)
+	}
+	t.until("the newer one is in its place", 40*time.Second, func() bool { return winshell.VersionListed(appName) == "0.5.1" && winshell.Alike(second, t.h.exe()) })
+	t.until("and is open", 20*time.Second, func() bool {
+		return slices.ContainsFunc(windows(), func(o top) bool {
+			return o.title == "Quilzo" && o.pid != old && slices.Contains(winshell.Running(t.h.folder), o.pid)
+		})
+	})
+	w = t.window("Quilzo", time.Second)
+	if !there(filepath.Join(work, ".quilzo", "saved.txt")) {
+		t.Error("the older studio was ended before it could save")
+	}
+	if left, _ := filepath.Glob(filepath.Join(t.h.folder, "*")); len(left) != 2 {
+		t.Errorf("in its folder are %q", left)
+	}
+
+	t.Log("— the older one is opened again by mistake")
+	mistake := open(first)
+	t.until("it gives way to the one that is kept", 15*time.Second, func() bool {
+		return !lives(mistake.Process.Pid)
+	})
+	if v := winshell.VersionListed(appName); v != "0.5.1" {
+		t.Errorf("Windows lists %s", v)
+	}
+
+	t.Log("— it is taken off this PC while it is open")
+	if err := winshell.Each(winshell.Daily{Name: t.h.task(), About: "a trial", Exe: t.h.exe(), Args: "evening", Hour: 19}); err != nil {
+		t.Error(err)
+	}
+	t.press(w, "Open my web app")
+	t.window("The stand-in studio", 20*time.Second)
+	_ = os.Remove(filepath.Join(work, ".quilzo", "saved.txt"))
+	list := registry(`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo`)
+	for _, want := range []string{"DisplayName REG_SZ Quilzo", "DisplayVersion REG_SZ 0.5.1", "Publisher REG_SZ Rashik Adhikari", `UninstallString REG_SZ "` + t.h.exe() + `" uninstall`} {
+		if !strings.Contains(list, want) {
+			t.Errorf("Windows' list has no %s: %s", want, list)
+		}
+	}
+	remove := exec.Command(t.h.exe(), "uninstall")
+	remove.Dir = os.Getenv("SystemRoot")
+	if err := remove.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) {
+		t.Errorf("it does not say where the work stays: %s", s)
+	}
+	if s := t.box("Quilzo is off this PC.", 2); !strings.Contains(s, work) {
+		t.Errorf("it does not say where the work is: %s", s)
+	}
+	_ = remove.Wait()
+	t.until("nothing of it runs", 10*time.Second, func() bool { return runs() == 0 })
+	t.until("its last copy is gone", 10*time.Second, func() bool {
+		left, _ := filepath.Glob(filepath.Join(os.TempDir(), "Quilzo-*.exe"))
+		return len(left) == 0
+	})
+	if there(t.h.folder) || there(entry) || winshell.IsEach(t.h.task()) || winshell.VersionListed(appName) != "" ||
+		registry(`HKCU\Software\Classes\quilzo`) != "" {
+		t.Errorf("it left something: folder %v, entry %v, evening %v, list %q, links %q", there(t.h.folder), there(entry),
+			winshell.IsEach(t.h.task()), winshell.VersionListed(appName), registry(`HKCU\Software\Classes\quilzo`))
+	}
+	es, _ := os.ReadDir(state)
+	for _, e := range es {
+		if !slices.Contains([]string{"settings.json", "talks", "sorted"}, e.Name()) {
+			t.Errorf("%s stayed in its own folder", e.Name())
+		}
+	}
+	// What the person made is all there.
+	if b, err := os.ReadFile(filepath.Join(work, ".quilzo", "saved.txt")); string(b) != "saved\n" {
+		t.Errorf("the web work was not saved at the end: %q, %v", b, err)
+	}
+	if there, name := (&webs{dir: work}).Made(); !there || name != "Asha’s bakery" {
+		t.Errorf("the web app: %v, %q", there, name)
+	}
+	if !there(bill) {
+		t.Error("a file of the person's is gone")
+	}
+	t.picture("taken-off")
+}
+
+// TestWithTheStudioItself makes a web app with the real second program, from
+// a few words to the finished site in a window, as somebody would who has
+// never made one. It works in folders of its own.
+func TestWithTheStudioItself(tt *testing.T) {
+	built := os.Getenv("QUILZO_REAL")
+	if built == "" {
+		tt.Skip("QUILZO_REAL is not set")
+	}
+	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
+	person, _ := os.UserHomeDir()
+	at, err := os.MkdirTemp(person, "real-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(at) })
+	work, state := filepath.Join(at, "work"), filepath.Join(at, "Quilzo")
+	if err := os.MkdirAll(filepath.Join(at, "Downloads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(built, "Quilzo.exe"))
+	cmd.Env = append(os.Environ(), "QUILZO_PC_FOLDER="+filepath.Join(at, "Downloads"), "QUILZO_PC_STATE="+state, "QUILZO_PC_WORK="+work)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
+	defer func() {
+		if t.Failed() {
+			b, _ := os.ReadFile(filepath.Join(state, "studio.txt"))
+			t.Logf("the studio said:\n%s", b[max(0, len(b)-4000):])
+			winshell.End(cmd.Process.Pid)
+		}
+	}()
+	w := t.window("Quilzo", 20*time.Second)
+	t.reads(w, "Make a web app")
+	t.say(w, "make a website for Asha’s bakery")
+	start := time.Now()
+	web := t.other(w, 10*time.Second)
+	t.until("the studio’s page is there", time.Minute, func() bool { return strings.HasSuffix(t.titleOf(web), " — Quilzo") })
+	t.limit("the first start of the studio", time.Since(start), 15*time.Second)
+	t.reads(web, "What would you like to make?")
+	t.picture("real-1")
+	t.press(web, "Start")
+	t.reads(web, "What is it called?")
+	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.picture("real-2")
+	start = time.Now()
+	t.press(web, "Make it")
+	t.reads(web, "Look at it and change it")
+	t.limit("making it", time.Since(start), 20*time.Second)
+	t.picture("real-3")
+	t.memory("with the real studio", 520)
+	if there, name := (&webs{dir: work}).Made(); !there || name != "Asha’s bakery" {
+		t.Errorf("made: %v, %q", there, name)
+	}
+	t.press(web, "Publish it on this computer")
+	t.reads(web, "This puts your changes into the web app on this computer.")
+	t.picture("real-4")
+	t.hand(web, "-Button", "-Name", "Publish")
+	t.press(web, "Open it*")
+	t.until("the finished site in a window", 30*time.Second, func() bool { return len(windowsOf(w.pid)) == 3 })
+	time.Sleep(2 * time.Second)
+	t.picture("real-5")
+	t.memory("with the site open as well", 600)
+	for _, o := range windows() {
+		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
+			t.Errorf("a black window is on the screen: %+v", o)
+		}
+	}
+	for _, o := range windowsOf(w.pid) {
+		t.shut(o)
+	}
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.picture("real-never-ended")
+		t.Fatalf("it does not end: %+v", windowsOf(w.pid))
+	}
+	if n := t.count(studioExe); n != 0 {
+		t.Errorf("%d processes of the studio stay", n)
+	}
+}
+
+// other waits for a window of the same program beside this one.
+func (t *whole) other(w top, within time.Duration) (o top) {
+	t.Helper()
+	t.until("another window", within, func() bool {
+		for _, x := range windowsOf(w.pid) {
+			if x.hwnd != w.hwnd {
+				o = x
+				return true
+			}
+		}
+		return false
+	})
+	return o
+}
+
+func (t *whole) titleOf(w top) string {
+	for _, o := range windows() {
+		if o.hwnd == w.hwnd {
+			return o.title
+		}
+	}
+	return ""
+}
+
+func (t *whole) count(exe string) int {
+	out, _ := exec.Command("tasklist", "/FI", "IMAGENAME eq "+exe, "/FO", "CSV", "/NH").Output()
+	return strings.Count(string(out), exe)
+}
+
+func lives(pid int) bool {
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	r, _ := syscall.WaitForSingleObject(h, 0)
+	return r == syscall.WAIT_TIMEOUT
+}
+
+func windowsOf(pid int) (out []top) {
+	for _, o := range windows() {
+		if o.pid == pid && strings.HasPrefix(o.class, "Quilzo") {
+			out = append(out, o)
+		}
+	}
+	return out
+}

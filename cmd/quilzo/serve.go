@@ -778,6 +778,13 @@ func serveAdmin(root string, run adminRun) error {
 		srv.Copy = deskCopyHooks(root, srv.Copy)
 	}
 	srv.Online = onlineHooks(root, run.templates)
+	if run.desk != nil {
+		online, err := pagesHooks(root, run.templates, run.desk.browse)
+		if err != nil {
+			return err
+		}
+		srv.PagesOnline = online
+	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this

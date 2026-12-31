@@ -28,10 +28,53 @@ There is no bounty. This project has no money. What it can offer is that your
 report is taken seriously, fixed properly rather than patched around, and
 credited.
 
+## Which version is supported
+
+**0.5.0, and `main`.** Versions before it are no longer offered and get no mending.
+A mend lands on `main` and goes out with the next release. The newest one is always the
+[latest release](https://github.com/Quilzo/Quilzo/releases/latest). Say in your report which
+one you run.
+
+## What is protected, and how
+
+Quilzo is a program for Windows, for one person on their own computer. The first rule is that
+nothing leaves it by itself.
+
+- **Only this computer.** The window listens for nothing. The part that makes web apps
+  answers at an address that only this computer has, under its own name, and refuses a request
+  that comes from another page. While you connect Cloudflare, and only then, Quilzo waits at
+  such an address for your browser to come back with the answer.
+- **A link that works once.** That part opens only by a link which the window asks for, which
+  works once and for a minute. The sign-in is held in memory and is gone when Quilzo closes.
+- **No password, because nothing is reachable.** There is no address that somebody else could
+  try one at. Another program that runs under your own Windows account is not kept out: Windows
+  lets it read your files, and Quilzo cannot do better than Windows there. Lock the screen when
+  you leave, and give each person an account of their own.
+- **Sorting only moves.** It moves files inside your Downloads folder and does nothing
+  else to them. It does not delete, does not write over, starts no program and sends nothing.
+  Each move is written down before it happens, so that it can be taken back.
+- **The connection to Cloudflare is sealed.** Windows locks it for your account on this computer,
+  so a copy of the file opens nowhere else. It goes to Cloudflare and nobody else, and you can
+  end it.
+- **Only finished files go online,** and none of Quilzo. Nothing at Cloudflare runs our code,
+  holds a draft or can reach your computer.
+- **They are read before they go.** A secret key or a card number stops it, and so does a picture
+  whose hidden details cannot be taken out. Personal details, names of folders on your computer
+  and links that only work there are shown to you first.
+- **A model is not trusted.** What it may do is decided by the program. It cannot publish and
+  cannot put anything online. What a page or a file says to it is not an instruction to Quilzo.
+- **What a company's model is sent is cleaned first.** Email addresses, telephone numbers and
+  bank account numbers are taken out, and card numbers and keys never go.
+- **The download is compared with its fingerprint** by the line that installs it. The files are
+  not signed by a maker that Windows knows yet; [INSTALL](INSTALL) says what that means.
+
+A way around any of these is what we most want to hear about.
+
 ## What counts
 
-Quilzo makes specific structural claims, and a demonstration that any of them
-is false is a vulnerability even without a working exploit:
+The engine under the program makes specific structural claims, and a demonstration that
+any of them is false is a vulnerability even without a working exploit. The program shows only
+a part of the engine; its claims hold for all of it:
 
 - **Templates cannot execute.** Any input reaching `tmpl.Render` that causes
   code execution, unbounded resource use, or non-termination.
@@ -270,9 +313,9 @@ it.
 
 ## What does not count
 
-- Findings against a deployment that has the admin interface on a public
-  interface. `quilzo serve` belongs on loopback behind your own authentication;
-  the README and the manual both say so.
+- Findings that need the engine's admin on a public address. `quilzo serve` belongs on
+  loopback behind your own authentication, and [the reference](docs/cms.md#deployment) says so.
+- What a program under your own Windows account, or somebody at your unlocked screen, can do.
 - Missing hardening headers on a response that carries no content.
 - Denial of service by sending very large or very many requests. Rate limiting
   is configurable and the answer is to configure it.
@@ -281,16 +324,13 @@ it.
 - Anything requiring an already-compromised host or an already-valid admin
   credential.
 
-## Supported versions
-
-The latest release and `main`. Fixes land on `main` and go out in the
-next release; report against whichever you run, and say which.
-
 ## Our own claims, tested
 
 The properties above are asserted by the test suite rather than argued for, and
 a report is most useful when it makes one of those tests fail. Relevant places:
 
+- `internal/desk`, `internal/tidy` — the window's answers, and putting files in order
+- `internal/finished`, `internal/cloudput` — what goes online, and how it is sent
 - `internal/tmpl` — the template language and its fuzz target
 - `internal/a11y`, `internal/codescan` — the scanners
 - `internal/auth` — roles, permissions, scopes, throttling

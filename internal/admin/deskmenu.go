@@ -40,15 +40,30 @@ type deskScreen struct {
 }
 
 // deskPlaces are the places, in order.
-var deskPlaces = []string{"Make", "Visitors", "Online", "Settings"}
+var deskPlaces = []string{"Make", "Online", "Settings"}
+
+// deskHelp is where help with a screen is, for one person: the guide of the
+// program they have, and not that of the server it can be.
+func deskHelp(screen string) string {
+	switch screen {
+	case "online":
+		return "https://quilzo.io/online/"
+	case "models":
+		return "https://quilzo.io/guide/#ai"
+	}
+	return "https://quilzo.io/guide/"
+}
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
-var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings",
+var deskIcons = map[string]string{"Make": "make", "Online": "online", "Settings": "settings",
 	"build": "start"}
 
 // deskBuild is the first screen, which only one person at their computer has.
 var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+
+// noAnswers is why somebody is not shown a list that stays empty.
+const noAnswers = "what visitors send and do, and what is online takes no answers yet"
 
 // deskScreens is the decision for every entry.
 var deskScreens = []deskScreen{
@@ -61,11 +76,13 @@ var deskScreens = []deskScreen{
 	{Key: "media", Place: "Make", Label: "Pictures and files"},
 	{Key: "records", Place: "Make", Label: "Lists"},
 
-	{Key: "forms", Place: "Visitors", Label: "Messages"},
-	{Key: "bookings", Place: "Visitors"},
-	{Key: "pay", Place: "Visitors", Label: "Orders and payments"},
-	{Key: "members", Place: "Visitors", Label: "Accounts"},
-	{Key: "analytics", Place: "Visitors", Label: "How many came"},
+	// What goes online is finished pages, and nothing there takes an answer
+	// or counts a visitor. They come back with the part that does.
+	{Key: "forms", Not: noAnswers},
+	{Key: "bookings", Not: noAnswers},
+	{Key: "pay", Not: noAnswers},
+	{Key: "members", Not: noAnswers},
+	{Key: "analytics", Not: noAnswers},
 
 	{Key: "review", Place: "Online", Label: "Publish"},
 	{Key: "history", Place: "Online", Beside: "review", Label: "Go back"},
@@ -152,10 +169,6 @@ var deskOpens = map[string]bool{
 	"/media/captions": true, "/media/pick": true, "/media/edit": true, "/media/edit/preview": true, "/media/file/": true, "/media/": true,
 	// lists
 	"/records/save": true, "/records/delete": true, recordUploadPath: true, "/records/export": true,
-	// what visitors send
-	"/forms/save": true, "/forms/close": true, "/forms/export": true, "/forms/expire": true, "/forms/purge": true,
-	"/forms/submission/delete": true, "/forms/file": true, "/analytics/redirect": true,
-	"/bookings/act": true, "/bookings/calendar.ics": true, "/pay/act": true, "/members/act": true,
 	// live, online and kept
 	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
 	// settings
@@ -245,9 +258,7 @@ var deskSettings = []deskSetting{
 	{Key: "site.name", Label: "The name of your web app", Help: "People see it at the top of every page."},
 	{Key: "site.description", Label: "What it is, in one sentence", Help: "Search engines show it under the name.",
 		Hint: "Fresh momo and tea by the lake in Pokhara"},
-	{Key: "site.members", Label: "Do people have an account in it?", Help: "Most web apps need none. With accounts, people see what is theirs.",
-		Choices: []choice{{"off", "No, everybody sees the same"}, {"invite", "Yes, the people I invite"}, {"open", "Yes, anybody who wants one"}}},
-	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times of bookings and events. Write the part of the world and the city, in English.",
+	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times on your pages. Write the part of the world and the city, in English.",
 		Hint: "Asia/Kathmandu"},
 }
 

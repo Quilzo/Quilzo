@@ -53,7 +53,9 @@ type Desk struct {
 	links map[[32]byte]deskLink
 	// inside is the sessions given, by the hash of what their browser holds.
 	inside map[[32]byte]bool
-	now    func() time.Time
+	// order is the same, oldest first.
+	order [][32]byte
+	now   func() time.Time
 }
 
 type deskLink struct {
@@ -151,12 +153,12 @@ func (d *Desk) take(secret string) (to, session string, ok bool) {
 	if err != nil {
 		return "", "", false
 	}
-	if len(d.inside) >= deskInsideMost {
-		// A window opened this often is one person's all the same: the
-		// others ask for a new link when they are used again.
-		clear(d.inside)
+	if len(d.order) >= deskInsideMost {
+		// The oldest goes, and never the one somebody has open since.
+		delete(d.inside, d.order[0])
+		d.order = d.order[1:]
 	}
-	d.inside[in] = true
+	d.inside[in], d.order = true, append(d.order, in)
 	return l.path, session, true
 }
 
@@ -284,7 +286,7 @@ func (d *Desk) enter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: d.cookie, Value: session, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil})
+		SameSite: http.SameSiteStrictMode, Secure: true}) // a browser takes this computer's own address for a safe one
 	// Asked for by the window itself, it goes on at once. Asked for by a page
 	// of another program, as when the window's own page opens it, a browser
 	// does not send a strict cookie along the redirect, and the person would
@@ -315,7 +317,7 @@ func (s *Server) deskAuth(w http.ResponseWriter, r *http.Request) (principal, bo
 	p, err := s.authenticate(r)
 	if err != nil {
 		deskPage(w, http.StatusUnauthorized, "Open this from Quilzo",
-			"Your web apps open from the Quilzo window. Go there and choose Web apps.")
+			"Your web app opens from the Quilzo window. Go there and press Open my web app.")
 		return principal{}, false
 	}
 	s.noteLive(r)

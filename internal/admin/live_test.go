@@ -347,7 +347,7 @@ func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 		body, _ := assets.ReadFile("assets/" + f.Name())
 		known := false
 		for _, n := range drawnBy {
-			known = known || n == name
+			known = known || n == name || deskPages[n+".html"] == f.Name()
 		}
 		if part.Match(body) && !known {
 			t.Errorf("%s marks a part to update, and has no stream", f.Name())

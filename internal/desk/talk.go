@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/tidy"
 )
 
@@ -29,7 +29,7 @@ type turn struct {
 	You string `json:"you,omitempty"`
 	Say string `json:"say,omitempty"`
 	// Card is what is shown with it: "jobs", "off", "work", "plan", "unsure",
-	// "done", "back", "cut", "canback" or "found".
+	// "done", "back", "cut", "canback", "found", "web" or "webwish".
 	Card string `json:"card,omitempty"`
 	Run  string `json:"run,omitempty"`
 	One  int    `json:"one,omitempty"` // the one file put back, counted from one
@@ -52,9 +52,9 @@ type talk struct {
 }
 
 const (
-	maxSaid  = 500 // what a person can say at once, in letters
-	maxTurns = 400 // in one talk; the oldest go first
-	maxTalks = 12  // shown beside the talk
+	maxSaid  = maxWish // what a person can say at once, in letters
+	maxTurns = 400     // in one talk; the oldest go first
+	maxTalks = 12      // shown beside the talk
 )
 
 // add puts a turn at the end and keeps the talk. The lock is held.
@@ -113,7 +113,7 @@ func (d *Desk) keep() {
 	}
 }
 
-var talkID = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}$`)
+var talkID = lazyre.New(`^\d{8}-\d{6}\.\d{3}$`)
 
 // open shows a talk from before. The lock is held.
 func (d *Desk) open(id string) error {
@@ -168,7 +168,9 @@ func (d *Desk) talks() []fromBefore {
 		title := "A talk"
 		for _, u := range t.Turns {
 			if u.You != "" {
-				title = u.You
+				if title = u.You; len([]rune(title)) > 120 {
+					title = string([]rune(title)[:120]) + "…"
+				}
 				break
 			}
 		}
@@ -212,6 +214,8 @@ func (d *Desk) said(s string) {
 	}
 	what, rest := understand(s, d.plan != nil)
 	switch what {
+	case webMake, webChange, webOnline, webOpen, webAsk, webProgram, webAgent:
+		d.web(what, s)
 	case "sort":
 		d.look(false, nil)
 	case "yes":
@@ -350,6 +354,7 @@ func understand(s string, open bool) (what, rest string) {
 	}), " ")
 	doubt := strings.Contains(s, "?") || slices.ContainsFunc(pw, func(w string) bool { return slices.Contains(doubts, w) })
 	agrees := len(pw) > 0 && slices.Contains([]string{"yes", "yeah", "yep", "ok", "okay", "sure"}, pw[0])
+	web := webWish(s)
 	switch {
 	case slices.Contains(stops, low):
 		return "stop", ""
@@ -359,6 +364,9 @@ func understand(s string, open bool) (what, rest string) {
 		return "no", ""
 	case asks && len(words(low)) > 0:
 		return "find", strings.Join(words(low), " ")
+	// After what is looked for, so that "find the website invoice" is a file.
+	case web != "":
+		return web, ""
 	// Putting back is done at once, so only an order is one. A question, or
 	// "do not", is answered.
 	case slices.Contains(backAll, order) || len(ws) == 1 && has(backs):

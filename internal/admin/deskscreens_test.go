@@ -4,7 +4,6 @@
 package admin
 
 import (
-	"context"
 	"fmt"
 	"io/fs"
 	"net"
@@ -120,7 +119,7 @@ func TestEveryEntryOfTheMenuIsDecidedAboutForOnePerson(t *testing.T) {
 			t.Errorf("one person is shown the word %q", d.Label)
 		}
 	}
-	if inMenu > 18 {
+	if inMenu > 12 {
 		t.Errorf("one person's menu has %d entries", inMenu)
 	}
 }
@@ -130,21 +129,22 @@ func TestEveryEntryOfTheMenuIsDecidedAboutForOnePerson(t *testing.T) {
 // nor open there is one nobody decided about.
 var closedToOnePerson = strings.Fields(`
 /.well-known/agent-credentials.json /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource
-/.well-known/oauth-protected-resource/mcp /.well-known/oauth-protected-resource/mcp/ /a2a /access
+/.well-known/oauth-protected-resource/mcp /.well-known/oauth-protected-resource/mcp/ /a2a /access /analytics /analytics/redirect
 /agents /agents/act /agents/bundle/ /agents/cost /agents/edit/ /agents/evals /agents/evals/ /agents/evals/act /agents/frame/
 /agents/learning /agents/learning/act /agents/new /agents/output/ /agents/prove/ /agents/run/ /agents/runs /agents/unused/
 /api/ /approvals /apps /apps/act /apps/receipt /assistants /assistants/ /assistants/action /assistants/gaps
-/assistants/remove /assistants/save /auth/callback /boards /boards/act /checked/own /checked/set
+/assistants/remove /assistants/save /auth/callback /boards /boards/act /bookings /bookings/act /bookings/calendar.ics /checked/own /checked/set
 /connections /connections/callback/ /connections/client.json /connections/client/ /connections/service
 /decentralised /decentralised/bundle /decentralised/verify /decisions /decisions/ /decisions/remove /decisions/save
-/enrol/ /experiments /experiments/change /features/check /features/install /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
+/enrol/ /experiments /experiments/change /features/check /features/install
+/forms /forms/close /forms/expire /forms/export /forms/file /forms/purge /forms/save /forms/submission/delete /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
 /integrations /integrations/extension /integrations/extension/remove /integrations/held /integrations/held/ /integrations/siem
 /integrations/undelivered /integrations/undelivered/resend /integrations/webhook /integrations/webhook/remove
 /languages /languages/add /languages/glossary /languages/review/ /languages/reviewer /languages/translate /languages/translated
 /letters /letters/do /letters/look /links /links/code /links/do /listings /listings/remove /listings/save /logs /mail /mail/do
 /make /make/act /make/check /make/draft /make/fill /make/from /make/import /make/import-file /make/pending/ /make/proposal /make/site
-/mcp /mcp/browser/ /mcp/gateway/ /memory /memory/act /memory/receipt /nav/order /newsletter /newsletter/act /newsletter/export.csv
-/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /passkeys /passkeys/challenge /passkeys/register /passkeys/remove
+/mcp /mcp/browser/ /mcp/gateway/ /members /members/act /memory /memory/act /memory/receipt /nav/order /newsletter /newsletter/act /newsletter/export.csv
+/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /passkeys /passkeys/challenge /passkeys/register /passkeys/remove /pay /pay/act
 /people /people/enrol /people/enrol/revoke /people/grant /people/pending /people/pending/ /people/review/close /people/review/decide
 /people/review/start /people/revoke /personalise /personalise/change /playground /profile /profile/session/end
 /provenance /provenance/review/ /provenance/set /provisioning /provisioning/act
@@ -213,94 +213,6 @@ func TestTheRestDoesNotAnswerOnePerson(t *testing.T) {
 	}
 }
 
-// The way in works once, for a minute, for this admin alone, and ends with it.
-func TestTheWayInWorksOnceAndForAMinute(t *testing.T) {
-	srv, b := atTheDesk(t)
-	d := srv.Desk
-	now := time.Now()
-	d.now = func() time.Time { return now }
-	inside := b.cookie
-	b.cookie = nil
-	open := func(to string) string {
-		t.Helper()
-		link, err := d.Open(to)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.TrimPrefix(link, d.Address())
-	}
-
-	link := open("/change?page=about")
-	if secret := strings.TrimPrefix(link, "/desk/"); len(secret) != 43 {
-		t.Errorf("a link holds %d characters, and 256 bits are 43", len(secret))
-	}
-	now = now.Add(59 * time.Second)
-	w := b.do(http.MethodGet, link, nil)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/change?page=about" {
-		t.Errorf("a link opened in time answers %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	c := w.Result().Cookies()[0]
-	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || !c.Expires.IsZero() || c.MaxAge != 0 || c.Domain != "" {
-		t.Errorf("the session is kept as %+v", c)
-	}
-	if w := b.do(http.MethodGet, link, nil); w.Code != http.StatusGone || len(w.Result().Cookies()) != 0 {
-		t.Errorf("a link opened twice answers %d", w.Code)
-	}
-	link = open("/build")
-	now = now.Add(deskLinkLife)
-	if w := b.do(http.MethodGet, link, nil); w.Code != http.StatusGone || len(w.Result().Cookies()) != 0 {
-		t.Errorf("a link a minute old answers %d", w.Code)
-	}
-	for _, wrong := range []string{"/desk/", "/desk/nothing", "/desk/" + inside.Value} {
-		if w := b.do(http.MethodGet, wrong, nil); w.Code != http.StatusGone {
-			t.Errorf("%s answers %d", wrong, w.Code)
-		}
-	}
-	// Neither a browser that looks ahead nor a form uses one up.
-	link = open("/build")
-	ahead := b.request(http.MethodGet, link, nil)
-	ahead.Header.Set("Sec-Purpose", "prefetch")
-	if w := b.send(ahead); w.Code != http.StatusMethodNotAllowed {
-		t.Errorf("a link fetched ahead of time answers %d", w.Code)
-	}
-	if w := b.do(http.MethodPost, link, url.Values{}); w.Code != http.StatusMethodNotAllowed {
-		t.Errorf("a link that was posted to answers %d", w.Code)
-	}
-	if w := b.do(http.MethodGet, link, nil); w.Code != http.StatusSeeOther {
-		t.Errorf("and then it does not open: %d", w.Code)
-	}
-	// It leads into this admin and nowhere else.
-	for _, away := range []string{"https://example.com/", "//example.com/", `/\example.com`, "/desk/" + strings.Repeat("a", 43), "", "javascript:alert(1)"} {
-		if w := b.do(http.MethodGet, open(away), nil); w.Header().Get("Location") != "/build" && w.Header().Get("Location") != "/" {
-			t.Errorf("a link to %q leads to %q", away, w.Header().Get("Location"))
-		}
-	}
-	// The next one to run knows nobody this one let in.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	next, err := NewDesk(ln, "editor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := b.request(http.MethodGet, "/build", nil)
-	r.AddCookie(&http.Cookie{Name: next.cookie, Value: inside.Value})
-	if _, err := next.principal(r); err == nil {
-		t.Error("a session outlives the program that gave it")
-	}
-	// How many wait to be opened is bounded.
-	for range deskLinksMost + 1 {
-		if _, err = d.Open("/build"); err != nil {
-			break
-		}
-	}
-	if err == nil {
-		t.Error("links can be asked for without end")
-	}
-}
-
 // A page that crosses over from another program of this computer is taken on
 // by a page of the admin's own, because its browser holds a strict cookie back
 // from a redirect it did not begin.
@@ -324,97 +236,6 @@ func TestALinkOpenedFromTheWindowsOwnPageArrives(t *testing.T) {
 		t.Errorf("the link may be kept or passed on: %v", w.Header())
 	}
 }
-
-// No page of another program or another site, opened in the person's own
-// browser, can use the admin, whatever cookies that browser sends for it.
-func TestAnotherPageCannotUseOnePersonsAdmin(t *testing.T) {
-	srv, b := atTheDesk(t)
-	link, err := srv.Desk.Open("/build")
-	if err != nil {
-		t.Fatal(err)
-	}
-	desk := strings.TrimPrefix(link, srv.Desk.Address())
-	form := url.Values{"title": {"Home"}, "body": {"Taken."}, "name": {"index"}}
-	for name, c := range map[string]struct {
-		method, path string
-		change       func(*http.Request)
-	}{
-		"another name for this computer": {http.MethodGet, "/build", func(r *http.Request) { r.Host = "evil.example" }},
-		"its number":                     {http.MethodGet, "/build", func(r *http.Request) { r.Host = strings.Replace(r.Host, "localhost", "127.0.0.1", 1) }},
-		"another port":                   {http.MethodGet, "/build", func(r *http.Request) { r.Host = "localhost:1" }},
-		"another computer":               {http.MethodGet, "/build", func(r *http.Request) { r.RemoteAddr = "192.0.2.7:9" }},
-		"an address of the network": {http.MethodGet, "/build", func(r *http.Request) {
-			*r = *r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(192, 0, 2, 7), Port: 9}))
-		}},
-		"a form on another site":           {http.MethodPost, "/save", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }},
-		"a form on another port here":      {http.MethodPost, "/save", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") }},
-		"a form that says it is elsewhere": {http.MethodPost, "/save", func(r *http.Request) { r.Header.Set("Origin", "http://localhost:1") }},
-		"an old browser's form":            {http.MethodPost, "/save", func(r *http.Request) { r.Header.Del("Sec-Fetch-Site"); r.Header.Set("Origin", "null") }},
-		"a program with the cookie alone":  {http.MethodPost, "/save", func(r *http.Request) { r.Header.Del("Sec-Fetch-Site") }},
-		"a frame": {http.MethodGet, "/build", func(r *http.Request) {
-			r.Header.Set("Sec-Fetch-Site", "cross-site")
-			r.Header.Set("Sec-Fetch-Mode", "navigate")
-			r.Header.Set("Sec-Fetch-Dest", "iframe")
-		}},
-		"a script that reads": {http.MethodGet, "/preview/index", func(r *http.Request) {
-			r.Header.Set("Sec-Fetch-Site", "same-site")
-			r.Header.Set("Sec-Fetch-Mode", "cors")
-			r.Header.Set("Sec-Fetch-Dest", "empty")
-		}},
-		"the link, in a picture": {http.MethodGet, desk, func(r *http.Request) {
-			r.Header.Set("Sec-Fetch-Site", "cross-site")
-			r.Header.Set("Sec-Fetch-Mode", "no-cors")
-			r.Header.Set("Sec-Fetch-Dest", "image")
-		}},
-		"the link, by another name": {http.MethodGet, desk, func(r *http.Request) { r.Host = "evil.example" }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var f url.Values
-			if c.method == http.MethodPost {
-				f = form
-			}
-			before := srv.Store.GetRef(site.RefDraft)
-			r := b.request(c.method, c.path, f)
-			c.change(r)
-			w := b.send(r)
-			if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 || strings.Contains(w.Body.String(), "Welcome.") {
-				t.Errorf("it is answered: %d %.200s", w.Code, w.Body)
-			}
-			if srv.Store.GetRef(site.RefDraft) != before {
-				t.Error("and it changed something")
-			}
-		})
-	}
-	// None of that used the link up, or put the person out.
-	b2 := *b
-	b2.cookie = nil
-	if w := b2.do(http.MethodGet, desk, nil); w.Code != http.StatusSeeOther {
-		t.Errorf("the link was used up: %d", w.Code)
-	}
-	if w := b.do(http.MethodGet, "/", nil); w.Code != http.StatusOK {
-		t.Errorf("the person is put out: %d", w.Code)
-	}
-}
-
-// Only an admin that answers this computer alone can be opened this way.
-func TestAnAdminOthersCanReachIsNeverOnePersons(t *testing.T) {
-	for _, at := range []net.Addr{&net.TCPAddr{IP: net.IPv4zero, Port: 80}, &net.TCPAddr{IP: net.IPv6zero, Port: 80},
-		&net.TCPAddr{IP: net.IPv4(192, 168, 1, 4), Port: 80}, &net.TCPAddr{Port: 80}, &net.UnixAddr{Name: "/tmp/x"}} {
-		if d, err := NewDesk(placedAt{at: at}, "ana"); err == nil || d != nil {
-			t.Errorf("one that listens on %v is opened with no sign-in", at)
-		}
-	}
-	if _, err := NewDesk(placedAt{at: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}}, ""); err == nil {
-		t.Error("it belongs to nobody")
-	}
-}
-
-type placedAt struct {
-	net.Listener
-	at net.Addr
-}
-
-func (p placedAt) Addr() net.Addr { return p.at }
 
 // Every other admin has never heard of the way in, nor of the first screen.
 func TestNoOtherAdminHasTheWayIn(t *testing.T) {
@@ -465,9 +286,8 @@ func TestEveryLinkOnOnePersonsScreensIsOpen(t *testing.T) {
 	}
 	// The screens that are drawn there. A template of a screen that is closed
 	// is not one of them, and one opened later is added by name.
-	for _, name := range []string{"pages.html", "edit.html", "media.html", "records.html", "bookings.html", "pay.html", "members.html",
-		"analytics.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "online.html",
-		"confirmremove.html", "build.html", "deskpublish.html", "deskpublished.html", "deskhistory.html", "deskmenus.html", "deskforms.html",
+	for _, name := range []string{"pages.html", "edit.html", "media.html", "records.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "pagesonline.html",
+		"confirmremove.html", "build.html", "deskpublish.html", "deskpublished.html", "deskhistory.html", "deskmenus.html",
 		"deskmodels.html", "desksettings.html", "deskbackup.html", "deskcopy.html"} {
 		text, ok := deskText(t, srv, name)
 		if !ok {

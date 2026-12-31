@@ -5,7 +5,7 @@ name: local
 # not there what they are on Linux.
 on:
   push:
-    branches: [local-centre]
+    branches: [release-050, r5-window]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -30,7 +30,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Sorting a folder, and reading inside files
-        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk 2>&1 | grep -v '^=== '
+        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk ./internal/winkeep ./internal/cloudput 2>&1 | grep -v '^=== '
       - name: A window of its own, with nothing listening
         if: always()
         env:
@@ -40,14 +40,19 @@ jobs:
           mkdir -p "$PICTURES"
           ls -d "/c/Program Files (x86)/Microsoft/"*/Application/*.*.*.* || true
           NEED_VIEW=1 go test -count=1 -timeout=5m -v ./internal/window 2>&1 | grep -v '^=== '
-      - name: The Start menu, a notice and a daily time
+      - name: A program beside this one, and its end
+        if: always()
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout=3m -v ./internal/beside 2>&1 | grep -v '^=== '
+      - name: Programs in their place, the Start menu, a notice and a daily time
         if: always()
         env:
           QUILZO_WINSHELL_TRIAL: 1
         run: |
           set -o pipefail
           go test -count=1 -timeout=3m -v ./internal/winshell 2>&1 | grep -v '^=== '
-          go test -count=1 -timeout=3m -v -run 'Kept|Wanted' ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
+          go test -count=1 -timeout=3m -v -run 'Kept|Wanted|Newer|Zip' ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
       - name: The program, as somebody uses it
         if: always()
         env:
@@ -58,6 +63,45 @@ jobs:
           go run ./scripts/desktop resource v0.5.0
           go build -trimpath -ldflags "-s -w -H windowsgui" -o "$PICTURES/Quilzo.exe" ./cmd/quilzo-pc
           ls -l "$PICTURES"
+      # On a PC that never had it: put there, used, cut off, replaced by a newer
+      # one while it is open, and taken away, with the finished programs. A
+      # stand-in keeps the studio's side.
+      - name: From the first day to the last
+        if: always()
+        env:
+          PICTURES: ${{ runner.temp }}\pictures
+        run: |
+          set -eo pipefail
+          at="$(cygpath -u "$RUNNER_TEMP")/whole"
+          for v in 0.5.0 0.5.1; do
+            mkdir -p "$at/$v"
+            go run ./scripts/desktop resource "v$v"
+            go build -trimpath -ldflags "-s -w" -o "$at/$v/quilzo-studio.exe" ./internal/beside/testdata/standin
+            sum="$(sha256sum "$at/$v/quilzo-studio.exe" | cut -c1-64)"
+            go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v$v -X main.studioSum=$sum" -o "$at/$v/Quilzo.exe" ./cmd/quilzo-pc
+          done
+          ls -l "$at"/*
+          QUILZO_WHOLE="$(cygpath -w "$at")" go test -count=1 -timeout=10m -v -run TheWholeOfIt ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
+      # The real second program. Until it is on this branch it is built from
+      # the one it is made on.
+      - name: With the studio itself
+        if: always()
+        env:
+          PICTURES: ${{ runner.temp }}\pictures
+        run: |
+          set -eo pipefail
+          at="$(cygpath -u "$RUNNER_TEMP")/real" from=.
+          mkdir -p "$at"
+          if ! test -f cmd/quilzo/onedesk.go; then
+            git fetch -q --depth=1 origin r5-studio
+            from="$(cygpath -u "$RUNNER_TEMP")/r5-studio"
+            git worktree add -q "$from" FETCH_HEAD
+          fi
+          (cd "$from" && go build -trimpath -ldflags "-s -w" -o "$at/quilzo-studio.exe" ./cmd/quilzo)
+          sum="$(sha256sum "$at/quilzo-studio.exe" | cut -c1-64)"
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v0.5.0 -X main.studioSum=$sum" -o "$at/Quilzo.exe" ./cmd/quilzo-pc
+          ls -l "$at"
+          QUILZO_REAL="$(cygpath -w "$at")" go test -count=1 -timeout=6m -v -run WithTheStudioItself ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
       - name: An evening with nobody there
         if: always()
         env:
@@ -80,5 +124,5 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: ${{ runner.temp }}\pictures
+          path: ${{ runner.temp }}\pictures\*.png
           if-no-files-found: ignore

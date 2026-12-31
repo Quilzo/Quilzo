@@ -43,6 +43,15 @@ type buildNext struct {
 	Site    string
 }
 
+// needsAnswers is the ready beginning that is nothing without somebody to
+// sign people in, whom finished pages do not have (deskmenu.go, noAnswers).
+const needsAnswers = "app"
+
+// deskKinds are the ready beginnings that work as they are once online.
+func deskKinds() []feature.SiteKind {
+	return slices.DeleteFunc(slices.Clone(feature.SiteKinds()), func(k feature.SiteKind) bool { return k.Name == needsAnswers })
+}
+
 func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	if s.Desk == nil {
 		http.NotFound(w, r)
@@ -58,7 +67,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
-		"Kinds": feature.SiteKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
+		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
 	model := s.hasModel(p)
@@ -97,7 +106,11 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		}
 		// The nearest beginning to their own words, and no more is said of it.
 		data["Say"], data["Nearest"] = say, true
-		s.askName(w, r, data, feature.GuessSiteKind(say), made)
+		near := feature.GuessSiteKind(say)
+		if near.Name == needsAnswers {
+			near = deskKinds()[0]
+		}
+		s.askName(w, r, data, near, made)
 		return
 	}
 	data["Say"], data["Nearest"] = say, say != ""
@@ -144,7 +157,12 @@ func (s *Server) hasModel(p principal) bool {
 // A site is one package's. Given the name of the one that is there, the new one
 // is its next version: what the old one made goes, and what is new comes, in
 // one step, and an answer that fails its checks leaves the old one whole.
-func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) error {
+func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (err error) {
+	defer func() {
+		if err == nil && b.InPlaceOf != "" {
+			s.sendMyself(p)
+		}
+	}()
 	if s.Features.Installed != nil {
 		installed, err := s.Features.Installed()
 		if err != nil {
@@ -207,8 +225,19 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	if err != nil {
 		return err
 	}
+	was := map[string]bool{}
+	if s.CheckTypes != nil {
+		was = failingPages(s.CheckTypes(now))
+	}
 	for _, name := range pages {
 		delete(now, name)
+	}
+	if s.CheckTypes != nil {
+		for _, f := range s.CheckTypes(now) {
+			if !was[f.Page] {
+				return fmt.Errorf("%s needs a page that would go, so nothing was changed. Take that one away first", wordsOf(f.Page))
+			}
+		}
 	}
 	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
 	return err

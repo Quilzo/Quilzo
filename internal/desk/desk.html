@@ -25,6 +25,8 @@
     <li><a class="row" href="/sorter"{{if eq .Screen "sorter"}} aria-current="page"{{end}}>{{icon "folder"}}<span>{{.Name}}</span><small{{if .Busy}} class="now"{{end}}>{{if .Off}}on hold{{else if .Busy}}at work{{else}}resting{{end}}</small></a></li>
   </ul>
   <a class="row" href="/did"{{if eq .Screen "did"}} aria-current="page"{{end}}>{{icon "history"}}<span>What I did</span></a>
+  {{with .Web}}<h2>Your web app</h2>
+  <form method="post" action="/web">{{template "keys" $}}<button class="row" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}<span>{{if .There}}{{or .Name "Open it"}}{{else}}Make one{{end}}</span></button></form>{{end}}
   {{with .Talks}}<h2>Earlier</h2>
   <ul class="talks">{{range .}}
     <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{.Title}}</span><small>{{.When}}</small></button></form></li>{{end}}
@@ -45,6 +47,14 @@
       <ul class="sure"><li>{{template "tick"}}I never delete a file.</li><li>{{template "tick"}}You can put every one back.</li><li>{{template "tick"}}Nothing leaves this PC.</li></ul>
       {{else}}<p>Your {{.Name}} are in order. Ask me for a file, for example.</p>{{end}}
       {{template "cleans" .}}
+      {{with .Web}}<div class="offer"><span class="disc">{{icon "language"}}</span>
+        <span class="what"><strong>{{if .There}}{{or .Name "Your web app"}}{{else}}Make a web app{{end}}</strong><small>{{if .There}}Your web app is on this PC. Go on with it, or put it online.{{else}}A website for your work, your shop or your club. You say what you want, and see it at once.{{end}}</small></span>
+        <span class="acts"><form method="post" action="/web">{{template "keys" $}}{{if .There}}<button class="soft" name="to" value="open">Open my web app</button>{{else}}<button class="soft" name="to" value="make">Make a web app</button>{{end}}</form>
+        {{if .There}}<form method="post" action="/web">{{template "keys" $}}<button class="plain" name="to" value="online">Put it online</button></form>{{end}}</span></div>{{end}}
+      {{if .Install}}<div class="offer"><span class="disc">{{icon "home"}}</span>
+        <span class="what"><strong>Put Quilzo on this PC</strong><small>Then you find it in the Start menu. It is only for you, and you can take it away again.</small></span>
+        <span class="acts"><form method="post" action="/install">{{template "keys" $}}<button class="soft" name="on" value="1">Put it on this PC</button></form>
+        <form method="post" action="/install">{{template "keys" $}}<button class="plain">No, thank you</button></form></span></div>{{end}}
     </section>
   {{end}}
     <div id="thread" class="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="The talk">
@@ -58,8 +68,10 @@
             <form method="post" action="/look">{{template "keys" $}}<button class="soft">{{icon "folder"}}Sort my {{$.Name}}</button></form>
             <form method="post" action="/unsure">{{template "keys" $}}<button class="soft">{{icon "psychology"}}Go through the ones you cannot tell</button></form>
             <a class="soft" href="/did">{{icon "history"}}See what I did, and put files back</a>
+            {{with $.Web}}<form method="post" action="/web">{{template "keys" $}}<button class="soft" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}{{if .There}}Open my web app{{else}}Make a web app{{end}}</button></form>{{end}}
           </div>
           <p class="quiet">Or ask for a file: “where is my ticket?”</p>{{end}}
+        {{if or (eq .Card "web") (eq .Card "webwish")}}{{with $.Web}}<div class="asks"><form method="post" action="/web">{{template "keys" $}}{{if eq $t.Card "webwish"}}<input type="hidden" name="wish" value="{{$t.Find}}"><button class="soft" name="to" value="make">{{icon "language"}}Make it as a web app</button>{{else}}<button class="soft" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}{{if .There}}Open my web app{{else}}Make a web app{{end}}</button>{{end}}</form></div>{{end}}{{end}}
         {{if eq .Card "did"}}<p>All of it is written down.</p><div class="asks"><a class="soft" href="/did">{{icon "history"}}See what I did</a></div>{{end}}
         {{if eq .Card "off"}}{{if $.Off}}<p>The sorter is on hold, so I leave your {{$.Name}} alone.</p>
           <form method="post" action="/hold">{{template "keys" $}}<button class="do">Let it work again</button></form>
@@ -110,7 +122,7 @@
   </div>
   <form class="ask" method="post" action="/say" id="ask">{{template "keys" .}}
     <label class="hidden" for="text">Ask Quilzo</label>
-    <input id="text" name="text" type="text" autocomplete="off" maxlength="500" placeholder="Ask me, for example: where is my ticket?" enterkeyhint="send"{{if not .Talking}} autofocus{{end}}>
+    <input id="text" name="text" type="text" autocomplete="off" maxlength="{{.Most}}" placeholder="Ask me, for example: {{if .Web}}make a website for my bakery{{else}}where is my ticket?{{end}}" enterkeyhint="send"{{if not .Talking}} autofocus{{end}}>
     <button class="send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
   </form>
 {{else if eq .Screen "did"}}
@@ -144,8 +156,8 @@
     </div>
     {{with .Home}}<h2 class="big">On this PC</h2>
     <ul class="rules">
-      <li><span class="disc">{{icon "home"}}</span><span class="what"><strong>In the Start menu</strong><small>{{if .Kept}}To have Quilzo in the taskbar as well, press its picture there with the right button and choose “Pin to taskbar”.{{else}}So you find Quilzo under Q, as any other program.{{end}}</small></span>
-        {{if .Kept}}<form method="post" action="/gone">{{template "keys" $}}<button class="plain">Take it out</button></form>{{else}}<form method="post" action="/keep">{{template "keys" $}}<button class="soft">Put it there</button></form>{{end}}</li>
+      <li><span class="disc">{{icon "home"}}</span><span class="what"><strong>In the Start menu</strong><small>{{if .Kept}}To have Quilzo in the taskbar as well, press its picture there with the right button and choose “Pin to taskbar”. If you take Quilzo off this PC, what you made stays.{{else}}So you find Quilzo under Q, as any other program.{{end}}</small></span>
+        {{if .Kept}}<form method="post" action="/gone">{{template "keys" $}}<button class="plain">Take Quilzo off</button></form>{{else}}<form method="post" action="/keep">{{template "keys" $}}<button class="soft">Put it there</button></form>{{end}}</li>
       <li><span class="disc">{{icon "schedule"}}</span><span class="what"><strong>Each evening at 7</strong><small>{{if $.Auto}}I put away what is older than a day, and tell you at the corner of the screen. You can put every one back.{{else}}I look, and tell you at the corner of the screen what could be put away. Nothing moves until you say yes.{{end}} If the PC is off, I do it when it is on again.</small></span>
         <form method="post" action="/evening">{{template "keys" $}}{{if not .Evenings}}<input type="hidden" name="on" value="1">{{end}}<button id="evening" class="switch" role="switch" aria-checked="{{.Evenings}}" aria-label="Each evening at 7"><i></i></button></form></li>
     </ul>{{end}}

@@ -124,30 +124,3 @@ func TestTheMCPRegistryListingDescribesThisImage(t *testing.T) {
 		t.Errorf("the remotes are %+v; there is one, the streamable HTTP interface at /mcp on each installation's own host", l.Remotes)
 	}
 }
-
-// The release publishes the listing after the image it names, as its own
-// GitHub identity, with the publisher checked against its signature.
-func TestEachReleaseIsPublishedToTheMCPRegistry(t *testing.T) {
-	const name = "release.yml"
-	jobs := workflowJobs(t, name, workflow(t, name))
-	job, ok := jobs["mcp-registry"]
-	if !ok {
-		t.Fatalf("%s has no mcp-registry job", name)
-	}
-	if needs, _ := job["needs"].(string); needs != "image" {
-		t.Errorf("mcp-registry needs %v; it must wait for the image, whose label the registry reads", job["needs"])
-	}
-	perms, _ := job["permissions"].(map[string]any)
-	if perms["id-token"] != "write" {
-		t.Error("mcp-registry cannot sign in as the workflow without id-token: write")
-	}
-	if id, _ := stepRunning(t, name, jobs, "cosign verify-blob", "mcp-publisher"); id != "mcp-registry" {
-		t.Errorf("the publisher is checked against its signature in %s, not in mcp-registry", id)
-	}
-	if id, _ := stepRunning(t, name, jobs, "mcp-publisher login github-oidc", "mcp-publisher publish"); id != "mcp-registry" {
-		t.Errorf("the listing is published from %s", id)
-	}
-	if id, _ := stepRunning(t, name, jobs, "tools/list", "--volume mcp:/srv", "io.modelcontextprotocol.server.name"); id != "image" {
-		t.Errorf("the image is asked to answer MCP in %s, not in the job that pushes it", id)
-	}
-}

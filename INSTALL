@@ -1,101 +1,181 @@
 Installing Quilzo
 *****************
 
-With one line, from the latest release, or from source.  Every file of a
-release has an attestation of where it was built.
+Quilzo is a program for Windows 10 and 11, 64-bit, for one person on their own
+computer.  There is no program for a Mac, for Linux or for a phone.
+
+The versions before 0.5.0 are no longer offered.
 
 
 With one line
 =============
 
-On Windows, in Terminal or PowerShell:
+Open Terminal or PowerShell from the Start menu, paste this and press Enter:
 
      irm https://quilzo.io/install.ps1 | iex
 
-On a Mac or Linux, in a terminal:
-
-     curl -fsSL https://quilzo.io/install.sh | sh
-
 It gets the program of the latest release for this computer, compares it with
-the release's SHA256SUMS and keeps it only when the two are the same.  It is
-put under your own account, so it asks for no administrator and no password:
+the release's list of fingerprints (SHA256SUMS) and keeps it only when the two
+are the same.  Then it puts Quilzo in your Start menu and opens it.
 
-     Windows   %LOCALAPPDATA%\Programs\Quilzo, the Start menu and your PATH
-     Mac       ~/.local/bin/quilzo, and Quilzo in ~/Applications
-     Linux     ~/.local/bin/quilzo, and Quilzo among your other programs
+It is put there for you only.  So it asks for no administrator and no
+password, and somebody else who uses this computer does not have it.
 
-Then it opens Quilzo.  The same line again puts a newer version in, also while
-the old one is open.  To take it away:
-
-     $env:QUILZO_INSTALL = 'remove'; irm https://quilzo.io/install.ps1 | iex
-     curl -fsSL https://quilzo.io/install.sh | QUILZO_INSTALL=remove sh
-
-What you made is in the Quilzo folder of your account, and stays.  With `only`
-in place of `remove` it is put there and not opened.
-
-Both addresses lead to a file of the release, scripts/install.ps1 and
-scripts/install.sh here, which you can read first.
+The address leads to a file of the release, scripts/install.ps1 here, which
+you can read first.
 
 
-What Windows and a Mac say about it
------------------------------------
+What Windows says about it
+==========================
 
-They warn about a program that a browser brought from the internet until its
-maker is one Microsoft or Apple knows.  Quilzo's files are not signed by such
-a maker yet.  What the line above brings carries no such mark, and is checked
-by the line itself, so there is nothing to click past.
+Windows warns about a program that a browser brought from the internet until
+its maker is one that Microsoft knows.  Quilzo's files are not signed by such
+a maker yet.  That says nothing about what is in them, for good or for bad: it
+says that Microsoft has not seen them often.
 
-For a file you took with a browser, check it first (below).  Then, on Windows
-choose More info and Run anyway.  On a Mac, make it a program with chmod +x,
-run it once, then allow it in System Settings, under Privacy & Security.
+What the line above brings carries no such mark, and the line checks it
+itself.  So there is nothing to click past.
 
-A Windows 11 with Smart App Control turned on runs only programs that are
-signed or widely known, and may refuse this one however it came.  The container
-image runs there, and so does Quilzo in the Linux of Windows (WSL).
+Some computers with Windows 11 have Smart App Control turned on.  It runs only
+programs that are signed or widely known, and may refuse this one however it
+came.  It cannot be told to let one program through, and we do not ask you to
+turn it off for Quilzo.
 
+
+The zip, by hand
+================
+
+1. Take the zip from the latest release:
+   https://github.com/Quilzo/Quilzo/releases/latest
+   Most computers need the one with amd64 in its name.  One with an ARM
+   processor needs arm64: Settings, System, About says which you have.
+2. Check it, if you like (see "Checking a file").
+3. Press it with the right button, choose Properties, tick Unblock at the
+   bottom and press OK.  This says that you know where it came from.
+4. Press it with the right button again and choose Extract All.
+5. Open Quilzo in the folder that appears.  It offers to stay: press Put it on
+   this PC, and you find it in the Start menu from then on.
+
+If you leave out the third step, Windows shows a blue box that says "Windows
+protected your PC".  Press More info, then Run anyway.  Only do this for a
+file that you took from the address above.
+
+
+The Microsoft Store
+===================
+
+A package for the Store is being prepared.  Quilzo is not in the Store yet, so
+whatever you find there under this name is not ours.
+
+
+A newer version
+===============
+
+Run the same line again, also while Quilzo is open.  What you made stays as it
+is.  Quilzo does not look for a newer version by itself, because it sends
+nothing anywhere by itself.
+
+
+Taking it away
+==============
+
+Open Settings, Apps, Installed apps.  Find Quilzo, press the three dots beside
+it and choose Uninstall.
+
+That takes the program, its place in the Start menu and its evening job away.
+The files it sorted stay where they are.  What you made stays too, in the
+folders named below: delete them yourself if you want them gone.  Pages
+you put online stay online until you take them down, so do that first, on the
+screen Put it online.
+
+
+Where things are kept
+=====================
+
+     %USERPROFILE%\Quilzo              your web app, with its pictures and all
+                                       its earlier versions
+     %LOCALAPPDATA%\Quilzo             your talks, your settings and the list of
+                                       what was moved
+     %LOCALAPPDATA%\Programs\Quilzo    the program
+
+Paste any of them into the address line of a folder window to open it.  The
+first two are yours, and stay when Quilzo is taken away.  Your Downloads stay
+in your Downloads folder.
+
+
+Checking a file
+===============
+
+The release has a file SHA256SUMS with the fingerprint of every other file in
+it.  In PowerShell, in the folder where the file is:
+
+     Get-FileHash .\THE-FILE-YOU-TOOK
+
+The long number has to be the one beside that name in SHA256SUMS.
+
+That proves the file is the one on the list.  That it was built by this
+repository's release workflow, from the source of that version, is proved by
+its attestation.  With GitHub's own command line program:
+
+     gh attestation verify THE-FILE-YOU-TOOK --repo Quilzo/Quilzo
+
+
+For people who build it
+***********************
 
 From source
 ===========
 
-Requirements
-------------
+You need Go 1.27 or later, on any system, and nothing else.  `go.mod` has no
+require block, so the standard library and the Go toolchain are the whole
+build.  There is no `./configure`, because there is nothing to configure.
 
-Go 1.27 or later.  Nothing else.
+The window is ./cmd/quilzo-pc, and is for Windows.  In PowerShell:
 
-This is a Go program with no dependencies: `go.mod` has no require block, so
-the standard library and the Go toolchain are the whole build.  There is no
-`./configure`, because there is nothing to configure at build time — no
-optional libraries to detect and no feature switches.  That is a departure
-from the GNU convention and it is a departure with a reason rather than an
-omission.
+     go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc
 
+On another system put GOOS=windows before it.
 
-Building and installing
------------------------
-
-     make
-     sudo make install
-
-`make install` honours the usual variables:
-
-     sudo make install prefix=/usr/local     # the default
-     make install prefix="$HOME/.local"      # no root needed
-     sudo make install DESTDIR=/tmp/stage    # for a package build
-
-To remove it:
-
-     sudo make uninstall
-
-
-Without make
-------------
+The engine that makes the web apps is ./cmd/quilzo, and builds and runs on
+Windows, Linux and macOS:
 
      go build -o quilzo ./cmd/quilzo
-     install -m 0755 quilzo /usr/local/bin/
+
+With make, on Linux or macOS:
+
+     make
+     sudo make install                       # to /usr/local
+     make install prefix="$HOME/.local"      # no root needed
+     sudo make install DESTDIR=/tmp/stage    # for a package build
+     sudo make uninstall
+
+`make check` runs the whole test suite.
+
+
+A first site
+============
+
+The engine can be used without the window, from the command line, and
+docs/cms.md is its reference:
+
+     quilzo init
+     quilzo template use sections
+     quilzo add index=templates/sections.json -m "first page"
+     quilzo provenance set index --source humanEdits
+     quilzo publish
+     quilzo site --addr 127.0.0.1:8081
+
+Then http://127.0.0.1:8081.  `provenance set` says that a person wrote the
+page: publishing refuses a page nobody has said that of, because what a
+model wrote has to carry a mark that says so, and a page with no record
+could be either.
 
 
 A container from source
------------------------
+=======================
+
+This is for people who work on the engine.  It is not how Quilzo is meant to
+be used, and no container is published.
 
      docker build -t quilzo .
      docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv quilzo
@@ -113,82 +193,13 @@ Or a site to look at and nothing to sign in to:
 
 Then http://127.0.0.1:8081.  `demo` publishes, so there is nothing else to run.
 
-One volume, mounted at `/srv` rather than at the store.  `quilzo demo` writes
-templates beside the working directory rather than into the store, so keeping
-only `/srv/store` loses them and `site` exits with `no template directory at
-templates`.  Both live under `/srv`, so that is what is kept.
+Mount one volume at `/srv` rather than at the store: `quilzo demo` writes its
+templates beside the store, and `site` does not start without them.
 
 The base is `gcr.io/distroless/static-debian12:nonroot`: the binary, CA
-certificates, a passwd entry and timezone data.  No shell, no package manager,
-no interpreter, no libc.  It runs as nonroot, and carries LICENSE and NOTICE in
+certificates, a passwd entry and timezone data.  No shell and no package
+manager.  It runs as nonroot, and carries LICENSE and NOTICE in
 /usr/share/doc/quilzo.
-
-
-From a release
-==============
-
-Each release publishes one static binary for each of linux, macOS and Windows
-on amd64 and arm64, and beside them:
-
-     quilzo.cdx.json      CycloneDX 1.6 bill of materials
-     quilzo.crypto.json   cryptographic inventory, with post-quantum status
-     install.sh           what the line for a Mac or Linux runs
-     install.ps1          what the line for Windows runs
-     quilzo.png           the picture they put beside its name
-     SHA256SUMS           for everything above
-     LICENSE, NOTICE      the licence, and the notices of what the binary carries
-
-and a container image, ghcr.io/quilzo/quilzo, tagged with the version without
-its `v`: the git tag v1.2.3 publishes 1.2.3, 1.2 and latest.
-
-Check a binary before you run it:
-
-     sha256sum -c --ignore-missing SHA256SUMS
-     gh attestation verify quilzo-linux-amd64 --repo Quilzo/Quilzo
-
-The checksum proves the file matches the list.  The attestation proves the file
-was built by this repository's release workflow, from a tag, and names which
-one.  The image has the same:
-
-     gh attestation verify oci://ghcr.io/quilzo/quilzo:1.2.3 --repo Quilzo/Quilzo
-
-Then run the image by the digest that was checked (sha256:...), not by a tag
-alone: a tag, latest above all, is whatever was pushed under it last.
-deploy/README.md says how to name it for Docker Compose.
-
-The bill of materials is generated by the binary rather than read from the
-source tree, so it describes the file you downloaded.  It lists the Go standard
-library and nothing else, because there is no dependency.
-
-
-Checking the build
-==================
-
-     make check
-
-That runs the whole test suite, including several tests that walk this
-program's own source and fail when a capability exists in one interface and
-not the others.
-
-
-A first site
-============
-
-`quilzo start` makes the store, serves the admin and the site, and opens the
-link that signs you in: say there what you want to make.  Everything can be
-done without it, from the command line:
-
-     quilzo init
-     quilzo template use sections
-     quilzo add index=templates/sections.json -m "first page"
-     quilzo provenance set index --source humanEdits
-     quilzo publish
-     quilzo site --addr 127.0.0.1:8081
-
-Then http://127.0.0.1:8081.  `provenance set` says that a person wrote the
-page: publishing refuses a page nobody has said that of, because what a
-model wrote has to carry a mark that says so, and a page with no record
-could be either.
 
 
 Licence

@@ -115,6 +115,15 @@ type view struct {
 	Talking           bool
 	Home              *homeView
 	Note              string // what came of the last press, on a page without the talk
+	Web               *webView
+	Install           bool // Quilzo is offered to be put on this PC
+	Most              int
+}
+
+// webView is the person's web app, as this screen speaks of it.
+type webView struct {
+	There bool
+	Name  string
 }
 
 // homeView is how the computer keeps Quilzo.
@@ -240,15 +249,19 @@ func (d *Desk) Handler() http.Handler {
 		mux.HandleFunc("POST /"+name, d.act(fn))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
-		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		h.Set("Cache-Control", "no-store")
+		guard(w.Header())
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// guard says to the web view what the pages here may do.
+func guard(h http.Header) {
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Cache-Control", "no-store")
 }
 
 func (d *Desk) show(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +398,21 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 			}
 			return d.o.Shell.CleanSetting()
 		},
+		"web": func(f url.Values) error {
+			defer d.touch()
+			return d.studio(f.Get("to"), f.Get("wish"))
+		},
 		"keep": func(url.Values) error { return d.home(Home.Keep) },
+		"install": func(f url.Values) error {
+			if f.Get("on") == "" {
+				return d.change(func(s *settings) { s.NoHome = true })
+			}
+			if err := d.home(Home.Keep); err != nil {
+				return err
+			}
+			d.add(turn{Say: "Quilzo is on this PC now. You find it in the Start menu, under Q. The file you downloaded is not needed any more.", Card: "jobs"})
+			return nil
+		},
 		"gone": func(url.Values) error { return d.home(Home.Leave) },
 		"evening": func(f url.Values) error {
 			return d.home(func(h Home) error { return h.SetEvenings(f.Get("on") != "") })
@@ -593,7 +620,11 @@ func (d *Desk) draw(w http.ResponseWriter, at string) {
 func (d *Desk) see(at string) *view {
 	now := d.o.Now()
 	v := &view{Key: d.key, At: "/", CSS: cssMark, JS: jsMark, Screen: "talk", Name: d.o.Name, Auto: d.set.Auto,
-		Off: d.set.Off, Busy: d.work != nil, Version: d.version, Talks: d.talks()}
+		Off: d.set.Off, Busy: d.work != nil, Version: d.version, Talks: d.talks(), Most: maxSaid}
+	if d.o.Studio != nil {
+		there, name := d.o.Studio.Made()
+		v.Web = &webView{there, name}
+	}
 	switch {
 	case d.work != nil:
 		v.Mood = "work"
@@ -632,6 +663,7 @@ func (d *Desk) see(at string) *view {
 	v.Talking = len(d.talk.Turns) > 0
 	if !v.Talking {
 		v.Loose, v.Word = d.loose(), "hello"
+		v.Install = d.o.Home != nil && !d.set.NoHome && !d.o.Home.Kept()
 	}
 	for i, t := range d.talk.Turns {
 		v.Turns = append(v.Turns, d.turn(t, i == len(d.talk.Turns)-1))

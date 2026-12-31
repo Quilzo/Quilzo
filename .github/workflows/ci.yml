@@ -42,6 +42,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request is what matters: the run of the one before it
+# ends. On main each commit has its own, to its end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # The released Windows program, run on Windows.
   #
@@ -81,14 +87,6 @@ jobs:
       - name: The program, from a new store to a page read back
         if: matrix.part == 'program'
         run: bash scripts/desktop/firstrun.sh
-      - name: What Windows shows of it, the installer and the Store's package
-        if: matrix.part == 'program'
-        shell: powershell
-        run: |
-          go run ./scripts/desktop resource v0.0.1
-          $env:CGO_ENABLED = '0'
-          go build -trimpath -o D:\t\quilzo.exe ./cmd/quilzo
-          .\scripts\desktop\windows.ps1 D:\t\quilzo.exe
       - name: The packages
         if: matrix.part == 'internal'
         run: go test -timeout=20m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
@@ -102,59 +100,45 @@ jobs:
           test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
           go test -count=1 -timeout=15m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
 
-  # The same on a Mac, which has rules of its own: what a program may be
-  # opened by, how files are locked, and names that differ by case alone.
-  mac:
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # The suite runs where a machine is to be had: GitHub has few of
-        # Apple's own processor, and gives up on a job after a quarter of an
-        # hour. The program and its installer are tried on both.
-        on: [macos-15-intel]
-        part: [program, internal, "1", "2", "3", "4"]
-        include:
-          - on: macos-latest
-            part: program
-    env:
-      PART: ${{ matrix.part }}
-      PARTS: "4"
+  # What a release is, built as a release builds it, and then put on Windows
+  # as somebody would: on both kinds of processor, from the line people paste
+  # to the Microsoft Store's package, with Windows' own scanner over it.
+  zip:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # A socket's address is a path of 104 bytes at most, and the runner's
-      # temporary folder has most of them. /tmp is short, but is a link on a
-      # Mac, where a folder is asked for by its own name. And a Mac answers on
-      # 127.0.0.1 and no other loopback address until it is told to.
-      - name: A short temporary folder, and more addresses
-        run: |
-          sudo mkdir -p /opt/q
-          sudo chown "$USER" /opt/q
-          echo 'TMPDIR=/opt/q' >> "$GITHUB_ENV"
-          sudo ifconfig lo0 alias 127.0.0.2
-          sudo ifconfig lo0 alias 127.0.0.3
-      - name: The program, from a new store to a page read back
-        if: matrix.part == 'program'
-        run: bash scripts/desktop/firstrun.sh
-      - name: The installer, and the app it makes
-        if: matrix.part == 'program'
-        run: bash scripts/desktop/mac.sh
-      - name: The packages
-        if: matrix.part == 'internal'
-        run: go test -timeout=20m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
-      # As the race job splits them.
-      - name: The commands
-        if: matrix.part != 'program' && matrix.part != 'internal'
-        run: |
-          set -o pipefail
-          cmd=./cmd/quilzo
-          names=$(go test -list '.*' "$cmd" | grep -E '^(Test|Example|Fuzz)' | sort | awk -v n="$PARTS" -v p="$PART" 'NR % n == p % n')
-          test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
-          go test -count=1 -timeout=15m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
+      - run: make windows VERSION=v0.5.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          retention-days: 7
+          path: |
+            bin/windows-*
+            bin/quilzo-windows-*.zip
+
+  installed:
+    needs: zip
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: bin
+      - name: The files, the scanner, the line people paste and the Store's package
+        shell: powershell
+        run: .\scripts\desktop\windows.ps1 -Bin bin -Version v0.5.0
 
   test:
     runs-on: ubuntu-latest

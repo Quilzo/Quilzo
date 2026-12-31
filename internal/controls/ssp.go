@@ -26,7 +26,7 @@ import (
 // documents an assessor reads describe it in. A test holds it to the
 // README, because the plan and the component definition each went on
 // describing an older product.
-const quilzoIs = "a web app builder: one AI agent builds your web app, then does its daily work, within limits it can't talk its way past"
+const quilzoIs = "a program for Windows, for one person on their own computer: you say or press what you want, it makes it, and what you make stays on your computer until you put it online yourself"
 
 // SSPInput is what the plan is drafted from.
 type SSPInput struct {
