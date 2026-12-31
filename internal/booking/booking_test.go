@@ -215,10 +215,21 @@ func TestTheCalendarHoldsNoName(t *testing.T) {
 }
 
 func TestWhatAVisitorSendsIsChecked(t *testing.T) {
-	for _, d := range []Details{{Name: "", Email: "a@b.co"}, {Name: "A", Email: "not an address"},
-		{Name: "A", Email: "a@b.co", Phone: "call me"}, {Name: strings.Repeat("a", 101), Email: "a@b.co"}} {
-		if err := d.Clean(); err == nil {
-			t.Errorf("accepted %+v", d)
+	for at, d := range map[string]Details{"name": {Name: " ", Email: "a@b.co"}, "email": {Name: "A", Email: "not an address"},
+		"phone": {Name: "A", Email: "a@b.co", Phone: strings.Repeat("0", 61)}, "note": {Name: "A", Email: "a@b.co", Note: strings.Repeat("a", 1001)}} {
+		var w Wrong
+		if err := d.Clean(); !errors.As(err, &w) || len(w) != 1 || w[0].At != at {
+			t.Errorf("a wrong %s: %v", at, err)
+		}
+	}
+	// Each fault is said, and not the first alone.
+	if err := (&Details{Phone: strings.Repeat("0", 61)}).Clean(); err == nil || strings.Count(err.Error(), "Write") != 2 || !strings.Contains(err.Error(), "60") {
+		t.Errorf("three faults are said as: %v", err)
+	}
+	// However somebody writes how to ring them.
+	for _, p := range []string{"07700 900123 after 5pm", "ask for Zoë", "٠٧٧٠٠", "", "+44 (0)113 496 0000 ext. 12"} {
+		if err := (&Details{Name: "A", Email: "a@b.co", Phone: p}).Clean(); err != nil {
+			t.Errorf("the telephone %q: %v", p, err)
 		}
 	}
 	d := Details{Name: "Ann\x00\r\nEvil: header", Email: " ann@example.com ", Note: "line one\nline\x07two"}

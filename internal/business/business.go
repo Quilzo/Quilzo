@@ -276,6 +276,10 @@ func link(s string) (string, error) {
 	return u.String(), nil
 }
 
+// Hours is one day's opening read as a day of Week is, for whatever else keeps
+// hours: closed is "".
+func Hours(s string) (string, error) { return hours(s) }
+
 // hours is a day's opening in one form: "9-12.30, 1pm-5" is what people
 // write, and 09:00-12:30, 13:00-17:00 is what is kept.
 func hours(s string) (string, error) {

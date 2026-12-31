@@ -52,6 +52,11 @@ func loadBookingSetup(root string) (*booking.Setup, error) {
 	if err := dec.Decode(&s); err != nil {
 		return nil, fmt.Errorf("bookings.json: %w", err)
 	}
+	// Here and nowhere else, so that whatever reads how bookings are taken has
+	// the business's own closed days with it. Details that cannot be read are
+	// said on their own screen, and take nobody's bookings away.
+	d, _ := loadBusiness(root)
+	s.Follow(d)
 	return &s, nil
 }
 
@@ -61,8 +66,12 @@ func saveBookingSetup(root string, s *booking.Setup, caller *Caller, what string
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 		return fmt.Errorf("how the site takes bookings changes what it offers at once, as publishing does: %w", err)
 	}
-	if err := s.Validate(); err != nil {
-		return err
+	// Stopping and starting change nothing that could be wrong, and a setup from
+	// before a rule there is now can still be stopped.
+	if what != "pause" && what != "resume" && what != "feed off" {
+		if err := s.Validate(); err != nil {
+			return err
+		}
 	}
 	body, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -363,6 +372,7 @@ func bookingSetupCmd(root string, args []string, caller *Caller) error {
 	if err := dec.Decode(&s); err != nil {
 		return fmt.Errorf("%s: %w", args[0], err)
 	}
+	s.NameServices()
 	// The feed is set by `quilzo booking feed`, never by a file.
 	if prior, err := loadBookingSetup(root); err == nil && prior != nil {
 		s.Feed = prior.Feed
