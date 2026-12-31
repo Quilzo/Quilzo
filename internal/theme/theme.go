@@ -729,6 +729,7 @@ func (t *Theme) Check() []Finding {
 		}
 	}
 	out = append(out, t.checkNeon()...)
+	out = append(out, t.checkFields()...)
 	// A colour changed in one scheme and not the other is legal and is almost
 	// always an oversight, so it is said out loud without blocking. Not for a
 	// site drawn in one scheme: there it is the whole point, and saying so

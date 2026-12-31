@@ -1005,23 +1005,25 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 
 // askCSS is the built-in page's stylesheet, served at /ask.css. Small and
 // inheriting from the site's own, so an assistant looks like the site it is
-// on rather than like a widget from somewhere else.
+// on rather than like a widget from somewhere else. A button has an edge of
+// no colour, which is drawn in the reader's own where they have chosen their
+// colours and the button's are taken away.
 const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3rem}
 .qz-turn{margin:1rem 0;padding:.9rem 1.1rem;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
 .qz-q{font-weight:600;margin:0}
 .qz-a p{margin:.4rem 0;line-height:1.6}
 .qz-a sup a{text-decoration:none;font-size:.8em}
-.qz-refused{opacity:.85}
+.qz-refused{color:var(--on-surface-variant)}
 .qz-rate{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0;font-size:.95em}
-.qz-sources{font-size:.9em;padding-left:1.4rem}
+.qz-sources{font-size:.9em;padding-inline-start:1.4rem}
 .qz-offer{margin:1.2rem 0;padding:1rem 1.1rem;border-radius:12px;border:2px solid color-mix(in srgb,currentColor 30%,transparent)}
-.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea,.qz-record-form input:not([type=checkbox]),.qz-record-form textarea,.qz-record-form select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.qz-record dt{font-size:.9em;opacity:.8;margin-top:.8rem}.qz-record dd{margin:.1rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea,.qz-record-form input:not([type=checkbox]),.qz-record-form textarea,.qz-record-form select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor)}
+.qz-record dt{font-size:.9em;color:var(--on-surface-variant);margin-top:.8rem}.qz-record dd{margin:.1rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-ask-form{display:grid;gap:.5rem;margin-top:1.5rem}
-.qz-ask-form button,.qz-offer button,.qz-button{justify-self:start;font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:0;cursor:pointer;text-decoration:none;display:inline-block;background:var(--primary,CanvasText);color:var(--on-primary,Canvas)}
-.qz-hidden{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.qz-ask-form button,.qz-offer button,.qz-button{justify-self:start;font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:1px solid transparent;cursor:pointer;text-decoration:none;display:inline-block;background:var(--primary,CanvasText);color:var(--on-primary,Canvas)}
+.qz-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .qz-problem{padding:.7rem 1rem;border-radius:8px;border:1px solid}
-.qz-small{font-size:.85em;opacity:.75;margin-top:1.5rem}
+.qz-small{font-size:.85em;color:var(--on-surface-variant);margin-top:1.5rem}
 .qz-embed main{padding:.75rem .75rem 1rem;max-width:none}
 .qz-embed-title{font-weight:700;margin:0 0 .5rem}
 .qz-embed h2{font-size:1rem;margin:1rem 0 .5rem}
@@ -1036,14 +1038,14 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 :focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .qz-handoff{margin:1.2rem 0;padding:.8rem 1.1rem;border-radius:12px;border:1px dashed color-mix(in srgb,currentColor 35%,transparent)}
 .qz-handoff summary{cursor:pointer;font-weight:600}
-.qz-handoff textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.qz-handoff button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:0;cursor:pointer;background:CanvasText;color:Canvas}
+.qz-handoff textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor)}
+.qz-handoff button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:1px solid transparent;cursor:pointer;background:CanvasText;color:Canvas}
 .qz-thread{list-style:none;padding:0;margin:1rem 0;display:grid;gap:.6rem}
 .qz-msg{padding:.7rem 1rem;border-radius:12px;max-width:85%;border:1px solid color-mix(in srgb,currentColor 18%,transparent);white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-msg.qz-visitor{justify-self:end;background:color-mix(in srgb,currentColor 7%,transparent)}
-.qz-who{display:block;font-size:.8em;font-weight:700;opacity:.75;margin-bottom:.2rem}
+.qz-who{display:block;font-size:.8em;font-weight:700;color:var(--on-surface-variant);margin-bottom:.2rem}
 .qz-actions{margin:.8rem 0}
-.qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+.qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
 .qz-end{margin-top:1.5rem}
 .qz-home{margin:0 0 .75rem;font-size:.9em}
 .qz-ask main>h1{margin-block-end:1.25rem}
@@ -1051,25 +1053,25 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-log{display:grid}
 .qz-log .qz-q-turn{justify-self:end;max-width:85%;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-sources-title{font-size:1em;margin:.8rem 0 .2rem}
-.qz-status{font-size:.9em;opacity:.8;margin:.5rem 0}
+.qz-status{font-size:.9em;color:var(--on-surface-variant);margin:.5rem 0}
 .qz-status:empty{display:none}
 .qz-account .qz-turn h2{font-size:1.2rem;margin:0 0 .5rem}
 .qz-account .qz-turn{padding:1.1rem 1.3rem}
 .qz-account .qz-turn p+form{margin-top:.75rem}
 .qz-account .qz-record-pic{display:block;width:auto;height:auto;max-width:100%;max-height:16rem;border-radius:8px}
 .qz-account .qz-record-form input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0 .4rem 0 0;vertical-align:middle}
-.qz-account input:not([type=hidden]){width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);margin:.25rem 0 .6rem}
+.qz-account input:not([type=hidden]){width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor);margin:.25rem 0 .6rem}
 .qz-said fieldset{border:0;margin:0 0 1rem;padding:0;display:grid;gap:.25rem}
 .qz-said legend{padding:0;font-weight:600;margin-bottom:.25rem}
 .qz-said fieldset label{display:flex;gap:.6rem;align-items:center;padding:.45rem .6rem;border-radius:8px;cursor:pointer}
 .qz-said fieldset label:hover,.qz-said fieldset label:has(:checked){background:color-mix(in srgb,currentColor 8%,transparent)}
 .qz-said fieldset input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none}
-.qz-said textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit}
-.qz-hint{display:block;font-size:.9em;opacity:.8}
-.qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-left:1.6rem}
+.qz-said textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit}
+.qz-hint{display:block;font-size:.9em;color:var(--on-surface-variant)}
+.qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-inline-start:1.6rem}
 .qz-keys{list-style:none;padding:0}.qz-keys li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.4rem 0}
-.qz-keys form{margin-left:auto}
-.qz-inline{display:inline-block;margin-right:.5rem}
+.qz-keys form{margin-inline-start:auto}
+.qz-inline{display:inline-block;margin-inline-end:.5rem}
 .qz-notice{padding:.7rem 1rem;border-radius:8px;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-account .qz-notice{margin:0 0 1rem}
 .qz-deposit main>p,.qz-deposit main>form{margin:0 0 1.1rem}
@@ -1077,7 +1079,7 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-danger{border-color:color-mix(in srgb,#b3261e 45%,transparent)}
 .qz-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qz-ask-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.qz-voice-btn{display:inline-flex;align-items:center;gap:.4rem;font:inherit;font-weight:600;padding:.45rem .95rem;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit;cursor:pointer;min-height:2.5rem}
+.qz-voice-btn{display:inline-flex;align-items:center;gap:.4rem;font:inherit;font-weight:600;padding:.45rem .95rem;border-radius:999px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit;cursor:pointer;min-height:2.5rem}
 .qz-voice-btn[aria-pressed=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
 .qz-icon{width:1.25em;height:1.25em;fill:currentColor;flex:none}
 .qz-read,.qz-tr-offer{margin:.25rem 0 .5rem}

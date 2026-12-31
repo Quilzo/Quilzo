@@ -19,11 +19,14 @@ h2 { letter-spacing: -.025em; line-height: 1.08; }
 .hero .actions { gap: 2rem; align-items: center; margin-top: 1rem; }
 .hero-media img { border-radius: 0; width: 100%; height: 100%; min-height: 24rem; object-fit: cover; }
 @media (min-width: 60rem) { .hero-split { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); min-height: min(56rem, 100vh); } }
-.site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; position: absolute; inset-inline: 0; }
+.site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Over the opening where it is one row, and above it where the menu may take
+   as many as it needs. */
+@media (min-width: 60rem) { .site-header:has(+ main .hero:not(.hero-plain)) { position: absolute; inset-inline: 0; } }
+@media (max-width: 59.99rem) { .hero-split .stack { padding-top: 3rem; } .hero:where(:not(.hero-plain):not(:has(> .hero-split))) { padding-top: clamp(3rem, 10vh, 6rem); } }
 .site-header:has(+ main .hero:not(.hero-plain)) + main > .wrap:first-child { margin-top: 0; }
 /* The menu is read over the top of the picture, whatever picture it is. */
 @media (min-width: 60rem) { .hero-media { position: relative; } .hero-media::after { content: ""; position: absolute; inset: 0 0 auto; height: 18rem; background: linear-gradient(color-mix(in srgb, var(--surface) 88%, transparent) 4rem, color-mix(in srgb, var(--surface) 45%, transparent) 45%, transparent); } }
-@media (max-width: 40rem) { .hero-split .stack { padding-top: calc(4.25rem + 5rem); } }
 .nav a:not([aria-current]) { color: var(--on-surface); }
 .nav a[aria-current="page"] { background: transparent; color: var(--on-surface); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .5em; }
 .card { background: transparent; border-radius: 0; padding: 0; min-height: 0; overflow: visible; justify-content: flex-start; }
@@ -40,3 +43,4 @@ blockquote.pull p { font-style: italic; font-weight: 400; }
 .section:has(> .wrap > .section-head.center > .actions) { margin: 0; border-radius: 0; background: var(--surface-container); color: var(--on-surface); }
 .section:has(> .wrap > .section-head.center > .actions) .btn-lg:not(.btn-outlined) { background: var(--on-surface); color: var(--surface); }
 .faq summary { font-family: var(--font-display); font-weight: 500; font-size: 1.375rem; }
+@media (prefers-contrast: more) { .site-header:has(+ main .hero:not(.hero-plain)) { background: var(--surface); } }

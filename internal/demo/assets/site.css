@@ -29,10 +29,10 @@ body {
 .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
 
 .skip {
-  position: absolute; left: -9999px; top: 0; background: var(--accent);
+  position: absolute; inset-inline-start: 0; top: -6rem; background: var(--accent);
   color: var(--on-accent); padding: .6rem 1rem; z-index: 10;
 }
-.skip:focus { left: 0; }
+.skip:focus { top: 0; }
 
 .topbar { border-bottom: 1px solid var(--line); background: var(--raised); }
 .bar {
@@ -76,8 +76,8 @@ h2.section { font-size: 1.1rem; text-transform: uppercase; letter-spacing: .08em
  * language has no arithmetic, on purpose. The number in pence is stored beside
  * it and is what the catalogue feed serves, because that is the one a machine
  * can compare. */
-.price .amount { margin-right: .4rem; }
-.hp { position: absolute; left: -9999px; }
+.price .amount { margin-inline-end: .4rem; }
+.hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .meta { margin: .2rem 0 0; font-size: .8rem; color: var(--muted);
   display: flex; gap: .6rem; flex-wrap: wrap; }
 .lead { margin: .1rem 0 0; font-size: .8rem; color: var(--warn); }
@@ -126,7 +126,7 @@ button {
   cursor: pointer;
 }
 .privacy { max-width: 52ch; font-size: .88rem; color: var(--muted);
-  border-left: 3px solid var(--line); padding-left: 1rem; }
+  border-inline-start: 3px solid var(--line); padding-inline-start: 1rem; }
 
 .prose { max-width: 68ch; margin: 0 0 3rem; }
 .prose h2 { margin: 2rem 0 .6rem; font-size: 1.25rem; }
@@ -154,7 +154,7 @@ a { color: var(--accent); }
   margin: 1.4rem 0; font-size: .92rem; }
 .spec dt { color: var(--muted); }
 .spec dd { margin: 0; }
-.backed { font-size: .9rem; border-left: 3px solid var(--good); padding-left: 1rem;
+.backed { font-size: .9rem; border-inline-start: 3px solid var(--good); padding-inline-start: 1rem;
   color: var(--muted); }
 .back { margin-top: 2rem; }
 .card .name a { color: inherit; text-decoration: none; }

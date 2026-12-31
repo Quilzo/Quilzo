@@ -127,6 +127,15 @@ func Backdrops() string {
 	return string(b)
 }
 
+// Readers is what no style may take from somebody who reads another way: by
+// keyboard, in large letters, in colours of their own, from right to left, on
+// paper. Last of what this program writes, since a style that came later was
+// how the skip link got behind the header and the menu off the edge.
+func Readers() string {
+	b, _ := assets.ReadFile("assets/readers.css")
+	return string(b)
+}
+
 // Stylesheet assembles the tokens for a theme and the shared components.
 //
 // One function, so the public server, the preview, the static export and
@@ -153,7 +162,7 @@ func WithLayer(th *theme.Theme, layer string) string {
 	// query cannot read a custom property.
 	// The style's layer sits between: after the components it adjusts,
 	// before the arrangement that has to win over both.
-	css := th.CSS() + "\n" + Components() + th.Preset() + th.Responsive() + th.Designed()
+	css := th.CSS() + "\n" + Components() + th.Preset() + th.Responsive() + th.Designed() + Readers()
 	if layer == "" {
 		return css
 	}

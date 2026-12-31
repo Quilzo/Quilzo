@@ -31,7 +31,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-app-tick{display:flex;gap:.6rem;align-items:center;min-height:44px}
 .qz-app-tick input{width:1.25rem;height:1.25rem;flex:none}
 .qz-app-told>summary{text-decoration:underline;font-size:var(--text-sm,.875rem);min-height:24px}
-.qz-app-find{display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);margin-left:auto}
+.qz-app-find{display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);margin-inline-start:auto}
 .qz-app-find p{margin:0;align-self:end}
 /* A box to type in and one to choose from are not the same height left to
    themselves, so each fills its line. */
@@ -68,7 +68,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-app-file a{display:inline-block;min-height:24px}
 .qz-app-has{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3,.75rem)}
 .qz-app-form input[type="file"]{width:100%;min-height:44px;padding:.5rem 0;border:0;background:none;box-shadow:none}
-.qz-app-form input[type="file"]::file-selector-button{font:inherit;min-height:2.25rem;margin-right:.75rem;padding:.35rem 1rem;border:1px solid var(--outline,currentColor);border-radius:var(--radius-md,12px);background:var(--surface,transparent);color:inherit;cursor:pointer}
+.qz-app-form input[type="file"]::file-selector-button{font:inherit;min-height:2.25rem;margin-inline-end:.75rem;padding:.35rem 1rem;border:1px solid var(--field-edge,var(--outline,currentColor));border-radius:var(--radius-md,12px);background:var(--surface,transparent);color:inherit;cursor:pointer}
 .qz-app-foot{margin:0;font-size:var(--text-sm,.875rem)}
 .qz-app-foot:empty{display:none}
 .qz-app-by{font-weight:600}
@@ -87,7 +87,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 @keyframes qz-app-new{0%,40%{outline:2px solid var(--primary,currentColor);outline-offset:2px}100%{outline:2px solid transparent;outline-offset:6px}}
 @media (prefers-reduced-motion:reduce){.qz-app-new{animation:none}}
 .qz-app-table{overflow-x:auto}
-.qz-app-table th[scope="row"]{text-align:left;font-weight:600}
+.qz-app-table th[scope="row"]{text-align:start;font-weight:600}
 .qz-app-table tbody tr:last-child th{border-bottom:0}
 .qz-app-table+p,.qz-app-grid+p,.qz-app-list+p{margin-top:var(--space-4,1rem)}
 .qz-app-table td,.qz-app-table th{vertical-align:middle}
@@ -110,7 +110,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-app-all dt{color:var(--on-surface-variant,inherit)}
 .qz-app-all dd{margin:0;overflow-wrap:anywhere}
 .qz-app-all dd p{margin:0 0 .5rem}
-@media (max-width:40rem){.qz-app-find{margin-left:0;width:100%}.qz-app-find .field{flex:1 1 9rem}.qz-app-find input,.qz-app-find select{width:100%}.qz-app-board{grid-auto-columns:85%}.qz-app-all{grid-template-columns:1fr;gap:.15rem}.qz-app-all dd{margin-bottom:.6rem}}
+@media (max-width:40rem){.qz-app-find{margin-inline-start:0;width:100%}.qz-app-find .field{flex:1 1 9rem}.qz-app-find input,.qz-app-find select{width:100%}.qz-app-board{grid-auto-columns:85%}.qz-app-all{grid-template-columns:1fr;gap:.15rem}.qz-app-all dd{margin-bottom:.6rem}}
 @media (prefers-reduced-motion:reduce){.qz-app[aria-busy="true"]{transition:none}}
 /* Figures and charts. The eight colours tell choices apart for somebody who
    sees few of them too, in this order, and each stands out from the ground it
@@ -133,9 +133,9 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 /* A long number gets smaller before it breaks. */
 .qz-fig-tile dd{margin:0;font-size:max(1rem,min(clamp(1.5rem,1.1rem + 1.6vw,2.1rem),100cqi/(var(--room)*.66)));font-weight:650;line-height:1.15;overflow-wrap:anywhere}
 .qz-fig figcaption{margin:0}
-.qz-fig-lead{font-size:1.6rem;line-height:1.2;margin-right:.4rem}
+.qz-fig-lead{font-size:1.6rem;line-height:1.2;margin-inline-end:.4rem}
 .qz-fig-keys{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem 1.1rem}
-.qz-fig-dot{display:inline-block;width:.7em;height:.7em;border-radius:3px;background:var(--c);margin-right:.45em;forced-color-adjust:none}
+.qz-fig-dot{display:inline-block;width:.7em;height:.7em;border-radius:3px;background:var(--c);margin-inline-end:.45em;forced-color-adjust:none}
 .qz-fig svg{display:block;width:100%;overflow:visible;forced-color-adjust:none}
 .qz-fig rect{fill:var(--c)}
 .qz-fig text{fill:var(--on-surface,currentColor);font-variant-numeric:tabular-nums}
@@ -143,7 +143,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-fig-row{display:grid;grid-template-columns:minmax(5rem,11rem) minmax(0,1fr);gap:.2rem 1rem;align-items:center}
 .qz-fig-name{overflow-wrap:anywhere}
 .qz-fig-tracks{display:grid;gap:4px;position:relative}
-.qz-fig .qz-fig-track{height:1.2rem;padding-right:calc(var(--room)*1ch + 1rem)}
+.qz-fig .qz-fig-track{height:1.2rem;padding-inline-end:calc(var(--room)*1ch + 1rem)}
 .qz-fig-track rect+rect{clip-path:inset(0 0 0 2px)}
 .qz-fig-track rect:last-of-type{clip-path:inset(0 round 0 4px 4px 0)}
 .qz-fig-track rect+rect:last-of-type{clip-path:inset(0 0 0 2px round 0 4px 4px 0)}
@@ -187,7 +187,7 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-by-row>input{flex:1 1 12rem;min-width:0}
 .qz-by-sign{display:grid;gap:var(--space-2,.5rem)}
 .qz-by-sign[hidden]{display:none}
-.qz-by-sign canvas{width:100%;max-width:36rem;height:auto;background:#fff;border:1px solid var(--outline,currentColor);border-radius:var(--radius,8px);touch-action:none;cursor:crosshair}
+.qz-by-sign canvas{width:100%;max-width:36rem;height:auto;background:#fff;border:1px solid var(--field-edge,var(--outline,currentColor));border-radius:var(--radius,8px);touch-action:none;cursor:crosshair}
 .qz-by-scan{border:0;border-radius:var(--radius-lg,16px);padding:var(--space-4,1rem);max-width:min(92vw,32rem);background:var(--surface,#fff);color:var(--on-surface,#111)}
 .qz-by-scan::backdrop{background:rgb(0 0 0/.6)}
 .qz-by-scan video{display:block;width:100%;max-height:60vh;border-radius:var(--radius,8px);background:#000;margin-block:var(--space-3,.75rem)}

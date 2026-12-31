@@ -82,12 +82,8 @@ blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
 .timeline :is(time, .when) { font-family: inherit; font-weight: 500; }
 [id] { scroll-margin-top: var(--space-6); }
 
-/* On a phone the menu is one line to slide along, and nothing is held open
-   for the look of it. */
-@media (max-width: 40rem) {
-  .site-header .nav ul { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .site-header .nav ul::-webkit-scrollbar { width: 0; height: 0; }
-  .site-header .nav li { flex: none; }
-  .site-header .nav, .site-header .nav ul { min-width: 0; max-width: 100%; }
-  .grid > .card:not(:has(img)) { min-height: 0; }
-}
+/* On a phone nothing is held open for the look of it. */
+@media (max-width: 40rem) { .grid > .card:not(:has(img)) { min-height: 0; } }
+/* The header stays at the top where there is room (readers.css), and what a
+   keyboard or a link goes to stops below it. */
+@media (min-width: 60rem) and (min-height: 30rem) { html { scroll-padding-top: 7rem; } }

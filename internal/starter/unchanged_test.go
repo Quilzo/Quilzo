@@ -260,7 +260,14 @@ func TestExistingPagesRenderAsTheyDid(t *testing.T) {
 			t.Fatal(err)
 		}
 		body[section.Field].([]any)[0].(map[string]any)[section.IDField] = "s1"
-		out, err := tmpl.Render(layout, map[string]any{"page": decorated(body), "site": siteContext()})
+		// But for the page's title as its main heading, which it had none of
+		// (render's TestAPageWithoutAnOpeningOpensWithItsTitle).
+		page := decorated(body)
+		if page["head_title"] != "A page" {
+			t.Errorf("a page of only %s has no main heading", k.Name)
+		}
+		delete(page, "head_title")
+		out, err := tmpl.Render(layout, map[string]any{"page": page, "site": siteContext()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -508,8 +515,8 @@ var readableNow, readableBefore = []string{
 
 // The components are what they were, with the opt-in rules after them and
 // the centred eyebrow, the page transitions, the meter, the rules that drew
-// words below their ratio, the shared gap and the centred buttons as the
-// changes.
+// words below their ratio, the shared gap, the centred buttons and what shut a
+// reader out (forReaders) as the changes.
 func TestTheComponentsOnlyGrew(t *testing.T) {
 	c := Components()
 	added := Backdrops()
@@ -517,6 +524,12 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		t.Fatal("the opt-in rules are not appended after the components")
 	}
 	before := strings.TrimSuffix(c, added)
+	for _, r := range forReaders {
+		if strings.Count(before, r[0]) != 1 {
+			t.Fatalf("%q is not where this test expects it", r[0])
+		}
+		before = strings.Replace(before, r[0], r[1], 1)
+	}
 	for name, now := range map[string]string{"the centred eyebrow's rule": centredEyebrow,
 		"the page transition": transitionsNow, "the meter's note": meterNote, "the meter's fill": meterFillNow,
 		"the shared gap": bandPaddingNow, "the centred buttons": centredActions,

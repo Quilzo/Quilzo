@@ -406,7 +406,7 @@ const reviewStyle = `<style>` +
 	`.qz-review-banner a{color:inherit}` +
 	`.qz-review{max-width:48rem;margin:1rem auto;padding:.75rem 1rem;border:1px dashed currentColor;border-radius:.25rem}` +
 	`.qz-review textarea,.qz-review input[type=text]{display:block;width:100%;box-sizing:border-box;margin:.25rem 0}` +
-	`.qz-review ul{padding-left:1.25rem}` +
+	`.qz-review ul{padding-inline-start:1.25rem}` +
 	`fieldset.qz-inert{border:0;margin:0;padding:0;min-width:0;display:contents}` +
 	`</style>`
 

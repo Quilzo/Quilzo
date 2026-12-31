@@ -102,7 +102,7 @@ func Embed(f *Form) string {
        fills in every field it finds does. Keep it off-screen with CSS rather
        than display:none, and keep it out of the accessibility tree, or a
        screen reader user will fill it in and be silently refused. -->
-  <p style="position:absolute;left:-9999px" aria-hidden="true">
+  <p style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%%)" aria-hidden="true">
     <label for="%s">Leave this empty</label>
     <input id="%s" name="%s" type="text" tabindex="-1" autocomplete="off">
   </p>

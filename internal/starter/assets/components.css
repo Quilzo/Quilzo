@@ -23,6 +23,11 @@
 html { color-scheme: light dark; -webkit-text-size-adjust: 100%; }
 :root[data-theme="dark"]  { color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
+/* The edge of a box to type in, which has to be seen on a card and a tinted
+   band as well as on the page (WCAG 1.4.11). The outline is chosen against
+   the page alone, so some of the text's colour is mixed into it; the theme
+   check measures what comes of it. */
+:root { --field-edge: color-mix(in srgb, var(--outline) 60%, var(--on-surface)); }
 
 body {
   margin: 0;
@@ -70,16 +75,21 @@ a:hover { text-decoration-thickness: 2px; }
 .center { text-align: center; margin-inline: auto; }
 
 .skip {
-  position: absolute; left: 0; top: -4rem; z-index: 20;
+  position: absolute; inset-inline-start: 0; top: -4rem; z-index: 70;
   background: var(--primary); color: var(--on-primary);
   padding: var(--space-3) var(--space-5);
-  border-radius: 0 0 var(--radius-lg) 0;
+  border-end-end-radius: var(--radius-lg);
   text-decoration: none; font-weight: 700;
   transition: top 150ms var(--ease);
 }
 .skip:focus { top: 0; }
 
-.visually-hidden {
+/* Hidden where it stands, and never moved off to the side: a page that runs
+   from right to left scrolls to the left, so words put 9,999 pixels that way
+   made it ten thousand pixels wide, and empty on a telephone.
+   .hp is the honeypot: there for a bot reading the markup, gone for everybody
+   else. Not display: none, which some bots skip, and out of the tab order. */
+.visually-hidden, .hp {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
@@ -155,11 +165,11 @@ pre {
 .prose h2 { margin-top: var(--space-7); }
 .prose h3 { margin-top: var(--space-6); }
 .prose p, .prose li { max-width: var(--measure); text-wrap: pretty; }
-.prose ul, .prose ol { padding-left: 1.3em; }
+.prose ul, .prose ol { padding-inline-start: 1.3em; }
 .prose li + li { margin-top: var(--space-2); }
 .prose li::marker { color: var(--primary); }
 .prose img { border-radius: var(--radius-md); }
-.prose blockquote { margin: var(--space-4) 0; padding-left: var(--space-4); border-left: 3px solid var(--primary);
+.prose blockquote { margin: var(--space-4) 0; padding-inline-start: var(--space-4); border-inline-start: 3px solid var(--primary);
   color: var(--on-surface-variant); }
 
 /* -- header and footer ----------------------------------------------------- */
@@ -188,8 +198,8 @@ pre {
 .brand-icon { width: 1.6em; height: 1.6em; object-fit: contain; flex: none; }
 /* An icon that is the name's first letter, set in its place: on the
    baseline at cap height, its tail free to descend. */
-.brand-lockup { display: inline-flex; align-items: baseline; white-space: nowrap; }
-.brand-initial { width: .955em; height: .955em; position: relative; top: .167em; margin-right: -.1em; flex: none; object-fit: contain; }
+.brand-lockup { direction: ltr; display: inline-flex; align-items: baseline; white-space: nowrap; }
+.brand-initial { width: .955em; height: .955em; position: relative; top: .167em; margin-inline-end: -.1em; flex: none; object-fit: contain; }
 .brand-mark {
   width: 1.6em; height: 1.6em;
   display: grid; place-items: center;
@@ -218,7 +228,7 @@ pre {
   color: var(--on-secondary-container);
   font-weight: 700;
 }
-.nav .depth-1 a { padding-left: var(--space-6); }
+.nav .depth-1 a { padding-inline-start: var(--space-6); }
 
 .site-footer {
   margin-top: var(--space-8);
@@ -514,11 +524,13 @@ pre {
 .slot-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .slot {
   display: inline-block; min-width: 4.5rem; padding: .5rem .9rem; text-align: center;
-  border: 1px solid var(--outline); border-radius: var(--radius-pill); cursor: pointer;
-  font-variant-numeric: tabular-nums; background: var(--surface);
+  border: 1px solid var(--field-edge); border-radius: var(--radius-pill); cursor: pointer;
+  font-variant-numeric: tabular-nums; background: var(--surface); position: relative;
 }
 .slot:hover { background: var(--surface-container); }
 .slot-input:checked + .slot { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+/* A tick as well as a colour, in the padding, so nothing beside it moves. */
+.slot-input:checked + .slot::before { position: absolute; inset-inline-start: .2rem; font-size: .7em; line-height: 2.2; content: "✓"; content: "✓" / ""; }
 .slot-input:focus-visible + .slot { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .event-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
 .event-item { display: grid; grid-template-columns: 4.5rem 1fr; gap: var(--space-4); align-items: start;
@@ -558,7 +570,7 @@ pre {
 .blog-tags li { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-sm);
   background: var(--surface-container); color: var(--on-surface-variant); }
 .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-6); }
-.pager-older { margin-left: auto; text-align: right; }
+.pager-older { margin-inline-start: auto; text-align: end; }
 .pager-label { display: block; font-size: var(--text-sm); color: var(--on-surface-variant); }
 .blog-around { padding-top: var(--space-4); border-top: 1px solid var(--outline-variant); }
 .blog-list + .pager, .blog-list + .muted, .pager + .muted { margin-top: var(--space-6); }
@@ -679,8 +691,8 @@ pre {
   background: var(--surface-container-lowest);
 }
 table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-caption { text-align: left; padding: var(--space-3) var(--space-4); color: var(--on-surface-variant); }
-th, td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: var(--border) solid var(--outline-variant); vertical-align: top; }
+caption { text-align: start; padding: var(--space-3) var(--space-4); color: var(--on-surface-variant); }
+th, td { text-align: start; padding: var(--space-3) var(--space-4); border-bottom: var(--border) solid var(--outline-variant); vertical-align: top; }
 thead th {
   background: var(--surface-container);
   font-family: var(--font-mono);
@@ -690,7 +702,7 @@ thead th {
   white-space: nowrap;
 }
 tbody tr:last-child td { border-bottom: 0; }
-td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: end; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 /* -- steps, timeline ------------------------------------------------------- */
 
@@ -709,10 +721,10 @@ td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-
 }
 .steps .step-body { display: flex; flex-direction: column; gap: var(--space-2); }
 
-.timeline { list-style: none; margin: 0; padding: 0 0 0 var(--space-5); border-left: 2px solid var(--outline-variant); display: flex; flex-direction: column; gap: var(--space-5); }
+.timeline { list-style: none; margin: 0; padding: 0; padding-inline-start: var(--space-5); border-inline-start: 2px solid var(--outline-variant); display: flex; flex-direction: column; gap: var(--space-5); }
 .timeline > li { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
 .timeline > li::before {
-  content: ""; position: absolute; left: calc(-1 * var(--space-5) - 5px);
+  content: ""; position: absolute; inset-inline-start: calc(-1 * var(--space-5) - 5px);
   top: 0.5em; width: 8px; height: 8px; border-radius: 50%;
   background: var(--primary);
 }
@@ -754,7 +766,7 @@ td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-
 .search input {
   flex: 1 1 16rem; min-height: 48px;
   padding-inline: var(--space-4);
-  border: var(--border) solid var(--outline);
+  border: var(--border) solid var(--field-edge);
   border-radius: var(--radius-md);
   background: var(--surface-container-lowest); color: var(--on-surface);
   font: inherit; font-size: var(--text-base);
@@ -770,7 +782,7 @@ blockquote.pull {
   padding: var(--space-5) var(--space-6);
   background: var(--surface-container);
   border-radius: var(--radius-lg);
-  border-left: 6px solid var(--primary);
+  border-inline-start: 6px solid var(--primary);
   display: flex; flex-direction: column; gap: var(--space-3);
 }
 blockquote.pull p { font-family: var(--font-display); font-size: var(--text-lg); line-height: 1.4; text-wrap: pretty; }
@@ -791,12 +803,12 @@ blockquote.pull footer { font-size: var(--text-sm); color: var(--on-surface-vari
   display: flex; flex-direction: column; gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
-  border-left: 4px solid var(--primary);
+  border-inline-start: 4px solid var(--primary);
   background: var(--surface-container);
 }
-.notice-positive { border-left-color: var(--positive); }
-.notice-caution  { border-left-color: var(--caution); }
-.notice-critical { border-left-color: var(--critical); }
+.notice-positive { border-inline-start-color: var(--positive); }
+.notice-caution  { border-inline-start-color: var(--caution); }
+.notice-critical { border-inline-start-color: var(--critical); }
 
 /* -- pricing --------------------------------------------------------------- */
 
@@ -839,7 +851,7 @@ blockquote.pull footer { font-size: var(--text-sm); color: var(--on-surface-vari
 }
 .faq summary::after { content: "+"; font-family: var(--font-mono); color: var(--primary); }
 .faq details[open] summary::after { content: "−"; }
-.faq .answer { padding: 0 var(--space-4) var(--space-4); }
+.faq .answer { padding: 0 var(--space-4) var(--space-4); margin: 0; background: none; border: 0; max-width: none; }
 .faq .answer p { max-width: var(--measure); }
 
 /* -- forms ----------------------------------------------------------------- */
@@ -851,16 +863,18 @@ form.stacked { display: flex; flex-direction: column; gap: var(--space-4); max-w
 input, select, textarea {
   font: inherit; font-size: var(--text-base);
   color: var(--on-surface); background: var(--surface-container-lowest);
-  border: var(--border) solid var(--outline);
+  border: var(--border) solid var(--field-edge);
   border-radius: var(--radius-md);
   padding: var(--space-3);
   min-height: 48px; width: 100%;
 }
 textarea { min-height: 8rem; resize: vertical; }
 input:hover, select:hover, textarea:hover { border-color: var(--primary); }
-/* The honeypot: present for a bot reading the markup, gone for everybody else.
-   Not display:none — some bots skip those — and out of the tab order. */
-.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* A box to tick stands before its words, and is not a box to type in: at its
+   width it was drawn in the middle of the form, away from what it is for. */
+.stacked .field:has(> [type="checkbox"]) { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.stacked .field > [type="checkbox"] { order: -1; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; }
+.stacked .field > [type="checkbox"] ~ .hint { flex-basis: 100%; }
 
 /* -- media ----------------------------------------------------------------- */
 
@@ -925,7 +939,7 @@ figure { margin: 0; }
   font-size: var(--text-sm);
 }
 .breadcrumbs li + li::before {
-  content: "/"; margin-right: var(--space-2);
+  content: "/"; margin-inline-end: var(--space-2);
   color: var(--on-surface-variant);
 }
 .breadcrumbs [aria-current="page"] { color: var(--on-surface-variant); }

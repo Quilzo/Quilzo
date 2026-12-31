@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package starter
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/quilzo/quilzo/internal/theme"
+)
+
+// forReaders are the shared rules that shut somebody out, as they are now and
+// as they were: what was hidden ten thousand pixels to the left, what named a
+// left or a right that is the other way round in Arabic, the edge of a box
+// too faint to see, and a chosen time told by its colour alone.
+var forReaders = [][2]string{
+	{`/* The edge of a box to type in, which has to be seen on a card and a tinted
+   band as well as on the page (WCAG 1.4.11). The outline is chosen against
+   the page alone, so some of the text's colour is mixed into it; the theme
+   check measures what comes of it. */
+:root { --field-edge: color-mix(in srgb, var(--outline) 60%, var(--on-surface)); }
+`,
+		""},
+	{"  position: absolute; inset-inline-start: 0; top: -4rem; z-index: 70;\n",
+		"  position: absolute; left: 0; top: -4rem; z-index: 20;\n"},
+	{"  border-end-end-radius: var(--radius-lg);\n",
+		"  border-radius: 0 0 var(--radius-lg) 0;\n"},
+	{`/* Hidden where it stands, and never moved off to the side: a page that runs
+   from right to left scrolls to the left, so words put 9,999 pixels that way
+   made it ten thousand pixels wide, and empty on a telephone.
+   .hp is the honeypot: there for a bot reading the markup, gone for everybody
+   else. Not display: none, which some bots skip, and out of the tab order. */
+.visually-hidden, .hp {
+`,
+		".visually-hidden {\n"},
+	{".prose ul, .prose ol { padding-inline-start: 1.3em; }\n",
+		".prose ul, .prose ol { padding-left: 1.3em; }\n"},
+	{".prose blockquote { margin: var(--space-4) 0; padding-inline-start: var(--space-4); border-inline-start: 3px solid var(--primary);\n",
+		".prose blockquote { margin: var(--space-4) 0; padding-left: var(--space-4); border-left: 3px solid var(--primary);\n"},
+	{`.brand-lockup { direction: ltr; display: inline-flex; align-items: baseline; white-space: nowrap; }
+.brand-initial { width: .955em; height: .955em; position: relative; top: .167em; margin-inline-end: -.1em; flex: none; object-fit: contain; }
+`,
+		`.brand-lockup { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.brand-initial { width: .955em; height: .955em; position: relative; top: .167em; margin-right: -.1em; flex: none; object-fit: contain; }
+`},
+	{".nav .depth-1 a { padding-inline-start: var(--space-6); }\n",
+		".nav .depth-1 a { padding-left: var(--space-6); }\n"},
+	{`  border: 1px solid var(--field-edge); border-radius: var(--radius-pill); cursor: pointer;
+  font-variant-numeric: tabular-nums; background: var(--surface); position: relative;
+`,
+		`  border: 1px solid var(--outline); border-radius: var(--radius-pill); cursor: pointer;
+  font-variant-numeric: tabular-nums; background: var(--surface);
+`},
+	{`/* A tick as well as a colour, in the padding, so nothing beside it moves. */
+.slot-input:checked + .slot::before { position: absolute; inset-inline-start: .2rem; font-size: .7em; line-height: 2.2; content: "✓"; content: "✓" / ""; }
+`,
+		""},
+	{".pager-older { margin-inline-start: auto; text-align: end; }\n",
+		".pager-older { margin-left: auto; text-align: right; }\n"},
+	{`caption { text-align: start; padding: var(--space-3) var(--space-4); color: var(--on-surface-variant); }
+th, td { text-align: start; padding: var(--space-3) var(--space-4); border-bottom: var(--border) solid var(--outline-variant); vertical-align: top; }
+`,
+		`caption { text-align: left; padding: var(--space-3) var(--space-4); color: var(--on-surface-variant); }
+th, td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: var(--border) solid var(--outline-variant); vertical-align: top; }
+`},
+	{"td.num, th.num { text-align: end; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }\n",
+		"td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }\n"},
+	{".timeline { list-style: none; margin: 0; padding: 0; padding-inline-start: var(--space-5); border-inline-start: 2px solid var(--outline-variant); display: flex; flex-direction: column; gap: var(--space-5); }\n",
+		".timeline { list-style: none; margin: 0; padding: 0 0 0 var(--space-5); border-left: 2px solid var(--outline-variant); display: flex; flex-direction: column; gap: var(--space-5); }\n"},
+	{"  content: \"\"; position: absolute; inset-inline-start: calc(-1 * var(--space-5) - 5px);\n",
+		"  content: \"\"; position: absolute; left: calc(-1 * var(--space-5) - 5px);\n"},
+	{`  padding-inline: var(--space-4);
+  border: var(--border) solid var(--field-edge);
+`,
+		`  padding-inline: var(--space-4);
+  border: var(--border) solid var(--outline);
+`},
+	{"  border-inline-start: 6px solid var(--primary);\n",
+		"  border-left: 6px solid var(--primary);\n"},
+	{"  border-inline-start: 4px solid var(--primary);\n",
+		"  border-left: 4px solid var(--primary);\n"},
+	{`.notice-positive { border-inline-start-color: var(--positive); }
+.notice-caution  { border-inline-start-color: var(--caution); }
+.notice-critical { border-inline-start-color: var(--critical); }
+`,
+		`.notice-positive { border-left-color: var(--positive); }
+.notice-caution  { border-left-color: var(--caution); }
+.notice-critical { border-left-color: var(--critical); }
+`},
+	{".faq .answer { padding: 0 var(--space-4) var(--space-4); margin: 0; background: none; border: 0; max-width: none; }\n",
+		".faq .answer { padding: 0 var(--space-4) var(--space-4); }\n"},
+	{`  color: var(--on-surface); background: var(--surface-container-lowest);
+  border: var(--border) solid var(--field-edge);
+`,
+		`  color: var(--on-surface); background: var(--surface-container-lowest);
+  border: var(--border) solid var(--outline);
+`},
+	{`/* A box to tick stands before its words, and is not a box to type in: at its
+   width it was drawn in the middle of the form, away from what it is for. */
+.stacked .field:has(> [type="checkbox"]) { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.stacked .field > [type="checkbox"] { order: -1; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; }
+.stacked .field > [type="checkbox"] ~ .hint { flex-basis: 100%; }
+`,
+		`/* The honeypot: present for a bot reading the markup, gone for everybody else.
+   Not display:none — some bots skip those — and out of the tab order. */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+`},
+	{"  content: \"/\"; margin-inline-end: var(--space-2);\n",
+		"  content: \"/\"; margin-right: var(--space-2);\n"},
+}
+
+// everyStyle is the stylesheet of each of the twelve styles as a site is
+// served it.
+func everyStyle(t *testing.T) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, style := range theme.Styles {
+		th, _ := theme.New(map[string]string{"style": style}, nil)
+		out[style] = Stylesheet(th)
+	}
+	if len(out) < 12 {
+		t.Fatalf("only %d styles", len(out))
+	}
+	return out
+}
+
+var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+// A page that runs from right to left scrolls to the left, so whatever is
+// hidden off that edge makes the page as wide as it was moved.
+func TestNothingIsHiddenOffTheEdge(t *testing.T) {
+	// Not in a selector: one of these rules finds what was hidden that way.
+	away := regexp.MustCompile(`[;{\s](left|right|inset-inline-start|text-indent)\s*:\s*-\d{4,}`)
+	for style, css := range everyStyle(t) {
+		if m := away.FindString(cssComment.ReplaceAllString(css, "")); m != "" {
+			t.Errorf("the %s style hides something with %q", style, m)
+		}
+	}
+}
+
+// Nor does any rule say left or right where it means where a line begins:
+// a table in Arabic had its headings at the wrong end of their columns.
+func TestTheSharedRulesNameNoSide(t *testing.T) {
+	side := regexp.MustCompile(`(text-align\s*:\s*(left|right)|(margin|padding|border)-(left|right)[a-z-]*\s*:)`)
+	css := cssComment.ReplaceAllString(Components()+Readers(), "")
+	for _, m := range side.FindAllString(css, -1) {
+		t.Errorf("a shared rule says %q: say start or end", m)
+	}
+}
+
+// What is written for everybody comes after every style, so that none can
+// undo it, and before a site's own rules, which may.
+func TestWhatIsForEverybodyComesLast(t *testing.T) {
+	for style, css := range everyStyle(t) {
+		if !strings.HasSuffix(css, Readers()) {
+			t.Errorf("the %s style comes after what no style may take away", style)
+		}
+	}
+	th, _ := theme.New(nil, nil)
+	if css := WithLayer(th, ".mine { color: red; }"); strings.Index(css, ".mine") < strings.Index(css, Readers()) {
+		t.Error("a site's own rules come before those of the program")
+	}
+}
+
+// The edge of a box is drawn as the theme check measures it, wherever there
+// is one to type in.
+func TestABoxIsDrawnWithTheEdgeThatIsMeasured(t *testing.T) {
+	css := cssComment.ReplaceAllString(Components(), "")
+	if !strings.Contains(css, "--field-edge: "+theme.FieldEdge+";") {
+		t.Error("the edge drawn is not the edge the theme check measures")
+	}
+	for _, sel := range []string{".slot {", ".search input {", "input, select, textarea {"} {
+		i := strings.Index(css, "\n"+sel)
+		if i < 0 {
+			t.Fatalf("no rule for %s", sel)
+		}
+		if rule := css[i : i+strings.Index(css[i:], "}")]; !strings.Contains(rule, "var(--field-edge)") {
+			t.Errorf("%s has another edge: %s", sel, rule)
+		}
+	}
+}
+
+// A chosen time is told by more than its colour, which not everybody sees
+// and forced colours take away.
+func TestAChosenTimeHasATick(t *testing.T) {
+	css := cssComment.ReplaceAllString(Components(), "")
+	if !regexp.MustCompile(`\.slot-input:checked \+ \.slot::before \{[^}]*content: "✓"`).MatchString(css) {
+		t.Error("a chosen time has no tick")
+	}
+	if !regexp.MustCompile(`(?s)forced-colors: active\) \{\s*\.slot-input:checked \+ \.slot \{[^}]*Highlight;[^}]*forced-color-adjust: none`).MatchString(Readers()) {
+		t.Error("a chosen time looks like the others in forced colours")
+	}
+}
+
+// A telephone number, a street and the hours read the same way round on a
+// page that runs from right to left.
+func TestNumbersKeepTheirOwnDirection(t *testing.T) {
+	now, _ := Layouts()
+	for _, in := range []string{`<bdi>{{ s.business.phone }}</bdi>`, `<bdi>{{ a }}</bdi>`, `<bdi>{{ d.hours }}</bdi>`} {
+		if !strings.Contains(now["page"], in) {
+			t.Errorf("no %s on a page", in)
+		}
+	}
+}
