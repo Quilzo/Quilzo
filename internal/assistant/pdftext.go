@@ -66,7 +66,13 @@ var (
 )
 
 // PDFText extracts the text of a PDF.
-func PDFText(pdf []byte) (string, error) {
+func PDFText(pdf []byte) (string, error) { return PDFStart(pdf, maxPDFText) }
+
+// PDFStart extracts the text a PDF starts with, and stops once it has as
+// many bytes of it as asked for. What a letter or a bill is stands on its
+// first page, and a book need not be read to know it is one.
+func PDFStart(pdf []byte, most int) (string, error) {
+	most = min(most, maxPDFText)
 	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		return "", errors.New("not a PDF")
 	}
@@ -107,7 +113,7 @@ func PDFText(pdf []byte) (string, error) {
 			data = plain
 		}
 		showText(data, &out)
-		if out.Len() > maxPDFText {
+		if out.Len() > most {
 			break
 		}
 	}

@@ -1,0 +1,44 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build !windows
+
+package tidy
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"strings"
+	"time"
+)
+
+// moveNew gives a file a second name, which fails where one is taken, and
+// then ends the first.
+func moveNew(from, to string) error {
+	if err := os.Link(from, to); err != nil {
+		if errors.Is(err, fs.ErrExist) || errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		// A disk without second names.
+		if _, serr := os.Lstat(to); serr == nil {
+			return &os.LinkError{Op: "move", Old: from, New: to, Err: fs.ErrExist}
+		}
+		return os.Rename(from, to)
+	}
+	return os.Remove(from)
+}
+
+func isOpen(error) bool { return false }
+
+func hidden(name string, _ fs.FileInfo) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$")
+}
+
+func here(fs.FileInfo) bool { return true }
+
+func arrived(fi fs.FileInfo) time.Time { return fi.ModTime() }
+
+func systemFolders() []string {
+	return []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/run"}
+}

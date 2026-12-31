@@ -1,0 +1,390 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package tidy
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Move is one file and where it goes, both inside the folder.
+type Move struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Rule string `json:"rule"`
+	Why  string `json:"why"`
+	// Size and Mod are the file's as it was looked at. One that is
+	// different when the move comes is another file, and stays.
+	Size int64     `json:"size"`
+	Mod  time.Time `json:"mod"`
+}
+
+// Left is a file that stays, and why.
+type Left struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+// Plan is what would be done. Nothing has been.
+type Plan struct {
+	Dir   string    `json:"dir"`
+	At    time.Time `json:"at"`
+	Seen  int       `json:"seen"`
+	Moves []Move    `json:"moves"`
+	Left  []Left    `json:"left"`
+}
+
+// Check refuses a plan that does not account for every file it saw, moves
+// one twice, or gives two the same name.
+func (p Plan) Check() error {
+	if p.Seen != len(p.Moves)+len(p.Left) {
+		return fmt.Errorf("%d files were seen and %d are accounted for", p.Seen, len(p.Moves)+len(p.Left))
+	}
+	from, to := map[string]bool{}, map[string]bool{}
+	for _, l := range p.Left {
+		if from[l.Name] || l.Why == "" {
+			return fmt.Errorf("%q is in the plan twice, or stays without a reason", l.Name)
+		}
+		from[l.Name] = true
+	}
+	for _, m := range p.Moves {
+		if from[m.From] || to[fold(m.To)] {
+			return fmt.Errorf("%q or %q is in the plan twice", m.From, m.To)
+		}
+		from[m.From], to[fold(m.To)] = true, true
+		if strings.ContainsAny(m.From, "/") || m.From == "" || m.From == "." || m.From == ".." {
+			return fmt.Errorf("%q does not lie in the folder itself", m.From)
+		}
+		dir := path.Dir(m.To)
+		if clean, err := place(dir); err != nil || clean != dir || path.Join(dir, path.Base(m.To)) != m.To {
+			return fmt.Errorf("%q is not a place a file can go", m.To)
+		}
+	}
+	return nil
+}
+
+// How is how to look.
+type How struct {
+	Rules []Rule
+	Now   time.Time
+	// Fresh is how new a file is left alone: somebody who has just fetched
+	// one looks for it where it arrived.
+	Fresh time.Duration
+	// Again sorts what was put back before, too.
+	Again bool
+	// Copies is the folder for a second file with the same contents. None
+	// means copies are sorted as any other file is.
+	Copies string
+	// Inside reads the words of a file, "" for one it cannot. None means
+	// files are told by name and kind.
+	Inside func(name string, r io.ReaderAt, size int64) string
+}
+
+// Bounds on one look.
+const (
+	// MaxSeen is how many files one look takes on.
+	MaxSeen = 5000
+	// MaxInside is the largest file that is read for its words.
+	MaxInside = 40 << 20
+	// justNow is how long after its last change a file is taken to be
+	// still arriving, whatever Fresh says.
+	justNow = 2 * time.Minute
+)
+
+type item struct {
+	name    string
+	fi      fs.FileInfo
+	arrived time.Time
+}
+
+// Look says what would be done with each file in the folder. It changes
+// nothing.
+func (f *Folder) Look(ctx context.Context, how How) (Plan, error) {
+	if err := CheckRules(how.Rules); err != nil {
+		return Plan{}, err
+	}
+	copies := ""
+	if how.Copies != "" {
+		c, err := place(how.Copies)
+		if err != nil {
+			return Plan{}, err
+		}
+		copies = c
+	}
+	if how.Now.IsZero() {
+		how.Now = time.Now()
+	}
+	back, err := f.wasPutBack()
+	if err != nil {
+		return Plan{}, err
+	}
+	p := Plan{Dir: f.dir, At: how.Now}
+	items, err := f.list(how, back, &p)
+	if err != nil {
+		return Plan{}, err
+	}
+	of := map[string]string{}
+	if copies != "" {
+		if of, err = f.copiesAmong(ctx, items); err != nil {
+			return Plan{}, err
+		}
+	}
+	taken := map[string]bool{}
+	for _, it := range items {
+		if err := ctx.Err(); err != nil {
+			return Plan{}, err
+		}
+		m := Move{From: it.name, Size: it.fi.Size(), Mod: it.fi.ModTime()}
+		var folder string
+		if first, ok := of[it.name]; ok {
+			folder, m.Rule, m.Why = copies, "Copies", fmt.Sprintf("it is the same, to the last letter, as “%s”", first)
+		} else {
+			r, why, ok := choose(how.Rules, it.name, Kind(it.name), func() string { return f.inside(it, how.Inside) })
+			if !ok {
+				p.Left = append(p.Left, Left{it.name, "no rule is for it"})
+				continue
+			}
+			if folder, err = r.to(it.arrived.In(how.Now.Location())); err != nil {
+				return Plan{}, err
+			}
+			m.Rule, m.Why = r.Name, why
+		}
+		if why := f.notAFolder(folder); why != "" {
+			p.Left = append(p.Left, Left{it.name, why})
+			continue
+		}
+		to, twin, err := f.free(folder, it, taken, m.Rule != "Copies" && copies != "")
+		if err != nil {
+			p.Left = append(p.Left, Left{it.name, err.Error()})
+			continue
+		}
+		if twin != "" {
+			if to, _, err = f.free(copies, it, taken, false); err != nil || f.notAFolder(copies) != "" {
+				p.Left = append(p.Left, Left{it.name, "the same file is already in “" + folder + "”"})
+				continue
+			}
+			m.Rule, m.Why = "Copies", fmt.Sprintf("the same file is already there as “%s”", twin)
+		}
+		taken[fold(to)] = true
+		m.To = to
+		p.Moves = append(p.Moves, m)
+	}
+	return p, p.Check()
+}
+
+// list gives the files to sort and puts those that stay into the plan.
+func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
+	d, err := f.root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	all, err := d.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].Name() < all[j].Name() })
+	// A name with one of these beside it is still arriving, or is open in
+	// a program that marks it so.
+	busy := map[string]string{}
+	for _, e := range all {
+		n := e.Name()
+		if stem := strings.TrimSuffix(n, path.Ext(n)); coming[ending(n)] {
+			busy[fold(stem)] = "it is still arriving"
+		}
+		// Office writes "~$" over the first two letters of a long name,
+		// and before a short one.
+		if own, ok := strings.CutPrefix(n, "~$"); ok {
+			busy[fold(own)] = "it is open in another program"
+		}
+	}
+	var out []item
+	for _, e := range all {
+		name := e.Name()
+		if e.IsDir() {
+			continue
+		}
+		fi, err := f.root.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		stay := func(why string) { p.Seen++; p.Left = append(p.Left, Left{name, why}) }
+		if err != nil {
+			stay("Windows does not let me look at it")
+			continue
+		}
+		if hidden(name, fi) {
+			continue // a program's own mark, which nobody sees lying there
+		}
+		if !fi.Mode().IsRegular() {
+			stay("it is a link to something else")
+			continue
+		}
+		it := item{name: name, fi: fi, arrived: arrived(fi)}
+		cut := []rune(fold(name))
+		switch why := busy[fold(name)]; {
+		case why != "":
+			stay(why)
+		case len(cut) > 2 && busy[string(cut[2:])] == "it is open in another program":
+			stay("it is open in another program")
+		case coming[ending(name)]:
+			stay("it is still arriving")
+		case fi.ModTime().After(how.Now.Add(24*time.Hour)) || it.arrived.After(how.Now.Add(24*time.Hour)):
+			stay("its date is in the future, so its date or this computer's clock is wrong")
+		case how.Now.Sub(it.arrived) < justNow || how.Now.Sub(fi.ModTime()) < justNow:
+			stay("it came a moment ago")
+		case how.Now.Sub(it.arrived) < how.Fresh:
+			stay("it is new, and new files stay where you look for them")
+		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
+			stay("you put it back here, so it stays")
+		case len(out) == MaxSeen:
+			stay(fmt.Sprintf("there are more than %d files; this one's turn comes next time", MaxSeen))
+		default:
+			p.Seen++
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// inside gives the words of a file that may be read.
+func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) string {
+	if read == nil || it.fi.Size() == 0 || it.fi.Size() > MaxInside || !here(it.fi) {
+		return ""
+	}
+	r, err := f.root.Open(it.name)
+	if err != nil {
+		return ""
+	}
+	defer r.Close()
+	return read(it.name, r, it.fi.Size())
+}
+
+// notAFolder says why files cannot go to a folder that is there already,
+// or "" when they can. A link is refused: it would lead them elsewhere.
+func (f *Folder) notAFolder(folder string) string {
+	at := ""
+	for _, part := range strings.Split(folder, "/") {
+		at = path.Join(at, part)
+		fi, err := f.root.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return ""
+		case err != nil:
+			return fmt.Sprintf("the folder “%s” cannot be opened", at)
+		case !fi.IsDir():
+			return fmt.Sprintf("“%s” is not a folder, or is a link to another place", at)
+		}
+	}
+	return ""
+}
+
+// free finds a name nothing has. With twins, it stops at a file that has
+// the same contents and says which.
+func (f *Folder) free(folder string, it item, taken map[string]bool, twins bool) (to, twin string, err error) {
+	want := folder + "/" + it.name
+	for n := 1; n < 1000; n++ {
+		to = want
+		if n > 1 {
+			to = numbered(want, n)
+		}
+		fi, err := f.root.Lstat(to)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if !taken[fold(to)] {
+				return to, "", nil
+			}
+		case err != nil:
+			return "", "", fmt.Errorf("a name like this cannot be made in “%s”", folder)
+		case twins && fi.Mode().IsRegular() && fi.Size() == it.fi.Size() && it.fi.Size() > 0 && here(fi) && here(it.fi):
+			a, errA := f.sum(it.name)
+			b, errB := f.sum(to)
+			if errA == nil && errB == nil && a == b {
+				return "", to, nil
+			}
+		}
+	}
+	return "", "", fmt.Errorf("“%s” has a thousand files of this name", folder)
+}
+
+// copiesAmong finds files with the same contents. The one kept as the
+// first is the one whose name has no number after it, then the oldest.
+func (f *Folder) copiesAmong(ctx context.Context, items []item) (map[string]string, error) {
+	bySize := map[int64][]item{}
+	for _, it := range items {
+		if it.fi.Size() > 0 && here(it.fi) {
+			bySize[it.fi.Size()] = append(bySize[it.fi.Size()], it)
+		}
+	}
+	of := map[string]string{}
+	for _, group := range bySize {
+		if len(group) < 2 {
+			continue
+		}
+		sort.SliceStable(group, func(i, j int) bool {
+			a, b := group[i], group[j]
+			if na, nb := isNumbered(a.name), isNumbered(b.name); na != nb {
+				return nb
+			}
+			if !a.arrived.Equal(b.arrived) {
+				return a.arrived.Before(b.arrived)
+			}
+			return a.name < b.name
+		})
+		first := map[[32]byte]string{}
+		for _, it := range group {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			s, err := f.sum(it.name)
+			if err != nil {
+				continue // it is sorted by its name, as if alone
+			}
+			if one, ok := first[s]; ok {
+				of[it.name] = one
+			} else {
+				first[s] = it.name
+			}
+		}
+	}
+	return of, nil
+}
+
+// isNumbered reports whether a name ends as a second download's does.
+func isNumbered(name string) bool {
+	stem, _ := split(name)
+	open := strings.LastIndexByte(stem, '(')
+	if open < 0 || !strings.HasSuffix(stem, ")") || open+2 > len(stem)-1 {
+		return false
+	}
+	for _, r := range stem[open+1 : len(stem)-1] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func (f *Folder) sum(name string) (out [32]byte, err error) {
+	r, err := f.root.OpenFile(name, os.O_RDONLY, 0)
+	if err != nil {
+		return out, err
+	}
+	defer r.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return out, err
+	}
+	h.Sum(out[:0])
+	return out, nil
+}

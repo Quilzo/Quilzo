@@ -1,0 +1,33 @@
+name: local
+
+# The parts that work on a person's own files are tried on Windows, where
+# they are for, each time this branch changes: names, locks and moves are
+# not there what they are on Linux.
+on:
+  push:
+    branches: [local-centre]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Sorting a folder, and reading inside files
+        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords 2>&1 | grep -v '^=== '
