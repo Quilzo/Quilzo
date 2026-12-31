@@ -419,6 +419,7 @@ func (a *App) frame(o Options) (*Window, error) {
 	w.paint()
 	w.fit()
 	_, _, _ = showWindow.Call(h, 1)
+	_, _, _ = setForeground.Call(h) // where another program passed that on, showing it does not do it
 	return w, nil
 }
 

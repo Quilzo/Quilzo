@@ -101,12 +101,28 @@ func (t *whole) no(title string) {
 
 // onTop says whether somebody who looks at the middle of a window sees it.
 func onTop(hwnd uintptr) bool {
-	var r struct{ left, top, right, bottom int32 }
-	_, _, _ = user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
-	x, y := (r.left+r.right)/2, (r.top+r.bottom)/2
+	x, y := middle(hwnd)
 	h, _, _ := user32.NewProc("WindowFromPoint").Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32)
 	root, _, _ := user32.NewProc("GetAncestor").Call(h, 2)
 	return root == hwnd
+}
+
+func middle(hwnd uintptr) (x, y int32) {
+	var r struct{ left, top, right, bottom int32 }
+	_, _, _ = user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	return (r.left + r.right) / 2, (r.top + r.bottom) / 2
+}
+
+// click presses the mouse on something. To Windows that is somebody at this
+// window, which a message sent to it is not: it asks for that before it lets
+// a program come to the front.
+func click(hwnd uintptr) {
+	x, y := middle(hwnd)
+	_, _, _ = user32.NewProc("SetCursorPos").Call(uintptr(x), uintptr(y))
+	for _, what := range []uintptr{2, 4} { // down, up
+		time.Sleep(50 * time.Millisecond)
+		_, _, _ = user32.NewProc("mouse_event").Call(what, 0, 0, 0, 0)
+	}
 }
 
 // box answers a question of Windows' own and gives its words.
@@ -124,7 +140,11 @@ func (t *whole) box(has string, answer uintptr) string {
 			if words = syscall.UTF16ToString(b[:]); strings.Contains(words, has) {
 				t.until("and it lies over the others", 5*time.Second, func() bool { return onTop(o.hwnd) })
 				t.picture("box-" + regexp.MustCompile(`\W+`).ReplaceAllString(strings.ToLower(has), "-"))
-				_, _, _ = postTo.Call(o.hwnd, 0x0111, answer, 0)
+				button, _, _ := windowItem.Call(o.hwnd, answer)
+				if button == 0 {
+					t.Fatalf("it has no button %d", answer)
+				}
+				click(button)
 				return true
 			}
 		}
@@ -228,6 +248,13 @@ func TestTheWholeOfIt(tt *testing.T) {
 			t.Fatalf("%s is there already: this is no fresh PC", dir)
 		}
 	}
+	t.Cleanup(func() { // one that is left open would take the next trial for a second start of itself
+		for _, o := range windows() {
+			if o.class == "QuilzoWindow" {
+				winshell.End(o.pid)
+			}
+		}
+	})
 	for _, v := range []string{"0.5.0", "0.5.1"} { // as somebody has it who fetched it
 		if err := os.CopyFS(filepath.Join(downloads, "quilzo_"+v), os.DirFS(filepath.Join(built, v))); err != nil {
 			t.Fatal(err)
@@ -360,6 +387,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 		})
 	})
 	w = t.window("Quilzo", time.Second)
+	t.until("before the others", 5*time.Second, func() bool { return onTop(w.hwnd) })
 	if !there(filepath.Join(work, ".quilzo", "saved.txt")) {
 		t.Error("the older studio was ended before it could save")
 	}

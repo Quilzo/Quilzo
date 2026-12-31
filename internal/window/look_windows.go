@@ -175,7 +175,7 @@ func Lone(name string, what int) bool {
 	// than a press that does nothing.
 	for range 100 {
 		if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
-			_, _, _ = allowFront.Call(^uintptr(0))
+			Pass()
 			_, _, _ = postMessage.Call(in, wmShow, uintptr(what), 0)
 			return false
 		}
@@ -201,6 +201,7 @@ func Ask(what int) bool {
 	if in == 0 {
 		return false
 	}
+	Pass() // it may have something to ask
 	r, _, _ := postMessage.Call(in, wmShow, uintptr(what), 0)
 	return r != 0
 }
@@ -228,6 +229,11 @@ func Say(title, text string) { box(0, title, text, 0x40) }
 
 // Agree asks something in such a box and says whether the answer was yes.
 func Agree(title, text string) bool { return box(0, title, text, 0x4|0x20) == 6 }
+
+// Pass lets another program come before the other windows, for one that goes
+// on where this one ends: Windows allows that only to the program somebody
+// is at, and to whom that one gives it.
+func Pass() { _, _, _ = allowFront.Call(^uintptr(0)) }
 
 func box(over uintptr, title, text string, kind uintptr) uintptr {
 	if over == 0 { // Windows may put it behind what a person last touched, where nobody finds it

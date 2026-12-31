@@ -206,6 +206,7 @@ func (h *home) settle(args []string) (bool, error) {
 			}
 		}
 	}
+	window.Pass()
 	return true, exec.Command(h.exe(), args...).Start() // #nosec G204 -- this program, as it is kept
 }
 
@@ -260,6 +261,7 @@ func uninstall(h *home, work string) error {
 	if !window.Agree("Quilzo", "Take Quilzo off this PC?\n\n"+keeps) {
 		return nil
 	}
+	window.Pass() // the copy that ends this says the last word
 	if !h.quiet(true) {
 		return nil
 	}
