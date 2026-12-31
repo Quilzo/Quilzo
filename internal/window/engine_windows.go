@@ -6,6 +6,7 @@ package window
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unsafe"
@@ -71,6 +72,7 @@ func (e *engine) start() error {
 	var h *wincom.Handler
 	h = wincom.On(func(r, p uintptr) uintptr {
 		h.Done()
+		e.app.step("a web view is there: " + filepath.Base(e.profile))
 		then := e.then
 		e.starting, e.then = false, nil
 		if err := wincom.Result(r); err != nil {
@@ -91,6 +93,7 @@ func (e *engine) start() error {
 		}
 		return 0
 	})
+	e.app.step("a web view is started: " + filepath.Base(e.profile))
 	const installed = 0 // and kept up to date by Windows; 1 is a copy of a program's own
 	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(e.profile))), uintptr(unsafe.Pointer(optionsFor(e.asked))), h.Ptr())
 	if err := wincom.Result(r); err != nil {

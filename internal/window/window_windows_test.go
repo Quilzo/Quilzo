@@ -134,6 +134,7 @@ func TestAWindow(t *testing.T) {
 	err = Run(profile, func(a *App) error {
 		since("windows can be opened")
 		app = a
+		a.stage = since
 		a.refused = func(u string) { refused.Store(u, true) }
 		var err error
 		w, err = a.Open(Options{ID: "first", Title: "First", Handler: mux, Gone: func(s string) { fell <- s }})
@@ -227,6 +228,7 @@ func TestAWindow(t *testing.T) {
 				return
 			}
 			gone := time.Now()
+			since("the web view is ended")
 			select {
 			case what := <-fell:
 				t.Logf("ended: %s", what)
@@ -261,6 +263,7 @@ func TestAWindow(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	start = time.Now()
 	err = Run(profile, func(a *App) error {
+		a.stage = since
 		_, err := a.Open(Options{ID: "first", Title: "First", Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/":

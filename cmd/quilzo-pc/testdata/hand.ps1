@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Somebody at a window, by the names a screen reader hears: presses what is
-# called so, or writes into it, or says what the window reads.
+# called so, or writes into it, or says what the window reads. A name can end
+# in a star for whatever follows.
 param([long]$Window, [string]$Name, [string]$Text, [switch]$Read)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -16,12 +17,10 @@ if ($Read) {
   exit 0
 }
 $can = if ($Text) { $A::IsValuePatternAvailableProperty } else { $A::IsInvokePatternAvailableProperty }
-$what = New-Object Windows.Automation.AndCondition(
-  (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $Name)),
-  (New-Object Windows.Automation.PropertyCondition($can, $true)))
+$able = New-Object Windows.Automation.PropertyCondition($can, $true)
 while ($true) {
   try {
-    $e = $w.FindFirst('Descendants', $what)
+    $e = $w.FindAll('Descendants', $able) | Where-Object { $_.Current.Name -like $Name } | Select-Object -First 1
     if ($e) {
       if ($Text) { $e.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Text) }
       else { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }

@@ -148,7 +148,7 @@ const served = `<!doctype html><meta charset=utf-8><title>Made here</title>
 <button id=popup onclick="const w=open('', 'x', 'width=500,height=400'); w.location='/next?popped'; w.name2='kept'">In a small window</button>
 <textarea id=words></textarea>
 <iframe id=film src="https://films.example/1" width=500 height=90></iframe>
-<iframe srcdoc="<script>fetch('https://framed.example/x').catch(()=>{})</script>" sandbox=allow-scripts hidden></iframe>
+<iframe srcdoc="<script>const go = () => fetch('https://framed.example/x').catch(()=>{}); go(); setInterval(go, 300)</script>" sandbox=allow-scripts hidden></iframe>
 <script>
 document.getElementById("words").addEventListener("input", () => addEventListener("beforeunload", e => e.preventDefault()));
 document.cookie = "seen=1; SameSite=Strict";
@@ -274,6 +274,7 @@ func TestPagesOfAServer(t *testing.T) {
 	}
 
 	err = Run(profile, func(app *App) error {
+		app.stage = since
 		app.refused = func(u string) {
 			select {
 			case refused <- u:
@@ -450,10 +451,13 @@ func TestPagesOfAServer(t *testing.T) {
 			// The server is gone, and this program's own page comes at once.
 			w.Own("fell")
 			h.sees(`document.body.innerText.includes("Own /fell")`)
-			if err := w.Lead("http://localhost:1/x", "http://localhost:1"); err != nil {
+			shut, port := listen()
+			_ = shut.Close()
+			nobody := "http://localhost:" + port
+			if err := w.Lead(nobody+"/x", nobody); err != nil {
 				t.Error(err)
 			}
-			if at := hears("a server that does not answer", lost); at != "http://localhost:1/x" {
+			if at := hears("a server that does not answer", lost); at != nobody+"/x" {
 				t.Error(at)
 			}
 			if err := w.Lead(a+"/next", a, b); err != nil {

@@ -419,6 +419,118 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.picture("taken-off")
 }
 
+// TestWithTheStudioItself makes a web app with the real second program, from
+// a few words to the finished site in a window, as somebody would who has
+// never made one. It works in folders of its own.
+func TestWithTheStudioItself(tt *testing.T) {
+	built := os.Getenv("QUILZO_REAL")
+	if built == "" {
+		tt.Skip("QUILZO_REAL is not set")
+	}
+	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
+	person, _ := os.UserHomeDir()
+	at, err := os.MkdirTemp(person, "real-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(at) })
+	work, state := filepath.Join(at, "work"), filepath.Join(at, "Quilzo")
+	if err := os.MkdirAll(filepath.Join(at, "Downloads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(built, "Quilzo.exe"))
+	cmd.Env = append(os.Environ(), "QUILZO_PC_FOLDER="+filepath.Join(at, "Downloads"), "QUILZO_PC_STATE="+state, "QUILZO_PC_WORK="+work)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
+	defer func() {
+		if t.Failed() {
+			b, _ := os.ReadFile(filepath.Join(state, "studio.txt"))
+			t.Logf("the studio said:\n%s", b[max(0, len(b)-4000):])
+			winshell.End(cmd.Process.Pid)
+		}
+	}()
+	w := t.window("Quilzo", 20*time.Second)
+	t.reads(w, "Make a web app")
+	t.say(w, "make a website for Asha’s bakery")
+	start := time.Now()
+	web := t.other(w, 10*time.Second)
+	t.until("the studio’s page is there", time.Minute, func() bool { return strings.HasSuffix(t.titleOf(web), " — Quilzo") })
+	t.limit("the first start of the studio", time.Since(start), 15*time.Second)
+	t.reads(web, "What would you like to make?")
+	t.picture("real-1")
+	t.press(web, "Start")
+	t.reads(web, "What is it called?")
+	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.picture("real-2")
+	start = time.Now()
+	t.press(web, "Make it")
+	t.reads(web, "Look at it and change it")
+	t.limit("making it", time.Since(start), 20*time.Second)
+	t.picture("real-3")
+	t.memory("with the real studio", 520)
+	if there, name := (&webs{dir: work}).Made(); !there || name != "Asha’s bakery" {
+		t.Errorf("made: %v, %q", there, name)
+	}
+	t.press(web, "Publish it on this computer")
+	t.reads(web, "This puts your changes into the web app on this computer.")
+	t.picture("real-4")
+	t.press(web, "Publish")
+	t.press(web, "Open it*")
+	t.until("the finished site in a window", 30*time.Second, func() bool { return len(windowsOf(w.pid)) == 3 })
+	time.Sleep(2 * time.Second)
+	t.picture("real-5")
+	t.memory("with the site open as well", 600)
+	for _, o := range windows() {
+		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
+			t.Errorf("a black window is on the screen: %+v", o)
+		}
+	}
+	for _, o := range windowsOf(w.pid) {
+		t.shut(o)
+	}
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.picture("real-never-ended")
+		t.Fatalf("it does not end: %+v", windowsOf(w.pid))
+	}
+	if n := t.count(studioExe); n != 0 {
+		t.Errorf("%d processes of the studio stay", n)
+	}
+}
+
+// other waits for a window of the same program beside this one.
+func (t *whole) other(w top, within time.Duration) (o top) {
+	t.Helper()
+	t.until("another window", within, func() bool {
+		for _, x := range windowsOf(w.pid) {
+			if x.hwnd != w.hwnd {
+				o = x
+				return true
+			}
+		}
+		return false
+	})
+	return o
+}
+
+func (t *whole) titleOf(w top) string {
+	for _, o := range windows() {
+		if o.hwnd == w.hwnd {
+			return o.title
+		}
+	}
+	return ""
+}
+
+func (t *whole) count(exe string) int {
+	out, _ := exec.Command("tasklist", "/FI", "IMAGENAME eq "+exe, "/FO", "CSV", "/NH").Output()
+	return strings.Count(string(out), exe)
+}
+
 func lives(pid int) bool {
 	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
