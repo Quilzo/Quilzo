@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>{{.Verb}} {{if .PageTitle}}“{{.PageTitle}}”{{else}}{{.Name}}{{end}}</h1>
-{{if or .PageTitle .Type}}<p class="help">{{if .PageTitle}}The page <code>{{.Name}}</code>. {{end}}{{if .Type}}It is a <strong>{{.Type}}</strong>, so it must have the fields that type asks for.{{end}}</p>{{end}}
+{{if and (not alone) (or .PageTitle .Type)}}<p class="help">{{if .PageTitle}}The page <code>{{.Name}}</code>. {{end}}{{if .Type}}It is a <strong>{{.Type}}</strong>, so it must have the fields that type asks for.{{end}}</p>{{end}}
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{with .HeldBy}}
@@ -24,7 +24,7 @@
       <option value="">None</option>
       {{range .FormChoices}}<option value="{{.Name}}"{{if .On}} selected{{end}}>{{.Title}}</option>{{end}}
     </select>
-    <p id="form-help" class="help">Shown at the foot of the page for visitors to fill in. What they send arrives under <a href="/forms">Forms</a>.</p>
+    <p id="form-help" class="help">Shown at the foot of the page for visitors to fill in. {{if alone}}It works on this computer: what is online takes no answers yet.{{else}}What they send arrives under <a href="/forms">Forms</a>.{{end}}</p>
   </div>{{end}}
   <fieldset class="field">
     <legend>Search engines</legend>
@@ -37,12 +37,12 @@
     <p id="canon-help" class="help">Only for a page that copies one published elsewhere: search engines are sent there, and
       it is left out of the sitemap. Empty means this page is the original.</p>{{end}}
   </fieldset>
-  <div class="field">
+  {{if not alone}}<div class="field">
     <label for="f-msg">What changed</label>
     <input id="f-msg" name="__message" type="text"
            aria-describedby="msg-help" value="edit {{.Name}}">
     <p id="msg-help" class="help">Kept in the page's history.</p>
-  </div>
+  </div>{{end}}
   <button type="submit">{{if alone}}Save{{else}}Save to draft{{end}}</button>
   <button class="btn tonal" type="submit" formaction="/preview/{{.Name}}?plain=1" formtarget="preview-frame"
     formnovalidate data-preview-now>Show in the preview</button>
@@ -51,7 +51,7 @@
     is not there for Sections to open, so it is saved first and Sections
     opened on it; one that is there is a link away.
   */}}
-  {{if and alone .Exists}}<a class="btn btn-tonal" href="/change?page={{.Name}}">Change what is on it</a>{{else if not .Type}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
+  {{if and alone .Exists}}<a class="btn btn-tonal" href="/change?page={{.Name}}">Change what is on it</a>{{else if and (not alone) (not .Type)}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
   {{else}}<button class="btn-tonal" type="submit" name="__then" value="sections">Save, then add sections</button>{{end}}{{end}}
   <p class="help">{{if alone}}Saving keeps it here. Your web app shows it after you publish.{{else}}Saving writes a draft. Nothing is public until someone publishes.{{end}} The preview shows
     what you have typed, unsaved.{{if not (or .Type alone)}} Sections put headings, pictures, lists and more on the page.{{end}}</p>
@@ -90,7 +90,7 @@
   this and it is correct" plus who and when — and asking for anything else
   would make it a thing people skip.
 */}}
-{{if .CheckedOn}}
+{{if and (not alone) .CheckedOn}}
 <section class="checked" aria-labelledby="checked-h">
   <h2 id="checked-h">Last confirmed</h2>
   {{with .CheckedNow}}
@@ -162,7 +162,7 @@
 </section>
 {{end}}
 
-{{if .NotesOn}}
+{{if and (not alone) .NotesOn}}
 <section class="notes" aria-labelledby="notes-h">
   <h2 id="notes-h">Notes</h2>
   {{if .Notes}}

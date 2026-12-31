@@ -820,9 +820,9 @@
     function pages() {
       var list = log.querySelector("[data-pages]"), had = names(), at = pick.value;
       if (!list) return [];
-      var now = Array.prototype.map.call(list.children, function (li) { return li.textContent; });
+      var said = {}, now = Array.prototype.map.call(list.children, function (li) { said[li.textContent] = li.title; return li.textContent; });
       if (now.join("\n") !== had.join("\n")) {
-        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(n, n); }));
+        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(said[n] || n, n); }));
         pick.value = now.indexOf(at) >= 0 ? at : now.indexOf("index") >= 0 ? "index" : now[0] || "";
       }
       return now.filter(function (n) { return had.indexOf(n) < 0; });

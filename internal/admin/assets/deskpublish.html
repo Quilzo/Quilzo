@@ -26,8 +26,9 @@
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul><p><a href="/structure">Mend the menu</a></p></div>{{end}}
 {{if .Expired}}<div class="card warn"><p><strong>These pages are past the day they stop being shown.</strong></p>
   <ul>{{range .Expired}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{range .NoService}}<div class="card warn"><p>{{.}}</p><p><a href="/bookings">Open Bookings</a></p></div>{{end}}
-{{if .AIActRefused}}<div class="card warn"><p>Some pages do not say yet that an assistant wrote them. Publishing writes down that you read them.</p></div>{{end}}
+{{if .Unmarked}}<div class="card warn"><p><strong>Nothing says who wrote these pages, you or an assistant.</strong> Read them before other people do.</p>
+  <ul>{{range .Unmarked}}<li>{{pageSaid .}}</li>{{end}}</ul></div>
+{{else if .AIActRefused}}<div class="card warn"><p>Some pages do not say yet that an assistant wrote them. Publishing writes down that you read them.</p></div>{{end}}
 {{with .AccessibilityUnavailable}}<p class="notice bad" role="alert">The pages could not be checked: {{.}}</p>{{end}}
 {{with .NavigationUnavailable}}<p class="notice bad" role="alert">The menu could not be checked: {{.}}</p>{{end}}
 <form method="post" action="/publish" class="desk-publish">

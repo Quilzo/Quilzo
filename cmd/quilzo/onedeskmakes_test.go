@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"net"
@@ -16,13 +17,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -156,12 +160,13 @@ func (r *oneDeskRun) press(path string, form url.Values) (int, string, string) {
 }
 
 var (
-	shownNow = regexp.MustCompile(`name="shown" value="([^"]*)"`)
-	leftOpen = regexp.MustCompile(`name="what" value="([^"]*)"`)
-	mainPart = regexp.MustCompile(`(?s)<main.*</main>`)
-	notWords = regexp.MustCompile(`(?s)<(script|style|svg)\b.*?</(?:script|style|svg)>|<[^>]*>`)
-	leadsTo  = regexp.MustCompile(`\s(?:href|src|action|formaction)="(/[^"#]*)`)
-	spaces   = regexp.MustCompile(`\s+`)
+	shownNow   = regexp.MustCompile(`name="shown" value="([^"]*)"`)
+	leftOpen   = regexp.MustCompile(`name="what" value="([^"]*)"`)
+	styleSheet = regexp.MustCompile(`<link rel="stylesheet" href="([^"]+)"`)
+	mainPart   = regexp.MustCompile(`(?s)<main.*</main>`)
+	notWords   = regexp.MustCompile(`(?s)<(script|style|svg)\b.*?</(?:script|style|svg)>|<[^>]*>`)
+	leadsTo    = regexp.MustCompile(`\s(?:href|src|action|formaction)="(/[^"#]*)`)
+	spaces     = regexp.MustCompile(`\s+`)
 )
 
 func wordsIn(page string) string {
@@ -333,6 +338,8 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 			r := insideStudio(t, t.TempDir())
 			if _, _, page := r.get("/build?say=A+shop+for+tea"); !strings.Contains(page, ">A shop for tea</textarea>") {
 				t.Error("what they said is not in the box")
+			} else if !strings.Contains(page, `src="/art/table-640.jpg"`) || strings.Contains(page, `src="/art/table.jpg"`) {
+				t.Error("the first screen paints its pictures larger than it shows them")
 			}
 			code, at, page := r.press("/build", url.Values{"kind": {k.Name}, "name": {"Momo House"}, "say": {""}})
 			if code != http.StatusOK || !strings.HasPrefix(at, "/build") || !strings.Contains(page, "Momo House is made.") {
@@ -395,7 +402,7 @@ func (r *oneDeskRun) everyScreen(t *testing.T) map[string]bool {
 		if strings.Contains(body, "render error") || strings.Contains(body, "&lt;no value&gt;") || strings.Contains(body, "%!") {
 			t.Errorf("%s did not draw: %.200s", at, wordsIn(body))
 		}
-		said := wordsIn(body)
+		said := strings.ReplaceAll(wordsIn(body), "Google Gemini API", "") // a service's own name
 		for _, w := range notOnesWords.FindAllStringIndex(said, -1) {
 			t.Errorf("%s says %q", at, said[max(0, w[0]-40):min(len(said), w[1]+30)])
 		}
@@ -446,8 +453,20 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	}
 
 	// The look: what is new is said, and one press makes it so for visitors.
-	_, _, was := visitor.get("/")
-	if code, _, page := r.press("/design/save", url.Values{"scheme": {"dark"}}); code != http.StatusOK {
+	look := func() string {
+		_, _, page := visitor.get("/")
+		all := ""
+		for _, m := range styleSheet.FindAllStringSubmatch(page, -1) {
+			_, _, css := visitor.get(html.UnescapeString(m[1]))
+			all += css
+		}
+		return all
+	}
+	was := look()
+	if was == "" {
+		t.Error("the page has no look")
+	}
+	if code, _, page := r.press("/design/generate", url.Values{"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}}); code != http.StatusOK {
 		t.Fatalf("the look was not changed: %d %.300s", code, wordsIn(page))
 	}
 	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "How it looks") {
@@ -459,17 +478,25 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "There is nothing new") {
 		t.Errorf("and it is still said to be new: %.400s", wordsIn(page))
 	}
-	if _, _, is := visitor.get("/"); is == was {
+	if look() == was {
 		t.Error("visitors see no difference")
 	}
 
 	// A setting that is not theirs, and one that is, wrongly and rightly.
+	raw := func(key string) string {
+		c, err := loadConfig(filepath.Join(dir, ".quilzo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Raw(key)
+	}
 	for key, value := range map[string]string{"site.base_url": "http://example.com", "auth.mfa": "off", "site.timezone": "Nowhere/Here"} {
-		if code, _, _ := r.press("/settings/save", url.Values{"key": {key}, "value": {value}}); code < 400 {
-			t.Errorf("%s is set to %q: %d", key, value, code)
+		was := raw(key)
+		if _, _, page := r.press("/settings/save", url.Values{"key": {key}, "value": {value}}); raw(key) != was || !strings.Contains(page, `class="notice bad" role="alert"`) {
+			t.Errorf("%s is set to %q, or it is not said why not: %.300s", key, value, wordsIn(page))
 		}
 	}
-	if code, _, page := r.press("/settings/save", url.Values{"key": {"site.timezone"}, "value": {"Asia/Kathmandu"}}); code != http.StatusOK {
+	if code, _, page := r.press("/settings/save", url.Values{"key": {"site.timezone"}, "value": {"Asia/Kathmandu"}}); code != http.StatusOK || raw("site.timezone") != "Asia/Kathmandu" {
 		t.Errorf("the clock was not set: %d %.300s", code, wordsIn(page))
 	}
 
@@ -614,4 +641,135 @@ func TestOnlyTheStudioIsOpenedWithoutSigningIn(t *testing.T) {
 	if fileExists(deskFile(filepath.Join(b.cmd.Dir, defaultRoot))) || slices.Contains(b.cmd.Args, "studio") {
 		t.Error("start made one person's store")
 	}
+}
+
+// A conversation at one person's computer offers nothing that visitors would
+// have to do, because nobody there is told of it.
+func TestAConversationKeepsToPagesAlone(t *testing.T) {
+	root := filepath.Join(t.TempDir(), ".quilzo")
+	if _, err := deskStore(root, filepath.Join(filepath.Dir(root), "templates")); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol, err := loadPolicy(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := admin.Actor{Name: administrator(pol, ""), Role: auth.RoleAdmin}
+	has := func(a *admin.Assist, op string) bool {
+		return slices.ContainsFunc(a.Abilities(by, false), func(x buildchat.Ability) bool { return x.Do == op })
+	}
+	a := assistHooks(root, s, "templates")
+	if !has(a, "site_analytics") || !has(a, "check_accessibility") || a.Facts().OnlyPages {
+		t.Fatal("a server's conversation lost something")
+	}
+	aboutPagesAlone(a)
+	for _, op := range aboutVisitors {
+		if has(a, op) {
+			t.Errorf("it offers %s", op)
+		}
+		if !slices.ContainsFunc(talkAbilities, func(x talkAbility) bool { return x.op == op }) {
+			t.Errorf("there is no %s to leave out", op)
+		}
+	}
+	if !has(a, "check_accessibility") || !has(a, "business_set") || !a.Facts().OnlyPages {
+		t.Error("and it lost what does work")
+	}
+}
+
+// megabytes is what a program and those it started have in memory now.
+func megabytes(t *testing.T, pid int) int {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("powershell", "-NoProfile", "-Command", fmt.Sprintf(
+			`$all = Get-CimInstance Win32_Process; $ids = @(%d) + @($all | Where-Object ParentProcessId -eq %[1]d | ForEach-Object ProcessId); `+
+				`[int]((Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)`, pid)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	kb := 0
+	stats, _ := filepath.Glob("/proc/[0-9]*/status")
+	for _, f := range stats {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		have := map[string]int{}
+		for _, line := range strings.Split(string(raw), "\n") {
+			name, value, _ := strings.Cut(line, ":")
+			if words := strings.Fields(value); len(words) > 0 {
+				have[name], _ = strconv.Atoi(words[0])
+			}
+		}
+		if have["Pid"] == pid || have["PPid"] == pid {
+			kb += have["VmRSS"]
+		}
+	}
+	return kb >> 10
+}
+
+// It is there at once and stays small: a computer a person bought some years
+// ago has other things to hold. The numbers are written down each time this
+// runs; QUILZO_USED_FOR has somebody go on using it for that long.
+func TestTheStudioIsThereAtOnceAndStaysSmall(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		t.Skip("what a program holds is read another way here")
+	}
+	dir := t.TempDir()
+	first := insideStudio(t, dir)
+	first.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	first.publish(nil)
+	first.end(t)
+
+	at := time.Now()
+	r := runDesk(t, dir)
+	took := time.Since(at)
+	if !r.ready.Ready {
+		t.Fatalf("%+v %s", r.ready, r.err)
+	}
+	before := megabytes(t, r.cmd.Process.Pid)
+	resp, _ := opened(t, r.ready.Open)
+	r.tab = &tab{t: t, origin: r.ready.Studio, client: &http.Client{Timeout: time.Minute, Transport: keeps{resp.Cookies()[0]}}}
+	visitor := newTab(t, r.ready.Site)
+	use := func() {
+		for _, screen := range []string{"/build", "/change?page=index", "/", "/design", "/media", "/records", "/review", "/history", "/transfer", "/settings", "/models"} {
+			if code, _, _ := r.get(screen); code != http.StatusOK {
+				t.Errorf("%s answers %d", screen, code)
+			}
+		}
+		for _, page := range []string{"/", "/menu", "/contact"} {
+			if code, _, _ := visitor.get(page); code != http.StatusOK {
+				t.Errorf("the web app answers %d at %s", code, page)
+			}
+		}
+	}
+	use()
+	after := megabytes(t, r.cmd.Process.Pid)
+	t.Logf("ready after %d ms; %d MB then, and %d MB with its site after every screen was opened", took.Milliseconds(), before, after)
+	if long, err := time.ParseDuration(os.Getenv("QUILZO_USED_FOR")); err == nil && long > 0 {
+		rounds := 0
+		for end := time.Now().Add(long); time.Now().Before(end); rounds++ {
+			use()
+			time.Sleep(5 * time.Second)
+		}
+		after = megabytes(t, r.cmd.Process.Pid)
+		t.Logf("%d MB after %s of use, %d rounds of every screen", after, long, rounds)
+		time.Sleep(90 * time.Second)
+		t.Logf("%d MB when it was left alone for a minute and a half", megabytes(t, r.cmd.Process.Pid))
+	}
+	// Wide of what it is, for a computer that does other things meanwhile:
+	// this is to catch the day it doubles.
+	if took > 10*time.Second || after > 260 {
+		t.Errorf("ready after %s, and %d MB", took, after)
+	}
+	r.end(t)
 }

@@ -79,9 +79,13 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/") {
 		return
 	}
+	formats, sources := exportChoices(), importChoices
+	if s.Desk != nil {
+		formats, sources = deskFormats, deskSources
+	}
 	s.render(w, r, "transfer.html", map[string]any{
 		"Nav": "transfer", "Title": "Transfer", "Principal": p,
-		"Formats": exportChoices(), "Sources": importChoices,
+		"Formats": formats, "Sources": sources,
 		"Starters": starter.All(),
 		"Message":  r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanCopy":    s.Copy != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
@@ -114,6 +118,22 @@ func exportChoices() []choice {
 	}
 	return out
 }
+
+// deskFormats and deskSources are the same by what a person has them for. The
+// kind of file is the program's affair; the archive's is left out, for an
+// archive is an organisation's.
+var (
+	deskFormats = []choice{
+		{string(export.WXR), "WordPress"},
+		{string(export.Markdown), "Text files, one for each page"},
+		{string(export.JSON), "Another Quilzo"},
+	}
+	deskSources = []choice{
+		{string(importer.WordPress), "A file from WordPress"},
+		{string(importer.Markdown), "Text files"},
+		{string(importer.JSON), "A file from another Quilzo"},
+	}
+)
 
 // importChoices is every format the importer reads. The form's first option,
 // an empty value, has the importer work the format out from the file.

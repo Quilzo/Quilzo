@@ -66,7 +66,16 @@ type Facts struct {
 	Rules string
 	// MayInstall says the person may add building blocks to the site.
 	MayInstall bool
+	// OnlyPages says that what goes online from here is finished pages: there
+	// is nobody there to take a message, a booking or a sign-in.
+	OnlyPages bool
 }
+
+// onlyPages is said where that is so. A model that does not know it offers a
+// form whose messages reach nobody, and the person finds out from a customer.
+const onlyPages = `What goes online from here is finished pages. Nothing there answers: no form, booking, payment, account, sign-in, chatbot, newsletter, comment, or work done by itself works online yet. Do not add or offer one, and put none of them in a package. When people should write, order or book, put the owner's telephone number or email address on the page as a link they press (tel: or mailto:), and say in a sentence why.
+
+`
 
 // SystemPrompt is the rules, for a site that draws these kinds of section.
 func SystemPrompt(kinds []section.Kind) string {
@@ -190,6 +199,9 @@ func (a Ask) Request() string {
 	var b strings.Builder
 	if a.Facts.Rules != "" {
 		b.WriteString(a.Facts.Rules + "\n\n")
+	}
+	if a.Facts.OnlyPages {
+		b.WriteString(onlyPages)
 	}
 	b.WriteString(abilities(a.Facts.Abilities))
 	b.WriteString(skillLines(a.Facts.Skills))

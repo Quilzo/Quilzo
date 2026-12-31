@@ -995,3 +995,15 @@ func TestPointingPastAReusedBlock(t *testing.T) {
 		t.Errorf("pointing at a block's part is %+v", m)
 	}
 }
+
+// A model is told when what goes online is pages alone, and only then.
+func TestAModelIsToldWhatDoesNotAnswer(t *testing.T) {
+	a := Ask{Pages: map[string]any{}, Talk: &Talk{}, Turn: &Turn{Asked: "A form for orders"}}
+	if strings.Contains(a.Request(), "Nothing there answers") {
+		t.Error("it is said of a site that answers")
+	}
+	a.Facts.OnlyPages = true
+	if !strings.Contains(a.Request(), "Nothing there answers: no form") {
+		t.Error("it is not said")
+	}
+}

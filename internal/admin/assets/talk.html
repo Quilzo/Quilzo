@@ -44,7 +44,7 @@
       <button type="submit" data-send>Send</button>
     </div>
     {{template "showdesign" .}}
-    {{if and alone .Model}}<p class="hint">What you write goes to {{.Model}}, with the pages of your web app.</p>
+    {{if alone}}{{with .Model}}<p class="hint">What you write goes to {{.}}, with the pages of your web app.</p>{{end}}
     {{else if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>

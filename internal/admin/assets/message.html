@@ -22,7 +22,7 @@
 {{if .Override}}<p class="notice bad">Published, waiving
   {{range $i, $g := .Waived}}{{if $i}}, {{end}}{{$g}}{{else}}nothing{{end}}:
   {{.Override}}</p>{{end}}
-{{if .NobodyIn}}<form method="post" action="/members/act" class="notice ok">
+{{if and (not alone) .NobodyIn}}<form method="post" action="/members/act" class="notice ok">
   <h2>Let people in</h2>
   <p>People sign in to this app, and nobody has an account yet. Make the first invitation, for yourself or somebody else.</p>
   <input type="hidden" name="do" value="invite"><input type="hidden" name="people" value="1"><input type="hidden" name="note" value="The first account">

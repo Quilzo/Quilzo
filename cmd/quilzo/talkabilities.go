@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/collection"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -318,4 +320,24 @@ func toolsTake(root, person string, in agent.Integration) map[string]string {
 	toolsHeld[key] = toolsSaid{takes: takes, until: time.Now().Add(talkToolsFor)}
 	toolsMu.Unlock()
 	return takes
+}
+
+// aboutVisitors are the abilities that read or answer what visitors do. One
+// person's pages are put online finished, and nothing there takes any of it
+// (finishedsite.go).
+var aboutVisitors = []string{"member_records", "member_record_set", opFormAnswers, opFormNote, "site_analytics", "letters_read", "letters_set",
+	"reviews_read", "review_answer", "what_next", "buyers_read", "link_add", "experiment_report", "booking_times",
+	"newsletter_status", "propose_issue", "list_chatbot_gaps", "list_notes"}
+
+// aboutPagesAlone keeps a conversation to what works where the pages go.
+func aboutPagesAlone(a *admin.Assist) {
+	facts, abilities := a.Facts, a.Abilities
+	a.Facts = func() buildchat.Facts {
+		f := facts()
+		f.OnlyPages = true
+		return f
+	}
+	a.Abilities = func(by admin.Actor, reads bool) []buildchat.Ability {
+		return slices.DeleteFunc(abilities(by, reads), func(x buildchat.Ability) bool { return slices.Contains(aboutVisitors, x.Do) })
+	}
 }

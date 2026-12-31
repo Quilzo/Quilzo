@@ -17,6 +17,7 @@ import (
 	"text/template/parse"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -134,7 +135,7 @@ var closedToOnePerson = strings.Fields(`
 /agents/learning /agents/learning/act /agents/new /agents/output/ /agents/prove/ /agents/run/ /agents/runs /agents/unused/
 /api/ /approvals /apps /apps/act /apps/receipt /assistants /assistants/ /assistants/action /assistants/gaps
 /assistants/remove /assistants/save /auth/callback /boards /boards/act /bookings /bookings/act /bookings/calendar.ics /checked/own /checked/set
-/connections /connections/callback/ /connections/client.json /connections/client/ /connections/service
+/connections /connections/service
 /decentralised /decentralised/bundle /decentralised/verify /decisions /decisions/ /decisions/remove /decisions/save
 /enrol/ /experiments /experiments/change /features/check /features/install
 /forms /forms/close /forms/expire /forms/export /forms/file /forms/purge /forms/save /forms/submission/delete /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
@@ -150,7 +151,7 @@ var closedToOnePerson = strings.Fields(`
 /provenance /provenance/review/ /provenance/set /provisioning /provisioning/act
 /publishing /publishing/environment /publishing/environment/remove /publishing/lock/release /publishing/promote /publishing/schedule
 /publishing/schedule/cancel /research /research/ /review/approval/ /review/approve /review/propose /reviews /reviews/do
-/saml/ /scim/v2/ /scripts /scripts/change
+/saml/ /scim/v2/ /scripts /scripts/change /sections
 /security /security/agents /security/controls /security/controls/component /security/controls/ksi /security/controls/ssp
 /security/frameworks /security/frameworks/ /security/integrity /security/inventory /security/parameters /security/parameters/act
 /security/parameters/export /security/policy /security/rule/ /security/rules /security/scan /security/shield /security/shield/act
@@ -185,7 +186,7 @@ func TestEveryAddressIsOpenToOnePersonOrClosedOnPurpose(t *testing.T) {
 		}
 	}
 	for r := range deskOpens {
-		if !served[r] && r != "/art/" {
+		if !served[r] && r != "/art/" && r != public.ReportsPath {
 			t.Errorf("%s is open to one person, and nothing answers there", r)
 		}
 	}
@@ -435,7 +436,14 @@ func TestOnePersonPublishesWhatTheyWereShown(t *testing.T) {
 			t.Errorf("%v is published: %d", wrong, w.Code)
 		}
 	}
-	if w := b.do(http.MethodPost, "/publish", url.Values{"shown": {shown}}); w.Code != http.StatusSeeOther && w.Code != http.StatusOK {
+	// Nothing says who wrote these two pages. That is asked in plain words,
+	// and one tick answers it.
+	w = b.do(http.MethodPost, "/publish", url.Values{"shown": {shown}})
+	if page := w.Body.String(); w.Code != http.StatusUnprocessableEntity || strings.Contains(page, "EU AI Act") ||
+		!strings.Contains(page, "Nothing says who wrote these pages") || !strings.Contains(page, `type="checkbox" name="reason"`) {
+		t.Errorf("what was found is not said, or cannot be answered: %d", w.Code)
+	}
+	if w := b.do(http.MethodPost, "/publish", url.Values{"shown": {shown}, "reason": {"read"}}); w.Code != http.StatusSeeOther && w.Code != http.StatusOK {
 		t.Fatalf("it is not published: %d %.300s", w.Code, w.Body)
 	}
 	if srv.Store.GetRef(site.RefLive) != shown {
