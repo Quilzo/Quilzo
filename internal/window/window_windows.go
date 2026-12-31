@@ -455,7 +455,7 @@ func (w *Window) name() {
 		_     [6]byte
 		text  *uint16
 		other uintptr
-	}{kind: 31, text: wincom.Wide("Quilzo." + cmp.Or(w.o.Group, w.o.ID))}
+	}{kind: 31, text: wincom.Wide(cmp.Or(w.o.Entry, "Quilzo."+cmp.Or(w.o.Group, w.o.ID)))}
 	_ = p.Call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
 	_ = p.Call(7)
 	runtime.KeepAlive(value)

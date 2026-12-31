@@ -43,8 +43,19 @@ type tellAgain struct{ typed, problem string }
 
 type tellKey struct{}
 
-var tellScreens = map[string]func(*Server, http.ResponseWriter, *http.Request){
-	"bookings": (*Server).handleBookings, "inbox": (*Server).handleInbox, "reviews": (*Server).handleReviews}
+// tellScreen is the screen a box is on, or nil. It is no list kept from the
+// start: that would bring every screen into the part of Quilzo that has none.
+func (s *Server) tellScreen(about string) http.HandlerFunc {
+	switch about {
+	case "bookings":
+		return s.handleBookings
+	case "inbox":
+		return s.handleInbox
+	case "reviews":
+		return s.handleReviews
+	}
+	return nil
+}
 
 // tellMe puts the box on a screen, for who may say who is told.
 func (s *Server) tellMe(data map[string]any, r *http.Request, p principal, about string) {
@@ -68,7 +79,7 @@ func (s *Server) handleTell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	about := r.PostFormValue("about")
-	screen := tellScreens[about]
+	screen := s.tellScreen(about)
 	if s.Tell == nil || screen == nil {
 		http.NotFound(w, r)
 		return
@@ -83,7 +94,7 @@ func (s *Server) handleTell(w http.ResponseWriter, r *http.Request) {
 		// the address of a page, which a browser keeps.
 		again := r.Clone(context.WithValue(r.Context(), tellKey{}, tellAgain{address, asNotice(err.Error())}))
 		again.Method, again.URL = http.MethodGet, &url.URL{Path: "/" + about}
-		screen(s, w, again)
+		screen(w, again)
 		return
 	}
 	http.Redirect(w, r, "/"+about+"?"+url.Values{"m": {said}}.Encode(), http.StatusSeeOther)

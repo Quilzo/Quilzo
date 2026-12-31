@@ -176,7 +176,7 @@ func (p Pages) manifest() (all map[string]asset, build string, err error) {
 		if len(body) > MostBytes {
 			return nil, "", fmt.Errorf("%s is %d MB, and Cloudflare takes files up to 25", name, len(body)>>20)
 		}
-		if clean := path.Clean("/" + name); clean != "/"+name || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == '\\' || r == '?' || r == '#' }) {
+		if clean := path.Clean("/" + name); name == "" || clean != "/"+name || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == '\\' || r == '?' || r == '#' }) {
 			return nil, "", fmt.Errorf("%q is not an address a file can have", name)
 		}
 		a := assetOf(name, body)

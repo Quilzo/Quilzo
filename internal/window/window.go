@@ -33,9 +33,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Options says what a window shows.
@@ -61,6 +62,9 @@ type Options struct {
 	Gone func(what string)
 	// Group is the window whose place in the taskbar it shares, by ID.
 	Group string
+	// Entry is the entry in the Start menu it belongs to, where that is not
+	// called after Group or ID: the Microsoft Store names its own.
+	Entry string
 	// Wait is a sentence Windows writes into the window until the first page
 	// is there.
 	Wait string
@@ -106,7 +110,7 @@ func (o Options) validate() error {
 	return nil
 }
 
-var siteOnThisPC = regexp.MustCompile(`^http://localhost:[1-9][0-9]{0,4}$`)
+var siteOnThisPC = lazyre.New(`^http://localhost:[1-9][0-9]{0,4}$`)
 
 func validSites(sites []string) error {
 	if len(sites) == 0 {

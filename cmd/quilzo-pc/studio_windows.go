@@ -263,7 +263,7 @@ func (s *webs) saved(file string, err error) {
 		s.last = file
 		s.mu.Unlock()
 	}
-	if winshell.Has(appName) && winshell.Tell(appID, n) == nil {
+	if (winshell.Package() != "" || winshell.Has(appName)) && winshell.Tell(called(), n) == nil {
 		return
 	}
 	if err == nil {

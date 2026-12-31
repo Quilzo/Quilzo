@@ -30,10 +30,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Studio says what is run and where.
@@ -188,7 +189,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	}
 }
 
-var place = regexp.MustCompile(`^http://localhost:[1-9][0-9]{0,4}$`)
+var place = lazyre.New(`^http://localhost:[1-9][0-9]{0,4}$`)
 
 // greet takes the studio's first line. It is this program's own second half,
 // and still only addresses on this PC are taken from it.
