@@ -324,6 +324,8 @@ type htmlContext struct {
 	quote     byte   // the attribute quote we are inside, or 0
 	inComment bool   // between <!-- and -->
 	rawElem   string // "script" or "style" when inside one
+	open      string // the element last opened, until one is closed
+	body      bool   // past <body>
 }
 
 // advance consumes whatever has been appended since the last call.
@@ -365,9 +367,11 @@ func (c *htmlContext) advance(s string) {
 				// finds the end of the tag where scanning back for the last >
 				// found a character inside a title or an alt.
 				c.inTag = false
-				if n := openTagName(s, c.tagStart); n == "script" || n == "style" {
+				n := openTagName(s, c.tagStart)
+				if n == "script" || n == "style" {
 					c.rawElem = n
 				}
+				c.open, c.body = n, c.body || n == "body"
 				c.tagStart = -1
 			}
 		case ch == '<':
@@ -574,6 +578,7 @@ type budget struct {
 	iterations int
 	html       htmlContext
 	mark       Marker
+	trace      *trace // nil, but for RenderTraced
 }
 
 // Marker is what to write around item i of the loop over path, both empty
@@ -606,7 +611,7 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 			if err := b.spendOutput(len(n.text)); err != nil {
 				return err
 			}
-			out.WriteString(n.text)
+			b.literal(n.text, out)
 
 		case nValue:
 			v, err := lookup(data, n.path)
@@ -637,11 +642,14 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 			// a template mistake into an escaping bypass — so it falls through
 			// and is escaped for the place it actually landed in, like any
 			// other string.
+			before, after := b.value(n.path, text, ctx, out.String())
+			out.WriteString(before)
 			if m, isMarkup := v.(Markup); isMarkup && ctx == ctxText {
-				if err := b.spendOutput(len(m)); err != nil {
+				if err := b.spendOutput(len(before) + len(m) + len(after)); err != nil {
 					return err
 				}
 				out.WriteString(string(m))
+				out.WriteString(after)
 				continue
 			}
 			var esc string
@@ -658,10 +666,11 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 				// Quotes left alone in text context; they are not special there.
 				esc = escapeTextContext.Replace(text)
 			}
-			if err := b.spendOutput(len(esc)); err != nil {
+			if err := b.spendOutput(len(before) + len(esc) + len(after)); err != nil {
 				return err
 			}
 			out.WriteString(esc)
+			out.WriteString(after)
 
 		case nRaw:
 			v, err := lookup(data, n.path)
@@ -712,7 +721,10 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 					scope[k] = vv
 				}
 				scope[n.loopVar] = item
-				if err := walk(n.children, scope, out, b, depth+1); err != nil {
+				leave := b.trace.enter(n.loopVar, n.path, i)
+				err = walk(n.children, scope, out, b, depth+1)
+				leave()
+				if err != nil {
 					return err
 				}
 				out.WriteString(after)
