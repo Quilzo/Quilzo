@@ -99,7 +99,7 @@
     <details class="did"{{if .Yes}} open{{end}}>
       <summary>{{if .Yes}}Waiting for you: {{else if eq .State "undone"}}Taken back: {{else if eq .State "dropped"}}Not made: {{end}}{{if .Changes}}{{plural (len .Changes) "page" "pages"}}{{if .Look}} and the look{{end}}{{else if .Look}}The look changed{{else}}The menus changed{{end}}{{if and .Checked (eq .State "done")}}, tried{{if not alone}} and in the draft{{end}}{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
       <ul>
-        {{range .Changes}}<li><strong>{{.Page}}</strong> {{.What}}
+        {{range .Changes}}<li><strong>{{if alone}}{{pageSaid .Page}}{{else}}{{.Page}}{{end}}</strong> {{.What}}
           {{if .Parts}}<ul>{{range .Parts}}<li>{{.Part}} {{.What}}{{range .Words}}
             <span class="words">{{if .Before}}<del>{{.Before}}</del> {{end}}{{if .After}}<ins>{{.After}}</ins>{{end}}</span>{{end}}{{if .More}} and {{.More}} more{{end}}</li>{{end}}
             {{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}</li>{{end}}
@@ -161,14 +161,14 @@
     {{with .Helper}}<p class="hint">It did not come right at first, so your other model, {{.}}, was asked once to put it right.</p>{{end}}
     {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
     {{if and .Unfinished (or .Yes (eq .State "done"))}}<p><strong>Part of this is not right yet.</strong> Look at what is listed here before you publish, or ask me to go on with it.</p>{{end}}
-    {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
+    {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{if alone}}{{pageSaid .Page}}{{else}}{{.Page}}{{end}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 
     {{if or .Undo .Redo}}<form method="post" action="/assist/{{.ID}}" class="actions">
       <input type="hidden" name="n" value="{{.N}}">
       {{if .Undo}}<button type="submit" class="btn-text" name="do" value="undo">Undo</button>{{end}}
       {{if .Redo}}<button type="submit" class="btn-text" name="do" value="redo">Put it back</button>{{end}}
     </form>{{end}}
-    {{if .Took}}<p class="hint cost">{{.Took}}, {{plural .Asks "call" "calls"}} to {{.Model}}{{if .TokensIn}}, {{.TokensIn}} tokens in and {{.TokensOut}} out{{end}}{{if .Paid}}, {{.Paid}}{{end}}</p>{{end}}
+    {{if alone}}{{with .Paid}}<p class="hint cost">This cost {{.}}.</p>{{end}}{{else if .Took}}<p class="hint cost">{{.Took}}, {{plural .Asks "call" "calls"}} to {{.Model}}{{if .TokensIn}}, {{.TokensIn}} tokens in and {{.TokensOut}} out{{end}}{{if .Paid}}, {{.Paid}}{{end}}</p>{{end}}
   </div>
 </article>
 {{end}}

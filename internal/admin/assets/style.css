@@ -3992,3 +3992,4 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 .desk-setting input, .desk-setting select { width: 100%; max-width: 32rem; }
 .desk-changes { padding-left: 1.25rem; }
 .desk-fill { min-height: 3.5rem; field-sizing: content; }
+.desk-publish .actions { position: sticky; bottom: 0; z-index: 1; margin: 1rem 0 0; padding: .75rem 0; background: var(--surface); }

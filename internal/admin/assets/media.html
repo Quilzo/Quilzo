@@ -4,7 +4,7 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-{{if .Undeclared}}<p class="notice">{{plural .Undeclared "image has" "images have"}} no rights
+{{if and .Undeclared (not alone)}}<p class="notice">{{plural .Undeclared "image has" "images have"}} no rights
 recorded. Publishing reports them, and one whose permission has ended stops a
 publication. Open Details on a picture's card to record them.</p>{{end}}
 
@@ -105,7 +105,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       <p class="hint media-meta">{{.Format}} {{.Kind}}{{if not .Inline}}, download only{{end}} · {{bytes .Size}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Seconds}} · {{printf "%.0f" .Seconds}}s{{end}} · {{ago .UploadedAt}}{{if .UploadedBy}} by {{.UploadedBy}}{{end}}</p>
       <p class="media-alt">{{if .Alt}}{{.Alt}}{{else if eq (printf "%s" .Kind) "image"}}<span class="hint">Decorative: no description</span>{{end}}</p>
       <p class="media-tags">
-        {{if $r.State}}<span class="tag state-{{$r.State}}">rights: {{$r.State}}{{if $r.Ends}} until {{$r.Ends}}{{end}}</span>{{end}}
+        {{if and $r.State (not alone)}}<span class="tag state-{{$r.State}}">rights: {{$r.State}}{{if $r.Ends}} until {{$r.Ends}}{{end}}</span>{{end}}
         {{if .Width}}{{if .Focus}}<span class="tag">crops from {{.Focus.Position}}</span>{{end}}{{end}}
         {{with index $.Copies .ID}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
         {{with index $.StillOf .ID}}<span class="tag">still from {{.}}</span>{{end}}

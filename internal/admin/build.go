@@ -18,8 +18,12 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // The first screen of one person at their own computer, /build: what would
@@ -253,6 +257,11 @@ func wordsOf(name string) string {
 	return string(unicode.ToUpper(first)) + said[size:]
 }
 
+// lookWaits is whether the look was changed and is not published.
+func (s *Server) lookWaits() bool {
+	return s.DesignSet != nil && s.DesignSet.Waits != nil && s.Store.GetRef(site.RefLive) != "" && s.DesignSet.Waits()
+}
+
 // buildNextFor is what is made, and what is left to do with it.
 func (s *Server) buildNextFor(p principal) buildNext {
 	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
@@ -268,10 +277,156 @@ func (s *Server) buildNextFor(p principal) buildNext {
 		changes, _ := s.changesTo(p, draft)
 		n.Changed = len(changes)
 	}
+	if n.Changed == 0 && s.lookWaits() {
+		n.Changed = 1
+	}
 	if blanks, err := s.blanksFor(p); err == nil {
 		n.Blanks = len(blanks)
 	}
 	return n
+}
+
+// deskNewPage makes a page by what it is called, puts it in the menu and
+// opens it. The team's screen asks for an address and opens an empty editor on
+// it; the address here is made from the name, and is a plain one where the
+// name has no Latin letter to make it of.
+func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	no := func(e string) { http.Redirect(w, r, "/?e="+url.QueryEscape(e), http.StatusSeeOther) }
+	title := strings.TrimSpace(plaintext.Clean(r.PostFormValue("title")))
+	if title == "" || len([]rune(title)) > 80 {
+		no("Give the page a name, of at most 80 letters.")
+		return
+	}
+	read := s.Store.GetRef(site.RefDraft)
+	if read == "" {
+		read = s.Store.GetRef(site.RefLive)
+	}
+	pages := map[string]any{}
+	if read != "" {
+		var err error
+		if pages, err = site.PagesAt(s.Store, read); err != nil {
+			no("Your pages could not be read: " + err.Error())
+			return
+		}
+	}
+	name := sheet.Slug(title)
+	if name == "" {
+		for n := len(pages) + 1; name == "" || pages[name] != nil; n++ {
+			name = "page-" + strconv.Itoa(n)
+		}
+	}
+	if pages[name] != nil {
+		no("There is a page called " + wordsOf(name) + " already. Give this one another name, or change that one.")
+		return
+	}
+	if store.CheckPath(name) != nil || !store.ValidPageName(name) {
+		no("That name cannot be used for a page. Give it a shorter one.")
+		return
+	}
+	pages[name] = map[string]any{"title": title, "hero": map[string]any{"title": title},
+		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"[[what this page says]]"}}}}}
+	now, _, err := site.SaveDraftOver(s.Store, pages, "add the page "+name, p.Name, read)
+	if err != nil {
+		no("The page could not be saved: " + err.Error())
+		return
+	}
+	s.byHand(p, read, now)
+	s.audit("content.save", pageResource(name), map[string]string{"by": p.Name, "commit": shortHash(now), "message": "add the page"})
+	if r.PostFormValue("menu") == "1" {
+		if err := s.inMenu(p, name, title, pages); err != nil {
+			no("The page is made. It could not be put in the menu: " + err.Error())
+			return
+		}
+	}
+	http.Redirect(w, r, "/change?page="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// inMenu puts a page at the end of the menu at the top.
+func (s *Server) inMenu(p principal, name, label string, pages map[string]any) error {
+	if s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
+		return errors.New("there is no menu here")
+	}
+	set, err := s.Structure.Menus()
+	if err != nil {
+		return err
+	}
+	const top = "main"
+	m, ok := set.Get(top)
+	if !ok {
+		if err := set.Add(menu.Menu{Name: top, Label: "Main"}); err != nil {
+			return err
+		}
+		m, _ = set.Get(top)
+	}
+	order := 0
+	for _, it := range m.Items {
+		order = max(order, it.Order+1)
+	}
+	m.Items = append(m.Items, menu.Item{ID: nextID(m), Label: label, Kind: menu.Page, Target: name, Order: order})
+	if err := m.Validate(pages); err != nil {
+		return err
+	}
+	if err := s.Structure.SaveMenus(set); err != nil {
+		return err
+	}
+	s.auditPub(p, "menu.save", "/", map[string]string{"menu": top, "item": label})
+	return nil
+}
+
+// outOfMenus takes pages that are going out of the menus, for one person: a
+// team is told which menus lead to them, and here the answer was always to go
+// and take them out by hand first. Nothing is taken out for a page that
+// something else still needs, which is refused next.
+func (s *Server) outOfMenus(p principal, names []string, remaining map[string]any) error {
+	if s.Desk == nil || s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
+		return nil
+	}
+	var types *schema.Store
+	if s.Types != nil && s.Types.Load != nil {
+		types, _ = s.Types.Load()
+	}
+	going := map[string]bool{}
+	for _, name := range names {
+		if len(site.PointingAt(name, remaining, nil, types)) > 0 {
+			return nil
+		}
+		going[name] = true
+	}
+	set, err := s.Structure.Menus()
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range set.Menus {
+		m := &set.Menus[i]
+		out := map[string]bool{}
+		for _, it := range m.Items {
+			out[it.ID] = it.Kind == menu.Page && going[it.Target]
+		}
+		m.Items = slices.DeleteFunc(m.Items, func(it menu.Item) bool { changed = changed || out[it.ID]; return out[it.ID] })
+		for j := range m.Items {
+			if out[m.Items[j].Parent] {
+				m.Items[j].Parent = ""
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if err := s.Structure.SaveMenus(set); err != nil {
+		return err
+	}
+	s.auditPub(p, "menu.save", "/", map[string]string{"without": strings.Join(names, " ")})
+	return nil
+}
+
+// stillUsed is why a page cannot go.
+func (s *Server) stillUsed(name string, by []string, team string) string {
+	return s.says(team, "“"+wordsOf(name)+"” is still used by "+strings.Join(by, ", ")+". Take it out there first, so that nobody presses something that leads nowhere.")
 }
 
 // Publishing, for one person.

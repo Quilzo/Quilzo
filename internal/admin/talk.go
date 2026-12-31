@@ -1595,6 +1595,10 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		}
 	}
 	o.Two = card.Approvers >= 2 && (s.Features.OnlyAdmin == nil || !s.Features.OnlyAdmin(p.Name))
+	if s.Desk != nil {
+		o.Lines = pkg.PlainLines()
+		return o
+	}
 	// Every heading of the card the Make screen shows, in its order, with
 	// what works by itself and who could be given what among them.
 	for _, lines := range [][]feature.Line{card.Stores, card.Collects, card.Shows, card.Sends, card.Chatbots, card.Agents, card.Roles} {

@@ -3229,6 +3229,10 @@ func (s *Server) handleNewPage(w http.ResponseWriter, r *http.Request) {
 	if !s.canAnywhere(w, r, p, auth.ActEditDraft) {
 		return
 	}
+	if s.Desk != nil {
+		s.deskNewPage(w, r, p)
+		return
+	}
 	raw := strings.Trim(strings.TrimSpace(r.URL.Query().Get("name")), "/")
 	var parts []string
 	for _, part := range strings.Split(raw, "/") {
@@ -4391,6 +4395,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Saved":      r.URL.Query().Get("saved"),
 		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
+		"LookWaits":  s.lookWaits(),
 		"Staged":     staged,
 		"Promote":    promote,
 		"Blanks":     blanks,
@@ -4695,7 +4700,11 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
 			return
 		}
-		if _, _, err := s.Features.Fill(values, p.actor()); err != nil {
+		fill := s.Features.Fill
+		if s.Desk != nil && s.Features.FillOrLeave != nil {
+			fill = s.Features.FillOrLeave
+		}
+		if _, _, err := fill(values, p.actor()); err != nil {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return
 		}

@@ -3,15 +3,16 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Saved}}<p class="notice ok" role="status">Saved. It is public after you publish.</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{if .Nothing}}
+{{if and .Nothing (not .LookWaits)}}
 <p>Everything you made is published on this computer. There is nothing new.</p>
 <p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}
   <a class="btn tonal" href="/online">Put it online</a> <a class="btn btn-text" href="/change?page=index">Change it</a></p>
 {{else}}
 <p>This puts your changes into the web app on this computer. {{if eq .Online "goes"}}Then they go online by themselves, where anybody can see them.{{else if eq .Online "waits"}}Online, people see them after you send them.{{else}}Nobody else sees it until you put it online.{{end}}</p>
-{{if .Changes}}
+{{if or .Changes .LookWaits}}
 <h2>What is new</h2>
 <ul class="desk-changes">
+  {{if .LookWaits}}<li><strong>How it looks</strong> <span class="tag">changed</span></li>{{end}}
   {{range .Changes}}<li>{{if eq .Kind "removed"}}<strong>{{pageSaid .Path}}</strong> <span class="tag">taken away</span>{{else}}<a href="/preview/{{.Path}}" target="_blank" rel="noopener noreferrer"><strong>{{pageSaid .Path}}</strong>{{template "newtab"}}</a> <span class="tag">{{if eq .Kind "added"}}new{{else}}changed{{end}}</span>{{end}}</li>
   {{end}}
 </ul>
@@ -29,11 +30,11 @@
 {{if .AIActRefused}}<div class="card warn"><p>Some pages do not say yet that an assistant wrote them. Publishing writes down that you read them.</p></div>{{end}}
 {{with .AccessibilityUnavailable}}<p class="notice bad" role="alert">The pages could not be checked: {{.}}</p>{{end}}
 {{with .NavigationUnavailable}}<p class="notice bad" role="alert">The menu could not be checked: {{.}}</p>{{end}}
-<form method="post" action="/publish">
+<form method="post" action="/publish" class="desk-publish">
   <input type="hidden" name="shown" value="{{.Shown}}">
   {{if .Blanks}}
   <h2>Only you know</h2>
-  <p>Write in what you can. A line you leave empty is left out of the pages.</p>
+  <p>Write in what you can. What you leave empty is left out of the pages, and you can add it later under Change it by hand.</p>
   {{range $i, $b := .Blanks}}<div class="field">
     <input type="hidden" name="what" value="{{$b.What}}">
     <label for="fill-{{$i}}">{{$b.Label}}</label>

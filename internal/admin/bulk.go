@@ -267,13 +267,17 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 			remaining[k] = v
 		}
 	}
+	if err := s.outOfMenus(p, names, remaining); err != nil {
+		s.pagesBack(w, r, "", err.Error())
+		return
+	}
 	for _, name := range names {
 		if blockers := s.pointingAt(name, remaining); len(blockers) > 0 {
-			s.pagesBack(w, r, "", fmt.Sprintf(
+			s.pagesBack(w, r, "", s.stillUsed(name, blockers, fmt.Sprintf(
 				"%s is still used by %s, so none of this selection was "+
 					"removed. Remove those first, or they become links to a "+
 					"page that is not there.",
-				name, strings.Join(blockers, ", ")))
+				name, strings.Join(blockers, ", "))))
 			return
 		}
 	}
@@ -330,8 +334,9 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	s.audit("page.delete", "/", map[string]string{
 		"by": p.Name, "pages": strings.Join(names, " "),
 	})
-	s.pagesBack(w, r, fmt.Sprintf(
+	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
-		countOf(len(names), "page is", "pages are")), "")
+		countOf(len(names), "page is", "pages are")),
+		countOf(len(names), "page is", "pages are")+" taken away. Publish, and your web app is without them."), "")
 }

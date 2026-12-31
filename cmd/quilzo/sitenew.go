@@ -510,6 +510,41 @@ func builderBlanks(root string) (map[string]bool, error) {
 	return out, nil
 }
 
+// builderWords is every text the installed features came with on their pages,
+// by which what somebody wrote on them since is known from it.
+func builderWords(root string) (map[string]bool, error) {
+	installed, err := loadInstalledFeatures(root)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	var add func(v any)
+	add = func(v any) {
+		switch t := v.(type) {
+		case string:
+			out[t] = true
+		case map[string]any:
+			for _, e := range t {
+				add(e)
+			}
+		case []any:
+			for _, e := range t {
+				add(e)
+			}
+		}
+	}
+	for name, in := range installed {
+		p, _, err := loadFeaturePackage(root, name, in.Digest)
+		if err != nil {
+			return nil, fmt.Errorf("the feature %s cannot be read to see what it wrote: %w", name, err)
+		}
+		for _, page := range p.Pages {
+			add(page.Body)
+		}
+	}
+	return out, nil
+}
+
 // noBlanks refuses words of a model's that people read at once, or as soon as
 // somebody says yes, when they say [[what goes here]]: a record, somebody's
 // own record in an app, a chatbot's words, a notice. A page may hold one,
@@ -572,6 +607,12 @@ func checkFill(what, value string) error {
 // and records who did on each page it changed. It returns how many places
 // it filled and the pages it changed.
 func fillSite(root string, values map[string]string, caller *Caller) (int, []string, error) {
+	return fillSiteWith(root, values, false, caller)
+}
+
+// fillSiteWith is fillSite; leave has an empty value take what is said around
+// its blank with it.
+func fillSiteWith(root string, values map[string]string, leave bool, caller *Caller) (int, []string, error) {
 	known, err := builderBlanks(root)
 	if err != nil {
 		return 0, nil, err
@@ -596,10 +637,27 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 	if err != nil {
 		return 0, nil, err
 	}
+	empty := map[string]bool{}
+	for what, v := range values {
+		empty[what] = v == ""
+	}
+	var stock map[string]bool
+	if leave {
+		if stock, err = builderWords(root); err != nil {
+			return 0, nil, err
+		}
+	}
 	total := 0
 	var changed []string
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
-		filled, n := section.Fill(pages[name], values)
+		page, n := pages[name], 0
+		if leave {
+			if out, left := section.LeaveOut(page, empty, stock); left {
+				page, n = out, 1
+			}
+		}
+		filled, wrote := section.Fill(page, values)
+		n += wrote
 		if n == 0 {
 			continue
 		}

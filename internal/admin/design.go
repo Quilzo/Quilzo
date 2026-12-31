@@ -108,6 +108,9 @@ type Design struct {
 	// Digest is the design as it stands, as a digest, taken before a
 	// publish's checks run and handed to Published once they pass.
 	Digest func() string
+	// Waits is whether the design was changed since the last publish, so a
+	// publish has something to put up although no page changed.
+	Waits func() bool
 }
 
 // FontAdded is what AddFont wrote.
@@ -276,8 +279,8 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		motions = append(motions, choice{Name: m, Label: motionLabels[m], Words: motionWords[m], On: th.Motion() == m})
 	}
 	schemeLabels := map[string]string{"tonal": "Tonal", "vibrant": "Vibrant", "expressive": "Playful", "neutral": "Neutral", "monochrome": "Monochrome"}
-	schemeWords := map[string]string{"tonal": "Calm containers and related accents. The default.", "vibrant": "Fuller colour, accents close to the seed.",
-		"expressive": "Accents far round the colour wheel.", "neutral": "Barely tinted.", "monochrome": "Greys only."}
+	schemeWords := map[string]string{"tonal": "Calm. The one it starts with.", "vibrant": "Fuller colours, close to yours.",
+		"expressive": "Yours with others beside it.", "neutral": "Only a little colour.", "monochrome": "Only greys."}
 	for i, sc := range theme.Schemes {
 		schemes = append(schemes, choice{Name: sc, Label: schemeLabels[sc], Words: schemeWords[sc], On: i == 0})
 	}
@@ -566,6 +569,9 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 	said := "A new palette from " + seed + " is in place"
 	if _, veiled := generated["scrim-strength"]; veiled {
 		said += ", with a veil of " + next["scrim-strength"] + " over a backdrop, as strong as the words on it need"
+	}
+	if s.Desk != nil {
+		said = "Your colour is in place. Publish, and your web app has it."
 	}
 	s.designRedirect(w, r, said, "")
 }

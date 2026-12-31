@@ -94,7 +94,7 @@ which is what an application holds rather than what a page does.{{end}}</p>
   <p><label><input type="checkbox" name="dry_run" value="1"> Only check it: write nothing</label></p>
   <div class="auto-controls"><button type="submit" class="btn-tonal">Bring them in</button></div>
 </form>
-<p id="bring-hint" class="hint">An Excel workbook, a CSV from Google Sheets, Numbers, Airtable, Shopify or anything else, a JSON list, or for events a calendar file (.ics). Columns are matched to fields by name or label; a row with an id, or with the same value in the field above, changes that record rather than adding another, and an empty cell clears its field. Unless you say otherwise, nothing is brought in when a row cannot be. Up to {{.MaxUpload}} MB. A new kind of thing altogether? <a href="/make#make-data">Make one from a spreadsheet</a>.</p>
+<p id="bring-hint" class="hint">An Excel workbook, a CSV from Google Sheets, Numbers, Airtable, Shopify or anything else, a JSON list, or for events a calendar file (.ics). Columns are matched to fields by name or label; a row with an id, or with the same value in the field above, changes that record rather than adding another, and an empty cell clears its field. Unless you say otherwise, nothing is brought in when a row cannot be. Up to {{.MaxUpload}} MB.{{if not alone}} A new kind of thing altogether? <a href="/make#make-data">Make one from a spreadsheet</a>.{{end}}</p>
 {{end}}
 
 {{if and .CanWrite .Fields}}

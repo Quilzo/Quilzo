@@ -159,6 +159,8 @@
 
 {{if .Nothing}}
 <p>Nothing to review — the draft matches what is live.</p>
+{{if and .LookWaits .CanPublish}}<p>The design was changed since the last publish, and the site still has the one before.</p>
+<form method="post" action="/publish"><p class="actions"><button type="submit">Publish the design</button></p></form>{{end}}
 {{else}}
 
 <h2>Changes</h2>

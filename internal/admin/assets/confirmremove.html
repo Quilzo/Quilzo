@@ -12,11 +12,11 @@
 {{template "head" .}}
 <h1>Remove {{len .Names}} page{{if ne (len .Names) 1}}s{{end}}?</h1>
 
-<p class="notice warn" role="alert">These would come out of the draft. Publishing
-  afterwards takes them off the live site.</p>
+{{if alone}}<p class="notice warn" role="alert">They leave your pages now, and your web app when you publish.</p>{{else}}<p class="notice warn" role="alert">These would come out of the draft. Publishing
+  afterwards takes them off the live site.</p>{{end}}
 
 <ul class="confirmlist">
-  {{range .Names}}<li>{{.}}</li>{{end}}
+  {{range .Names}}<li>{{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</li>{{end}}
 </ul>
 
 <form method="post" action="/pages/bulk">
@@ -30,8 +30,8 @@
   </div>
 </form>
 
-<p class="hint">Nothing is erased. The store keeps every commit, so each of
+{{if alone}}<p class="hint">Every version you published is kept under <a href="/history">Go back</a>.</p>{{else}}<p class="hint">Nothing is erased. The store keeps every commit, so each of
   these pages is still there and still addressable at the version it had —
   which is why this is reversible, and not why it should be done without
-  looking.</p>
+  looking.</p>{{end}}
 {{template "foot" .}}

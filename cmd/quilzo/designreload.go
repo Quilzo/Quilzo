@@ -213,6 +213,10 @@ func designNow(dir string) string {
 // its checks judged, as the command line's does.
 func designPublishHooks(root, dir string, d *admin.Design) {
 	d.Digest = func() string { return designNow(dir) }
+	d.Waits = func() bool {
+		was, now := publishedDesign(root), designNow(dir)
+		return was != "" && now != "" && was != now
+	}
 	d.Published = func(checked string) (bool, func(), error) {
 		return markDesignPublished(root, dir, checked)
 	}

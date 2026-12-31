@@ -174,3 +174,137 @@ func Fill(body any, values map[string]string) (any, int) {
 	out, _ := walk(body, "")
 	return out, n
 }
+
+// sentence is where one sentence ends and the next begins.
+var sentence = lazyre.New(`([.!?।。！？])[ \t]+`)
+
+// shapes are the fields nobody reads as words: a picture's symbol, where a
+// button goes. A part with nothing else left says nothing.
+var shapes = map[string]bool{"icon": true, "style": true, "surface": true, "id": true, "href": true, "align": true, "size": true, "ratio": true}
+
+// beside are the fields that stand beside what somebody reads: a heading over
+// it, a question before its answer.
+var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, headings: true}
+
+// tells is whether words left under a key say something by themselves. A
+// heading the site builder put there for every site does not; one that
+// somebody wrote themselves is theirs, and is never taken from them.
+func tells(key, words string, stock map[string]bool) bool {
+	switch {
+	case words == "" || shapes[key] || strings.HasSuffix(key, "_href"):
+		return false
+	case beside[key] || strings.HasSuffix(key, "_label"):
+		return !stock[words] || blank.MatchString(words)
+	}
+	return true
+}
+
+// Soon is what a page says that has nothing left to say.
+const Soon = "Coming soon."
+
+// LeaveOut takes the blanks out that nobody wrote anything for, with what was
+// said around them: the sentence, the row of a table, the card, and the part
+// that has nothing else in it. Fill leaves the words around one standing,
+// which is right for somebody who reads the page after; a page that went
+// public the same moment said "The site is run by." over a table of empty
+// boxes. A page with nothing left says that it is coming, because others lead
+// to it. stock is the words the site builder wrote: what somebody wrote
+// themselves beside a blank stays, whatever becomes of the blank. The page
+// passed in is not changed, and the answer is whether anything was left out.
+func LeaveOut(body any, gone, stock map[string]bool) (any, bool) {
+	out, left, _ := leaveOut(body, "", gone, stock)
+	page, ok := out.(map[string]any)
+	if !left || !ok {
+		return body, false
+	}
+	parts, had := page[Field].([]any)
+	hero, _ := page["hero"].(map[string]any)
+	lead, _ := hero["lead"].(string)
+	if had && len(parts) == 0 && hero != nil && strings.TrimSpace(lead) == "" {
+		hero["lead"] = Soon
+	}
+	return page, true
+}
+
+// leaveOut is v without them, whether anything went, and whether what is left
+// says anything.
+func leaveOut(v any, key string, gone, stock map[string]bool) (out any, left, says bool) {
+	switch t := v.(type) {
+	case string:
+		if t, left = withoutSentences(t, gone); left && t == "" {
+			return "", true, false
+		}
+		return t, left, tells(key, t, stock)
+	case map[string]any:
+		m := make(map[string]any, len(t))
+		for k, e := range t {
+			x, l, c := leaveOut(e, k, gone, stock)
+			m[k], left, says = x, left || l, says || c
+		}
+		return m, left, says
+	case []any:
+		list := make([]any, 0, len(t))
+		for i, e := range t {
+			x, l, c := leaveOut(e, "", gone, stock)
+			left = left || l
+			switch {
+			case key == boxes || key == headings:
+				// A row's boxes stay under their headings, and the first of
+				// them names the row, as a title does a card.
+				s, _ := x.(string)
+				says = says || c && (i > 0 && key == boxes || len(t) == 1 || tells("title", s, stock))
+			case l && !c:
+				continue
+			default:
+				says = true
+			}
+			list = append(list, x)
+		}
+		if _, words := firstOf(t).(string); words && len(list) == 0 {
+			// An empty place to write in, as Fill leaves one.
+			list = append(list, "")
+		}
+		return list, left, says
+	}
+	return v, false, false
+}
+
+func firstOf(list []any) any {
+	if len(list) == 0 {
+		return nil
+	}
+	return list[0]
+}
+
+// withoutSentences is a text without the sentences that hold a blank nobody
+// wrote anything for.
+func withoutSentences(s string, gone map[string]bool) (string, bool) {
+	holds := func(part string) bool {
+		for _, m := range blank.FindAllStringSubmatch(part, -1) {
+			if gone[strings.TrimSpace(m[1])] {
+				return true
+			}
+		}
+		return false
+	}
+	if !holds(s) {
+		return s, false
+	}
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		if !holds(line) {
+			lines = append(lines, line)
+			continue
+		}
+		var kept []string
+		for _, part := range strings.Split(sentence.ReplaceAllString(line, "$1\n"), "\n") {
+			if !holds(part) {
+				kept = append(kept, part)
+			}
+		}
+		if len(kept) > 0 {
+			lines = append(lines, strings.Join(kept, " "))
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n")), true
+}

@@ -435,6 +435,10 @@ func (z *zones) zone(id string) *time.Location {
 	return loc
 }
 
+// Zone is the location of a zone's name, as the world or as Windows writes
+// it, and nil for one that is neither.
+func Zone(id string) *time.Location { return lookupZone(id) }
+
 func lookupZone(id string) *time.Location {
 	if id == "" {
 		return nil

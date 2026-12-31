@@ -278,9 +278,10 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	replaceAlt := r.FormValue("replace_alt") != ""
 	_, _, here := lib.Arriving(f, false)
 	if f.Kind == media.Image && alt == "" && r.FormValue("decorative") == "" && (!here || replaceAlt) {
-		s.mediaRedirect(w, r, "", "this image needs a description. Say what it "+
+		s.mediaRedirect(w, r, "", s.says("this image needs a description. Say what it "+
 			"conveys, not that it is an image — or mark it decorative, which "+
-			"is a claim somebody is making rather than a box being skipped.")
+			"is a claim somebody is making rather than a box being skipped.",
+			"Say in one sentence what is in the picture, for people who cannot see it. Or tick “It is only decoration”."))
 		return
 	}
 	f.Alt, f.UploadedBy = alt, p.Name

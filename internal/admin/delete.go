@@ -87,11 +87,15 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	// caught by the publish gate afterwards, because at that point the page is
 	// gone, the complaint is about the menu, and putting it back means
 	// remembering what was in it.
+	if err := s.outOfMenus(p, []string{name}, pages); err != nil {
+		s.pagesBack(w, r, "", err.Error())
+		return
+	}
 	if blockers := s.pointingAt(name, pages); len(blockers) > 0 {
-		s.pagesBack(w, r, "", fmt.Sprintf(
+		s.pagesBack(w, r, "", s.stillUsed(name, blockers, fmt.Sprintf(
 			"%s is still used by %s. Remove those first, or they become links "+
 				"to a page that is not there.",
-			name, strings.Join(blockers, ", ")))
+			name, strings.Join(blockers, ", "))))
 		return
 	}
 
@@ -159,9 +163,10 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.auditPub(p, "page.delete", "/"+name, nil)
-	s.pagesBack(w, r, fmt.Sprintf(
+	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
-			"publishing takes it off the live site.", name), "")
+			"publishing takes it off the live site.", name),
+		"“"+wordsOf(name)+"” is taken away. Publish, and your web app is without it."), "")
 }
 
 // pointingAt names the things that would break if a page went away, by the

@@ -31,6 +31,7 @@ import (
 	"github.com/quilzo/quilzo/internal/backup"
 	"github.com/quilzo/quilzo/internal/clientip"
 	"github.com/quilzo/quilzo/internal/connect"
+	"github.com/quilzo/quilzo/internal/ical"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/upkeep"
 )
@@ -235,6 +236,9 @@ func deskStore(root, templates string) (owner string, err error) {
 	if _, err := makeStore(root); err != nil {
 		return "", err
 	}
+	if made {
+		deskClock(root, localZone())
+	}
 	if put, err := putStandardDesign(templates); err != nil {
 		return "", err
 	} else if put {
@@ -335,6 +339,20 @@ func taken(port string) bool {
 	return true
 }
 
+// deskClock takes zone, the clock of this computer, for the times of bookings and
+// events: somebody in Pokhara was shown London's, and a box asking for the
+// name of another. It is left to them where the computer does not say.
+func deskClock(root, zone string) {
+	loc := ical.Zone(zone)
+	c, err := loadConfig(root)
+	if loc == nil || err != nil || c.Raw("site.timezone") != "" {
+		return
+	}
+	if c.Set("site.timezone", loc.String(), "", resolveCaller(root, "").accepter()) == nil {
+		_ = saveConfig(root, c)
+	}
+}
+
 // deskSiteAddress says where the made site is, while it is on this computer:
 // the address follows the port, and one of its own that somebody gave it is
 // left as it is.
@@ -433,7 +451,6 @@ func asideFolder(root string, now time.Time) string {
 // use while they do, so the copy is read and checked now, and takes the
 // store's place when the studio starts next, before anything has opened it.
 func deskCopyHooks(root string, c *admin.Copy) *admin.Copy {
-	c.Aside = "before-" + time.Now().Format("2006-01-02") + "-…"
 	c.Restore = func(file io.Reader, key string, by admin.Actor) error {
 		k, err := backup.DecodeKey(key)
 		if err != nil {
@@ -448,7 +465,10 @@ func deskCopyHooks(root string, c *admin.Copy) *admin.Copy {
 			return err
 		}
 		m, err := unpackCopy(file, k, filepath.Join(next, "store"), filepath.Join(next, "templates"))
-		if err == nil {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  the copy was not opened: %v\n", err)
+			err = errors.New("that file did not open. Either it is not a copy, or not all of it is there, or the key is that of another copy. Nothing here was changed")
+		} else {
 			err = onePersons(filepath.Join(next, "store"))
 		}
 		if err != nil {
