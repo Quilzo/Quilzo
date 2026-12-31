@@ -169,14 +169,20 @@ func (c *Cloudflare) both(ctx context.Context, w Way, front, office Upload) erro
 		}
 	}
 	for _, u := range order {
+		was, there := "", u.Migration != ""
+		if there {
+			var err error
+			if was, err = c.Running(ctx, w.Account, u.Name); err != nil {
+				return err
+			}
+		}
 		if err := c.Put(ctx, w.Account, u, func(n int64) { gone += n; w.Say(Sending, gone, all) }); err != nil {
 			return err
 		}
-		if u.Migration == "" {
-			continue // Nothing of that name was running.
-		}
-		if err := c.AtOnce(ctx, w.Account, u.Name); err != nil {
-			return err
+		if there {
+			if err := c.AtOnce(ctx, w.Account, u.Name, was); err != nil {
+				return err
+			}
 		}
 	}
 	for _, u := range []Upload{front, office} {
@@ -250,6 +256,10 @@ func (c *Cloudflare) back(ctx context.Context, account string, before map[string
 	for _, name := range sorted(before) {
 		if before[name] == "" {
 			return fmt.Errorf("the new release did not work, and Cloudflare does not say what ran before: %w. Try again", why)
+		}
+		// One that was not replaced is left at what it is doing.
+		if now, err := c.Running(ctx, account, name); err == nil && now == before[name] {
+			continue
 		}
 		if err := c.Back(ctx, account, name, before[name]); err != nil {
 			return fmt.Errorf("the new release did not work: %w. The one before could not be put back (%w). "+
@@ -441,10 +451,13 @@ func (d *door) holds(ctx context.Context, site string) error {
 	return nil
 }
 
+// notOpen is public.NotOpen, which this does not import the site for.
+const notOpen, notOpenYet = "Site-Status", "not-open-yet"
+
 // serves is the site answering with a page of its own, whichever. One that has
-// published nothing says that it is not open yet, with a 503, as the platform
-// and the part around the program do when the program is not there: only the
-// program says what its page may load.
+// published nothing says that it is not open yet, with a 503, which is also what
+// comes of a program that is not there or cannot read what it is to show: only
+// the first says so in a header (public.NotOpen).
 func (d *door) serves(ctx context.Context, site string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
 	if err != nil {
@@ -455,8 +468,7 @@ func (d *door) serves(ctx context.Context, site string) error {
 		return notYet{err}
 	}
 	defer resp.Body.Close()
-	its := resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Content-Security-Policy") != ""
-	if resp.StatusCode >= 500 && !its {
+	if resp.StatusCode >= 500 && resp.Header.Get(notOpen) != notOpenYet {
 		return notYet{fmt.Errorf("the site answered %d", resp.StatusCode)}
 	}
 	return nil

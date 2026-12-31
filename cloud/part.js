@@ -88,12 +88,14 @@ export async function sealed(req, f) {
 // answered is f's answer, also at the moment the program is put in the place of
 // the one before or starts anew, which lets go of whoever was being answered.
 // What only reads is asked once more, of the one that is there now. What may
-// have been done already is not.
+// have been done already is not, and neither is one that ended by using more
+// than the platform lets it, which would end the next one too.
 async function answered(req, f) {
   try { return await f(); } catch (e) {
     console.error('answering ' + req.method + ': ' + e);
-    if (e.overloaded || (req.method !== 'GET' && req.method !== 'HEAD')) return sorry();
+    if (e.overloaded || /exceeded/i.test(e.message) || (req.method !== 'GET' && req.method !== 'HEAD')) return sorry();
   }
+  await new Promise((go) => setTimeout(go, 150));
   try { return await f(); } catch { return sorry(); }
 }
 

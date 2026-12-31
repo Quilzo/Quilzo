@@ -94,12 +94,33 @@ body{font-family:system-ui,sans-serif}
 	_, _ = io.WriteString(w, st.native(r, page, r.URL.Path, false))
 }
 
-// notOpenYet answers a page of a site that has published nothing. It looks
-// again by itself, so somebody who has just pressed Publish finds the site
-// in the tab they opened it in.
-func (st *Site) notOpenYet(w http.ResponseWriter, r *http.Request) {
+// NotOpen is the header, and what it says, by which an update of a Quilzo
+// online knows a site that has published nothing from one that is broken: both
+// answer 503 (cloudput's serves).
+const NotOpen, NotOpenYet = "Site-Status", "not-open-yet"
+
+// nothingToShow answers a page of a site none of whose content is there: it has
+// published nothing, or what it published cannot be read, and somebody who
+// comes to a shop that broke is not told that it never opened.
+func (st *Site) nothingToShow(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Retry-After", "60")
+	if st.served() != "" {
+		st.plain(w, r, http.StatusServiceUnavailable, plainPage{title: "Not just now",
+			text: "This site cannot be shown at the moment. Please try again in a few minutes.", again: 60})
+		return
+	}
+	// It looks again by itself, so somebody who has just pressed Publish finds
+	// the site in the tab they opened it in.
+	w.Header().Set(NotOpen, NotOpenYet)
 	st.plain(w, r, http.StatusServiceUnavailable, plainPage{title: "Not open yet",
 		text: "Nothing is published here so far. Once it is, this page shows it.", again: 15})
+}
+
+// whyNothing says the same to who asked for something that is no page.
+func (st *Site) whyNothing() string {
+	if st.served() != "" {
+		return "what is published cannot be read just now"
+	}
+	return "nothing is published"
 }

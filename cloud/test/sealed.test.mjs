@@ -33,8 +33,10 @@ test('a page asked for while the program is replaced comes from the new one, and
       assert.deepEqual([r.status, asked], [status, times], method);
       assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
     }
-    let asked = 0;
-    const r = await sealed(new Request('https://shop.example/'), async () => { asked++; throw Object.assign(new Error('too much'), { overloaded: true }); });
-    assert.deepEqual([r.status, asked], [503, 1]);
+    for (const e of [Object.assign(new Error('too much'), { overloaded: true }), new Error("Durable Object's isolate exceeded its memory limit and was reset.")]) {
+      let asked = 0;
+      const r = await sealed(new Request('https://shop.example/'), async () => { asked++; throw e; });
+      assert.deepEqual([r.status, asked], [503, 1], e.message);
+    }
   } finally { console.error = quiet; }
 });

@@ -353,13 +353,19 @@ func (c *Cloudflare) Running(ctx context.Context, account, name string) (string,
 // itself Cloudflare lets one that is busy go on as it was for five minutes
 // more, and who asks meanwhile is answered by it: whether the new one works, or
 // by an office that does not know the link its owner was just given.
-func (c *Cloudflare) AtOnce(ctx context.Context, account, name string) error {
-	v, err := c.Running(ctx, account, name)
+//
+// was is what ran before. While that is still what Cloudflare names, it is
+// asked again: the one before would be the one to take over.
+func (c *Cloudflare) AtOnce(ctx context.Context, account, name, was string) error {
+	var v string
+	err := again(ctx, patience/6, func() (err error) {
+		if v, err = c.Running(ctx, account, name); err == nil && (v == "" || v == was) {
+			err = notYet{fmt.Errorf("Cloudflare does not name the new release of %s yet", name)}
+		}
+		return err
+	})
 	if err != nil {
 		return err
-	}
-	if v == "" {
-		return fmt.Errorf("Cloudflare does not say what runs as %s", name)
 	}
 	return c.Back(ctx, account, name, v)
 }

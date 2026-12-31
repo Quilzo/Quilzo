@@ -21,6 +21,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 )
 
@@ -153,9 +154,9 @@ func TestStartIsEverythingInOneCommand(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("Not open yet")) {
 		t.Errorf("a site with nothing in it answers %d: %.200s", res.StatusCode, body)
-	}	// By which an update online knows it from nobody answering (cloudput's serves).
-	if res.Header.Get("Content-Security-Policy") == "" {
-		t.Error("the page that says so does not say what it may load")
+	} // By which an update online knows it from nobody answering (cloudput's serves).
+	if res.Header.Get(public.NotOpen) != public.NotOpenYet {
+		t.Error("the page does not say so in its header")
 	}
 
 	pol, err := loadPolicy(root)

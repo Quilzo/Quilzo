@@ -28,6 +28,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/public"
 )
 
 const acct = "0123456789abcdef0123456789abcdef"
@@ -52,6 +54,10 @@ type world struct {
 	// the next is to take over at once; broken is one that never answers.
 	ran  map[string][]string
 	busy map[string]string
+	// stale is how many times the one before is still said to be running, and
+	// stays has nothing but the last one put there taken.
+	stale int
+	stays bool
 	// site answers for the site's own page.
 	site   func(http.ResponseWriter)
 	broken string
@@ -140,6 +146,10 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 				no(400, 10001, "not a deployment")
 				return
 			}
+			if all := w.ran[name]; w.stays && in.Versions[0].ID != all[len(all)-1] {
+				no(400, 10021, "a class was added")
+				return
+			}
 			w.ran[name] = append(w.ran[name], in.Versions[0].ID)
 			if in.Update.Mode == "immediate" {
 				w.busy[name] = in.Versions[0].ID
@@ -148,7 +158,12 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var out []any
-		for _, id := range slices.Backward(w.ran[name]) {
+		all := w.ran[name]
+		if w.stale > 0 && len(all) > 1 {
+			w.stale--
+			all = all[:len(all)-1]
+		}
+		for _, id := range slices.Backward(all) {
 			out = append(out, map[string]any{"id": "d-" + id, "versions": []any{map[string]any{"version_id": id, "percentage": 100}}})
 		}
 		say(200, map[string]any{"deployments": out})
@@ -444,7 +459,17 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.order, w.calls = nil, 0
+	ran := maps.Clone(w.busy)
+	// Cloudflare may go on naming the one before for a moment.
+	patience = 12 * time.Second
+	was := c.Client.Transport
+	c.Client.Transport = after(func(r *http.Request) {
+		if r.Method == http.MethodPut {
+			w.stale = 1
+		}
+	}, was)
 	link, err := c.Renew(t.Context(), ask, at)
+	c.Client.Transport = was
 	if err != nil || link != "" {
 		t.Fatalf("%q, %v", link, err)
 	}
@@ -452,8 +477,8 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 		t.Errorf("put there in the order %v", w.order)
 	}
 	for _, name := range w.order {
-		if all := w.ran[name]; w.runs(name) != all[len(all)-1] {
-			t.Errorf("%s still runs %s of %v", name, w.runs(name), all)
+		if w.runs(name) == ran[name] {
+			t.Errorf("%s still runs %s of %v", name, ran[name], w.ran[name])
 		}
 	}
 	if w.given("shop-office", "BEGIN")+w.given("shop-office", "MOVE") != "" {
@@ -498,7 +523,7 @@ func TestAReleaseThatDoesNotWorkIsTakenBack(t *testing.T) {
 		}
 		// One that cannot be put back is said to be so.
 		w.broken = fmt.Sprintf("%s-%d", broken, len(w.ran[broken])+1)
-		w.refuse = map[string]string{"POST /accounts/" + acct + "/workers/scripts/shop/deployments": "a class was added"}
+		w.stays = true
 		if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "could not be put back") {
 			t.Errorf("%s broke for good: %v", broken, err)
 		}
@@ -516,7 +541,7 @@ func TestASiteThatIsNotOpenYetIsUpdated(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.site = func(rec http.ResponseWriter) {
-		rec.Header().Set("Content-Security-Policy", "default-src 'none'")
+		rec.Header().Set(public.NotOpen, public.NotOpenYet)
 		http.Error(rec, "Not open yet", 503)
 	}
 	if _, err := c.Renew(t.Context(), ask, at); err != nil {
@@ -527,6 +552,39 @@ func TestASiteThatIsNotOpenYetIsUpdated(t *testing.T) {
 		t.Errorf("a site without its program passed for one that works: %v", err)
 	}
 }
+
+// What stops between the two parts goes back to what ran, and an office that was
+// not replaced is not started anew for it.
+func TestAReleaseThatStopsHalfwayIsTakenBack(t *testing.T) {
+	quickly(t)
+	w, c := newWorld(t)
+	ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
+	at, _, err := c.PutOnline(t.Context(), ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, office := w.runs("shop"), slices.Clone(w.ran["shop-office"])
+	w.refuse["PUT /accounts/"+acct+"/workers/scripts/shop-office"] = "too much"
+	if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "too much") || !strings.Contains(err.Error(), "the one before it runs again") {
+		t.Errorf("it said %v", err)
+	}
+	if w.runs("shop") != site || !slices.Equal(w.ran["shop-office"], office) {
+		t.Errorf("the site runs %s, not %s, and the office was put %v, not %v", w.runs("shop"), site, w.ran["shop-office"], office)
+	}
+}
+
+// after is a transport that tells f of each request once it is answered.
+func after(f func(*http.Request), t http.RoundTripper) http.RoundTripper {
+	return tripper(func(r *http.Request) (*http.Response, error) {
+		resp, err := t.RoundTrip(r)
+		f(r)
+		return resp, err
+	})
+}
+
+type tripper func(*http.Request) (*http.Response, error)
+
+func (t tripper) RoundTrip(r *http.Request) (*http.Response, error) { return t(r) }
 
 // quickly has what waits for the internet wait for hardly anything.
 func quickly(t *testing.T) {

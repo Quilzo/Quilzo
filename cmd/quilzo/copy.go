@@ -58,15 +58,15 @@ func copyHooks(root, templates string) *admin.Copy {
 // onlineFile says where this store's Quilzo is online.
 const onlineFile = "online.json"
 
-// begunFile holds the digest of the last secret the platform gave for a way in
-// (wayBack).
-const begunFile = "begun"
+// begunFile holds the digest of the first secret the platform gave for a way
+// in, and begunSinceFile those of the later ones (wayBack).
+const begunFile, begunSinceFile = "begun", "begun-since"
 
 // stays are the files that do not move: what only this computer has a use
 // for, or only its address.
 func stays(rel string) bool {
 	switch rel {
-	case onlineFile, begunFile, "passkeys.json", "tokens.json", "enrolments.json", "lockout.json", "auditlog.dir":
+	case onlineFile, begunFile, begunSinceFile, "passkeys.json", "tokens.json", "enrolments.json", "lockout.json", "auditlog.dir":
 		return true
 	}
 	return rel == "browser" || strings.HasPrefix(rel, "browser/")

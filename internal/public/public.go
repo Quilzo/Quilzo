@@ -1057,7 +1057,7 @@ func (st *Site) searchAPI(w http.ResponseWriter, r *http.Request) {
 
 	visible, oids, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	results := st.searchVisible(q, visible, oids, 20)
@@ -1317,7 +1317,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	pages, tree, err := st.pages()
 	if err != nil {
-		st.notOpenYet(w, r)
+		st.nothingToShow(w, r)
 		return
 	}
 	body, ok := pages[name]
@@ -2111,7 +2111,7 @@ func (st *Site) robots(w http.ResponseWriter, r *http.Request) {
 func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	pages, _, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	names := make([]string, 0, len(pages))

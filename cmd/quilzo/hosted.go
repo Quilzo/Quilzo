@@ -8,9 +8,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,8 +63,9 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 	}
 	// What the public part needs made, and cannot make: its forms' and its
 	// newsletter's keys, and the folders it writes to.
+	var refused foldersRefused
 	switch _, err := prepareSite(root, true); {
-	case errors.Is(err, fs.ErrPermission):
+	case errors.As(err, &refused):
 		// The public part keeps those folders, and is still the release before
 		// this one, which knows nothing of one that is new. It makes them when
 		// it starts anew, in a minute or two, and an owner who could not get in
@@ -90,17 +91,25 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 // wayBack is for an owner who lost their passkey: there is no command to run
 // where there is no computer. Whoever holds the platform's account can put
 // another Quilzo there altogether, so a new Begin set by them makes a link for
-// an administrator, once: the last one is remembered, by its digest.
+// an administrator, once: each is remembered, by its digest. The first has a
+// file that is never written again, and the later ones another: a release that
+// is put back comes with the secret it was given then, and one from before this
+// takes any but the one in the first file for new.
 func wayBack(root string, at hostedAt, by *Caller) error {
 	if at.Begin == "" {
 		return nil
 	}
-	f, sum := filepath.Join(root, begunFile), fmt.Sprintf("%x", sha256.Sum256([]byte(at.Begin)))
+	f, since := filepath.Join(root, begunFile), filepath.Join(root, begunSinceFile)
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(at.Begin)))
 	was, err := atomicfile.Read(f)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if string(was) == sum {
+	later, err := atomicfile.Read(since)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if string(was) == sum || slices.Contains(strings.Fields(string(later)), sum) {
 		return nil
 	}
 	if len(was) > 0 && enteredBefore(root) {
@@ -116,7 +125,10 @@ func wayBack(root string, at hostedAt, by *Caller) error {
 			return err
 		}
 	}
-	return atomicfile.Write(f, []byte(sum), 0o600)
+	if len(was) == 0 {
+		return atomicfile.Write(f, []byte(sum), 0o600)
+	}
+	return atomicfile.Write(since, append(later, sum+"\n"...), 0o600)
 }
 
 // hostedSettings are what the platform decides: that it ends TLS, and says who

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -114,7 +115,7 @@ func prepareSite(root string, strict bool) ([]string, error) {
 	}
 	dirs, files := siteWritable(root)
 	var made []string
-	var refused error
+	var refused []error
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			if !strict && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)) {
@@ -124,7 +125,7 @@ func prepareSite(root string, strict bool) ([]string, error) {
 			}
 			// The others are made all the same, for who can do without one
 			// (prepareHosted).
-			refused = errors.Join(refused, fmt.Errorf("making %s for the confined site: %w", d, err))
+			refused = append(refused, fmt.Errorf("making %s for the confined site: %w", d, err))
 			continue
 		}
 		made = append(made, d)
@@ -132,12 +133,26 @@ func prepareSite(root string, strict bool) ([]string, error) {
 	for _, f := range files {
 		h, err := os.OpenFile(f, os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
-			return nil, fmt.Errorf("making %s for the confined site: %w", f, err)
+			return nil, errors.Join(append(refused, fmt.Errorf("making %s for the confined site: %w", f, err))...)
 		}
 		_ = h.Close()
 	}
-	return append(made, files...), refused
+	made = append(made, files...)
+	if len(refused) == 0 {
+		return made, nil
+	}
+	err := errors.Join(refused...)
+	if slices.ContainsFunc(refused, func(e error) bool { return !errors.Is(e, fs.ErrPermission) }) {
+		return made, err
+	}
+	return made, foldersRefused{err}
 }
+
+// foldersRefused is that everything is ready but some folders, which whoever
+// asked may not make.
+type foldersRefused struct{ error }
+
+func (e foldersRefused) Unwrap() error { return e.error }
 
 // errWritableAPIConfined refuses a writable content API on a site that is
 // confined. A PUT writes the draft: the object store, the refs, the ref lock
