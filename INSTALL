@@ -84,7 +84,7 @@ it and choose Uninstall.
 
 That takes the program, its place in the Start menu and its evening job away.
 The files it sorted stay where they are.  What you made stays too, in the
-folder named below: delete that folder yourself if you want it gone.  Pages
+folders named below: delete them yourself if you want them gone.  Pages
 you put online stay online until you take them down, so do that first, on the
 screen Put it online.
 
@@ -92,12 +92,15 @@ screen Put it online.
 Where things are kept
 =====================
 
+     %USERPROFILE%\Quilzo              your web app, with its pictures and all
+                                       its earlier versions
+     %LOCALAPPDATA%\Quilzo             your talks, your settings and the list of
+                                       what was moved
      %LOCALAPPDATA%\Programs\Quilzo    the program
-     %LOCALAPPDATA%\Quilzo             what is yours: your talks, your settings,
-                                       the list of what was moved, your web app
 
-Paste either into the address line of a folder window to open it.  Your
-Downloads stay in your Downloads folder.
+Paste any of them into the address line of a folder window to open it.  The
+first two are yours, and stay when Quilzo is taken away.  Your Downloads stay
+in your Downloads folder.
 
 
 Checking a file
