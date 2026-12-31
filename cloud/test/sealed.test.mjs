@@ -22,3 +22,19 @@ test('nothing is answered over plain http, and a browser is told to stay on http
   assert.equal(own.status, 304);
   assert.equal(own.headers.get('strict-transport-security'), 'max-age=5');
 });
+
+test('a page asked for while the program is replaced comes from the new one, and nothing is done twice', async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    for (const [method, broken, status, times] of [['GET', 1, 200, 2], ['HEAD', 1, 200, 2], ['POST', 1, 503, 1], ['GET', 9, 503, 2]]) {
+      let asked = 0;
+      const f = async () => { if (++asked <= broken) throw new Error('its code was updated'); return new Response(null, { status: 200 }); };
+      const r = await sealed(new Request('https://shop.example/', { method }), f);
+      assert.deepEqual([r.status, asked], [status, times], method);
+      assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
+    }
+    let asked = 0;
+    const r = await sealed(new Request('https://shop.example/'), async () => { asked++; throw Object.assign(new Error('too much'), { overloaded: true }); });
+    assert.deepEqual([r.status, asked], [503, 1]);
+  } finally { console.error = quiet; }
+});

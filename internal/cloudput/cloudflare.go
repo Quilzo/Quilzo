@@ -349,11 +349,28 @@ func (c *Cloudflare) Running(ctx context.Context, account, name string) (string,
 	return got.Deployments[0].Versions[0].ID, nil
 }
 
-// Back has a version from before answer again. What the program keeps is not
-// touched by it, and Cloudflare refuses one from before a change to that.
+// AtOnce has what was just put there take the place of what is running. By
+// itself Cloudflare lets one that is busy go on as it was for five minutes
+// more, and who asks meanwhile is answered by it: whether the new one works, or
+// by an office that does not know the link its owner was just given.
+func (c *Cloudflare) AtOnce(ctx context.Context, account, name string) error {
+	v, err := c.Running(ctx, account, name)
+	if err != nil {
+		return err
+	}
+	if v == "" {
+		return fmt.Errorf("Cloudflare does not say what runs as %s", name)
+	}
+	return c.Back(ctx, account, name, v)
+}
+
+// Back has a version from before answer again, and at once. What the program
+// keeps is not touched by it, and Cloudflare refuses one from before a change
+// to that.
 func (c *Cloudflare) Back(ctx context.Context, account, name, version string) error {
 	return c.send(ctx, http.MethodPost, "/accounts/"+account+"/workers/scripts/"+name+"/deployments?force=true", map[string]any{
-		"strategy": "percentage", "versions": []map[string]any{{"percentage": 100, "version_id": version}}}, nil)
+		"strategy": "percentage", "versions": []map[string]any{{"percentage": 100, "version_id": version}},
+		"code_update_strategy": map[string]string{"mode": "immediate"}}, nil)
 }
 
 // Open gives a program its address under workers.dev.

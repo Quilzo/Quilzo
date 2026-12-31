@@ -47,19 +47,16 @@ type world struct {
 	// drop is how many answers are lost on the way, of every three.
 	drop, calls int
 	refuse      map[string]string
-	// ran is the versions of each program, the one that runs last; broken is
-	// one that never answers.
+	// ran is the versions of each program that were put there, the last one
+	// last; busy is the one of them that answers, which goes on doing so until
+	// the next is to take over at once; broken is one that never answers.
 	ran    map[string][]string
+	busy   map[string]string
 	broken string
 }
 
 // runs is the version of a program that answers now.
-func (w *world) runs(name string) string {
-	if all := w.ran[name]; len(all) > 0 {
-		return all[len(all)-1]
-	}
-	return ""
-}
+func (w *world) runs(name string) string { return w.busy[name] }
 
 func (w *world) RoundTrip(r *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
@@ -134,6 +131,7 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 					ID         string `json:"version_id"`
 					Percentage int
 				}
+				Update struct{ Mode string } `json:"code_update_strategy"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			if in.Strategy != "percentage" || len(in.Versions) != 1 || in.Versions[0].Percentage != 100 || !slices.Contains(w.ran[name], in.Versions[0].ID) {
@@ -141,6 +139,9 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 				return
 			}
 			w.ran[name] = append(w.ran[name], in.Versions[0].ID)
+			if in.Update.Mode == "immediate" {
+				w.busy[name] = in.Versions[0].ID
+			}
 			say(200, nil)
 			return
 		}
@@ -187,9 +188,12 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 		}
 		w.made[name] = meta
 		if w.ran == nil {
-			w.ran = map[string][]string{}
+			w.ran, w.busy = map[string][]string{}, map[string]string{}
 		}
 		w.ran[name] = append(w.ran[name], fmt.Sprintf("%s-%d", name, len(w.ran[name])+1))
+		if w.busy[name] == "" {
+			w.busy[name] = w.ran[name][0]
+		}
 		w.order = append(w.order, name)
 		say(200, nil)
 	case at == "/zones":
@@ -441,6 +445,11 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 	}
 	if !slices.Equal(w.order, []string{"shop", "shop-office"}) {
 		t.Errorf("put there in the order %v", w.order)
+	}
+	for _, name := range w.order {
+		if all := w.ran[name]; w.runs(name) != all[len(all)-1] {
+			t.Errorf("%s still runs %s of %v", name, w.runs(name), all)
+		}
 	}
 	if w.given("shop-office", "BEGIN")+w.given("shop-office", "MOVE") != "" {
 		t.Error("a secret was set anew that nobody asked for")

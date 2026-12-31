@@ -172,6 +172,12 @@ func (c *Cloudflare) both(ctx context.Context, w Way, front, office Upload) erro
 		if err := c.Put(ctx, w.Account, u, func(n int64) { gone += n; w.Say(Sending, gone, all) }); err != nil {
 			return err
 		}
+		if u.Migration == "" {
+			continue // Nothing of that name was running.
+		}
+		if err := c.AtOnce(ctx, w.Account, u.Name); err != nil {
+			return err
+		}
 	}
 	for _, u := range []Upload{front, office} {
 		if err := c.Open(ctx, w.Account, u.Name); err != nil {

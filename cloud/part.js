@@ -78,11 +78,23 @@ export async function sealed(req, f) {
     url.protocol = 'https:';
     return new Response(null, { status: 308, headers: { location: url.href, 'cache-control': 'no-store' } });
   }
-  const its = await f(url), H = 'strict-transport-security';
+  const its = await answered(req, () => f(url)), H = 'strict-transport-security';
   if (its.headers.has(H)) return its;
   const a = new Response(its.body, its); // the other's headers cannot be written
   a.headers.set(H, 'max-age=31536000');
   return a;
+}
+
+// answered is f's answer, also at the moment the program is put in the place of
+// the one before or starts anew, which lets go of whoever was being answered.
+// What only reads is asked once more, of the one that is there now. What may
+// have been done already is not.
+async function answered(req, f) {
+  try { return await f(); } catch (e) {
+    console.error('answering ' + req.method + ': ' + e);
+    if (e.overloaded || (req.method !== 'GET' && req.method !== 'HEAD')) return sorry();
+  }
+  try { return await f(); } catch { return sorry(); }
 }
 
 // sorry is the answer when there is none.

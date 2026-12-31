@@ -8,7 +8,8 @@
   // people's sign-in and share links, and who asked.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "rules": [{ "type": "ESModule", "globs": ["*.js"] }, { "type": "CompiledWasm", "globs": ["*.wasm"] }],
-  "durable_objects": { "bindings": [{ "name": "FRONT", "class_name": "Front" }] },
+  // A new release takes over at once, and not when the last one rests.
+  "durable_objects": { "bindings": [{ "name": "FRONT", "class_name": "Front" }], "code_update_strategy": { "mode": "immediate" } },
   "migrations": [{ "tag": "1", "new_sqlite_classes": ["Front"] }],
   "services": [{ "binding": "OFFICE", "service": "quilzo-office", "entrypoint": "ForFront" }]
 }
