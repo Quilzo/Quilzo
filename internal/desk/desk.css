@@ -220,7 +220,9 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .offer { grid-template-columns: auto minmax(0, 1fr); } .offer .acts { grid-column: 2; justify-content: flex-start; }
   .names li { flex-wrap: wrap; } .names li > span { flex: 1 1 12rem; }
 }
-@media (max-height: 40rem) { .hero { display: none; } .fresh.talk .ask { padding-bottom: 1.35rem; } }
+/* On a small screen all that can be begun is seen at once. */
+@media (max-height: 58rem) { .hero { display: none; } .fresh.talk .ask { padding-bottom: 1.35rem; } .fresh.talk .scroll { padding-top: 1.4rem; } .hello { gap: .9rem; } }
+@media (max-height: 46rem) { .hello h1 { font: var(--headline-lg); font-weight: var(--weight-medium); } .hello p { font: var(--title-md); font-weight: var(--weight-regular); } .hello button.do { min-height: 48px; } .offer { padding-block: .6rem; } }
 @media (prefers-reduced-motion: no-preference) {
   article.new, .hello > * { animation: come var(--motion-slow-spatial-duration) var(--motion-slow-spatial) backwards, show var(--motion-slow-effects-duration) var(--motion-slow-effects) backwards; }
   .hello > :nth-child(2) { animation-delay: 60ms; } .hello > :nth-child(3) { animation-delay: 120ms; } .hello > :nth-child(4) { animation-delay: 180ms; } .hello > :nth-child(5) { animation-delay: 240ms; }

@@ -133,6 +133,17 @@ func (t *whole) hand(w top, args ...string) string {
 	return string(out)
 }
 
+// reads gives what a screen reader finds in a window, once some of it is
+// there.
+func (t *whole) reads(w top, want ...string) (s string) {
+	t.Helper()
+	t.until(fmt.Sprintf("“%s” reads %q", w.title, want), 30*time.Second, func() bool {
+		s = t.hand(w, "-Read")
+		return !slices.ContainsFunc(want, func(x string) bool { return !strings.Contains(s, x) })
+	})
+	return s
+}
+
 func (t *whole) press(w top, name string) { t.Helper(); t.hand(w, "-Name", name) }
 
 func (t *whole) say(w top, s string) {
@@ -262,10 +273,10 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.limit("the window", took, 3*time.Second)
 	w = t.window("Quilzo", time.Second)
 	t.until("it is the one that is kept", 5*time.Second, func() bool { return slices.Contains(winshell.Running(t.h.folder), w.pid) })
-	if s := t.hand(w, "-Read"); !strings.Contains(s, "Make a web app") || strings.Contains(s, "Put it on this PC") {
+	if s := t.reads(w, "Make a web app"); strings.Contains(s, "Put it on this PC") {
 		t.Errorf("the first screen reads:\n%s", s)
 	}
-	t.memory("with the first screen", 330)
+	t.memory("with the first screen", 210)
 
 	t.Log("— a web app is made")
 	t.say(w, "make a website for Asha’s bakery")
@@ -274,11 +285,9 @@ func TestTheWholeOfIt(tt *testing.T) {
 	start := time.Now()
 	web := t.window("What shall it be?", 30*time.Second)
 	t.limit("the first page of the studio", time.Since(start), 8*time.Second)
-	if s := t.hand(web, "-Read"); !strings.Contains(s, "What shall it be?") {
-		t.Errorf("the page reads:\n%s", s)
-	}
+	t.reads(web, "What shall it be?")
 	t.picture("studio")
-	t.memory("with a web app open", 520)
+	t.memory("with a web app open", 420)
 	for _, o := range windows() {
 		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
 			t.Errorf("a black window is on the screen: %+v", o)
@@ -304,7 +313,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 		winshell.End(pid)
 	}
 	stopped := t.window("Your web app – Quilzo", 10*time.Second)
-	t.until("it says so", 10*time.Second, func() bool { return strings.Contains(t.hand(stopped, "-Read"), "This part of Quilzo stopped.") })
+	t.reads(stopped, "This part of Quilzo stopped.")
 	t.picture("stopped")
 	t.press(stopped, "Open again")
 	web = t.window("What shall it be?", 20*time.Second)
@@ -325,9 +334,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.Log("— a newer one is opened from Downloads while the older is open")
 	open(t.h.exe())
 	w = t.window("Quilzo", 20*time.Second)
-	if s := t.hand(w, "-Read"); !strings.Contains(s, "Asha’s bakery") || !strings.Contains(s, "Open my web app") {
-		t.Errorf("the first screen does not know the web app:\n%s", s)
-	}
+	t.reads(w, "Asha’s bakery", "Open my web app")
 	t.press(w, "Open my web app")
 	t.window("The stand-in studio", 20*time.Second)
 	old := w.pid
@@ -379,7 +386,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work stays: %s", s)
 	}
-	if s := t.box("Quilzo is off this PC.", 1); !strings.Contains(s, work) {
+	if s := t.box("Quilzo is off this PC.", 2); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work is: %s", s)
 	}
 	_ = remove.Wait()

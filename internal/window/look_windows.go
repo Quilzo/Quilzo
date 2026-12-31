@@ -218,12 +218,12 @@ func Alone() {
 
 // Say shows a few words in a box of Windows' own, for when there is no
 // window to say them in.
-func Say(title, text string) { box(title, text, 0x40) }
+func Say(title, text string) { box(0, title, text, 0x40) }
 
 // Agree asks something in such a box and says whether the answer was yes.
-func Agree(title, text string) bool { return box(title, text, 0x4|0x20) == 6 }
+func Agree(title, text string) bool { return box(0, title, text, 0x4|0x20) == 6 }
 
-func box(title, text string, kind uintptr) uintptr {
-	r, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), kind|0x10000) // before other windows
+func box(over uintptr, title, text string, kind uintptr) uintptr {
+	r, _, _ := messageBox.Call(over, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), kind|0x10000) // before other windows
 	return r
 }

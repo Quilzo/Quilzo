@@ -21,10 +21,6 @@ import (
 	"github.com/quilzo/quilzo/internal/winshell"
 )
 
-// studioExe is the second program, which makes web apps. It lies beside this
-// one.
-const studioExe = "quilzo-studio.exe"
-
 // studioSum is the SHA-256 of the studio this program belongs to, set when
 // it is built. Beside this program may be the Downloads folder, where any
 // page can put a file of any name.

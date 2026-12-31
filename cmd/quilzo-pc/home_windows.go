@@ -244,6 +244,7 @@ func uninstall(h *home, work string) error {
 // finish removes the programs and what only they need. What the person made,
 // said and set stays.
 func finish(h *home, state, work string) error {
+	defer winshell.Gone()
 	for end := time.Now().Add(20 * time.Second); len(winshell.Running(h.folder)) > 0 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 	}
 	left := h.programsGone()
