@@ -234,3 +234,31 @@ func FuzzWorkbookRead(f *testing.F) {
 		}
 	})
 }
+
+// Money in a workbook is read as its cell shows it, sign and all: the file
+// holds 12 and says how to draw it.
+func TestAWorkbooksMoneyIsReadAsItIsShown(t *testing.T) {
+	for _, c := range []struct {
+		n            float64
+		format, want string
+	}{
+		{12, `"£"#,##0.00`, "£12.00"}, {12.5, `[$£-809]#,##0.00;[Red]-[$£-809]#,##0.00`, "£12.50"}, {9, `_-[$€-2]\ * #,##0.00_-`, "€9.00"},
+		{12, `\$#,##0`, "$12"}, {1200, `[$¥-411]#,##0`, "¥1200"}, {-3, `£#,##0.00`, "-£3.00"}, {12, "#,##0.00", "12.00"}, {0.125, "£0.00", "£0.125"},
+		{12, `0.00" kr"`, "12"}, {12, `#,##0.00\ [$CHF]`, "12"}, {3, `0" kg"`, "3"}, {3, `0.000`, "3"}, {3, "0%", "3"}, {3, "", "3"},
+	} {
+		if got := shapeOf(c.format).of(c.n); got != c.want {
+			t.Errorf("%v shown by %q is read as %q, want %q", c.n, c.format, got, c.want)
+		}
+	}
+	parts := workbookParts([3]string{"Prices", "visible", `<row r="1">` + words("A1", "Name") + words("B1", "Price") + `</row>` +
+		`<row r="2">` + words("A2", "Oat shampoo") + `<c r="B2" s="3"><v>12</v></c></row>` + `<row r="3">` + words("A3", "Slicker brush") + `<c r="B3" s="4"><v>9</v></c></row>`})
+	parts["xl/styles.xml"] = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;£&quot;#,##0.00"/></numFmts>` +
+		`<cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="20"/><xf numFmtId="164"/><xf numFmtId="44"/></cellXfs></styleSheet>`
+	_, rows, _, err := Table(zipped(t, parts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0][1] != "£12.00" || rows[1][1] != "9.00" {
+		t.Errorf("read as %q", rows)
+	}
+}

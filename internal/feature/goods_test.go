@@ -4,6 +4,8 @@
 package feature
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
@@ -83,6 +85,40 @@ func withID(r map[string]any) map[string]any {
 }
 
 // Prices in whatever way they are written, in one column and in no other.
+func TestAWorkbookOfPricesIsAShopPage(t *testing.T) {
+	const main, rels = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`, `http://schemas.openxmlformats.org/officeDocument/2006/relationships`
+	cell := func(at, says string) string {
+		return `<c r="` + at + `" t="inlineStr"><is><t>` + says + `</t></is></c>`
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for name, body := range map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"xl/workbook.xml":     `<workbook ` + main + ` xmlns:r="` + rels + `"><sheets><sheet name="Prices" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="` + rels + `/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="` + rels + `/styles" Target="styles.xml"/></Relationships>`,
+		"xl/styles.xml": `<styleSheet ` + main + `><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;£&quot;#,##0.00"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`,
+		"xl/worksheets/sheet1.xml": `<worksheet ` + main + `><sheetData><row r="1">` + cell("A1", "Name") + cell("B1", "Price") + `</row><row r="2">` +
+			cell("A2", "Oat shampoo") + `<c r="B2" s="1"><v>12</v></c></row><row r="3">` + cell("A3", "Brush") + `<c r="B3" s="1"><v>9</v></c></row></sheetData></worksheet>`,
+	} {
+		f, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write([]byte(`<?xml version="1.0"?>` + body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	in, err := InferIn("shampoos", out.Bytes(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Rows) != 2 || fmt.Sprint(in.Rows[0]["price"]) != "1200" || in.Rows[0]["currency"] != "GBP" {
+		t.Errorf("read as %+v", in.Rows)
+	}
+}
+
 func TestThePricesOfASheet(t *testing.T) {
 	for what, c := range map[string]struct {
 		body, home, want string
