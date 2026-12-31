@@ -36,6 +36,10 @@
 accounts, a chatbot: you ask in your own words and see each change beside the
 conversation. Nothing is public until you press Publish, and you can always go back.
 
+**Or press it, and change it yourself.** Any word, picture or part of
+[a page](docs/cms.md#changing-a-page-by-pressing-on-it), with an Undo that is always in
+the same place. No model is needed.
+
 **Then the agent stays, and does the work.** It drafts the replies, sorts the enquiries
 and writes Friday's newsletter. You approve what goes out.
 
