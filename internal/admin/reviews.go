@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/rated"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Reviews (internal/rated): what customers said, the owner's answer under
@@ -103,7 +105,26 @@ func (s *Server) showReviews(w http.ResponseWriter, r *http.Request, p principal
 	}
 	s.render(w, r, "reviews.html", map[string]any{"Title": "Reviews", "Nav": "reviews", "Principal": p, "Message": message, "Error": problem,
 		"Now": now, "Rows": rows, "Bars": bars, "Waiting": waiting, "More": len(now.All) - len(rows), "Reasons": rated.Reasons, "MaxAnswer": rated.MaxAnswer,
+		"Shown":     s.liveSection("reviews"),
 		"CanAnswer": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed})
+}
+
+// liveSection says whether a page that visitors read has a section of a kind.
+func (s *Server) liveSection(kind string) bool {
+	pages, err := site.PagesAt(s.Store, site.RefLive)
+	if err != nil {
+		return false
+	}
+	for _, body := range site.Visible(pages, time.Now()) {
+		m, _ := body.(map[string]any)
+		list, _ := m["sections"].([]any)
+		for _, sec := range list {
+			if one, _ := sec.(map[string]any); one[kind] != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Server) handleReviewsDo(w http.ResponseWriter, r *http.Request) {

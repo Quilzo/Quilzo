@@ -1430,6 +1430,10 @@ quilzo pay voucher                        # how often each was used
 quilzo pay voucher stop WELCOME10
 ```
 
+A code takes something off; it is not a gift voucher somebody can spend. To sell
+one of those, add it to what you sell as any other thing, "Gift voucher, £45",
+write down who bought it, and take it off by hand when it is brought to you.
+
 A restricted key has to be allowed to write Coupons and Promotion Codes for this,
 beside Prices, Products and Payment Links.
 

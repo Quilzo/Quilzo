@@ -96,6 +96,9 @@ var Kinds = []Kind{
 	{"dentist", "Dentist", "Dentist"},
 	{"clinic", "Doctor or clinic", "MedicalClinic"},
 	{"vet", "Vet", "VeterinaryCare"},
+	// schema.org has no word for a groomer or a dog walker, and one for a
+	// shop that sells pets would say something else of them.
+	{"pets", "Pet care or grooming", "LocalBusiness"},
 	{"childcare", "Childcare", "ChildCare"},
 	{"plumber", "Plumber", "Plumber"},
 	{"electrician", "Electrician", "Electrician"},

@@ -8,7 +8,7 @@
 <section aria-labelledby="reviews-sum" class="card">
 {{if .Now.Sum.Count}}<h2 id="reviews-sum">{{.Now.Sum.Average}} out of 5, from {{if eq .Now.Sum.Count 1}}1 customer{{else}}{{.Now.Sum.Count}} customers{{end}}</h2>
 <ul class="star-bars">{{range .Bars}}<li><span>{{.N}} {{if eq .N 1}}star{{else}}stars{{end}}</span> <meter min="0" max="100" value="{{.Share}}" aria-label="{{.N}} stars"></meter> <span>{{.Count}}</span></li>{{end}}</ul>
-<p>Put a <strong>reviews</strong> section on a page, under <a href="/sections">Sections</a> or in the page’s editor, and it shows these.</p>
+{{if not .Shown}}<p>Put a <strong>reviews</strong> section on a page, under <a href="/sections">Sections</a> or in the page’s editor, and it shows these.</p>{{end}}
 {{else}}<h2 id="reviews-sum">Nobody has said how it was yet</h2>
 <p>The thank-you letter asks every customer, and what they say is here and on any page with a <strong>reviews</strong> section.</p>{{end}}
 {{if not .Now.Asking}}<p class="notice" role="status">Nobody is being asked: the thank-you letter is not going out.</p>

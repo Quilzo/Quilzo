@@ -124,3 +124,17 @@ func TestWhereIsAsTheySayTheyWork(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who grooms dogs is not "Something else".
+func TestThereIsAKindForPetCare(t *testing.T) {
+	d, err := Details{Kind: "pets", Reach: Visit}.Checked()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Text("Muddy Paws", time.Now()); !strings.Contains(got, "Pet care or grooming") {
+		t.Errorf("it says %q", got)
+	}
+	if got := d.LD("Muddy Paws", "", "https://paws.example", time.Now()); !strings.Contains(got, `"LocalBusiness"`) {
+		t.Errorf("a search engine is told %q", got)
+	}
+}

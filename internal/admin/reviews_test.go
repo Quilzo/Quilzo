@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/rated"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 func reviewsOver(a *rated.Answers, all ...rated.Entry) *ReviewHooks {
@@ -50,6 +51,21 @@ func TestReviewsScreen(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q on the page", want)
 		}
+	}
+	// The way to show them is said until a page does.
+	const hint = "Put a <strong>reviews</strong> section on a page"
+	if !strings.Contains(page, hint) {
+		t.Error("nothing says how to show them on a page")
+	}
+	c, err := site.SaveDraft(srv.Store, map[string]any{"index": map[string]any{"title": "Home", "sections": []any{map[string]any{"reviews": map[string]any{"title": "What people say"}}}}}, "live", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Store.SetRef(site.RefLive, c); err != nil {
+		t.Fatal(err)
+	}
+	if page := get(t, srv, "/reviews", token).Body.String(); strings.Contains(page, hint) || !strings.Contains(page, "3.5 out of 5") {
+		t.Error("a page shows them already, and the screen still says to put them on one")
 	}
 	do := func(v url.Values) *url.URL {
 		t.Helper()

@@ -160,6 +160,13 @@ func (s *Server) handleLettersDo(w http.ResponseWriter, r *http.Request) {
 			said = "It says the usual words again."
 		} else {
 			o.Subject, o.Words = r.PostFormValue("subject"), r.PostFormValue("words")
+			switch {
+			case o.Off:
+				said = "Kept. This letter does not go out until you tick “Send this one” again."
+			case strings.TrimSpace(o.Words) == "":
+				// Emptied, a letter has the words it came with.
+				said = "It says the usual words again."
+			}
 		}
 		if err = s.Letters.Set(kind, o, p.actor()); err != nil {
 			row := letterRow{Problem: asNotice(err.Error())}
