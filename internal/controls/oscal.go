@@ -51,7 +51,7 @@ func ComponentDefinition(version string, params []oscal.SetParameter, at time.Ti
 	}
 	comp := oscal.DefinedComponent{
 		UUID: compID, Type: "software", Title: "Quilzo",
-		Description: "Quilzo is " + quilzoIs + ", with the Go standard library as its only dependency.",
+		Description: "Quilzo is " + quilzoIs + ". Its only dependency is the Go standard library.",
 		Purpose:     "To publish and administer sites and run agents under one access policy and one audit log.",
 		Props:       []oscal.Prop{{Name: "version", Value: version}},
 		ControlImplementations: []oscal.ControlImplementation{{

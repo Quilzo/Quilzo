@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Command quilzo is a web app builder, where one AI agent builds the web app
-// and then does its daily work within limits the program holds: the command line, the admin, the assistant,
-// the public site and the interface for agents, in one program.
+// Command quilzo is the engine under Quilzo, the program for Windows that one
+// person uses on their own computer (cmd/quilzo-pc): the command line, the
+// admin, the assistant, the public site and the interface for agents, in one
+// program. The window shows the part of it that one person needs.
 //
 // The command line came first and that ordering was deliberate. A CMS whose
 // primitives only exist behind a web UI cannot be scripted, reviewed in a pull
@@ -126,8 +127,9 @@ func lockPatience(v string) (time.Duration, error) {
 // It opens with the README's sentence about what Quilzo is, and a test
 // holds it there, because this sentence was out of date twice. What is
 // true of the content store is said under its own heading.
-const usageText = `quilzo: one AI agent builds your web app, then does its daily work,
-        within limits it can't talk its way past.
+const usageText = `quilzo: the engine under Quilzo, which is a program for Windows, for one person
+        on their own computer: you say or press what you want, it makes it, and
+        what you make stays on your computer until you put it online yourself.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it

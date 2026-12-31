@@ -7,140 +7,94 @@ has the rest.
 0.5.0 (2026-12-31)
 ==================
 
-What brings customers, and brings them back: being found, being booked and
-paid, being written to and being believed.
+A fresh start.  Quilzo is now a program for Windows, for one person on their
+own computer.  You say or press what you want, it makes it, and what you make
+stays on your computer until you put it online yourself.
 
-** Change a page by pressing on it.  Press any words, picture or part of the
-   page and change it there: write, choose a picture, move it, copy it, take it
-   away, or add one of the ready-made parts.  Dragging works too and is never
-   needed.  Undo is always in the same place, says what it takes back, and
-   shows where that was.  No model is used.
-** What only you know, such as your telephone number, is asked for one thing at
-   a time and written everywhere the page wants it.
-** The same page as a plain list of boxes and buttons, for a screen reader, a
-   switch, a voice or a very small window.
-** The name Quilzo is drawn as you arrive, and tells you what happened: done,
-   something to look at, or still at work.  Screens open and close with a little
-   movement that shows where things went.  Somebody who asks their system for
-   less movement gets none.
-** Every screen says what just happened, also to somebody who only hears it.
-   After a press the keyboard is where it was, not at the top.  Buttons are
-   bigger for a finger, and nothing has to be moved sideways on a narrow screen.
-** Design begins with one colour of yours, and every setting has a plain name.
-** A language is added by its name: French, or Français.
-** Say once who and where you are, when you are open and how to reach you, on
-   the new Get found screen, and every page that shows it has it: a holiday's
-   hours change everywhere at once, with no publish.  Search engines, maps and
-   assistants read the same.  Somebody who works from home and goes to their
-   customers never has their street shown.
-** Get found says what stands between your site and the people who would buy
-   from you, the most useful first, each with why and a button to mend it.
-** Whoever books or buys is written to, once you turn Letters on: booked, a
-   reminder the morning before, called off, paid, and thanks.  Each can be read,
-   changed and sent to yourself first.
-** Customers say how it was, by a link in the thank-you letter, and a reviews
-   section shows it with the average.  Only somebody who booked or bought can
-   say so, once for each; a regular is asked once in sixty days.  None can be
-   taken off for being bad, and your answer stands under each.
-** The Inbox has everybody waiting for you in one list, form enquiries too, the
-   longest wait on top.  Answer by mail from there, with a suggestion from your
-   own pages; what was answered is kept, so nobody answers twice.
-** A chatbot can say when you are open and where you are, from Your business.
-** Today says the one thing most worth doing this week, with its reason in your
-   own figures.  It is chosen by fixed rules, stays until Monday, and says so
-   when nothing stands out.
-** See where buyers came from, not only visitors: search, maps, an AI
-   assistant, a social network, or a link of your own.  Still no cookie.
-** Links: one for each poster, card or van, with a code to scan, and what each
-   brought.  What it opens can be changed after it is printed.
-** Ask for a deposit when somebody books.  The time is held for half an hour
-   while they pay on Stripe's own page, is theirs once they have, and is free
-   again if they do not.  When one has to go back, Today says so until you have
-   done it.
-** Bookings starts from the hours you have given, and a day you mark as closed
-   under Get found is closed for bookings too.
-** Book somebody who rang, block a time that nobody can book, and let two or
-   more be booked at once.  Free times follow on from the booking before, so a
-   short one no longer spoils the day for long ones.
-** Nothing typed is lost.  The forms for bookings and payments keep what you
-   wrote, say beside each box what to change, and read 9-5, 9:00-17:30, £10 and
-   12,50 €.  A visitor whose booking is not taken keeps what they wrote too, and
-   pressing Book twice makes one booking.
-** A form with something missing comes back on the page it was on, with all that
-   was typed still in it, and says beside each box what to put right.
-** A page in Spanish, French, German, Italian, Portuguese, Dutch, Polish,
-   Arabic, Hindi, Nepali, Chinese or Japanese says Quilzo's own words, such as
-   "Choose a time", in that language too.  No translator has read them yet, so
-   have somebody read a page through once.  The pages for signing in, for an
-   account and for a deposit are still in English, and say so.
-** Pages written from right to left fit the screen, and numbers, prices and
-   hours in them read the right way round.
-** Printing a page prints all of it: the answers of closed questions, every tab
-   and every picture of a sliding row.
-** With large letters or very long words, every style keeps the page on the
-   screen, and somebody who moves through it with the keyboard no longer lands
-   behind the header.  Asked for more contrast, it gives stronger words and lines.
-** A layout you have not changed is drawn as the newest release has it, so what
-   is mended in one reaches your site when you update.
-** Review says in plain words what is wrong with a page, whom it shuts out and
-   where to mend it, and finds buttons with no words and picture descriptions
-   that say nothing.  Captions for a video are added on its card in Media.
-** Recovery codes can be copied, printed or saved as a file.
-** Once mail is set up, your business's own address is told when somebody books,
-   calls off, writes or says how it was.  Tell me by mail, on Bookings, Inbox and
-   Reviews, adds another address or stops it.
-** Take payments without a command line: give your Stripe key on the Payments
-   screen, and it is tried and then kept sealed.
-** A spreadsheet with prices becomes a page of things to buy.  Payments chooses
-   what you sell with one button, and says why anything is not for sale.
-** Voucher codes for the checkout, made on the Payments screen: 10% off, or an
-   amount, until a day or for so many uses.
-** After it builds a site, Quilzo says what you asked for that is not on it yet,
-   with a button to make each.
-** The question box on a site answers where you are, whether you are open on a
-   day, how to reach you and what a thing costs, in one line.
-** Search finds the screen for everyday words, such as deposit, voucher, holiday
-   and poster.
-** The thank-you letter can offer a page to pass on to a friend, with a code
-   for them if you like, and Links counts who comes by it.
-** Your products are in the lists that Google's free listings, Microsoft, Meta
-   and Pinterest read, and ChatGPT's for a shop that delivers to the United
-   States, Canada or Mexico, always with the price and stock your pages show.
-   Get found says which product is left out and what it lacks.
-** Somebody's own Claude or ChatGPT can ask your site when you are open, what
-   you sell and when you have a free time.  It is given the page to book or buy
-   on, and does neither itself.  Get found says how to put your site forward
-   there.
-** Each product's page tells search engines its picture, maker and barcode
-   number as well as its price.
-** The assistant knows how a business runs: finding customers, being found by
-   search, maps and AI assistants, prices, keeping people, cash and risk.  Ask
-   it what you should charge, or why sales are down.
-** A customer is quoted only in words that somebody gave.  The assistant
-   sometimes wrote good reviews when it was asked for some; now a quote that is
-   neither in what you said, nor in what it looked up, nor on the site already
-   is not put in, and it says so.  You can still write any quote yourself.
-** When a model is not asked because its allowance or credit is used up, or its
-   key is not accepted, that is what you are told, with when it is asked again.
-** `quilzo person` finds, exports and erases what somebody said in a review, and
-   an export has what you answered them.
+What is new
+
+** A small window with a box to write in, and a few cards that say what it can
+   do.  What you write for its built-in jobs is understood without an AI model
+   and without the internet.
+** "Sort my downloads" puts your Downloads in folders.  It shows you first, it
+   never deletes or writes over a file, and it puts everything back when you
+   ask.  It can do it each evening at 7.
+** "Where is my ticket?" finds a file in your Downloads, by its name or by the
+   words inside it.
+** Web apps are made in the same window.  Describe one or start from a ready
+   one, press on the words and pictures to change them, and go back to any
+   version you published.
+** There is no password and no passkey.  Nothing but the window can open what
+   you are making, and nothing outside this computer reaches it.
+** One press puts the finished pages online, in your own Cloudflare account.
+   Quilzo itself does not go there, and your computer can be switched off.
+   You see first which pages everybody can read, what is left out and which
+   personal details are in them.  It stops at a secret key or a card number.
+** Only what changed is sent the next time.  An earlier version can be put
+   back, all of it can be taken down, and Cloudflare can be disconnected.
+** It is installed for you only, without an administrator, and is removed from
+   Windows' own list of installed apps.
+** A guide of its own, docs/manual.md, one task at a time.
+
+What is gone or put away
+
+** Quilzo is no longer something you put on a server.  The program does not
+   offer it.  The engine under it still can, and docs/cms.md says how, for
+   people who build on it.
+** Quilzo no longer moves itself to Cloudflare.  Only finished pages go there.
+** No container, no Homebrew formula and no download for a Mac or Linux is
+   offered.  The source builds the engine on all three systems.
+** Several people, roles, sign-in for a team, the audit log's screens, the
+   security programme and the jobs of an app are not shown in the program.
+   They are still in the engine.
+
+What does not work yet
+
+** Forms, bookings, comments, the question box and signing in on pages that are
+   online.  Something would have to answer them.  They are left out, and the
+   page says how to reach you instead when you have told Quilzo.
+** Making programs for Windows, or agents of your own.
+** Other everyday jobs than sorting and finding your downloads.
+** A small AI model of its own.  You can connect one that runs on your computer,
+   or one from a company where you have a key.
+** The Microsoft Store.  A package for it is being prepared.
+** Windows warns about the zip when a browser fetched it, because Quilzo's
+   files are not signed by a maker it knows.  INSTALL says what to do.
+
+In the engine, for people who build on it
+
+** A page is changed by pressing on any words, picture or part of it, or as a
+   plain list of boxes for a screen reader, a switch or a narrow window.  No
+   model is used, and Undo says what it takes back.
+** The published version can be written out as files alone: `internal/finished`
+   and `internal/cloudput`.
+** Your business is said once: who and where you are, when you are open, how to
+   reach you.  Every page, search engine and map reads the same, and somebody
+   who works from home never has their street shown.
+** Letters to whoever books or buys, reviews that only a customer can write,
+   deposits by Stripe, voucher codes, one Inbox, and links with a code to scan.
+** What a visitor or an owner typed is kept when a form comes back, with what to
+   put right beside each box.
+** Pages say Quilzo's own words in twelve more languages.  No translator has
+   read them yet, so have somebody read a page through once.
+** Printing prints the whole page, large letters stay on the screen, and pages
+   from right to left read the right way.
+** The assistant puts in a customer's words only when somebody gave them.  It
+   sometimes wrote good reviews when it was asked for some.
 ** A price in Icelandic kronur, Ugandan shillings or Malagasy ariary is charged
-   as it is written.  Stripe counts those three in its own way, and until now a
-   link charged a hundredth of the first two.  Links made before are replaced at
-   the next sync.
-** A job of the site cannot do what a person has to decide, whoever started it.
-** Two people at work on two pages are in nobody's way.  The form of a page was
-   refused when a colleague had saved another one meanwhile.
-** Whoever the log's writer refuses is told why.  A site under an account that
-   may not write to the log was sometimes told of a broken connection.
-** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,
-   newsletters and alerts.  Until now none left it.
-** Settings has Mail: name your mail server and send yourself a test.
-   `quilzo mail` does the same.  It was a file written by hand.
-** An update of a Quilzo online takes over at once.  Cloudflare let the old one
-   go on for up to five minutes, and it was the one asked whether the update
-   works; a new sign-in link was not known until then.  And one that had
-   published nothing yet could not be updated at all.
+   as it is written.  Until now a payment link charged a hundredth of the first
+   two.  Links made before are replaced at the next sync.
+** `quilzo person` finds, exports and erases what somebody said in a review.
+** `quilzo mail` names the mail server and sends a test.
+** Agent runs are no longer sent to a collector of traces.
+
+
+The versions below are no longer offered
+========================================
+
+Before 0.5.0, Quilzo was a web app builder that you put on a server.  Those
+releases, with their downloads and containers, were taken away.  What follows is
+kept as history.  It says what was true then, and some of what it names is gone.
 
 
 0.4.1 (2026-12-28)
@@ -2008,5 +1962,4 @@ where the old one was.  In detail, newest first:
 0.1.0 (2026-12-02)
 ==================
 
-The first release.  What it held is in the NEWS of its own tag:
-https://github.com/Quilzo/Quilzo/blob/v0.1.0/NEWS
+The first release.
