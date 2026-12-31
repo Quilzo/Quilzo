@@ -178,7 +178,7 @@ func (f Facts) services(reads func(string) bool) []priced {
 	return out
 }
 
-const theThing = `(?:(?:a|an|the|your|one|to have a|to have an|to get a|to book a) )?(?P<thing>.+?)`
+const theThing = `(?:(?:a|an|the|any|some|your|one|to have a|to have an|to get a|to book a) )?(?P<thing>.+?)`
 
 var (
 	askCost = []*lazyre.Regexp{
@@ -188,6 +188,8 @@ var (
 		lazyre.New(`^what do you charge for ` + theThing + `$`),
 		lazyre.New(`^(?:price|prices|cost) (?:of|for) ` + theThing + `$`),
 		lazyre.New(`^` + theThing + ` (?:price|prices|cost)$`),
+		lazyre.New(`^(?:do|can) you (?:sell|have|stock|do|offer) ` + theThing + `$`),
+		lazyre.New(`^(?:can|could|do) (?:i|we) (?:buy|get|order|book) ` + theThing + `(?: here| from you)?$`),
 	}
 	askCosts = lazyre.New(`^(?:how much (?:is it|does it cost|do you charge|are you|are your (?:services|prices)|do your services cost)|` +
 		`what (?:do you charge|does it cost|are your (?:prices|charges|rates|fees))|(?:(?:your|the) )?(?:prices|price list|rates|charges))$`)
@@ -296,9 +298,26 @@ func called(have []priced, thing string) []priced {
 func nameWords(s string) []string {
 	var out []string
 	for _, w := range strings.FieldsFunc(business.Plainly(s), func(r rune) bool { return r == ' ' || r == '-' }) {
-		if w = strings.TrimSuffix(w, "s"); w != "" && !slices.Contains(out, w) {
+		if w = oneOf(w); w != "" && !slices.Contains(out, w) {
 			out = append(out, w)
 		}
 	}
 	return out
+}
+
+// oneOf is an English word for many of a thing as the word for one: brushes,
+// puppies and grooms.
+func oneOf(w string) string {
+	if y, ok := strings.CutSuffix(w, "ies"); ok && len(y) > 1 {
+		return y + "y"
+	}
+	for _, end := range []string{"sh", "ch", "ss", "x"} {
+		if one, ok := strings.CutSuffix(w, end+"es"); ok {
+			return one + end
+		}
+	}
+	if strings.HasSuffix(w, "ss") {
+		return w
+	}
+	return strings.TrimSuffix(w, "s")
 }

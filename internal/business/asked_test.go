@@ -74,6 +74,29 @@ func TestPlainQuestionsAreAnsweredFromTheDetails(t *testing.T) {
 	}
 }
 
+func TestHowToReachThemIsSaid(t *testing.T) {
+	now := time.Date(2026, 12, 31, 14, 0, 0, 0, time.UTC)
+	const phone, mail = "Our telephone number is 01434 960123.", "Our email address is woof@paws.example."
+	both := Details{Name: "Muddy Paws", Reach: Visit, Phone: "01434 960123", Email: "woof@paws.example"}
+	for q, want := range map[string]string{
+		"What’s your phone number?": phone, "phone number?": phone, "Can I ring you?": phone, "telephone": phone, "contact number": phone,
+		"What is your email address?": mail, "email": mail, "how can I email you": mail,
+		"How do I contact you?":        "Our telephone number is 01434 960123, and our email address is woof@paws.example.",
+		"How can I reach Muddy Paws":   "Our telephone number is 01434 960123, and our email address is woof@paws.example.",
+		"Can you call me about my dog": "", "What is your phone made of": "", "number of dogs": "",
+	} {
+		if got := both.Asked(q, "", now); got != want {
+			t.Errorf("%q: %q, want %q", q, got, want)
+		}
+	}
+	if got := (Details{Reach: Visit, Email: "woof@paws.example"}).Asked("What is your phone number?", "", now); got != mail {
+		t.Errorf("with no telephone: %q", got)
+	}
+	if got := (Details{Reach: Visit}).Asked("What is your phone number?", "", now); got != "" {
+		t.Errorf("with neither: %q", got)
+	}
+}
+
 func TestWhetherItIsOpenNow(t *testing.T) {
 	bar := Details{Reach: Visit, Country: "US", Town: "Leeds", Region: "AL", Hours: &Week{"", "", "", "", "18:00-02:00", "18:00-02:00", "00:00-24:00"}}
 	for _, c := range []struct {

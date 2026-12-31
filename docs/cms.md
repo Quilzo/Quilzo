@@ -953,7 +953,7 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Every sentence names the page it came from.** With no model, a chatbot
   quotes your pages. With one, each sentence it writes is checked against the
   page it cites and left out if the page does not say it.
-- **It answers the plain questions in a line:** where you are, whether you are
+- **It answers the plain questions in a line:** where you are, how to reach you, whether you are
   open now, on Saturday or on New Year's Day, and what a thing costs. The answers
   are your details under [Get found](#being-found-by-customers), your services
   and prices under Bookings, and your products' prices, where a page shows them.

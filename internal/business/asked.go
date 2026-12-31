@@ -14,8 +14,8 @@ import (
 )
 
 // Asked answers the plain questions everybody asks a business: where it is,
-// when it is open, whether it is open now or on a day they name. It is one
-// line, from the details, and "" for any other question.
+// how to reach it, when it is open, whether it is open now or on a day they
+// name. It is one line, from the details, and "" for any other question.
 //
 // A search of the pages answered "Where are you?" with "this site does not
 // say", since those words are on no page, and "Are you open on Saturday?" with
@@ -32,6 +32,11 @@ func (d Details) Asked(question, site string, now time.Time) string {
 	}
 	if slices.ContainsFunc(askWhere, func(re *lazyre.Regexp) bool { return re.MatchString(q) }) {
 		return d.saysWhere()
+	}
+	for _, re := range askReach {
+		if m := re.FindStringSubmatch(q); m != nil {
+			return d.saysReach(m[re.SubexpIndex("by")])
+		}
 	}
 	if reNow.MatchString(q) {
 		return d.saysNow(now)
@@ -66,6 +71,12 @@ var (
 		lazyre.New(`^(?:what is )?(?:(?:your|the) )?(?:(?:full|exact|street|postal|shop|business) )?(?:address|location|postcode|post code|zip code)$`),
 		lazyre.New(`^(?:where|how) (?:can|do|could|would) (?:i|we) (?:find|get to|visit|come to) ` + place + `$`),
 	}
+	askReach = []*lazyre.Regexp{
+		lazyre.New(`^(?:what is )?(?:(?:your|the) )?(?:contact )?(?P<by>(?:phone|telephone|mobile|contact) ?number|number|telephone|phone|e-?mail(?: address)?|(?:contact )?details|contact)$`),
+		lazyre.New(`^(?:how|where) (?:can|do|could|would|should) (?:i|we) (?P<by>contact|reach|call|ring|phone|e-?mail|message|write to|speak to|talk to|get in touch with|get hold of) ` + place + `$`),
+		lazyre.New(`^(?:how|where) (?:can|do|could|would|should) (?:i|we) (?P<by>get in touch)$`),
+		lazyre.New(`^(?:can|could|may) (?:i|we) (?P<by>call|ring|phone|e-?mail) ` + place + `$`),
+	}
 	reNow   = lazyre.New(`^(?:are|is) ` + place + ` (?:open|closed|shut)(?: (?:right now|now|just now|at the moment|currently|yet|still))?$`)
 	askWhen = []*lazyre.Regexp{
 		lazyre.New(`^` + whenDo + `$`), lazyre.New(`^` + hoursIs + `$`),
@@ -76,6 +87,7 @@ var (
 		lazyre.New(`^(?:` + whenDo + `|` + hoursIs + `)` + onDay + `$`),
 		lazyre.New(`^(?:open|opening)` + onDay + `$`),
 	}
+	reCall  = lazyre.New(`phone|number|mobile|call|ring|speak|talk`)
 	fillers = lazyre.New(`^(?:hi|hello|hey|please|ok|so|and|excuse me|sorry|good (?:morning|afternoon|evening)|(?:can|could|would) you (?:please )?tell me|tell me|do you know|i would like to know|i want to know) | (?:please|thanks|thank you|then|exactly)$`)
 )
 
@@ -134,6 +146,27 @@ func (d Details) saysWhere() string {
 		return "We are in " + at + "."
 	}
 	return "We are at " + at + "."
+}
+
+// saysReach is the telephone number or the address for mail, whichever was
+// asked for, and both where neither was or only the other is there.
+func (d Details) saysReach(by string) string {
+	phone, mail := d.Phone, d.Email
+	switch {
+	case mail != "" && strings.Contains(by, "mail"):
+		phone = ""
+	case phone != "" && reCall.MatchString(by):
+		mail = ""
+	}
+	switch {
+	case phone != "" && mail != "":
+		return "Our telephone number is " + phone + ", and our email address is " + mail + "."
+	case phone != "":
+		return "Our telephone number is " + phone + "."
+	case mail != "":
+		return "Our email address is " + mail + "."
+	}
+	return ""
 }
 
 // on is a day's hours: as the week has them, or as that day has them where it

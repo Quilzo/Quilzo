@@ -153,6 +153,8 @@ func saleOf(row listing.Row, base, shop string) forSale {
 		// As the page has it, and with how often it is paid where that is not
 		// once: of what is sold out too.
 		g.says = text
+	} else if text, _ := row[listing.PriceDisplay].(string); g.Price == "" {
+		g.says = strings.TrimSpace(text) // such as "Ask us", where a price would be
 	}
 	g.page, _ = row["url"].(string)
 	return g
