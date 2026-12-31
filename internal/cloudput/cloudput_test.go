@@ -609,7 +609,7 @@ func TestAnAccountWithoutAnAddressIsGivenOne(t *testing.T) {
 func TestWhatCloudflareRefusesIsSaidPlainly(t *testing.T) {
 	w, c := newWorld(t)
 	w.token = "another"
-	if _, err := c.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "does not accept this token") || strings.Contains(err.Error(), "good") {
+	if _, err := c.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "does not accept this key") || strings.Contains(err.Error(), "good") {
 		t.Errorf("it said %v", err)
 	}
 	for _, bad := range []string{"", "two words", "é", strings.Repeat("a", 600), "a\r\nX: y"} {
