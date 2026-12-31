@@ -74,7 +74,7 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		switch rel {
 		case "tmp", "connect-pending":
 			return true
-		case credentialKeyFile, credentialKeyFile + ".lock":
+		case credentialKeyFile, credentialKeyFile + ".lock", credentialKeyFile + ".other":
 			// The key beside what it seals. A backup with both is a way into
 			// everybody's connected accounts for whoever it reaches.
 			return true
