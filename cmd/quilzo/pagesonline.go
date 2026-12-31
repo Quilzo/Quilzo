@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -336,14 +337,23 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 	o.run, o.stop = run, stop
 	go func() {
 		defer stop()
-		k, err := loadPages(o.root)
-		done, detail := "", map[string]string{}
-		if err == nil {
-			var c *cloudput.Cloudflare
-			var at cloudput.Connection
-			if c, at, err = o.keep.Client(ctx); err == nil {
-				done, err = work(ctx, c, at, k)
+		var k *pagesKept
+		try := func() (done string, err error) {
+			if k, err = loadPages(o.root); err != nil {
+				return "", err
 			}
+			c, at, err := o.keep.Client(ctx)
+			if err != nil {
+				return "", err
+			}
+			return work(ctx, c, at, k)
+		}
+		detail, problem := map[string]string{}, (*cloudput.Problem)(nil)
+		done, err := try()
+		if errors.As(err, &problem) && problem.Status == http.StatusUnauthorized {
+			// The key can end while much is being sent. The next one goes on
+			// where this one was: what is there already is not sent again.
+			done, err = try()
 		}
 		out := audit.Success
 		if k != nil && k.Site != "" {
@@ -356,7 +366,6 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		o.mu.Lock()
 		defer o.mu.Unlock()
 		o.stop, run.Over, run.Done = nil, true, done
-		problem := (*cloudput.Problem)(nil)
 		switch {
 		case err == nil:
 		case errors.Is(err, cloudput.ErrAgain):
@@ -364,7 +373,7 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 			o.run = nil
 		case errors.Is(err, context.Canceled):
 			run.Problem = "You stopped it. What was online before is online still."
-		case errors.As(err, &problem) && (problem.Status == 401 || problem.Status == 403):
+		case errors.As(err, &problem) && (problem.Status == http.StatusUnauthorized || problem.Status == http.StatusForbidden):
 			run.Problem = "Cloudflare did not let Quilzo do this. Disconnect Cloudflare below, and connect it again."
 		default:
 			run.Problem = plainSentence(err)

@@ -24,7 +24,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -400,7 +399,7 @@ func (c *Cloudflare) sendBuckets(ctx context.Context, account, jwt string, bucke
 		mu   sync.Mutex
 		done string
 		bad  error
-		n    atomic.Int64
+		n    int64
 	)
 	line := make(chan []string)
 	for range min(3, len(buckets)) {
@@ -411,15 +410,15 @@ func (c *Cloudflare) sendBuckets(ctx context.Context, account, jwt string, bucke
 				if done = cmp.Or(done, got); bad == nil {
 					bad = err
 				}
-				mu.Unlock()
 				if err != nil {
 					stop()
-					continue
+				} else {
+					for _, h := range b {
+						n += int64(by[h].Size)
+					}
+					sent(n) // one at a time, and never less than before
 				}
-				for _, h := range b {
-					n.Add(int64(by[h].Size))
-				}
-				sent(n.Load())
+				mu.Unlock()
 			}
 		})
 	}

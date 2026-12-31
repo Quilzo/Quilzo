@@ -42,7 +42,8 @@ nothing leaves it by itself.
 
 - **Only this computer.** The window listens for nothing. The part that makes web apps
   answers at an address that only this computer has, under its own name, and refuses a request
-  that comes from another page.
+  that comes from another page. While you connect Cloudflare, and only then, Quilzo waits at
+  such an address for your browser to come back with the answer.
 - **A link that works once.** That part opens only by a link which the window asks for, which
   works once and for a minute. The sign-in is held in memory and is gone when Quilzo closes.
 - **No password, because nothing is reachable.** There is no address that somebody else could

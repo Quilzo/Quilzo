@@ -277,10 +277,9 @@ talks with Quilzo. Connect Cloudflare and your model again on the new computer.
 2. In Windows, open **Settings**, **Apps**, **Installed apps**.
 3. Press the three dots beside Quilzo and choose **Uninstall**.
 
-What you made stays: your web app in the folder `%USERPROFILE%\Quilzo`, your talks and settings in
-`%LOCALAPPDATA%\Quilzo`. Write either in the address line of a
-folder window to open it. Delete the folder yourself if you want it gone too. The files it
-sorted stay in your Downloads.
+What you made stays: your web app in the folder `%USERPROFILE%\Quilzo`, and your talks and
+settings in `%LOCALAPPDATA%\Quilzo`. Write either in the address line of a folder window to open
+it. Delete them yourself if you want them gone too. The files it sorted stay in your Downloads.
 
 ## When something goes wrong
 

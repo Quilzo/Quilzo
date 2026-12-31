@@ -5,7 +5,7 @@ name: local
 # not there what they are on Linux.
 on:
   push:
-    branches: [local-centre, r5-window]
+    branches: [release-050, r5-window]
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Sorting a folder, and reading inside files
-        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk 2>&1 | grep -v '^=== '
+        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk ./internal/winkeep ./internal/cloudput 2>&1 | grep -v '^=== '
       - name: A window of its own, with nothing listening
         if: always()
         env:
