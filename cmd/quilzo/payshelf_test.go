@@ -4,11 +4,13 @@
 package main
 
 import (
+	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/pay"
 )
 
@@ -83,6 +85,18 @@ func TestAShopkeepersSheetIsSold(t *testing.T) {
 	for _, private := range []string{"£3", "3.00", "£11"} {
 		if strings.Contains(page, private) {
 			t.Errorf("visitors read %s, which the owner pays", private)
+		}
+	}
+
+	a := assistant.Assistant{Name: "help", Title: "Help"}
+	idx, err := assistantIndex(root, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{"How much is the oat shampoo?": "Oat shampoo: £12.50.", "What does a boar brush cost?": "Boar brush: £9.00. It is sold out just now."} {
+		ans, err := assistant.Respond(context.Background(), a, idx, nil, q)
+		if err != nil || ans.Refused || ans.Text != want || len(ans.Sources) != 1 {
+			t.Errorf("%q: %+v %v", q, ans, err)
 		}
 	}
 }

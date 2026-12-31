@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/listing"
 )
 
 // Facts are what a business keeps in one place and a page only shows: who it
@@ -36,11 +37,53 @@ type Facts struct {
 	// is, "" for none; nil asks for none.
 	Bookings *booking.Setup
 	Deposit  func(booking.Service) string
-	goods    func(assistant.Assistant) []priced
+	// Goods is what is for sale, and Catalogue the listing it is taken from;
+	// nil sells nothing.
+	Goods     func() []Good
+	Catalogue string
+}
+
+// Good is one thing for sale: what it is called, and its price as a page has
+// it.
+type Good struct {
+	Title, Price string
+	SoldOut      bool
+	// Page is the path of its own page on this site, "" where it has none.
+	Page string
+}
+
+// GoodsFrom are a catalogue's rows as that, with their pages (WithPages), on
+// the site at base.
+func GoodsFrom(rows []listing.Row, base, shop string) []Good {
+	out := make([]Good, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, saleOf(row, base, shop).good(base))
+	}
+	return out
+}
+
+func (g forSale) good(base string) Good {
+	page := g.page
+	if base = strings.TrimRight(base, "/"); base != "" {
+		page = strings.TrimPrefix(page, base)
+	}
+	if u, err := url.Parse(page); err == nil && u.Host == "" && strings.HasPrefix(u.Path, "/") {
+		page = u.Path
+	} else {
+		page = "" // somewhere else, where this site cannot say what is there
+	}
+	return Good{Title: g.Title, Price: g.says, SoldOut: g.Stock == "out_of_stock", Page: page}
 }
 
 func (st *Site) facts(pages map[string]any) Facts {
-	f := Facts{Pages: pages, Name: st.Name, Now: st.today(), goods: st.goodsPriced}
+	f := Facts{Pages: pages, Name: st.Name, Now: st.today(), Catalogue: st.Catalogue}
+	f.Goods = func() []Good {
+		var out []Good
+		for _, g := range st.goods() {
+			out = append(out, g.good(st.BaseURL))
+		}
+		return out
+	}
 	if d, ok := st.business(); ok {
 		f.Business = &d
 	}
@@ -168,8 +211,8 @@ func (f Facts) costs(a assistant.Assistant, question string) (string, []assistan
 		return "", nil
 	}
 	have := f.services(a.Reads)
-	if !all && f.goods != nil {
-		have = append(have, f.goods(a)...)
+	if !all {
+		have = append(have, f.goods(a.Reads)...)
 	}
 	have = slices.DeleteFunc(have, func(p priced) bool { return p.line == "" })
 	if !all {
@@ -189,27 +232,37 @@ func (f Facts) costs(a assistant.Assistant, question string) (string, []assistan
 	return strings.Join(lines, " "), from
 }
 
-// goodsPriced are the catalogue's products, as the public list of them has
-// them.
-func (st *Site) goodsPriced(a assistant.Assistant) []priced {
+// goods are what is for sale and where it is: on its own page, or else on the
+// first that lists it. What is on no page that may be read is not told.
+func (f Facts) goods(reads func(string) bool) []priced {
+	if f.Goods == nil {
+		return nil
+	}
+	list, title := "", ""
+	for name, body := range f.Pages {
+		if reads(name) && (list == "" || name < list) && slices.Contains(listing.On(body), f.Catalogue) {
+			m, _ := body.(map[string]any)
+			list = name
+			title, _ = m["title"].(string)
+		}
+	}
 	var out []priced
-	for _, g := range st.goods() {
-		if g.Title == "" || g.says == "" {
+	for _, g := range f.Goods() {
+		if g.Title == "" || g.Price == "" {
 			continue
 		}
-		p := priced{name: g.Title, line: g.Title + ": " + g.says + "."}
-		if g.Stock == "out_of_stock" {
+		p := priced{name: g.Title, line: g.Title + ": " + g.Price + "."}
+		if g.SoldOut {
 			p.line += " It is sold out just now."
 		}
-		if u, err := url.Parse(g.page); err == nil && g.page != "" {
-			page := strings.Trim(u.Path, "/")
-			if !a.Reads(page) {
-				continue
-			}
-			p.from = assistant.Passage{ID: page + "#price", Page: page, Title: g.Title, Text: p.line}
-		} else if len(a.Pages) > 0 {
-			continue // kept to some pages, and this is on none of them
+		page, on := list, title
+		if g.Page != "" {
+			page, on = strings.Trim(g.Page, "/"), g.Title
 		}
+		if page == "" || !reads(page) {
+			continue
+		}
+		p.from = assistant.Passage{ID: page + "#price", Page: page, Title: on, Text: p.line}
 		out = append(out, p)
 	}
 	return out

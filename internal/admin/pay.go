@@ -180,7 +180,7 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string, err error) {
 		v := "m=" + url.QueryEscape(msg)
 		if err != nil {
-			v = "e=" + url.QueryEscape(err.Error())
+			v = "e=" + url.QueryEscape(sentenceCase(err.Error()))
 		}
 		http.Redirect(w, r, "/pay?"+v, http.StatusSeeOther)
 	}

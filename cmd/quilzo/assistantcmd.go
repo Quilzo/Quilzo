@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -26,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/gaps"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/spend"
@@ -496,6 +498,22 @@ func siteFacts(root string, pages map[string]any) public.Facts {
 	if d, err := loadBusiness(root); err == nil {
 		f.Business = d
 	}
+	if cfg, err := loadConfig(root); err == nil {
+		f.Catalogue = strings.TrimSpace(cfg.Raw("site.catalogue"))
+	}
+	// Read when a price is first asked for, and once for all the questions
+	// asked together.
+	f.Goods = sync.OnceValue(func() []public.Good {
+		l, idx, err := catalogueOf(root)
+		if err != nil || idx == nil {
+			return nil
+		}
+		rows, _, err := listing.Every(l, idx, nil, prodlist.Most)
+		if err != nil {
+			return nil
+		}
+		return public.GoodsFrom(public.WithPages(pages, l.Name, rows), siteBaseURL(root), f.Name)
+	})
 	setup, err := loadBookingSetup(root)
 	if err != nil || setup == nil {
 		return f
