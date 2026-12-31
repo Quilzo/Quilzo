@@ -771,6 +771,12 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
 	srv.Copy = copyHooks(root, run.templates)
+	if run.desk != nil {
+		// Remarks to each other, whose job a page is, and links for
+		// reviewers are between people. There is one.
+		srv.Notes, srv.Checked = nil, nil
+		srv.Copy = deskCopyHooks(root, srv.Copy)
+	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
 		online, err := newPagesOnline(root, run.templates)

@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>Media</h1>
+<h1>{{if alone}}Pictures and files{{else}}Media{{end}}</h1>
 
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -30,8 +30,8 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       larger recordings than this — `quilzo media add` puts a full-length one
       in — and the number here is what is reasonable to ask of a form.
     */}}
-    <span class="hint">Up to {{.MaxUpload}}. For a longer recording use
-      <code>quilzo media add</code>, which has no limit.</span></p>
+    <span class="hint">Up to {{.MaxUpload}}.{{if not alone}} For a longer recording use
+      <code>quilzo media add</code>, which has no limit.{{end}}</span></p>
   <p><label for="m-alt">Description</label>
     <input id="m-alt" name="alt" size="60"
            aria-describedby="m-alt-h" placeholder="Two women laughing over a cup of tea">
@@ -48,8 +48,8 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 </form>
 <p class="hint">
   Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.
-  Images are resized and their hidden metadata removed.
-  {{if not .HaveWebP}}WebP conversion is not installed here.{{end}}
+  Images are resized{{if alone}}, and where and when they were taken is removed from them{{else}} and their hidden metadata removed{{end}}.
+  {{if not (or .HaveWebP alone)}}WebP conversion is not installed here.{{end}}
 </p>
 {{/*
   What a recording gets, which depends on what is installed. Said here rather
@@ -57,7 +57,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   owed the reason, and "the tool is not on this machine" is a different answer
   from "this is broken".
 */}}
-{{if not .HaveFFmpeg}}
+{{if not (or .HaveFFmpeg alone)}}
 <p class="hint">
   A video is stored as it arrives, with no still image, because
   <code>ffmpeg</code> is not installed here.

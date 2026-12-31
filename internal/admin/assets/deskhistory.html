@@ -1,0 +1,12 @@
+{{template "head" .}}
+<h1>Go back</h1>
+<p>Everything you published is kept. Choose an earlier one, and your web app is that one again. Nothing is lost: what you leave stays in this list.</p>
+<ol class="desk-list">
+  {{range $i, $e := .Entries}}{{if or .Live .WasLive}}<li>
+    <div><strong>{{with .When}}{{.}}{{else}}Earlier{{end}}</strong>{{if .Live}} <span class="tag tag-ok">this is the one now</span>{{end}}
+      <div class="hint">{{.Message}}</div></div>
+    {{if and (not .Live) $.CanRollback}}<form method="post" action="/rollback"><input type="hidden" name="commit" value="{{.ID}}">
+      <button type="submit" class="btn-tonal">Go back to this one<span class="visually-hidden">: {{.When}} {{.Message}}</span></button></form>{{end}}</li>{{end}}{{end}}
+</ol>
+{{if not .AnyLive}}<p class="notice">Nothing is published yet. <a href="/review">Publish</a>, and it is listed here from then on.</p>{{end}}
+{{template "foot" .}}

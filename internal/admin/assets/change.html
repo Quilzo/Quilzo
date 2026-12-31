@@ -3,7 +3,7 @@
 <h1>Change a page</h1>
 <div class="emptystate">
   <p>There is no page yet. Say in a sentence what you want, or choose a ready one, and it is here to change.</p>
-  <p class="actions"><a class="btn" href="/make">Make your first page</a></p>
+  <p class="actions"><a class="btn" href="{{if alone}}/build{{else}}/make{{end}}">Make your first page</a></p>
 </div>
 {{else}}
 {{$page := .Page}}{{$st := .State}}
@@ -15,7 +15,7 @@
   <form method="get" action="/change" class="change-pick">
     <label for="c-page">Page</label>
     <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
-      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else}}{{.}}{{end}}</option>{{end}}
+      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
     </select>
     <button type="submit" class="btn-tonal"{{if .List}} form="c-list" name="do" value="go"{{end}} data-go>Show</button>
   </form>
@@ -24,7 +24,7 @@
     <button type="submit" name="do" value="undo" class="btn-tonal"{{if .List}} form="c-list"{{end}} data-undo{{if not (or $st.Undo .List)}} disabled{{end}}>{{icon "undo"}}Undo<span class="change-what" data-undo-what>{{with $st.Undo}} {{.}}{{end}}</span></button>
     <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} disabled{{end}}>{{icon "redo"}}Put back<span class="visually-hidden" data-redo-what>{{with $st.Redo}} {{.}}{{end}}</span></button>
   </form>
-  {{if .PublishNow}}<form method="post" action="/publish">
+  {{if and .PublishNow alone}}<a class="btn" href="/review">Publish</a>{{else if .PublishNow}}<form method="post" action="/publish">
     <input type="hidden" name="back" value="/change?page={{.Page}}">
     <button type="submit">Publish</button>
   </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}
@@ -60,7 +60,7 @@
   <h3>The whole site</h3>
   <p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
     <a class="btn btn-text" href="/structure">{{icon "menu"}}The menu</a>
-    <a class="btn btn-text" href="/make">{{icon "add"}}Another page</a>
+    <a class="btn btn-text" href="{{if alone}}/{{else}}/make{{end}}">{{icon "add"}}Another page</a>
     {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "description"}}Ask for a change in words</a>{{end}}</p>
 </template>
 <div hidden>

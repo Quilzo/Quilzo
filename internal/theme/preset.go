@@ -64,7 +64,7 @@ var StyleWords = map[string]string{
 	"atelier":    "A printed book: a serif, a tall picture to the edge of the page, thin rules and a lot of paper.",
 	"poster":     "One colour to every edge and narrow type as large as the sheet, with blocks of colour below.",
 	"signal":     "A product in the dark, with light coming from behind it.",
-	"expressive": "The default, and how this admin is drawn: big rounded shapes, tonal colour, a bold type scale.",
+	"expressive": "The one it starts with: big rounded shapes, tonal colour, a bold type scale.",
 	"classic":    "Calmer than the default: the same tones with smaller shapes and quieter type.",
 	"glass":      "Translucent layers over a soft gradient, solid where blur is not supported.",
 	"editorial":  "Type first: a serif display face, a long measure, rules instead of boxes.",

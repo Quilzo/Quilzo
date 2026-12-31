@@ -43,7 +43,7 @@
            aria-describedby="msg-help" value="edit {{.Name}}">
     <p id="msg-help" class="help">Kept in the page's history.</p>
   </div>
-  <button type="submit">Save to draft</button>
+  <button type="submit">{{if alone}}Save{{else}}Save to draft{{end}}</button>
   <button class="btn tonal" type="submit" formaction="/preview/{{.Name}}?plain=1" formtarget="preview-frame"
     formnovalidate data-preview-now>Show in the preview</button>
   {{/*
@@ -53,7 +53,7 @@
   */}}
   {{if not .Type}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
   {{else}}<button class="btn-tonal" type="submit" name="__then" value="sections">Save, then add sections</button>{{end}}{{end}}
-  <p class="help">Saving writes a draft. Nothing is public until someone publishes. The preview shows
+  <p class="help">{{if alone}}Saving keeps it here. Your web app shows it after you publish.{{else}}Saving writes a draft. Nothing is public until someone publishes.{{end}} The preview shows
     what you have typed, unsaved.{{if not .Type}} Sections put headings, pictures, lists and more on the page.{{end}}</p>
 </form>
 
@@ -217,7 +217,7 @@
 <aside class="preview" aria-labelledby="preview-h">
   <h2 id="preview-h">The page</h2>
   <p class="help">Your page as readers will see it, with what you have typed and not saved yet.
-    {{if .Previewable}}<span class="nobreak"><a href="/preview/{{.Name}}" target="_blank" rel="noopener">Open the saved draft{{template "newtab"}}</a>.</span>
+    {{if .Previewable}}<span class="nobreak"><a href="/preview/{{.Name}}" target="_blank" rel="noopener">{{if alone}}Open what is saved{{else}}Open the saved draft{{end}}{{template "newtab"}}</a>.</span>
     {{else}}Nothing is saved here yet, so it shows what you type, a moment after you stop or when you press Show in the preview.{{end}}</p>
 
   {{/*
@@ -236,7 +236,7 @@
 </aside>
 </div>
 
-{{if or .CanShare .ShareLinks}}
+{{if and (not alone) (or .CanShare .ShareLinks)}}
 <section id="share" class="card" aria-labelledby="share-h">
   <h2 id="share-h">Share this draft</h2>
   <p class="help">A link for somebody with no account: this page as the draft is now, on the public site,

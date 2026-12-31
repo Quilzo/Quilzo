@@ -777,7 +777,9 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"icon": uiIcon,
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
-		"alone": func() bool { return srv.Desk != nil },
+		"alone":    func() bool { return srv.Desk != nil },
+		"pageSaid": wordsOf,
+		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },
@@ -1437,11 +1439,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		data["Nav"] = ""
 	}
 	navKey, _ := data["Nav"].(string)
-	if s.Desk != nil && name == "review.html" {
-		// What stops a publish, and what one lets go live, is drawn from one
-		// set of facts for everybody. One person reads it in other words.
-		name = "deskpublish.html"
-		data["Shown"], data["Site"] = s.Store.GetRef(site.RefDraft), s.siteAddress()
+	if own := deskPages[name]; s.Desk != nil && own != "" {
+		if name == "review.html" {
+			data["Shown"], data["Site"] = s.Store.GetRef(site.RefDraft), s.siteAddress()
+		}
+		name = own
 	}
 
 	theme := themeOf(r)
@@ -1694,6 +1696,8 @@ func FileBody(r *http.Request) int64 {
 		return memberDecideBody
 	case memberBringPath:
 		return memberBringBody
+	case restorePath:
+		return MaxCopy + 1<<20
 	}
 	return 0
 }
@@ -2092,6 +2096,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
+	mux.HandleFunc(restorePath, s.handleRestore)
 	mux.HandleFunc("/transfer/copy", s.handleCopy)
 	mux.HandleFunc("/transfer/import", s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
@@ -5501,6 +5506,11 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		head = live
 	}
 
+	if s.Desk != nil {
+		s.deskHistory(w, r, p, live)
+		return
+	}
+
 	type entry struct {
 		ID, Short, Message, Author string
 		Live, WasLive              bool
@@ -5592,7 +5602,11 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
-	s.thenOnline(p)
+	then := s.thenOnline(p)
+	if s.Desk != nil {
+		http.Redirect(w, r, "/history?"+url.Values{"m": {wentBack[then]}}.Encode(), http.StatusSeeOther)
+		return
+	}
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+

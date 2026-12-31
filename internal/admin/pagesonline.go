@@ -63,6 +63,14 @@ const (
 	ItIsThere AfterPublish = "there"
 )
 
+// wentBack is what is said after going back to an earlier one.
+var wentBack = map[AfterPublish]string{
+	NotOnline: "Your web app is that one again.",
+	ItIsThere: "Your web app is that one again.",
+	ItGoes:    "Your web app is that one again, and it is on its way online.",
+	ItWaits:   "Your web app is that one again. Online, people see the other one until you send it, under Put it online.",
+}
+
 // thenOnline tells what goes online that something was published just now.
 func (s *Server) thenOnline(p principal) AfterPublish {
 	if s.PagesOnline == nil || s.PagesOnline.Published == nil {

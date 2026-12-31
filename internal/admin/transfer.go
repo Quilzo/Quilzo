@@ -84,9 +84,18 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 		"Formats": exportChoices(), "Sources": importChoices,
 		"Starters": starter.All(),
 		"Message":  r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanCopy":  s.Copy != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
-		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanCopy":    s.Copy != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
+		"CanWrite":   s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanRestore": s.Copy != nil && s.Copy.Restore != nil,
+		"Aside":      s.copyAside(),
 	})
+}
+
+func (s *Server) copyAside() string {
+	if s.Copy == nil {
+		return ""
+	}
+	return s.Copy.Aside
 }
 
 // choice is one option in a select: the value sent, and the words a

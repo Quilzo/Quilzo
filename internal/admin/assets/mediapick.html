@@ -83,8 +83,8 @@
 <p><a href="/media">Upload one</a>, and it appears here.</p>
 {{end}}
 
-<p class="hint">Files are stored under the hash of their own bytes, so the same
-  picture uploaded twice is one file. Choosing here writes the {{if .Hero}}page{{else}}section{{end}} the same
-  way the edit form does: a draft commit with your name on it, which rolls
-  back like any other.</p>
+<p class="hint">{{if not alone}}Files are stored under the hash of their own bytes, so the same
+  picture uploaded twice is one file. {{end}}Choosing here writes the {{if .Hero}}page{{else}}section{{end}} the same
+  way the edit form does: {{if alone}}it goes live when you publish, and you can go back{{else}}a draft commit with your name on it, which rolls
+  back like any other{{end}}.</p>
 {{template "foot" .}}

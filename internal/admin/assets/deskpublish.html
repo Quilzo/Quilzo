@@ -12,7 +12,7 @@
 {{if .Changes}}
 <h2>What is new</h2>
 <ul class="desk-changes">
-  {{range .Changes}}<li>{{if eq .Kind "removed"}}<strong>{{.Path}}</strong> <span class="tag">taken away</span>{{else}}<a href="/preview/{{.Path}}" target="_blank" rel="noopener noreferrer"><strong>{{.Path}}</strong>{{template "newtab"}}</a> <span class="tag">{{if eq .Kind "added"}}new{{else}}changed{{end}}</span>{{end}}</li>
+  {{range .Changes}}<li>{{if eq .Kind "removed"}}<strong>{{pageSaid .Path}}</strong> <span class="tag">taken away</span>{{else}}<a href="/preview/{{.Path}}" target="_blank" rel="noopener noreferrer"><strong>{{pageSaid .Path}}</strong>{{template "newtab"}}</a> <span class="tag">{{if eq .Kind "added"}}new{{else}}changed{{end}}</span>{{end}}</li>
   {{end}}
 </ul>
 {{end}}
@@ -37,7 +37,7 @@
   {{range $i, $b := .Blanks}}<div class="field">
     <input type="hidden" name="what" value="{{$b.What}}">
     <label for="fill-{{$i}}">{{$b.Label}}</label>
-    <textarea id="fill-{{$i}}" name="value{{$i}}" rows="1" maxlength="2000"></textarea></div>
+    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000"></textarea></div>
   {{end}}
   {{end}}
   {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks}}

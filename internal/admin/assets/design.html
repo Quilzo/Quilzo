@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>Design</h1>
+<h1>{{if alone}}Look{{else}}Design{{end}}</h1>
 
 {{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>{{else}}
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
@@ -8,7 +8,7 @@
   {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused. <a href="#layer">What was
   refused, with your text kept</a>.</p>{{end}}
 
-<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
+{{if not alone}}<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
   <a href="#layouts">Layouts</a>, <a href="#install-design">A design from a file</a>, <a href="#design-fonts">Typefaces</a>,
   <a href="#every-setting">Every colour and size</a></p>
 <p class="hint">
@@ -17,7 +17,7 @@
   serves it from its next publish, when the publish checks have read it.
 </p>
 
-{{if .Own}}
+{{end}}{{if .Own}}
 <div class="card bad">
   <p><strong>Your own stylesheet is in use, so the settings below are switched off.</strong></p>
   <p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
@@ -130,7 +130,7 @@
 </form>
 </fieldset>
 
-<h2 id="layouts">Layouts</h2>
+{{if not alone}}<h2 id="layouts">Layouts</h2>
 <p class="hint">
   A page uses the layout named in its <code>layout</code> field, or
   <code>page</code> when it names none.
@@ -375,5 +375,6 @@
   The settings named here are under <a href="/settings">Settings</a>.</p>
 {{end}}
 
+{{end}}{{/* not alone */}}
 {{end}}
 {{template "foot" .}}

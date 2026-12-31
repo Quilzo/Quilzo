@@ -85,7 +85,7 @@
         {{icon "search"}}
       </a>
       {{template "themetoggle" .}}
-      {{with .Principal}}
+      {{with .Principal}}{{if not alone}}
       {{/*
         The account, as a round button with an initial, as every Google app
         and Chrome itself show it. It replaced a sentence in the bar — "Signed
@@ -104,7 +104,7 @@
         <a href="/profile">{{icon "account_circle"}}Your profile</a>
         <a href="/signout">{{icon "logout"}}Sign out</a>
       </div>
-      {{end}}
+      {{end}}{{end}}
     </div>
   </div>
 </header>
