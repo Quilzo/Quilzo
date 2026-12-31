@@ -22,7 +22,7 @@
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">{{end}}
 <meta name="theme-color" content="#f8fafd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)">
-{{if .Nonce}}<script src="/admin.js" nonce="{{.Nonce}}" defer></script>{{end}}
+{{if .Nonce}}<script src="/admin.js" nonce="{{.Nonce}}" defer></script>{{with .Script}}<script src="{{.}}" nonce="{{$.Nonce}}" defer></script>{{end}}{{end}}
 </head>
 <body{{if .SidebarHidden}} class="nav-hidden"{{end}}>
 <a class="skip" href="#main">Skip to main content</a>

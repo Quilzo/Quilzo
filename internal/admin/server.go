@@ -762,6 +762,30 @@ func (s *Server) ended(p principal) string {
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
 	t, err := template.New("").Funcs(template.FuncMap{
 		"icon":      uiIcon,
+		// A part of a page, drawn small; every shape is this program's own.
+		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
+		"add":    func(a, b int) int { return a + b },
+		"count": func(n int) []int {
+			out := make([]int, max(0, n))
+			for i := range out {
+				out[i] = i
+			}
+			return out
+		},
+		"dict": func(kv ...any) (map[string]any, error) {
+			if len(kv)%2 != 0 {
+				return nil, errors.New("dict takes names and values")
+			}
+			out := map[string]any{}
+			for i := 0; i < len(kv); i += 2 {
+				k, ok := kv[i].(string)
+				if !ok {
+					return nil, errors.New("dict: a name is a string")
+				}
+				out[k] = kv[i+1]
+			}
+			return out, nil
+		},
 		"toneicon":  toneIcon,
 		"iconNames": icons.Names,
 		// signedOutIcon is the mark in the built-in colours, inline, for the
@@ -2018,6 +2042,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/decentralised/bundle", s.handleBundleDownload)
 	mux.HandleFunc("/decentralised/verify", s.handleVerifyCID)
 	mux.HandleFunc("/design", s.handleDesign)
+	mux.HandleFunc("/change", s.handleChange)
 	mux.HandleFunc("/sections", s.handleSections)
 	mux.HandleFunc("/sections/edit", s.handleSectionEdit)
 	mux.HandleFunc("/sections/fields", s.handleSectionFields)
@@ -2216,6 +2241,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/style.css", s.handleCSS)
 	mux.HandleFunc("/brand.css", s.handleBrandCSS)
 	mux.HandleFunc("/admin.js", s.handleJS)
+	mux.HandleFunc("/change.js", s.handleJS)
 	mux.HandleFunc("/fonts/quilzo-ui.woff2", s.handleFont)
 	mux.HandleFunc("/fonts/", s.handleSiteFont)
 	if s.Reports != nil {
@@ -2803,7 +2829,7 @@ func (s *Server) handleFont(w http.ResponseWriter, r *http.Request) {
 
 // handleJS serves the interface's one script. See assets/admin.js.
 func (s *Server) handleJS(w http.ResponseWriter, r *http.Request) {
-	b, err := assets.ReadFile("assets/admin.js")
+	b, err := assets.ReadFile("assets" + stdpath.Clean("/"+r.URL.Path))
 	if err != nil {
 		http.Error(w, "missing script", http.StatusInternalServerError)
 		return
@@ -5514,13 +5540,16 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/"+name) {
 		return
 	}
-	pages, err := site.PagesAt(s.Store, site.RefDraft)
-	if err != nil {
-		if s.Store.GetRef(site.RefDraft) != "" {
+	// Read by its commit, so what is drawn and what is said to be drawn are
+	// one version though somebody saves in between.
+	base := s.Store.GetRef(site.RefDraft)
+	pages := map[string]any{}
+	if base != "" {
+		var err error
+		if pages, err = site.PagesAt(s.Store, base); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		pages = map[string]any{}
 	}
 	// The editor's unsaved form, posted into the preview beside it: the
 	// page as saving it would write it, rendered as a reader would get it,
@@ -5576,11 +5605,18 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	// ?points=1 is the assistant's preview, which has to know the section
 	// that drew what somebody points at.
+	// ?touch=1 is the page to be changed by touching it, which has to know
+	// where every word on it came from as well (change.go).
 	var mark tmpl.Marker
-	if r.URL.Query().Get("points") == "1" {
+	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
+	if touch || r.URL.Query().Get("points") == "1" {
 		mark = markSections
 	}
-	out, err := tmpl.RenderMarked(layout, ctx, mark)
+	draw := tmpl.RenderMarked
+	if touch {
+		draw = tmpl.RenderTraced
+	}
+	out, err := draw(layout, ctx, mark)
 	if err != nil {
 		http.Error(w, "template: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -5619,6 +5655,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		mayEdit := s.allowsAnywhere(p, auth.ActEditDraft) &&
 			s.allows(p, auth.ActEditDraft, "/"+name)
 		out = injectBar(out, previewBar(name, body, t, typed, mayEdit))
+	}
+	if touch {
+		out = insertAfterTag(out, "<head", changeMeta(s.changeStateOf(p, name, base, pages)))
 	}
 
 	// The one document this origin may frame, and only this origin: the

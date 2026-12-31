@@ -5,6 +5,7 @@ package section
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -124,4 +125,119 @@ func (p Plain) Drawn() string {
 	}
 	b.WriteString(`</svg>`)
 	return b.String()
+}
+
+// words are what a field is called by somebody filling it in. A number in a
+// path is said with what it counts: items.0.title is the title of card 1.
+var words = map[string]string{
+	"eyebrow": "Small line above the title", "title": "Title", "lead": "Introduction", "intro": "Introduction", "body": "Words",
+	"cta_label": "Words on the button", "cta_href": "Where the button goes", "secondary_label": "Words on the second button",
+	"secondary_href": "Where the second button goes", "href": "Where it goes", "link": "Where it goes", "more_href": "Where “more” goes",
+	"image": "Picture", "alt": "What is in the picture, for people who cannot see it", "caption": "Words under it", "poster": "Picture before it plays",
+	"src": "The file", "captions": "Captions file", "q": "Question", "a": "Answer", "name": "Name", "role": "What they do", "price": "Price", "period": "For how long",
+	"text": "Words", "quote": "What was said", "by": "Who said it", "who": "Who said it", "cite": "Who said it", "date": "Day", "label": "Label", "value": "Number shown",
+	"delta": "Change since before", "pct": "How full, 0 to 100", "amount": "Amount shown", "button": "Words on the button", "what": "What people get",
+	"hint": "Hint", "legend": "What the choices are for", "suggestions_label": "Words before the examples", "placeholder": "Example inside the box",
+	"empty": "What to say when there is nothing", "fallback": "What to say when it cannot be shown", "icon": "Small picture", "tone": "Colour",
+	"align": "Which side", "columns": "How many beside each other", "style": "Style", "flip": "Picture on the other side", "shape": "Shape", "view": "Shown as",
+	"featured": "Shown first", "state": "Good or bad", "assistant": "Which chatbot", "board": "Which board", "surface": "Background", "showcase": "Large picture",
+	"backdrop": "Picture behind the words", "backdrop_image": "Picture behind the words", "service": "What can be booked", "limit": "How many at most", "number": "How many",
+	"description": "Description for search engines", "track": "Captions file", "chip": "Small label", "chip_tone": "Colour of the small label", "footnote": "Small print",
+	"group": "Which people", "note": "Note", "of": "Of what", "script": "Which one", "transcript_href": "Where the written version is",
+	"transcript_label": "Words for the written version", "video": "Video", "whose": "Whose records", "attribution": "Who said it", "source": "Where it was said",
+}
+
+// counted are what the entries of a list are called.
+var counted = map[string]string{"paragraphs": "Paragraph", "features": "Line", "rows": "Row", "cells": "Box", "columns": "Heading", "suggestions": "Example"}
+
+// looks are fields about how a part looks and not what it says. A beginner is
+// shown them after the rest.
+var looks = map[string]bool{"tone": true, "align": true, "columns": true, "style": true, "flip": true, "shape": true, "view": true, "featured": true,
+	"state": true, "surface": true, "icon": true, "chip_tone": true, "assistant": true, "board": true, "limit": true, "service": true}
+
+// IsLook is whether a field is about how a part looks.
+func IsLook(path string) bool {
+	last := path[strings.LastIndexByte(path, '.')+1:]
+	return looks[last]
+}
+
+// FieldWords is what a field of a part is called in everyday words: "Card 2,
+// title".
+func FieldWords(kind, path string) string {
+	var out []string
+	segs := strings.Split(path, ".")
+	for i, s := range segs {
+		if n, err := strconv.Atoi(s); err == nil {
+			what := "Card"
+			if i > 0 && counted[segs[i-1]] != "" {
+				what = counted[segs[i-1]]
+			} else if one := entryWords[kind]; one != "" {
+				what = one
+			}
+			out = append(out, what+" "+strconv.Itoa(n+1))
+			continue
+		}
+		if i+1 < len(segs) {
+			continue
+		}
+		w := words[s]
+		if w == "" {
+			w = strings.ReplaceAll(s, "_", " ")
+			w = strings.ToUpper(w[:1]) + w[1:]
+		}
+		if len(out) > 0 {
+			w = strings.ToLower(w[:1]) + w[1:]
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, ", ")
+}
+
+// entryWords are what one entry of a part is called, where "card" is wrong.
+var entryWords = map[string]string{"faq": "Question", "steps": "Step", "gallery": "Picture", "people": "Person", "pricing": "Price", "timeline": "Day",
+	"quotes": "Saying", "logos": "Name", "metrics": "Figure", "bars": "Bar", "donuts": "Ring", "tabs": "Tab", "carousel": "Card", "features": "Card"}
+
+// EntryWords is what one entry of a kind of part is called.
+func EntryWords(kind string) string {
+	if w := entryWords[kind]; w != "" {
+		return w
+	}
+	return "Row"
+}
+
+// fieldOrder is the order a part is read in: what stands first on the page is
+// filled in first.
+var fieldOrder = []string{"eyebrow", "title", "intro", "lead", "body", "paragraphs", "q", "a", "quote", "text", "name", "role", "by", "date", "price", "period",
+	"label", "value", "amount", "pct", "image", "alt", "caption", "src", "poster", "cta_label", "cta_href", "secondary_label", "secondary_href", "button", "href"}
+
+// ReadingOrder sorts fields as they are read on a page.
+func ReadingOrder(fields []Editable) {
+	rank := map[string]int{}
+	for i, f := range fieldOrder {
+		rank[f] = i + 1
+	}
+	of := func(path string) int {
+		first, _, _ := strings.Cut(path, ".")
+		if r := rank[first]; r > 0 {
+			return r
+		}
+		return len(rank) + 1
+	}
+	slices.SortStableFunc(fields, func(a, b Editable) int {
+		// Entries keep their numbers, and what is in one is ordered as the
+		// part itself is.
+		as, bs := strings.Split(a.Path, "."), strings.Split(b.Path, ".")
+		for i := 0; i < len(as) && i < len(bs); i++ {
+			if as[i] == bs[i] {
+				continue
+			}
+			an, aerr := strconv.Atoi(as[i])
+			bn, berr := strconv.Atoi(bs[i])
+			if aerr == nil && berr == nil {
+				return an - bn
+			}
+			return of(as[i]) - of(bs[i])
+		}
+		return len(as) - len(bs)
+	})
 }

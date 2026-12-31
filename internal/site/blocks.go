@@ -291,6 +291,9 @@ func Blocks(pages map[string]any) []string {
 type Part struct {
 	Page string
 	At   int
+	// On is its place in the page's own list: the reuse, for a part that comes
+	// from a block.
+	On int
 }
 
 // PartsOf says, for each part ExpandBlocks would leave on a page, which page it
@@ -303,13 +306,13 @@ func PartsOf(name string, body any, pages map[string]any) []Part {
 	for i, s := range sections {
 		ref, reused := BlockRef(s)
 		if !reused || IsBlock(body) {
-			out = append(out, Part{name, i})
+			out = append(out, Part{name, i, i})
 			continue
 		}
 		inner, _ := blockSections(pages[ref])
 		for j, is := range inner {
 			if _, nested := BlockRef(is); !nested {
-				out = append(out, Part{ref, j})
+				out = append(out, Part{ref, j, i})
 			}
 		}
 	}

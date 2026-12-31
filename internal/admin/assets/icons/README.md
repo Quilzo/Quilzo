@@ -11,3 +11,7 @@ used unmodified, and only their single `path` is read.
 The `section-*.svg` files stand for the five places of the menu, in the menu
 and on the rail it collapses to (build, database, groups, insights and
 settings), named after each place as `sectionSymbol` in `icons.go` keys it.
+
+`ui-undo`, `ui-redo`, `ui-arrow_upward`, `ui-arrow_downward`,
+`ui-content_copy`, `ui-delete` and `ui-image` are the Outlined cut of the same
+symbols.

@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -334,6 +335,10 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 		msg += ". The original carried metadata; a photograph from a phone " +
 			"usually holds GPS coordinates, and it has been removed."
 	}
+	if r.Header.Get("X-Quilzo-Change") != "" {
+		writeJSON(w, map[string]string{"id": f.ID, "name": f.Name, "alt": f.Alt})
+		return
+	}
 	s.mediaRedirect(w, r, msg, "")
 }
 
@@ -489,6 +494,11 @@ func (s *Server) handleMediaFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) mediaRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
+	// From the page being changed, which stays where it is and says it there.
+	if errMsg != "" && r.Header.Get("X-Quilzo-Change") != "" {
+		writeJSONError(w, http.StatusUnprocessableEntity, errors.New(errMsg))
+		return
+	}
 	u := "/media"
 	switch {
 	case errMsg != "":

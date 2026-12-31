@@ -104,6 +104,27 @@ func segmentsOf(path string) ([]string, bool) {
 	return segs, true
 }
 
+// Get is the value at a path on a page, as somebody would write it.
+func Get(body any, path string) (string, bool) {
+	at := body
+	for _, s := range strings.Split(path, ".") {
+		switch t := at.(type) {
+		case map[string]any:
+			at = t[s]
+		case []any:
+			i, err := strconv.Atoi(s)
+			if err != nil || i < 0 || i >= len(t) {
+				return "", false
+			}
+			at = t[i]
+		default:
+			return "", false
+		}
+	}
+	text, _, ok := scalar(at)
+	return text, ok
+}
+
 // Set changes the value at a path on a page.
 func Set(body any, path, value string) (map[string]any, error) {
 	spot, err := Find(body, path)
