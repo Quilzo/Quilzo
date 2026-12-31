@@ -15,7 +15,7 @@
   <form method="get" action="/change" class="change-pick">
     <label for="c-page">Page</label>
     <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
-      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{.}}</option>{{end}}
+      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else}}{{.}}{{end}}</option>{{end}}
     </select>
     <button type="submit" class="btn-tonal"{{if .List}} form="c-list" name="do" value="go"{{end}} data-go>Show</button>
   </form>
@@ -65,6 +65,7 @@
 </template>
 <div hidden>
   <span data-icon="up">{{icon "arrow_upward"}}</span><span data-icon="down">{{icon "arrow_downward"}}</span>
+  <span data-icon="left">{{icon "chevron_left"}}</span><span data-icon="right">{{icon "chevron_right"}}</span>
   <span data-icon="copy">{{icon "content_copy"}}</span><span data-icon="remove">{{icon "delete"}}</span>
   <span data-icon="expand_more">{{icon "expand_more"}}</span><span data-icon="add">{{icon "add"}}</span><span data-icon="image">{{icon "image"}}</span>
 </div>
@@ -110,6 +111,8 @@
   <button type="submit" class="btn-text danger" name="do" value="remove@{{$at}}">Take it away<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
   </div>
   {{$card := 0}}{{range .Fields}}{{if not .Look}}{{if ne .Card $card}}{{$card = .Card}}{{if .Card}}<h3>{{$part.Entry}} {{.Card}}</h3>{{end}}{{end}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}
+  {{if and .Lines .Cards}}<div class="change-acts" role="group" aria-labelledby="lines-{{$n}}"><p class="hint" id="lines-{{$n}}">A line with nothing in it goes when you save. One more line:</p>
+  {{range $i := count .Cards}}<button type="submit" class="btn-text" name="do" value="line@{{$at}}.{{$part.Kind}}.{{$part.List}}.{{$i}}.{{$part.Lines}}">In {{$part.EntryLower}} {{add $i 1}}<span class="visually-hidden">, part {{$n}}</span></button>{{end}}</div>{{end}}
   {{$looks := false}}{{range .Fields}}{{if .Look}}{{$looks = true}}{{end}}{{end}}
   {{if $looks}}<details><summary>How it looks<span class="chev">{{icon "expand_more"}}</span></summary>{{range .Fields}}{{if .Look}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}</details>{{end}}
   {{if .Fields}}<p class="actions"><button type="submit" name="do" value="fields@{{$at}}">Save<span class="visually-hidden"> what you changed, from part {{$n}}, {{.Name}}</span></button></p>{{end}}
@@ -121,6 +124,14 @@
   <button type="submit" class="btn-tonal" name="do" value="card-copy@{{$at}}">Another like it<span class="visually-hidden"> in part {{$n}}</span></button>
   <button type="submit" class="btn-text danger" name="do" value="card-remove@{{$at}}">Take it away<span class="visually-hidden"> from part {{$n}}</span></button>
   </div>{{end}}
+  {{if .Columns}}<div class="change-acts">
+  <label for="column-{{$n}}">Column</label>
+  <select id="column-{{$n}}" name="column.{{.N}}">{{range $i := count .Columns}}<option value="{{$at}}.{{$part.Kind}}.columns.{{$i}}">Column {{add $i 1}}</option>{{end}}</select>
+  <button type="submit" class="btn-tonal" name="do" value="column-up@{{$at}}">Move it earlier<span class="visually-hidden"> in part {{$n}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="column-down@{{$at}}">Move it later<span class="visually-hidden"> in part {{$n}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="column-copy@{{$at}}">Another like it<span class="visually-hidden">, a column in part {{$n}}</span></button>
+  <button type="submit" class="btn-text danger" name="do" value="column-remove@{{$at}}">Take it away<span class="visually-hidden">, a column of part {{$n}}</span></button>
+  </div>{{end}}
   {{template "changeadd" (dict "Path" $at "All" $all "Where" (printf "below part %d" $n))}}
 </section>
 {{end}}
@@ -130,7 +141,7 @@
 {{/* One value and its box. The words of a site are in whatever language its
      owner writes, so the box takes its direction from them. */}}
 {{define "changefield"}}{{$f := .F}}{{$all := .All}}<div class="change-field">
-  <label for="{{$f.ID}}">{{$f.Label}}</label>
+  <label for="{{$f.ID}}">{{with $f.Before}}<span class="visually-hidden">{{.}}</span>{{end}}{{$f.After}}</label>
   {{if eq $f.Kind "long"}}<textarea id="{{$f.ID}}" name="v.{{$f.Path}}" rows="3" dir="auto"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}}{{with $f.Blank}} placeholder="{{.}}"{{end}}>{{/* A browser leaves out the first end of a line. */}}
 {{if not $f.Blank}}{{$f.Value}}{{end}}</textarea>
   {{else if $f.Takes}}{{if and $f.Asset (eq $f.Kind "picture")}}<img class="change-pic" src="/media/file/{{$f.Asset}}" alt="" loading="lazy">{{end}}{{$files := index $all.Files $f.Takes}}
@@ -141,8 +152,15 @@
     {{range $files}}<option value="{{if eq .ID $f.Asset}}{{$f.Value}}{{else}}/media/{{.ID}}{{end}}"{{if eq .ID $f.Asset}} selected{{end}}>{{if .Alt}}{{.Alt}}{{else}}{{.Name}}{{end}}</option>{{end}}
   </select>
   <p class="hint" id="{{$f.ID}}-h">{{if index $all.More $f.Takes}}These are your 200 newest. {{end}}<a href="/media">Bring in another</a>, and it is on this list.</p>
+  {{else if eq $f.Kind "icon"}}<select id="{{$f.ID}}" name="v.{{$f.Path}}"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}}>
+    <option value="">None</option>
+    {{$has := not $f.Value}}{{range $all.Icons}}{{if eq .Name $f.Value}}{{$has = true}}{{end}}{{end}}
+    {{if not $has}}<option value="{{$f.Value}}" selected>What is there now</option>{{end}}
+    {{range $all.Icons}}<option value="{{.Name}}"{{if eq .Name $f.Value}} selected{{end}}>{{.Words}}</option>{{end}}
+  </select>
   {{else}}<input id="{{$f.ID}}" name="v.{{$f.Path}}"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}} value="{{if not $f.Blank}}{{$f.Value}}{{end}}"{{if eq $f.Kind "number"}} inputmode="decimal"{{else if eq $f.Kind "day"}} type="date"{{else if eq $f.Kind "link"}} spellcheck="false" autocapitalize="off"{{else}} dir="auto"{{end}}{{if $f.Blank}} placeholder="{{$f.Blank}}"{{else if $f.Now}} placeholder="{{$f.Now}}"{{end}}>{{end}}
   {{if $f.Blank}}<p class="hint">Only you know this: {{$f.Blank}}.</p>{{end}}
+  {{range $f.Asks}}<p class="hint">Only you know this: write it over “[[{{.}}]]”.</p>{{end}}
   {{if $f.Changed}}<p class="hint bad" id="{{$f.ID}}-t">Somebody changed this while you had it open. {{if $f.Theirs}}The page says now: “<bdi>{{$f.Theirs}}</bdi>”.{{else}}The page has nothing here now.{{end}} Save keeps what is in this box.</p>{{end}}
 </div>{{end}}
 

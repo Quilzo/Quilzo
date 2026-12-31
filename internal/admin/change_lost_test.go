@@ -326,7 +326,7 @@ func TestUndoIsAboutWhatIsOnTheScreen(t *testing.T) {
 		t.Errorf("the log says %q", got)
 	}
 	c, _ := srv.Store.GetCommit(srv.Store.GetRef(site.RefDraft))
-	if c.Message != "move down on index, and words on hours" {
+	if c.Message != "move “Cards” down on index, and words on hours" {
 		t.Errorf("the history says %q", c.Message)
 	}
 }

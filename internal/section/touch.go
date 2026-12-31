@@ -5,7 +5,6 @@ package section
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -302,30 +301,20 @@ func Copy(body any, at int) (map[string]any, error) {
 
 // CopyItem puts a second one of a card straight after it.
 func CopyItem(body any, at int, list string, index int) (map[string]any, error) {
-	return editList(body, at, list, func(entries []any) ([]any, error) {
-		if index < 0 || index >= len(entries) {
-			return nil, errNowhere
-		}
-		if len(entries) >= maxItems {
-			return nil, fmt.Errorf("there are %d of these already, which is as many as fit", len(entries))
-		}
-		return slices.Insert(slices.Clone(entries), index+1, cloneValue(entries[index])), nil
-	})
+	return editItem(body, at, list, index, "copy")
 }
 
 // MoveItem puts a card one place further up or down.
 func MoveItem(body any, at int, list string, index, by int) (map[string]any, error) {
+	return editItem(body, at, list, index, map[bool]string{true: "up", false: "down"}[by < 0])
+}
+
+func editItem(body any, at int, list string, index int, do string) (map[string]any, error) {
 	return editList(body, at, list, func(entries []any) ([]any, error) {
-		to := index + by
 		if index < 0 || index >= len(entries) {
 			return nil, errNowhere
 		}
-		if to < 0 || to >= len(entries) {
-			return nil, fmt.Errorf("it is already the %s one", map[bool]string{true: "first", false: "last"}[by < 0])
-		}
-		out := slices.Clone(entries)
-		out[index], out[to] = out[to], out[index]
-		return out, nil
+		return oneOf(entries, index, do)
 	})
 }
 

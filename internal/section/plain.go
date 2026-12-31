@@ -174,6 +174,9 @@ func FieldWords(kind, path string) string {
 			} else if one := entryWords[kind]; one != "" {
 				what = one
 			}
+			if len(out) > 0 {
+				what = strings.ToLower(what)
+			}
 			out = append(out, what+" "+strconv.Itoa(n+1))
 			continue
 		}
@@ -203,6 +206,15 @@ func EntryWords(kind string) string {
 		return w
 	}
 	return "Row"
+}
+
+// ListWords is what one entry of a list of a part is called: a paragraph of
+// text, a row of a table, and otherwise what EntryWords says.
+func ListWords(kind, list string) string {
+	if w := counted[list]; w != "" {
+		return w
+	}
+	return EntryWords(kind)
 }
 
 // fieldOrder is the order a part is read in: what stands first on the page is

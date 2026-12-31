@@ -13,7 +13,10 @@ paid, being written to and being believed.
 ** Change a page by pressing on it.  Press any words, picture or part of the
    page and change it there: write, choose a picture, move it, copy it, take it
    away, or add one of the ready-made parts.  Dragging works too and is never
-   needed.  Undo is always in the same place, and no model is used.
+   needed.  Undo is always in the same place, says what it takes back, and
+   shows where that was.  No model is used.
+** What only you know, such as your telephone number, is asked for one thing at
+   a time and written everywhere the page wants it.
 ** The same page as a plain list of boxes and buttons, for a screen reader, a
    switch, a voice or a very small window.
 ** The name Quilzo is drawn as you arrive, and tells you what happened: done,

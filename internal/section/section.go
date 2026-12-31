@@ -224,11 +224,11 @@ var kinds = []Kind{
 			"items": []any{
 				map[string]any{"name": "Small", "price": "£0", "period": "/month",
 					"body": "For one person.", "features": []any{"A thing", "Another thing"},
-					"cta_label": "Start", "cta_href": "/start"},
+					"cta_label": "Start", "cta_href": "/contact"},
 				map[string]any{"name": "Larger", "price": "£24", "period": "/month",
 					"featured": "featured", "body": "For a team.",
 					"features":  []any{"Everything in Small", "And more"},
-					"cta_label": "Choose this", "cta_href": "/start"},
+					"cta_label": "Choose this", "cta_href": "/contact"},
 			},
 		},
 	},
@@ -403,7 +403,7 @@ var kinds = []Kind{
 		Name: "cta", Group: "closing", Summary: "A closing call to action, on the accent surface.",
 		Stub: map[string]any{
 			"title": "What next", "body": "Tell somebody the one thing to do.",
-			"cta_label": "Do it", "cta_href": "/start",
+			"cta_label": "Do it", "cta_href": "/contact",
 			"secondary_label": "", "secondary_href": "",
 		},
 	},

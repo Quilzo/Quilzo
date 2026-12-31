@@ -264,7 +264,9 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	switch strings.TrimSpace(r.FormValue("do")) {
 	case "add":
 		kind := strings.TrimSpace(r.FormValue("kind"))
-		next, err = section.Insert(body, kind, at)
+		if next, err = section.Insert(body, kind, at); err == nil {
+			next = leadTo(next, min(at, len(section.On(next))-1), pages)
+		}
 		msg = fmt.Sprintf("“%s” added to %s", section.PlainOf(kind).Name, name)
 	case "remove":
 		removed := "part"

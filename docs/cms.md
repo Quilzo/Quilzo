@@ -532,30 +532,42 @@ what you want to change: a word, a picture, a button, a card, or a whole part.
 Its box opens beside the page, or under it on a telephone. No model is needed,
 and nothing is public until you press **Publish**.
 
-- **Words** can be typed on the page itself or in the box. Enter saves, and
-  Escape leaves them as they were.
+- **Words** can be typed on the page itself or in the box. Enter saves; in a
+  long box it begins a new line, and pressing anything else saves. A pause saves
+  too. Escape brings back what the box held when you came to it.
 - **Pictures** are chosen from your library, or brought in there and then. One
-  sentence says what is in it, for people who cannot see it.
-- **Parts and cards** move up and down, are copied and are taken away, each by a
-  button. With a mouse they can be dragged as well.
+  sentence says what is in it, for people who cannot see it. The small picture
+  of a card is chosen from about a hundred, which are found by everyday words,
+  such as "bank" or "cup of coffee".
+- **Parts, cards, lines and columns** move, are copied and are taken away, each
+  by a button: a card of a part, a line in a price, a column of a table with the
+  boxes under it. With a mouse, parts and cards can be dragged as well. A line you
+  empty goes.
+- **Where a button goes** is written as you would say it: `020 7946 0123`,
+  `hello@example.com`, `example.com`, or the name of a page.
 - **Something new** is chosen from drawings of every kind of part, and arrives
   with words in it to write over.
-- **Things only you know**, such as your telephone number, stand in one list with
-  a box for each, and a way to leave each out.
-- **Undo** and **Put back** are always at the top, in the same place. Undo knows
-  your own last change however long ago it was, and leaves other people's alone.
+- **Things only you know**, such as your telephone number, are asked for one at
+  a time, with the sentence each stands in. One answer goes everywhere on the
+  page it is wanted, and each can be left out.
+- **Undo** and **Put back** are always at the top, in the same place, and say
+  what they would take back or put back. Afterwards the page shows where that was.
+  Undo knows your own last change to this page however long ago it was, and leaves
+  other people's alone.
 
 It is made for hands that shake and for people who see little or nothing.
-Everything that can be dragged can be pressed. One press does one thing, and a
-second one straight after it is not counted. The buttons keep their places, the
+Everything that can be dragged can be pressed. One press does one thing: a second
+one in the same place straight after it is not counted, and one made while the
+page is being drawn waits its turn. The buttons keep their places, the
 keyboard reaches all of it, and **Show as a list** gives the whole page as labelled
 boxes and buttons in reading order, with no script. Whoever chooses the list is
 given the list next time.
 
 If the connection goes, what you typed waits in the page and is saved when it is
 back. If somebody else changed the page meanwhile, both changes are kept, and
-where you both changed the same words you are told. A page you may look at and not
-change says so.
+where you both changed the same words you see theirs and yours and choose which
+stays. A page you may look at and not change says so. What is kept somewhere else,
+such as the questions of a form, says where when you press it.
 
 ### Pages and sections
 
