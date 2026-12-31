@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+
+# Every file is the same, byte for byte, wherever it is checked out. Git for
+# Windows would otherwise give each line an ending of its own, and a program
+# built from that would not find the words it was given.
+* -text
