@@ -145,3 +145,23 @@ func TestPublishingSaysWhatBecomesOnline(t *testing.T) {
 		}
 	}
 }
+
+// So does going back: whoever only wants to look at an old one must know that
+// everybody else would see it as well.
+func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
+	srv, b := atTheDesk(t)
+	now := PagesNow{Connected: true, Auto: true, Site: "https://a.b.workers.dev"}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
+	page := func() string { return b.do("GET", "/history", nil).Body.String() }
+	if got := page(); !strings.Contains(got, "goes there by itself, and everybody sees it") {
+		t.Errorf("it is not said that everybody sees it: %s", got)
+	}
+	now.Auto = false
+	if got := page(); strings.Contains(got, "goes there by itself") || !strings.Contains(got, "until you send it") {
+		t.Errorf("sent by hand, it says: %s", got)
+	}
+	now.Site = ""
+	if got := page(); strings.Contains(got, "until you send it") {
+		t.Errorf("with nothing online, it says: %s", got)
+	}
+}

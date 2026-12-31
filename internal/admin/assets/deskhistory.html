@@ -3,6 +3,8 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 <p>Everything you published is kept. Choose an earlier one, and your web app is that one again. Nothing is lost: what you leave stays in this list.</p>
+{{if eq .Online "goes"}}<p class="notice"><strong>It is online too.</strong> The one you go back to goes there by itself, and everybody sees it. To look at an old one only here, press <em>Let me send it myself</em> under <a href="/online">Put it online</a> first.</p>
+{{else if eq .Online "waits"}}<p class="hint">Online, people see what is there now until you send it, under <a href="/online">Put it online</a>.</p>{{end}}
 <ol class="desk-list">
   {{range $i, $e := .Entries}}{{if or .Live .WasLive}}<li>
     <div><strong>{{with .When}}{{.}}{{else}}Earlier{{end}}</strong>{{if .Live}} <span class="tag tag-ok">this is the one now</span>{{end}}

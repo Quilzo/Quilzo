@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"os"
 	"strings"
 	"testing"
@@ -44,8 +45,17 @@ func TestTheKeyIsLockedForWhoeverUsesTheComputer(t *testing.T) {
 		t.Fatalf("locked, it is not the same key: %v %v", again, err)
 	}
 
-	// Somebody else, or another computer.
-	locksWith(t, winkeep.New(t.TempDir()))
+	// Locked by somebody else, or on another computer: it does not open here.
+	// One changed byte is the same to the lock, and can be had on Windows too.
+	sealed, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(strings.TrimSpace(string(now)), lockedMark))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed[len(sealed)-1] ^= 1
+	now = []byte(lockedMark + base64.StdEncoding.EncodeToString(sealed) + "\n")
+	if err := os.WriteFile(credentialKeyPath(root), now, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if k, err := ownCredentialKey(root, false); k != nil || err != nil {
 		t.Fatalf("another person's key gives %v %v", k, err)
 	}
