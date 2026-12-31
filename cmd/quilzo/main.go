@@ -796,6 +796,7 @@ interface
                                             SIGHUP (systemctl reload); the rate limits
                                             and the fediverse still wait for one
   quilzo studio [--addr HOST:PORT]         record the screen into the library
+  quilzo studio --templates DIR            the admin for one person at this computer, run by the Quilzo window
   quilzo audit [DIR]                       templates that disable escaping
   quilzo scan [--fail-on SEV]              XSS, injection and leaked secrets
   quilzo scan --rules                      what is checked, and why
@@ -1636,6 +1637,10 @@ var storelessWhole = map[string]bool{
 // what the two lists above name.
 func runsWithoutAStore(cmd string, args []string) bool {
 	if helpOrVersion[cmd] || strings.HasPrefix(cmd, "__") {
+		return true
+	}
+	// The studio makes the store it is about, as start does (onedesk.go).
+	if cmd == "studio" && forOneDesk(args) {
 		return true
 	}
 	if primary, ok := helpAliases[cmd]; ok {

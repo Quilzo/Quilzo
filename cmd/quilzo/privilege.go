@@ -1860,6 +1860,11 @@ const layoutHint = "a layout is the markup every page that names it renders thro
 	"so writing one asks whoever may publish, as installing a design on the Design screen does"
 
 func lookupNeed(cmd string, args []string) (need, bool) {
+	// One person's admin is started as `quilzo start` is, by the account the
+	// store belongs to; the recorder beside it by whoever may publish.
+	if cmd == "studio" && forOneDesk(args) {
+		cmd = "start"
+	}
 	if sub, ok := bareRuns[cmd]; ok && len(args) == 0 {
 		args = []string{sub}
 	}

@@ -1,0 +1,209 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"net/http"
+	"slices"
+
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/public"
+)
+
+// What one person at their own computer is shown (desk.go).
+//
+// The menu of a server is for a team: who may do what, what waits for a second
+// person, what the auditors ask for. One person making a web app has a use for
+// a quarter of it, and the rest is in their way. None of it is gone: `quilzo
+// serve` on the same store shows it all.
+//
+// So every entry of the menu has a line here that shows it, and where and by
+// which name, or that says why it is left out. A test holds that each has one,
+// so a screen added next year is decided about and not forgotten, and what is
+// left out is left out of the search and answers at no address either
+// (deskAllows).
+
+// deskScreen is what is done with one entry of the menu.
+type deskScreen struct {
+	Key string
+	// Place is where it is shown, empty when it is not; Label is its name
+	// there, when that is not the one it has elsewhere.
+	Place, Label string
+	// Beside is the entry it is a tab of.
+	Beside string
+	// Not is why it is left out.
+	Not string
+}
+
+// deskPlaces are the places, in order.
+var deskPlaces = []string{"Make", "Visitors", "Online", "Settings"}
+
+// deskIcons is which of the menu's own drawings a place has, by the entry it
+// is of.
+var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings"}
+
+// deskBuild is the first screen, which only one person at their computer has.
+var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+
+// deskScreens is the decision for every entry.
+var deskScreens = []deskScreen{
+	{Key: "build", Place: "Make"},
+	{Key: "assist", Place: "Make", Label: "Ask for changes"},
+	{Key: "change", Place: "Make", Label: "Change it by hand"},
+	{Key: "pages", Place: "Make", Beside: "change"},
+	{Key: "sections", Place: "Make", Beside: "change", Label: "Parts"},
+	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus"},
+	{Key: "design", Place: "Make", Label: "Look"},
+	{Key: "media", Place: "Make", Label: "Pictures and files"},
+	{Key: "records", Place: "Make", Label: "Lists"},
+
+	{Key: "forms", Place: "Visitors", Label: "Messages"},
+	{Key: "bookings", Place: "Visitors"},
+	{Key: "pay", Place: "Visitors", Label: "Orders and payments"},
+	{Key: "members", Place: "Visitors", Label: "Accounts"},
+	{Key: "analytics", Place: "Visitors", Label: "How many came"},
+
+	{Key: "review", Place: "Online", Label: "Publish"},
+	{Key: "history", Place: "Online", Beside: "review", Label: "Go back"},
+	{Key: "online", Place: "Online"},
+	{Key: "transfer", Place: "Online", Label: "Backup"},
+
+	{Key: "models", Place: "Settings"},
+	{Key: "settings", Place: "Settings", Label: "Settings"},
+
+	{Key: "skills", Not: "written with the chat, which keeps what it is told"},
+	{Key: "research", Not: "a study with sources, for somebody who answers for one"},
+	{Key: "decisions", Not: "rules that decide for an organisation"},
+	{Key: "make", Not: "the first screen makes a web app, and the chat adds to it"},
+	{Key: "listings", Not: "a question asked of the lists, which the chat writes"},
+	{Key: "languages", Not: "translations are read by a second person"},
+	{Key: "scripts", Not: "other companies' code in the pages"},
+	{Key: "agents", Not: "work done while nobody is there, which needs a computer that is always on"},
+	{Key: "assistants", Not: "answers visitors, who come once it is online"},
+	{Key: "publishing", Not: "stages between a draft and the public, for a team"},
+	{Key: "notes", Not: "remarks to each other"},
+	{Key: "decentralised", Not: "a second way online, for somebody who knows they want it"},
+	{Key: "types", Not: "how a list is built, which the chat decides"},
+	{Key: "memberrecords", Not: "what the app's people keep in it, worked on by staff"},
+	{Key: "letters", Not: "letters go once it is online, and are set up there"},
+	{Key: "reviews", Not: "asked for by the letters"},
+	{Key: "newsletter", Not: "sent once it is online"},
+	{Key: "people", Not: "there is one person"},
+	{Key: "access", Not: "there is one person"},
+	{Key: "sso", Not: "there is one person"},
+	{Key: "provisioning", Not: "there is one person"},
+	{Key: "inbox", Not: "conversations handed to staff"},
+	{Key: "boards", Not: "work shared out among people"},
+	{Key: "today", Not: "what waits for a team; the first screen says what is next"},
+	{Key: "approvals", Not: "there is nobody else to approve, and the chat asks where it is"},
+	{Key: "found", Not: "for a site that is online"},
+	{Key: "links", Not: "for a site that is online"},
+	{Key: "experiments", Not: "needs many visitors"},
+	{Key: "personalise", Not: "needs many visitors"},
+	{Key: "logs", Not: "who did what, where there is one person"},
+	{Key: "provenance", Not: "a record for an auditor; it is kept all the same"},
+	{Key: "security", Not: "a server's; this answers nobody but this computer"},
+	{Key: "shield", Not: "a server's"},
+	{Key: "signins", Not: "there is no sign-in"},
+	{Key: "mail", Not: "letters go once it is online"},
+	{Key: "accounts", Not: "the chat asks for one when it needs it"},
+	{Key: "integrations", Not: "doors for other people's programs"},
+	{Key: "profile", Not: "there is one person"},
+	{Key: "passkeys", Not: "there is no sign-in"},
+	{Key: "apps", Not: "other programs that sign in here"},
+	{Key: "memory", Not: "what jobs remember"},
+	{Key: "start", Not: "the first screen is where to start"},
+	{Key: "playground", Not: "for people who write programs"},
+	{Key: "find", Not: "the box is on every screen; it is not a place"},
+	{Key: "meetings", Not: "an organisation's"},
+	{Key: "register", Not: "an organisation's"},
+	{Key: "signoff", Not: "an organisation's"},
+	{Key: "evidence", Not: "an auditor's"},
+	{Key: "sources", Not: "an auditor's"},
+	{Key: "programme", Not: "an organisation's"},
+}
+
+// deskOpens is every address one person's admin answers at, as the router
+// knows it, beside each shown screen's own. What is not here is closed: a
+// route added later is closed until somebody decides about it, and a test
+// says so.
+var deskOpens = map[string]bool{
+	// what every screen is drawn with
+	"/style.css": true, "/brand.css": true, "/admin.js": true, "/change.js": true, "/fonts/quilzo-ui.woff2": true,
+	"/fonts/": true, "/icon.svg": true, "/manifest.webmanifest": true, "/theme": true, "/sidebar": true, "/find": true,
+	LivePath: true, public.ReportsPath: true,
+	// the page as visitors see it
+	"/preview/": true, "/preview.css": true, "/site.css": true, "/app.css": true, "/art/": true,
+	// the chat, and what it asks
+	"/build/": true, "/assist/": true, "/agents/steps/": true, "/connections/change": true, "/connections/callback": true,
+	connectionsAnswers: true, ConnectionsDocumentPath: true, connectionsDocuments: true,
+	"/make/import": true, exportUploadPath: true, "/make/act": true, "/make/fill": true,
+	// pages
+	"/": true, "/page/": true, "/save": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
+	"/sections/edit": true, "/sections/fields": true, "/structure/menu": true, "/structure/menu/item/remove": true,
+	// the look
+	"/design/save": true, "/design/generate": true, "/design/install": true, "/design/layer": true, "/design/font": true,
+	// pictures and files
+	uploadPath: true, "/media/delete": true, "/media/replace": true, "/media/rights": true, "/media/focus": true,
+	"/media/captions": true, "/media/pick": true, "/media/edit": true, "/media/edit/preview": true, "/media/file/": true, "/media/": true,
+	// lists
+	"/records/save": true, "/records/delete": true, recordUploadPath: true, "/records/export": true,
+	// what visitors send
+	"/forms/save": true, "/forms/close": true, "/forms/export": true, "/forms/expire": true, "/forms/purge": true,
+	"/forms/submission/delete": true, "/forms/file": true, "/inbox/enquiry": true,
+	"/bookings/act": true, "/bookings/calendar.ics": true, "/pay/act": true, "/members/act": true,
+	// live, online and kept
+	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true,
+	// settings
+	"/models/change": true, "/models/check": true, "/models/add": true, "/models/offers": true, "/models/connect": true, "/settings/save": true,
+}
+
+// deskDestinations is the menu's table as one person has it.
+var deskDestinations = func() func() []destination {
+	return func() []destination {
+		var out []destination
+		for _, c := range deskScreens {
+			if c.Place == "" {
+				continue
+			}
+			d := deskBuild
+			if c.Key != deskBuild.Key {
+				i := slices.IndexFunc(destinations, func(d destination) bool { return d.Key == c.Key })
+				if i < 0 {
+					continue
+				}
+				d = destinations[i]
+			}
+			d.Group, d.Beside = c.Place, c.Beside
+			if c.Label != "" {
+				d.Label = c.Label
+			}
+			out = append(out, d)
+		}
+		return out
+	}
+}()
+
+// deskAllows is whether one person's admin answers at an address, by the
+// pattern the router has for it.
+func deskAllows(pattern string) bool {
+	return deskOpens[pattern] || slices.ContainsFunc(deskDestinations(), func(d destination) bool { return d.Path == pattern })
+}
+
+// deskGate closes what one person is not shown. Without it an old link, or an
+// address typed from the manual, led into a screen of a server.
+func (s *Server) deskGate(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, pattern := mux.Handler(r); !deskAllows(pattern) {
+			p, ok := s.deskAuth(w, r)
+			if !ok {
+				return
+			}
+			s.render(w, r, "message.html", map[string]any{"Status": http.StatusNotFound, "Title": "Not here", "Principal": p,
+				"Heading": "There is nothing here", "Body": "This part is not used when you make a web app on your own computer."})
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}

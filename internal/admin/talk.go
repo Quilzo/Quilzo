@@ -200,6 +200,28 @@ func (a *Assist) stop(id string) bool {
 	return ok
 }
 
+// StopAll asks every turn being answered to stop, and waits until each has
+// written down that it did, or for as long as it is given: the program is
+// ending, and a conversation left saying "answering" is answered by nobody.
+func (a *Assist) StopAll(within time.Duration) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	for _, cancel := range a.running {
+		cancel()
+	}
+	a.mu.Unlock()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		a.mu.Lock()
+		left := len(a.running)
+		a.mu.Unlock()
+		if left == 0 {
+			return
+		}
+	}
+}
+
 // changed is closed the next time a conversation changes, so that a page
 // showing it is told at once instead of asking again and again.
 func (a *Assist) changed(id string) <-chan struct{} {
