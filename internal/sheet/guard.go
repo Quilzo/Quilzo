@@ -5,6 +5,7 @@ package sheet
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 )
@@ -26,8 +27,9 @@ import (
 // tab. One rule now, used by every writer and by the upload check.
 
 // formulaStarts are the first characters that make a cell a formula, or
-// smuggle one.
-const formulaStarts = "=+-@\t\r"
+// smuggle one. The wide ones are what a keyboard for Japanese or Chinese
+// types, and a spreadsheet set to such a language reads them as the others.
+const formulaStarts = "=+-@\t\r\n＝＋－＠"
 
 // rePlainDecimal is a number as a person writes one in a sheet: a sign,
 // digits, and perhaps a decimal point. A spreadsheet reads it as a number
@@ -35,10 +37,10 @@ const formulaStarts = "=+-@\t\r"
 var rePlainDecimal = lazyre.New(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$`)
 
 // IsFormula reports whether a spreadsheet would run a cell as a formula:
-// it begins = + - @ a tab or a carriage return, and is not a plain
-// decimal number.
+// it begins = + - @, wide or not, a tab or the end of a line, and is not a
+// plain decimal number.
 func IsFormula(s string) bool {
-	if s == "" || !strings.ContainsRune(formulaStarts, rune(s[0])) {
+	if first, _ := utf8.DecodeRuneInString(s); s == "" || !strings.ContainsRune(formulaStarts, first) {
 		return false
 	}
 	return !rePlainDecimal.MatchString(s)
@@ -59,8 +61,10 @@ func GuardCell(s string) string {
 // would otherwise be a formula, so what an export guarded comes back in as
 // it went out.
 func UnguardCell(s string) string {
-	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune(formulaStarts, rune(s[1])) {
-		return s[1:]
+	if rest, ok := strings.CutPrefix(s, "'"); ok && rest != "" {
+		if first, _ := utf8.DecodeRuneInString(rest); strings.ContainsRune(formulaStarts, first) {
+			return rest
+		}
 	}
 	return s
 }
