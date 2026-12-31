@@ -165,6 +165,12 @@ func (f *Folder) lies(name string) bool {
 // written down and not known to be done, it looks where the file is, and
 // writes that down.
 func (f *Folder) settle() error {
+	_, err := f.settled()
+	return err
+}
+
+// settled is settle, and gives the runs that had been cut off.
+func (f *Folder) settled() (cut []*Run, err error) {
 	runs, _ := f.Runs() // one that cannot be read is told by Runs, and holds up no other
 	for _, r := range runs {
 		var lines []line
@@ -191,7 +197,7 @@ func (f *Folder) settle() error {
 				// Where a move is a second name and then the first one's
 				// end, the power went between the two.
 				if err := f.root.Remove(old); err != nil {
-					return err
+					return cut, err
 				}
 				l = line{N: d.N, Is: string(there), To: dest}
 			case a:
@@ -209,16 +215,17 @@ func (f *Folder) settle() error {
 		if len(lines) == 0 && !r.open {
 			continue
 		}
+		cut = append(cut, r)
 		w, err := f.reopen(r.ID)
 		if err != nil {
-			return err
+			return cut, err
 		}
 		err = errors.Join(f.add(r, w, lines...), f.end(r, w), w.Close())
 		if err != nil {
-			return err
+			return cut, err
 		}
 	}
-	return nil
+	return cut, nil
 }
 
 // reopen opens a run's log to add to it. The new lines start on a line of
@@ -238,14 +245,14 @@ func (f *Folder) oneFile(a, b string) bool {
 }
 
 // Settle finishes what an interrupted run left open, as each run does
-// before it begins.
-func (f *Folder) Settle() error {
+// before it begins, and gives the runs that had been cut off.
+func (f *Folder) Settle() ([]*Run, error) {
 	free, err := f.alone()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer free()
-	return f.settle()
+	return f.settled()
 }
 
 // Undo puts files of a run back where they were: those with the given

@@ -425,6 +425,29 @@ func TestLeavingOut(t *testing.T) {
 	}
 }
 
+func TestPuttingOneElsewhere(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "what.xyz": "2", "Trip/a.jpg": "3"})
+	p := look(t, f)
+	p, err := f.Put(p, "a.jpg", "Trip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err = f.Put(p, "what.xyz", "Trip"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][2]string{{"a.jpg", "../x"}, {"none.jpg", "Trip"}, {"Trip/a.jpg", "x"}, {"../log/lock", "x"}} {
+		if _, err := f.Put(p, bad[0], bad[1]); err == nil {
+			t.Errorf("%v was taken", bad)
+		}
+	}
+	if _, err := f.Do(context.Background(), p, "test", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := all(t, dir); got["Trip/a.jpg"] != "3" || got["Trip/a (2).jpg"] != "1" || got["Trip/what.xyz"] != "2" {
+		t.Fatal(got)
+	}
+}
+
 func TestLearning(t *testing.T) {
 	if got := Words("Personal_Statement-v2 (Final) 2026.pdf"); !slices.Contains(got, "personal statement") || !slices.Contains(got, "statement") {
 		t.Fatal(got)
@@ -513,7 +536,7 @@ func TestThePowerGoesAtEveryStep(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := g.Settle(); err != nil {
+			if _, err := g.Settle(); err != nil {
 				t.Fatal(err)
 			}
 			runs, err := g.Runs()
@@ -594,7 +617,7 @@ func TestADiskThatForgot(t *testing.T) {
 		if err := os.Rename(filepath.Join(dir, "Pictures", "a.jpg"), filepath.Join(dir, "a.jpg")); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.Settle(); err != nil {
+		if _, err := f.Settle(); err != nil {
 			t.Fatal(err)
 		}
 		if r, err = f.read(r.ID); err != nil {
@@ -642,7 +665,7 @@ func TestBetweenTwoNames(t *testing.T) {
 	if err := os.Link(filepath.Join(dir, "a.jpg"), filepath.Join(dir, "Pictures", "a.jpg")); err != nil {
 		t.Skip(err)
 	}
-	if err := f.Settle(); err != nil {
+	if _, err := f.Settle(); err != nil {
 		t.Fatal(err)
 	}
 	if got := all(t, dir); len(got) != 1 || got["Pictures/a.jpg"] != "1" {
@@ -675,7 +698,7 @@ func TestTheLogCannotBeWritten(t *testing.T) {
 	}
 	f, dir := desk(t, map[string]string{"a.jpg": "1"})
 	p := look(t, f)
-	if err := f.Settle(); err != nil { // makes the lock
+	if _, err := f.Settle(); err != nil { // makes the lock
 		t.Fatal(err)
 	}
 	if err := os.Chmod(f.log, 0o500); err != nil {

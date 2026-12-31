@@ -55,6 +55,48 @@ func (p Plan) Without(rules, files []string) Plan {
 	return out
 }
 
+// Put gives the plan with one file going to a folder the person named,
+// whether it was going elsewhere or staying.
+func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
+	folder, err := place(folder)
+	if err != nil {
+		return p, err
+	}
+	fi, err := f.root.Lstat(name)
+	if err != nil || !fi.Mode().IsRegular() || strings.ContainsAny(name, `/\`) {
+		return p, fmt.Errorf("“%s” is no longer there", name)
+	}
+	out := Plan{Dir: p.Dir, At: p.At, Seen: p.Seen}
+	known, taken := false, map[string]bool{}
+	for _, m := range p.Moves {
+		if m.From == name {
+			known = true
+			continue
+		}
+		taken[fold(m.To)] = true
+		out.Moves = append(out.Moves, m)
+	}
+	for _, l := range p.Left {
+		if l.Name == name {
+			known = true
+			continue
+		}
+		out.Left = append(out.Left, l)
+	}
+	if !known {
+		return p, fmt.Errorf("“%s” is not in this list", name)
+	}
+	if why := f.notAFolder(folder); why != "" {
+		return p, errors.New(why)
+	}
+	to, _, err := f.free(folder, item{name: name, fi: fi}, taken, false)
+	if err != nil {
+		return p, err
+	}
+	out.Moves = append(out.Moves, Move{From: name, To: to, Rule: folder, Why: "you chose it", Size: fi.Size(), Mod: fi.ModTime()})
+	return out, out.Check()
+}
+
 // Plan is what would be done. Nothing has been.
 type Plan struct {
 	Dir   string    `json:"dir"`
