@@ -58,6 +58,16 @@ func TestThePaymentsScreen(t *testing.T) {
 		strings.Join(shipTo, ",") != "GB,IE" {
 		t.Fatalf("asking went %d to %q, shipping to %v", code, loc, shipTo)
 	}
+	// Written as people write them; and what is refused is still in its box.
+	postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"enable"}, "ship_to": {"UK, Ireland"}})
+	if strings.Join(shipTo, ",") != "GB,IE" || enabled != 2 {
+		t.Errorf("shipping to %v", shipTo)
+	}
+	refused := postForm(t, srv, "/pay/act", token, url.Values{"do": {"enable"}, "ship_to": {"UK, Narnia"}, "done": {"Thank you, <b>friend</b>."}}.Encode())
+	if b := refused.Body.String(); refused.Code != http.StatusOK || enabled != 2 || !strings.Contains(b, "Narnia” is no country") ||
+		!strings.Contains(b, `value="UK, Narnia"`) || !strings.Contains(b, "Thank you, &lt;b&gt;friend&lt;/b&gt;.</textarea>") {
+		t.Errorf("what was refused is gone from its box: %d %s", refused.Code, b)
+	}
 
 	status.Waiting = true
 	if page := get(t, srv, "/pay", token).Body.String(); !strings.Contains(page, "waits for a second administrator") {
@@ -248,8 +258,11 @@ func TestVoucherCodesOnThePaymentsScreen(t *testing.T) {
 		bad.Set("do", "voucher")
 		bad.Set("code", "X10")
 		bad.Set("currency", "EUR")
-		if _, loc := postFormLoc(t, srv, token, "/pay/act", bad); !strings.Contains(loc, "e=") {
-			t.Errorf("%v was taken: %s", bad, loc)
+		// Refused, with everything still in its box.
+		w := postForm(t, srv, "/pay/act", token, bad.Encode())
+		b := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(b, `role="alert"`) || !strings.Contains(b, `name="code" value="X10"`) || !strings.Contains(b, `name="off" value="`+bad.Get("off")+`"`) {
+			t.Errorf("%v was taken, or is gone from its box: %d", bad, w.Code)
 		}
 	}
 	codes = []VoucherNow{{Code: "WELCOME10", Off: "10% off", Used: 3, Most: 20, Until: "31 January 2027"}, {Code: "OLD", Off: "€5.00 off", Used: -1, Ended: true}}

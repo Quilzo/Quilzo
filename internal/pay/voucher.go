@@ -63,8 +63,8 @@ var reCode = lazyre.New(`^[A-Z0-9][A-Z0-9-]{2,29}$`)
 // CleanCode is a code as it is kept: people type it in either case.
 func CleanCode(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 
-// ReadOff reads what somebody typed to come off: 10% or 10 %, or an amount in
-// a currency.
+// ReadOff reads what somebody typed to come off: 10% or 10 %, or an amount as
+// they write a price, £5 or 5.00, where currency says what no sign does.
 func ReadOff(off, currency string) (percent int, amount int64, in string, err error) {
 	if n, ok := strings.CutSuffix(strings.TrimSpace(off), "%"); ok {
 		if percent, err = strconv.Atoi(strings.TrimSpace(n)); err != nil {
@@ -72,11 +72,11 @@ func ReadOff(off, currency string) (percent int, amount int64, in string, err er
 		}
 		return percent, 0, "", nil
 	}
-	if currency == "" {
-		return 0, 0, "", errors.New("say what comes off: a part of the price, such as 10%, or an amount and its currency, such as 5.00 GBP")
+	if strings.TrimSpace(off) == "" {
+		return 0, 0, "", errors.New("say what comes off: a part of the price, such as 10%, or an amount, such as £5")
 	}
-	amount, err = spend.ParseAmount(off, currency)
-	return 0, amount, currency, err
+	amount, in, err = spend.Written(off, currency, false)
+	return 0, amount, in, err
 }
 
 // Validate says what is wrong with a voucher, in the owner's words.

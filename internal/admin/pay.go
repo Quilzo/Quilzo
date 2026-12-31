@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +15,9 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Payments: selling what the catalogue lists through the provider's own
@@ -128,10 +131,16 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
+	s.showPay(w, r, p, r.URL.Query().Get("m"), r.URL.Query().Get("e"), nil)
+}
+
+// showPay draws the screen; typed is a form that was refused, whose boxes
+// keep what was in them.
+func (s *Server) showPay(w http.ResponseWriter, r *http.Request, p principal, message, problem string, typed map[string]string) {
 	// Orders name people and where they live: never kept by a browser.
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Payments", "Nav": "pay", "Principal": p,
-		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")}
+		"Message": message, "Error": problem, "Typed": typed}
 	if s.Pay == nil {
 		data["Unavailable"] = "This build was started without payments wired in."
 		s.render(w, r, "pay.html", data)
@@ -143,6 +152,11 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Status"], data["CanKey"], data["Alone"] = st, s.Pay.KeepKey != nil && !st.KeyOutside, s.onlyAdministrator(p.Name)
 	data["Here"] = s.Online == nil || s.Online.Used == nil
+	var ships []string
+	for _, c := range st.Options.ShipTo {
+		ships = append(ships, cmp.Or(business.CountryName(c), c))
+	}
+	data["Ships"] = strings.Join(ships, ", ")
 	if st.Provider != "" && s.Pay.Vouchers != nil {
 		vs, verr := s.Pay.Vouchers(p.actor())
 		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0 || verr != nil, st.Currency
@@ -184,18 +198,24 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/pay?"+v, http.StatusSeeOther)
 	}
+	again := func(err error, names ...string) {
+		typed := map[string]string{"do": r.FormValue("do")}
+		for _, n := range names {
+			typed[n] = plaintext.Clip(r.FormValue(n), 2000, "")
+		}
+		s.showPay(w, r, p, "", sentenceCase(err.Error()), typed)
+	}
 	switch r.FormValue("do") {
 	case "enable":
-		var shipTo []string
-		for _, c := range strings.Split(r.FormValue("ship_to"), ",") {
-			if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-				shipTo = append(shipTo, c)
-			}
+		shipTo, err := business.ReadCountries(r.FormValue("ship_to"))
+		if err != nil {
+			again(err, "ship_to", "done")
+			return
 		}
 		on, err := s.Pay.Enable(shipTo, strings.TrimSpace(r.FormValue("done")), p.actor())
 		switch {
 		case err != nil:
-			back("", err)
+			again(err, "ship_to", "done")
 		case on:
 			back("Payments are on. Every published price now has a Buy button.", nil)
 		default:
@@ -255,7 +275,7 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 			v, err = s.Pay.AddVoucher(v, p.actor())
 		}
 		if err != nil && v.Ref == "" {
-			back("", err)
+			again(err, "code", "off", "currency", "until", "most")
 			return
 		}
 		back(v.Code+" takes "+strings.TrimSuffix(v.Off(), " off")+" off at the checkout from now. Tell people about it: nothing on the site does by itself.", err)

@@ -6,6 +6,7 @@ package pay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -124,5 +125,21 @@ func TestAVoucherThatGivesThingsAwayIsRefused(t *testing.T) {
 	}
 	if err := codeKey(&refusal{status: 403, message: "no"}); !strings.Contains(err.Error(), "Coupons and Promotion Codes") {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestWhatComesOffIsReadAsPeopleWriteIt(t *testing.T) {
+	for off, want := range map[string]string{"10%": "10 0 ", "10 %": "10 0 ", "£5": "0 500 GBP", "5.00": "0 500 EUR", "5,50 €": "0 550 EUR", "": "refused", "lots": "refused", "x%": "refused"} {
+		percent, amount, in, err := ReadOff(off, "EUR")
+		got := fmt.Sprintf("%d %d %s", percent, amount, in)
+		if err != nil {
+			got = "refused"
+		}
+		if got != want {
+			t.Errorf("%q: %s, want %s", off, got, want)
+		}
+	}
+	if _, _, _, err := ReadOff("5.00", ""); err == nil {
+		t.Error("an amount of no known money was taken")
 	}
 }

@@ -3,7 +3,11 @@
 
 package business
 
-import "strings"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // countries are the two letters of ISO 3166-1, and XK, which most of the
 // world's post and maps use for Kosovo, each with its name in English.
@@ -63,4 +67,39 @@ func CountryName(code string) string {
 	}
 	name, _, _ := strings.Cut(rest, "|")
 	return name
+}
+
+// alsoCalled are countries by what else people write.
+var alsoCalled = map[string]string{"uk": "GB", "great britain": "GB", "britain": "GB", "england": "GB", "scotland": "GB", "wales": "GB", "northern ireland": "GB",
+	"usa": "US", "america": "US", "united states of america": "US", "holland": "NL", "czech republic": "CZ", "turkey": "TR", "uae": "AE",
+	"republic of ireland": "IE", "eire": "IE", "ivory coast": "CI", "cape verde": "CV", "swaziland": "SZ", "burma": "MM", "macau": "MO"}
+
+// ReadCountries is a list of countries as somebody writes it, by name or by
+// two letters, as their letters and each once. A payment company takes only
+// the letters, and UK is not among them.
+func ReadCountries(said string) ([]string, error) {
+	var out []string
+	for _, one := range strings.FieldsFunc(said, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		one = strings.Join(strings.Fields(one), " ")
+		if one == "" {
+			continue
+		}
+		name := strings.TrimPrefix(strings.ToLower(one), "the ")
+		code := strings.ToUpper(name)
+		if CountryName(code) == "" {
+			code = alsoCalled[name]
+		}
+		for _, c := range Countries() {
+			if code == "" && strings.EqualFold(c.Name, name) {
+				code = c.Code
+			}
+		}
+		if code == "" {
+			return nil, fmt.Errorf("“%.60s” is no country known here. Write its name in English, such as Ireland, or its two letters, such as IE", one)
+		}
+		if !slices.Contains(out, code) {
+			out = append(out, code)
+		}
+	}
+	return out, nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/listing"
@@ -468,10 +469,9 @@ func payEnable(root string, args []string, caller *Caller) error {
 		return errMisused{errors.New("usage: quilzo pay enable stripe [--ship-to GB,IE] [--done \"…\"]")}
 	}
 	ch := dual.PayChange{Provider: pos[0], Done: strings.TrimSpace(*done)}
-	for _, c := range strings.Split(*shipTo, ",") {
-		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-			ch.ShipTo = append(ch.ShipTo, c)
-		}
+	var err error
+	if ch.ShipTo, err = business.ReadCountries(*shipTo); err != nil {
+		return err
 	}
 	on, err := requestPay(root, ch, *why, caller)
 	if err != nil || !on {
