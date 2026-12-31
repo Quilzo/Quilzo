@@ -16,6 +16,10 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
+// studioExe is the second program, which makes web apps. It lies beside this
+// one.
+const studioExe = "quilzo-studio.exe"
+
 // Somebody who opens a zip folder and presses Quilzo in it has Windows take
 // that one file out, into a folder for passing things that is called after
 // the zip. The other file stays behind, and is taken out here.
