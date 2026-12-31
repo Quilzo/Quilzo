@@ -42,9 +42,11 @@ func TestTheNameBeginsWithTheMark(t *testing.T) {
 	same("the loop's end, across", line[7], (shape[7]+shape[14])/2)
 	same("the loop's end, down", line[8], (shape[8]+shape[15])/2)
 	shape, line = of(MarkTail), of(markTailLine)
-	if len(shape) != 22 || len(line) != 4 {
+	if len(shape) != 20 || len(line) != 4 {
 		t.Fatalf("the tail is %d numbers and its line %d; this test no longer reads them", len(shape), len(line))
 	}
-	same("the tail's start", line[0], (shape[0]+shape[13])/2)
-	same("the tail's end", line[2], (shape[2]+shape[9])/2)
+	same("the tail's start, across", line[0], (shape[0]+shape[11])/2)
+	same("the tail's start, down", line[1], (shape[1]+shape[12])/2)
+	same("the tail's end, across", line[2], (shape[2]+shape[9])/2)
+	same("the tail's end, down", line[3], (shape[3]+shape[10])/2)
 }

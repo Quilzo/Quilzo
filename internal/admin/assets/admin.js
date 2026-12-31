@@ -1377,18 +1377,6 @@
     listen();
   })();
 
-  // A form that saves, sent once. Asked last, so a form whose own handler
-  // sends it some other way (and prevents this) is left to that handler; a
-  // form that posts into a frame or another tab leaves this page where it
-  // is, and is left alone too. One still here a while later (a download,
-  // an answer that never came) may be sent again, as may one the history
-  // brings back.
-  // ---- The word in the bar tells --------------------------------------------
-  //
-  // hello, once for each visit; done and look, as the message this screen was
-  // opened with is good or bad; and whatever a script says happened, with
-  // document.dispatchEvent(new CustomEvent("quilzo:told", {detail: "done"})).
-  // It says nothing the words on the screen do not.
   // Back on the button that was pressed. A press that saves draws the screen
   // again from its top, and somebody who works by keyboard, by switch or
   // enlarged had to find their way down again for each. What happened is said
@@ -1396,11 +1384,27 @@
   (function () {
     var KEEP = "quilzo-pressed", last = null, main = document.getElementById("main");
     if (!main) return;
-    function named(b) { return b.name + "=" + b.value + "|" + b.textContent.replace(/\s+/g, " ").trim().slice(0, 80); }
-    function at(form) { return form.getAttribute("action") + "|" + Array.prototype.map.call(form.querySelectorAll('input[type=hidden]:not([name=base])'), function (i) { return i.name + "=" + i.value; }).join("&"); }
+    // By the words that are seen: those only heard may say its place, which is
+    // what the press changed.
+    function named(b) {
+      var c = b.cloneNode(true);
+      c.querySelectorAll(".visually-hidden, .sr").forEach(function (h) { h.remove(); });
+      return b.name + "=" + b.value + "|" + c.textContent.replace(/\s+/g, " ").trim().slice(0, 80);
+    }
+    // A form is known by what it is about: a part by its name, or, before it
+    // has one, by its place, which the press moves.
+    function at(form, going, placed) {
+      var held = {};
+      form.querySelectorAll("input[type=hidden]").forEach(function (i) { if (i.name !== "base") held[i.name] = i.value; });
+      if (held.id && !placed) delete held.at; else if ("at" in held) {
+        delete held.id;
+        if (going) held.at = +held.at + ({ up: -1, down: 1 }[held["do"]] || 0);
+      }
+      return form.getAttribute("action") + "|" + Object.keys(held).sort().map(function (k) { return k + "=" + held[k]; }).join("&");
+    }
     main.addEventListener("submit", function (e) {
       if (e.defaultPrevented || String(e.target.method).toLowerCase() !== "post" || !e.submitter) return;
-      try { sessionStorage.setItem(KEEP, JSON.stringify({ path: location.pathname, form: at(e.target), name: named(e.submitter), when: Date.now() })); } catch (x) { /* Nowhere to remember it. */ }
+      try { sessionStorage.setItem(KEEP, JSON.stringify({ path: location.pathname, form: at(e.target, true), name: named(e.submitter), when: Date.now() })); } catch (x) { /* Nowhere to remember it. */ }
     });
     try { last = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); } catch (x) { /* Nothing remembered. */ }
     if (!last || last.path !== location.pathname || Date.now() - last.when > 30000 || location.hash || document.querySelector("[autofocus]")) return;
@@ -1410,13 +1414,11 @@
       (wrong || said).focus();
       return;
     }
-    // The same button of the same form, or the same words in it where what it
-    // was about has moved.
-    var forms = Array.prototype.filter.call(main.querySelectorAll('form[method="post"]'), function (f) { return at(f) === last.form; }), back = null;
-    forms.concat([main]).some(function (f) {
-      back = Array.prototype.filter.call(f.querySelectorAll("button"), function (b) { return named(b) === last.name && b.offsetParent && !b.disabled; })[0];
-      return back;
-    });
+    // The same button of the same form, or the only one of its name.
+    function those(f) { return Array.prototype.filter.call(f.querySelectorAll("button"), function (b) { return named(b) === last.name && b.offsetParent && !b.disabled; }); }
+    var back = null;
+    Array.prototype.some.call(main.querySelectorAll('form[method="post"]'), function (f) { return (at(f) === last.form || at(f, false, true) === last.form) && (back = those(f)[0]); });
+    if (!back && those(main).length === 1) back = those(main)[0];
     if (!back) { if (said) { said.tabIndex = -1; said.focus(); } return; }
     back.focus({ preventScroll: true });
     back.scrollIntoView({ block: "center", behavior: "instant" });
@@ -1433,8 +1435,8 @@
   // on a button they cannot see behind it.
   (function () {
     var menu = document.getElementById("sitenav");
-    if (menu && menu.hidePopover) menu.addEventListener("focusout", function (e) {
-      if (e.relatedTarget && !menu.contains(e.relatedTarget) && menu.matches(":popover-open")) menu.hidePopover();
+    if (menu && menu.hidePopover) document.addEventListener("focusin", function (e) {
+      if (!menu.contains(e.target) && menu.matches(":popover-open")) menu.hidePopover();
     });
   })();
 
@@ -1448,6 +1450,12 @@
     dec.addEventListener("change", need);
   })();
 
+  // ---- The word in the bar tells --------------------------------------------
+  //
+  // hello, once for each visit; done and look, as the message this screen was
+  // opened with is good or bad; and whatever a script says happened, with
+  // document.dispatchEvent(new CustomEvent("quilzo:told", {detail: "done"})).
+  // It says nothing the words on the screen do not.
   var word = document.querySelector(".bar .word"), TOLD = ["hello", "done", "look", "work"];
   function told(what) {
     if (!word || TOLD.indexOf(what) < 0) return;
@@ -1485,6 +1493,12 @@
     })(from);
   });
 
+  // A form that saves, sent once. Asked last, so a form whose own handler
+  // sends it some other way (and prevents this) is left to that handler; a
+  // form that posts into a frame or another tab leaves this page where it
+  // is, and is left alone too. One still here a while later (a download,
+  // an answer that never came) may be sent again, as may one the history
+  // brings back.
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (e.defaultPrevented || !form || String(form.method).toLowerCase() !== "post") return;
