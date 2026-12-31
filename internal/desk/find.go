@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	maxSeen  = 20000 // files looked at for one search
-	maxFound = 12    // files shown for it
-	maxDeep  = 4     // folders in folders
+	maxSeen  = 200_000         // files looked at for one search
+	maxFound = 12              // files shown for it
+	maxDeep  = 12              // folders in folders
+	maxLook  = 4 * time.Second // for names alone, since the pages wait for it
 )
 
 // one is a file there is.
@@ -32,51 +33,32 @@ type one struct {
 }
 
 // everything lists the folder's files and those in its folders, without
-// what is hidden or a link.
-func (d *Desk) everything(ctx context.Context) []one {
-	var out []one
-	root, err := os.OpenRoot(d.folder.Dir())
-	if err != nil {
-		return nil
-	}
-	defer root.Close()
-	_ = fs.WalkDir(root.FS(), ".", func(p string, e fs.DirEntry, err error) error {
-		switch {
-		case ctx.Err() != nil || len(out) >= maxSeen:
-			return fs.SkipAll
-		case err != nil:
-			return fs.SkipDir
-		case p != "." && strings.HasPrefix(e.Name(), "."):
-			if e.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		case e.IsDir():
-			if strings.Count(p, "/") >= maxDeep {
-				return fs.SkipDir
-			}
-			return nil
-		case !e.Type().IsRegular() || strings.EqualFold(e.Name(), "desktop.ini"):
-			return nil
+// what is hidden or a link, and says whether that was all of them.
+func (d *Desk) everything(ctx context.Context) (out []one, all bool) {
+	all = true
+	_ = d.folder.All(maxDeep, func(name string, fi fs.FileInfo) bool {
+		if all = ctx.Err() == nil && len(out) < maxSeen; all {
+			out = append(out, one{name, fi.Size(), fi.ModTime(), tidy.Here(fi)})
 		}
-		if fi, err := e.Info(); err == nil {
-			out = append(out, one{p, fi.Size(), fi.ModTime(), tidy.Here(fi)})
-		}
-		return nil
+		return all
 	})
-	return out
+	return out, all
 }
 
 // names finds files by what they and their folders are called: those with
-// all the words first, and the newest of them first.
-func (d *Desk) names(want []string) []string {
+// all the words, or, where there is none, those with some, and the newest of
+// them first.
+func (d *Desk) names(want []string) turn {
+	ctx, stop := context.WithTimeout(context.Background(), maxLook)
+	defer stop()
+	files, all := d.everything(ctx)
 	type hit struct {
 		one
 		score int
 		part  bool // a number was only part of a longer one
 	}
 	var hits []hit
-	for _, o := range d.everything(context.Background()) {
+	for _, o := range files {
 		name, dir := strings.ToLower(path.Base(o.name)), strings.ToLower(path.Dir(o.name))
 		score, all, part := 0, true, false
 		for _, w := range want {
@@ -113,14 +95,18 @@ func (d *Desk) names(want []string) []string {
 		}
 		return hits[i].mod.After(hits[j].mod)
 	})
-	var out []string
-	for _, h := range hits[:min(len(hits), maxFound)] {
+	t := turn{Card: "found", Find: strings.Join(want, " "), Short: !all, Near: len(hits) > 0 && hits[0].score < 100}
+	for _, h := range hits {
 		if h.score < 100 && hits[0].score >= 100 || h.part && !hits[0].part {
 			break
 		}
-		out = append(out, h.name)
+		if len(t.Found) < maxFound {
+			t.Found = append(t.Found, h.name)
+		} else {
+			t.More++
+		}
 	}
-	return out
+	return t
 }
 
 func number(w string) bool {
@@ -156,47 +142,46 @@ func (d *Desk) find(want string, inside bool) {
 		d.add(turn{Say: "Tell me a word that is in the file’s name."})
 		return
 	}
+	if !d.can() {
+		return
+	}
 	if !inside {
-		d.add(turn{Card: "found", Find: strings.Join(ws, " "), Found: d.names(ws)})
+		d.add(d.names(ws))
 		return
 	}
 	d.begin(turn{}, "read", func(ctx context.Context, w *work) {
 		read := d.reading(w)
-		all := d.everything(ctx)
+		all, _ := d.everything(ctx)
 		sort.SliceStable(all, func(i, j int) bool { return all[i].mod.After(all[j].mod) })
 		var out []string
 		t := turn{Card: "found", Find: strings.Join(ws, " "), Inside: true}
-		root, err := os.OpenRoot(d.folder.Dir())
-		if err == nil {
-			defer root.Close()
-			for _, o := range all {
-				if t.Short = ctx.Err() != nil; t.Short || len(out) == maxFound {
-					break
-				}
-				if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides {
-					continue
-				}
-				if o.size > tidy.MaxInside || !o.here {
-					t.Unread++
-					continue
-				}
-				f, err := root.Open(filepath.FromSlash(o.name))
-				if err != nil {
-					continue
-				}
-				if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
-					s := strings.ToLower(read(path.Base(o.name), f, fi.Size()))
-					if s == "" && fi.Size() > 0 {
-						t.Unread++
-					} else {
-						t.Read++
-					}
-					if s != "" && !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, w) }) {
-						out = append(out, o.name)
-					}
-				}
-				_ = f.Close()
+		for _, o := range all {
+			if t.Short = ctx.Err() != nil; t.Short || len(out) == maxFound {
+				t.Full = !t.Short
+				break
 			}
+			if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides {
+				continue
+			}
+			if o.size > tidy.MaxInside || !o.here {
+				t.Unread++
+				continue
+			}
+			f, _, err := d.folder.Read(o.name)
+			if err != nil {
+				t.Unread++
+				continue
+			}
+			s := strings.ToLower(read(o.name, f, o.size))
+			if s == "" && o.size > 0 {
+				t.Unread++
+			} else {
+				t.Read++
+			}
+			if s != "" && !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, w) }) {
+				out = append(out, o.name)
+			}
+			_ = f.Close()
 		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -222,12 +207,10 @@ func (d *Desk) where(name string) (string, error) {
 	if !filepath.IsLocal(p) || strings.ContainsAny(name, ":\x00") || strings.Contains(name, `\`) {
 		return "", os.ErrNotExist
 	}
-	root, err := os.OpenRoot(d.folder.Dir())
-	if err != nil {
-		return "", err
+	if d.folder == nil {
+		return "", os.ErrNotExist
 	}
-	defer root.Close()
-	fi, err := root.Lstat(p)
+	fi, err := d.folder.Lstat(name)
 	if err != nil {
 		return "", err
 	}

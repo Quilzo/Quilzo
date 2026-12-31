@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -59,7 +60,7 @@ func (p Plan) Without(rules, files []string) Plan {
 // Put gives the plan with one file going to a folder the person named,
 // whether it was going elsewhere or staying.
 func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
-	fi, err := f.root.Lstat(name)
+	fi, err := f.Lstat(name)
 	if err != nil || !fi.Mode().IsRegular() || strings.ContainsAny(name, `/\`) {
 		return p, fmt.Errorf("“%s” is no longer there", name)
 	}
@@ -75,6 +76,10 @@ func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
 		}
 		taken[fold(m.To)] = true
 		out.Moves = append(out.Moves, m)
+		// "pictures" is "Pictures" to Windows, and is one folder here too.
+		if d := path.Dir(m.To); fold(d) == fold(folder) {
+			folder = d
+		}
 	}
 	for _, l := range p.Left {
 		if l.Name == name {
@@ -157,7 +162,8 @@ type How struct {
 
 // Bounds on one look.
 const (
-	// MaxSeen is how many files one look takes on.
+	// MaxSeen is how many files one look takes on. Where there are more,
+	// the next look, and the look of the next day, takes on others.
 	MaxSeen = 5000
 	// MaxInside is the largest file that is read for its words.
 	MaxInside = 40 << 20
@@ -268,17 +274,27 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 	for _, e := range all {
 		n := e.Name()
 		if stem := strings.TrimSuffix(n, path.Ext(n)); coming[ending(n)] {
-			busy[fold(stem)] = "it is still arriving"
+			busy[fold(stem)] = arriving
 		}
 		// Office writes "~$" over the first two letters of a long name,
-		// and before a short one.
+		// and before a short one. One that lies there for days is left over
+		// from a program that fell.
 		if own, ok := strings.CutPrefix(n, "~$"); ok {
-			busy[fold(own)] = "it is open in another program"
+			if fi, err := e.Info(); err == nil && how.Now.Sub(fi.ModTime()) < 48*time.Hour {
+				busy[fold(own)] = inUse
+			}
 		}
 	}
+	// This program, and the second one beside it, stay together where they
+	// lie: one without the other makes no web apps.
 	var self fs.FileInfo
+	second := ""
 	if exe, err := os.Executable(); err == nil {
-		self, _ = os.Stat(exe)
+		if self, _ = os.Stat(exe); self != nil {
+			if fi, err := f.root.Lstat(filepath.Base(exe)); err == nil && os.SameFile(self, fi) {
+				second = "quilzo-studio.exe"
+			}
+		}
 	}
 	var out []item
 	for _, e := range all {
@@ -286,16 +302,23 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		if e.IsDir() {
 			continue
 		}
-		fi, err := f.root.Lstat(name)
+		stay := func(why string) { p.Seen++; p.Left = append(p.Left, Left{name, why}) }
+		// Before the file is looked at by its name, which would find another.
+		if why := oddName(name); why != "" {
+			if fi, err := e.Info(); err == nil && !Hidden(name, fi) {
+				stay(why)
+			}
+			continue
+		}
+		fi, err := f.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		stay := func(why string) { p.Seen++; p.Left = append(p.Left, Left{name, why}) }
 		if err != nil {
 			stay("Windows does not let me look at it")
 			continue
 		}
-		if hidden(name, fi) {
+		if Hidden(name, fi) {
 			continue // a program's own mark, which nobody sees lying there
 		}
 		if !fi.Mode().IsRegular() {
@@ -309,7 +332,7 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			stay("its name has a broken letter in it")
 			continue
 		}
-		if self != nil && os.SameFile(self, fi) {
+		if second != "" && (fold(name) == second || os.SameFile(self, fi)) {
 			stay("it is Quilzo itself")
 			continue
 		}
@@ -318,10 +341,10 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		switch why := busy[fold(name)]; {
 		case why != "":
 			stay(why)
-		case len(cut) > 2 && busy[string(cut[2:])] == "it is open in another program":
-			stay("it is open in another program")
+		case len(cut) > 2 && (busy[string(cut[2:])] == inUse || busy[string(cut[1:])] == inUse):
+			stay(inUse)
 		case coming[ending(name)]:
-			stay("it is still arriving")
+			stay(arriving)
 		case fi.ModTime().After(how.Now.Add(24*time.Hour)) || it.arrived.After(how.Now.Add(24*time.Hour)):
 			stay("its date is in the future, so its date or this computer's clock is wrong")
 		case how.Now.Sub(it.arrived) < justNow || how.Now.Sub(fi.ModTime()) < justNow:
@@ -330,15 +353,42 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			stay("it is new, and new files stay where you look for them")
 		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
 			stay("you put it back here, so it stays")
-		case len(out) == MaxSeen:
-			stay(fmt.Sprintf("there are more than %d files; this one's turn comes next time", MaxSeen))
 		default:
 			p.Seen++
 			out = append(out, it)
 		}
 	}
-	return out, nil
+	return f.turn(out, how.Now, p), nil
 }
+
+// Why a file stays that a program is not done with.
+const (
+	arriving = "it has not arrived whole yet"
+	inUse    = "it is open in another program"
+)
+
+// turn gives the files this look takes on, and puts the others into the
+// plan as staying. Taking the first ones each time would never come to the
+// last where many of the first are ones nobody can tell.
+func (f *Folder) turn(all []item, now time.Time, p *Plan) []item {
+	n := int64(len(all))
+	if n <= MaxSeen {
+		return all
+	}
+	looks := now.Unix()/(24*60*60) + f.looks.Add(1) - 1
+	from := ((looks%n*MaxSeen)%n + n) % n
+	var out []item
+	for i, it := range all {
+		if at := (int64(i) - from + n) % n; at < MaxSeen {
+			out = append(out, it)
+			continue
+		}
+		p.Left = append(p.Left, Left{it.name, later})
+	}
+	return out
+}
+
+var later = fmt.Sprintf("I look at %d files at a time, and its turn comes another time", MaxSeen)
 
 // inside gives the words of a file that may be read.
 func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) string {
@@ -384,7 +434,7 @@ func (f *Folder) free(ctx context.Context, folder string, it item, taken map[str
 		if tooLong(f.full(to)) && !tooLong(f.full(it.name)) {
 			return "", "", errors.New("its name is too long for a folder in here: other programs could not open it")
 		}
-		fi, err := f.root.Lstat(to)
+		fi, err := f.Lstat(to)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			if !taken[fold(to)] {

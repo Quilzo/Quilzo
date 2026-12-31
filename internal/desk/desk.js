@@ -146,13 +146,13 @@
     const form = e.target;
     if (form.method !== 'post') return;
     e.preventDefault();
+    if (form.dataset.sent) return; // and what was written meanwhile stays written
     const by = e.submitter, data = new URLSearchParams(new FormData(form, by));
-    if (form.id === 'ask') {
-      const text = document.getElementById('text');
-      if (!text.value.trim()) { text.focus(); return; }
+    const text = form.id === 'ask' && document.getElementById('text'), said = text && text.value;
+    if (text) {
+      if (!said.trim()) { text.focus(); return; }
       text.value = '';
     }
-    if (form.dataset.sent) return;
     form.dataset.sent = '1';
     waiting?.abort(); waiting = null; last++;
     const path = new URL(form.action).pathname;
@@ -164,7 +164,10 @@
       if ((path === '/new' || path === '/talk') && at() !== '/') { location.assign('/'); return; }
       put(html, true);
       if (path === '/new') document.getElementById('text')?.focus();
-    } catch { setTimeout(look, 300); } finally { delete form.dataset.sent; }
+    } catch {
+      if (text && !text.value) text.value = said; // it was not heard, so it is not lost
+      setTimeout(look, 300);
+    } finally { delete form.dataset.sent; }
   });
 
   // Something may have been done while nobody was looking.

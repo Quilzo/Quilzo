@@ -21,10 +21,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -73,10 +75,14 @@ type Options struct {
 // own.
 var openFolder = tidy.Open
 
+// patience is how long the evening's work waits while somebody is in the
+// middle of something.
+var patience = 10 * time.Minute
+
 // Desk is the first screen.
 type Desk struct {
 	o      Options
-	folder *tidy.Folder
+	folder *tidy.Folder // nil while it cannot be opened, see reach
 	key    string
 
 	mu      sync.Mutex
@@ -87,12 +93,14 @@ type Desk struct {
 	last    int // the number given to a turn last; none is given twice
 	runs    map[string]*tidy.Run
 	order   []string       // the runs, newest first
+	wrote   string         // the logs of the runs as they were read last
 	unread  bool           // the log of a run could not be read
 	rows    map[string]int // more rows of a list, asked for by name
 	since   int            // the first turn that tells of what was pressed on another page
 	plan    *plan
 	work    *work
 	idle    sync.WaitGroup
+	closed  bool // nothing new is begun
 }
 
 // settings are the person's.
@@ -157,23 +165,76 @@ func New(o Options) (*Desk, error) {
 		d.set = settings{}
 		_ = atomicfile.Replace(d.settingsFile(), d.settingsFile()+".unread")
 	}
-	if d.folder, err = openFolder(o.Folder, filepath.Join(o.State, "sorted")); err != nil {
-		return nil, err
-	}
+	lost = d.set.mend() || lost
 	d.talk = talk{At: o.Now()}
-	cut, err := d.folder.Settle()
-	if err != nil && !errors.Is(err, tidy.ErrBusy) {
-		_ = d.folder.Close()
-		return nil, err
-	}
-	d.reload()
-	for _, r := range cut {
-		d.add(turn{Card: "cut", Run: r.ID})
-	}
+	_ = d.reach() // the first page says so where it cannot be opened
 	if lost {
 		d.add(turn{Say: "I could not read what you had set, so I am back to how I began: I ask before I move anything. What I learned from you has to be shown to me again."})
 	}
 	return d, nil
+}
+
+// mend leaves out rules that are none, since one of them would hold up all
+// sorting, and says whether there were any.
+func (s *settings) mend() bool {
+	n := len(s.Own)
+	taken := map[string]bool{}
+	for _, r := range tidy.Starter() {
+		taken[strings.ToLower(r.Name)] = true
+	}
+	s.Own = slices.DeleteFunc(s.Own, func(r tidy.Rule) bool {
+		k := strings.ToLower(r.Name)
+		bad := r.Validate() != nil || taken[k]
+		taken[k] = true
+		return bad
+	})
+	if most := tidy.MaxRules - len(tidy.Starter()); len(s.Own) > most {
+		s.Own = s.Own[:most]
+	}
+	return len(s.Own) != n
+}
+
+// reach opens the folder, and once more where it was gone, and says in words
+// for a person why it cannot be worked in. What a run cut off by a power cut
+// left open is finished then, and told of. All that needs no folder, such as
+// making a web app, goes on without. The lock is held.
+func (d *Desk) reach() error {
+	if d.closed {
+		return errors.New("Quilzo is closing. Open it once more")
+	}
+	if d.folder != nil {
+		if d.work != nil || d.folder.Still() {
+			return nil
+		}
+		_ = d.folder.Close()
+		d.folder = nil
+		d.shut()
+	}
+	f, err := openFolder(d.o.Folder, filepath.Join(d.o.State, "sorted"))
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("the folder is not there. If it is on another disk, put that in and try again")
+	}
+	if err != nil {
+		return err
+	}
+	d.folder = f
+	// What cannot be finished now is finished before the next files move.
+	cut, _ := f.Settle()
+	d.reload()
+	for _, r := range cut {
+		d.add(turn{Card: "cut", Run: r.ID})
+	}
+	return nil
+}
+
+// can says whether the folder can be worked in, and tells the person when it
+// cannot. The lock is held.
+func (d *Desk) can() bool {
+	err := d.reach()
+	if err != nil {
+		d.add(turn{Say: "I cannot get at your " + d.o.Name + ": " + plain(err) + ".", Card: "away"})
+	}
+	return err == nil
 }
 
 // Close stops what is being done and lets the folder go.
@@ -182,9 +243,17 @@ func (d *Desk) Close() error {
 	if d.work != nil {
 		d.work.stop()
 	}
+	d.closed = true
 	d.mu.Unlock()
 	d.idle.Wait()
-	return d.folder.Close()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.folder == nil {
+		return nil
+	}
+	err := d.folder.Close()
+	d.folder = nil
+	return err
 }
 
 func (d *Desk) settingsFile() string { return filepath.Join(d.o.State, "settings.json") }
@@ -216,8 +285,17 @@ func (d *Desk) touch() {
 	d.changed = make(chan struct{})
 }
 
+// news reads the runs again when another Quilzo has written since, as the one
+// that comes each evening does.
+func (d *Desk) news() {
+	if d.folder != nil && d.work == nil && d.folder.Written() != d.wrote {
+		d.reload()
+	}
+}
+
 // reload reads the runs again.
 func (d *Desk) reload() {
+	d.wrote = d.folder.Written()
 	runs, err := d.folder.Runs()
 	d.unread = err != nil
 	d.order = d.order[:0]
@@ -281,6 +359,9 @@ func (d *Desk) leave() {
 func (d *Desk) look(again bool, then func(*plan)) {
 	if d.set.Off {
 		d.add(turn{Card: "off"})
+		return
+	}
+	if !d.can() {
 		return
 	}
 	auto := d.set.Auto && then == nil
@@ -372,9 +453,16 @@ func (d *Desk) do() {
 		d.add(turn{Card: "off"})
 		return
 	}
+	if !d.can() {
+		return
+	}
+	if d.plan == nil { // the folder is another one than the list was made of
+		d.look(false, nil)
+		return
+	}
 	p := d.plan.now()
 	if len(p.Moves) == 0 {
-		d.add(turn{Say: "Nothing is left on that list to put away."})
+		d.add(turn{Say: "You switched all of it off, so there is nothing to put away. Switch something on in the list, or press “Not now”."})
 		return
 	}
 	pl := d.plan
@@ -392,10 +480,15 @@ func (d *Desk) do() {
 // moved tells what became of a run. The lock is held.
 func (d *Desk) moved(ctx context.Context, w *work, r *tidy.Run, err error) {
 	d.shut()
+	if err != nil {
+		_, _ = d.folder.Settle() // where the one file is that I stopped at
+	}
 	d.reload()
 	switch {
 	case r != nil && err != nil:
 		d.ended(w, turn{Card: "done", Run: r.ID, Say: "I stopped in the middle: " + plain(err) + "."})
+	case err != nil && ctx.Err() == nil && !errors.Is(err, tidy.ErrBusy):
+		d.ended(w, turn{Say: "Nothing was moved, because it did not work: " + plain(err) + ".", Card: "jobs"})
 	case err != nil:
 		d.ended(w, d.failed(ctx, err))
 	default:
@@ -405,13 +498,19 @@ func (d *Desk) moved(ctx context.Context, w *work, r *tidy.Run, err error) {
 
 // back puts files of a run back. The lock is held.
 func (d *Desk) back(id string, which []int) {
+	if !d.can() {
+		return
+	}
 	r := d.runs[id]
 	if r == nil {
-		d.add(turn{Say: "I do not find that in what I did."})
+		d.add(turn{Say: "I do not find that in what I did.", Card: "did"})
 		return
 	}
 	d.begin(turn{}, "back", func(ctx context.Context, w *work) {
 		done, err := d.folder.Undo(ctx, id, which...)
+		if err != nil && done != nil {
+			_, _ = d.folder.Settle()
+		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.reload()
@@ -424,7 +523,7 @@ func (d *Desk) back(id string, which []int) {
 		if len(which) == 1 {
 			for _, m := range done.Moves {
 				if m.N == which[0] && m.State != tidy.Back {
-					d.ended(w, turn{Say: "“" + path.Base(m.To) + "” was not put back: " + strings.TrimPrefix(m.Said, "not put back: ") + "."})
+					d.ended(w, turn{Say: "“" + path.Base(m.To) + "” was not put back: " + strings.TrimPrefix(m.Said, "not put back: ") + ".", Card: "did"})
 					return
 				}
 			}
@@ -438,18 +537,38 @@ func (d *Desk) back(id string, which []int) {
 func (d *Desk) failed(ctx context.Context, err error) turn {
 	switch {
 	case ctx.Err() != nil:
-		return turn{Say: "I stopped. Nothing was left half done."}
+		return turn{Say: "I stopped. Nothing was left half done.", Card: "jobs"}
 	case errors.Is(err, tidy.ErrBusy):
-		return turn{Say: "Another Quilzo is putting this folder in order right now. Try again in a minute."}
+		return turn{Say: "Another Quilzo is putting this folder in order right now. Try again in a minute.", Card: "jobs"}
 	}
-	return turn{Say: "That did not work: " + plain(err) + "."}
+	return turn{Say: "That did not work: " + plain(err) + ".", Card: "jobs"}
 }
 
-// plain is an error without the file names Go puts before it.
+// plain is why something did not work, in words for a person, without what
+// Go puts before it and the file names in it.
 func plain(err error) string {
+	var no syscall.Errno
+	windows := runtime.GOOS == "windows"
+	switch {
+	case errors.As(err, &no) && (no == syscall.ENOSPC || windows && (no == 39 || no == 112)):
+		return "the disk is full. Make some room on it, and try again"
+	case windows && (no == 32 || no == 33):
+		return "another program has a file open that I need. Close it, or wait a minute, and try again"
+	case errors.Is(err, os.ErrPermission):
+		return "Windows does not let me"
+	case errors.Is(err, os.ErrNotExist):
+		return "it is no longer there"
+	}
 	var pe *os.PathError
-	if errors.As(err, &pe) {
-		return strings.TrimSuffix(pe.Err.Error(), ".")
+	var le *os.LinkError
+	var se *json.SyntaxError
+	switch {
+	case errors.As(err, &pe):
+		err = pe.Err
+	case errors.As(err, &le):
+		err = le.Err
+	case errors.As(err, &se):
+		return "what I had written down cannot be read any more"
 	}
 	return strings.TrimSuffix(err.Error(), ".")
 }
@@ -500,7 +619,10 @@ func (d *Desk) folders(when time.Time) []string {
 	for _, r := range d.rules() {
 		add(r.To)
 	}
-	es, _ := os.ReadDir(d.folder.Dir())
+	var es []os.DirEntry
+	if d.folder != nil {
+		es, _ = os.ReadDir(d.folder.Dir())
+	}
 	var there []string
 	for _, e := range es {
 		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
@@ -520,16 +642,12 @@ func (d *Desk) folders(when time.Time) []string {
 	return out
 }
 
-// loose counts the files lying in the folder itself.
-func (d *Desk) loose() int {
-	es, _ := os.ReadDir(d.folder.Dir())
-	n := 0
-	for _, e := range es {
-		if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && !strings.EqualFold(e.Name(), "desktop.ini") {
-			n++
-		}
+// loose counts the files lying in the folder itself, as a look counts them.
+func (d *Desk) loose() (int, error) {
+	if err := d.reach(); err != nil {
+		return 0, err
 	}
-	return n
+	return d.folder.Loose()
 }
 
 // files is a number of files in words.

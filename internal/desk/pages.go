@@ -15,7 +15,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -23,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/logo"
@@ -43,6 +43,11 @@ var pageJS []byte
 // each time somebody asks. The group's count is of all of them.
 const maxRows = 200
 
+// someRuns is how many times are shown at first on the page of what was done,
+// and how many more each time somebody asks. After a year of evenings there
+// are hundreds.
+const someRuns = 20
+
 // ident is a name for something on the page that stays the same while the
 // page changes, whatever the folder is called.
 func ident(kind, s string) string { return "i" + mark([]byte(kind+"\x00"+s)) }
@@ -50,10 +55,26 @@ func ident(kind, s string) string { return "i" + mark([]byte(kind+"\x00"+s)) }
 // room is how many files of a list are shown now. The lock is held.
 func (d *Desk) room(list string) int { return maxRows + d.rows[list] }
 
+// shown is a file's name, or a sentence with one in it, without the letters
+// that only turn the direction of others. "report\u202Efdp.exe" would be read
+// as "reportexe.pdf": a program that says it is a paper.
+func shown(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069 || r == 0x200E || r == 0x200F || r == 0x061C:
+			return -1
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s)
+}
+
 var page = template.Must(template.New("desk").Funcs(template.FuncMap{
-	"icon": func(name string) template.HTML { return template.HTML(icons.SVG(name, "rounded")) }, // #nosec G203 -- the program's own drawings
-	"logo": func(id string) template.HTML { return template.HTML(logo.Word(id)) },                // #nosec G203 -- the same
-	"base": func(s string) string { return path.Base(s) },
+	"shown": shown,
+	"icon":  func(name string) template.HTML { return template.HTML(icons.SVG(name, "rounded")) }, // #nosec G203 -- the program's own drawings
+	"logo":  func(id string) template.HTML { return template.HTML(logo.Word(id)) },                // #nosec G203 -- the same
+	"base":  func(s string) string { return path.Base(s) },
 	"dir": func(s string) string {
 		if d := path.Dir(s); d != "." {
 			return strings.ReplaceAll(d, "/", " › ")
@@ -107,9 +128,11 @@ type view struct {
 	Mood, Word        string
 	Version           int
 	Loose             int
+	Away              string // why the folder cannot be opened now
 	Turns             []turnView
 	Talks             []fromBefore
 	Runs              []*runView
+	Before            int // times that are not shown yet
 	Unread            bool
 	Rules             []ruleView
 	Talking           bool
@@ -181,7 +204,8 @@ type runView struct {
 	Stays                 []whyView
 	Name                  string
 	Cut                   bool
-	One                   string
+	One, OneNow           string // the one file put back, and its name when that is another now
+	Renamed               int    // files put back that are called otherwise now
 	Gone                  []string
 	Folder                string
 	Left                  []whyView // what was looked at and left, and why
@@ -209,7 +233,7 @@ type unsureView struct {
 	Folders                              []string
 	Put, To, PutTo, Learned              string
 	Words                                []string
-	End                                  bool
+	End, Gone                            bool
 	Count                                int
 }
 
@@ -219,10 +243,10 @@ type hitView struct {
 }
 
 type ruleView struct {
-	Name, To, Icon string
-	Called, Says   []string
-	Kinds          string
-	On, Own        bool
+	Name, Title, To, Icon string
+	Called, Says          []string
+	Kinds                 string
+	On, Own               bool
 }
 
 // Handler answers the pages. Whoever can reach it can move the person's
@@ -270,6 +294,9 @@ func (d *Desk) show(w http.ResponseWriter, r *http.Request) {
 		d.since = 0
 		d.mu.Unlock()
 	}
+	d.mu.Lock()
+	d.news()
+	d.mu.Unlock()
 	d.draw(w, r.URL.Path)
 }
 
@@ -315,11 +342,12 @@ func (d *Desk) act(fn func(url.Values) error) http.HandlerFunc {
 			at = "/"
 		}
 		d.mu.Lock()
+		d.news()
 		if d.since = 0; at != "/" {
 			d.since = d.last + 1
 		}
 		if err := fn(r.PostForm); err != nil {
-			d.add(turn{Say: "That did not work: " + plain(err) + "."})
+			d.add(turn{Say: "That did not work: " + plain(err) + ".", Card: "jobs"})
 		}
 		d.mu.Unlock()
 		if r.Header.Get("X-Part") == "" {
@@ -456,7 +484,7 @@ func (d *Desk) unsure() {
 			}
 		}
 		if p.at >= len(p.asked) {
-			d.add(turn{Say: "There is no file left that I could not tell."})
+			d.add(turn{Say: "There is no file here that I could not tell.", Card: "jobs"})
 			return
 		}
 		d.asked()
@@ -532,8 +560,17 @@ func (d *Desk) learn(word, folder string) error {
 	return nil
 }
 
-// rule turns one on or off. One the person taught is forgotten instead.
+// rule turns one on or off. One the person taught is forgotten instead. A
+// list that is open was made with the rules as they were, so it is closed:
+// its yes would move files by a rule that is off now.
 func (d *Desk) rule(name string, on bool) error {
+	if d.work != nil && d.work.kind == "look" {
+		d.work.stop() // a list of the old rules is on its way
+	}
+	if d.plan != nil {
+		d.shut()
+		d.add(turn{Say: "You changed a rule, so the list that was open is closed. Nothing of it has moved.", Card: "jobs"})
+	}
 	return d.change(func(s *settings) {
 		s.Own = slices.DeleteFunc(s.Own, func(r tidy.Rule) bool { return r.Name == name && !on })
 		s.Not = slices.DeleteFunc(s.Not, func(n string) bool { return n == name })
@@ -547,6 +584,9 @@ func (d *Desk) rule(name string, on bool) error {
 func (d *Desk) shell(name string, open bool) error {
 	if d.o.Shell == nil {
 		return errors.New("files can be opened only on Windows")
+	}
+	if err := d.reach(); err != nil {
+		return err
 	}
 	if name == "" {
 		return d.o.Shell.Show(d.folder.Dir())
@@ -576,31 +616,36 @@ func (d *Desk) peek(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	root, err := os.OpenRoot(d.folder.Dir())
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer root.Close()
-	fi, err := root.Lstat(name)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxPicture || !tidy.Here(fi) {
-		http.NotFound(w, r)
-		return
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxPicture))
-	kind := http.DetectContentType(b)
-	if err != nil || !slices.Contains(pictures, kind) || points(b) == 0 || points(b) > maxPoints {
+	d.mu.Lock()
+	b, kind := d.picture(name)
+	d.mu.Unlock()
+	if b == nil {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", kind)
 	_, _ = w.Write(b)
+}
+
+// picture gives a picture a page can show, or none. The lock is held.
+func (d *Desk) picture(name string) (b []byte, kind string) {
+	if d.folder == nil || tidy.Kind(name) != tidy.Picture {
+		return nil, ""
+	}
+	f, fi, err := d.folder.Read(name)
+	if err != nil {
+		return nil, ""
+	}
+	defer f.Close()
+	if fi.Size() > maxPicture {
+		return nil, ""
+	}
+	b, err = io.ReadAll(io.LimitReader(f, maxPicture))
+	kind = http.DetectContentType(b)
+	if err != nil || !slices.Contains(pictures, kind) || points(b) == 0 || points(b) > maxPoints {
+		return nil, ""
+	}
+	return b, kind
 }
 
 func (d *Desk) draw(w http.ResponseWriter, at string) {
@@ -643,9 +688,11 @@ func (d *Desk) see(at string) *view {
 	switch at {
 	case "/did":
 		v.At, v.Screen, v.Unread = at, "did", d.unread
-		for _, id := range d.order {
+		most := min(len(d.order), someRuns*(1+d.rows["runs"]/maxRows))
+		for _, id := range d.order[:most] {
 			v.Runs = append(v.Runs, d.run(d.runs[id], 0))
 		}
+		v.Before = len(d.order) - most
 		return v
 	case "/sorter":
 		v.At, v.Screen = at, "sorter"
@@ -662,7 +709,14 @@ func (d *Desk) see(at string) *view {
 	}
 	v.Talking = len(d.talk.Turns) > 0
 	if !v.Talking {
-		v.Loose, v.Word = d.loose(), "hello"
+		var err error
+		if v.Loose, err = d.loose(); err != nil {
+			v.Away = plain(err)
+		}
+		v.Talking = len(d.talk.Turns) > 0 // the folder is back, and something is told of
+	}
+	if !v.Talking {
+		v.Word = "hello"
 		v.Install = d.o.Home != nil && !d.set.NoHome && !d.o.Home.Kept()
 	}
 	for i, t := range d.talk.Turns {
@@ -686,8 +740,11 @@ func (d *Desk) told() string {
 		case t.Say != "":
 			return t.Say
 		case t.Card == "back" && r != nil:
-			if one := d.run(r, t.One).One; one != "" {
-				return "“" + one + "” is back where it was."
+			if v := d.run(r, t.One); v.One != "" {
+				if v.OneNow != "" {
+					return "“" + v.One + "” is back, and is called “" + v.OneNow + "” now: another file has its old name."
+				}
+				return "“" + v.One + "” is back where it was."
 			}
 			if n := r.Count(tidy.Moved); n > 0 {
 				return files(r.Count(tidy.Back)) + " put back. " + files(n) + " could not be."
@@ -721,7 +778,7 @@ func (d *Desk) turn(t turn, last bool) turnView {
 	case "done", "back", "cut":
 		r := d.runs[t.Run]
 		if r == nil {
-			v.Card, v.Say = "", "What I did here is no longer in the log."
+			v.Card, v.Say = "", "What I did here is no longer written down."
 			break
 		}
 		v.Done = d.run(r, t.One)
@@ -744,7 +801,10 @@ func (d *Desk) turn(t turn, last bool) turnView {
 	case "found":
 		for _, name := range t.Found {
 			h := hitView{Name: name, Icon: iconFor(name), Opens: canOpen(name)}
-			if fi, err := os.Lstat(filepath.Join(d.folder.Dir(), filepath.FromSlash(name))); err == nil {
+			if d.folder == nil || !filepath.IsLocal(filepath.FromSlash(name)) {
+				continue
+			}
+			if fi, err := d.folder.Lstat(name); err == nil {
 				h.When, h.Size = day(fi.ModTime(), d.o.Now()), size(fi.Size())
 				v.Hits = append(v.Hits, h)
 			}
@@ -832,6 +892,10 @@ func (d *Desk) whys(m map[string][]string, of string) []whyView {
 	return out
 }
 
+// unsettled is said of a file nobody has looked for yet since the work on it
+// was cut off.
+const unsettled = "I was stopped at it. I look where it is before I move the next file"
+
 func (d *Desk) run(r *tidy.Run, one int) *runView {
 	when := day(r.At, d.o.Now())
 	if r.By == byItself {
@@ -842,12 +906,20 @@ func (d *Desk) run(r *tidy.Run, one int) *runView {
 	at := map[string]int{}
 	why := map[string][]string{}
 	for _, m := range r.Moves {
+		if m.State == tidy.Back && m.Now != m.From {
+			v.Renamed++
+		}
 		if m.N == one-1 {
-			v.One = m.From
+			if v.One = m.From; m.State == tidy.Back && m.Now != m.From {
+				v.OneNow = m.Now
+			}
 		}
 		switch m.State {
 		case tidy.Stayed:
 			why[m.Said] = append(why[m.Said], m.From)
+			continue
+		case tidy.Waiting, tidy.Going:
+			why[unsettled] = append(why[unsettled], m.From)
 			continue
 		case tidy.Lost:
 			v.Gone = append(v.Gone, m.From)
@@ -896,18 +968,18 @@ func (d *Desk) unsureView() *unsureView {
 	if tidy.Kind(v.Name) == tidy.Other {
 		v.Kind = "a file"
 	}
-	root, err := os.OpenRoot(d.folder.Dir())
-	if err != nil {
+	if d.folder == nil {
 		return v
 	}
-	defer root.Close()
-	fi, err := root.Lstat(v.Name)
+	fi, err := d.folder.Lstat(v.Name)
 	if err != nil || !fi.Mode().IsRegular() {
+		v.Gone = true
 		return v
 	}
 	v.When, v.Size = day(fi.ModTime(), d.o.Now()), size(fi.Size())
 	v.Folders = d.folders(fi.ModTime())
-	v.Picture = tidy.Kind(v.Name) == tidy.Picture && fi.Size() <= maxPicture && tidy.Here(fi)
+	b, _ := d.picture(v.Name)
+	v.Picture = b != nil
 	v.Begins = p.begins[v.Name]
 	return v
 }
@@ -915,7 +987,7 @@ func (d *Desk) unsureView() *unsureView {
 func (d *Desk) ruleViews() []ruleView {
 	var out []ruleView
 	see := func(r tidy.Rule, on, own bool) {
-		v := ruleView{Name: r.Name, To: strings.NewReplacer("/{year}", ", a folder for each year", "/", " › ").Replace(r.To),
+		v := ruleView{Name: r.Name, Title: strings.NewReplacer("/{year}", "", "/{month}", "", "/", " › ").Replace(r.Name), To: strings.NewReplacer("/{year}", ", a folder for each year", "/", " › ").Replace(r.To),
 			Icon: d.iconOf(strings.Split(r.To, "/")[0]), Called: r.Called, Says: r.Says, On: on, Own: own}
 		if len(r.Called) == 0 && len(r.Says) == 0 {
 			v.Kinds = "Every " + strings.Join(r.Kinds, " and ") + " that is nothing else."

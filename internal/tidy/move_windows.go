@@ -126,8 +126,8 @@ func attributes(fi fs.FileInfo) *syscall.Win32FileAttributeData {
 	return d
 }
 
-// hidden is a file Windows does not show: desktop.ini and its like.
-func hidden(name string, fi fs.FileInfo) bool {
+// Hidden is a file Windows does not show: desktop.ini and its like.
+func Hidden(name string, fi fs.FileInfo) bool {
 	d := attributes(fi)
 	return strings.HasPrefix(name, "~$") || strings.HasPrefix(name, ".") || d != nil &&
 		d.FileAttributes&(syscall.FILE_ATTRIBUTE_HIDDEN|syscall.FILE_ATTRIBUTE_SYSTEM) != 0
@@ -143,6 +143,38 @@ func Here(fi fs.FileInfo) bool {
 // tooLong reports whether most programs could not open a file of this name
 // any more. Quilzo could, and so could move it there.
 func tooLong(full string) bool { return len(utf16.Encode([]rune(full))) > 259 }
+
+// nameTooLong reports whether a disk would refuse a name.
+func nameTooLong(name string) bool { return len(utf16.Encode([]rune(name))) > 255 }
+
+// ofCloud reports whether a file is marked as one of OneDrive or another
+// cloud, and not as a link: 0x9000X01A, whatever the X.
+func ofCloud(full string) bool {
+	p, err := syscall.UTF16PtrFromString(exact(full))
+	if err != nil {
+		return false
+	}
+	var d syscall.Win32finddata
+	h, err := syscall.FindFirstFile(p, &d)
+	if err != nil {
+		return false
+	}
+	_ = syscall.FindClose(h)
+	return d.FileAttributes&(syscall.FILE_ATTRIBUTE_REPARSE_POINT|syscall.FILE_ATTRIBUTE_DIRECTORY) == syscall.FILE_ATTRIBUTE_REPARSE_POINT &&
+		d.Reserved0&^0xf000 == 0x9000001a
+}
+
+// oddName says what is wrong with a name another system made, that Windows
+// itself takes for another one: "bill.pdf." is "bill.pdf" to it.
+func oddName(name string) string {
+	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+		return "its name ends with a point or a space, and Windows cannot work with such a name"
+	}
+	if !filepath.IsLocal(name) {
+		return "Windows keeps this name for itself and cannot work with such a file"
+	}
+	return ""
+}
 
 // arrived is when a file came to this folder: a program that fetches one
 // may give it the date it had where it came from.

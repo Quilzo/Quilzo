@@ -5,6 +5,7 @@ package desk
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,8 @@ type turn struct {
 	You string `json:"you,omitempty"`
 	Say string `json:"say,omitempty"`
 	// Card is what is shown with it: "jobs", "off", "work", "plan", "unsure",
-	// "done", "back", "cut", "canback", "found", "web" or "webwish".
+	// "done", "back", "cut", "canback", "did", "found", "away", "mine",
+	// "web" or "webwish".
 	Card string `json:"card,omitempty"`
 	Run  string `json:"run,omitempty"`
 	One  int    `json:"one,omitempty"` // the one file put back, counted from one
@@ -43,6 +45,11 @@ type turn struct {
 	Read   int  `json:"read,omitempty"`
 	Unread int  `json:"unread,omitempty"`
 	Short  bool `json:"short,omitempty"`
+	// More is how many more there are, Full that there may be more, and Near
+	// that none has all of the words.
+	More int  `json:"more,omitempty"`
+	Full bool `json:"full,omitempty"`
+	Near bool `json:"near,omitempty"`
 }
 
 type talk struct {
@@ -126,9 +133,10 @@ func (d *Desk) open(id string) error {
 	}
 	var t talk
 	if err := json.Unmarshal(b, &t); err != nil {
-		return err
+		return errors.New("that talk cannot be read any more")
 	}
 	t.ID = id
+	t.Turns = t.Turns[max(0, len(t.Turns)-maxTurns):]
 	t.Turns = slices.DeleteFunc(t.Turns, func(t turn) bool { return t.Card == "unsure" })
 	for i := range t.Turns {
 		if t.Turns[i].Card == "work" {
@@ -213,11 +221,76 @@ func (d *Desk) said(s string) {
 		return
 	}
 	what, rest := understand(s, d.plan != nil)
+	if d.plan != nil && strings.EqualFold(s, "Put away "+files(len(d.plan.now().Moves))) {
+		what = "yes" // as it stands on the button
+	}
 	switch what {
 	case webMake, webChange, webOnline, webOpen, webAsk, webProgram, webAgent:
 		d.web(what, s)
 	case "sort":
 		d.look(false, nil)
+	case "preview":
+		if d.plan != nil {
+			d.again()
+			return
+		}
+		d.look(false, showOnly)
+	case "some":
+		d.add(turn{Say: "I look at all of them. In the list you can switch off what shall stay where it is."})
+		d.look(false, showOnly)
+	case "twice":
+		d.add(turn{Say: "What is there twice, the same to the last letter, I put into a folder of its own, “" + Copies + "”. I delete none. Let me look."})
+		d.look(false, showOnly)
+	case "unsure":
+		d.unsure()
+	case "partly":
+		d.add(turn{Say: "I put away what is switched on in the list. Switch off what shall stay, and then press “Put away”."})
+		d.again()
+	case "nothing":
+		if d.plan != nil {
+			d.add(turn{Say: "Shall I put them away? Then press “Put away”, or say yes."})
+			d.again()
+			return
+		}
+		d.add(turn{Say: "Nothing waits for a yes right now.", Card: "jobs"})
+	case "thanks":
+		d.add(turn{Say: "You are welcome.", Card: "jobs"})
+	case "fine":
+		d.add(turn{Say: "All right.", Card: "jobs"})
+	case "sure":
+		d.add(turn{Say: "Shall I put them away? Then press “Put away”, or say yes."})
+		d.again()
+	case "elsewhere":
+		d.add(turn{Say: "I put only your " + d.o.Name + " in order. What is outside them I never touch.", Card: "jobs"})
+	case "bye":
+		d.add(turn{Say: "Good bye. You can close the window. Your files stay as they are now."})
+	case "who":
+		d.add(turn{Say: "I am Quilzo, a program on this PC. I am no person, and I understand only a few things, in English.", Card: "jobs"})
+	case "safe":
+		d.add(turn{Say: "I send nothing out of this PC, and I delete nothing. Every file I move can be put back.", Card: "mine"})
+	case "mine":
+		d.add(turn{Say: "When I work, whether I ask first, and what I look for is set on a page of its own.", Card: "mine"})
+	case "delete":
+		d.add(turn{Say: "I never delete a file. Ask me where it is, and I show it to you in its folder. There you can delete it yourself.", Card: "jobs"})
+	case "count":
+		n, err := d.loose()
+		if err != nil {
+			d.can() // says why
+			return
+		}
+		say := "There are " + files(n) + " in your " + d.o.Name + ", without those in its folders."
+		if n == 1 {
+			say = "There is 1 file in your " + d.o.Name + ", without those in its folders."
+		}
+		d.add(turn{Say: say, Card: "jobs"})
+	case "folder":
+		if err := d.shell("", false); err != nil {
+			d.add(turn{Say: "That did not work: " + plain(err) + ".", Card: "jobs"})
+			return
+		}
+		d.add(turn{Say: "I open the folder."})
+	case "lost":
+		d.add(turn{Say: "I never delete a file. What I moved is written down, and can be put back.", Card: "canback"})
 	case "yes":
 		// A yes is to what was asked last. "Ok" after another answer is only
 		// thanks, so the list is shown again.
@@ -227,6 +300,10 @@ func (d *Desk) said(s string) {
 		}
 		d.do()
 	case "canback":
+		if len(d.order) == 0 && !d.unread {
+			d.add(turn{Say: "I have moved no file in this folder yet. When I do, every one can be put back.", Card: "jobs"})
+			return
+		}
 		d.add(turn{Say: "Yes. Every file I moved can be put back where it was.", Card: "canback"})
 	case "no":
 		d.drop()
@@ -242,16 +319,16 @@ func (d *Desk) said(s string) {
 			return
 		}
 		if d.unread {
-			d.add(turn{Say: "I cannot read what I wrote down about the last times, so I do not know."})
+			d.add(turn{Say: "I cannot read what I wrote down about the last times, so I cannot put anything back. The files are where I put them, in the folders of your " + d.o.Name + ". Ask me for one by its name."})
 			return
 		}
-		d.add(turn{Say: "There is nothing to put back. I have not moved any file yet."})
+		d.add(turn{Say: "There is nothing to put back. I have moved no file in this folder yet.", Card: "jobs"})
 	case "stop":
 		if d.work != nil {
 			d.work.stop()
 			return
 		}
-		d.add(turn{Say: "I am not doing anything right now."})
+		d.add(turn{Say: "I am not doing anything right now, and nothing moves.", Card: "jobs"})
 	case "find":
 		d.find(rest, false)
 	case "did":
@@ -260,13 +337,13 @@ func (d *Desk) said(s string) {
 		d.add(turn{Card: "jobs"})
 	default:
 		// A few words that are in the names of files are a file looked for.
-		if w := words(s); len(w) > 0 && len(w) < 5 {
-			if found := d.names(w); len(found) > 0 {
-				d.add(turn{Card: "found", Find: strings.Join(w, " "), Found: found})
+		if w := words(s); len(w) > 0 && len(w) < 5 && d.reach() == nil {
+			if t := d.names(w); len(t.Found) > 0 && !t.Near {
+				d.add(t)
 				return
 			}
 		}
-		d.add(turn{Say: "I do not understand that yet.", Card: "jobs"})
+		d.add(turn{Say: "I do not understand that yet. I know a few things, in English.", Card: "jobs"})
 	}
 }
 
@@ -286,6 +363,10 @@ func (d *Desk) again() {
 	d.plan.turn = d.add(turn{Card: "plan"})
 }
 
+// showOnly is what is done after a look that somebody asked to see: nothing.
+// With it a look moves no file, also where nobody wants to be asked.
+func showOnly(*plan) {}
+
 // drop is "not now": nothing is remembered against anything on the list.
 func (d *Desk) drop() {
 	if d.work != nil {
@@ -293,7 +374,7 @@ func (d *Desk) drop() {
 		return
 	}
 	if d.plan == nil {
-		d.add(turn{Say: "All right."})
+		d.add(turn{Say: "All right. Nothing moves.", Card: "jobs"})
 		return
 	}
 	id := d.plan.turn
@@ -301,10 +382,13 @@ func (d *Desk) drop() {
 	d.replace(id, turn{Say: "All right, not now. Nothing has moved."})
 }
 
+// plainYes is how many of yeses are nothing but a yes.
+const plainYes = 8
+
 // What can be said without a model. Each is a word that begins an ask, or a
 // whole short answer; the rest is what is asked about.
 var (
-	sorts   = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter", "declutter"}
+	sorts   = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter"}
 	finds   = []string{"find", "where", "search", "locate"}
 	backs   = []string{"undo", "revert"}
 	backAll = []string{"put them back", "put it back", "put everything back", "put all back", "put them all back", "put all of them back", "put back", "put the files back",
@@ -312,15 +396,59 @@ var (
 		"undo all", "revert", "revert it", "revert that"}
 	halts  = []string{"stop", "halt", "wait", "cancel", "no", "don't", "dont", "nope", "abort"}
 	doubts = []string{"not", "don't", "dont", "never", "no", "can", "could", "will", "would", "how", "if", "when", "why", "what", "cannot", "can't"}
+	// begins are how a question begins that is written without its mark.
+	begins = []string{"is", "are", "am", "does", "did", "was", "shall", "should", "has", "have", "who", "which", "where"}
 	helps  = []string{"help", "hello", "hi", "hey", "namaste"}
-	yes    = []string{"yes", "ok", "okay", "yeah", "yep", "sure", "please", "go", "do it", "go on", "go ahead", "put them away", "put away", "yes please", "put them in order"}
+	polite = []string{"please", "can", "could", "would", "you", "hey", "hi", "hello", "quilzo", "i", "want", "need", "to", "ok", "okay", "now", "help", "me", "and", "so", "then", "just", "do", "know"}
 	no     = []string{"no", "nope", "not now", "later", "cancel", "never mind", "nevermind", "no thanks", "no thank you"}
 	stops  = []string{"stop", "wait", "halt", "stop it"}
 	things = []string{"downloads", "download", "folder", "everything", "all", "them", "things", "stuff", "mess", "up", "out", "now", "again", "neatly", "properly",
-		"quilzo", "papers", "documents", "computer", "would", "will", "new", "ones", "here", "there", "be", "let's", "lets", "us", "we", "just"}
+		"quilzo", "papers", "documents", "would", "will", "new", "ones", "here", "there", "be", "let's", "lets", "us", "we", "just",
+		"by", "date", "name", "kind", "type", "year", "month", "folders", "every", "each", "one", "so", "help", "hey", "hi", "hello", "dear", "thanks", "thank", "like", "make",
+		"messy", "nice", "good", "today", "right", "away", "into", "place", "places", "their", "your", "our", "chaos", "clutter", "pile"}
 	fillers = []string{"a", "an", "the", "my", "me", "is", "are", "for", "of", "in", "to", "it", "that", "this", "those", "file", "files", "called", "named",
 		"please", "can", "could", "you", "i", "did", "put", "from", "with", "and", "about", "some", "any", "find", "where", "search", "locate", "look", "show",
 		"open", "get", "have", "do", "does", "go", "went", "s", "where's", "wheres", "on", "at", "want", "need", "see"}
+	// kinds are what somebody may want put in order alone.
+	kinds = []string{"picture", "pictures", "photo", "photos", "image", "images", "film", "films", "video", "videos", "movie", "movies", "music", "song", "songs", "bill", "bills",
+		"invoice", "invoices", "receipt", "receipts", "ticket", "tickets", "pdf", "pdfs", "zip", "zips", "program", "programs", "book", "books", "screenshot", "screenshots"}
+	// elsewhere are places this one never touches.
+	elsewhere = []string{"desktop", "computer", "pc", "laptop", "drive", "disk", "usb", "stick", "email", "emails", "mail", "mails", "inbox", "phone", "onedrive", "windows"}
+
+	// Only a yes moves files, so a yes is made of these words and no other:
+	// one of yeses, or something to do, and what may stand round it.
+	yeses = []string{"yes", "yess", "yea", "yeah", "yep", "yup", "ya", "y", // which nobody says for "all right"
+		"ok", "okay", "oki", "okey", "okie", "k", "sure", "fine", "alright", "agree", "agreed", "correct", "proceed"}
+	does  = []string{"go", "do", "continue", "start", "please"}
+	agree = append(append([]string{"now", "then", "it", "that", "this", "them", "these", "those", "all", "everything", "every", "one", "of", "file", "files", "the", "in", "order", "folders", "their",
+		"away", "ahead", "on", "so", "i", "sounds", "looks", "good", "great", "right", "thanks", "thank", "you", "very", "much", "well", "just", "with", "that's", "thats", "it's", "is", "put", "move"},
+		yeses...), does...)
+	denials = []string{"no", "nope", "nah", "not", "don't", "dont", "never", "cancel", "stop", "wait", "later", "tomorrow", "yet", "halt", "abort", "nothing", "none", "forget"}
+	// exceptions are said by somebody who wants some of a list to stay.
+	exceptions = []string{"no", "except", "without", "only", "but", "leave", "keep", "skip", "not", "don't", "dont", "exclude", "besides"}
+
+	thanks = []string{"thanks", "thank", "thx", "thankyou", "ty", "cheers", "धन्यवाद"}
+	praise = []string{"good", "great", "perfect", "nice", "cool", "super", "wow", "awesome", "lovely", "wonderful", "excellent", "amazing", "right"}
+	chat   = []string{"you", "very", "much", "so", "a", "lot", "for", "that", "that's", "thats", "it", "it's", "is", "was", "all", "job", "well", "done", "work", "the", "your", "help", "quilzo", "my", "friend",
+		"many", "then", "i", "see", "this", "really", "again"}
+	deletes = []string{"delete", "erase", "remove", "trash", "wipe", "shred", "destroy", "empty", "bin", "deleting"}
+	twice   = []string{"duplicate", "duplicates", "duplicated", "double", "doubles", "copies", "twice"}
+
+	// What is told by a few words in a row, wherever they stand.
+	asLost = []string{"my files back", "my file back", "files are gone", "file is gone", "files gone", "files are missing", "file is missing", "lost my files", "lost my file", "lost a file",
+		"where are my files", "where are all my files", "where did my files go", "where did they go", "where did you put my files", "where did you put them", "where did it go", "disappeared", "vanished", "everything is gone"}
+	asCount = []string{"how many files", "how many are there", "how many downloads"}
+	asDid   = []string{"what did you do", "what have you done", "what you did", "what i did", "what did you move", "what was moved", "what happened", "history"}
+	asHelp  = []string{"what can you do", "what do you do", "how does this work", "how does it work", "how do you work", "what can i do", "what can i say", "what can i ask", "what should i do", "what now", "how do i use",
+		"good morning", "good afternoon", "good evening", "good day", "how are you"}
+	asWho  = []string{"who are you", "what are you", "what is this", "what's this", "what is quilzo", "who made you", "your name", "are you a robot", "are you human", "are you a person", "are you real", "are you ai", "are you an ai"}
+	asSafe = []string{"is it safe", "is this safe", "are you safe", "my files safe", "is it private", "is this private", "my files private", "privacy", "do you send", "do you upload", "do you share", "do you sell",
+		"who can see", "who sees", "spy", "a virus", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my"}
+	asMine = []string{"every evening", "each evening", "every day", "each day", "every night", "daily", "automatically", "by yourself", "without asking", "don't ask", "dont ask", "stop asking", "do not ask",
+		"settings", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall"}
+	asPreview = []string{"what would you do", "what will you do", "what will you move", "what would you move", "the list", "preview"}
+	asMess    = []string{"a mess", "such a mess", "is messy", "are messy", "so messy", "too many files", "full of files", "a chaos", "in chaos"}
+	asUnsure  = []string{"you could not tell", "you cannot tell", "you can't tell", "you do not know", "you don't know", "go through them", "go through the"}
 )
 
 // understand tells what is wanted, of the few things it knows, and what
@@ -339,56 +467,110 @@ func understand(s string, open bool) (what, rest string) {
 		}
 		return false
 	}
-	contains := func(ss ...string) bool {
-		for _, x := range ss {
-			if strings.Contains(" "+low+" ", " "+x+" ") {
-				return true
-			}
-		}
-		return false
-	}
-	asks := len(ws) > 0 && (near(ws[0], "find") || near(ws[0], "search") || near(ws[0], "locate") || strings.HasPrefix(ws[0], "where") || contains("look for", "looking for"))
 	pw := plainWords(low)
+	plain := " " + strings.Join(pw, " ") + " "
+	contains := func(ss ...string) bool {
+		return slices.ContainsFunc(ss, func(x string) bool { return strings.Contains(plain, " "+x+" ") })
+	}
+	some := func(list []string) bool {
+		return slices.ContainsFunc(pw, func(w string) bool { return slices.Contains(list, w) })
+	}
+	every := func(lists ...[]string) bool {
+		return len(pw) > 0 && !slices.ContainsFunc(pw, func(w string) bool {
+			return !slices.ContainsFunc(lists, func(l []string) bool { return slices.Contains(l, w) })
+		})
+	}
+	if !strings.ContainsFunc(low, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		if s != "" { // "?", or a face
+			return "help", ""
+		}
+		return "", ""
+	}
+	// What is asked begins after "could you please".
+	ask := pw
+	for len(ask) > 1 && slices.Contains(polite, ask[0]) {
+		ask = ask[1:]
+	}
+	first, last := ask[0], pw[len(pw)-1]
+	asks := near(first, "find") || near(first, "search") || near(first, "locate") || strings.HasPrefix(first, "where") || contains("look for", "looking for")
 	order := strings.Join(slices.DeleteFunc(slices.Clone(pw), func(w string) bool {
 		return w == "please" || w == "now" || w == "again" || w == "ok" || w == "just"
 	}), " ")
-	doubt := strings.Contains(s, "?") || slices.ContainsFunc(pw, func(w string) bool { return slices.Contains(doubts, w) })
-	agrees := len(pw) > 0 && slices.Contains([]string{"yes", "yeah", "yep", "ok", "okay", "sure"}, pw[0])
+	doubt := strings.Contains(s, "?") || some(doubts) || slices.Contains(begins, pw[0]) || contains("do you", "do i", "do we")
+	act := some(yeses) || some(does) || some([]string{"put", "move"}) && some([]string{"away", "order", "folders", "them", "all", "files", "everything"})
+	// "Ok, thanks" is what is said to somebody who has told a thing.
+	agrees := !doubt && every(agree) && act && !contains("go away", "move on") && (!some(thanks) || some(yeses[:plainYes]) || some(does))
 	web := webWish(s)
 	switch {
 	case slices.Contains(stops, low):
 		return "stop", ""
-	case open && (slices.Contains(yes, low) || agrees && !doubt):
+	case open && agrees:
 		return "yes", ""
-	case slices.Contains(no, low):
+	case slices.Contains(no, low), open && some(denials) && every(agree, denials, []string{"anything", "any", "today", "thing", "touch", "mind"}):
 		return "no", ""
+	case open && !doubt && every(agree, praise, chat) && !some(thanks):
+		return "sure", ""
+	case open && !asks && web == "" && !strings.Contains(s, "?") && last != "back" && !some(deletes) && (some(exceptions) || slices.Contains(yeses, pw[0])):
+		return "partly", ""
+	// Putting back is done at once, so only an order is one. A question, or
+	// "do not", is answered.
+	case web == "" && (slices.Contains(backAll, order) || len(ws) == 1 && has(backs)):
+		return "back", ""
+	case contains(asLost...):
+		return "lost", ""
+	case some(twice) && every(twice, fillers, things, sorts, deletes, []string{"how", "many", "which", "same"}):
+		return "twice", ""
+	case contains(asCount...):
+		return "count", ""
+	case (asks || first == "open" || first == "show") && some([]string{"downloads", "download", "folder"}) && every(fillers, []string{"downloads", "download", "folder", "here", "windows", "explorer"}):
+		return "folder", ""
 	case asks && len(words(low)) > 0:
 		return "find", strings.Join(words(low), " ")
 	// After what is looked for, so that "find the website invoice" is a file.
 	case web != "":
 		return web, ""
-	// Putting back is done at once, so only an order is one. A question, or
-	// "do not", is answered.
-	case slices.Contains(backAll, order) || len(ws) == 1 && has(backs):
-		return "back", ""
-	case contains("put them back", "put it back", "put everything back", "put all back", "put back", "move them back", "bring them back", "bring back") || has(backs):
+	case contains("put them back", "put it back", "put everything back", "put all back", "put back", "move them back", "bring them back", "bring back") || has(backs),
+		len(pw) > 1 && last == "back" && slices.Contains([]string{"put", "move", "bring", "get", "give", "take"}, first):
 		return "canback", ""
-	case contains("what did you do", "what have you done", "what you did", "history"):
+	case contains(asDid...):
 		return "did", ""
-	case contains("what can you do", "what do you do", "how does this work", "what can i do", "what can i say"):
+	case contains(asHelp...), asks:
 		return "help", ""
-	case asks:
-		return "help", ""
+	case contains(asPreview...) || contains(asMess...) || slices.Contains([]string{"show me", "show", "show it", "show me please", "look", "look again", "let me see"}, strings.Join(pw, " ")):
+		return "preview", ""
+	case (first == "open" || first == "show" && !contains(asMine...)) && len(words(low)) > 0:
+		return "find", strings.Join(words(low), " ")
+	case contains(asWho...):
+		return "who", ""
+	case contains(asSafe...):
+		return "safe", ""
+	case contains(asMine...):
+		return "mine", ""
+	case some(deletes) || contains("get rid", "throw away", "throw out", "throw them away"):
+		return "delete", ""
+	case contains(asUnsure...):
+		return "unsure", ""
+	case contains("sort of", "in order to"): // which are no sorting
+		return "", ""
+	case has(sorts) && some(elsewhere) && !some([]string{"downloads", "download"}):
+		return "elsewhere", ""
 	case has(sorts) && onlySorting(ws):
+		if some(kinds) {
+			return "some", ""
+		}
 		return "sort", ""
 	case low == "downloads" || low == "my downloads":
 		return "sort", ""
-	case len(ws) > 0 && len(ws) < 4 && slices.Contains(helps, strings.Trim(ws[0], ",.!?")):
+	case every(thanks, praise, chat, yeses) && some(thanks):
+		return "thanks", ""
+	case every(agree) && some(yeses[:plainYes]), contains("go ahead", "do it", "put them away", "put it away"):
+		return "nothing", ""
+	case every(praise, chat, yeses) && (some(praise) || some(yeses)):
+		return "fine", ""
+	case slices.Contains([]string{"bye", "goodbye", "good bye", "bye bye", "good night", "see you", "bye quilzo", "close", "quit", "exit"}, low):
+		return "bye", ""
+	case len(pw) < 4 && slices.Contains(helps, pw[0]), contains("help me", "i need help"), first == "open" || first == "show":
 		return "help", ""
-	case len(ws) > 1 && (ws[0] == "show" || ws[0] == "open"):
-		if w := words(low); len(w) > 0 {
-			return "find", strings.Join(w, " ")
-		}
 	}
 	return "", ""
 }
@@ -402,7 +584,7 @@ func onlySorting(ws []string) bool {
 		known := func(list []string) bool { return slices.ContainsFunc(list, func(l string) bool { return near(w, l) }) }
 		switch {
 		case i == 0 && w != "order" && slices.Contains(sorts, w):
-			return true
+			verb = true
 		case slices.Contains([]string{"short", "older", "sport", "clear", "border"}, w):
 			return false // words of their own, a letter away
 		case near(w, "order"):
@@ -410,7 +592,7 @@ func onlySorting(ws []string) bool {
 			verb = true
 		case known(things):
 			thing = true
-		case w == "file" || w == "files":
+		case w == "file" || w == "files" || slices.Contains(kinds, w):
 			thing = true
 		case w == "" || slices.Contains(fillers, w):
 		default:

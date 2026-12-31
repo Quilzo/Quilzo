@@ -61,7 +61,7 @@ func start(verb, what string) error {
 		case r == 31:
 			return errors.New("no program on this PC opens a file like that")
 		default:
-			return fmt.Errorf("Windows did not open it (%d)", r)
+			return fmt.Errorf("Windows did not open it (its number for the reason is %d)", r)
 		}
 	})
 }
@@ -85,7 +85,7 @@ func (Computer) Show(path string) error {
 		}
 		defer idFree.Call(id)
 		if r, _, _ := openAndPick.Call(id, 0, 0, 0); int32(r) < 0 {
-			return fmt.Errorf("Windows did not show it (%#x)", uint32(r))
+			return fmt.Errorf("Windows did not show it (its number for the reason is %#x)", uint32(r))
 		}
 		return nil
 	})
@@ -120,9 +120,10 @@ func State() (string, error) {
 
 func known(id syscall.GUID) (string, error) {
 	var p *uint16
-	r, _, _ := knownFolder.Call(uintptr(unsafe.Pointer(&id)), 0, 0, uintptr(unsafe.Pointer(&p)))
+	const unseen = 0x4000 // also where the folder is not there now, as on a disk that is out
+	r, _, _ := knownFolder.Call(uintptr(unsafe.Pointer(&id)), unseen, 0, uintptr(unsafe.Pointer(&p)))
 	if int32(r) < 0 || p == nil {
-		return "", fmt.Errorf("Windows does not say where the folder is (%#x)", uint32(r))
+		return "", fmt.Errorf("Windows does not say where the folder is (its number for the reason is %#x)", uint32(r))
 	}
 	defer coFree.Call(uintptr(unsafe.Pointer(p)))
 	return syscall.UTF16ToString(unsafe.Slice(p, 32768)[:length(p)]), nil

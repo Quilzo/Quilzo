@@ -117,3 +117,38 @@ func TestHiddenAndReadOnly(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+// TestALogAnotherProgramHolds is a scanner or a backup that has one of the
+// logs open and lets nobody else at it. The next files are sorted and put
+// back all the same, and the one it holds is finished when it lets go.
+func TestALogAnotherProgramHolds(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	f.step = func(what string) error {
+		if what == "move" {
+			return errPower
+		}
+		return nil
+	}
+	cut, err := f.Do(context.Background(), look(t, f).Without(nil, []string{"b.jpg"}), "you", now)
+	if err == nil {
+		t.Fatal("the power did not go")
+	}
+	f.step = nil
+	let := hold(t, f.path(cut.ID), 0)
+	r, err := f.Do(context.Background(), look(t, f).Without(nil, []string{"a.jpg"}), "you", now)
+	if err != nil || r.Count(Moved) != 1 {
+		let()
+		t.Fatalf("%+v %v", r, err)
+	}
+	r, err = f.Undo(context.Background(), r.ID)
+	let()
+	if err != nil || r.Count(Back) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if done, err := f.Settle(); err != nil || len(done) != 1 || done[0].Moves[0].State != Stayed {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if got := all(t, dir); got["a.jpg"] != "1" || got["b.jpg"] != "2" {
+		t.Fatal(got)
+	}
+}

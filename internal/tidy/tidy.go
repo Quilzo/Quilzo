@@ -31,6 +31,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -44,6 +45,8 @@ type Folder struct {
 	// step is called before each thing done to the disk. A test stops the
 	// program there, as a power cut would.
 	step func(what string) error
+
+	looks atomic.Int64 // how often it was looked at, so each file has its turn
 }
 
 // Open opens a folder to keep in order. The log goes into a folder of its
@@ -87,6 +90,107 @@ func (f *Folder) Close() error { return f.root.Close() }
 
 // Dir is the folder's full name.
 func (f *Folder) Dir() string { return f.dir }
+
+// Still reports whether the folder is there, and is the one that was opened:
+// its disk may have been taken out and put in again.
+func (f *Folder) Still() bool {
+	is, err := f.root.Lstat(".")
+	if err != nil {
+		return false
+	}
+	at, err := os.Lstat(f.dir)
+	return err == nil && os.SameFile(is, at)
+}
+
+// Lstat looks at something in the folder, by its name with "/" between. A
+// file that a cloud keeps as well, such as OneDrive, is a file: Windows marks
+// it as it marks a link, also when all of it is here.
+func (f *Folder) Lstat(name string) (fs.FileInfo, error) {
+	fi, err := f.root.Lstat(name)
+	if err == nil && fi.Mode()&fs.ModeIrregular != 0 && ofCloud(f.full(name)) {
+		fi = plainFile{fi}
+	}
+	return fi, err
+}
+
+// plainFile is a file of a cloud, without the mark.
+type plainFile struct{ fs.FileInfo }
+
+func (p plainFile) Mode() fs.FileMode { return p.FileInfo.Mode() &^ fs.ModeIrregular }
+
+// Read opens a file of the folder to be read, one that is a file and whose
+// contents are on this computer: no link is followed, and nothing is fetched
+// from a cloud.
+func (f *Folder) Read(name string) (*os.File, fs.FileInfo, error) {
+	fi, err := f.Lstat(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !fi.Mode().IsRegular() || !Here(fi) {
+		return nil, nil, fs.ErrNotExist
+	}
+	r, err := f.root.Open(name)
+	return r, fi, err
+}
+
+// All gives every file of the folder and of the folders in it, deep down, to
+// fn, until that says it is enough. What nobody sees, and what is a link, is
+// left out.
+func (f *Folder) All(deep int, fn func(name string, fi fs.FileInfo) bool) error {
+	return fs.WalkDir(f.root.FS(), ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if p == "." {
+				return err
+			}
+			return fs.SkipDir // one folder that cannot be opened hides no other
+		}
+		if p == "." {
+			return nil
+		}
+		fi, err := e.Info()
+		if err != nil {
+			return nil
+		}
+		if fi.Mode()&fs.ModeIrregular != 0 && !fi.IsDir() {
+			if fi, err = f.Lstat(p); err != nil {
+				return nil
+			}
+		}
+		switch {
+		case Hidden(e.Name(), fi) || e.IsDir() && strings.Count(p, "/") >= deep:
+			if e.IsDir() {
+				return fs.SkipDir
+			}
+		case fi.Mode().IsRegular() && !fn(p, fi):
+			return fs.SkipAll
+		}
+		return nil
+	})
+}
+
+// Loose counts the files that lie in the folder itself and that a person
+// sees there.
+func (f *Folder) Loose() (int, error) {
+	d, err := f.root.Open(".")
+	if err != nil {
+		return 0, err
+	}
+	defer d.Close()
+	all, err := d.ReadDir(-1)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range all {
+		if e.IsDir() {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && !Hidden(e.Name(), fi) {
+			n++
+		}
+	}
+	return n, nil
+}
 
 func (f *Folder) at(what string) error {
 	if f.step == nil {
@@ -217,11 +321,17 @@ func split(name string) (stem, end string) {
 	return stem, end
 }
 
-// numbered is a name with a number after it, as Windows writes one.
+// numbered is a name with a number after it, as Windows writes one. The
+// longest names lose letters for it, for no disk takes a longer one.
 func numbered(p string, n int) string {
 	dir, name := path.Split(p)
 	stem, end := split(name)
-	return dir + fmt.Sprintf("%s (%d)%s", stem, n, end)
+	tail := fmt.Sprintf(" (%d)%s", n, end)
+	for stem != "" && nameTooLong(stem+tail) {
+		_, last := utf8.DecodeLastRuneInString(stem)
+		stem = stem[:len(stem)-last]
+	}
+	return dir + stem + tail
 }
 
 // fold is a name as Windows compares it, near enough to keep two moves of

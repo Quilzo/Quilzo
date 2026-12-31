@@ -7,13 +7,16 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -56,13 +59,15 @@ type Done struct {
 
 // Run is one time the folder was put in order.
 type Run struct {
-	ID    string    `json:"id"`
-	Dir   string    `json:"dir"`
-	At    time.Time `json:"at"`
-	By    string    `json:"by"`
-	Seen  int       `json:"seen"`
-	Moves []Done    `json:"moves"`
-	Left  []Left    `json:"left"`
+	ID  string    `json:"id"`
+	Dir string    `json:"dir"`
+	At  time.Time `json:"at"`
+	By  string    `json:"by"`
+	// Seq counts the runs, since a clock can be set back between two.
+	Seq   int    `json:"seq,omitempty"`
+	Seen  int    `json:"seen"`
+	Moves []Done `json:"moves"`
+	Left  []Left `json:"left"`
 	// Made are the folders this run made, so putting back takes away the
 	// ones that end up empty.
 	Made []string `json:"made,omitempty"`
@@ -93,6 +98,7 @@ type line struct {
 	Dir   string    `json:"dir,omitempty"`
 	At    time.Time `json:"at,omitzero"`
 	By    string    `json:"by,omitempty"`
+	Seq   int       `json:"seq,omitempty"`
 	Seen  int       `json:"seen,omitempty"`
 	Count int       `json:"count,omitempty"`
 	Left  []Left    `json:"left,omitempty"`
@@ -112,14 +118,14 @@ var runName = lazyre.New(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
 func (f *Folder) path(id string) string { return filepath.Join(f.log, id+logEnd) }
 
 // begin writes a run down and has it on the disk before it returns.
-func (f *Folder) begin(p Plan, by string, now time.Time) (*Run, *os.File, error) {
+func (f *Folder) begin(p Plan, by string, seq int, now time.Time) (*Run, *os.File, error) {
 	var tail [4]byte
 	_, _ = rand.Read(tail[:])
 	r := &Run{open: true, ID: now.UTC().Format("20060102-150405-") + hex.EncodeToString(tail[:]),
-		Dir: f.dir, At: now, By: by, Seen: p.Seen, Left: p.Left}
+		Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen, Left: p.Left}
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
-	if err := e.Encode(line{Is: "run", V: logVersion, Dir: f.dir, At: now, By: by, Seen: p.Seen,
+	if err := e.Encode(line{Is: "run", V: logVersion, Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen,
 		Count: len(p.Moves), Left: p.Left}); err != nil {
 		return nil, nil, err
 	}
@@ -224,8 +230,9 @@ func (r *Run) take(l line) {
 			}
 		}
 		return
-	case "run", "move", "":
-		return
+	case string(Moved), string(Stayed), string(Going), string(Back), string(Lost):
+	default:
+		return // no word of this program's
 	}
 	r.open = true
 	if l.N < 1 || l.N > len(r.Moves) {
@@ -268,6 +275,7 @@ func (f *Folder) read(id string) (*Run, error) {
 		return nil, err
 	}
 	r := &Run{ID: id}
+	same := map[string]string{} // one reason stands with thousands of files
 	want := -1
 	s := bufio.NewScanner(bytes.NewReader(b))
 	s.Buffer(nil, maxLog)
@@ -282,7 +290,15 @@ func (f *Folder) read(id string) (*Run, error) {
 				return nil, fmt.Errorf("the log of run %s was written by a newer Quilzo", id)
 			}
 			r.open = true
-			want, r.Dir, r.At, r.By, r.Seen, r.Left = l.Count, l.Dir, l.At, l.By, l.Seen, l.Left
+			want, r.Dir, r.At, r.By, r.Seq, r.Seen, r.Left = l.Count, l.Dir, l.At, l.By, l.Seq, l.Seen, l.Left
+			for i, one := range r.Left {
+				if _, ok := same[one.Why]; !ok {
+					same[one.Why] = one.Why
+				}
+				r.Left[i].Why = same[one.Why]
+			}
+		case !l.inside():
+			return nil, fmt.Errorf("the log of run %s speaks of another folder, so somebody else wrote in it", id)
 		case l.Is == "move" && l.Move != nil && l.N == len(r.Moves)+1:
 			r.Moves = append(r.Moves, Done{Move: *l.Move, N: l.N, State: Waiting, Now: l.Move.From})
 		default:
@@ -298,10 +314,32 @@ func (f *Folder) read(id string) (*Run, error) {
 	return r, nil
 }
 
+// inside reports whether every name a line gives lies in the folder. This
+// program writes no other. The log lies where any program of the person's
+// can write, and nothing in it may lead out.
+func (l line) inside() bool {
+	names := []string{}
+	if l.To != "" {
+		names = append(names, l.To)
+	}
+	if l.Move != nil {
+		names = append(names, l.Move.From, l.Move.To)
+	}
+	for _, n := range names {
+		if n == "." || !filepath.IsLocal(filepath.FromSlash(n)) || path.Clean(n) != n || strings.ContainsAny(n, "\x00:") && runtime.GOOS == "windows" {
+			return false
+		}
+	}
+	return true
+}
+
 // Runs gives the runs of this folder, newest first. One whose log cannot
 // be read is named in the error, beside the others.
 func (f *Folder) Runs() ([]*Run, error) {
 	list, err := os.ReadDir(f.log)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil // a program that cleans up took it, or there was no run yet
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -321,8 +359,26 @@ func (f *Folder) Runs() ([]*Run, error) {
 			out = append(out, r)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
+	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := out[i].Seq, out[j].Seq; a != b {
+			return a > b
+		}
+		return out[i].At.After(out[j].At)
+	})
 	return out, errors.Join(bad...)
+}
+
+// Written says in short which logs there are and how long they are, so that
+// whoever has read them knows whether they are to be read again.
+func (f *Folder) Written() string {
+	list, _ := os.ReadDir(f.log)
+	h := sha256.New()
+	for _, e := range list {
+		if fi, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), logEnd) {
+			fmt.Fprintln(h, e.Name(), fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // mark is a file as it lay: its name, how large, how old.
@@ -335,7 +391,7 @@ func mark(name string, size int64, mod time.Time) string {
 // each evening would be an argument with their owner. A whole run put back
 // is no such wish.
 func (f *Folder) wasPutBack() (map[string]bool, error) {
-	if _, err := os.ReadDir(f.log); err != nil {
+	if _, err := os.ReadDir(f.log); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	// One log that cannot be read holds up no other work.

@@ -24,6 +24,9 @@ var now = time.Date(2026, 12, 31, 20, 0, 0, 0, time.UTC)
 
 func TestMain(m *testing.M) {
 	keptBySystem = func() []string { return nil }
+	if at := os.Getenv("TIDY_WORKS_IN"); at != "" {
+		workUntilKilled(at)
+	}
 	os.Exit(m.Run())
 }
 
@@ -206,17 +209,20 @@ func TestLookingChangesNothing(t *testing.T) {
 func TestFilesThatStay(t *testing.T) {
 	f, dir := desk(t, map[string]string{
 		"film.mp4": "", "film.mp4.part": "half", "big.zip.crdownload": "half",
-		"letter.docx": "l", "~$letter.docx": "o", "longname.docx": "l2", "~$ngname.docx": "o",
-		"desktop.pdf": "d",
+		"letter.docx": "l", "letters.docx": "l3", "longname.docx": "l2",
+		"desktop.pdf": "d", "fell.docx": "f1", "~$fell.docx": "o",
 	})
+	for _, n := range []string{"~$letter.docx", "~$etters.docx", "~$ngname.docx"} {
+		put(t, dir, n, "o", now.Add(-time.Hour))
+	}
 	put(t, dir, "today.pdf", "t", now.Add(-3*time.Hour))
 	put(t, dir, "moment.pdf", "m", now.Add(-10*time.Second))
 	put(t, dir, "future.pdf", "f", now.Add(72*time.Hour))
 	put(t, dir, ".hidden.pdf", "h", now.Add(-240*time.Hour))
 	put(t, dir, "project/inside.pdf", "i", now.Add(-240*time.Hour))
 	stays := map[string]string{
-		"film.mp4": "arriving", "film.mp4.part": "arriving", "big.zip.crdownload": "arriving",
-		"letter.docx": "open in another", "longname.docx": "open in another",
+		"film.mp4": "not arrived whole", "film.mp4.part": "not arrived whole", "big.zip.crdownload": "not arrived whole",
+		"letter.docx": "open in another", "letters.docx": "open in another", "longname.docx": "open in another",
 		"today.pdf": "it is new", "moment.pdf": "a moment ago", "future.pdf": "future",
 	}
 	if err := os.Symlink(filepath.Join(dir, "desktop.pdf"), filepath.Join(dir, "link.pdf")); err == nil {
@@ -236,8 +242,9 @@ func TestFilesThatStay(t *testing.T) {
 			t.Errorf("%s is in the plan: %s", name, got)
 		}
 	}
-	if len(p.Moves) != 1 {
-		t.Errorf("moves %v, want only desktop.pdf", p.Moves)
+	// What Word left beside fell.docx when it fell, days ago, says nothing now.
+	if len(p.Moves) != 2 || where(p, "fell.docx") != "Notes/fell.docx" {
+		t.Errorf("moves %v, want only desktop.pdf and fell.docx", p.Moves)
 	}
 }
 

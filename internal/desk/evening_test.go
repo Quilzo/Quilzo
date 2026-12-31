@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // house is a computer that keeps Quilzo, for a test.
@@ -33,7 +34,7 @@ func (h *house) Leave() error { h.kept, h.eve = false, false; return h.err }
 func TestAnEveningWithNobodyThere(t *testing.T) {
 	p := seated(t)
 	before := tree(t, p.d.folder.Dir())
-	title, text := p.d.Evening(context.Background())
+	title, text, _ := p.d.Evening(context.Background())
 	if title != "10 files could be put away" || !strings.Contains(text, "Nothing has moved") {
 		t.Errorf("it says %q, %q", title, text)
 	}
@@ -41,11 +42,11 @@ func TestAnEveningWithNobodyThere(t *testing.T) {
 		t.Fatal("files were moved though the person wants to be asked")
 	}
 	p.d.set.Auto = true
-	if title, text = p.d.Evening(context.Background()); title != "10 files are put away" || text != "Every one can be put back." {
+	if title, text, _ = p.d.Evening(context.Background()); title != "10 files are put away" || text != "Every one can be put back." {
 		t.Errorf("it says %q, %q", title, text)
 	}
 	p.go_("/did").sees(", by myself")
-	if title, _ = p.d.Evening(context.Background()); title != "" {
+	if title, _, _ = p.d.Evening(context.Background()); title != "" {
 		t.Errorf("there is nothing to do and it says %q", title)
 	}
 	p.press("Put these 10 back")
@@ -55,17 +56,18 @@ func TestAnEveningWithNobodyThere(t *testing.T) {
 }
 
 func TestAnEveningNeverComesBetween(t *testing.T) {
+	defer func(d time.Duration) { patience = d }(patience)
+	patience = 50 * time.Millisecond
 	p := seated(t)
 	p.d.set.Auto = true
 	for name, set := range map[string]func(){
-		"on hold":     func() { p.d.set.Off = true },
-		"a list open": func() { p.d.plan = &plan{} },
-		"at work":     func() { p.d.work = &work{stop: func() {}} },
+		"on hold": func() { p.d.set.Off = true },
+		"at work": func() { p.d.work = &work{stop: func() {}} },
 	} {
 		p.d.mu.Lock()
 		set()
 		p.d.mu.Unlock()
-		if title, _ := p.d.Evening(context.Background()); title != "" || p.moved() {
+		if title, _, _ := p.d.Evening(context.Background()); title != "" || p.moved() {
 			t.Errorf("%s: it worked all the same: %q", name, title)
 		}
 		p.d.mu.Lock()
@@ -74,7 +76,7 @@ func TestAnEveningNeverComesBetween(t *testing.T) {
 	}
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
-	if title, _ := p.d.Evening(stopped); title != "" || p.moved() {
+	if title, _, _ := p.d.Evening(stopped); title != "" || p.moved() {
 		t.Errorf("it was stopped and says %q", title)
 	}
 }
@@ -92,8 +94,10 @@ func TestAnEveningSaysWhatWentWrong(t *testing.T) {
 	if err := os.Rename(p.d.folder.Dir(), filepath.Join(filepath.Dir(p.d.folder.Dir()), "Elsewhere")); err != nil {
 		t.Skip(err)
 	}
-	title, text := p.d.Evening(context.Background())
-	t.Log(title, text)
+	title, text, _ := p.d.Evening(context.Background())
+	if title != "I cannot get at your Downloads" || text != "The reason: the folder is not there. If it is on another disk, put that in and try again." {
+		t.Errorf("it says %q, %q", title, text)
+	}
 	if p.d.work != nil {
 		t.Error("it is still at work")
 	}
