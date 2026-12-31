@@ -3805,8 +3805,12 @@ another program, which the model never sees, scores them.
 ### Staff hear what visitors are waiting on
 
 A visitor who asks a chatbot for a person and is never answered is the
-commonest way a chatbot fails. `notify.staff` says who is told, by mail or in a
-team channel:
+commonest way a chatbot fails, and a booking nobody saw is a customer at a
+locked door. Bookings, Inbox and Reviews each have a box, **Tell me by mail**:
+write an address in it, and a short letter goes there whenever a visitor books,
+cancels, writes or says how it was. It needs [mail set up](#the-mail-your-site-sends) first, and
+**Stop** beside the address ends it. The setting under it is `notify.staff`,
+which also takes a team channel:
 
 ```
 quilzo secret set team-hook < slack-incoming-webhook.txt
@@ -3819,14 +3823,16 @@ names it (`secret:NAME`); an address given in the setting itself is refused. The
 notice is posted with the site's webhook client, which will not reach this
 machine or its network and does not follow redirects.
 
-`notify.events` says what staff are told about: a visitor asking for a person
-and a form sent, by default, and any event an agent can start from. An event is
+`notify.events` says what staff are told about: by default a visitor asking for
+a person, a form sent, a booking a visitor made or cancelled, a review, and an
+agent waiting for an answer; and any event an agent can start from. A booking
+you write down or cancel yourself is told to nobody. An event is
 named either way, by its own name (`page.published`) or by the one webhooks are
 told it by (`published`), and so it is in `quilzo webhook add --types` and an
-agent's `--on`. A notice says which chatbot or form and how many, never who or
-what they wrote:
+agent's `--on`. The subject is a few words, `New booking: Haircut`. The letter
+says for what and how many, and when a booking is, never who or what they wrote:
 
-> 2 visitors asked the chatbot "help" for a person. They are waiting in the Inbox.
+> A booking was made for "Haircut": Tuesday 22 December at 14:00. Who it is for is under Bookings.
 
 Notices are gathered a pass at a time, at most thirty go in an hour, and the
 rest are counted in the next. Each is in the audit log (`notify.staff`), naming

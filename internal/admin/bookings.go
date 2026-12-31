@@ -223,6 +223,9 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 		}
 	}
 	data["Told"] = s.Bookings.Told != nil && s.Bookings.Told()
+	if setup != nil {
+		s.tellMe(data, r, p, "bookings")
+	}
 	s.render(w, r, "bookings.html", data)
 }
 

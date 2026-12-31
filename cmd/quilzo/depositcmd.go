@@ -301,7 +301,7 @@ func markPaid(root, id string, caller *Caller) error {
 		return err
 	}
 	if first && x.Live() {
-		tellOfBooking(root, "booked", x.Service, x.ID)
+		bookedHere(root, "booked", x.Service, x.ID, caller)
 	}
 	return recordE(root, caller.auditRecord("booking.paid", "/book/"+x.Service, audit.Success, map[string]string{"booking": "kept", "how": "said by a person"}))
 }

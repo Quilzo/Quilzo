@@ -720,21 +720,23 @@ var settings = []Setting{
 	},
 	{
 		Key: "notify.staff", Kind: List, Default: "",
-		Summary: "who hears when a visitor asks for a person or sends a form: mailto: addresses, or secret:NAME for a webhook",
+		Summary: "who hears when a visitor books, sends a form or asks for a person: mailto: addresses, or secret:NAME for a webhook",
 		Why: "A visitor who asks a chatbot for a person and is never answered is the commonest " +
 			"way a chatbot fails, and nothing told anybody: the Inbox waited to be opened. Each " +
 			"entry is a mailto: address, or secret:NAME naming a sealed credential that holds a " +
 			"Slack, Teams or Discord incoming-webhook address (quilzo secret set NAME), never the " +
-			"address itself: whoever has it can post as the site. A notice says which chatbot or " +
-			"form and how many, never who or what they wrote; notices are gathered a few seconds " +
-			"at a time, and at most thirty go in an hour.",
+			"address itself: whoever has it can post as the site. A notice says which chatbot, " +
+			"form or service and how many, and when a booking is, never who or what they wrote; " +
+			"notices are gathered a few seconds at a time, and at most thirty go in an hour. " +
+			"Bookings, Inbox and Reviews have a box, Tell me by mail, that adds an address here.",
 	},
 	{
-		Key: "notify.events", Kind: List, Default: "handoff.requested,form.submitted,approval.waiting",
+		Key: "notify.events", Kind: List, Default: "handoff.requested,form.submitted,booking.made,booking.cancelled,review.left,approval.waiting",
 		Summary: "what staff are told about (quilzo agent trigger events lists them)",
-		Why: "A visitor asking for a person, a form sent, and an agent waiting for a person to " +
-			"approve what it would do, by default: the things somebody is waiting on. A notice " +
-			"names the agent, never what it would do, and deciding is done signed in, under " +
+		Why: "By default what somebody is waiting on, or comes to the door with: a visitor asking " +
+			"for a person, a form sent, a booking made or cancelled by whoever booked, a customer " +
+			"saying how it was, and an agent waiting for a person to approve what it would do. A " +
+			"booking somebody here writes down or cancels is told to nobody. A notice names the agent, never what it would do, and deciding is done signed in, under " +
 			"Approvals. Any event an agent can start from may be added.",
 	},
 	{

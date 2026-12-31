@@ -477,7 +477,7 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		// It was never told of as a booking, so its end is not either.
 		return untold
 	}
-	tellOfBooking(root, "booking-cancelled", x.Service, id)
+	bookedHere(root, "booking-cancelled", x.Service, id, caller)
 	return untold
 }
 

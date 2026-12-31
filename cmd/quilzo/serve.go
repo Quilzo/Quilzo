@@ -271,6 +271,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Next = nextHooks(root, signedIn)
 	srv.Reviews = reviewsHooks(root, signedIn)
 	srv.Mail = mailHooks(root, signedIn)
+	srv.Tell = tellHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	srv.Push = pushHooks(root, signedIn)
 	// What waits for a person, as `quilzo approvals` lists it for the

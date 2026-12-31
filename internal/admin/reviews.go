@@ -101,9 +101,11 @@ func (s *Server) showReviews(w http.ResponseWriter, r *http.Request, p principal
 		c := now.Sum.Each[n-1]
 		bars = append(bars, starBar{n, c, c * 100 / now.Sum.Count})
 	}
-	s.render(w, r, "reviews.html", map[string]any{"Title": "Reviews", "Nav": "reviews", "Principal": p, "Message": message, "Error": problem,
+	data := map[string]any{"Title": "Reviews", "Nav": "reviews", "Principal": p, "Message": message, "Error": problem,
 		"Now": now, "Rows": rows, "Bars": bars, "Waiting": waiting, "More": len(now.All) - len(rows), "Reasons": rated.Reasons, "MaxAnswer": rated.MaxAnswer,
-		"CanAnswer": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed})
+		"CanAnswer": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed}
+	s.tellMe(data, r, p, "reviews")
+	s.render(w, r, "reviews.html", data)
 }
 
 func (s *Server) handleReviewsDo(w http.ResponseWriter, r *http.Request) {

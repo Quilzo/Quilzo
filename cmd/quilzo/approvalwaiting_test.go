@@ -29,7 +29,7 @@ func TestAnAgentWaitingForAPersonIsTold(t *testing.T) {
 	if len(waiting) != 1 || waiting[0].Subject != "tidy" {
 		t.Fatalf("%+v", waiting)
 	}
-	_, body := staffNotice(waiting, 0, "https://cms.example")
+	_, body := staffNotice(waiting, nil, 0, "https://cms.example")
 	if !strings.Contains(body, "The agent “tidy” is waiting for a person") || !strings.Contains(body, "Approvals") ||
 		!strings.Contains(body, "https://cms.example") {
 		t.Fatalf("%s", body)

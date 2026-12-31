@@ -89,6 +89,8 @@
 </section>
 {{end}}
 
+{{template "tell-me" .Tell}}
+
 {{if .CanSetup}}<section aria-labelledby="bookings-setup">
 <h2 id="bookings-setup">How the site takes bookings</h2>
 {{with .Form}}<form method="post" action="/bookings/act" class="param-form">

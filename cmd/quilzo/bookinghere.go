@@ -62,7 +62,7 @@ func addBooking(root string, a booking.ByHand, caller *Caller) (booking.Busy, bo
 	if err := recordE(root, caller.auditRecord("booking.added", "/book/"+svc.Name, audit.Success, map[string]string{"booking": x.ID})); err != nil {
 		return x, outside, err
 	}
-	tellOfBooking(root, "booked", svc.Name, x.ID)
+	bookedHere(root, "booked", svc.Name, x.ID, caller)
 	return x, outside, nil
 }
 
