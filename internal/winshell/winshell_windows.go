@@ -373,12 +373,13 @@ func Tell(id string, n Notice) error {
 }
 
 var (
-	advapi32  = syscall.NewLazyDLL("advapi32.dll")
-	setKey    = advapi32.NewProc("RegSetKeyValueW")
-	deleteKey = advapi32.NewProc("RegDeleteTreeW")
-	createKey = advapi32.NewProc("RegCreateKeyExW")
-	imageName = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
-	ownFolder = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
+	advapi32     = syscall.NewLazyDLL("advapi32.dll")
+	setKey       = advapi32.NewProc("RegSetKeyValueW")
+	deleteKey    = advapi32.NewProc("RegDeleteTreeW")
+	createKey    = advapi32.NewProc("RegCreateKeyExW")
+	imageName    = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
+	systemFolder = syscall.NewLazyDLL("kernel32.dll").NewProc("GetSystemDirectoryW")
+	ownFolder    = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
 )
 
 // Programs is the folder for a person's own programs.
@@ -543,10 +544,11 @@ func Gone() {
 	if err != nil || n == 0 {
 		return
 	}
-	dir, err := syscall.GetSystemDirectory()
-	if err != nil {
+	buf := make([]uint16, 300)
+	if n, _, _ := systemFolder.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n == 0 || int(n) >= len(buf) {
 		return
 	}
+	dir := syscall.UTF16ToString(buf)
 	cmd := exec.Command(filepath.Join(dir, "PING.EXE"), "-n", "3", "127.0.0.1") // #nosec G204 -- waits, and sends nothing out of this PC
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(n)}}
