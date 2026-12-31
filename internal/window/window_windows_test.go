@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -47,6 +48,14 @@ const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("slow"
 func TestAWindow(t *testing.T) {
 	start := time.Now()
 	since := func(what string) { t.Logf("%-28s %5d ms", what, time.Since(start).Milliseconds()) }
+	asked := map[string]bool{}
+	trace = func(what string, iid syscall.GUID) {
+		if s := fmt.Sprintf("%s %08X-%04X-%04X-%X", what, iid.Data1, iid.Data2, iid.Data3, iid.Data4); !asked[s] {
+			asked[s] = true
+			t.Log(s)
+		}
+	}
+	defer func() { trace = func(string, syscall.GUID) {} }()
 	var once sync.Once
 	var w *Window
 	var app *App
@@ -123,7 +132,7 @@ func TestAWindow(t *testing.T) {
 			}
 			since("everything was tried")
 			for name, want := range map[string]string{
-				"host": "https://first.quilzo.invalid true", "post": "POST a=1 Grüße 🧾 yes", "large": "5242880",
+				"host": "https://quilzo-first.invalid true", "post": "POST a=1 Grüße 🧾 yes", "large": "5242880",
 				"form": "Ann a.txt inside", "away": "403", "port": "403", "socket": "no: Error", "stored": "kept",
 				"told": "something new",
 			} {

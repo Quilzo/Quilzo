@@ -122,9 +122,11 @@ var theOptions = sync.OnceValue(func() *options {
 	return &options{table: &[11]uintptr{
 		syscall.NewCallback(func(this uintptr, iid *syscall.GUID, out *uintptr) uintptr {
 			if *iid == isOptions || *iid == isUnknown {
+				trace("the options are", *iid)
 				*out = this
 				return 0
 			}
+			trace("the options are no", *iid)
 			*out = 0
 			return noInterface
 		}), one, one,

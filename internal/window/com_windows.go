@@ -141,12 +141,14 @@ var kept struct {
 var handlerTable = sync.OnceValue(func() *[4]uintptr {
 	return &[4]uintptr{
 		syscall.NewCallback(func(this uintptr, iid *syscall.GUID, out *uintptr) uintptr {
-			if *iid == isUnknown {
-				*out = this
-				return 0
+			if ofCOM(*iid) {
+				trace("a handler is no", *iid)
+				*out = 0
+				return noInterface
 			}
-			*out = 0
-			return noInterface
+			trace("a handler is", *iid)
+			*out = this
+			return 0
 		}),
 		syscall.NewCallback(func(uintptr) uintptr { return 1 }),
 		syscall.NewCallback(func(uintptr) uintptr { return 1 }),
@@ -156,6 +158,21 @@ var handlerTable = sync.OnceValue(func() *[4]uintptr {
 
 // isUnknown is what every COM object is.
 var isUnknown = syscall.GUID{Data4: [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
+
+// ofCOM reports whether an interface is one by which COM itself asks how an
+// object may be passed about. Ours are none of these. Each handler is only
+// asked besides whether it is the handler it was given as, and it is.
+func ofCOM(iid syscall.GUID) bool {
+	if iid == isUnknown {
+		return false
+	}
+	return iid.Data4 == isUnknown.Data4 || // IMarshal and all its older kind
+		iid.Data1 == 0x94EA2B94 || // IAgileObject
+		iid.Data1 == 0xECC8691B // INoMarshal
+}
+
+// trace hears what is asked of our objects, in a test.
+var trace = func(string, syscall.GUID) {}
 
 func on(do func(a, b uintptr) uintptr) *handler {
 	h := &handler{table: handlerTable(), do: do}

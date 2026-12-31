@@ -50,10 +50,11 @@ var (
 	ErrNoView = errors.New("the part of Windows that shows pages (WebView2) is not on this computer")
 )
 
-// Host is the made-up name a window's pages have. The ending is kept by
-// the standards for names that lead nowhere, so none of it is ever asked
-// of a name server.
-func Host(id string) string { return id + ".quilzo.invalid" }
+// Host is the made-up name a window's pages have. It has one part before
+// the ending, so to the web view each app is a site of its own, and none
+// shares a process or a store with another. The ending is kept by the
+// standards for names that lead nowhere, so no name server hears of it.
+func Host(id string) string { return "quilzo-" + id + ".invalid" }
 
 func (o Options) validate() error {
 	if o.ID == "" || len(o.ID) > 40 || strings.Trim(o.ID, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" ||
