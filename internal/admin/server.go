@@ -102,6 +102,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/lookout"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
@@ -760,11 +761,17 @@ func (s *Server) ended(p principal) string {
 // the binary, and never author-supplied — so the stdlib's contextual escaping is
 // exactly right and there is no surface to remove.
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
-	t, err := template.New("").Funcs(template.FuncMap{
+	t, err := parseScreens(template.New("").Funcs(template.FuncMap{
 		"icon": uiIcon,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },
+		// What a part of a page is called on every screen, never its kind.
+		"partname": func(kind string) string { return section.PlainOf(kind).Name },
+		"swatch":   swatch,
+		"markline": markLine,
+		// Enough of a message to know it by, in a tab's name.
+		"firstwords": func(v any) string { return plaintext.Clip(fmt.Sprint(v), 90, "…") },
 		"count": func(n int) []int {
 			out := make([]int, max(0, n))
 			for i := range out {
@@ -862,7 +869,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// shown is a value from the audit log with its control characters
 		// made visible (logs.go).
 		"shown": shown,
-	}).ParseFS(assets, "assets/*.html")
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("admin templates: %w", err)
 	}

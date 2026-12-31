@@ -86,7 +86,7 @@ var destinations = []destination{
 	{"decisions", "Decisions", "/decisions", "Build", "assist", "assistant", auth.ActEditDraft},
 	{"make", "Make", "/make", "Build", "assist", "make", auth.ActInstall},
 
-	{"change", "Change your page", "/change", "Build", "", "pages", auth.ActEditDraft},
+	{"change", "Change a page", "/change", "Build", "", "pages", auth.ActEditDraft},
 	{"pages", "Pages", "/", "Build", "", "pages", auth.ActView},
 	{"sections", "Sections", "/sections", "Build", "pages", "pages", auth.ActEditDraft},
 	{"structure", "Structure", "/structure", "Build", "pages", "structure", auth.ActView},

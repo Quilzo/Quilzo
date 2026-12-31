@@ -251,6 +251,10 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 		s.changeAct(w, r, p)
 		return
 	}
+	// For somebody who may change some page: the menu offers it to nobody else.
+	if !s.canAnywhere(w, r, p, auth.ActEditDraft) {
+		return
+	}
 	base, pages, mine, err := s.draftFor(p)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -280,7 +284,7 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("view"); v == "list" || v == "page" {
 		list = v == "list"
 		http.SetCookie(w, &http.Cookie{Name: changeViewCookie, Value: v, Path: "/change", MaxAge: 365 * 24 * 3600,
-			HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+			HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || s.behindTLSProxy()})
 	}
 	s.renderChange(w, r, p, name, base, names, pages, list, nil, q.Get("e"))
 }
@@ -288,7 +292,7 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 // renderChange draws the screen. typed is a form that was refused: what
 // somebody wrote in it is in its boxes again.
 func (s *Server) renderChange(w http.ResponseWriter, r *http.Request, p principal, name, base string, names []string, pages map[string]any, list bool, typed url.Values, problem string) {
-	data := map[string]any{"Title": "Change your page", "Principal": p, "Nav": "change", "Pages": names, "Page": name, "List": list,
+	data := map[string]any{"Title": "Change a page", "Principal": p, "Nav": "change", "Pages": names, "Page": name, "List": list,
 		"Message": r.URL.Query().Get("m"), "Error": problem, "Script": "/change.js", "Assist": s.Assist != nil, "Blocks": reusable(name, pages)}
 	if len(names) > 0 {
 		st := s.changeStateOf(p, name, base, pages)

@@ -298,7 +298,7 @@
     var next = document.createElement("iframe"), old = frame;
     next.className = "coming";
     next.tabIndex = -1;
-    next.setAttribute("aria-label", old.getAttribute("aria-label"));
+    next.title = old.title;
     next.src = "/preview/" + page.split("/").map(encodeURIComponent).join("/") + "?plain=1&touch=1";
     if (coming) coming.remove();
     coming = next;
@@ -614,7 +614,7 @@
       state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(n); } } }, [icon("add"), n < 0 ? "Add something below the top" : "Add something below this"])),
       p && p.from ? el("p", {}, ["What it shows is kept elsewhere. ", el("a", { href: p.from, text: "Open that" }), "."]) : null,
       el("div", { "class": "change-fields" }, out),
-      looks.length ? el("details", {}, [el("summary", { text: "How it looks" }), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
+      looks.length ? el("details", {}, [el("summary", {}, ["How it looks", el("span", { "class": "chev" }, icon("expand_more"))]), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
   }
 
   // toFill is what only the owner knows and the page still waits for.
@@ -1032,7 +1032,9 @@
   // The keyboard of a telephone comes up over the page: the panel stays above
   // it.
   if (window.visualViewport) {
-    var fit = function () { root.style.setProperty("--change-room", window.visualViewport.height + "px"); };
+    // Enlarging the page with two fingers makes this window smaller too, and
+    // that is not a keyboard: the size is counted as it was before.
+    var fit = function () { document.documentElement.style.setProperty("--change-room", Math.round(window.visualViewport.height * window.visualViewport.scale) + "px"); };
     window.visualViewport.addEventListener("resize", fit);
     fit();
   }

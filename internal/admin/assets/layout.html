@@ -10,7 +10,9 @@
 {{with .LiveAt}}<meta name="quilzo-live" content="{{.}}">{{end}}
 {{with .IdleSeconds}}<meta name="quilzo-idle" content="{{.}}">{{end}}
 {{if .IdleSeconds}}<meta name="quilzo-who" content="{{.Principal.Name}}">{{end}}
-<title>{{.Title}} — {{.Brand}}</title>
+{{/* What just happened comes first: it is what a screen reader says first,
+     and it needs no script. */}}
+<title>{{if .Error}}Problem: {{firstwords .Error}} — {{else if .Message}}{{firstwords .Message}} — {{end}}{{.Title}} — {{.Brand}}</title>
 <link rel="stylesheet" href="/style.css">
 {{if .BrandStyle}}<link rel="stylesheet" href="/brand.css">{{end}}
 {{/*
@@ -217,7 +219,7 @@
      somebody arrives, "lockup-hello", the word is drawn as they look. */}}
 {{define "lockup"}}<svg class="word" viewBox="0 0 75 24" role="img" aria-label="Quilzo" focusable="false">{{template "wordparts"}}</svg>{{end}}
 {{define "lockup-hello"}}<svg class="word hello" viewBox="0 0 75 24" role="img" aria-label="Quilzo" focusable="false">{{template "wordparts"}}</svg>{{end}}
-{{define "wordparts"}}<g class="s s1"><path class="q" pathLength="1" d="M15.29 16.55A7.3 7.3 0 1 1 17.57 8.07"/><path class="t" pathLength="1" d="M13.6 13.6L21.2 21.2"/></g><g class="s s2"><path class="u" pathLength="1" d="M24.6 8.65V14.25A4.1 4.1 0 0 0 32.8 14.25V8.65"/></g><g class="s s3"><path class="i" pathLength="1" d="M38.4 8.65V18.05"/></g><g class="s s4"><path class="l" pathLength="1" d="M44 2.4V18.05"/></g><g class="s s5"><path class="z" pathLength="1" d="M49.2 8.65H57.2L49.2 18.05H57.4"/></g><g class="s s6"><path class="o" pathLength="1" d="M66.85 8.65A4.85 4.85 0 1 1 66.84 8.65Z"/></g><g class="d"><g class="dx"><g class="dy"><circle class="r" cx="38.4" cy="3.7" r="2.1"/><circle cx="38.4" cy="3.7" r="2.1"/></g></g></g>{{end}}
+{{define "wordparts"}}<g class="s"><path class="q" pathLength="1" d="{{markline "loop"}}"/><path class="t" pathLength="1" d="{{markline "tail"}}"/></g><g class="s s2"><path class="u" pathLength="1" d="M24.6 8.65V14.25A4.1 4.1 0 0 0 32.8 14.25V8.65"/></g><g class="s s3"><path class="i" pathLength="1" d="M38.4 8.65V18.05"/></g><g class="s s4"><path class="l" pathLength="1" d="M44 2.4V18.05"/></g><g class="s s5"><path class="z" pathLength="1" d="M49.2 8.65H57.2L49.2 18.05H57.4"/></g><g class="s s6"><path class="o" pathLength="1" d="M66.85 8.65A4.85 4.85 0 1 1 66.84 8.65Z"/></g><g class="d"><g class="dx"><g class="dy"><circle class="r" cx="38.4" cy="3.7" r="2.1"/><circle cx="38.4" cy="3.7" r="2.1"/></g></g></g>{{end}}
 {{/* What every link that opens a new tab ends with: the mark somebody
      sees and the words a screen reader says. Used inside the link, so the
      words are part of its name (TestEveryNewTabSaysSo). */}}

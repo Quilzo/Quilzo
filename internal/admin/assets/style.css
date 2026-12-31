@@ -607,7 +607,7 @@ input[type=file] { min-height: 32px; }
    reads as a queue rather than a form. */
 .grid2 {
   display: grid; gap: 0 1.5rem; max-width: 60rem;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
 }
 .grid2 > p { margin: 0 0 1.25rem; }
 
@@ -631,7 +631,7 @@ form.inline > * { margin: 0; }
    the column. */
 td form.inline, th form.inline { margin: 0 0.25rem 0 0; }
 form.inline input:not([type=checkbox]), form.inline select {
-  width: auto; min-width: 9rem; max-width: 20rem; flex: 0 1 auto;
+  width: auto; min-width: min(9rem, 100%); max-width: min(20rem, 100%); flex: 0 1 auto;
 }
 form.inline textarea { width: 100%; }
 /* A label and its control are one item in the row. As two items they were
@@ -873,6 +873,9 @@ footer { margin-top: 3rem; padding-top: 1.5rem;
   }
   button, .btn { border: 1px solid ButtonText; }
   :focus-visible { outline: 3px solid Highlight; }
+  /* Where one is: a line of no colour is drawn here, and a filled one is not. */
+  .tabs a:not([aria-current]) { border-bottom-color: Canvas; }
+  .nav a[aria-current] { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
 
 /* -- people ---------------------------------------------------------------- */
@@ -3660,6 +3663,9 @@ td.job-notes { background: var(--surface-container-low); }
  * Everything pressed here is at least 44 pixels high and says what it does in
  * words; a symbol is beside the words and never instead of them. */
 .change { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* How tall the window is, less a telephone's keyboard: change.js says when
+   that comes up. */
+:root { --change-room: 100dvh; }
 .change-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .change-top > * { margin: 0; }
 .change-top h1 { font: var(--title-lg); margin: 0; flex: 1 1 auto; }
@@ -3687,10 +3693,13 @@ td.job-notes { background: var(--surface-container-low); }
 .change-panel h2 { font: var(--title-lg); margin: 0 0 8px; overflow-wrap: anywhere; }
 /* Where focus goes when something is chosen: a mark beside the words, since
    it is a place to read from and nothing to press. */
-.change-panel h2:focus { outline: none; box-shadow: -10px 0 0 -6px var(--primary); }
+.change-panel h2:focus { box-shadow: -10px 0 0 -6px var(--primary); }
 .change-fill { padding: 4px 16px 8px; margin: 12px 0; border-radius: var(--shape-lg); background: var(--tertiary-container); color: var(--on-tertiary-container); }
 .change-fill h3 { margin-top: 12px; }
 .change-fill .hint { color: inherit; }
+.change-fields { margin: 0; }
+.change-ways { margin: 0; }
+.change-jump { line-height: 2; }
 .change-panel h3 { font: var(--title-sm); margin: 20px 0 8px; }
 .change-panel .actions, .change-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .change-panel[aria-busy="true"] .change-acts, .change-panel[aria-busy="true"] .actions { opacity: .6; }
@@ -3771,14 +3780,14 @@ td.job-notes { background: var(--surface-container-low); }
 @media (max-width: 59.99rem) and (min-height: 34rem) {
   html:has([data-live-page]) { scroll-padding: 0; }
   /* What is at the foot of every screen is under this one too, past its end. */
-  body:has([data-live-page]) { height: var(--change-room, 100dvh); min-height: 0; display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "foot" 0 / minmax(0, 1fr); }
+  body:has([data-live-page]) { height: var(--change-room); min-height: 0; display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "foot" 0 / minmax(0, 1fr); }
   body:has([data-live-page]) > .bar { grid-area: bar; }
   body:has([data-live-page]) > main { grid-area: main; }
   body:has([data-live-page]) > footer { grid-area: foot; }
   main.shell:has([data-live-page]) { display: flex; flex-direction: column; min-height: 0; padding-block: 4px 0; }
   main.shell > [data-live-page] { flex: 1; min-height: 0; }
   .change-both { grid-template-rows: minmax(0, 1fr) fit-content(50%); }
-  .change-panel { max-height: calc(var(--change-room, 100dvh) * .5); margin-inline: calc(-1 * var(--change-side, 12px)); border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+  .change-panel { max-height: calc(var(--change-room) * .5); margin-inline: -12px; border-radius: var(--shape-xl) var(--shape-xl) 0 0;
     border-width: 1px 0 0; box-shadow: var(--elevation-2); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }
 @media (forced-colors: active) {
@@ -3836,7 +3845,7 @@ td.job-notes { background: var(--surface-container-low); }
    menu goes to where one is now, and the screen comes in. */
 .bar { view-transition-name: bar; }
 .sidenav:not(:popover-open) .nav a[aria-current] { view-transition-name: here; }
-main.shell { view-transition-name: screen; }
+#main { view-transition-name: screen; }
 ::view-transition-group(here) { animation-duration: var(--motion-default-spatial-duration); animation-timing-function: var(--motion-default-spatial); }
 ::view-transition-old(screen) { animation: screen-out 90ms ease-in both; }
 ::view-transition-new(screen) { animation: screen-in 260ms cubic-bezier(.2, 0, 0, 1) both; }
@@ -3883,3 +3892,37 @@ html.waking main.shell > :nth-child(5) { animation-delay: 180ms; } html.waking m
 @keyframes menu-down { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes grow-up { from { transform: scaleY(0); } }
 @keyframes grow-along { from { transform: scaleX(0); } }
+
+/* -- easier to see and to hit ------------------------------------------------ */
+
+.swatch { width: 1.25rem; height: 1.25rem; vertical-align: -.3em; margin-inline-end: 8px; border-radius: 6px; box-shadow: 0 0 0 1px var(--outline-variant); }
+
+/* What happened, said again where somebody is when they are far from the top. */
+.snack { position: fixed; z-index: 40; inset-block-end: 24px; inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(36rem, calc(100vw - 32px));
+  padding: 14px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface));
+  box-shadow: var(--elevation-3); font: var(--body-md); overflow-wrap: anywhere; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .snack { animation: arrive var(--motion-default-spatial-duration) var(--motion-default-spatial); } }
+@media (forced-colors: active) { .snack { border: 1px solid CanvasText; } }
+
+/* A finger is wider than a pointer: about a centimetre for each thing. */
+@media (pointer: coarse) {
+  button, .btn, .iconbutton, .rowmenu-open, .account, select, summary, .tabs a, .sidenav .nav a, input:not([type=checkbox], [type=radio]) { min-height: 48px; }
+  .iconbutton, .rowmenu-open, .account { min-width: 48px; }
+  input[type=checkbox], input[type=radio] { width: 1.5rem; height: 1.5rem; }
+}
+
+/* Letters set large, or a window made narrow by enlarging it: words wrap in a
+   button before the screen has to be moved sideways, and the logo gives its
+   letters up before it lies over anything. */
+@media (max-width: 30rem) {
+  button, .btn, input[type=submit], input[type=button] { white-space: normal; }
+}
+@media (max-width: 19rem) { .bar .word { width: 1.6em; } }
+.bar .word { min-width: 0; }
+
+/* Asked for in the system: grey words as dark as the others, and every edge
+   drawn. */
+@media (prefers-contrast: more) {
+  :root { --on-surface-variant: var(--on-surface); --outline-variant: var(--outline); }
+  .card, .notice, input, select, textarea, .change-go, .kind { border: 1px solid var(--outline); }
+}

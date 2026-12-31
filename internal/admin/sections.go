@@ -265,20 +265,20 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	case "add":
 		kind := strings.TrimSpace(r.FormValue("kind"))
 		next, err = section.Insert(body, kind, at)
-		msg = fmt.Sprintf("add a %s section to %s", kind, name)
+		msg = fmt.Sprintf("“%s” added to %s", section.PlainOf(kind).Name, name)
 	case "remove":
-		removed := "a"
+		removed := "part"
 		if placed := section.On(body); at >= 0 && at < len(placed) {
 			removed = placed[at].Kind
 		}
 		next, err = section.Remove(body, at)
-		msg = fmt.Sprintf("remove the %s section from %s", removed, name)
+		msg = fmt.Sprintf("“%s” taken off %s", section.PlainOf(removed).Name, name)
 	case "up":
 		next, err = section.Move(body, at, -1)
-		msg = fmt.Sprintf("move a section up on %s", name)
+		msg = fmt.Sprintf("“%s” moved up on %s", partName(body, at), name)
 	case "down":
 		next, err = section.Move(body, at, 1)
-		msg = fmt.Sprintf("move a section down on %s", name)
+		msg = fmt.Sprintf("“%s” moved down on %s", partName(body, at), name)
 	case "reuse":
 		block := strings.TrimSpace(r.FormValue("block"))
 		if err = site.CanReuse(name, block, pages); err == nil {
@@ -289,10 +289,10 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		// The field is left empty, so the fields screen shows it with the
 		// picker beside it; choosing the file is the next step there.
 		next, err = section.SetBackdrop(body, at, "")
-		msg = fmt.Sprintf("put a backdrop behind section %d of %s; choose its picture or video under Edit", at, name)
+		msg = fmt.Sprintf("a backdrop goes behind part %d of %s; choose its picture or video under Edit", at+1, name)
 	case "nobackdrop":
 		next, err = section.ClearBackdrop(body, at)
-		msg = fmt.Sprintf("take the backdrop away from section %d of %s", at, name)
+		msg = fmt.Sprintf("the backdrop behind part %d of %s is taken away", at+1, name)
 	case "herobackdrop":
 		// From the picker, with the file chosen; choosing nothing there is
 		// taking the backdrop away. The hero has no fields screen to leave an
@@ -571,7 +571,7 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 		}
 		s.describe(body, at, values)
 		next, err = section.Apply(body, at, values)
-		msg = fmt.Sprintf("edit the %s section on %s", kind, name)
+		msg = fmt.Sprintf("“%s” changed on %s", section.PlainOf(kind).Name, name)
 	}
 	if err != nil {
 		s.sectionsRedirect(w, r, name, "", err.Error())
@@ -611,6 +611,14 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 	// editing a card's text is usually about to edit the next one.
 	http.Redirect(w, r, fmt.Sprintf("/sections/fields?page=%s&at=%d&m=%s",
 		url.QueryEscape(name), at, url.QueryEscape(msg)), http.StatusSeeOther)
+}
+
+// partName is what a part of a page is called, by its place.
+func partName(body any, at int) string {
+	if placed := section.On(body); at >= 0 && at < len(placed) {
+		return section.PlainOf(placed[at].Kind).Name
+	}
+	return "part"
 }
 
 // describe gives a picture chosen for a section the words the library has for

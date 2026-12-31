@@ -1,8 +1,8 @@
 {{template "head" .}}
 <h1>Media</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Undeclared}}<p class="notice">{{plural .Undeclared "image has" "images have"}} no rights
 recorded. Publishing reports them, and one whose permission has ended stops a
@@ -34,10 +34,10 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       <code>quilzo media add</code>, which has no limit.</span></p>
   <p><label for="m-alt">Description</label>
     <input id="m-alt" name="alt" size="60"
-           placeholder="what the image conveys, not that it is an image">
-    <span class="hint">Required for images, so people who cannot see them
-      know what they show.</span></p>
-  <p><input id="m-dec" type="checkbox" name="decorative" value="1"> <label for="m-dec">Decorative, and needs no description</label></p>
+           aria-describedby="m-alt-h" placeholder="Two women laughing over a cup of tea">
+    <span class="hint" id="m-alt-h">One sentence for people who cannot see it. A picture needs one,
+      unless it is only decoration.</span></p>
+  <p><input id="m-dec" type="checkbox" name="decorative" value="1"> <label for="m-dec">It is only decoration, and needs no description</label></p>
   {{/*
     A file already in the library keeps its description: it is one file
     wherever it is used, and a second upload of it silently replaced the first

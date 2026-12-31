@@ -201,9 +201,6 @@
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       open();
-    } else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) {
-      var find = document.getElementById("findq");
-      if (find) { e.preventDefault(); find.focus(); }
     }
   });
 
@@ -758,7 +755,7 @@
         });
     }
 
-    who.addEventListener("change", function () { clear(); if (here() || key.value) ask(); else key.focus(); });
+    who.addEventListener("change", function () { clear(); if (here() || key.value) ask(); });
     key.addEventListener("change", ask);
     key.addEventListener("paste", function () { setTimeout(ask, 0); });
     if (!model.options.length) clear();
@@ -1392,6 +1389,65 @@
   // opened with is good or bad; and whatever a script says happened, with
   // document.dispatchEvent(new CustomEvent("quilzo:told", {detail: "done"})).
   // It says nothing the words on the screen do not.
+  // Back on the button that was pressed. A press that saves draws the screen
+  // again from its top, and somebody who works by keyboard, by switch or
+  // enlarged had to find their way down again for each. What happened is said
+  // where they are too, when the message is out of their sight.
+  (function () {
+    var KEEP = "quilzo-pressed", last = null, main = document.getElementById("main");
+    if (!main) return;
+    function named(b) { return b.name + "=" + b.value + "|" + b.textContent.replace(/\s+/g, " ").trim().slice(0, 80); }
+    function at(form) { return form.getAttribute("action") + "|" + Array.prototype.map.call(form.querySelectorAll('input[type=hidden]:not([name=base])'), function (i) { return i.name + "=" + i.value; }).join("&"); }
+    main.addEventListener("submit", function (e) {
+      if (e.defaultPrevented || String(e.target.method).toLowerCase() !== "post" || !e.submitter) return;
+      try { sessionStorage.setItem(KEEP, JSON.stringify({ path: location.pathname, form: at(e.target), name: named(e.submitter), when: Date.now() })); } catch (x) { /* Nowhere to remember it. */ }
+    });
+    try { last = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); } catch (x) { /* Nothing remembered. */ }
+    if (!last || last.path !== location.pathname || Date.now() - last.when > 30000 || location.hash || document.querySelector("[autofocus]")) return;
+    var said = main.querySelector('.notice[role="alert"], .notice[role="status"]'), wrong = main.querySelector('[aria-invalid="true"]');
+    if (said && said.classList.contains("bad")) {
+      if (!wrong) said.tabIndex = -1;
+      (wrong || said).focus();
+      return;
+    }
+    // The same button of the same form, or the same words in it where what it
+    // was about has moved.
+    var forms = Array.prototype.filter.call(main.querySelectorAll('form[method="post"]'), function (f) { return at(f) === last.form; }), back = null;
+    forms.concat([main]).some(function (f) {
+      back = Array.prototype.filter.call(f.querySelectorAll("button"), function (b) { return named(b) === last.name && b.offsetParent && !b.disabled; })[0];
+      return back;
+    });
+    if (!back) { if (said) { said.tabIndex = -1; said.focus(); } return; }
+    back.focus({ preventScroll: true });
+    back.scrollIntoView({ block: "center", behavior: "instant" });
+    if (!said || said.getBoundingClientRect().bottom > 0) return;
+    var snack = document.createElement("div");
+    snack.className = "snack";
+    snack.setAttribute("aria-hidden", "true");
+    snack.textContent = said.textContent.replace(/\s+/g, " ").trim();
+    document.body.append(snack);
+    setTimeout(function () { snack.remove(); }, 8000);
+  })();
+
+  // The menu over the screen closes when the keyboard leaves it, so nobody is
+  // on a button they cannot see behind it.
+  (function () {
+    var menu = document.getElementById("sitenav");
+    if (menu && menu.hidePopover) menu.addEventListener("focusout", function (e) {
+      if (e.relatedTarget && !menu.contains(e.relatedTarget) && menu.matches(":popover-open")) menu.hidePopover();
+    });
+  })();
+
+  // A picture without a description is stopped here, where the file is still
+  // chosen, and not after it was sent.
+  (function () {
+    var alt = document.getElementById("m-alt"), dec = document.getElementById("m-dec"), file = alt && alt.form.querySelector("input[type=file]");
+    if (!alt || !dec || !file) return;
+    function need() { alt.required = !dec.checked && !!file.files.length && /^image\//.test(file.files[0].type); }
+    file.addEventListener("change", need);
+    dec.addEventListener("change", need);
+  })();
+
   var word = document.querySelector(".bar .word"), TOLD = ["hello", "done", "look", "work"];
   function told(what) {
     if (!word || TOLD.indexOf(what) < 0) return;

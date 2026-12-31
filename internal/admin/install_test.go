@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -111,8 +112,8 @@ func TestEverySurfaceDrawsTheSameMark(t *testing.T) {
 		{"/signin", "", "the sign-in page, which nobody signed in ever sees"},
 	} {
 		body := get(t, srv, page.path, page.token).Body.String()
-		if !strings.Contains(body, MarkLoop) || !strings.Contains(body, MarkTail) {
-			t.Errorf("%s does not draw the mark from MarkPath, so it is a "+
+		if !strings.Contains(body, `d="`+markLoopLine+`"`) || !strings.Contains(body, `d="`+markTailLine+`"`) {
+			t.Errorf("%s does not draw the mark as mark.go has it, so it is a "+
 				"copy that will fall behind", page.what)
 		}
 	}
@@ -296,9 +297,18 @@ func TestTheMarkIsTheQOfTheName(t *testing.T) {
 	srv, token := setup(t)
 	for _, page := range []struct{ path, token string }{{"/", token}, {"/signin", ""}} {
 		body := get(t, srv, page.path, page.token).Body.String()
-		if !strings.Contains(body, `role="img" aria-label="Quilzo"`) ||
-			!strings.Contains(body, `<span aria-hidden="true">uilzo</span>`) {
-			t.Errorf("%s does not set the mark as the Q of the name", page.path)
+		word := regexp.MustCompile(`(?s)<svg class="word[^>]* role="img" aria-label="Quilzo".*?</svg>`).FindString(body)
+		at := -1
+		for _, letter := range []string{"q", "u", "i", "l", "z", "o"} {
+			next := strings.Index(word, `class="`+letter+`"`)
+			if next <= at {
+				at = len(word)
+				break
+			}
+			at = next
+		}
+		if word == "" || at == len(word) {
+			t.Errorf("%s does not draw the name with the mark as its Q", page.path)
 		}
 		if strings.Contains(body, `</svg><span class="brand-name">Quilzo</span>`) {
 			t.Errorf("%s still spells the name beside the mark", page.path)

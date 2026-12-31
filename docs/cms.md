@@ -98,7 +98,7 @@ You see only the screens you may use.
 
 | Place | What is in it |
 |---|---|
-| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
+| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Change a page, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
 | **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
 | **Activity** | Today, Approvals; Analytics, Get found, Links, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
@@ -6674,6 +6674,7 @@ none: `quilzo help` lists every command with its options.
 | make and change things by asking | Assistant | `quilzo assist` |
 | build a whole site or app from a sentence, or bring one in | Assistant, Make | `quilzo site new`, `quilzo site import` |
 | teach how work is done, and what must never happen | Skills and rules | `quilzo skill`, `quilzo rule` |
+| change what is on a page by pressing it | Change a page | `quilzo section` |
 | write and move pages | Pages, Sections | `quilzo add`, `quilzo section`, `quilzo move` |
 | draw one page with one layout | - | `quilzo render` |
 | choose the look | Design | `quilzo theme`, `quilzo template` |

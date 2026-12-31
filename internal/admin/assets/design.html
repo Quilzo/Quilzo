@@ -2,8 +2,8 @@
 <h1>Design</h1>
 
 {{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>{{else}}
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .LayerDraftRefused}}<p class="notice bad" role="alert">The style layer was not saved:
   {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused. <a href="#layer">What was
   refused, with your text kept</a>.</p>{{end}}
@@ -189,7 +189,7 @@
   outline. At most {{.LayerMax}} KiB. Saved to <code>{{.Dir}}/style.css</code>.
 </p>
 {{if .Own}}<p class="notice">It is not served while <code>{{.Dir}}/site.css</code> exists, which replaces everything a layer sits on.</p>{{end}}
-{{if .LayerError}}<p class="notice bad">{{.LayerError}}</p>{{end}}
+{{if .LayerError}}<p class="notice bad" role="alert">{{.LayerError}}</p>{{end}}
 {{if .LayerDraftRefused}}
 <div class="card bad">
   <p><strong>Not saved.</strong> {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused, so
@@ -294,8 +294,8 @@
       <code>{{.Token}}</code>
       <div class="hint">{{.Summary}}</div>
     </th>
-    <td>{{if .Overridden}}<strong>{{.Light}}</strong>{{else}}{{.Light}}{{end}}</td>
-    <td>{{if .IsColour}}{{.Dark}}{{else}}<span class="hint">both schemes</span>{{end}}</td>
+    <td>{{if .IsColour}}{{swatch .Light}}{{end}}{{if .Overridden}}<strong>{{.Light}}</strong>{{else}}{{.Light}}{{end}}</td>
+    <td>{{if .IsColour}}{{swatch .Dark}}{{.Dark}}{{else}}<span class="hint">both schemes</span>{{end}}</td>
     <td>
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
@@ -313,13 +313,13 @@
           aria-label="Dark value for {{.Token}}">
         {{end}}
         {{end}}
-        <button type="submit">Set</button>
+        <button type="submit">Set<span class="visually-hidden"> {{.Token}}</span></button>
       </form>
       {{if .Overridden}}
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
         <input type="hidden" name="reset" value="1">
-        <button type="submit">Reset</button>
+        <button type="submit">Reset<span class="visually-hidden"> {{.Token}}</span></button>
       </form>
       {{end}}
     </td>

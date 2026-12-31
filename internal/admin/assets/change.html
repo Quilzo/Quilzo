@@ -1,6 +1,6 @@
 {{template "head" .}}
 {{if not .Pages}}
-<h1>Change your page</h1>
+<h1>Change a page</h1>
 <div class="emptystate">
   <p>There is no page yet. Say in a sentence what you want, or choose a ready one, and it is here to change.</p>
   <p class="actions"><a class="btn" href="/make">Make your first page</a></p>
@@ -9,7 +9,7 @@
 {{$page := .Page}}{{$st := .State}}
 <div class="change{{if .List}} change-aslist{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}>
 <header class="change-top">
-  <h1>Change your page</h1>
+  <h1>Change a page</h1>
   <form method="get" action="/change" class="change-pick">
     <label for="c-page">Page</label>
     <select id="c-page" name="page" data-pick>
@@ -46,7 +46,7 @@
 <noscript><p class="notice">Touching the page needs scripts, which are off in this browser. <a href="/change?page={{.Page}}&amp;view=list">Show it as a list</a>: everything can be changed there.</p></noscript>
 <div class="change-both">
   <div class="change-frame" data-frame>
-    <iframe tabindex="-1" src="/preview/{{.Page}}?plain=1&amp;touch=1" aria-label="The page {{.Page}}, to look at. What is on it is changed beside it."></iframe>
+    <iframe tabindex="-1" src="/preview/{{.Page}}?plain=1&amp;touch=1" title="The page {{.Page}}, to look at. What is on it is changed beside it."></iframe>
   </div>
   <section class="change-panel" aria-labelledby="c-now" data-panel>
     <h2 id="c-now" tabindex="-1" data-now>Touch what you want to change</h2>
@@ -63,7 +63,7 @@
 <div hidden>
   <span data-icon="up">{{icon "arrow_upward"}}</span><span data-icon="down">{{icon "arrow_downward"}}</span>
   <span data-icon="copy">{{icon "content_copy"}}</span><span data-icon="remove">{{icon "delete"}}</span>
-  <span data-icon="add">{{icon "add"}}</span><span data-icon="image">{{icon "image"}}</span>
+  <span data-icon="expand_more">{{icon "expand_more"}}</span><span data-icon="add">{{icon "add"}}</span><span data-icon="image">{{icon "image"}}</span>
 </div>
 <div hidden data-kinds>
   {{range .Kinds}}<button type="button" class="kind" data-kind="{{.Kind}}" data-from="{{.From}}">{{sketch .}}<strong>{{.Name}}</strong><span>{{.For}}</span></button>{{end}}
@@ -105,7 +105,7 @@
     </div>
     {{$card := 0}}{{range .Fields}}{{if not .Look}}{{if ne .Card $card}}{{$card = .Card}}{{if .Card}}<h3>{{$part.Entry}} {{.Card}}</h3>{{end}}{{end}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}
     {{$looks := false}}{{range .Fields}}{{if .Look}}{{$looks = true}}{{end}}{{end}}
-    {{if $looks}}<details><summary>How it looks</summary>{{range .Fields}}{{if .Look}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}</details>{{end}}
+    {{if $looks}}<details><summary>How it looks<span class="chev">{{icon "expand_more"}}</span></summary>{{range .Fields}}{{if .Look}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}</details>{{end}}
     {{if .Fields}}<p class="actions"><button type="submit" name="do" value="fields">Save part {{$n}}<span class="visually-hidden">, {{.Name}}</span></button></p>{{end}}
     {{if .Cards}}<div class="change-acts">
     <label for="card-{{$n}}">{{.Entry}}</label>
@@ -138,7 +138,7 @@
   {{if $f.Blank}}<p class="hint">Only you know this: {{$f.Blank}}.</p>{{end}}
 </div>{{end}}
 
-{{define "changeadd"}}<details class="change-add"><summary>Add something {{.Where}}</summary>
+{{define "changeadd"}}<details class="change-add"><summary>Add something {{.Where}}<span class="chev">{{icon "expand_more"}}</span></summary>
   <form method="post" action="/change" class="kinds">
     <input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="base" value="{{.Base}}">
     <input type="hidden" name="do" value="add">{{if .Path}}<input type="hidden" name="path" value="{{.Path}}">{{end}}

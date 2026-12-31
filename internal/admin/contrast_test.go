@@ -475,11 +475,17 @@ type fade struct {
 // fadedNotText is each opacity that sets back no text somebody has to read,
 // and why. An inactive control is exempt from 1.4.3.
 var fadedNotText = map[string]string{
-	".paging-off":                  "the end of the pages, which cannot be turned to",
-	"fieldset.whileown:disabled":   "settings switched off while the site's own stylesheet is in use",
-	"from":                         "where the menu's entrance starts",
-	".wfbars .bar:hover path":      "a bar of a chart, pointed at",
-	".wfbars a:focus-visible path": "a bar of a chart, focused",
+	".paging-off":                    "the end of the pages, which cannot be turned to",
+	"fieldset.whileown:disabled":     "settings switched off while the site's own stylesheet is in use",
+	"from":                           "where an entrance starts",
+	"to":                             "where an exit ends",
+	"details::details-content":       "a disclosure that is closed; open, it is drawn in full",
+	"details[open]::details-content": "drawn in full",
+	".word .d .r":                    "the ring the dot of the i sends out",
+	`.change-panel[aria-busy="true"] .change-acts`: "buttons that answer nothing while the last press is done",
+	`.change-panel[aria-busy="true"] .actions`:     "buttons that answer nothing while the last press is done",
+	".wfbars .bar:hover path":                      "a bar of a chart, pointed at",
+	".wfbars a:focus-visible path":                 "a bar of a chart, focused",
 }
 
 // opacities is the opacity each selector in a stylesheet is given.
