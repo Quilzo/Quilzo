@@ -430,7 +430,8 @@ func nameFrom(title string) string {
 	if name == "" {
 		return "service"
 	}
-	if name[0] < 'a' {
+	// The site has addresses of its own at /book/cancel and /book/deposit.
+	if name[0] < 'a' || slices.Contains([]string{"cancel", "deposit", "feed"}, name) {
 		name = "service-" + name
 	}
 	return strings.TrimRight(name[:min(len(name), maxName)], "-")

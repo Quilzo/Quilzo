@@ -95,7 +95,9 @@ type depositView struct {
 	Twice, Past bool
 	// See is the booking on its page, Page that page, and Self this one.
 	See, Page, Self string
-	ID, Token, On   string
+	// Again is where to choose another time.
+	Again         string
+	ID, Token, On string
 }
 
 // bookingDeposit draws it, for whoever holds the booking's token.
@@ -120,7 +122,9 @@ func (st *Site) bookingDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	v := depositView{Site: st.siteLabel(), What: svc.Title, When: x.Start.In(loc).Format("Monday 2 January 2006 at 15:04"), Zone: zoneLabel(setup.Zone), Terms: setup.DepositTerms,
 		Page: page, Self: depositAt(id, token, name), ID: id, Token: token, On: name, See: page + "?" + url.Values{"booking": {id + "." + token}}.Encode() + "#book"}
-	if !known {
+	if v.Again = page + "#book"; known {
+		v.Again = page + "?" + url.Values{bookAsked: {svc.Name}}.Encode() + "#book"
+	} else {
 		v.What = "Your booking"
 	}
 	switch {
@@ -178,12 +182,12 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 {{else if and .V.Back .V.Theirs}}<p class="qz-problem" role="alert">You gave this time up, and your deposit came after that, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
 {{else if .V.Back}}<p class="qz-problem" role="alert">{{.V.Site}} cancelled it, so your deposit goes back to you. They give it back by hand; ask them if you do not see it within a week.</p>
 {{else}}<p>You paid a deposit. {{.V.Terms}}</p>{{end}}
-<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
+<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Again}}">Choose another time</a></p>
 {{else if .V.Cancelled}}<p>No deposit has come for it. If you have just paid, <a href="{{.V.Self}}">look again</a> in a few minutes: it goes back to you.</p>
-<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
+<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Again}}">Choose another time</a></p>
 {{else if .V.Gone}}<p class="qz-problem" role="alert">The deposit did not come in time, so the time is free again.</p>
 <p>If you have just paid, wait a few minutes and <a href="{{.V.Self}}">look again</a>: when the time is still free, it is yours.</p>
-<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Page}}#book">Choose another time</a></p>
+<p class="qz-actions"><a class="qz-button-quiet" href="{{.V.Again}}">Choose another time</a></p>
 {{else}}<p>This time is kept for you until <strong>{{.V.Until}}</strong>.</p>
 {{if .V.Pay}}<p class="qz-actions"><a class="qz-button" href="{{.V.Pay}}" rel="noopener">Pay {{.V.Amount}}</a></p>
 <p class="qz-small">You pay on Stripe’s own page, and {{.V.Site}} never sees your card.{{with .V.Terms}} About the deposit: {{.}}{{end}}</p>{{end}}

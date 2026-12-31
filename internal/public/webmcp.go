@@ -137,7 +137,8 @@ func (st *Site) toolFor(attrs map[string]string, body string, forms *form.Set) (
 	case strings.HasPrefix(action, "/book/") && method == "post" && action != "/book/cancel":
 		// A time with the business: the agent chooses and fills it in, and
 		// the visitor books it, as with a form.
-		return st.bookingTool(strings.Trim(strings.TrimPrefix(action, "/book/"), "/"))
+		service, _, _ := strings.Cut(strings.TrimPrefix(action, "/book/"), "#")
+		return st.bookingTool(strings.Trim(service, "/"))
 	case action == "/newsletter/subscribe" && method == "post":
 		// The agent fills in the address; the visitor signs up, and says
 		// yes from their own inbox.

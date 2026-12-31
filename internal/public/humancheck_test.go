@@ -143,13 +143,13 @@ func bookingRoute(t *testing.T, c humanCase, i int) string {
 	loc := w.Header().Get("Location")
 	switch {
 	case len(*heard) == 1 && (*heard)[0].kind == FormSpam && (*heard)[0].subject == "booking:cut" &&
-		strings.Contains(loc, "booking_error=refused"):
+		strings.Contains(w.Body.String(), "That was not accepted."):
 		return "spam"
 	case len(*heard) > 0:
 		return fmt.Sprintf("told %v", *heard)
-	case strings.Contains(loc, "booking_error=old"):
+	case strings.Contains(w.Body.String(), "opened more than a day ago"):
 		return "old"
-	case w.Code == http.StatusSeeOther && strings.Contains(loc, "booking=") && !strings.Contains(loc, "booking_error"):
+	case w.Code == http.StatusSeeOther && strings.Contains(loc, "booking="):
 		return "person"
 	}
 	return fmt.Sprintf("answered %d %s", w.Code, loc)

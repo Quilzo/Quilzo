@@ -106,7 +106,7 @@ type Sources struct {
 	// Booking is a service's free times on a page, or what a visitor
 	// booked there, from the page's own query. Nil means a booking section
 	// says the site takes no bookings. See bookings.go.
-	Booking func(service, page string, args map[string]string) map[string]any
+	Booking func(part BookingPart, args map[string]string) map[string]any
 	// Newsletter is what a newsletter section shows: whether sign-ups are
 	// taken, and what to say after one. Nil means it says they are not.
 	// See newsletter.go.

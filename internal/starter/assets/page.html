@@ -736,7 +736,7 @@
 {% end %}
 
 {% if s.booking %}
-<section class="section {{ s.booking.tone }}{% if s.booking.backdrop_on %} surface-media{% end %}" id="book">{% if s.booking.backdrop_on %}{% if s.booking.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.booking.backdrop_image %}<img src="{{ s.booking.backdrop_url }}"{% if s.booking.backdrop_url_srcset %} srcset="{{ s.booking.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_poster %}<img src="{{ s.booking.backdrop_poster }}"{% if s.booking.backdrop_poster_srcset %} srcset="{{ s.booking.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.booking.backdrop_poster %} poster="{{ s.booking.backdrop_poster }}"{% end %}><source src="{{ s.booking.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+<section class="section {{ s.booking.tone }}{% if s.booking.backdrop_on %} surface-media{% end %}" id="book{{ s.booking.nth }}">{% if s.booking.backdrop_on %}{% if s.booking.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.booking.backdrop_image %}<img src="{{ s.booking.backdrop_url }}"{% if s.booking.backdrop_url_srcset %} srcset="{{ s.booking.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_poster %}<img src="{{ s.booking.backdrop_poster }}"{% if s.booking.backdrop_poster_srcset %} srcset="{{ s.booking.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.booking.backdrop_poster %} poster="{{ s.booking.backdrop_poster }}"{% end %}><source src="{{ s.booking.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">
     <div class="section-head">
       <h2>{{ s.booking.title | default:Book a time }}</h2>
@@ -766,28 +766,29 @@
     {% if s.booking.paused %}<p class="muted">Bookings are not being taken just now.</p>{% end %}
     {% if s.booking.none %}<p class="muted">No times are free just now. Please look again soon.</p>{% end %}
     {% if s.booking.open %}
-    <form class="booking-form" method="post" action="/book/{{ s.booking.service }}">
+    <form class="booking-form" method="post" action="/book/{{ s.booking.service }}#book">
       <input type="hidden" name="page" value="{{ s.booking.page }}">
       <fieldset class="slots">
         <legend>Choose a time ({{ s.booking.zone }})</legend>
+        {% if s.booking.wrong.slot %}<p class="state-critical">{{ s.booking.wrong.slot }}</p>{% end %}
         {% for d in s.booking.days %}
         <div class="slot-day">
           <p class="slot-date">{{ d.label }}</p>
-          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}" value="{{ t.value }}" required><label class="slot" for="slot-{{ t.id }}">{{ t.label }}</label>{% end %}</div>
+          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}{{ s.booking.nth }}" value="{{ t.value }}"{% if t.chosen %} checked{% end %} required><label class="slot" for="slot-{{ t.id }}{{ s.booking.nth }}">{{ t.label }}</label>{% end %}</div>
         </div>
         {% end %}
       </fieldset>
       {% if s.booking.later %}<p><a href="{{ s.booking.later }}">Later dates</a></p>{% end %}
-      <p class="field"><label for="book-name-{{ s.booking.service }}">Your name</label>
-        <input id="book-name-{{ s.booking.service }}" name="name" type="text" autocomplete="name" maxlength="100" required></p>
-      <p class="field"><label for="book-email-{{ s.booking.service }}">Your email</label>
-        <input id="book-email-{{ s.booking.service }}" name="email" type="email" autocomplete="email" maxlength="254" required></p>
-      <p class="field"><label for="book-phone-{{ s.booking.service }}">Telephone <span class="hint">(optional)</span></label>
-        <input id="book-phone-{{ s.booking.service }}" name="phone" type="tel" autocomplete="tel" maxlength="30"></p>
-      <p class="field"><label for="book-note-{{ s.booking.service }}">Anything we should know <span class="hint">(optional)</span></label>
-        <textarea id="book-note-{{ s.booking.service }}" name="note" rows="3" maxlength="1000"></textarea></p>
-      <p class="hp"><label for="book-website-{{ s.booking.service }}">Leave this empty</label>
-        <input id="book-website-{{ s.booking.service }}" name="website_url" type="text" tabindex="-1" autocomplete="off"></p>
+      <p class="field"><label for="book-name-{{ s.booking.service }}{{ s.booking.nth }}">Your name</label>
+        <input id="book-name-{{ s.booking.service }}{{ s.booking.nth }}" name="name" type="text" autocomplete="name" maxlength="100" required value="{{ s.booking.typed.name }}"{% if s.booking.wrong.name %} aria-invalid="true" aria-describedby="book-name-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.name %}<span class="state-critical" id="book-name-wrong{{ s.booking.nth }}">{{ s.booking.wrong.name }}</span>{% end %}</p>
+      <p class="field"><label for="book-email-{{ s.booking.service }}{{ s.booking.nth }}">Your email</label>
+        <input id="book-email-{{ s.booking.service }}{{ s.booking.nth }}" name="email" type="email" autocomplete="email" maxlength="254" required value="{{ s.booking.typed.email }}"{% if s.booking.wrong.email %} aria-invalid="true" aria-describedby="book-email-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.email %}<span class="state-critical" id="book-email-wrong{{ s.booking.nth }}">{{ s.booking.wrong.email }}</span>{% end %}</p>
+      <p class="field"><label for="book-phone-{{ s.booking.service }}{{ s.booking.nth }}">Telephone <span class="hint">(optional)</span></label>
+        <input id="book-phone-{{ s.booking.service }}{{ s.booking.nth }}" name="phone" type="tel" autocomplete="tel" maxlength="60" value="{{ s.booking.typed.phone }}"{% if s.booking.wrong.phone %} aria-invalid="true" aria-describedby="book-phone-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.phone %}<span class="state-critical" id="book-phone-wrong{{ s.booking.nth }}">{{ s.booking.wrong.phone }}</span>{% end %}</p>
+      <p class="field"><label for="book-note-{{ s.booking.service }}{{ s.booking.nth }}">Anything we should know <span class="hint">(optional)</span></label>
+        <textarea id="book-note-{{ s.booking.service }}{{ s.booking.nth }}" name="note" rows="3" maxlength="1000"{% if s.booking.wrong.note %} aria-invalid="true" aria-describedby="book-note-wrong{{ s.booking.nth }}"{% end %}>{{ s.booking.typed.note }}</textarea>{% if s.booking.wrong.note %}<span class="state-critical" id="book-note-wrong{{ s.booking.nth }}">{{ s.booking.wrong.note }}</span>{% end %}</p>
+      <p class="hp"><label for="book-website-{{ s.booking.service }}{{ s.booking.nth }}">Leave this empty</label>
+        <input id="book-website-{{ s.booking.service }}{{ s.booking.nth }}" name="website_url" type="text" tabindex="-1" autocomplete="off"></p>
       <input type="hidden" name="form_started" value="{{ stamp }}">
       <p><button class="btn" type="submit">{{ s.booking.button | default:Book }}</button></p>
       <p class="muted">Your name and how to reach you are kept to look after this booking, and forgotten {{ s.booking.keep }} days after it.</p>

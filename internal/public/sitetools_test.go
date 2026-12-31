@@ -85,7 +85,7 @@ func TestAnAssistantReadsFreeTimes(t *testing.T) {
 		t.Fatalf("offered %q", got)
 	}
 	got := said(t, st, "free_times", map[string]any{})
-	for _, want := range []string{"Haircut", "£30", "2026-11-03", "09:00", "https://harts.example/book#book"} {
+	for _, want := range []string{"Haircut", "£30", "2026-11-03", "09:00", "https://harts.example/book?book=cut#book"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in %s", want, got)
 		}

@@ -4,11 +4,13 @@
 package public
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/throttle"
 )
 
@@ -66,20 +69,54 @@ func (st *Site) bookingNow() time.Time {
 // bookingDays is how many days with free times a page shows at once.
 const bookingDays = 7
 
-// bookingErrors are what a visitor is told after a booking did not go
-// through, by code, so nothing a request sent is ever written back.
+// What a visitor is told when a booking did not go through, by code, so
+// nothing a request sent is ever written back as words of the site's.
 var bookingErrors = map[string]string{
 	"taken":   "That time has just been taken, or is no longer offered. Choose another.",
-	"details": "Say your name and an email address we can reach you at.",
 	"paused":  "Bookings are not being taken just now.",
 	"old":     "This page was opened more than a day ago. Choose a time again.",
 	"refused": "That was not accepted. Wait a few seconds, choose a time and press the button again.",
 	"past":    "That booking has already started, so it cannot be cancelled here.",
 }
 
-// bookingData is a service's free times on a page, or what a visitor
+// bookTyped is what somebody had filled in when it was not taken, for the page
+// that is drawn again with their words still in it.
+//
+// They were sent back to an empty form with one sentence for every fault, so a
+// telephone number written another way lost the time chosen, the name, the
+// address and the note, and said that the name was missing.
+type bookTyped struct {
+	service, problem string
+	values           url.Values
+	// wrong is what is wrong with a box, by its name.
+	wrong map[string]string
+}
+
+type bookTypedKey struct{}
+
+// bookAsked is which service a visit is about, in a page's address, for a page
+// that takes bookings for more than one.
+const bookAsked = "book"
+
+// bookFields are the boxes of a booking form that are filled in again.
+var bookFields = []string{"name", "email", "phone", "note"}
+
+// bookingFor draws a booking section for one request.
+func (st *Site) bookingFor(r *http.Request) func(render.BookingPart, map[string]string) map[string]any {
+	typed, _ := r.Context().Value(bookTypedKey{}).(*bookTyped)
+	return func(part render.BookingPart, args map[string]string) map[string]any {
+		return st.bookingPart(part, args, typed)
+	}
+}
+
+// bookingData is a booking section for nobody in particular.
+func (st *Site) bookingData(part render.BookingPart, args map[string]string) map[string]any {
+	return st.bookingPart(part, args, nil)
+}
+
+// bookingPart is a service's free times on a page, or what a visitor
 // booked there.
-func (st *Site) bookingData(service, page string, args map[string]string) map[string]any {
+func (st *Site) bookingPart(part render.BookingPart, args map[string]string, typed *bookTyped) map[string]any {
 	if !st.bookingsOn() {
 		return nil
 	}
@@ -87,7 +124,7 @@ func (st *Site) bookingData(service, page string, args map[string]string) map[st
 	if err != nil || setup == nil {
 		return nil
 	}
-	svc, ok := setup.Service(service)
+	svc, ok := setup.Service(part.Service)
 	if !ok {
 		return nil
 	}
@@ -100,23 +137,48 @@ func (st *Site) bookingData(service, page string, args map[string]string) map[st
 		"keep": float64(setup.Keep() / (24 * time.Hour))}
 	_, amount := st.depositFor(setup, svc)
 	saidWithDeposit(out, svc, setup, amount)
-	if msg, ok := bookingErrors[args["booking_error"]]; ok {
-		out["problem"] = msg
-	}
-	// What a visitor booked, from the address they were given.
+	// What a visitor booked, from the address they were given, and in the
+	// section it is about: with two on a page both said it was booked.
 	if id, token, ok := strings.Cut(args["booking"], "."); ok {
-		if x, err := st.Bookings.Book.Find(id); err == nil && x.Matches(token) {
+		x, err := st.Bookings.Book.Find(id)
+		switch found := err == nil && x.Matches(token); {
+		case found && part.About(x.Service):
+			out[render.BookingHere] = true
+			if args["booking_error"] == "past" {
+				out["problem"] = bookingErrors["past"]
+			}
+			if x.Service != svc.Name {
+				// What it was for is offered here no more.
+				for _, k := range []string{"service_title", "minutes", "price", "about"} {
+					delete(out, k)
+				}
+			}
 			out["booked"] = map[string]any{
 				"when":      x.Start.In(loc).Format("Monday 2 January 2006 at 15:04"),
 				"id":        x.ID,
 				"token":     token,
-				"ics":       "/book/" + x.ID + ".ics?" + url.Values{"k": {token}, "p": {page}}.Encode(),
+				"ics":       "/book/" + x.ID + ".ics?" + url.Values{"k": {token}, "p": {part.Page}}.Encode(),
 				"cancelled": !x.Live(),
 				"upcoming":  x.Live() && st.bookingNow().Before(x.Start),
 			}
 			return out
+		case !found && len(part.Before) == 0:
+			out["problem"] = "That booking could not be found. The address may be incomplete."
 		}
-		out["problem"] = "That booking could not be found. The address may be incomplete."
+	}
+	asked := args[bookAsked]
+	if typed != nil {
+		asked = typed.service
+	}
+	mine := asked != "" && part.Service == asked && part.About(asked)
+	if mine {
+		out[render.BookingHere] = true
+	}
+	if !mine {
+		typed = nil
+	}
+	if typed != nil {
+		out["problem"] = typed.problem
 	}
 	if setup.Paused {
 		out["paused"] = true
@@ -131,8 +193,30 @@ func (st *Site) bookingData(service, page string, args map[string]string) map[st
 	if err != nil {
 		return nil
 	}
+	chosen, from := "", args["from"]
+	if asked != "" && !mine {
+		from = ""
+	}
+	if typed != nil {
+		filled, wrong := map[string]any{}, map[string]any{}
+		for _, f := range bookFields {
+			filled[f] = typed.values.Get(f)
+		}
+		for f, says := range typed.wrong {
+			wrong[f] = says
+		}
+		out["typed"], out["wrong"] = filled, wrong
+		chosen = typed.values.Get("slot")
+		if at, err := strconv.ParseInt(chosen, 10, 64); err == nil {
+			// Around the day they chose, which may be weeks along.
+			day := time.Unix(at, 0).In(loc).Format(time.DateOnly)
+			if i := slices.IndexFunc(days, func(d booking.Day) bool { return d.Date >= day }); i >= bookingDays {
+				from = day
+			}
+		}
+	}
 	// A page of days at a time, from the date asked for.
-	if from := args["from"]; from != "" {
+	if from != "" {
 		for i, d := range days {
 			if d.Date >= from {
 				days = days[i:]
@@ -143,12 +227,15 @@ func (st *Site) bookingData(service, page string, args map[string]string) map[st
 	var shown []any
 	for i, d := range days {
 		if i == bookingDays {
-			out["later"] = "?from=" + d.Date + "#book"
+			// The page's own address in full: this one may be drawn in answer
+			// to a booking sent to another.
+			out["later"] = st.pagePath(part.Page) + "?" + url.Values{"from": {d.Date}, bookAsked: {svc.Name}}.Encode() + "#book"
 			break
 		}
 		var slots []any
 		for _, sl := range d.Slots {
-			slots = append(slots, map[string]any{"value": strconv.FormatInt(sl.Start.Unix(), 10),
+			at := strconv.FormatInt(sl.Start.Unix(), 10)
+			slots = append(slots, map[string]any{"value": at, "chosen": at == chosen,
 				"label": sl.Label, "id": d.Date + "-" + strings.ReplaceAll(sl.Label, ":", "")})
 		}
 		shown = append(shown, map[string]any{"date": d.Date, "label": d.Label, "slots": slots})
@@ -215,6 +302,10 @@ func (st *Site) book(w http.ResponseWriter, r *http.Request) {
 		st.bookingCancel(w, r)
 	case r.Method == http.MethodPost:
 		st.bookingMake(w, r, rest)
+	case st.bookable()[rest] != "" && r.Method == http.MethodGet:
+		// Where a booking is sent to, asked for: somebody whose form was
+		// drawn again there and who opened the address once more.
+		http.Redirect(w, r, st.bookable()[rest]+"?"+url.Values{bookAsked: {rest}}.Encode()+"#book", http.StatusSeeOther)
 	default:
 		http.NotFound(w, r)
 	}
@@ -238,6 +329,9 @@ func (st *Site) bookingPage(name, service string) (string, bool) {
 	}
 	return "", false
 }
+
+// notBooked comes before what is wrong with a booking.
+const notBooked = "This is not booked yet."
 
 // back sends a visitor to the page they booked on, with what to show.
 func back(w http.ResponseWriter, r *http.Request, path string, q url.Values) {
@@ -288,11 +382,20 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	if l := st.Bookings.Limit; l != nil && refused(l.Take(throttle.Subject{Source: source})) {
 		return
 	}
-	fail := func(code string) {
+	// Not taken: the page again, with what they wrote still in it.
+	again := func(problem string, faults ...booking.Fault) {
 		if st.Bookings.Audit != nil {
 			st.Bookings.Audit("booking.refused", svc.Name, source, false)
 		}
-		back(w, r, path, url.Values{"booking_error": {code}})
+		typed := &bookTyped{service: svc.Name, problem: problem, values: r.PostForm, wrong: map[string]string{}}
+		for _, f := range faults {
+			typed.wrong[f.At] = f.Says
+			typed.problem = strings.TrimSpace(typed.problem + " " + f.Says)
+		}
+		next := r.Clone(context.WithValue(r.Context(), bookTypedKey{}, typed))
+		next.Method, next.URL, next.Body = http.MethodGet, &url.URL{Path: path}, http.NoBody
+		next.Header.Del("If-None-Match")
+		st.page(w, next)
 	}
 	now := st.bookingNow()
 	// The same two checks a form makes, with the same day's bound: a field
@@ -302,34 +405,41 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	switch err := form.CheckHuman(r.PostFormValue(form.Honeypot), r.PostFormValue(form.StampField),
 		st.stampKey(), now, form.OldestPage); {
 	case errors.Is(err, form.ErrOld):
-		fail("old")
+		again(bookingErrors["old"])
 		return
 	case err != nil:
 		st.signal(FormSpam, "booking:"+svc.Name, r)
-		fail("refused")
+		again(bookingErrors["refused"])
 		return
 	}
+	who := booking.Details{Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Phone: r.PostFormValue("phone"),
+		Note: r.PostFormValue("note"), Source: "web", Page: path}
 	at, err := strconv.ParseInt(r.PostFormValue("slot"), 10, 64)
 	if err != nil {
-		fail("taken")
+		// None chosen, said with everything else that is wrong.
+		faults := []booking.Fault{{At: "slot", Says: "Choose a time."}}
+		var wrong booking.Wrong
+		if errors.As(who.Clean(), &wrong) {
+			faults = append(faults, wrong...)
+		}
+		again(notBooked, faults...)
 		return
 	}
 	reserve, held := st.Bookings.Book.Reserve, false
 	if href, _ := st.depositFor(setup, svc); href != "" {
 		reserve, held = st.Bookings.Book.ReserveHeld, true
 	}
-	x, token, err := reserve(setup, svc, time.Unix(at, 0), now, booking.Details{
-		Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Phone: r.PostFormValue("phone"),
-		Note: r.PostFormValue("note"), Source: "web", Page: path})
+	x, token, err := reserve(setup, svc, time.Unix(at, 0), now, who)
+	var wrong booking.Wrong
 	switch {
 	case errors.Is(err, booking.ErrTaken):
-		fail("taken")
+		again(bookingErrors["taken"])
 		return
 	case errors.Is(err, booking.ErrPaused):
-		fail("paused")
+		again(bookingErrors["paused"])
 		return
-	case errors.Is(err, booking.ErrDetails):
-		fail("details")
+	case errors.As(err, &wrong):
+		again(notBooked, wrong...)
 		return
 	case err != nil:
 		http.Error(w, "that booking could not be kept", http.StatusInternalServerError)

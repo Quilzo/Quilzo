@@ -263,7 +263,7 @@ func TestHoursAreReadAsPeopleWriteThem(t *testing.T) {
 // have the same.
 func TestAServiceIsNamedAfterItsTitle(t *testing.T) {
 	s := Setup{}
-	for _, title := range []string{"Full groom", "Full Groom!", "Café & cake", "Стрижка", "剪发", "1 hour massage", "Dog's nails", strings.Repeat("very long ", 9), strings.Repeat("very long ", 9)} {
+	for _, title := range []string{"Full groom", "Full Groom!", "Café & cake", "Стрижка", "剪发", "1 hour massage", "Dog's nails", "Deposit", strings.Repeat("very long ", 9), strings.Repeat("very long ", 9)} {
 		s.Services = append(s.Services, Service{Title: title})
 	}
 	s.Services = append(s.Services, Service{Name: "full-groom-2", Title: "Mine"})
@@ -277,7 +277,7 @@ func TestAServiceIsNamedAfterItsTitle(t *testing.T) {
 		seen[sv.Name] = true
 		got = append(got, sv.Name)
 	}
-	if said := strings.Join(got[:7], " "); said != "full-groom full-groom-3 cafe-cake strizhka service service-1-hour-massage dogs-nails" {
+	if said := strings.Join(got[:8], " "); said != "full-groom full-groom-3 cafe-cake strizhka service service-1-hour-massage dogs-nails service-deposit" {
 		t.Errorf("named %s", said)
 	}
 }
