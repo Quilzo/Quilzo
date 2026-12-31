@@ -344,3 +344,19 @@ func TestSmallPicturesAreChosenByWhatTheyShow(t *testing.T) {
 		t.Error("a small picture there is not was chosen")
 	}
 }
+
+// TestAScreenAPartComesFromIsNamed: what is shown on a page and kept on another
+// screen says which one, as the menu calls it.
+func TestAScreenAPartComesFromIsNamed(t *testing.T) {
+	for _, kind := range section.Names() {
+		if from := section.PlainOf(kind).From; from != "" && screenAt(from) == "" {
+			t.Errorf("%s comes from %s, which has no name in the menu", kind, from)
+		}
+	}
+	if got := backWords("“Book a time” added to index", "index"); got != "“Book a time” added" {
+		t.Errorf("Undo says %q", got)
+	}
+	if got := backWords("“Book a time” added to index", "about"); got != "“Book a time” added to index" {
+		t.Errorf("another page's change is called %q", got)
+	}
+}

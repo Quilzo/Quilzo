@@ -1033,7 +1033,7 @@
       shared(p),
       p ? acts("The whole part", "sections." + n, "part", p.first ? 1 : 2, p.last ? 1 : 3) : null,
       state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(n); } } }, [icon("add"), n < 0 ? "Add something below the top" : "Add something below this"])),
-      p && p.from ? el("p", {}, ["What it shows is kept elsewhere. ", el("a", { href: p.from, text: "Open that" }), "."]) : null,
+      p && p.from ? el("p", {}, ["What it shows comes from another screen. ", el("a", { href: p.from, text: "Open " + (p.screen || "it") }), "."]) : null,
       el("div", { "class": "change-fields" }, out),
       looks.length ? el("details", {}, [el("summary", {}, ["How it looks", el("span", { "class": "chev" }, icon("expand_more"))]), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
   }

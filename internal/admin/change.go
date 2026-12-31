@@ -64,9 +64,11 @@ type changePart struct {
 	Shared string `json:"shared,omitempty"`
 	Uses   int    `json:"uses,omitempty"`
 	// From is the screen its content is kept on, when it is not the page's own.
-	From  string `json:"from,omitempty"`
-	First bool   `json:"first,omitempty"`
-	Last  bool   `json:"last,omitempty"`
+	From string `json:"from,omitempty"`
+	// Screen is what that one is called in the menu.
+	Screen string `json:"screen,omitempty"`
+	First  bool   `json:"first,omitempty"`
+	Last   bool   `json:"last,omitempty"`
 	// Entry is what one of its cards is called, List what they are kept under
 	// and Cards how many there are.
 	Entry string `json:"entry,omitempty"`
@@ -235,7 +237,7 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 		kept := pages[at.Page]
 		kind, _ := section.KindAt(kept, at.At)
 		plain := section.PlainOf(kind)
-		part := changePart{N: n, Kind: kind, Name: plain.Name, From: plain.From, First: at.On == 0,
+		part := changePart{N: n, Kind: kind, Name: plain.Name, From: plain.From, Screen: screenAt(plain.From), First: at.On == 0,
 			Last: at.On == drawn[len(drawn)-1].On, Lines: section.LinesOf(kind), Fields: []changeField{}}
 		if list, _ := kept.(map[string]any)[section.Field].([]any); at.At < len(list) {
 			part.ID = section.IDOf(list[at.At])
@@ -1385,7 +1387,21 @@ func backWords(message, page string) string {
 	if at := strings.LastIndex(said, " on "); at > 0 && slices.Contains(strings.Split(said[at+len(" on "):], ", "), page) {
 		return said[:at]
 	}
+	// The screens beside this one say it so.
+	if what, here := strings.CutSuffix(said, " added to "+page); here {
+		return what + " added"
+	}
 	return said
+}
+
+// screenAt is what the menu calls the screen at an address, "" for none.
+func screenAt(path string) string {
+	for _, s := range destinations {
+		if s.Path == path {
+			return s.Label
+		}
+	}
+	return ""
 }
 
 // plainMessage is what a change was called before it was taken back.

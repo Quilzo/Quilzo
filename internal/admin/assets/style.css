@@ -2751,7 +2751,7 @@ dialog.idle-warn .btn-text { margin-left: 12px; }
 .param-k { display: inline-block; min-width: 5.5rem; font: 500 .8125rem/1.5 var(--font); color: var(--on-surface-variant); }
 .param-form { display: grid; gap: 6px; max-width: 32rem; margin-top: 8px; }
 .param-form fieldset { border: 0; padding: 0; margin: 0 0 4px; display: grid; gap: 6px; }
-.param-form legend { font-weight: 500; margin-bottom: 4px; }
+.param-form legend { padding: 0; font-weight: 500; margin-bottom: 4px; }
 /* A form of the programme asks for a dozen things one under another: each
    question stands clear of the answer above it, and a set of ticks begins on
    the same line as every other question. */

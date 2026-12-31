@@ -103,7 +103,7 @@
 <section class="change-part change-fields" id="part-{{$n}}" aria-labelledby="part-{{$n}}-h">
   <h2 id="part-{{$n}}-h">{{$n}}. {{.Name}}</h2>
   {{if .Shared}}<p class="hint">This part is shown on {{.Uses}} {{if eq .Uses 1}}page{{else}}pages{{end}}. Change its words here and they change on all of them.</p>{{end}}
-  {{if .From}}<p class="hint">What it shows is kept elsewhere: <a href="{{.From}}">open that</a>.</p>{{end}}
+  {{if .From}}<p class="hint">What it shows comes from another screen. <a href="{{.From}}">Open {{or .Screen "it"}}</a>.</p>{{end}}
   <div class="change-acts">
   <button type="submit" class="btn-tonal" name="do" value="up@{{$at}}"{{if .First}} disabled{{end}}>Move up<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
   <button type="submit" class="btn-tonal" name="do" value="down@{{$at}}"{{if .Last}} disabled{{end}}>Move down<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>

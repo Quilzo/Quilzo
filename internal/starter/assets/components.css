@@ -508,7 +508,7 @@ pre {
 .booking-form { display: grid; gap: var(--space-4); max-width: 40rem; }
 .booking-form .btn { justify-self: start; }
 .slots { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-4); min-width: 0; }
-.slots legend { font-weight: 700; margin-bottom: var(--space-2); }
+.slots legend { padding: 0; font-weight: 700; margin-bottom: var(--space-2); }
 .slot-date { font-weight: 600; margin: 0 0 var(--space-2); }
 .slot-times { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .slot-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
