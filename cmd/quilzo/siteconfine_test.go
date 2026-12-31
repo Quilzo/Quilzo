@@ -117,7 +117,7 @@ func TestThePublicSiteRunsConfined(t *testing.T) {
 		t.Fatalf("the site was confined without the key for its forms' stamps: %v", err)
 	}
 	sent := url.Values{"shop": {"Paper Co"}, "contact": {"Ola"}, "email": {"ola@example.com"},
-		"city": {"Leeds"}, "detail": {"hello"}, "form_started": {form.Stamp(key, time.Now().Add(-time.Minute))}}
+		"city": {"Leeds"}, "detail": {"hello"}, "form_started": {form.Stamp(key, "/form/wholesale", time.Now().Add(-time.Minute))}}
 	req, _ := http.NewRequest(http.MethodPost, base+"/form/wholesale", strings.NewReader(sent.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", base)

@@ -52,9 +52,9 @@ func TestSubmissionsHeldOpenAreLimitedTogether(t *testing.T) {
 		values url.Values
 	}{
 		"a form": {forms, "/form/enquiry", url.Values{"who": {"somebody"},
-			form.StampField: {signed(time.Now().Add(-time.Hour))}}},
+			form.StampField: {signed("/form/contact", time.Now().Add(-time.Hour))}}},
 		"a booking": {books, "/book/cut", url.Values{"page": {"book"}, "slot": {"1"}, "name": {"Ann"},
-			"email": {"ann@example.com"}, form.StampField: {signed(at)}}},
+			"email": {"ann@example.com"}, form.StampField: {signed("/book/cut", at)}}},
 		"a sign-up": {letters, "/newsletter/subscribe", url.Values{"page": {"news"}, "email": {"nobody"}}},
 	} {
 		let := make(chan struct{})

@@ -207,7 +207,7 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		http.Error(w, "this site does not take these from its members", http.StatusForbidden)
 		return
 	}
-	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, nil, st.formsNow(), st.stampKey())
+	taken, err := c.Accept(r.URL.Path, fields, memberdata.Sent{Values: sent(r), Files: files}, nil, st.formsNow(), st.stampKey())
 	var rec memberdata.Record
 	if err == nil {
 		err = st.linking(m).fit(c, taken, nil)
@@ -255,7 +255,7 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 		http.Error(w, "this site does not let its members change these", http.StatusForbidden)
 		return
 	}
-	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec, st.formsNow(), st.stampKey())
+	taken, err := c.Accept(r.URL.Path, fields, memberdata.Sent{Values: sent(r), Files: files}, &rec, st.formsNow(), st.stampKey())
 	if err == nil {
 		err = st.linking(m).fit(c, taken, &rec)
 	}
@@ -397,7 +397,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	}
 	if ask := c.Creates(readerOf(m)); len(ask) > 0 && !v.Full {
 		v.Ask, v.Action, v.Told = links.owned(c, ownedFields(c, ask, typed, memberdata.Record{})), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
-		v.Stamp = st.stamp(st.formsNow())
+		v.Stamp = st.stamp(v.Action, st.formsNow())
 		if v.Shared {
 			v.Message = "Nothing is kept until you press Send."
 		}
@@ -421,7 +421,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 			values = typed
 		}
 		v.Ask, v.Action, v.Told = links.owned(c, ownedFields(c, change, values, rec)), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
-		v.Stamp = st.stamp(st.formsNow())
+		v.Stamp = st.stamp(v.Action, st.formsNow())
 	}
 	st.writeOwned(w, MyPath(c.Name)+"/"+rec.ID, v, status)
 }

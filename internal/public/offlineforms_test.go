@@ -236,7 +236,7 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 		t.Helper()
 		eval(ctx, t, p, fmt.Sprintf(`(() => { const f = document.forms[0]; f.name.value = %q; `+
 			`f.email.value = "dana@example.org"; document.getElementById("stamp").value = %q; f.submit(); return true })()`,
-			name, form.Stamp(st.stampKey(), stamp)), nil)
+			name, form.Stamp(st.stampKey(), "/form/contact", stamp)), nil)
 	}
 
 	offline(true)

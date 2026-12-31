@@ -58,7 +58,7 @@ func sendFrom(t *testing.T, v *visitor, page, action string, values url.Values) 
 	if !strings.Contains(page, `name="form_started"`) || !strings.Contains(page, `action="`+action+`"`) {
 		t.Fatalf("the page draws no form that sends to %s:\n%s", action, page)
 	}
-	values.Set(form.StampField, form.Stamp(v.st.stampKey(), time.Now().Add(-10*time.Second)))
+	values.Set(form.StampField, form.Stamp(v.st.stampKey(), action, time.Now().Add(-10*time.Second)))
 	return v.form(action, values)
 }
 
@@ -127,7 +127,7 @@ func TestAMembersRecordIsOpenedByItsOwnerAlone(t *testing.T) {
 		}
 	}
 	forged := url.Values{"details": {"Bo was here"},
-		form.StampField: {form.Stamp(st.stampKey(), time.Now().Add(-10*time.Second))}}
+		form.StampField: {form.Stamp(st.stampKey(), "/my/claims/"+id, time.Now().Add(-10*time.Second))}}
 	if got := bo.form("/my/claims/"+id, forged); got.Code != http.StatusNotFound {
 		t.Errorf("Bo changing Ana's claim is answered %d", got.Code)
 	}
@@ -294,7 +294,7 @@ func TestSendingARecordRestsWithTheShield(t *testing.T) {
 		w.Header().Get("Retry-After") == "" {
 		t.Errorf("sending while it rests: %d", w.Code)
 	}
-	form := url.Values{"details": {"Changed"}, form.StampField: {form.Stamp(st.stampKey(), time.Now().Add(-10*time.Second))}}
+	form := url.Values{"details": {"Changed"}, form.StampField: {form.Stamp(st.stampKey(), "/my/claims/"+r.ID, time.Now().Add(-10*time.Second))}}
 	if w := ana.form("/my/claims/"+r.ID, form); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("changing while it rests: %d", w.Code)
 	}

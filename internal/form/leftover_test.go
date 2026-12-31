@@ -21,7 +21,7 @@ func claimSent(t *testing.T) (*Store, *Form, Submission, string) {
 		t.Fatal(err)
 	}
 	f := claimForm()
-	s, err := AcceptWithFiles(f, sent(map[string]string{"name": "Ana"}),
+	s, err := AcceptWithFiles(f, sent(f, map[string]string{"name": "Ana"}),
 		map[string]Upload{"photo": {Name: "roof.png", Data: pngBytes(t)}}, "", time.Now(), testKey)
 	if err != nil {
 		t.Fatal(err)

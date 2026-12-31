@@ -38,7 +38,7 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 	slots := reSlot.FindAllStringSubmatch(body, -1)
 	take := func(i int) string {
 		t.Helper()
-		read := signed(*now)
+		read := signed("/book/cut", *now)
 		*now = now.Add(time.Minute)
 		res := postTo(st, "/book/cut", url.Values{"page": {"book"}, "slot": {slots[i][1]}, "name": {"Ann Example"}, "email": {"ann@example.com"}, "form_started": {read}})
 		if res.Code != http.StatusSeeOther {

@@ -174,8 +174,8 @@ func TestAMemberReadsAndChangesOnlyTheirOwn(t *testing.T) {
 	c := claims()
 	ana, bo := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	key := []byte("0123456789abcdef0123456789abcdef")
-	stamp := form.Stamp(key, time.Now().Add(-10*time.Second))
-	taken, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{
+	stamp := form.Stamp(key, "/my/claims", time.Now().Add(-10*time.Second))
+	taken, err := c.Accept("/my/claims", c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{
 		"subject": "A broken window", "amount": "120", "details": "the back one",
 		"status": "paid", form.StampField: stamp}}, nil, time.Now(), key)
 	if err != nil {
@@ -225,7 +225,7 @@ func TestAMemberReadsAndChangesOnlyTheirOwn(t *testing.T) {
 		t.Errorf("a member past the limit: %v", err)
 	}
 	// A script's, with no stamp, is refused as a form refuses it.
-	if _, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{"subject": "x"}}, nil, time.Now(), key); !errors.Is(err, form.ErrSpam) {
+	if _, err := c.Accept("/my/claims", c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{"subject": "x"}}, nil, time.Now(), key); !errors.Is(err, form.ErrSpam) {
 		t.Errorf("a create with no stamp: %v", err)
 	}
 }

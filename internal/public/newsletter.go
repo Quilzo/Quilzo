@@ -111,6 +111,7 @@ var newsletterMessages = map[string]string{
 var newsletterProblems = map[string]string{
 	"address": "That does not look like an email address. Check it and try again.",
 	"closed":  "Sign-ups are not being taken just now. Please try again later.",
+	"old":     "This page was opened a while ago. Enter your address again and press the button.",
 	"refused": "That sign-up was not accepted.",
 }
 
@@ -227,7 +228,12 @@ func (st *Site) newsletterSubscribe(w http.ResponseWriter, r *http.Request) {
 	// name can have. It was "newsletter", and the shield took that for a
 	// form of that name: a flood here closed a form called newsletter, if
 	// there was one, and left this open.
-	if form.CheckHuman(r.PostFormValue(form.Honeypot), r.PostFormValue(form.StampField), st.stampKey(), now, 0) != nil {
+	switch err := form.CheckHuman("/newsletter/subscribe", r.PostFormValue(form.Honeypot), r.PostFormValue(form.StampField),
+		st.stampKey(), now, 0); {
+	case errors.Is(err, form.ErrOld):
+		fail("old")
+		return
+	case err != nil:
 		st.signal(FormSpam, "newsletter:signup", r)
 		fail("refused")
 		return

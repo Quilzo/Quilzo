@@ -147,7 +147,7 @@ func (st *Site) notifications(w http.ResponseWriter, r *http.Request) {
 notifications. It is sent only what the site's people write and send
 themselves, a few a day at most, each opening a page of this site.</p>
 <p><button type="button" id="qz-push" data-key="` + escape(st.Push.Key) + `" data-stamp="` +
-		escape(st.stamp(st.pushNow())) + `" disabled>Get notifications</button></p>
+		escape(st.stamp("/push/subscribe", st.pushNow())) + `" disabled>Get notifications</button></p>
 <p id="qz-push-state" role="status" aria-live="polite"></p>
 <p>What the site keeps is the address your browser's push service gave
 for this browser, and its keys, until you press the button again or turn
@@ -254,9 +254,9 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 		return
 	}
 	// Somebody signed in is known by that; anybody else by the page's stamp.
-	if err := form.CheckHuman("", in.Stamp, st.stampKey(), st.pushNow(), form.OldestPage); err != nil && session == "" {
+	if err := form.CheckHuman("/push/subscribe", "", in.Stamp, st.stampKey(), st.pushNow(), form.OldestPage); err != nil && session == "" {
 		if errors.Is(err, form.ErrOld) {
-			refuse(http.StatusBadRequest, "this page was opened more than a day ago; reload it and press the button again")
+			refuse(http.StatusBadRequest, "this page was opened a while ago; reload it and press the button again")
 			return
 		}
 		refuse(http.StatusBadRequest, "this was not accepted; reload the page and press the button again")

@@ -69,7 +69,6 @@ import (
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
-	"github.com/quilzo/quilzo/internal/tmpl"
 	"github.com/quilzo/quilzo/internal/ucp"
 	"github.com/quilzo/quilzo/internal/webfont"
 )
@@ -1676,8 +1675,7 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 		// for; a page for everybody names none.
 		from.Theirs, _ = st.membersOnlyPages()
 	}
-	src, stamps := stampsIn(from)
-	ctx, err := src.For(name, body, args)
+	ctx, err := from.For(name, body, args)
 	if err != nil {
 		// A page whose listings cannot be resolved is a broken page, not a
 		// page with an empty section. Rendering it without them would ship a
@@ -1703,11 +1701,11 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 			ctx["provenance"] = map[string]any{"disclosure": d}
 		}
 	}
-	html, err := tmpl.Render(layout, ctx)
+	html, stamps, err := st.render(layout, ctx, "/"+name)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", errTemplate, err)
 	}
-	return st.injectHead(html, name, hash, body), *stamps, nil
+	return st.injectHead(html, name, hash, body), stamps, nil
 }
 
 // unassembled answers a page that could not be built for this request.
@@ -2445,7 +2443,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
-		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
+		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: func(at time.Time) string { return st.stamp("", at) },
 		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon

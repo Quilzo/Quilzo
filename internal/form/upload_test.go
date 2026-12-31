@@ -47,7 +47,7 @@ func TestAFileIsTakenByWhatItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	vals := sent(map[string]string{"name": "Ana"})
+	vals := sent(f, map[string]string{"name": "Ana"})
 	if _, err := AcceptWithFiles(f, vals, nil, "", now, testKey); err == nil || !strings.Contains(err.Error(), "photograph") {
 		t.Fatalf("a required file missing: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestAFileIsTakenByWhatItIs(t *testing.T) {
 func TestUploadsAreBounded(t *testing.T) {
 	f := claimForm()
 	big := append(pngBytes(t), make([]byte, MaxFileBytes)...)
-	if _, err := AcceptWithFiles(f, sent(map[string]string{"name": "Ana"}),
+	if _, err := AcceptWithFiles(f, sent(f, map[string]string{"name": "Ana"}),
 		map[string]Upload{"photo": {Name: "x.png", Data: big}}, "", time.Now(), testKey); err == nil {
 		t.Fatal("a file over the limit")
 	}
@@ -135,7 +135,7 @@ func TestTheFilesKeptHaveACeiling(t *testing.T) {
 	put := func() error {
 		t.Helper()
 		from++
-		sub, err := AcceptWithFiles(f, sent(map[string]string{"name": fmt.Sprint("Ana ", from)}),
+		sub, err := AcceptWithFiles(f, sent(f, map[string]string{"name": fmt.Sprint("Ana ", from)}),
 			map[string]Upload{"photo": {Name: "x.png", Data: pic}}, "", time.Now(), testKey)
 		if err != nil {
 			t.Fatal(err)
@@ -159,7 +159,7 @@ func TestTheFilesKeptHaveACeiling(t *testing.T) {
 	}
 	// What carries no file is not held up by the files.
 	note := &Form{Name: "note", Notice: "Kept 30 days.", Fields: []Field{{Name: "text", Label: "Text", Kind: Para}}}
-	sub, err := Accept(note, sent(map[string]string{"text": "Hello"}), "", time.Now(), testKey)
+	sub, err := Accept(note, sent(note, map[string]string{"text": "Hello"}), "", time.Now(), testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestASubmissionThatIsNotKeptLeavesNoFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sub, err := AcceptWithFiles(claimForm(), sent(map[string]string{"name": "Ana"}),
+	sub, err := AcceptWithFiles(claimForm(), sent(claimForm(), map[string]string{"name": "Ana"}),
 		map[string]Upload{"photo": {Name: "x.png", Data: pngBytes(t)}}, "", time.Now(), testKey)
 	if err != nil {
 		t.Fatal(err)

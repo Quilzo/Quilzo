@@ -107,7 +107,7 @@ func TestAVisitorBooksSeesAndCancelsATime(t *testing.T) {
 	}
 	// The page's stamp is the real clock's; this site's clock is fixed, so
 	// the visitor read the page a minute before booking by that one.
-	read := signed(*now)
+	read := signed("/book/cut", *now)
 	*now = now.Add(time.Minute)
 	slot := m[1][1]
 	res := postTo(st, "/book/cut", url.Values{"page": {"book"}, "slot": {slot}, "name": {"Ann Example"},
@@ -177,7 +177,7 @@ func TestABookingThatShouldNotGoThroughDoesNot(t *testing.T) {
 	st, _, _, now := bookingSite(t)
 	body := getPage(st, "/book").Body.String()
 	slot := reSlot.FindStringSubmatch(body)[1]
-	stamp := signed(*now)
+	stamp := signed("/book/cut", *now)
 	*now = now.Add(time.Minute)
 	cases := []struct {
 		v    url.Values

@@ -1694,8 +1694,8 @@ send and shows what it says in a line at the top of the page: waiting, sent,
 or to be sent again. What is sent is removed from the device at once, and so
 is what the site refuses, which the page says.
 
-A form carries its page's signed timing stamp, which the site refuses once
-the page is more than a day old. The worker reads that time: a form whose
+A form carries a signed timing stamp of its own, which no other form of the site
+takes, and which the site refuses once the page is more than a day old. The worker reads that time: a form whose
 page is already too old is not kept, and one that grows too old while it
 waits is not sent and is removed. Either way the visitor is told to open the
 form and send it again, rather than the worker sending what the site would

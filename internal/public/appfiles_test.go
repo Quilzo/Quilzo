@@ -269,7 +269,7 @@ func TestAPersonsOwnPagesTakeFiles(t *testing.T) {
 	if w := sendFiles(ana, "/my/repairs", url.Values{"what": {"x"}, "form_started": {stamp}}, map[string][]byte{"photo": picture(t, 9, 9)}); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("sent the moment it was served: %d", w.Code)
 	}
-	w := sendFiles(ana, "/my/repairs", url.Values{"what": {"Gutter"}, "form_started": {earlier(ana)}},
+	w := sendFiles(ana, "/my/repairs", url.Values{"what": {"Gutter"}, "form_started": {earlier(ana, "/my/repairs")}},
 		map[string][]byte{"photo": picture(t, 9, 9), "invoice": invoice})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -293,7 +293,9 @@ func TestAMadeUpRowHasAMadeUpPicture(t *testing.T) {
 }
 
 // earlier is a stamp of a page drawn ten seconds ago.
-func earlier(v *visitor) string { return form.Stamp(v.st.stampKey(), time.Now().Add(-10*time.Second)) }
+func earlier(v *visitor, what string) string {
+	return form.Stamp(v.st.stampKey(), what, time.Now().Add(-10*time.Second))
+}
 
 // The rule is asked again each time a file is: hidden, waiting for somebody
 // to look at it, or under other rules, its address answers as its record

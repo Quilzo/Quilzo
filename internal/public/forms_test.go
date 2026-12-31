@@ -68,7 +68,7 @@ func good() url.Values {
 	return url.Values{
 		"name":          {"Dana"},
 		"email":         {"dana@example.org"},
-		form.StampField: {signed(time.Now().Add(-5 * time.Second))},
+		form.StampField: {signed("/form/contact", time.Now().Add(-5*time.Second))},
 	}
 }
 
@@ -206,7 +206,7 @@ func TestTheResultIsNotCached(t *testing.T) {
 // layout cannot get wrong on its own.
 func TestARenderedFormCarriesAFreshTimingStamp(t *testing.T) {
 	now := time.Now()
-	src := render.Sources{Name: "Aster & Alum", Now: func() time.Time { return now }, Stamp: signed}
+	src := render.Sources{Name: "Aster & Alum", Now: func() time.Time { return now }, Stamp: func(at time.Time) string { return signed("/form/wholesale", at) }}
 	ctx, err := src.For("wholesale", map[string]any{
 		"title": "Wholesale",
 		"form":  "wholesale",
@@ -230,7 +230,7 @@ func TestARenderedFormCarriesAFreshTimingStamp(t *testing.T) {
 			"nothing; the field arrives empty and the submission is refused",
 			stamp)
 	}
-	if got != signed(now) {
+	if got != signed("/form/wholesale", now) {
 		t.Errorf("the stamp is %s, not this render's time %d", got, now.Unix())
 	}
 
@@ -293,7 +293,7 @@ func TestASubmissionNotifiesWithoutCarryingWhatWasTyped(t *testing.T) {
 	body := url.Values{
 		"shop":          {"Tolgus Cloth"},
 		"email":         {"jo@example.com"},
-		form.StampField: {signed(time.Now().Add(-time.Minute))},
+		form.StampField: {signed("/form/wholesale", time.Now().Add(-time.Minute))},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/form/wholesale",
 		strings.NewReader(body.Encode()))
@@ -364,7 +364,7 @@ func TestAStaticCopyIsStampedWithItsVersionNotItsRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := New(s, render.OneLayout(`<!doctype html><html lang="en"><head><title>{{ page.title }}</title></head>`+
-		`<body><p id="stamp">{{ stamp }}</p></body></html>`))
+		`<body><form action="/form/contact"><p id="stamp">{{ stamp }}</p></form></body></html>`))
 	raw := func(copy bool) string {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -401,7 +401,7 @@ func TestAStaticCopyIsStampedWithItsVersionNotItsRender(t *testing.T) {
 	// are its identifier and the key is this server's, not the content's.
 	st.StampKey = []byte("this site's own key for its stamps")
 	forget(st)
-	if err := form.CheckHuman("", raw(false), st.StampKey, time.Now().Add(5*time.Second), 0); err != nil {
+	if err := form.CheckHuman("/form/contact", "", raw(false), st.StampKey, time.Now().Add(5*time.Second), 0); err != nil {
 		t.Errorf("a page's own stamp was refused: %v", err)
 	}
 	if got := raw(true); got != fmt.Sprint(made) {
@@ -467,12 +467,11 @@ func TestAFormIsAnsweredOnlyWhereTheSiteOffersIt(t *testing.T) {
 			Actions: []assistant.Action{{Name: "ask", Kind: assistant.Form, Target: "asked", Description: "Ask us"}}}}}, nil
 	}}
 
-	stamp := signed(time.Now().Add(-5 * time.Second))
 	for name, offered := range map[string]bool{
 		"contact": true, "pasted": true, "asked": true,
 		"restock": false, "later": false, "gone": false, "drafted": false,
 	} {
-		w := post(t, st, "/form/"+name, url.Values{"name": {"Dana"}, form.StampField: {stamp}})
+		w := post(t, st, "/form/"+name, url.Values{"name": {"Dana"}, form.StampField: {signed("/form/"+name, time.Now().Add(-5*time.Second))}})
 		if offered && w.Code != http.StatusOK {
 			t.Errorf("%s, which the site offers, answered %d: %s", name, w.Code, w.Body.String())
 		}
@@ -524,9 +523,8 @@ func TestAFormOfferedOnlyWhereNobodyCanReachItIsNotOffered(t *testing.T) {
 	}}
 	answers := func(when string, want map[string]bool) {
 		t.Helper()
-		stamp := signed(time.Now().Add(-5 * time.Second))
 		for name, offered := range want {
-			w := post(t, st, "/form/"+name, url.Values{"name": {"Dana"}, form.StampField: {stamp}})
+			w := post(t, st, "/form/"+name, url.Values{"name": {"Dana"}, form.StampField: {signed("/form/"+name, time.Now().Add(-5*time.Second))}})
 			if offered != (w.Code == http.StatusOK) {
 				t.Errorf("%s: %s answered %d, offered %v", when, name, w.Code, offered)
 			}
@@ -556,7 +554,7 @@ func TestTheSameSubmissionTwiceIsOne(t *testing.T) {
 	told := 0
 	st.Forms.Notify = func(string, string) { told++ }
 	sent := url.Values{"name": {"Dana"}, "email": {"dana@example.com"}, "message": {"hello"},
-		form.StampField: {signed(time.Now().Add(-time.Minute))}}
+		form.StampField: {signed("/form/contact", time.Now().Add(-time.Minute))}}
 	for range 2 {
 		if w := post(t, st, "/form/contact", sent); w.Code != http.StatusOK && w.Code != http.StatusSeeOther {
 			t.Fatalf("%d %s", w.Code, w.Body.String())

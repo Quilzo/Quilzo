@@ -599,8 +599,9 @@ const Honeypot = "website_url"
 // impossibly fast can be refused. Its value is a Stamp.
 const StampField = "form_started"
 
-// Stamp is StampField's value for a page served at at: the Unix time, a
-// dot, and the server's signature over it with key.
+// Stamp is StampField's value for the form posting to the address what, on a
+// page served at at: the Unix time, a dot, and the server's signature over
+// both with key.
 //
 // It was the Unix time alone, which the sender sends back, so a script that
 // never loaded the page passed the timing check by writing the time ten
@@ -610,18 +611,40 @@ const StampField = "form_started"
 // sender can only send back one it was given. A script that loads the page
 // first and sends back what it was given still passes, as a person does;
 // what it can send that way is the per-source limit's to bound.
-func Stamp(key []byte, at time.Time) string {
+//
+// The address is signed with the time, so that the stamp of one form is taken
+// by no other: one read from a contact form passed the check of every form,
+// booking and sign-up of the site. An empty what is a stamp for no form. It is
+// what a page is drawn with before each form on it is given its own (StampFor),
+// and what every page carried before stamps said what they were for.
+func Stamp(key []byte, what string, at time.Time) string {
 	unix := strconv.FormatInt(at.Unix(), 10)
-	return unix + "." + stampMAC(key, unix)
+	return unix + "." + stampMAC(key, what, unix)
+}
+
+// StampFor is a stamp for no form made the stamp of the form posting to what,
+// with the same time. ok is false when it is not one this server signed.
+func StampFor(key []byte, what, stamp string) (string, bool) {
+	unix, sig, _ := strings.Cut(stamp, ".")
+	if len(key) == 0 || !hmac.Equal([]byte(sig), []byte(stampMAC(key, "", unix))) {
+		return stamp, false
+	}
+	return unix + "." + stampMAC(key, what, unix), true
 }
 
 // stampMAC is a stamp's signature: sixteen bytes of HMAC-SHA256, for this
 // purpose alone.
-func stampMAC(key []byte, unix string) string {
+func stampMAC(key []byte, what, unix string) string {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte("quilzo form stamp\x00" + unix))
+	if what != "" {
+		m.Write([]byte("\x00" + what))
+	}
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:16])
 }
+
+// Action is the address the form posts to.
+func (f *Form) Action() string { return "/form/" + f.Name }
 
 // MakeStampKey makes the key stamps are signed with, at path, once: a key
 // already there is kept, because every page served with the old one would
@@ -746,15 +769,27 @@ var ErrSpam = errors.New("this submission was not accepted")
 var ErrOld = errors.New("this form was opened more than a day ago. Reload it and send " +
 	"again — the questions may have changed since")
 
+// ErrUpdated is a page drawn before its forms' stamps said what they were
+// for: it was open while the site was updated. Nothing tells it from a stamp
+// kept back for another form, so it is not taken, and the person is told to
+// send it again. To every route it is an ErrOld, and never a script's.
+var ErrUpdated error = oldPage("this site was updated while the page was open. Open the page again and send it once more")
+
+type oldPage string
+
+func (e oldPage) Error() string      { return string(e) }
+func (oldPage) Is(target error) bool { return target == ErrOld }
+
 // OldestPage is how long ago a page may have been opened for a form or a
 // booking on it still to be taken.
 const OldestPage = 24 * time.Hour
 
 // CheckHuman makes the two checks a page this server rendered lets a route
 // make of what came back from it: the field nobody sees (Honeypot), and
-// when the page was read (StampField), signed with key (Stamp). It answers
-// ErrSpam for a script's, ErrOld for a page opened more than oldest ago,
-// and nil for a person's. An oldest of zero is no upper bound, for a route
+// when the page was read (StampField), signed with key for the form posting to
+// what (Stamp). It answers ErrSpam for a script's and for another form's
+// stamp, ErrOld for a page opened more than oldest ago, ErrUpdated for one
+// drawn before the site was updated, and nil for a person's. An oldest of zero is no upper bound, for a route
 // whose page may be cached, as a newsletter sign-up in a page's footer is.
 // With no key nothing is signed, and every stamp is refused.
 //
@@ -763,7 +798,7 @@ const OldestPage = 24 * time.Hour
 // quickly a person reads) would have reached one route and not the others.
 // Each route still tells the shield under its own name and answers in its
 // own words; this is only the judgement.
-func CheckHuman(honeypot, stamp string, key []byte, now time.Time, oldest time.Duration) error {
+func CheckHuman(what, honeypot, stamp string, key []byte, now time.Time, oldest time.Duration) error {
 	// The honeypot. A person never sees this field; anything filling in
 	// every field it finds does.
 	if strings.TrimSpace(honeypot) != "" {
@@ -775,8 +810,10 @@ func CheckHuman(honeypot, stamp string, key []byte, now time.Time, oldest time.D
 	// removing the field is how the check is bypassed. A stamp from the
 	// future is refused with them: it is less than two seconds old. So is
 	// one this server did not sign, which is a time the sender wrote.
-	unix, sig, _ := strings.Cut(strings.TrimSpace(stamp), ".")
-	if len(key) == 0 || !hmac.Equal([]byte(sig), []byte(stampMAC(key, unix))) {
+	stamp = strings.TrimSpace(stamp)
+	unix, sig, _ := strings.Cut(stamp, ".")
+	_, forNone := StampFor(key, what, stamp)
+	if len(key) == 0 || !forNone && !hmac.Equal([]byte(sig), []byte(stampMAC(key, what, unix))) {
 		return ErrSpam
 	}
 	started, err := strconv.ParseInt(unix, 10, 64)
@@ -789,6 +826,9 @@ func CheckHuman(honeypot, stamp string, key []byte, now time.Time, oldest time.D
 	}
 	if oldest > 0 && elapsed > int64(oldest/time.Second) {
 		return ErrOld
+	}
+	if forNone {
+		return ErrUpdated
 	}
 	return nil
 }
@@ -808,7 +848,7 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 	// share from the operating system did not, so AcceptShare skips them —
 	// see the note there for what replaces them.
 	if human {
-		if err := CheckHuman(values[Honeypot], values[StampField], key, now, OldestPage); err != nil {
+		if err := CheckHuman(f.Action(), values[Honeypot], values[StampField], key, now, OldestPage); err != nil {
 			return Submission{}, err
 		}
 	}

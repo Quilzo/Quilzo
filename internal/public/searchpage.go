@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/search"
-	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // Search a reader can actually use.
@@ -112,7 +111,7 @@ func (st *Site) searchPage(w http.ResponseWriter, r *http.Request) {
 			http.StatusInternalServerError)
 		return
 	}
-	html, rerr := tmpl.Render(layout, ctx)
+	html, _, rerr := st.render(layout, ctx, r.URL.Path)
 	if rerr != nil {
 		http.Error(w, "template error", http.StatusInternalServerError)
 		return

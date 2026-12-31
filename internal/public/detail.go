@@ -22,7 +22,6 @@ import (
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/spend"
-	"github.com/quilzo/quilzo/internal/tmpl"
 	"github.com/quilzo/quilzo/internal/ucp"
 )
 
@@ -225,8 +224,7 @@ func (st *Site) hashOf(name string) string {
 func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.Row,
 	args map[string]string) (string, []string, error) {
 
-	src, stamps := stampsIn(st.sourcesFor(r))
-	ctx, err := src.For(name, body, args)
+	ctx, err := st.sourcesFor(r).For(name, body, args)
 	if err != nil {
 		return "", nil, err
 	}
@@ -260,7 +258,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 	if err != nil {
 		return "", nil, err
 	}
-	out, err := tmpl.Render(layout, ctx)
+	out, stamps, err := st.render(layout, ctx, r.URL.Path)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", errTemplate, err)
 	}
@@ -290,7 +288,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 	if ld != "" {
 		out = insertBeforeHead(out, ld)
 	}
-	return out, *stamps, nil
+	return out, stamps, nil
 }
 
 // productLD renders a record as schema.org structured data.

@@ -67,7 +67,7 @@ func TestTheEmbedSnippetSatisfiesTheChecksItDescribes(t *testing.T) {
 	values["body"] = "Is the harbour one for sale?"
 	values["agree"] = "true"
 	values[Honeypot] = ""
-	values[StampField] = Stamp(testKey, now.Add(-time.Minute))
+	values[StampField] = Stamp(testKey, f.Action(), now.Add(-time.Minute))
 
 	sub, err := Accept(f, values, "192.0.2.1", now, testKey)
 	if err != nil {

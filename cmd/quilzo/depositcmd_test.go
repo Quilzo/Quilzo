@@ -95,7 +95,7 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	}
 	take := func(i int, email string) (at, id string) {
 		t.Helper()
-		w := ask("POST", "/book/visit", url.Values{"page": {"visit"}, "slot": {slots[i][1]}, "name": {"Ann Example"}, "email": {email}, "form_started": {form.Stamp(key, time.Now().Add(-time.Minute))}})
+		w := ask("POST", "/book/visit", url.Values{"page": {"visit"}, "slot": {slots[i][1]}, "name": {"Ann Example"}, "email": {email}, "form_started": {form.Stamp(key, "/book/visit", time.Now().Add(-time.Minute))}})
 		at = w.Header().Get("Location")
 		u, err := url.Parse(at)
 		if err != nil || w.Code != http.StatusSeeOther || !strings.HasPrefix(at, "/book/deposit?") {

@@ -7,11 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // A page as it was drawn, and one drawing for everybody who asks at once.
@@ -122,17 +125,66 @@ func (d *drawings) get(key string, draw func() (string, string, error)) (string,
 	return mine.html, mine.tag, mine.err
 }
 
-// stampsIn is src keeping the form stamps it hands out.
-func stampsIn(src render.Sources) (render.Sources, *[]string) {
-	stamps := &[]string{}
-	if mint := src.Stamp; mint != nil {
-		src.Stamp = func(at time.Time) string {
-			s := mint(at)
-			*stamps = append(*stamps, s)
-			return s
-		}
+// render is a page drawn through its layout, with each form on it given its
+// own stamp, and those stamps. Every page of the site's that a layout draws is
+// drawn here.
+func (st *Site) render(layout string, ctx map[string]any, at string) (string, []string, error) {
+	html, err := tmpl.Render(layout, ctx)
+	if err != nil {
+		return "", nil, err
 	}
-	return src, stamps
+	stamp, _ := ctx["stamp"].(string)
+	html, stamps := st.stampForms(html, stamp, at)
+	return html, stamps, nil
+}
+
+// stampForms puts, for the one stamp a page at the address at was drawn with,
+// the stamp of the form it is in, known by where that form posts to
+// (form.StampFor).
+//
+// In the drawn page, and not asked of the layout: a layout somebody made
+// writes the same {{ stamp }} in every form, and goes on working. A stamp in no
+// form at all belongs to a field the layout put outside its form, and is the
+// page's first form's.
+func (st *Site) stampForms(html, stamp, at string) (string, []string) {
+	if _, signed := form.StampFor(st.stampKey(), "", stamp); !signed {
+		return html, nil // a static copy's, which nothing answers
+	}
+	page := &url.URL{Path: at}
+	var b strings.Builder
+	var stamps []string
+	for done := 0; ; {
+		i := strings.Index(html[done:], stamp)
+		if i < 0 {
+			b.WriteString(html[done:])
+			return b.String(), stamps
+		}
+		i += done
+		mine := stamp
+		if to, err := page.Parse(formAction(html, i)); err == nil {
+			mine, _ = form.StampFor(st.stampKey(), to.Path, stamp)
+		}
+		b.WriteString(html[done:i] + mine)
+		stamps = append(stamps, mine)
+		done = i + len(stamp)
+	}
+}
+
+// formAction is where the form around a place in a page posts to, or, when
+// there is none around it, the page's first form.
+func formAction(html string, i int) string {
+	at := asciifold.LastIndex(html[:i], "<form")
+	if at < 0 || asciifold.Index(html[at:i], "</form") >= 0 {
+		at = asciifold.Index(html, "<form")
+	}
+	if at < 0 {
+		return ""
+	}
+	end, ok := tagEnd(html, at)
+	if !ok {
+		return ""
+	}
+	return tagAttrs(html[at:end])["action"]
 }
 
 // drawnTag names a page by what it says. A form's stamp says when the page

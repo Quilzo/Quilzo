@@ -31,7 +31,7 @@ func submittedPhoto(t *testing.T, srv *Server) (form.Submission, []byte) {
 	_ = png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 3, 3)))
 	f, _ := set.Get("claim")
 	sub, err := form.AcceptWithFiles(f, map[string]string{"name": "Ana",
-		form.StampField: form.Stamp(stampKey, time.Now().Add(-10*time.Second))},
+		form.StampField: form.Stamp(stampKey, "/form/claim", time.Now().Add(-10*time.Second))},
 		map[string]form.Upload{"photo": {Name: "<script>.png", Data: pic.Bytes()}}, "", time.Now(), stampKey)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestASensitiveFileTakesTheAuthorityToEraseIt(t *testing.T) {
 	_ = png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 3, 3)))
 	f, _ := set.Get("claim")
 	sub, err := form.AcceptWithFiles(f, map[string]string{"name": "Ana",
-		form.StampField: form.Stamp(stampKey, time.Now().Add(-10*time.Second))},
+		form.StampField: form.Stamp(stampKey, "/form/claim", time.Now().Add(-10*time.Second))},
 		map[string]form.Upload{"proof": {Name: "passport.png", Data: pic.Bytes()}}, "", time.Now(), stampKey)
 	if err != nil {
 		t.Fatal(err)

@@ -23,7 +23,6 @@ import (
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/rate"
-	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // A site's assistants, served to its visitors.
@@ -756,7 +755,7 @@ func (st *Site) offerFor(p assistant.Proposal) *askOffer {
 		if o.Label == "" {
 			o.Label = f.Name
 		}
-		o.Stamp = st.stamp(time.Now())
+		o.Stamp = st.stamp(f.Action(), time.Now())
 		o.Multipart = f.HasFiles()
 		for _, fl := range f.Fields {
 			v := p.Args[fl.Name]
@@ -873,7 +872,7 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 	if lerr != nil {
 		return "", false
 	}
-	html, rerr := tmpl.Render(layout, ctx)
+	html, _, rerr := st.render(layout, ctx, r.URL.Path)
 	if rerr != nil {
 		return "", false
 	}

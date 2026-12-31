@@ -72,7 +72,7 @@ var bookingErrors = map[string]string{
 	"taken":   "That time has just been taken, or is no longer offered. Choose another.",
 	"details": "Say your name and an email address we can reach you at.",
 	"paused":  "Bookings are not being taken just now.",
-	"old":     "This page was opened more than a day ago. Choose a time again.",
+	"old":     "This page was opened a while ago. Choose a time again.",
 	"refused": "That was not accepted. Wait a few seconds, choose a time and press the button again.",
 	"past":    "That booking has already started, so it cannot be cancelled here.",
 }
@@ -299,7 +299,7 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	// nobody sees, and a page that was read by a person for at least two
 	// seconds (form.CheckHuman). A page opened yesterday is asked to choose
 	// a time again, and is not told to the shield.
-	switch err := form.CheckHuman(r.PostFormValue(form.Honeypot), r.PostFormValue(form.StampField),
+	switch err := form.CheckHuman("/book/"+svc.Name, r.PostFormValue(form.Honeypot), r.PostFormValue(form.StampField),
 		st.stampKey(), now, form.OldestPage); {
 	case errors.Is(err, form.ErrOld):
 		fail("old")

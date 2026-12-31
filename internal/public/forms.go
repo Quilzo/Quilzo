@@ -112,9 +112,9 @@ func (st *Site) formsNow() time.Time {
 	return time.Now()
 }
 
-// stamp is the timing stamp for a page this site serves at at, signed
-// with its key (form.Stamp).
-func (st *Site) stamp(at time.Time) string { return form.Stamp(st.stampKey(), at) }
+// stamp is the timing stamp for the form posting to what, on a page this
+// site serves at at, signed with its key (form.Stamp).
+func (st *Site) stamp(what string, at time.Time) string { return form.Stamp(st.stampKey(), what, at) }
 
 // stampKey is the key this site's stamps are signed with: StampKey, or,
 // when the host gave none, this process's own.

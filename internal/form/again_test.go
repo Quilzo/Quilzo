@@ -22,7 +22,7 @@ func TestOneSubmissionSentTwiceIsKeptOnce(t *testing.T) {
 	key, now := []byte("0123456789abcdef0123456789abcdef"), time.Unix(1_800_000_000, 0)
 	f := &Form{Name: "contact", Label: "Contact", Fields: []Field{{Name: "words", Label: "Words", Kind: Para}}}
 	send := func(words, from string, served time.Time) error {
-		s, err := Accept(f, map[string]string{"words": words, StampField: Stamp(key, served)}, from, now, key)
+		s, err := Accept(f, map[string]string{"words": words, StampField: Stamp(key, f.Action(), served)}, from, now, key)
 		if err != nil {
 			t.Fatal(err)
 		}

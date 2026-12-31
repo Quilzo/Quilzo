@@ -34,7 +34,7 @@ func filled(extra map[string]string) map[string]string {
 	v := map[string]string{
 		"name": "Dana", "email": "dana@example.org", "topic": "sales",
 		"message": "Hello", "consent": "yes",
-		StampField: Stamp(testKey, time.Now().Add(-10*time.Second)),
+		StampField: Stamp(testKey, "/form/contact", time.Now().Add(-10*time.Second)),
 	}
 	for k, val := range extra {
 		v[k] = val
@@ -75,7 +75,7 @@ func TestTheHoneypotRefusesWithoutSayingWhy(t *testing.T) {
 func TestAnImpossiblyFastSubmissionIsRefused(t *testing.T) {
 	now := time.Now()
 	_, err := Accept(contact(), filled(map[string]string{
-		StampField: Stamp(testKey, now),
+		StampField: Stamp(testKey, "/form/contact", now),
 	}), "", now, testKey)
 	if err == nil {
 		t.Error("accepted a form answered in under a second")
@@ -87,10 +87,11 @@ func TestAnImpossiblyFastSubmissionIsRefused(t *testing.T) {
 // key, or carrying the signature of another time, is refused like none.
 func TestAMissingOrForgedStampIsRefused(t *testing.T) {
 	ago := time.Now().Add(-time.Minute)
-	sig := Stamp(testKey, time.Now())[strings.Index(Stamp(testKey, time.Now()), "."):]
+	sig := Stamp(testKey, "/form/contact", time.Now())[strings.Index(Stamp(testKey, "/form/contact", time.Now()), "."):]
 	for _, stamp := range []string{"", "not a number", "-1", "99999999999999",
-		Stamp(testKey, time.Unix(-1, 0)), Stamp(testKey, time.Unix(99999999999999, 0)),
-		fmt.Sprint(ago.Unix()), Stamp([]byte("somebody else's key"), ago), fmt.Sprint(ago.Unix()) + sig,
+		Stamp(testKey, "/form/contact", time.Unix(-1, 0)), Stamp(testKey, "/form/contact", time.Unix(99999999999999, 0)),
+		fmt.Sprint(ago.Unix()), Stamp([]byte("somebody else's key"), "/form/contact", ago), fmt.Sprint(ago.Unix()) + sig,
+		Stamp(testKey, "/form/feedback", ago),
 		fmt.Sprint(ago.Unix()) + "."} {
 		v := filled(nil)
 		v[StampField] = stamp
@@ -105,7 +106,7 @@ func TestAMissingOrForgedStampIsRefused(t *testing.T) {
 func TestAStaleFormIsRefused(t *testing.T) {
 	now := time.Now()
 	v := filled(map[string]string{
-		StampField: Stamp(testKey, now.Add(-48*time.Hour)),
+		StampField: Stamp(testKey, "/form/contact", now.Add(-48*time.Hour)),
 	})
 	if _, err := Accept(contact(), v, "", now, testKey); err == nil {
 		t.Error("accepted a form opened two days ago")
@@ -119,7 +120,7 @@ func TestAStaleFormIsRefused(t *testing.T) {
 // and from a person.
 func TestCheckHumanTellsAScriptFromAnOldPageFromAPerson(t *testing.T) {
 	now := time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
-	ago := func(d time.Duration) string { return Stamp(testKey, now.Add(-d)) }
+	ago := func(d time.Duration) string { return Stamp(testKey, "/form/contact", now.Add(-d)) }
 	for _, c := range []struct {
 		what, honeypot, stamp string
 		oldest                time.Duration
@@ -132,10 +133,10 @@ func TestCheckHumanTellsAScriptFromAnOldPageFromAPerson(t *testing.T) {
 		{"a stamp that is not a number", "", "soon", OldestPage, ErrSpam},
 		{"a stamp of a second ago", "", ago(time.Second), OldestPage, ErrSpam},
 		{"a stamp from the future", "", ago(-time.Minute), OldestPage, ErrSpam},
-		{"the smallest stamp there is", "", Stamp(testKey, time.Unix(math.MinInt64, 0)), OldestPage, ErrSpam},
+		{"the smallest stamp there is", "", Stamp(testKey, "/form/contact", time.Unix(math.MinInt64, 0)), OldestPage, ErrSpam},
 		{"a time the sender wrote", "", fmt.Sprint(now.Add(-time.Minute).Unix()), OldestPage, ErrSpam},
 		{"a time the sender wrote, with no upper bound", "", fmt.Sprint(now.Add(-time.Minute).Unix()), 0, ErrSpam},
-		{"a stamp signed with another key", "", Stamp([]byte("another key"), now.Add(-time.Minute)), OldestPage, ErrSpam},
+		{"a stamp signed with another key", "", Stamp([]byte("another key"), "/form/contact", now.Add(-time.Minute)), OldestPage, ErrSpam},
 		{"a stamp of two seconds ago", "", ago(2 * time.Second), OldestPage, nil},
 		{"a stamp in spaces", "", " " + ago(time.Minute) + " ", OldestPage, nil},
 		{"a stamp of a day ago", "", ago(24 * time.Hour), OldestPage, nil},
@@ -143,12 +144,12 @@ func TestCheckHumanTellsAScriptFromAnOldPageFromAPerson(t *testing.T) {
 		{"a stamp of a year ago, with no upper bound", "", ago(365 * 24 * time.Hour), 0, nil},
 		{"a stamp of a second ago, with no upper bound", "", ago(time.Second), 0, ErrSpam},
 	} {
-		if got := CheckHuman(c.honeypot, c.stamp, testKey, now, c.oldest); got != c.want {
+		if got := CheckHuman("/form/contact", c.honeypot, c.stamp, testKey, now, c.oldest); got != c.want {
 			t.Errorf("%s: %v, not %v", c.what, got, c.want)
 		}
 	}
 	// With no key nothing was signed, so nothing is taken.
-	if got := CheckHuman("", Stamp(nil, now.Add(-time.Minute)), nil, now, OldestPage); got != ErrSpam {
+	if got := CheckHuman("/form/contact", "", Stamp(nil, "/form/contact", now.Add(-time.Minute)), nil, now, OldestPage); got != ErrSpam {
 		t.Errorf("a check with no key took a stamp: %v", got)
 	}
 }
@@ -158,7 +159,7 @@ func TestCheckHumanTellsAScriptFromAnOldPageFromAPerson(t *testing.T) {
 func TestAStaleFormSaysItWasOpenedMoreThanADayAgo(t *testing.T) {
 	now := time.Now()
 	_, err := Accept(contact(), filled(map[string]string{
-		StampField: Stamp(testKey, now.Add(-48*time.Hour)),
+		StampField: Stamp(testKey, "/form/contact", now.Add(-48*time.Hour)),
 	}), "", now, testKey)
 	if !errors.Is(err, ErrOld) || errors.Is(err, ErrSpam) {
 		t.Fatalf("a form opened two days ago was answered %v", err)

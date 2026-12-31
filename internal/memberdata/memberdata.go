@@ -366,8 +366,9 @@ func (c *Collection) Limit() int {
 
 // Accept is Take for what a member sent from one of the site's own pages:
 // the field nobody sees and the timing stamp first, as a form checks them.
-func (c *Collection) Accept(fields []string, sent Sent, had *Record, now time.Time, key []byte) (Taken, error) {
-	if err := form.CheckHuman(sent.Values[form.Honeypot], sent.Values[form.StampField], key, now, form.OldestPage); err != nil {
+// what is the address it was sent to (form.Stamp).
+func (c *Collection) Accept(what string, fields []string, sent Sent, had *Record, now time.Time, key []byte) (Taken, error) {
+	if err := form.CheckHuman(what, sent.Values[form.Honeypot], sent.Values[form.StampField], key, now, form.OldestPage); err != nil {
 		return Taken{}, err
 	}
 	return c.Take(fields, sent, had)
