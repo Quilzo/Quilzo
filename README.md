@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/quilzo-wordmark-dark.svg">
-    <img src="docs/brand/quilzo-wordmark.svg" alt="Quilzo" width="300">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/quilzo-hello-dark.svg">
+    <img src="docs/brand/quilzo-hello.svg" alt="Quilzo" width="300">
   </picture>
 </h1>
 
