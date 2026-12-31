@@ -674,13 +674,36 @@ func (p *Policy) ReadsLike(name string) string {
 	return ""
 }
 
-// ReadsLikeWords says what ReadsLike found, or nothing.
+// ReadsLikeWords says what ReadsLike found, or nothing. The two are drawn
+// the same, so it also says what tells them apart.
 func (p *Policy) ReadsLikeWords(name string) string {
 	other := p.ReadsLike(name)
 	if other == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s looks like %s, who is somebody else here. Check that this is the person you mean.", name, other)
+	apart := ""
+	if r, alphabet := notLatin(name, other); r != 0 {
+		apart = fmt.Sprintf(" This one has a %s %q in it.", alphabet, r)
+	} else if r, alphabet := notLatin(other, name); r != 0 {
+		apart = fmt.Sprintf(" The other one has a %s %q in it.", alphabet, r)
+	}
+	return fmt.Sprintf("%s looks like %s, who is somebody else here.%s Check that this is the person you mean.", name, other, apart)
+}
+
+// notLatin is the first letter of name that is not a Latin one and not in
+// other, and the alphabet it is from.
+func notLatin(name, other string) (rune, string) {
+	for _, r := range name {
+		if !unicode.IsLetter(r) || unicode.Is(unicode.Latin, r) || strings.ContainsRune(other, r) {
+			continue
+		}
+		for alphabet, table := range unicode.Scripts {
+			if unicode.Is(table, r) {
+				return r, strings.ReplaceAll(alphabet, "_", " ")
+			}
+		}
+	}
+	return 0, ""
 }
 
 // Grant adds a binding. Refuses a duplicate rather than stacking one.

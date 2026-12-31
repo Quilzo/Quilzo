@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -75,9 +76,13 @@ func TestTheAdminStartsWithoutItsProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer taken.Close()
-	err = serveAdmin(root, adminRun{addr: taken.Addr().String(), templates: t.TempDir()})
-	if err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("with a provider and no client secret: %v", err)
+	// In a process of its own: what the server keeps doing beside answering
+	// would go on writing after the test.
+	t.Setenv("HOME", t.TempDir())
+	cmd := exec.Command(os.Args[0], "quilzo-main", "--root", root, "serve", "--addr", taken.Addr().String(), "--templates", t.TempDir())
+	said, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(said), "in use") {
+		t.Fatalf("with a provider and no client secret: %v\n%s", err, said)
 	}
 }
 

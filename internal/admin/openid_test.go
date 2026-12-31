@@ -54,7 +54,7 @@ func TestTheProviderIsSetUpOnTheScreen(t *testing.T) {
 	if !strings.Contains(page, "cannot be reached") || strings.Contains(page, "s3cret") {
 		t.Error("the screen does not say why nobody can sign in, or shows the secret")
 	}
-	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "cannot be reached") {
+	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "does not work now: accounts.google.com") && !strings.Contains(today, "does not work now: Google") {
 		t.Error("Today does not say that a way to sign in does not work")
 	}
 	in := get(t, srv, "/signin", "").Body.String()

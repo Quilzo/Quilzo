@@ -250,15 +250,24 @@ func WayInNeedsSecond(held []auth.Binding, approvals bool) bool {
 	})
 }
 
-// OthersAdminister reports whether somebody besides who administers the
-// whole site, who could have agreed to what who did alone.
-func OthersAdminister(pol *auth.Policy, who string) bool {
+// LoneGiver is by, who gave somebody their way in on their own word, when
+// another administrator could have agreed to it. The only administrator
+// gives everybody their way in, so what those people approve of theirs
+// counts, though not in the day after another administrator was removed
+// (Settle).
+func (s Store) LoneGiver(pol *auth.Policy, by string, now time.Time) (string, error) {
+	if by == "" {
+		return "", nil
+	}
 	for name := range Administrators(pol) {
-		if !auth.SamePerson(name, who) {
-			return true
+		if !auth.SamePerson(name, by) {
+			return by, nil
 		}
 	}
-	return false
+	if rm, err := s.Settling(now); err != nil || rm != nil {
+		return by, err
+	}
+	return "", nil
 }
 
 // Lowering are the settings whose every decrease waits for a second

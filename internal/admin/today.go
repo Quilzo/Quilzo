@@ -12,7 +12,6 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
-	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/shield"
 	"github.com/quilzo/quilzo/internal/site"
@@ -243,14 +242,10 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Set up and not working: the button is gone from the sign-in page, and
-	// whoever can mend it hears why here.
+	// whoever can mend it hears so here, and why where it is set up.
 	if visible["sso"] {
 		if st := s.openID(); st.Unread != nil || st.Setup != nil && st.In == nil {
-			why := st.Why
-			if st.Unread != nil {
-				why = "what was set up cannot be read"
-			}
-			add(1, "Way to sign in that does not work now, "+st.name()+": "+plaintext.Clip(why, 200, "…"), "", "/sso", true)
+			add(1, "Way to sign in that does not work now: "+st.name()+". Open it to see why", "", "/sso", true)
 		}
 	}
 	if visible["signins"] && s.TokensNow() != nil {

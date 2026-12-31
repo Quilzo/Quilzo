@@ -662,7 +662,11 @@ func reviewApprove(root string, args []string) error {
 	if err != nil {
 		return errBlocked{err}
 	}
-	giver, err := loneGiver(root, caller.GivenBy)
+	access, err := loadPolicy(root)
+	if err != nil {
+		return err
+	}
+	giver, err := dualStore(root).LoneGiver(access, caller.GivenBy, time.Now())
 	if err != nil {
 		return err
 	}
@@ -757,26 +761,6 @@ func reviewApprove(root string, args []string) error {
 		w.Human("  %squilzo publish%s\n", dim, reset)
 	}
 	return nil
-}
-
-// loneGiver is by, who gave somebody their way in on their own word, when
-// there is another administrator who could have agreed to it. The only
-// administrator gives everybody their way in, and what those people approve
-// of theirs counts, though not in the day after another administrator was
-// removed (dual.Settle).
-func loneGiver(root, by string) (string, error) {
-	if by == "" {
-		return "", nil
-	}
-	pol, err := loadPolicy(root)
-	if err != nil {
-		return "", err
-	}
-	rm, err := dualStore(root).Settling(time.Now())
-	if err != nil || rm != nil || dual.OthersAdminister(pol, by) {
-		return by, err
-	}
-	return "", nil
 }
 
 // showReview prints the change an approval agrees to, as its approver is

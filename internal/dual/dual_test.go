@@ -494,3 +494,37 @@ func TestOnWaitsForASecondAdministratorLikeTrue(t *testing.T) {
 		t.Error("switching the gateway off waited for a second administrator")
 	}
 }
+
+// Somebody with a way in from one administrator alone is theirs while
+// another could have agreed to it, and for a day after the last other one
+// was removed, or removing them would be the way round. With one
+// administrator from the start, what they give counts.
+func TestAWayInFromOneOfTwoAdministratorsIsTheirs(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "dual.json")}
+	now := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+	giver := func(pol *auth.Policy, by string, at time.Time) string {
+		t.Helper()
+		who, err := s.LoneGiver(pol, by, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return who
+	}
+	one, two := &auth.Policy{}, &auth.Policy{}
+	for pol, names := range map[*auth.Policy][]string{one: {"dana"}, two: {"dana", "lee"}} {
+		for _, n := range names {
+			if err := pol.Grant(auth.Binding{Principal: n, Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if giver(one, "dana", now) != "" || giver(two, "", now) != "" || giver(two, "dana", now) != "dana" {
+		t.Error("alone, by two, or with another there: one of them is wrong")
+	}
+	if err := s.NoteAdministrators(Administrators(two), Administrators(one), now); err != nil {
+		t.Fatal(err)
+	}
+	if giver(one, "dana", now.Add(time.Hour)) != "dana" || giver(one, "dana", now.Add(Settle+time.Hour)) != "" {
+		t.Error("the day after the other administrator was removed is not kept")
+	}
+}

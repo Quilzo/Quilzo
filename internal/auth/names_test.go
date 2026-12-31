@@ -3,7 +3,10 @@
 
 package auth
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A name with a mark nobody sees is refused, and one spelt with a joiner
 // its script needs is not.
@@ -39,5 +42,15 @@ func TestNamesThatReadTheSameAreSaidTo(t *testing.T) {
 	}
 	if p.ReadsLikeWords("ravi") != "" || p.ReadsLikeWords("Ravi") == "" {
 		t.Error("the words do not follow what was found")
+	}
+	// Drawn the same, so the words say which of the two is which.
+	if said := p.ReadsLikeWords("rav\u0456"); !strings.Contains(said, "This one has a Cyrillic '\u0456' in it") {
+		t.Errorf("what tells them apart is not said: %s", said)
+	}
+	if err := p.Grant(Binding{Principal: "rav\u0456", Role: RoleAuthor, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	if said := p.ReadsLikeWords("ravi"); !strings.Contains(said, "The other one has a Cyrillic") {
+		t.Errorf("what tells them apart is not said: %s", said)
 	}
 }

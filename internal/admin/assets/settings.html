@@ -70,13 +70,12 @@
         {{if or .Setting.Weaker .Setting.TurnedOff}}<input name="reason" placeholder="Reason"
           size="14" aria-label="Reason for weakening {{.Setting.Key}}">{{end}}
         <button type="submit">Set</button>
+        {{if and .Overriden .Setting.TurnedOff}}<button type="submit" name="reset" value="1" class="btn-text">Reset<span class="visually-hidden"> {{.Setting.Key}}</span></button>{{end}}
       </form>
-      {{if .Overriden}}
+      {{if and .Overriden (not .Setting.TurnedOff)}}
       <form method="post" action="/settings/save" class="inline">
         <input type="hidden" name="key" value="{{.Setting.Key}}">
         <input type="hidden" name="reset" value="1">
-        {{if .Setting.TurnedOff}}<input name="reason" placeholder="Reason"
-          size="14" aria-label="Reason for resetting {{.Setting.Key}}">{{end}}
         <button type="submit" class="btn-text">Reset<span class="visually-hidden"> {{.Setting.Key}}</span></button>
       </form>
       {{end}}

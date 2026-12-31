@@ -16,7 +16,6 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
-	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/seckit"
@@ -443,19 +442,16 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	s.withoutScript(w, r, p, line)
 }
 
-// loneGiver is who gave p their way in on their own word, when another
-// administrator could have agreed to it or was removed a moment ago
-// (dual.OthersAdminister, dual.Settle).
+// loneGiver is who gave p their way in on their own word (dual.LoneGiver).
 func (s *Server) loneGiver(p principal) string {
-	if p.GivenBy == "" || dual.OthersAdminister(s.PolicyNow(), p.GivenBy) {
+	if s.Dual == nil || s.Dual.Store == nil {
 		return p.GivenBy
 	}
-	if s.Dual != nil && s.Dual.Store != nil {
-		if rm, err := s.Dual.Store.Settling(time.Now()); err != nil || rm != nil {
-			return p.GivenBy
-		}
+	by, err := s.Dual.Store.LoneGiver(s.PolicyNow(), p.GivenBy, time.Now())
+	if err != nil {
+		return p.GivenBy
 	}
-	return ""
+	return by
 }
 
 // reviewToApprove is the proposal p may approve now, and the decision it
