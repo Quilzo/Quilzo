@@ -116,11 +116,11 @@ func (a *App) told(which int, off bool) {
 func Lone(name string) bool {
 	const already = syscall.Errno(183)
 	// The handle is kept open for as long as the program runs.
-	h, _, err := createMutex.Call(0, 0, wincom.Wide(`Local\Quilzo.`+name))
+	h, _, err := createMutex.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide(`Local\Quilzo.`+name))))
 	if h == 0 || err != already {
 		return true
 	}
-	if in, _, _ := findWindow.Call(messages, 0, wincom.Wide(inboxName), 0); in != 0 {
+	if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
 		_, _, _ = allowFront.Call(^uintptr(0))
 		_, _, _ = postMessage.Call(in, wmShow, 0, 0)
 	}
@@ -141,5 +141,5 @@ func Alone() {
 // Say shows a few words in a box of Windows' own, for when there is no
 // window to say them in.
 func Say(title, text string) {
-	_, _, _ = messageBox.Call(0, wincom.Wide(text), wincom.Wide(title), 0x40)
+	_, _, _ = messageBox.Call(0, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), 0x40)
 }

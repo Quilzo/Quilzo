@@ -563,3 +563,17 @@ func TestServe(t *testing.T) {
 	}
 	_ = s.Close()
 }
+
+func TestNumbersAreWhole(t *testing.T) {
+	for _, c := range []struct {
+		name, n string
+		want    bool
+	}{
+		{"ticket 42.pdf", "42", true}, {"ticket 042.pdf", "42", true}, {"ticket 142.pdf", "42", false},
+		{"ticket 1042.pdf", "42", false}, {"ticket 423.pdf", "42", false}, {"142 of 42", "42", true}, {"42", "42", true},
+	} {
+		if got := whole(c.name, c.n); got != c.want {
+			t.Errorf("%q in %q: %v", c.n, c.name, got)
+		}
+	}
+}

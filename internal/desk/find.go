@@ -72,11 +72,12 @@ func (d *Desk) names(want []string) []string {
 	type hit struct {
 		one
 		score int
+		part  bool // a number was only part of a longer one
 	}
 	var hits []hit
 	for _, o := range d.everything(context.Background()) {
 		name, dir := strings.ToLower(path.Base(o.name)), strings.ToLower(path.Dir(o.name))
-		score, all := 0, true
+		score, all, part := 0, true, false
 		for _, w := range want {
 			// "tickets" finds "ticket" as well.
 			stem := w
@@ -84,6 +85,9 @@ func (d *Desk) names(want []string) []string {
 				stem = strings.TrimSuffix(w, "s")
 			}
 			switch {
+			case number(w) && strings.Contains(name, w):
+				score += 3
+				part = part || !whole(name, w)
 			case strings.Contains(name, stem):
 				score += 3
 			case strings.Contains(dir, stem):
@@ -96,23 +100,51 @@ func (d *Desk) names(want []string) []string {
 			score += 100
 		}
 		if score > 0 {
-			hits = append(hits, hit{o, score})
+			hits = append(hits, hit{o, score, part})
 		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
 		if hits[i].score != hits[j].score {
 			return hits[i].score > hits[j].score
 		}
+		if hits[i].part != hits[j].part {
+			return !hits[i].part
+		}
 		return hits[i].mod.After(hits[j].mod)
 	})
 	var out []string
 	for _, h := range hits[:min(len(hits), maxFound)] {
-		if h.score < 100 && hits[0].score >= 100 {
+		if h.score < 100 && hits[0].score >= 100 || h.part && !hits[0].part {
 			break
 		}
 		out = append(out, h.name)
 	}
 	return out
+}
+
+func number(w string) bool {
+	return strings.Trim(w, "0123456789") == ""
+}
+
+// whole reports whether a number is in a name by itself: 42 is in "ticket
+// 42" and in "ticket 042", and not in "ticket 142".
+func whole(name, n string) bool {
+	digit := func(i int) bool { return i >= 0 && i < len(name) && name[i] >= '0' && name[i] <= '9' }
+	for at := 0; ; {
+		i := strings.Index(name[at:], n)
+		if i < 0 {
+			return false
+		}
+		i += at
+		from := i
+		for from > 0 && name[from-1] == '0' {
+			from--
+		}
+		if !digit(from-1) && !digit(i+len(n)) {
+			return true
+		}
+		at = i + 1
+	}
 }
 
 // find looks for a file, by name, or in what the papers say as well. The

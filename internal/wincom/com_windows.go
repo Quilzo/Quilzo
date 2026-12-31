@@ -23,7 +23,11 @@ const (
 // Object is one of COM's.
 type Object struct{ table *[128]uintptr }
 
-// Call calls a method and gives its error, if it is one.
+// Call calls a method and gives its error, if it is one. What is pointed at
+// in its arguments stays where it is until the call is over, though Windows
+// calls back into this program meanwhile and its stack is moved.
+//
+//go:uintptrescapes
 func (o *Object) Call(method int, args ...uintptr) error {
 	if o == nil {
 		return HResult(NotImplemented)
@@ -87,9 +91,6 @@ func (o *Object) Get(method int) *Object {
 	return p
 }
 
-// PtrTo is where something of ours lies, for a call that fills it.
-func PtrTo[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
-
 func FromWide(p *uint16) string {
 	if p == nil {
 		return ""
@@ -101,12 +102,15 @@ func FromWide(p *uint16) string {
 	return syscall.UTF16ToString(unsafe.Slice(p, n))
 }
 
-func Wide(s string) uintptr {
+// Wide is a string as Windows takes it. A call is given it as
+// uintptr(unsafe.Pointer(Wide(s))), written in the call itself: only so is
+// it kept until the call is over.
+func Wide(s string) *uint16 {
 	p, err := syscall.UTF16PtrFromString(s)
 	if err != nil {
 		p = new(uint16)
 	}
-	return uintptr(unsafe.Pointer(p))
+	return p
 }
 
 // Handler is an object of ours that Windows calls when something has

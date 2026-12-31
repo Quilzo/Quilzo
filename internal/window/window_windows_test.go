@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/wincom"
 )
@@ -193,7 +194,7 @@ func TestAWindow(t *testing.T) {
 			// The process all windows share is ended. They come back.
 			var pid uint32
 			c := make(chan struct{})
-			a.do(func() { _ = w.view.Call(viewBrowserPID, wincom.PtrTo(&pid)); close(c) })
+			a.do(func() { _ = w.view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))); close(c) })
 			<-c
 			if out, err := exec.Command("taskkill", "/F", "/T", "/PID", fmt.Sprint(pid)).CombinedOutput(); err != nil {
 				t.Errorf("%v %s", err, out)

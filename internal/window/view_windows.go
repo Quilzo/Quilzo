@@ -183,7 +183,7 @@ func (a *App) view(then func()) error {
 		return 0
 	})
 	const installed = 1
-	r, _, _ := syscall.SyscallN(create, 1, installed, wincom.Wide(a.profile), uintptr(unsafe.Pointer(theOptions())), h.Ptr())
+	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(a.profile))), uintptr(unsafe.Pointer(theOptions())), h.Ptr())
 	if err := wincom.Result(r); err != nil {
 		h.Done()
 		return fmt.Errorf("the part of Windows that shows pages does not start: %w", err)

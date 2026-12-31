@@ -6,10 +6,11 @@
 //	go run ./scripts/desktop resource VERSION
 //	go run ./scripts/desktop store VERSION ARCH QUILZO.EXE FOLDER
 //
-// resource writes cmd/quilzo/rsrc_windows_ARCH.syso, which `go build` links
-// in: the icon, the name, publisher and version Windows shows for a file, and
-// a manifest that asks for no more than the person has. Without them a
-// program is a nameless file, to the person and to whoever scans it.
+// resource writes rsrc_windows_ARCH.syso into cmd/quilzo and cmd/quilzo-pc,
+// which `go build` links in: the icon, the name, publisher and version
+// Windows shows for a file, and a manifest that asks for no more than the
+// person has. Without them a program is a nameless file, to the person and to
+// whoever scans it.
 //
 // store lays out FOLDER as the package the Microsoft Store takes, for
 // makeappx to pack. The Store signs what it hands out, so Windows opens it
@@ -62,8 +63,10 @@ func run(args []string) error {
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(filepath.Join("cmd", "quilzo", "rsrc_windows_"+arch+".syso"), b, 0o644); err != nil {
-				return err
+			for _, program := range []string{"quilzo", "quilzo-pc"} {
+				if err := os.WriteFile(filepath.Join("cmd", program, "rsrc_windows_"+arch+".syso"), b, 0o644); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

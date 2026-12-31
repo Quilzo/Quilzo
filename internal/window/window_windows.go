@@ -41,6 +41,9 @@ var (
 	isIconic          = user32.NewProc("IsIconic")
 	getClientRect     = user32.NewProc("GetClientRect")
 	setWindowPos      = user32.NewProc("SetWindowPos")
+	windowRect        = user32.NewProc("GetWindowRect")
+	monitorOf         = user32.NewProc("MonitorFromWindow")
+	monitorInfo       = user32.NewProc("GetMonitorInfoW")
 	setWindowText     = user32.NewProc("SetWindowTextW")
 	loadIcon          = user32.NewProc("LoadIconW")
 	loadCursor        = user32.NewProc("LoadCursorW")
@@ -223,13 +226,13 @@ func (a *App) classes() error {
 			background             uintptr
 			menu, name             uintptr
 			small                  uintptr
-		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: wincom.Wide(name)}
+		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: uintptr(unsafe.Pointer(wincom.Wide(name)))}
 		c.size = uint32(unsafe.Sizeof(c))
 		if r, _, err := registerClass.Call(uintptr(unsafe.Pointer(&c))); r == 0 && err != syscall.Errno(1410) { // there already
 			return fmt.Errorf("a window cannot be made: %w", err)
 		}
 	}
-	h, _, err := createWindow.Call(0, wincom.Wide(inboxName), 0, 0, 0, 0, 0, 0, messages, 0, self, 0)
+	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0, 0, 0, 0, 0, 0, messages, 0, self, 0)
 	if h == 0 {
 		return fmt.Errorf("a window cannot be made: %w", err)
 	}
@@ -329,7 +332,7 @@ func (a *App) open(o Options) (*Window, error) {
 	if len(a.windows) == 0 {
 		a.dark = isDark()
 	}
-	h, _, err := createWindow.Call(0, wincom.Wide(className), wincom.Wide(o.Title), overlapped, useDefault, useDefault,
+	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wincom.Wide(className))), uintptr(unsafe.Pointer(wincom.Wide(o.Title))), overlapped, useDefault, useDefault,
 		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
 	if h == 0 {
 		return nil, fmt.Errorf("the window cannot be made: %w", err)
@@ -338,12 +341,34 @@ func (a *App) open(o Options) (*Window, error) {
 	a.windows[h] = w
 	w.name()
 	w.paint()
+	w.fit()
 	_, _, _ = showWindow.Call(h, 1)
 	if err := w.attach(); err != nil {
 		_, _, _ = destroyWindow.Call(h)
 		return nil, err
 	}
 	return w, nil
+}
+
+// fit keeps a new window inside its screen, above the taskbar.
+func (w *Window) fit() {
+	var now rect
+	screen := struct {
+		size       uint32
+		all, clear rect
+		flags      uint32
+	}{size: 40}
+	on, _, _ := monitorOf.Call(w.hwnd, 2)
+	if ok, _, _ := monitorInfo.Call(on, uintptr(unsafe.Pointer(&screen))); ok == 0 {
+		return
+	}
+	if ok, _, _ := windowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&now))); ok == 0 {
+		return
+	}
+	c := screen.clear
+	wide, high := min(now.right-now.left, c.right-c.left), min(now.bottom-now.top, c.bottom-c.top)
+	x, y := max(c.left, min(now.left, c.right-wide)), max(c.top, min(now.top, c.bottom-high))
+	_, _, _ = setWindowPos.Call(w.hwnd, 0, uintptr(x), uintptr(y), uintptr(wide), uintptr(high), 0x14)
 }
 
 // name gives the window its own place in the taskbar.
@@ -361,7 +386,7 @@ func (w *Window) name() {
 	value := struct {
 		kind  uint16
 		_     [6]byte
-		text  uintptr
+		text  *uint16
 		other uintptr
 	}{kind: 31, text: wincom.Wide("Quilzo." + w.o.ID)}
 	_ = p.Call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
@@ -454,7 +479,7 @@ func (w *Window) wake() {
 // window.chrome.webview. It is how something new comes to a page that has
 // not asked.
 func (w *Window) Tell(json string) {
-	w.app.do(func() { _ = w.view.Call(32, wincom.Wide(json)) })
+	w.app.do(func() { _ = w.view.Call(32, uintptr(unsafe.Pointer(wincom.Wide(json)))) })
 }
 
 // Script runs a script in the page, and gives what it comes to as JSON. It is
@@ -472,7 +497,7 @@ func (w *Window) Script(js string, done func(json string, err error)) {
 			done(wincom.FromWide(*(**uint16)(unsafe.Pointer(&p))), wincom.Result(r))
 			return 0
 		})
-		if err := w.view.Call(viewScript, wincom.Wide(js), h.Ptr()); err != nil {
+		if err := w.view.Call(viewScript, uintptr(unsafe.Pointer(wincom.Wide(js))), h.Ptr()); err != nil {
 			h.Done()
 			done("", err)
 		}
@@ -531,7 +556,7 @@ func (w *Window) attach() error {
 		w.listen()
 		w.app.watch(w.view)
 		w.sized(false)
-		_ = w.view.Call(viewNavigate, wincom.Wide(w.at))
+		_ = w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(w.at))))
 		return 0
 	})
 	if err := w.app.env.Call(envCreateController, w.hwnd, h.Ptr()); err != nil {
@@ -549,7 +574,7 @@ func (a *App) watch(view *wincom.Object) {
 		return
 	}
 	var pid uint32
-	if view.Call(viewBrowserPID, wincom.PtrTo(&pid)) != nil || pid == 0 {
+	if view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))) != nil || pid == 0 {
 		return
 	}
 	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
@@ -635,7 +660,7 @@ func (w *Window) listen() {
 	add(viewOnAsk, func(args *wincom.Object) { _ = args.Call(7, 2) }) // camera, place and the like: no
 	add(viewOnTitle, func(*wincom.Object) {
 		if t := w.view.Text(viewGetTitle); t != "" {
-			_, _, _ = setWindowText.Call(w.hwnd, wincom.Wide(t))
+			_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(t))))
 		}
 	})
 	add(viewOnClose, func(*wincom.Object) { w.Close() })
@@ -644,7 +669,7 @@ func (w *Window) listen() {
 		_ = args.Call(3, uintptr(unsafe.Pointer(&kind)))
 		w.fell(kind)
 	})
-	_ = w.view.Call(viewFilter, wincom.Wide("*"), 0)
+	_ = w.view.Call(viewFilter, uintptr(unsafe.Pointer(wincom.Wide("*"))), 0)
 	add(viewOnRequest, w.request)
 }
 
@@ -799,8 +824,8 @@ func (w *Window) answer(args *wincom.Object, out *reply) {
 	s := wincom.Stream(out.body.Bytes())
 	defer s.Release()
 	var p *wincom.Object
-	if w.app.env.Call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), wincom.Wide(http.StatusText(out.status)),
-		wincom.Wide(strings.TrimSuffix(h.String(), "\r\n")), uintptr(unsafe.Pointer(&p))) != nil {
+	if w.app.env.Call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), uintptr(unsafe.Pointer(wincom.Wide(http.StatusText(out.status)))),
+		uintptr(unsafe.Pointer(wincom.Wide(strings.TrimSuffix(h.String(), "\r\n")))), uintptr(unsafe.Pointer(&p))) != nil {
 		return
 	}
 	_ = args.Call(5, uintptr(unsafe.Pointer(p)))
