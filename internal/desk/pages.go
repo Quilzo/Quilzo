@@ -39,9 +39,16 @@ var pageCSS []byte
 //go:embed desk.js
 var pageJS []byte
 
-// maxRows bounds the files listed in one group: a list nobody reads to the
-// end only makes the page slow. The group's count is of all of them.
+// maxRows is how many files of a group are listed at first, and how many more
+// each time somebody asks. The group's count is of all of them.
 const maxRows = 200
+
+// ident is a name for something on the page that stays the same while the
+// page changes, whatever the folder is called.
+func ident(kind, s string) string { return "i" + mark([]byte(kind+"\x00"+s)) }
+
+// room is how many files of a list are shown now. The lock is held.
+func (d *Desk) room(list string) int { return maxRows + d.rows[list] }
 
 var page = template.Must(template.New("desk").Funcs(template.FuncMap{
 	"icon": func(name string) template.HTML { return template.HTML(icons.SVG(name, "rounded")) }, // #nosec G203 -- the program's own drawings
@@ -65,9 +72,19 @@ var page = template.Must(template.New("desk").Funcs(template.FuncMap{
 	"place": func(s string) string {
 		return strings.NewReplacer("/{year}", "", "/{month}", "", "/", " › ").Replace(s)
 	},
-	// id is a name for something on the page that stays the same while the
-	// page changes, whatever the folder is called.
-	"id": func(kind, s string) string { return "i" + mark([]byte(kind+"\x00"+s)) },
+	"id": ident,
+	"list": func(name string, more int) any {
+		return struct {
+			Name string
+			More int
+		}{name, more}
+	},
+	"papers": func(n int) string {
+		if n == 1 {
+			return "1 paper"
+		}
+		return strconv.Itoa(n) + " papers"
+	},
 }).Parse(pageHTML))
 
 func mark(b []byte) string {
@@ -96,6 +113,7 @@ type view struct {
 	Unread            bool
 	Rules             []ruleView
 	Talking           bool
+	Note              string // what came of the last press, on a page without the talk
 }
 
 type turnView struct {
@@ -108,6 +126,7 @@ type turnView struct {
 	Last   bool
 	Auto   bool
 	Offer  bool
+	Back   *runView // the last run, where something of it can be put back
 }
 
 type planView struct {
@@ -133,6 +152,7 @@ type whyView struct {
 	Why   string
 	Names []string
 	More  int
+	List  string // its name, to ask for more of it
 }
 
 type workView struct {
@@ -151,6 +171,9 @@ type runView struct {
 	One                   string
 	Gone                  []string
 	Folder                string
+	Left                  []whyView // what was looked at and left, and why
+	LeftN, Unknown        int
+	Missed                bool // one was not where it was put, when it was wanted back
 }
 
 type doneGroup struct {
@@ -224,7 +247,14 @@ func (d *Desk) Handler() http.Handler {
 	})
 }
 
-func (d *Desk) show(w http.ResponseWriter, r *http.Request) { d.draw(w, r.URL.Path) }
+func (d *Desk) show(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Part") == "" && r.URL.RawQuery != "told" { // a page opened anew has nothing to tell of
+		d.mu.Lock()
+		d.since = 0
+		d.mu.Unlock()
+	}
+	d.draw(w, r.URL.Path)
+}
 
 // wait answers with the page when it is another than the one that asks has,
 // or after a while. Only a page that shows work being done asks.
@@ -263,16 +293,22 @@ func (d *Desk) act(fn func(url.Values) error) http.HandlerFunc {
 			http.Error(w, "this page is from before Quilzo was started again; open it once more", http.StatusForbidden)
 			return
 		}
-		d.mu.Lock()
-		if err := fn(r.PostForm); err != nil {
-			d.add(turn{Say: "That did not work: " + plain(err) + "."})
-		}
-		d.mu.Unlock()
 		at := r.PostForm.Get("at")
 		if at != "/did" && at != "/sorter" {
 			at = "/"
 		}
+		d.mu.Lock()
+		if d.since = 0; at != "/" {
+			d.since = d.last + 1
+		}
+		if err := fn(r.PostForm); err != nil {
+			d.add(turn{Say: "That did not work: " + plain(err) + "."})
+		}
+		d.mu.Unlock()
 		if r.Header.Get("X-Part") == "" {
+			if at != "/" {
+				at += "?told"
+			}
 			http.Redirect(w, r, at, http.StatusSeeOther)
 			return
 		}
@@ -288,6 +324,13 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 			d.leave()
 			d.shut()
 			d.talk = talk{At: d.o.Now()}
+			d.touch()
+			return nil
+		},
+		"more": func(f url.Values) error {
+			if len(f.Get("list")) < 20 && len(d.rows) < 1000 {
+				d.rows[f.Get("list")] += maxRows
+			}
 			d.touch()
 			return nil
 		},
@@ -359,6 +402,14 @@ func (d *Desk) flip(folder, name string) error {
 // unsure begins with the files nobody could tell, one after another.
 func (d *Desk) unsure() {
 	begin := func(p *plan) {
+		if p.at >= len(p.asked) { // those that were passed over can be asked about once more
+			p.asked, p.at = nil, 0
+			for _, l := range p.base.Left {
+				if l.Why == tidy.Unknown {
+					p.asked = append(p.asked, l.Name)
+				}
+			}
+		}
 		if p.at >= len(p.asked) {
 			d.add(turn{Say: "There is no file left that I could not tell."})
 			return
@@ -533,6 +584,9 @@ func (d *Desk) see(at string) *view {
 	}
 	v.Word = v.Mood
 	v.Cleans = d.o.Shell != nil && d.o.Shell.Cleans()
+	if at != "/" {
+		v.Note = d.told()
+	}
 	switch at {
 	case "/did":
 		v.At, v.Screen, v.Unread = at, "did", d.unread
@@ -563,6 +617,33 @@ func (d *Desk) see(at string) *view {
 	return v
 }
 
+// told is what came of what was last pressed, in one sentence, for a page
+// that does not show the talk it is written in.
+func (d *Desk) told() string {
+	if d.since == 0 {
+		return ""
+	}
+	for i := len(d.talk.Turns) - 1; i >= 0 && d.talk.Turns[i].ID >= d.since; i-- {
+		t := d.talk.Turns[i]
+		r := d.runs[t.Run]
+		switch {
+		case t.Card == "work":
+			return ""
+		case t.Say != "":
+			return t.Say
+		case t.Card == "back" && r != nil:
+			if one := d.run(r, t.One).One; one != "" {
+				return "“" + one + "” is back where it was."
+			}
+			if n := r.Count(tidy.Moved); n > 0 {
+				return files(r.Count(tidy.Back)) + " put back. " + files(n) + " could not be."
+			}
+			return "All " + strconv.Itoa(r.Count(tidy.Back)) + " are back where they were."
+		}
+	}
+	return ""
+}
+
 func (d *Desk) turn(t turn, last bool) turnView {
 	v := turnView{turn: t, Last: last, Auto: d.set.Auto}
 	switch t.Card {
@@ -591,6 +672,21 @@ func (d *Desk) turn(t turn, last bool) turnView {
 		}
 		v.Done = d.run(r, t.One)
 		v.Offer = t.Card == "done" && last && !d.set.Auto && v.Done.Put > 0
+		if t.Card == "done" {
+			why := map[string][]string{}
+			for _, l := range r.Left {
+				if why[l.Why] = append(why[l.Why], l.Name); l.Why == tidy.Unknown {
+					v.Done.Unknown++
+				}
+			}
+			v.Done.Left, v.Done.LeftN = d.whys(why, "left"+r.ID), len(r.Left)
+		}
+	case "canback":
+		if len(d.order) > 0 {
+			if r := d.runs[d.order[0]]; r.Count(tidy.Moved) > 0 {
+				v.Back = d.run(r, 0)
+			}
+		}
 	case "found":
 		for _, name := range t.Found {
 			h := hitView{Name: name, Icon: iconFor(name), Opens: canOpen(name)}
@@ -642,7 +738,7 @@ func (d *Desk) planView() *planView {
 		if gv.On && !stay {
 			v.Count++
 		}
-		if len(gv.Files) < maxRows {
+		if len(gv.Files) < d.room(ident("d", g)) {
 			gv.Files = append(gv.Files, fileView{m.From, m.To, m.Why, stay})
 		} else {
 			gv.More++
@@ -662,16 +758,16 @@ func (d *Desk) planView() *planView {
 		why[l.Why] = append(why[l.Why], l.Name)
 	}
 	v.Stay = len(p.base.Left)
-	v.Why = whys(why)
+	v.Why = d.whys(why, "plan")
 	return v
 }
 
-func whys(m map[string][]string) []whyView {
+func (d *Desk) whys(m map[string][]string, of string) []whyView {
 	var out []whyView
 	for w, names := range m {
-		v := whyView{Why: w, Names: names}
-		if len(names) > maxRows {
-			v.Names, v.More = names[:maxRows], len(names)-maxRows
+		v := whyView{Why: w, Names: names, List: ident(of, w)}
+		if n := d.room(v.List); len(names) > n {
+			v.Names, v.More = names[:n], len(names)-n
 		}
 		out = append(out, v)
 	}
@@ -710,7 +806,8 @@ func (d *Desk) run(r *tidy.Run, one int) *runView {
 		if m.State == tidy.Moved {
 			gv.Count++
 		}
-		if len(gv.Files) < maxRows {
+		v.Missed = v.Missed || m.State == tidy.Moved && strings.HasPrefix(m.Said, "not put back: it is no longer")
+		if len(gv.Files) < d.room(ident(r.ID, g)) {
 			gv.Files = append(gv.Files, doneFile{N: m.N, Name: m.From, To: m.To, State: string(m.State), Said: m.Said, Moved: m.State == tidy.Moved})
 		} else {
 			gv.More++
@@ -725,7 +822,7 @@ func (d *Desk) run(r *tidy.Run, one int) *runView {
 	if len(v.Groups) == 1 {
 		v.Folder = v.Groups[0].Folder
 	}
-	v.Stays = whys(why)
+	v.Stays = d.whys(why, "stays"+r.ID)
 	return v
 }
 

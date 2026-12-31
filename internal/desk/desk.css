@@ -58,6 +58,7 @@ button, a.soft, a.row { cursor: pointer; }
 .row.begin:active { border-radius: var(--shape-md); background: color-mix(in srgb, var(--on-primary-container) var(--state-press), var(--primary-container)); }
 .talks .row { flex-wrap: wrap; align-content: center; gap: 0 .7rem; border-radius: var(--shape-lg); font-weight: var(--weight-regular); }
 .talks span { flex: 1 0 100%; }
+.earlier { display: none; }
 .foot { margin-top: auto; padding: 1rem 1rem 0; display: flex; gap: .6rem; align-items: center; color: var(--on-surface-variant); font: var(--body-md); }
 .foot .icon { width: 20px; height: 20px; }
 
@@ -172,6 +173,10 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .send:hover { background: color-mix(in srgb, var(--on-primary) var(--state-hover), var(--primary)); }
 .send:active { border-radius: var(--shape-md); }
 
+/* what came of a press, on a page without the talk */
+.told { max-width: 46rem; width: calc(100% - 4rem); margin: 1rem auto 0; padding: .8rem 1.25rem; border-radius: var(--shape-lg-inc); background: var(--secondary-container); color: var(--on-secondary-container); }
+.told:empty { padding: 0; margin: 0 auto; }
+
 /* what was done, and the agent's own page */
 .paper { display: flex; flex-direction: column; gap: 1.1rem; padding-bottom: 3rem; }
 .lead { font: var(--title-lg); font-size: 1.125rem; line-height: 1.5; font-weight: var(--weight-regular); color: var(--on-surface-variant); max-width: 40rem; }
@@ -193,14 +198,14 @@ details[open] > summary .chev { transform: rotate(90deg); }
 @media (max-width: 52rem) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .side { flex-direction: row; align-items: center; padding: .4rem .75rem; overflow-x: auto; }
-  .side h2, .talks, .foot, .side .row small { display: none; }
+  .side h2, .side .talks, .foot { display: none; }
   .side .row { width: auto; white-space: nowrap; min-height: 48px; }
   .name { padding: .3rem .6rem; }
   main { margin: 0; border-radius: var(--shape-xl) var(--shape-xl) 0 0; }
   .scroll { padding: 1.4rem 1rem 1rem; }
   h1 { font: var(--display-sm); font-weight: var(--weight-medium); }
   .ask { padding-inline: 1rem; } .send { right: 1.5rem; }
-  .terms { grid-template-columns: 1fr; }
+  .terms { grid-template-columns: 1fr; } .earlier { display: block; }
   .hits > li { grid-template-columns: auto minmax(0, 1fr); } .two { grid-column: 2; justify-content: flex-start; padding-top: .3rem; } .two .plain:first-child { padding-left: 0; }
   .names li { flex-wrap: wrap; } .names li > span { flex: 1 1 12rem; }
 }

@@ -8,7 +8,24 @@
 (() => {
   const body = document.body;
   const at = () => body.dataset.at;
-  let waiting = null, last = 0;
+  let waiting = null, last = 0, held = false;
+
+  // A button that is being pressed is not changed under the finger, and the
+  // second click of a double click is no second wish.
+  for (const [on, off] of [['pointerdown', 'pointerup'], ['keydown', 'keyup']]) {
+    addEventListener(on, e => { held = !!e.target.closest?.('button') && (on === 'pointerdown' || e.key === ' '); }, true);
+    addEventListener(off, () => { setTimeout(() => { held = false; }, 0); }, true);
+  }
+  addEventListener('pointercancel', () => { held = false; }, true);
+  // The browser counts anew when the button was drawn anew, so this counts.
+  let once = { t: -1e9 };
+  addEventListener('click', e => {
+    if (!e.detail || !e.target.closest?.('button')) return; // a key, or no button
+    const twice = e.timeStamp - once.t < 450 && Math.hypot(e.clientX - once.x, e.clientY - once.y) < 12;
+    once = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (twice) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  const letGo = async () => { while (held) await new Promise(ok => setTimeout(ok, 40)); };
 
   const opened = root => new Set([...root.querySelectorAll('details[open][id]')].map(d => d.id));
   const focused = () => {
@@ -41,6 +58,7 @@
       const hello = document.getElementById('hello');
       if (hello && !next.getElementById('hello')) hello.remove();
       if (!hello && next.getElementById('hello')) { thread.before(next.getElementById('hello')); }
+      else if (hello && next.getElementById('hello') && hello.innerHTML !== next.getElementById('hello').innerHTML) hello.replaceChildren(...next.getElementById('hello').childNodes);
       const have = new Map([...thread.children].map(a => [a.id, a]));
       let before = null;
       for (const a of [...fresh.children]) {
@@ -50,6 +68,12 @@
           a.classList.add('new'); keep(a);
           before ? before.after(a) : thread.prepend(a);
           came.push(a); before = a;
+        } else if (o.dataset.kind === 'work' && a.dataset.kind === 'work') {
+          // Only the count changes: the button stays the same button.
+          const was = o.querySelectorAll('.work p, .work .quiet'), now = a.querySelectorAll('.work p, .work .quiet');
+          if (was[0].firstChild.data !== now[0].firstChild.data) was[0].firstChild.data = now[0].firstChild.data;
+          if (was[1].textContent !== now[1].textContent) was[1].textContent = now[1].textContent;
+          before = o;
         } else if (o.innerHTML !== a.innerHTML) {
           keep(a);
           if (o.dataset.kind !== a.dataset.kind) came.push(a);
@@ -60,15 +84,17 @@
     } else if (next.getElementById('paper')) {
       const paper = next.getElementById('paper');
       keep(paper);
-      document.getElementById('paper').replaceWith(paper);
+      if (paper.innerHTML !== document.getElementById('paper').innerHTML) document.getElementById('paper').replaceWith(paper);
+      const note = document.getElementById('note'), said = next.getElementById('note').textContent;
+      if (note.textContent !== said) note.textContent = said;
     }
 
-    if (had && !document.activeElement?.closest?.('main')) {
+    if (had && (!document.activeElement || document.activeElement === body)) {
       const all = [...document.querySelectorAll('main button, main a, main summary, main input')];
       const same = (had.id && document.getElementById(had.id)) ||
         all.find(e => (e.getAttribute('aria-label') || e.textContent) === had.name && e.closest('article')?.id === had.article);
-      const then = same || came.at(-1)?.querySelector('h3, button') || document.getElementById('text');
-      if (then) { if (then.tagName === 'H3') then.tabIndex = -1; then.focus({ preventScroll: true }); }
+      const then = same || came.at(-1)?.querySelector('h3, button') || document.getElementById('text') || document.querySelector('main h1');
+      if (then) { if (/^H\d$/.test(then.tagName)) then.tabIndex = -1; then.focus({ preventScroll: true }); }
     }
     if (came.length && scroll) {
       const a = came.at(-1), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,8 +125,10 @@
     const mine = ++last;
     try {
       const r = await fetch('/wait?v=' + body.dataset.v + '&at=' + encodeURIComponent(at()), { signal: waiting.signal });
+      const html = await r.text();
+      await letGo();
       waiting = null;
-      if (r.ok && mine === last) put(await r.text(), false);
+      if (r.ok && mine === last) put(html, false);
     } catch (e) {
       waiting = null;
       if (e.name !== 'AbortError') setTimeout(look, 1000);
@@ -109,7 +137,7 @@
 
   async function look() {
     try {
-      const r = await fetch(at());
+      const r = await fetch(at(), { headers: { 'X-Part': '1' } });
       if (r.ok) put(await r.text(), false);
     } catch { /* the window is closing */ }
   }

@@ -173,7 +173,9 @@ func (p *person) send(to string, v url.Values) *person {
 		p.t.Fatalf("%s: %d %s", to, w.Code, w.Body)
 	}
 	p.d.idle.Wait()
-	return p.go_(w.Header().Get("Location"))
+	p.go_(w.Header().Get("Location"))
+	p.at = strings.TrimSuffix(p.at, "?told")
+	return p
 }
 
 func (p *person) say(s string) *person {

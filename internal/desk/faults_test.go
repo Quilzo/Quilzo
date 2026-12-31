@@ -4,6 +4,7 @@
 package desk
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,4 +179,88 @@ func TestPoints(t *testing.T) {
 			t.Errorf("%s: %d points, want %d", name, got, c.want)
 		}
 	}
+}
+
+func TestAQuestionAboutPuttingBackMovesNothing(t *testing.T) {
+	p := seated(t)
+	p.say("sort").say("yes, please")
+	before := tree(t, p.d.folder.Dir())
+	for _, s := range []string{"do not put them back", "please don't undo", "can you put them back?", "how do I put it back later?", "will you put it back if I do not like it"} {
+		p.say(s).sees("Every file I moved can be put back where it was.", "Put these 10 back")
+		if !same(before, tree(t, p.d.folder.Dir())) {
+			t.Fatalf("%q moved files", s)
+		}
+	}
+	p.say("please put them all back now").sees("All 10 are back where they were.")
+}
+
+func TestOkIsToWhatWasAskedLast(t *testing.T) {
+	p := seated(t)
+	p.say("sort").say("where is my boarding pass?").say("ok").sees("I would put away 10 files. Nothing has moved yet.")
+	if p.moved() {
+		t.Fatal("thanks for one answer was taken as a yes to another")
+	}
+	p.say("yes put them away").sees("Done. 10 files are put away. None is missing.", "4 files stayed where they are", "I could not tell what 3 files are, so they stay.")
+}
+
+func TestStopInOtherWords(t *testing.T) {
+	for _, s := range []string{"please stop", "stop now", "no, stop", "ok stop", "stop sorting", "wait!"} {
+		p := seated(t)
+		p.press("Show me")
+		var stopped bool
+		p.meanwhile(func() { p.d.do() }, func() {
+			stop := p.d.work.stop
+			p.d.work.stop = func() { stopped = true; stop() }
+			p.d.said(s)
+		})
+		if !stopped {
+			t.Errorf("%q stopped nothing", s)
+		}
+	}
+}
+
+func TestAnAnswerOnAPageWithoutTheTalk(t *testing.T) {
+	p := seated(t)
+	p.say("sort").say("yes")
+	p.go_("/did").press("Put holiday.mp4 back").sees("“holiday.mp4” is back where it was.")
+	if err := os.Rename(filepath.Join(p.d.folder.Dir(), "Programs"), filepath.Join(p.d.folder.Dir(), "Other")); err != nil {
+		t.Fatal(err)
+	}
+	p.press("Open the folder Programs").sees("That did not work:")
+	p.go_("/did").misses("That did not work:")
+}
+
+func TestEveryFileCanBeReached(t *testing.T) {
+	dir, state := filepath.Join(t.TempDir(), "Downloads"), t.TempDir()
+	for i := range 452 {
+		put(t, dir, fmt.Sprintf("IMG_%04d.jpg", i), fmt.Sprint(i), now.Add(-90*24*time.Hour))
+	}
+	p := sit(t, dir, state)
+	more := "Show more. 252 files are not shown yet"
+	p.press("Show me").press(more).press("Show more. 52 files are not shown yet").misses("not shown yet")
+	p.press("Leave IMG_0451.jpg here").press("Put away 451 files")
+	p.go_("/did").press("Show more. 251 files are not shown yet").press("Show more. 51 files are not shown yet").press("Put IMG_0450.jpg back").sees("“IMG_0450.jpg” is back where it was.")
+}
+
+func TestWhatWasNotReadIsSaid(t *testing.T) {
+	p := seated(t)
+	put(t, p.d.folder.Dir(), "scan.pdf", "%PDF-1.4 no words", now.Add(-90*24*time.Hour))
+	p.press("Show me") // the folder is looked at anew
+	p.meanwhile(func() { p.d.find("zebra", true) }, func() {})
+	p.sees("papers I could read says “zebra” on its first pages. 1 paper I could not read, such as scans, so it may still be there.")
+}
+
+func TestLettingItWorkAgainIsAnswered(t *testing.T) {
+	p := seated(t)
+	p.d.set.Off = true
+	p.say("sort").press("Let it work again").sees("The sorter works again.").press("Sort my Downloads").sees("Nothing has moved yet.")
+}
+
+func TestPassedOverCanBeAskedAgain(t *testing.T) {
+	p := seated(t)
+	p.press("Show me").press("Go through them with me")
+	for range 3 {
+		p.press("Leave it here")
+	}
+	p.press("Go through them with me").sees("Where does this one belong? 1 of 3")
 }

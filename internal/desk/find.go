@@ -165,14 +165,19 @@ func (d *Desk) find(want string, inside bool) {
 		all := d.everything(ctx)
 		sort.SliceStable(all, func(i, j int) bool { return all[i].mod.After(all[j].mod) })
 		var out []string
+		t := turn{Card: "found", Find: strings.Join(ws, " "), Inside: true}
 		root, err := os.OpenRoot(d.folder.Dir())
 		if err == nil {
 			defer root.Close()
 			for _, o := range all {
-				if ctx.Err() != nil || len(out) == maxFound {
+				if t.Short = ctx.Err() != nil; t.Short || len(out) == maxFound {
 					break
 				}
-				if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides || o.size > tidy.MaxInside || !o.here {
+				if k := tidy.Kind(o.name); k != tidy.Document && k != tidy.Table && k != tidy.Slides {
+					continue
+				}
+				if o.size > tidy.MaxInside || !o.here {
+					t.Unread++
 					continue
 				}
 				f, err := root.Open(filepath.FromSlash(o.name))
@@ -181,7 +186,12 @@ func (d *Desk) find(want string, inside bool) {
 				}
 				if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
 					s := strings.ToLower(read(path.Base(o.name), f, fi.Size()))
-					if !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, w) }) {
+					if s == "" && fi.Size() > 0 {
+						t.Unread++
+					} else {
+						t.Read++
+					}
+					if s != "" && !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, w) }) {
 						out = append(out, o.name)
 					}
 				}
@@ -190,7 +200,8 @@ func (d *Desk) find(want string, inside bool) {
 		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		d.ended(w, turn{Card: "found", Find: strings.Join(ws, " "), Found: out, Inside: true})
+		t.Found = out
+		d.ended(w, t)
 	})
 }
 

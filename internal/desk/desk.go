@@ -84,8 +84,10 @@ type Desk struct {
 	talk    talk
 	last    int // the number given to a turn last; none is given twice
 	runs    map[string]*tidy.Run
-	order   []string // the runs, newest first
-	unread  bool     // the log of a run could not be read
+	order   []string       // the runs, newest first
+	unread  bool           // the log of a run could not be read
+	rows    map[string]int // more rows of a list, asked for by name
+	since   int            // the first turn that tells of what was pressed on another page
 	plan    *plan
 	work    *work
 	idle    sync.WaitGroup
@@ -138,7 +140,7 @@ func New(o Options) (*Desk, error) {
 	if o.Name == "" {
 		o.Name = filepath.Base(o.Folder)
 	}
-	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}}
+	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}, rows: map[string]int{}}
 	// Settings nobody can read are put beside, and the first ones, which ask
 	// before anything moves, are used: a few switches are not worth a
 	// program that does not start.
