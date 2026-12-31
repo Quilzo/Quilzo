@@ -1,0 +1,702 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package window
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"unsafe"
+)
+
+// Windows calls a program's windows on the thread that made them, and the
+// web view answers only there. So one thread does all of that and nothing
+// else, and the work a page asks for is done beside it.
+
+var (
+	user32            = syscall.NewLazyDLL("user32.dll")
+	registerClass     = user32.NewProc("RegisterClassExW")
+	createWindow      = user32.NewProc("CreateWindowExW")
+	defWindowProc     = user32.NewProc("DefWindowProcW")
+	destroyWindow     = user32.NewProc("DestroyWindow")
+	getMessage        = user32.NewProc("GetMessageW")
+	translateMessage  = user32.NewProc("TranslateMessage")
+	dispatchMessage   = user32.NewProc("DispatchMessageW")
+	postMessage       = user32.NewProc("PostMessageW")
+	postQuit          = user32.NewProc("PostQuitMessage")
+	showWindow        = user32.NewProc("ShowWindow")
+	setForeground     = user32.NewProc("SetForegroundWindow")
+	isIconic          = user32.NewProc("IsIconic")
+	getClientRect     = user32.NewProc("GetClientRect")
+	setWindowPos      = user32.NewProc("SetWindowPos")
+	setWindowText     = user32.NewProc("SetWindowTextW")
+	loadIcon          = user32.NewProc("LoadIconW")
+	loadCursor        = user32.NewProc("LoadCursorW")
+	setDPIAware       = user32.NewProc("SetProcessDpiAwarenessContext")
+	dpiForSystem      = user32.NewProc("GetDpiForSystem")
+	kernel32          = syscall.NewLazyDLL("kernel32.dll")
+	currentThread     = kernel32.NewProc("GetCurrentThreadId")
+	moduleHandle      = kernel32.NewProc("GetModuleHandleW")
+	shell32           = syscall.NewLazyDLL("shell32.dll")
+	propertiesOf      = shell32.NewProc("SHGetPropertyStoreForWindow")
+	errThreadIsOthers = errors.New("this thread is used by something else")
+)
+
+const (
+	wmDestroy    = 0x0002
+	wmMove       = 0x0003
+	wmSize       = 0x0005
+	wmSetFocus   = 0x0007
+	wmDPIChanged = 0x02E0
+	wmApp        = 0x8000
+
+	sizeMinimized = 1
+
+	overlapped = 0x00CF0000 // a window with a title, a frame and its three buttons
+	useDefault = 0x80000000
+	messages   = ^uintptr(2) // a window nobody sees, for messages alone
+)
+
+// App is the program's side of its windows.
+type App struct {
+	profile string
+	thread  uintptr
+	inbox   uintptr // the window messages from other threads come to
+	env     *object
+	windows map[uintptr]*Window
+	falls   int
+
+	mu   sync.Mutex
+	jobs []func()
+
+	err error
+}
+
+// Window is one window.
+type Window struct {
+	app  *App
+	o    Options
+	hwnd uintptr
+	ctl  *object
+	view *object
+	ctx  context.Context
+	end  context.CancelFunc
+	// at is the page it shows, to come back to when its process has ended.
+	at string
+}
+
+// the is the one App there is: Windows' callbacks bring no more than a
+// window's number.
+var the *App
+
+// Run shows windows until the last is closed. The profile is a folder of
+// this program's own for what the web view keeps. start is called when the
+// first window can be opened.
+func Run(profile string, start func(*App) error) error {
+	if the != nil {
+		return errors.New("the windows are running already")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if r, _, _ := coInitializeEx.Call(0, 2|4); int32(r) < 0 {
+		return errThreadIsOthers
+	}
+	_, _, _ = setDPIAware.Call(^uintptr(3)) // each window for the screen it is on
+	a := &App{profile: profile, windows: map[uintptr]*Window{}}
+	a.thread, _, _ = currentThread.Call()
+	the = a
+	defer func() { the = nil }()
+	if err := a.classes(); err != nil {
+		return err
+	}
+	if err := a.view(func() {
+		if err := start(a); err != nil {
+			a.stop(err)
+		} else if len(a.windows) == 0 {
+			a.stop(nil)
+		}
+	}); err != nil {
+		return err
+	}
+	var m struct {
+		hwnd           uintptr
+		message        uint32
+		wParam, lParam uintptr
+		time           uint32
+		x, y           int32
+		private        uint32
+	}
+	for {
+		r, _, err := getMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) == -1 {
+			return err
+		}
+		if r == 0 {
+			break
+		}
+		_, _, _ = translateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
+	}
+	_, _, _ = destroyWindow.Call(a.inbox)
+	a.env.release()
+	return a.err
+}
+
+func (a *App) stop(err error) {
+	if a.err == nil {
+		a.err = err
+	}
+	_, _, _ = postQuit.Call(0)
+}
+
+// do has fn done on the windows' thread: now when this is it, soon when it
+// is not.
+func (a *App) do(fn func()) {
+	if t, _, _ := currentThread.Call(); t == a.thread {
+		fn()
+		return
+	}
+	a.mu.Lock()
+	a.jobs = append(a.jobs, fn)
+	a.mu.Unlock()
+	_, _, _ = postMessage.Call(a.inbox, wmApp, 0, 0)
+}
+
+func (a *App) work() {
+	a.mu.Lock()
+	jobs := a.jobs
+	a.jobs = nil
+	a.mu.Unlock()
+	for _, fn := range jobs {
+		fn()
+	}
+}
+
+const (
+	className = "QuilzoWindow"
+	inboxName = "QuilzoMessages"
+)
+
+var windowProc = sync.OnceValue(func() uintptr { return syscall.NewCallback(onMessage) })
+
+func (a *App) classes() error {
+	self, _, _ := moduleHandle.Call(0)
+	icon, _, _ := loadIcon.Call(self, 1)
+	if icon == 0 {
+		icon, _, _ = loadIcon.Call(0, 32512)
+	}
+	cursor, _, _ := loadCursor.Call(0, 32512)
+	for _, name := range []string{className, inboxName} {
+		c := struct {
+			size, style            uint32
+			proc                   uintptr
+			classExtra, windExtra  int32
+			instance, icon, cursor uintptr
+			background             uintptr
+			menu, name             uintptr
+			small                  uintptr
+		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: wide(name)}
+		c.size = uint32(unsafe.Sizeof(c))
+		if r, _, err := registerClass.Call(uintptr(unsafe.Pointer(&c))); r == 0 && err != syscall.Errno(1410) { // there already
+			return fmt.Errorf("a window cannot be made: %w", err)
+		}
+	}
+	h, _, err := createWindow.Call(0, wide(inboxName), 0, 0, 0, 0, 0, 0, messages, 0, self, 0)
+	if h == 0 {
+		return fmt.Errorf("a window cannot be made: %w", err)
+	}
+	a.inbox = h
+	return nil
+}
+
+func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
+	a := the
+	if a == nil {
+		r, _, _ := defWindowProc.Call(hwnd, msg, wParam, lParam)
+		return r
+	}
+	if hwnd == a.inbox && msg == wmApp {
+		a.work()
+		return 0
+	}
+	if w := a.windows[hwnd]; w != nil {
+		switch msg {
+		case wmSize:
+			w.sized(wParam == sizeMinimized)
+			return 0
+		case wmMove:
+			_ = w.ctl.call(ctlMoved)
+		case wmSetFocus:
+			_ = w.ctl.call(ctlMoveFocus, 0)
+			return 0
+		case wmDPIChanged:
+			r := (*[4]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
+			_, _, _ = setWindowPos.Call(hwnd, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0x14)
+			return 0
+		case wmDestroy:
+			w.gone()
+			return 0
+		}
+	}
+	r, _, _ := defWindowProc.Call(hwnd, msg, wParam, lParam)
+	return r
+}
+
+// Open opens a window, or brings the one with that ID to the front. It may
+// be called from anywhere.
+func (a *App) Open(o Options) (*Window, error) {
+	if err := o.validate(); err != nil {
+		return nil, err
+	}
+	type made struct {
+		w   *Window
+		err error
+	}
+	c := make(chan made, 1)
+	a.do(func() {
+		for _, w := range a.windows {
+			if w.o.ID == o.ID {
+				w.front()
+				c <- made{w, nil}
+				return
+			}
+		}
+		w, err := a.open(o)
+		c <- made{w, err}
+	})
+	m := <-c
+	return m.w, m.err
+}
+
+func (a *App) open(o Options) (*Window, error) {
+	w := &Window{app: a, o: o, at: "https://" + Host(o.ID) + "/" + strings.TrimPrefix(o.Path, "/")}
+	w.ctx, w.end = context.WithCancel(context.Background())
+	dpi, _, _ := dpiForSystem.Call()
+	if dpi == 0 {
+		dpi = 96
+	}
+	size := func(n, usual int) uintptr {
+		if n <= 0 {
+			n = usual
+		}
+		return uintptr(n) * dpi / 96
+	}
+	self, _, _ := moduleHandle.Call(0)
+	h, _, err := createWindow.Call(0, wide(className), wide(o.Title), overlapped, useDefault, useDefault,
+		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
+	if h == 0 {
+		return nil, fmt.Errorf("the window cannot be made: %w", err)
+	}
+	w.hwnd = h
+	a.windows[h] = w
+	w.name()
+	_, _, _ = showWindow.Call(h, 1)
+	if err := w.attach(); err != nil {
+		_, _, _ = destroyWindow.Call(h)
+		return nil, err
+	}
+	return w, nil
+}
+
+// name gives the window its own place in the taskbar.
+func (w *Window) name() {
+	iid := syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
+	var p *object
+	if r, _, _ := propertiesOf.Call(w.hwnd, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))); int32(r) < 0 || p == nil {
+		return
+	}
+	defer p.release()
+	key := struct {
+		set syscall.GUID
+		id  uint32
+	}{syscall.GUID{Data1: 0x9F4C2855, Data2: 0x9F79, Data3: 0x4B39, Data4: [8]byte{0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5}
+	value := struct {
+		kind  uint16
+		_     [6]byte
+		text  uintptr
+		other uintptr
+	}{kind: 31, text: wide("Quilzo." + w.o.ID)}
+	_ = p.call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
+	_ = p.call(7)
+	runtime.KeepAlive(value)
+}
+
+func (w *Window) front() {
+	if r, _, _ := isIconic.Call(w.hwnd); r != 0 {
+		_, _, _ = showWindow.Call(w.hwnd, 9)
+	}
+	_, _, _ = setForeground.Call(w.hwnd)
+}
+
+// Close closes the window.
+func (w *Window) Close() { w.app.do(func() { _, _, _ = destroyWindow.Call(w.hwnd) }) }
+
+func (w *Window) gone() {
+	w.end()
+	delete(w.app.windows, w.hwnd)
+	if w.ctl != nil {
+		_ = w.ctl.call(ctlClose)
+		w.view.release()
+		w.ctl.release()
+		w.ctl, w.view = nil, nil
+	}
+	if len(w.app.windows) == 0 {
+		w.app.stop(nil)
+	}
+}
+
+type rect struct{ left, top, right, bottom int32 }
+
+func (w *Window) sized(small bool) {
+	if w.ctl == nil {
+		return
+	}
+	if small {
+		w.rest()
+		return
+	}
+	w.wake()
+	r := new(rect)
+	_, _, _ = getClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(r)))
+	if runtime.GOARCH == "arm64" {
+		two := (*[2]uintptr)(unsafe.Pointer(r)) // it goes in two registers there
+		_ = w.ctl.call(ctlPutBounds, two[0], two[1])
+	} else {
+		_ = w.ctl.call(ctlPutBounds, uintptr(unsafe.Pointer(r)))
+	}
+	runtime.KeepAlive(r)
+}
+
+// third is the view as its third version knows it, or nil.
+func (w *Window) third() *object {
+	iid := syscall.GUID{Data1: 0xA0D6DF20, Data2: 0x3B92, Data3: 0x416D, Data4: [8]byte{0xAA, 0x0C, 0x43, 0x7A, 0x9C, 0x72, 0x78, 0x57}}
+	var p *object
+	if w.view.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))) != nil {
+		return nil
+	}
+	return p
+}
+
+// rest lets the page of a window nobody sees give its memory back.
+func (w *Window) rest() {
+	_ = w.ctl.call(ctlPutVisible, 0)
+	if v := w.third(); v != nil {
+		var h *handler
+		h = on(func(a, b uintptr) uintptr { h.done(); return 0 })
+		if v.call(68, h.ptr()) != nil {
+			h.done()
+		}
+		v.release()
+	}
+}
+
+func (w *Window) wake() {
+	_ = w.ctl.call(ctlPutVisible, 1)
+}
+
+// Tell gives the page a message, which its script hears from
+// window.chrome.webview. It is how something new comes to a page that has
+// not asked.
+func (w *Window) Tell(json string) {
+	w.app.do(func() { _ = w.view.call(32, wide(json)) })
+}
+
+// Picture gives the page as it looks, as a PNG.
+func (w *Window) Picture(done func([]byte, error)) {
+	w.app.do(func() {
+		s := stream(nil)
+		if s == nil || w.view == nil {
+			done(nil, errors.New("there is nothing to take a picture of"))
+			return
+		}
+		var h *handler
+		h = on(func(r, _ uintptr) uintptr {
+			h.done()
+			defer s.release()
+			if err := result(r); err != nil {
+				done(nil, err)
+				return 0
+			}
+			_ = s.call(streamSeek, 0, 0, 0)
+			b, err := s.readAll(64 << 20)
+			done(b, err)
+			return 0
+		})
+		if err := w.view.call(viewCapture, 0, uintptr(unsafe.Pointer(s)), h.ptr()); err != nil {
+			h.done()
+			s.release()
+			done(nil, err)
+		}
+	})
+}
+
+// attach puts the web view into the window.
+func (w *Window) attach() error {
+	var h *handler
+	h = on(func(r, p uintptr) uintptr {
+		h.done()
+		if w.ctx.Err() != nil {
+			return 0
+		}
+		if err := result(r); err != nil {
+			w.app.stop(fmt.Errorf("the window's inside cannot be made: %w", err))
+			return 0
+		}
+		w.ctl = at(p)
+		_ = w.ctl.call(1) // it is ours to keep
+		if w.view = w.ctl.get(ctlGetView); w.view == nil {
+			w.app.stop(errors.New("the window has no inside"))
+			return 0
+		}
+		w.settings()
+		w.listen()
+		w.sized(false)
+		_ = w.view.call(viewNavigate, wide(w.at))
+		return 0
+	})
+	if err := w.app.env.call(envCreateController, w.hwnd, h.ptr()); err != nil {
+		h.done()
+		return fmt.Errorf("the window's inside cannot be made: %w", err)
+	}
+	return nil
+}
+
+func (w *Window) settings() {
+	s := w.view.get(viewSettings)
+	if s == nil {
+		return
+	}
+	defer s.release()
+	for _, off := range []int{10, 12, 16, 20} { // status bar, developer tools, host objects, the view's own error pages
+		_ = s.call(off, 0)
+	}
+}
+
+func (w *Window) ours(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == "https" && u.Host == Host(w.o.ID)
+}
+
+func (w *Window) listen() {
+	var token int64
+	add := func(method int, do func(args *object)) {
+		h := on(func(_, args uintptr) uintptr { do(at(args)); return 0 })
+		_ = w.view.call(method, h.ptr(), uintptr(unsafe.Pointer(&token)))
+		context.AfterFunc(w.ctx, func() { w.app.do(h.done) })
+	}
+	outside := func(args *object, pressed int) {
+		var by int32
+		_ = args.call(pressed, uintptr(unsafe.Pointer(&by)))
+		if u := args.text(3); by != 0 && w.o.Outside != nil && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) && !w.ours(u) {
+			go w.o.Outside(u)
+		}
+	}
+	add(viewOnStarting, func(args *object) {
+		if u := args.text(3); w.ours(u) {
+			w.at = u
+			return
+		}
+		_ = args.call(8, 1)
+		outside(args, 4)
+	})
+	add(viewOnNew, func(args *object) {
+		_ = args.call(6, 1)
+		outside(args, 8)
+	})
+	add(viewOnAsk, func(args *object) { _ = args.call(7, 2) }) // camera, place and the like: no
+	add(viewOnTitle, func(*object) {
+		if t := w.view.text(viewGetTitle); t != "" {
+			_, _, _ = setWindowText.Call(w.hwnd, wide(t))
+		}
+	})
+	add(viewOnClose, func(*object) { w.Close() })
+	add(viewOnFailed, func(args *object) {
+		var kind int32
+		_ = args.call(3, uintptr(unsafe.Pointer(&kind)))
+		w.fell(kind)
+	})
+	_ = w.view.call(viewFilter, wide("*"), 0)
+	add(viewOnRequest, w.request)
+}
+
+// fell brings back what ended by itself: a page alone, or the process that
+// all windows share.
+func (w *Window) fell(kind int32) {
+	what := map[int32]string{0: "every window", 1: "a page", 2: "a page that did not answer"}[kind]
+	if what == "" {
+		return // a helper of the web view, which it starts again itself
+	}
+	if w.o.Gone != nil {
+		go w.o.Gone(what)
+	}
+	if kind != 0 {
+		w.app.do(func() { _ = w.view.call(viewReload) })
+		return
+	}
+	// Every window hears of this. The first to do so acts for all.
+	a := w.app
+	if a.env == nil {
+		return
+	}
+	a.env.release()
+	a.env = nil
+	if a.falls++; a.falls > 5 {
+		a.stop(errors.New("the part of Windows that shows pages keeps stopping"))
+		return
+	}
+	for _, each := range a.windows {
+		each.view.release()
+		each.ctl.release()
+		each.ctl, each.view = nil, nil
+	}
+	if err := a.view(func() {
+		for _, each := range a.windows {
+			if err := each.attach(); err != nil {
+				a.stop(err)
+			}
+		}
+	}); err != nil {
+		a.stop(err)
+	}
+}
+
+// maxBody bounds what one request may bring and one answer hold.
+const maxBody = 256 << 20
+
+// request answers one of the page's requests.
+func (w *Window) request(args *object) {
+	ask := args.get(3)
+	if ask == nil {
+		return
+	}
+	defer ask.release()
+	address := ask.text(3)
+	if !w.ours(address) {
+		if !strings.HasPrefix(address, "data:") && !strings.HasPrefix(address, "blob:") {
+			w.answer(args, &reply{status: http.StatusForbidden})
+		}
+		return
+	}
+	var body []byte
+	if s := ask.get(7); s != nil {
+		b, err := s.readAll(maxBody)
+		s.release()
+		if err != nil {
+			w.answer(args, &reply{status: http.StatusRequestEntityTooLarge})
+			return
+		}
+		body = b
+	}
+	r, err := http.NewRequestWithContext(w.ctx, ask.text(5), address, bytes.NewReader(body))
+	if err != nil {
+		w.answer(args, &reply{status: http.StatusBadRequest})
+		return
+	}
+	if h := ask.get(9); h != nil {
+		headers(h, r.Header)
+		h.release()
+	}
+	r.Host, r.RemoteAddr, r.RequestURI = r.URL.Host, "window", r.URL.RequestURI()
+
+	later := args.get(6)
+	if later == nil {
+		return
+	}
+	_ = args.call(1) // kept until it is answered
+	go func() {
+		out := &reply{header: http.Header{}}
+		func() {
+			defer func() {
+				if p := recover(); p != nil && p != http.ErrAbortHandler {
+					*out = reply{status: http.StatusInternalServerError, header: http.Header{}}
+				}
+			}()
+			w.o.Handler.ServeHTTP(out, r)
+		}()
+		w.app.do(func() {
+			if w.view != nil {
+				w.answer(args, out)
+			}
+			_ = later.call(3)
+			later.release()
+			args.release()
+		})
+	}()
+}
+
+func headers(from *object, to http.Header) {
+	it := from.get(8)
+	if it == nil {
+		return
+	}
+	defer it.release()
+	for range 200 {
+		var has int32
+		if it.call(4, uintptr(unsafe.Pointer(&has))) != nil || has == 0 {
+			return
+		}
+		var name, value *uint16
+		if it.call(3, uintptr(unsafe.Pointer(&name)), uintptr(unsafe.Pointer(&value))) == nil {
+			to.Add(textproto.CanonicalMIMEHeaderKey(fromWide(name)), fromWide(value))
+			_, _, _ = coTaskMemFree.Call(uintptr(unsafe.Pointer(name)))
+			_, _, _ = coTaskMemFree.Call(uintptr(unsafe.Pointer(value)))
+		}
+		_ = it.call(5, uintptr(unsafe.Pointer(&has)))
+	}
+}
+
+func (w *Window) answer(args *object, out *reply) {
+	if out.status == 0 {
+		out.status = http.StatusOK
+	}
+	var h strings.Builder
+	for name, values := range out.header {
+		for _, v := range values {
+			if !strings.ContainsAny(name+v, "\r\n") {
+				h.WriteString(name + ": " + v + "\r\n")
+			}
+		}
+	}
+	s := stream(out.body.Bytes())
+	defer s.release()
+	var p *object
+	if w.app.env.call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), wide(http.StatusText(out.status)),
+		wide(strings.TrimSuffix(h.String(), "\r\n")), uintptr(unsafe.Pointer(&p))) != nil {
+		return
+	}
+	_ = args.call(5, uintptr(unsafe.Pointer(p)))
+	p.release()
+}
+
+// reply is an answer being written.
+type reply struct {
+	status int
+	header http.Header
+	body   bytes.Buffer
+}
+
+func (r *reply) Header() http.Header { return r.header }
+
+func (r *reply) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+}
+
+func (r *reply) Write(b []byte) (int, error) {
+	r.WriteHeader(http.StatusOK)
+	if r.body.Len()+len(b) > maxBody {
+		return 0, io.ErrShortWrite
+	}
+	return r.body.Write(b)
+}
