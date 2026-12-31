@@ -15,7 +15,7 @@
 <body class="signin-page">
 <main id="main" class="signin">
   <section class="signin-panel">
-    <p class="brand">{{template "lockup" .}}</p>
+    <p class="brand">{{template "lockup-hello" .}}</p>
     <h1>Confirm it's you</h1>
     {{if .Clear}}<p class="lead">Signed in as <strong>{{.Who}}</strong>. There is nothing to confirm: this session has already shown it is yours.</p>
     <p class="actions"><a class="btn" href="{{.Next}}">Carry on</a></p>{{else}}

@@ -838,7 +838,7 @@
     }
 
     function put(html) {
-      var had = made(), open = {};
+      var had = made(), open = {}, was = busy();
       log.querySelectorAll("details[open]").forEach(function (d) {
         var t = d.closest(".turn");
         if (t) open[t.id + d.className] = true;
@@ -854,6 +854,8 @@
       if (low) log.scrollTop = log.scrollHeight;
       if (low && log.lastElementChild.lastElementChild) log.lastElementChild.lastElementChild.scrollIntoView({ block: "nearest" });
       stop.hidden = !busy();
+      if (was && !busy()) document.dispatchEvent(new CustomEvent("quilzo:told", { detail: log.querySelector(".turn:last-child .bad") ? "look" : "done" }));
+      else if (!was && busy()) document.dispatchEvent(new CustomEvent("quilzo:told", { detail: "work" }));
       var fresh = pages(), is = made(), at = "";
       Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
       if (!at) return;
@@ -1384,6 +1386,49 @@
   // is, and is left alone too. One still here a while later (a download,
   // an answer that never came) may be sent again, as may one the history
   // brings back.
+  // ---- The word in the bar tells --------------------------------------------
+  //
+  // hello, once for each visit; done and look, as the message this screen was
+  // opened with is good or bad; and whatever a script says happened, with
+  // document.dispatchEvent(new CustomEvent("quilzo:told", {detail: "done"})).
+  // It says nothing the words on the screen do not.
+  var word = document.querySelector(".bar .word"), TOLD = ["hello", "done", "look", "work"];
+  function told(what) {
+    if (!word || TOLD.indexOf(what) < 0) return;
+    TOLD.forEach(function (t) { word.classList.remove(t); });
+    word.getBoundingClientRect();
+    word.classList.add(what);
+  }
+  if (word) word.addEventListener("animationend", function () {
+    if (!word.getAnimations({ subtree: true }).some(function (a) { return a.playState === "running"; })) TOLD.forEach(function (t) { word.classList.remove(t); });
+  });
+  document.addEventListener("quilzo:told", function (e) { told(e.detail); });
+  var first = false;
+  try { first = !sessionStorage.getItem("quilzo-hello"); sessionStorage.setItem("quilzo-hello", "1"); } catch (e) { /* No room to remember: no greeting. */ }
+  if (first) {
+    document.documentElement.classList.add("waking");
+    setTimeout(function () { document.documentElement.classList.remove("waking"); }, 1200);
+    told("hello");
+  } else if (/[?&](m|e)=/.test(location.search)) {
+    told(document.querySelector("main .notice.bad") ? "look" : "done");
+  }
+
+  // A number counts to itself, once, where a screen is opened to read numbers.
+  // What a screen reader finds is the number from the start.
+  if (matchMedia("(prefers-reduced-motion: no-preference)").matches) document.querySelectorAll(".stats-row dd, .view-figure").forEach(function (dd) {
+    var m = /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*$/.exec(dd.textContent), to = m && +m[1].replace(/,/g, "");
+    if (!to || to < 5 || dd.children.length) return;
+    var said = document.createElement("span"), seen = document.createElement("span"), from = performance.now(), commas = m[1].indexOf(",") > 0, was = dd.textContent;
+    said.className = "visually-hidden"; said.textContent = m[1]; seen.setAttribute("aria-hidden", "true");
+    dd.replaceChildren(said, seen);
+    (function step(now) {
+      var k = Math.min(1, Math.max(0, now - from) / 700), n = Math.round(to * (1 - Math.pow(1 - k, 3)));
+      if (k >= 1) { dd.textContent = was; return; }
+      seen.textContent = commas ? n.toLocaleString("en-US") : String(n);
+      requestAnimationFrame(step);
+    })(from);
+  });
+
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (e.defaultPrevented || !form || String(form.method).toLowerCase() !== "post") return;
@@ -1392,6 +1437,8 @@
     if (form.dataset.sending) { e.preventDefault(); return; }
     form.dataset.sending = "1";
     form.setAttribute("aria-busy", "true");
+    // Only what takes a while is seen to be begun.
+    setTimeout(function () { if (form.dataset.sending) told("work"); }, 400);
     setTimeout(function () { release(form); }, 8000);
   });
   function release(form) {

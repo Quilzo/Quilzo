@@ -64,6 +64,7 @@
   function tell(words, bad) {
     said.textContent = words;
     said.classList.toggle("bad", !!bad);
+    document.dispatchEvent(new CustomEvent("quilzo:told", { detail: bad ? "look" : "done" }));
     if (!calm.matches && said.animate) said.animate([{ opacity: .2, transform: "translateY(-3px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
   }
   function short(words, most) {
