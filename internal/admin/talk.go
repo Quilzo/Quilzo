@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -268,7 +269,7 @@ func (s *Server) mayEdit(p principal, name string, body any) string {
 	if body == nil {
 		return ""
 	}
-	return s.fieldsLimit(p, auth.ActEditDraft, name, body)
+	return cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, name, body), s.hiddenReuse(p, name, body))
 }
 
 // startTurn answers a turn in the background. The page that asked is

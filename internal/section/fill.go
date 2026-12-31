@@ -26,7 +26,7 @@ var blank = lazyre.New(`\[\[([^\[\]\n]{1,120})\]\]`)
 
 // gap is the run of spaces a left-out blank leaves, and what follows it
 // when that is punctuation.
-var gap = lazyre.New(`[ \t]+([ \t,.;:!?)])`)
+var gap = lazyre.New(`[ \t]+([ \t,.;:!?)।॥؟،؛。，！？…])`)
 
 // Blank is one place on a page that is still to be filled in.
 type Blank struct {
@@ -126,8 +126,8 @@ func walk(path string, v any, each func(path, s string)) {
 // page passed in is not changed.
 func Fill(body any, values map[string]string) (any, int) {
 	n := 0
-	var walk func(v any) (any, bool)
-	walk = func(v any) (any, bool) {
+	var walk func(v any, in string) (any, bool)
+	walk = func(v any, in string) (any, bool) {
 		switch t := v.(type) {
 		case string:
 			left := false
@@ -149,21 +149,28 @@ func Fill(body any, values map[string]string) (any, int) {
 		case map[string]any:
 			out := make(map[string]any, len(t))
 			for k, e := range t {
-				out[k], _ = walk(e)
+				out[k], _ = walk(e, k)
 			}
 			return out, true
 		case []any:
 			out := make([]any, 0, len(t))
 			for _, e := range t {
-				if f, keep := walk(e); keep {
+				// A box of a table stands under its heading, so an empty one
+				// stays: the closing time would be read as the opening time.
+				if f, keep := walk(e, ""); keep || in == boxes || in == headings {
 					out = append(out, f)
 				}
+			}
+			if len(out) == 0 && len(t) > 0 {
+				// All a text had was left out. It is left with an empty place to
+				// write in, as when somebody empties the last one by hand.
+				out = append(out, "")
 			}
 			return out, true
 		default:
 			return v, true
 		}
 	}
-	out, _ := walk(body)
+	out, _ := walk(body, "")
 	return out, n
 }

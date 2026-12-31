@@ -34,7 +34,10 @@ func TestEveryWriteSurfaceConsultsTheTypeGate(t *testing.T) {
 	//
 	// The API was the fifth write surface this test found, which is what it is
 	// for.
-	gates := []string{"gateWrite", "CheckTypes", "Gate"}
+	//
+	// newFault is CheckTypes asked twice, before and after: what the editor of a
+	// page puts right or wrong, without what was wrong already.
+	gates := []string{"gateWrite", "CheckTypes", "Gate", "newFault"}
 
 	roots := []string{"..", filepath.Join("..", "..", "internal")}
 	found := 0
@@ -56,12 +59,7 @@ func TestEveryWriteSurfaceConsultsTheTypeGate(t *testing.T) {
 				if !ok || fn.Body == nil {
 					continue
 				}
-				// Every name. The test found only one surface when SaveDraft
-				// was renamed to SaveDraftFrom at the call sites, which is the
-				// vacuity guard below doing its job — a source-walking test
-				// that silently stops matching passes forever. SaveDraftOver
-				// is the third, for a writer that read the draft itself.
-				if !calls(fn, "SaveDraft") && !calls(fn, "SaveDraftFrom") && !calls(fn, "SaveDraftOver") {
+				if !saves(fn) {
 					continue
 				}
 				found++
@@ -96,6 +94,29 @@ func TestEveryWriteSurfaceConsultsTheTypeGate(t *testing.T) {
 		t.Fatalf("expected at least 5 write surfaces, found %d — this test has "+
 			"stopped looking at anything", found)
 	}
+}
+
+// saves is whether a function writes a draft, by every name there is for that.
+//
+// The test found only one surface when SaveDraft was renamed to SaveDraftFrom
+// at the call sites, which is the vacuity guard doing its job: a test that walks
+// the source and silently stops matching passes for ever. SaveDraftOver is for
+// a writer that read the draft itself, SaveDraftOnce for a press that may arrive
+// twice, SaveDraftLocked for one that holds the lock already, and MergeDraftFrom
+// for one that joins what somebody else wrote.
+//
+// saveBeside is the admin's own step between its forms and those. It is handed
+// pages that are ready to be written, so it is its callers that are looked at.
+func saves(fn *ast.FuncDecl) bool {
+	if fn.Name.Name == "saveBeside" {
+		return false
+	}
+	for _, name := range []string{"SaveDraft", "SaveDraftFrom", "SaveDraftOver", "SaveDraftOnce", "SaveDraftLocked", "MergeDraftFrom", "saveBeside"} {
+		if calls(fn, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func calls(fn *ast.FuncDecl, name string) bool {
@@ -167,7 +188,7 @@ func TestEveryWriteSurfaceUsesCompareAndSwap(t *testing.T) {
 				if !ok || fn.Body == nil {
 					continue
 				}
-				if !calls(fn, "SaveDraft") && !calls(fn, "SaveDraftFrom") && !calls(fn, "SaveDraftOver") {
+				if !saves(fn) {
 					continue
 				}
 				found++

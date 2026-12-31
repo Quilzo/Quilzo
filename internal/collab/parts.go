@@ -321,6 +321,10 @@ func Where(from, to any, path []string) ([]string, bool) {
 			if !ok {
 				return nil, false
 			}
+			if rest, found, known := inTable(was, now, path[n:]); known {
+				copy(out[n:], rest)
+				return out, found
+			}
 			from, to = was[key], now[key]
 		case []any:
 			now, _ := to.([]any)
@@ -407,6 +411,9 @@ func mergeValue(b, m, t any) (any, bool) {
 		if !ok {
 			return nil, false
 		}
+		if v, ok, known := mergeTables(b, m, t); known {
+			return v, ok
+		}
 		bm, _ := b.(map[string]any)
 		out := map[string]any{}
 		for _, side := range []map[string]any{mm, tm} {
@@ -444,4 +451,69 @@ func listOr(list []any, ok bool) (any, bool) {
 		return nil, false
 	}
 	return list, true
+}
+
+// Kept says where each entry of a list was in an earlier version of it, when
+// nothing in it changed place either: its cards, their lines and its columns
+// stand where they stood, whatever they say now. -1 for any other.
+func Kept(was, now []any) []int {
+	from, ok := follow(was, now)
+	for i, j := range from {
+		if !ok || j >= 0 && !sameShape(was[j], now[i]) {
+			from[i] = -1
+		}
+	}
+	return from
+}
+
+func sameShape(was, now any) bool {
+	switch was := was.(type) {
+	case map[string]any:
+		now, ok := now.(map[string]any)
+		if !ok {
+			return false
+		}
+		if b, is := tableOf(was); is {
+			t, still := tableOf(now)
+			names, ok := columnNames(b, t, "n")
+			return still && ok && slices.Equal(names, ownNames(b)) && inPlace(b.lined(names), t.lined(names))
+		}
+		for k, v := range was {
+			if !sameShape(v, now[k]) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		now, ok := now.([]any)
+		if !ok || !inPlace(was, now) {
+			return false
+		}
+		for i := range was {
+			if !sameShape(was[i], now[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	// A value there is no more leaves no gap; one that became a list does.
+	switch now.(type) {
+	case map[string]any, []any:
+		return was == nil
+	}
+	return true
+}
+
+// inPlace is whether each entry of a list is where it was.
+func inPlace(was, now []any) bool {
+	from, ok := follow(was, now)
+	if !ok || len(was) != len(now) {
+		return false
+	}
+	for i, j := range from {
+		if i != j {
+			return false
+		}
+	}
+	return true
 }

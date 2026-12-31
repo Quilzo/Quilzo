@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("page"))
 	if name == "" {
-		rows := s.pagesWithSections()
+		rows := s.pagesWithSections(p)
 		// Whether any page is built from sections yet. When none is, the
 		// list is one line of guidance and the page names, rather than a
 		// column saying "none yet" on every row.
@@ -143,7 +144,7 @@ func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
 		"Title": "Sections", "Principal": p, "Nav": "sections",
 		"IsBlock":  site.IsBlock(body),
 		"UsedOn":   uses[name],
-		"Blocks":   site.Blocks(pages),
+		"Blocks":   slices.DeleteFunc(site.Blocks(pages), func(b string) bool { return !s.allows(p, auth.ActView, pageResource(b)) }),
 		"Page":     name,
 		"Sections": rows,
 		"Count":    len(placed),
@@ -171,14 +172,17 @@ func layoutOf(body any) string {
 
 // pagesWithSections lists the pages that have any, so the screen reached with no
 // page argument is a way in rather than a dead end.
-func (s *Server) pagesWithSections() []map[string]any {
+func (s *Server) pagesWithSections(p principal) []map[string]any {
 	pages, err := site.PagesAt(s.Store, site.RefDraft)
 	if err != nil {
 		return nil
 	}
 	names := make([]string, 0, len(pages))
 	for name := range pages {
-		names = append(names, name)
+		// A page somebody may not read is not named to them here either.
+		if s.allows(p, auth.ActView, pageResource(name)) {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 
@@ -285,7 +289,7 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		msg = fmt.Sprintf("“%s” moved down on %s", partName(body, at), name)
 	case "reuse":
 		block := strings.TrimSpace(r.FormValue("block"))
-		if err = site.CanReuse(name, block, pages); err == nil {
+		if err = s.mayReuse(p, name, block, pages); err == nil {
 			next, err = section.InsertBlock(body, block, at)
 		}
 		msg = fmt.Sprintf("reuse the block %s on %s", block, name)

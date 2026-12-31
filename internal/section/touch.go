@@ -318,6 +318,17 @@ func editItem(body any, at int, list string, index int, do string) (map[string]a
 	})
 }
 
+// MoveItemTo puts a card where another one is, for somebody who drags it there.
+func MoveItemTo(body any, at int, list string, index, to int) (map[string]any, error) {
+	return editList(body, at, list, func(entries []any) ([]any, error) {
+		if index < 0 || index >= len(entries) || to < 0 || to >= len(entries) {
+			return nil, errNowhere
+		}
+		card := entries[index]
+		return slices.Insert(slices.Delete(slices.Clone(entries), index, index+1), to, card), nil
+	})
+}
+
 // MoveTo puts a part where another one is, for somebody who drags it there.
 func MoveTo(body any, at, to int) (map[string]any, error) {
 	body, _ = EnsureIDs(body)

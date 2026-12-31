@@ -4,6 +4,7 @@
 package section
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -47,7 +48,10 @@ import (
 const (
 	// maxFields bounds one section's form. A section with more inputs than this
 	// is not a section anybody is editing on a screen.
-	maxFields = 250
+	//
+	// A price list of three hundred things is a table people do edit. Fields
+	// says when there are more than it lists (FieldsCut).
+	maxFields = 2000
 	// maxDepth bounds the walk. Two levels covers every shipped kind — a
 	// section, its items, and their fields — and the third is slack.
 	maxDepth = 3
@@ -100,6 +104,12 @@ func Fields(body any, at int) ([]Editable, error) {
 		out = out[:maxFields]
 	}
 	return out, nil
+}
+
+// FieldsCut is whether a part has more to edit than Fields lists.
+func FieldsCut(body any, at int) bool {
+	all, err := Fields(body, at)
+	return err == nil && len(all) == maxFields
 }
 
 func walkFields(v any, prefix, group string, depth int, out *[]Editable) {
@@ -399,11 +409,17 @@ func AddItem(body any, at int, list string) (map[string]any, error) {
 	})
 }
 
+var errOnlyOne = errors.New("it is the only one there is. Write over it, or take the whole part away instead")
+
 // RemoveItem takes one entry out of a list inside a section.
 func RemoveItem(body any, at int, list string, index int) (map[string]any, error) {
 	return editList(body, at, list, func(entries []any) ([]any, error) {
 		if index < 0 || index >= len(entries) {
 			return nil, fmt.Errorf("there is no entry %d in %s", index, list)
+		}
+		if len(entries) == 1 {
+			// With none left there is nothing to press to have one again.
+			return nil, errOnlyOne
 		}
 		out := make([]any, 0, len(entries)-1)
 		out = append(out, entries[:index]...)

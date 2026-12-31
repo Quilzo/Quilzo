@@ -296,7 +296,7 @@ func TestWhatIsTypedGoesWithAnyButton(t *testing.T) {
 	was := srv.Store.GetRef(site.RefDraft)
 	w = postForm(t, srv, "/change", token, url.Values{"page": {"index"}, "do": {"fields"}, "path": {"sections.2"},
 		"v.sections.2.cta.title": {"Come and see us"}, "v.sections.2.cta.cta_href": {"javascript:alert(1)"}}.Encode())
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `value="Come and see us"`) || !strings.Contains(w.Body.String(), "cannot be linked to") {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `value="Come and see us"`) || !strings.Contains(w.Body.String(), "Nothing is found there") {
 		t.Errorf("a refusal answered %d and lost what was typed, or did not say why", w.Code)
 	}
 	if srv.Store.GetRef(site.RefDraft) != was {

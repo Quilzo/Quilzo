@@ -544,20 +544,24 @@ and nothing is public until you press **Publish**.
 - **Pictures** are chosen from your library, or brought in there and then. One
   sentence says what is in it, for people who cannot see it. The small picture
   of a card is chosen from about a hundred, which are found by everyday words,
-  such as "bank" or "cup of coffee".
+  such as "bank", "tea" or "a birthday".
 - **Parts, cards, lines and columns** move, are copied and are taken away, each
   by a button: a card of a part, a line in a price, a column of a table with the
   boxes under it. With a mouse, parts and cards can be dragged as well. A line you
   empty goes.
 - **Where a button goes** is written as you would say it: `020 7946 0123`,
-  `hello@example.com`, `example.com`, or the name of a page.
+  `hello@example.com`, `example.com`, or the name of a page. It says where that
+  leads, and what cannot be an address is not published: you are taken to it.
 - **Something new** is chosen from drawings of every kind of part, and arrives
   with words in it to write over.
 - **Things only you know**, such as your telephone number, are asked for one at
   a time, with the sentence each stands in. One answer goes everywhere on the
-  page it is wanted, and each can be left out.
-- **Undo** and **Put back** are always at the top, in the same place, and say
-  what they would take back or put back. Afterwards the page shows where that was.
+  page it is wanted, and each can be left out: a sentence that lost its end is
+  shown then, to keep, to change or to take away. Other pages that still ask for
+  something are named, because the site is published as a whole.
+- **Undo** and **Put back** are always at the top, in the same place. Undo says
+  what it would take back, or on a telephone what it took back, and the page
+  shows where that was.
   Undo knows your own last change to this page however long ago it was, and leaves
   other people's alone.
 
@@ -608,7 +612,9 @@ quilzo section blocks                      # every block, and the pages that reu
 
 A block has no address, is in no search result and is never served on its own. A
 block for members only is never put on a public page. A block inside a block
-shows nothing, and one a page still uses cannot be deleted.
+shows nothing, and one a page still uses cannot be deleted. Somebody who may
+not read a block cannot put it on a page, by any screen, command, assistant or the
+API: it would show there.
 
 **Layouts.** A page is drawn by a layout, a file in the `templates` folder. There
 is one to begin with, and a page can name another (`"layout": "catalogue"`). A

@@ -275,6 +275,30 @@ func CanReuse(page, block string, pages map[string]any) error {
 	return nil
 }
 
+// NewlyShown is the first block a page would show that it did not before and
+// that whoever writes it may not read, or "". What a block says is shown on
+// every page it is on, so putting one there is a way to read it. One that was
+// there already stays: the rest of the page can still be written.
+func NewlyShown(before, after any, mayRead func(page string) bool) string {
+	had := map[string]bool{}
+	if m, ok := before.(map[string]any); ok {
+		list, _ := m["sections"].([]any)
+		for _, e := range list {
+			if b, is := BlockRef(e); is {
+				had[b] = true
+			}
+		}
+	}
+	m, _ := after.(map[string]any)
+	list, _ := m["sections"].([]any)
+	for _, e := range list {
+		if b, is := BlockRef(e); is && !had[b] && !mayRead(b) {
+			return b
+		}
+	}
+	return ""
+}
+
 // Blocks are the names of the blocks among pages, sorted.
 func Blocks(pages map[string]any) []string {
 	var out []string

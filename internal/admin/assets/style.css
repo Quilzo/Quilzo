@@ -3673,9 +3673,13 @@ td.job-notes { background: var(--surface-container-low); }
 .change-pick label { font: var(--label-lg); }
 .change-pick select { margin: 0; width: auto; max-width: 14rem; min-height: 44px; }
 .change button, .change .btn, .change-dialog button { min-height: 44px; }
-.change-back button { flex-wrap: wrap; justify-content: center; }
+/* Undo, Put back and Publish stand in one place whatever they say, so that a
+   second press lands on the button of the first. */
+.change-top form.change-back { flex-wrap: nowrap; }
+.change-back button { flex-wrap: nowrap; justify-content: center; white-space: nowrap; }
+.change-back [data-undo] { inline-size: clamp(11rem, 21vw, 18rem); }
 .change-back button:disabled { background: var(--surface-container-high); color: var(--on-surface-variant); }
-.change-what:not(:empty) { font: var(--body-sm); font-weight: 400; margin-inline-start: 6px; max-width: 14rem;
+.change-what:not(:empty) { font: var(--body-sm); font-weight: 400; margin-inline-start: 6px; flex: 0 1 auto; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .change-second { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .change-second > * { margin: 0; }
@@ -3745,6 +3749,14 @@ td.job-notes { background: var(--surface-container-low); }
 .pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--shape-sm); background: var(--surface-container); }
 .pic svg { width: 40px; height: 40px; justify-self: center; fill: currentColor; }
 .pic[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.change-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 8px; }
+.change-panel .change-card h3 { margin: 0; }
+.change .change-more-of { flex: none; margin: 0; padding: 0; min-width: 44px; }
+.change-has-more { position: relative; }
+.change-has-more > label { padding-inline-end: 48px; }
+.change-has-more > .change-more-of { position: absolute; inset-inline-end: 0; top: -14px; }
+.change-has-more > label { min-height: 24px; }
+.change-panel .change-let-go { margin: 4px 0 0; }
 .change-icon svg { width: 40px; height: 40px; fill: currentColor; }
 .change-ask { margin: 12px 0; padding: 12px 16px; border-inline-start: 4px solid var(--outline-variant); }
 .change-ask mark, .change-field mark { background: var(--tertiary-container); color: var(--on-tertiary-container); border-radius: 4px; padding: 0 4px; }
@@ -3781,7 +3793,9 @@ td.job-notes { background: var(--surface-container-low); }
   .change-top h1 { font: var(--title-md); }
   .change-pick label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .change-pick select { max-width: 9rem; }
-  .change-what:not(:empty) { display: none; }
+  .change-back [data-undo] { inline-size: auto; }
+  /* Said to who hears it, and by the line above once it is pressed. */
+  .change-what:not(:empty) { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); }
   .change [data-widths] { display: none; }
   .change-said { padding: 6px 12px; min-height: 0; font: var(--body-sm); flex-basis: 12rem; }
 }

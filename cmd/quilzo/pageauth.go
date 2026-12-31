@@ -113,6 +113,9 @@ func writeLimits(root string, c *Caller, page string, fields any) string {
 			return why
 		}
 	}
+	if why := hiddenReuse(root, c, page, fields); why != "" {
+		return why
+	}
 	if c == nil || !c.Limits.LimitsContent() {
 		return ""
 	}
@@ -121,6 +124,35 @@ func writeLimits(root string, c *Caller, page string, fields any) string {
 		typeName = st.Bound[page]
 	}
 	return c.Limits.Why(auth.ActEditDraft, typeName, auth.PageLocale(fields))
+}
+
+// hiddenReuse is why a caller may not store these fields: the page would show
+// a block they may not read, and did not before. The content API's PUT and the
+// admin's screens ask the same of site.NewlyShown.
+func hiddenReuse(root string, c *Caller, page string, fields any) string {
+	if c == nil {
+		return ""
+	}
+	var before any
+	if s, err := open(root); err == nil {
+		if draft, err := site.PagesAt(s, site.RefDraft); err == nil {
+			before = draft[page]
+		}
+	}
+	var may func(string) bool
+	b := site.NewlyShown(before, fields, func(b string) bool {
+		if may == nil {
+			var err error
+			if may, err = pageCheck(root, c, auth.ActView); err != nil {
+				may = func(string) bool { return false }
+			}
+		}
+		return may(b)
+	})
+	if b == "" {
+		return ""
+	}
+	return fmt.Sprintf("the page would show the block %s, which you may not read", b)
 }
 
 // visiblePages keeps the pages a caller may read.

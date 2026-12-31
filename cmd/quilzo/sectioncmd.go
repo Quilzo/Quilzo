@@ -411,6 +411,9 @@ func editSections(root, page string,
 	if err != nil {
 		return err
 	}
+	if why := hiddenReuse(root, caller, page, next); why != "" {
+		return errBlocked{fmt.Errorf("%s: %s", page, why)}
+	}
 	pages[page] = next
 
 	// The same gate as every other write path. Sections are content, so a page

@@ -39,6 +39,12 @@ const (
 	redoes  = "redoes"
 	onPages = "on" // the pages it was taken back on, one to a line
 	press   = "press"
+	// did is what the change is called for whoever made it, with words of the
+	// page in it, and didOn the pages it was to, one to a line. Apart from the
+	// message, which anybody who sees the history reads: a page may be closed
+	// to them.
+	did   = "did"
+	didOn = "did-on"
 )
 
 // undoReach is how many saves back an undo looks. Beyond it there is the
@@ -54,6 +60,7 @@ type Step struct {
 	// Commit is the save, and Before the one it was made on: "" for the first.
 	Commit, Before string
 	Message        string
+	Did            string // what it is called, when it said (Did)
 	At             int64
 	// Pages are the pages it changed, of those asked about.
 	Pages []string
@@ -143,7 +150,7 @@ func findStep(s *store.Store, author string, asked []string, again bool) (Step, 
 			}
 			continue
 		}
-		return Step{Commit: id, Before: before, Message: c.Message, At: c.At, Pages: pages, again: again}, true, nil
+		return Step{Commit: id, Before: before, Message: c.Message, Did: c.Meta[did], At: c.At, Pages: pages, again: again}, true, nil
 	}
 	return Step{}, false, nil
 }
@@ -208,7 +215,7 @@ func TakeBack(s *store.Store, st Step, message, author, once string) (string, er
 		key = redoes
 	}
 	cid, _, err := mergeDraft(s, want, message, author, st.Commit, false,
-		map[string]string{key: st.Commit, onPages: strings.Join(st.Pages, "\n"), press: once})
+		map[string]string{key: st.Commit, onPages: strings.Join(st.Pages, "\n"), press: once, did: st.Did, didOn: strings.Join(st.Pages, "\n")})
 	var clash *MergeConflict
 	if errors.As(err, &clash) {
 		return "", fmt.Errorf("%w: %s", ErrChangedSince, clashAt(clash.Result))
@@ -221,6 +228,39 @@ func clashAt(m collab.Merged) string {
 		return "somewhere"
 	}
 	return m.Conflicts[0].Page
+}
+
+// Did is what a change is called with words of its pages in it, and those
+// pages: only for somebody who may read them. "" for one that did not say.
+func Did(c store.Commit) (called string, pages []string) {
+	if c.Meta[did] == "" {
+		return "", nil
+	}
+	return c.Meta[did], strings.Split(c.Meta[didOn], "\n")
+}
+
+// sinceReach is how many saves apart two versions may be for Since.
+const sinceReach = 60
+
+// Since are the versions saved after one, oldest first, up to another and with
+// it. None when the first is not found before it. Between two next to each
+// other one thing was done, and what became of a place can be told; over ten at
+// once it is guessed.
+func Since(s *store.Store, from, to string) []string {
+	var out []string
+	for at := to; at != "" && len(out) < sinceReach; {
+		if sameCommit(from, at) {
+			slices.Reverse(out)
+			return out
+		}
+		out = append(out, at)
+		c, err := s.GetCommit(at)
+		if err != nil || len(c.Parents) == 0 {
+			return nil
+		}
+		at = c.Parents[0]
+	}
+	return nil
 }
 
 func draftHead(s *store.Store) string {

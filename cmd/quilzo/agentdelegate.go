@@ -146,7 +146,7 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 				// Written for whoever started the pipeline, as its
 				// supervisor's writes are.
 				For:     d.startedBy,
-				Gate:    pageGate(d.root),
+				Gate:    runGate(d.root, caller),
 				Propose: proposeCommit(d.root, d.store, m.Name, caller),
 				// Marked as a model's work, as its parent's writes are. The
 				// delegate's writer had no such hook, so its page had no
