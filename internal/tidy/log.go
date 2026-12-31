@@ -14,13 +14,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The log of a run is one file of lines, only ever added to. The first
@@ -107,7 +107,7 @@ const (
 	maxLog     = 64 << 20
 )
 
-var runName = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
+var runName = lazyre.New(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
 
 func (f *Folder) path(id string) string { return filepath.Join(f.log, id+logEnd) }
 

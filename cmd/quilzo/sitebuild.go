@@ -646,7 +646,8 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	}
 	if opt.FilesOnly {
 		// Nothing answers there, so nothing that would is offered.
-		st.FilesOnly, st.OfflineForms = true, false
+		st.FilesOnly = true
+		st.OfflineForms = false
 		st.Members, st.Boards, st.MemberData, st.Newsletter, st.Bookings = nil, nil, nil, nil, nil
 		st.Push, st.Share, st.Signals = nil, nil, nil
 	}

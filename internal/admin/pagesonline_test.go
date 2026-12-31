@@ -61,7 +61,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Several, now.Connected, now.Account = nil, true, "Mine"
 	lookErr = errors.New("nothing is published yet")
 	page("Nothing is published yet.", "Go to Publish", `!value="put"`)
-	lookErr, look = nil, PagesLook{Seen: "abc", Files: 9, Size: "40 KB", Pages: []PagesPage{{"/", "Home"}, {"/about", "About <us>"}},
+	lookErr, look = nil, PagesLook{Seen: "abc", Files: 9, Bytes: 40 << 10, Pages: []PagesPage{{"/", "Home"}, {"/about", "About <us>"}},
 		Left: []PagesSay{{"/contact", "The form"}}, Looks: []PagesSay{{"/", "Everybody will see a telephone number"}}}
 	page(`value="put"`, `value="abc"`, "The 2 pages", "About &lt;us&gt;", "The form", "a telephone number", "Disconnect")
 	look.Stops = []PagesSay{{"/", "There is a secret key"}}

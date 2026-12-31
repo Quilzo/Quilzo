@@ -43,9 +43,23 @@ type PagesOnline struct {
 	Down func(by Actor) error
 	// Auto has each publishing go online by itself.
 	Auto func(on bool, by Actor) error
-	Stop func()
-	Seen func()
+	// Published is told after each publishing, and says what comes of it.
+	Published func(by Actor) (AfterPublish, error)
+	Stop      func()
+	Seen      func()
 }
+
+// AfterPublish is what becomes of something just published.
+type AfterPublish string
+
+const (
+	// NotOnline is a web app that is on this computer only, ItGoes one whose
+	// change is on its way, and ItWaits one that somebody has to look at and
+	// send.
+	NotOnline AfterPublish = ""
+	ItGoes    AfterPublish = "goes"
+	ItWaits   AfterPublish = "waits"
+)
 
 // PagesNow is how things stand.
 type PagesNow struct {
@@ -85,11 +99,14 @@ type PagesLook struct {
 	Seen  string
 	Pages []PagesPage
 	Files int
-	Size  string
+	Bytes int64
 	Left  []PagesSay
 	Looks []PagesSay
 	Stops []PagesSay
 }
+
+// Size is how much that is, as a person says it.
+func (l PagesLook) Size() string { return humanBytes(l.Bytes) }
 
 // PagesPage is one address everybody can open.
 type PagesPage struct{ At, Title string }

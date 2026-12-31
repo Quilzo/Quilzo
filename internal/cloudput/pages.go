@@ -288,22 +288,29 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 	if p.At.Fresh {
 		// A name server asked too early for a new address remembers for half an
 		// hour that there is none.
-		if err := wait(ctx, freshFor); err != nil {
+		if err := wait(ctx, Waits.Fresh); err != nil {
 			return on, err
 		}
 	}
 	return on, c.shows(ctx, on.Site, build)
 }
 
-// freshFor is how long a new address is left alone before it is asked for.
-var freshFor = 20 * time.Second
+// Waits are the pauses taken with Cloudflare, which a rehearsal makes short.
+var Waits = struct {
+	// Fresh is how long a new address is left alone before it is asked for,
+	// and Look how long it is then asked whether it shows what was sent.
+	Fresh, Look time.Duration
+	// Pause is the first of those between two tries, and each is twice the
+	// one before.
+	Pause time.Duration
+}{20 * time.Second, 4 * time.Minute, time.Second}
 
 // ErrSlow is a set that is there, and was not seen at its address yet.
 var ErrSlow = errors.New("your pages are at Cloudflare, and the address does not show them yet. That can take some minutes the first time")
 
 // shows waits until the address gives out this set.
 func (c *Cloudflare) shows(ctx context.Context, site, build string) error {
-	err := again(ctx, lookFor, func() error {
+	err := again(ctx, Waits.Look, func() error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
 		if err != nil {
 			return err
@@ -326,8 +333,6 @@ func (c *Cloudflare) shows(ctx context.Context, site, build string) error {
 	}
 	return err
 }
-
-var lookFor = 4 * time.Minute
 
 // sendFiles sends what Cloudflare does not have yet, and answers with the mark
 // that stands for the whole set.
@@ -487,7 +492,7 @@ func formOf(parts ...formPart) ([]byte, string, error) {
 // steady asks again when the line was cut or Cloudflare was busy, five times
 // in all. Everything asked through it may be done twice and come to the same.
 func steady[T any](ctx context.Context, do func() (T, error)) (T, error) {
-	pause := firstPause
+	pause := Waits.Pause
 	for n := 1; ; n++ {
 		got, err := do()
 		if err == nil || n == 5 || ctx.Err() != nil {
@@ -508,8 +513,6 @@ func steady[T any](ctx context.Context, do func() (T, error)) (T, error) {
 		pause *= 2
 	}
 }
-
-var firstPause = time.Second
 
 // BackTo has an earlier set of this app's answer again.
 func (c *Cloudflare) BackTo(ctx context.Context, on Online, app string) error {

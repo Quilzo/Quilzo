@@ -549,7 +549,9 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/{file}", st.orPage(st.book))
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
-	add("GET "+findPath, st.findIn)
+	if st.FilesOnly {
+		add("GET "+findPath, st.findIn)
+	}
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
 	add("GET /go/{name}", st.orPage(st.followLink))
 	add("GET /buy/{end}", st.orPage(st.goToPay))

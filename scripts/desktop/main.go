@@ -4,13 +4,18 @@
 // Command desktop writes what a Windows program carries beside its code.
 //
 //	go run ./scripts/desktop resource VERSION
-//	go run ./scripts/desktop store VERSION ARCH QUILZO.EXE FOLDER
+//	go run ./scripts/desktop zip PROGRAMS QUILZO.ZIP
+//	go run ./scripts/desktop store VERSION ARCH PROGRAMS FOLDER
 //
 // resource writes rsrc_windows_ARCH.syso into cmd/quilzo and cmd/quilzo-pc,
 // which `go build` links in: the icon, the name, publisher and version
 // Windows shows for a file, and a manifest that asks for no more than the
 // person has. Without them a program is a nameless file, to the person and to
 // whoever scans it.
+//
+// zip packs the folder PROGRAMS, which holds the two programs, as what
+// somebody downloads: the same bytes for the same programs, whenever it is
+// done.
 //
 // store lays out FOLDER as the package the Microsoft Store takes, for
 // makeappx to pack. The Store signs what it hands out, so Windows opens it
@@ -19,7 +24,9 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"compress/flate"
 	_ "embed"
 	"encoding/binary"
 	"errors"
@@ -27,9 +34,12 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -70,10 +80,12 @@ func run(args []string) error {
 			}
 		}
 		return nil
+	case len(args) == 3 && args[0] == "zip":
+		return pack(args[1], args[2])
 	case len(args) == 5 && args[0] == "store":
 		return storePackage(args[1], args[2], args[3], args[4], os.Getenv)
 	}
-	return errors.New("usage: resource VERSION, or store VERSION ARCH QUILZO.EXE FOLDER")
+	return errors.New("usage: resource VERSION, zip PROGRAMS QUILZO.ZIP, or store VERSION ARCH PROGRAMS FOLDER")
 }
 
 var reVersion = regexp.MustCompile(`^v?(\d{1,4})\.(\d{1,5})\.(\d{1,5})(?:[-+].*)?$`)
@@ -295,8 +307,55 @@ const programManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </assembly>
 `
 
+// programs are the window somebody opens, and the studio it opens beside it.
+var programs = []string{"Quilzo.exe", "quilzo-studio.exe"}
+
+// carried is what goes wherever the programs go: themselves, and the terms
+// they are given under. The names end in .txt where Windows would ask what to
+// open them with.
+func carried(in, ends string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	var err error
+	for _, name := range programs {
+		if files[name], err = os.ReadFile(filepath.Join(in, name)); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range []string{"LICENSE", "NOTICE"} {
+		if files[name+ends], err = os.ReadFile(name); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+// pack writes the zip.
+func pack(in, out string) error {
+	files, err := carried(in, ".txt")
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	z.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestCompression) })
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		// No time in it: Windows shows the oldest a zip can say.
+		w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
+		if err == nil {
+			_, err = w.Write(files[name])
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := z.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(out, b.Bytes(), 0o644)
+}
+
 // storePackage lays out what makeappx packs.
-func storePackage(version, arch, exe, dir string, env func(string) string) error {
+func storePackage(version, arch, programs, dir string, env func(string) string) error {
 	v := numbers(version)
 	if v == [3]uint16{} {
 		return fmt.Errorf("%q is not a version the Store takes: it is three numbers, such as 1.2.3", version)
@@ -321,16 +380,11 @@ func storePackage(version, arch, exe, dir string, env func(string) string) error
 	if err := t.Execute(&manifest, in); err != nil {
 		return err
 	}
-	program, err := os.ReadFile(exe)
+	files, err := carried(programs, "")
 	if err != nil {
 		return err
 	}
-	files := map[string][]byte{"AppxManifest.xml": manifest.Bytes(), "quilzo.exe": program}
-	for _, name := range []string{"LICENSE", "NOTICE"} {
-		if files[name], err = os.ReadFile(name); err != nil {
-			return err
-		}
-	}
+	files["AppxManifest.xml"] = manifest.Bytes()
 	for name, size := range map[string]int{"StoreLogo": 50, "Square150x150Logo": 150, "Square44x44Logo": 44,
 		"Square44x44Logo.targetsize-48_altform-unplated": 48, "Square44x44Logo.targetsize-256_altform-unplated": 256} {
 		if files["Assets/"+name+".png"], err = picture(size); err != nil {
