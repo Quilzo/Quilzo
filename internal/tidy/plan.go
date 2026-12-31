@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -33,6 +34,25 @@ type Move struct {
 type Left struct {
 	Name string `json:"name"`
 	Why  string `json:"why"`
+}
+
+// Unknown is why a file stays that no rule is for. It is left for the
+// person: a folder for all that nobody could tell would only be the same
+// pile in another place.
+const Unknown = "I could not tell what it is"
+
+// Without gives the plan without the moves of some rules, and without some
+// files. They stay, for this time.
+func (p Plan) Without(rules, files []string) Plan {
+	out := Plan{Dir: p.Dir, At: p.At, Seen: p.Seen, Left: slices.Clone(p.Left)}
+	for _, m := range p.Moves {
+		if slices.Contains(rules, m.Rule) || slices.Contains(files, m.From) {
+			out.Left = append(out.Left, Left{m.From, "you left it out"})
+			continue
+		}
+		out.Moves = append(out.Moves, m)
+	}
+	return out
 }
 
 // Plan is what would be done. Nothing has been.
@@ -151,7 +171,7 @@ func (f *Folder) Look(ctx context.Context, how How) (Plan, error) {
 		} else {
 			r, why, ok := choose(how.Rules, it.name, Kind(it.name), func() string { return f.inside(it, how.Inside) })
 			if !ok {
-				p.Left = append(p.Left, Left{it.name, "no rule is for it"})
+				p.Left = append(p.Left, Left{it.name, Unknown})
 				continue
 			}
 			if folder, err = r.to(it.arrived.In(how.Now.Location())); err != nil {

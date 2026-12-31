@@ -48,6 +48,11 @@ const (
 	renamePosixSemantics  = 0x02
 	renameIgnoreReadOnly  = 0x40
 
+	// writeThrough has the disk hold the new name before the rename is said
+	// to be done. A folder cannot be flushed on Windows as it can elsewhere,
+	// so without it a power cut seconds later could take a saved file back.
+	writeThrough = 0x80000000
+
 	accessDelete      = 0x00010000
 	accessSynchronize = 0x00100000
 
@@ -126,7 +131,7 @@ func renamePosix(from, to string) error {
 		return err
 	}
 	h, err := syscall.CreateFile(old, accessDelete|accessSynchronize, shareAll, nil,
-		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT|writeThrough, 0)
 	if err != nil {
 		return err
 	}

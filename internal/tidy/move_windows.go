@@ -30,6 +30,8 @@ const (
 	accessDelete         = 0x00010000
 	accessSynchronize    = 0x00100000
 	accessReadAttributes = 0x00000080
+
+	writeThrough = 0x80000000 // the disk has the new name before the move is said to be done
 )
 
 // renameInfo is FILE_RENAME_INFO, whose name goes on past its end.
@@ -69,7 +71,7 @@ func moveNew(from, to string, want *Move) error {
 
 func moveAlone(from *uint16, to []uint16, want *Move) error {
 	h, err := syscall.CreateFile(from, accessDelete|accessSynchronize|accessReadAttributes, 0, nil,
-		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT|writeThrough, 0)
 	if err != nil {
 		return err
 	}

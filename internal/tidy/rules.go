@@ -6,6 +6,8 @@ package tidy
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -290,8 +292,72 @@ func Starter() []Rule {
 		{Name: "Music and sound", Kinds: []string{Sound}, To: "Music and sound"},
 		{Name: "Programs", Kinds: []string{Program}, To: "Programs"},
 		{Name: "Packed files", Kinds: []string{Packed}, To: "Packed files"},
-		{Name: "Tables", Kinds: []string{Table}, To: "Tables"},
-		{Name: "Slides", Kinds: []string{Slides}, To: "Slides"},
-		{Name: "Other documents", Kinds: []string{Document}, To: "Other documents"},
 	}
+}
+
+// Learn makes a rule from where somebody put a file: the next one whose
+// name says the same goes there too. The word is theirs to choose from
+// what Words offers. A rule of theirs comes before all others.
+func Learn(rules []Rule, word, to string) ([]Rule, error) {
+	to, err := place(to)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range rules {
+		if r.To == to && len(r.Called) > 0 && len(r.Says) == 0 && len(r.Kinds) == 0 {
+			if ready(strings.Join(r.Called, " . "), false).has(word) {
+				return rules, nil
+			}
+			out := append([]Rule(nil), rules...)
+			out[i].Called = append(append([]string(nil), r.Called...), word)
+			return out, CheckRules(out)
+		}
+	}
+	name := to
+	for n := 2; ; n++ {
+		taken := false
+		for _, r := range rules {
+			taken = taken || fold(r.Name) == fold(name)
+		}
+		if !taken {
+			break
+		}
+		name = fmt.Sprintf("%s (%d)", to, n)
+	}
+	out := append([]Rule{{Name: name, Called: []string{word}, To: to}}, rules...)
+	return out, CheckRules(out)
+}
+
+// Words offers what a rule could look for in a file's name: its longest
+// words first, together where they stand together, and no bare numbers.
+func Words(name string) []string {
+	stem, _ := split(name)
+	var run, out []string
+	end := func() {
+		if len(run) > 1 && len(run) < 5 {
+			out = append(out, strings.Join(run, " "))
+		}
+		for _, w := range run {
+			if utf8.RuneCountInString(w) > 3 {
+				out = append(out, w)
+			}
+		}
+		run = nil
+	}
+	for _, w := range tokens(stem, true) {
+		if r, n := utf8.DecodeRuneInString(w); unicode.IsDigit(r) || n == len(w) && r < 0x0900 {
+			end() // a number, or a letter alone
+			continue
+		}
+		run = append(run, w)
+	}
+	end()
+	sort.SliceStable(out, func(i, j int) bool { return utf8.RuneCountInString(out[i]) > utf8.RuneCountInString(out[j]) })
+	var once []string
+	for _, w := range out {
+		if !slices.Contains(once, w) && utf8.RuneCountInString(w) <= maxWord {
+			once = append(once, w)
+		}
+	}
+	return once[:min(6, len(once))]
 }

@@ -52,7 +52,7 @@ func openStays(t *testing.T, share uint32) {
 		t.Fatal(r, err)
 	}
 	// Open when it is put back, it stays where it is and says so.
-	let = hold(t, filepath.Join(dir, "Other documents", "a.docx"), share)
+	let = hold(t, filepath.Join(dir, "Notes", "a.docx"), share)
 	r, err = f.Undo(context.Background(), r.ID)
 	let()
 	if err != nil || r.Count(Moved) != 1 || !strings.Contains(r.Moves[0].Said, "open in another program") {

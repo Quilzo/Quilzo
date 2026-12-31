@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -68,6 +69,9 @@ type Run struct {
 
 	// open is a run that has not come to its end, as far as its log says.
 	open bool
+	// whole are the moves put back all together, which says "not now" and
+	// not "leave this one here".
+	whole []int
 }
 
 // Count is how many of the run's moves are in a state.
@@ -83,7 +87,7 @@ func (r Run) Count(s State) int {
 
 // line is one line of the log.
 type line struct {
-	Is    string    `json:"is"` // run, move, made, end, or a State
+	Is    string    `json:"is"` // run, move, made, all, end, or a State
 	N     int       `json:"n,omitempty"`
 	V     int       `json:"v,omitempty"`
 	Dir   string    `json:"dir,omitempty"`
@@ -213,6 +217,13 @@ func (r *Run) take(l line) {
 	case "end":
 		r.open = false
 		return
+	case "all":
+		for _, d := range r.Moves {
+			if d.State == Moved {
+				r.whole = append(r.whole, d.N)
+			}
+		}
+		return
 	case "run", "move", "":
 		return
 	}
@@ -320,8 +331,9 @@ func mark(name string, size int64, mod time.Time) string {
 }
 
 // wasPutBack gives the marks of files somebody wanted back where they
-// were: put back here, or carried back by hand. Sorting them again each
-// evening would be an argument with their owner.
+// were: put back one by one, or carried back by hand. Sorting them again
+// each evening would be an argument with their owner. A whole run put back
+// is no such wish.
 func (f *Folder) wasPutBack() (map[string]bool, error) {
 	runs, err := f.Runs()
 	if err != nil && len(runs) == 0 {
@@ -332,7 +344,9 @@ func (f *Folder) wasPutBack() (map[string]bool, error) {
 		for _, d := range r.Moves {
 			switch d.State {
 			case Back, Going:
-				out[mark(d.Now, d.Size, d.Mod)] = true
+				if !slices.Contains(r.whole, d.N) {
+					out[mark(d.Now, d.Size, d.Mod)] = true
+				}
 			case Moved, Lost:
 				out[mark(d.From, d.Size, d.Mod)] = true
 			}

@@ -101,7 +101,9 @@ func contents(m map[string]string) []string {
 }
 
 func how() How {
-	return How{Rules: Starter(), Now: now, Fresh: 24 * time.Hour, Copies: "Copies", Inside: func(_ string, r io.ReaderAt, n int64) string {
+	// One more rule, for what the starting ones leave to the person.
+	rules := append(Starter(), Rule{Name: "Notes", Kinds: []string{Document}, To: "Notes"})
+	return How{Rules: rules, Now: now, Fresh: 24 * time.Hour, Copies: "Copies", Inside: func(_ string, r io.ReaderAt, n int64) string {
 		b := make([]byte, n)
 		_, _ = r.ReadAt(b, 0)
 		return string(b)
@@ -154,7 +156,15 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 		"बिल-पुस.pdf":             "x12",
 		"book.pdf":                "one invoice is mentioned here",
 	})
-	p := look(t, f)
+	h := how()
+	h.Rules = Starter()
+	if runtime.GOOS == "windows" {
+		h.Now, h.Fresh = time.Now().Add(time.Hour), 0
+	}
+	p, err := f.Look(context.Background(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
 	year := "2026"
 	if runtime.GOOS == "windows" { // there a file is as old as its making
 		year = fmt.Sprint(time.Now().Add(time.Hour).Year())
@@ -163,18 +173,18 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 		"invoice_4711.pdf":        "Bills and receipts/" + year + "/invoice_4711.pdf",
 		"InvoiceMarch2026.pdf":    "Bills and receipts/" + year + "/InvoiceMarch2026.pdf",
 		"scan0001.pdf":            "Bills and receipts/" + year + "/scan0001.pdf",
-		"billion dollar idea.pdf": "Other documents/billion dollar idea.pdf",
-		"mobile.pdf":              "Other documents/mobile.pdf",
+		"billion dollar idea.pdf": "stays: " + Unknown,
+		"mobile.pdf":              "stays: " + Unknown,
 		"John_CV_2026.docx":       "Jobs and CVs/John_CV_2026.docx",
 		"IMG_1.JPG":               "Pictures/IMG_1.JPG",
 		"setup.exe":               "Programs/setup.exe",
 		"backup.tar.gz":           "Packed files/backup.tar.gz",
-		"prices.xlsx":             "Tables/prices.xlsx",
-		"what.xyz":                "stays: no rule is for it",
-		"noending":                "stays: no rule is for it",
+		"prices.xlsx":             "stays: " + Unknown,
+		"what.xyz":                "stays: " + Unknown,
+		"noending":                "stays: " + Unknown,
 		"export 8821.pdf":         "Bank and tax/" + year + "/export 8821.pdf",
 		"बिल-पुस.pdf":             "Bills and receipts/" + year + "/बिल-पुस.pdf",
-		"book.pdf":                "Other documents/book.pdf",
+		"book.pdf":                "stays: " + Unknown,
 	} {
 		if got := where(p, name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
@@ -246,7 +256,7 @@ func TestCopies(t *testing.T) {
 		"report (1).pdf": "Copies/report (1).pdf",
 		"report (2).pdf": "Reports and manuals/report (2).pdf",
 		"report old.pdf": "Copies/report old.pdf",
-		"empty (1).txt":  "Other documents/empty (1).txt",
+		"empty (1).txt":  "Notes/empty (1).txt",
 	} {
 		if got := where(p, name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
@@ -339,7 +349,7 @@ func TestUndo(t *testing.T) {
 		t.Fatalf("%+v", r.Moves)
 	}
 	// The folders it made are gone; the one that was there is not.
-	for _, d := range []string{"Programs", "Packed files", "Other documents"} {
+	for _, d := range []string{"Programs", "Packed files", "Notes"} {
 		if _, err := os.Stat(filepath.Join(dir, d)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there", d)
 		}
@@ -347,6 +357,99 @@ func TestUndo(t *testing.T) {
 	// A second undo does nothing, and says nothing went wrong.
 	if _, err = f.Undo(context.Background(), r.ID); err != nil || fmt.Sprint(all(t, dir)) != fmt.Sprint(want) {
 		t.Fatal(err)
+	}
+}
+
+// TestAllPutBackIsNotAWishForEach is somebody who tries it, puts all back,
+// and wants it the next day. One file put back is another matter.
+func TestAllPutBackIsNotAWishForEach(t *testing.T) {
+	f, _ := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2", "c.jpg": "3"})
+	r, err := f.Do(context.Background(), look(t, f), "test", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Undo(context.Background(), r.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Undo(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	p := look(t, f)
+	if len(p.Moves) != 2 || !strings.Contains(where(p, "a.jpg"), "you put it back") {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// TestUsedAfterThePowerCut is a file moved just before the power went, and
+// written to before Quilzo was opened again.
+func TestUsedAfterThePowerCut(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	p := look(t, f)
+	n := 0
+	f.step = func(what string) error {
+		if what == "write a line" {
+			if n++; n > 1 {
+				return errPower // moved, and not written down
+			}
+		}
+		return nil
+	}
+	r, _ := f.Do(context.Background(), p, "test", now)
+	f.step = nil
+	put(t, dir, "Pictures/a.jpg", "1 and an edit", now)
+	put(t, dir, "b.jpg", "2 and an edit", now)
+	r, err := f.Undo(context.Background(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := all(t, dir); len(got) != 2 || got["a.jpg"] != "1 and an edit" || got["b.jpg"] != "2 and an edit" {
+		t.Fatalf("%v %+v", got, r.Moves)
+	}
+}
+
+func TestLeavingOut(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.exe": "2", "c.mp4": "3"})
+	p := look(t, f).Without([]string{"Programs"}, []string{"c.mp4"})
+	if err := p.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Do(context.Background(), p, "test", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := all(t, dir); got["Pictures/a.jpg"] != "1" || got["b.exe"] != "2" || got["c.mp4"] != "3" {
+		t.Fatal(got)
+	}
+	// Left out once, it is asked about again.
+	if got := look(t, f); len(got.Moves) != 2 {
+		t.Fatal(got)
+	}
+}
+
+func TestLearning(t *testing.T) {
+	if got := Words("Personal_Statement-v2 (Final) 2026.pdf"); !slices.Contains(got, "personal statement") || !slices.Contains(got, "statement") {
+		t.Fatal(got)
+	}
+	if got := Words("IMG_2041.jpg"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	rules, err := Learn(Starter(), "personal statement", "University")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules, err = Learn(rules, "module", "University"); err != nil || len(rules) != len(Starter())+1 {
+		t.Fatal(len(rules), err)
+	}
+	if again, err := Learn(rules, "module", "University"); err != nil || len(again[0].Called) != 2 {
+		t.Fatal(again[0], err)
+	}
+	for name, want := range map[string]string{"my personal statement.pdf": "University", "Module7.docx": "University", "bank statement.pdf": "Bank and tax"} {
+		r, _, _ := choose(rules, name, Kind(name), func() string { return "" })
+		if !strings.HasPrefix(r.To, want) {
+			t.Errorf("%s goes to %q", name, r.To)
+		}
+	}
+	if _, err := Learn(rules, "x", "../away"); err == nil {
+		t.Error("a folder outside was learned")
 	}
 }
 
@@ -754,7 +857,7 @@ func TestWhateverLiesThere(t *testing.T) {
 				files[n] = fmt.Sprint("body ", rnd.Intn(8))
 			}
 			if rnd.Intn(6) == 0 && n != "Copies" {
-				files["Other documents/"+n] = fmt.Sprint("body ", rnd.Intn(8))
+				files["Notes/"+n] = fmt.Sprint("body ", rnd.Intn(8))
 			}
 		}
 		f, dir := desk(t, files)

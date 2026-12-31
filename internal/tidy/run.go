@@ -155,6 +155,12 @@ func (f *Folder) is(name string, m Move) bool {
 	return err == nil && same(fi, m.Size, m.Mod)
 }
 
+// lies reports whether any file lies at a name.
+func (f *Folder) lies(name string) bool {
+	fi, err := f.root.Lstat(name)
+	return err == nil && fi.Mode().IsRegular()
+}
+
 // settle finishes what a power cut or a crash left open: for each move
 // written down and not known to be done, it looks where the file is, and
 // writes that down.
@@ -192,6 +198,11 @@ func (f *Folder) settle() error {
 				l = line{N: d.N, Is: string(stays), Said: "it was stopped before this one"}
 			case b:
 				l = line{N: d.N, Is: string(there), To: dest}
+			// It was used since, so it is told by its name alone.
+			case f.lies(dest) && !f.lies(old):
+				l = line{N: d.N, Is: string(there), To: dest, Said: "it was changed since"}
+			case f.lies(old) && !f.lies(dest):
+				l = line{N: d.N, Is: string(stays), Said: "it was stopped before this one"}
 			}
 			lines = append(lines, l)
 		}
@@ -272,6 +283,9 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 
 	// Where each will go is written down first, as moves are.
 	var lines []line
+	if len(only) == 0 {
+		lines = append(lines, line{Is: "all"})
+	}
 	taken := map[string]bool{}
 	for i := len(r.Moves) - 1; i >= 0; i-- {
 		d := r.Moves[i]
@@ -296,7 +310,7 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 		taken[fold(to)] = true
 		lines = append(lines, line{N: d.N, Is: string(Going), To: to})
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 || len(lines) == 1 && lines[0].Is == "all" {
 		return r, nil
 	}
 	if err := f.at("write the log"); err != nil {
