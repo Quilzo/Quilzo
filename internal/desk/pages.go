@@ -463,8 +463,12 @@ const maxPicture = 12 << 20
 // peek gives the picture of a file being asked about.
 func (d *Desk) peek(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
+	if !filepath.IsLocal(name) {
+		http.NotFound(w, r)
+		return
+	}
 	root, err := os.OpenRoot(d.folder.Dir())
-	if err != nil || !filepath.IsLocal(name) {
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}

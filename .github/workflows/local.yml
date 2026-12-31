@@ -32,6 +32,7 @@ jobs:
       - name: Sorting a folder, and reading inside files
         run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk 2>&1 | grep -v '^=== '
       - name: A window of its own, with nothing listening
+        if: always()
         env:
           PICTURES: ${{ runner.temp }}\pictures
         run: |
@@ -40,6 +41,7 @@ jobs:
           ls -d "/c/Program Files (x86)/Microsoft/"*/Application/*.*.*.* || true
           NEED_VIEW=1 go test -count=1 -timeout=5m -v ./internal/window 2>&1 | grep -v '^=== '
       - name: The program, as somebody uses it
+        if: always()
         env:
           PICTURES: ${{ runner.temp }}\pictures
         run: |

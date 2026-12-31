@@ -232,7 +232,8 @@ func TestFilesThatStay(t *testing.T) {
 	p := look(t, f)
 	for name, want := range stays {
 		if got := where(p, name); !strings.HasPrefix(got, "stays: ") || !strings.Contains(got, want) {
-			t.Errorf("%s: %s, want it to stay for %q", name, got, want)
+			fi, err := os.Lstat(filepath.Join(dir, name))
+			t.Errorf("%s: %s, want it to stay for %q (%v %+v)", name, got, want, err, fi)
 		}
 	}
 	for _, name := range []string{".hidden.pdf", "inside.pdf", "project", "~$letter.docx"} {

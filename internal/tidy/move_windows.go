@@ -128,7 +128,7 @@ func attributes(fi fs.FileInfo) *syscall.Win32FileAttributeData {
 // hidden is a file Windows does not show: desktop.ini and its like.
 func hidden(name string, fi fs.FileInfo) bool {
 	d := attributes(fi)
-	return strings.HasPrefix(name, "~$") || d != nil &&
+	return strings.HasPrefix(name, "~$") || strings.HasPrefix(name, ".") || d != nil &&
 		d.FileAttributes&(syscall.FILE_ATTRIBUTE_HIDDEN|syscall.FILE_ATTRIBUTE_SYSTEM) != 0
 }
 
