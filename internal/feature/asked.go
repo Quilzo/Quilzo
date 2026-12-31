@@ -39,7 +39,7 @@ const (
 
 const (
 	dayWords  = `(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:days?)?|week-?days?|weekends?|daily|every day|all week|bank holidays?|noon|midnight|early|late|evenings?|mornings?|\d{1,2}(?:[:.]\d\d)? ?(?:am|pm|o'clock)?`
-	shopWords = `^sell|, ?sell|(?:we|i|and|or|also|to|that|who|which|shop|store) sells?|selling|gift (?:vouchers?|cards?|certificates?)|(?:small |little |online |web ?|village |farm |gift |pet )(?:shop|store)|shop (?:of|for|with|selling)|webshop|(?:my|our|your|their|buy|the) products|products (?:for sale|online)|for sale|(?:buy|order|pay) online|online orders?`
+	shopWords = `^sell|, ?sell|(?:we|i|and|or|also|to|that|who|which|shop|store) sell|sells|selling|(?:can|customers|visitors) buy|gift (?:vouchers?|cards?|certificates?)|(?:small |little |online |web ?|village |farm |gift |pet )(?:shop|store)|shop (?:of|for|with|selling)|webshop|(?:my|our|your|their|buy|the) products|products (?:for sale|online)|for sale|(?:buy|order|pay) online|online orders?`
 )
 
 var wants = []struct {
@@ -57,7 +57,7 @@ var wants = []struct {
 }
 
 // theirs is somebody else selling what is theirs: an estate agent's customers.
-var theirs = lazyre.New(`(?i)\b(?:sell|selling) (?:your|their|his|her) `)
+var theirs = lazyre.New(`(?i)\b(?:sells?|selling) (?:your|their|his|her) `)
 
 // NotBuilt is what a description asks for in so many words that is not in a
 // package made from it. It reads English, and says nothing where it cannot tell.
