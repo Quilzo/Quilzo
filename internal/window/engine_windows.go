@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -23,8 +24,9 @@ type engine struct {
 	profile  string
 	asked    string
 	env      *wincom.Object
-	starts   int // how many times it was started, or ended
-	watched  int // which of those is being watched
+	starts   int    // how many times it was started, or ended
+	watched  int    // which of those is being watched
+	cut      func() // ends that one, whoever waits for it
 	starting bool
 	then     []func() // what waits until it is ready
 	falls    []time.Time
@@ -157,15 +159,27 @@ func (e *engine) watch(view *wincom.Object) {
 	if view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))) != nil || pid == 0 {
 		return
 	}
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
 	if err != nil {
 		return
 	}
 	which := e.starts
 	e.watched = which + 1
+	var mu sync.Mutex
+	ended := false
+	e.cut = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !ended {
+			_ = syscall.TerminateProcess(h, 1)
+		}
+	}
 	go func() {
 		_, _ = syscall.WaitForSingleObject(h, syscall.INFINITE)
+		mu.Lock()
+		ended = true
 		_ = syscall.CloseHandle(h)
+		mu.Unlock()
 		e.app.do(func() { e.again(which) })
 	}()
 }

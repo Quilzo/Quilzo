@@ -164,7 +164,7 @@ func run() error {
 			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
 	}
 	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
-		web.app = a
+		web.app, a.Stays = a, web.sends
 		a.Again = func(what int) {
 			switch what {
 			case toEvening:
@@ -190,6 +190,9 @@ func run() error {
 		w, err := open(a, path)
 		if err == nil {
 			opened(a, w)
+		}
+		if what == toSaved {
+			go web.show()
 		}
 		return err
 	})

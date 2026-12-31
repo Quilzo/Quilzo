@@ -37,7 +37,7 @@ func TestKeptOnThisPC(t *testing.T) {
 	if err := os.WriteFile(studio, []byte("the studio"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	h := &home{name: "Quilzo trial, to be removed", folder: filepath.Join(winshell.Programs(), "Quilzo trial"), studio: func() (string, error) { return "", errors.New(missing) }}
+	h := &home{name: "Quilzo trial, to be removed", folder: filepath.Join(winshell.Programs(), "Quilzo trial"), studio: func() (string, error) { return "", missing }}
 	h.leave = func() error { return errors.Join(h.out(), h.programsGone()) }
 	t.Cleanup(func() { _ = h.Leave() })
 	if err := h.Keep(); err == nil || h.Kept() {
@@ -64,6 +64,13 @@ func TestKeptOnThisPC(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(h.folder, studioExe)); string(b) != "the studio" {
 		t.Errorf("the second program: %q %v", b, err)
+	}
+	// The studio may be taken away from it, and is seen to be missing.
+	if !h.whole() {
+		t.Error("something is wrong with what was just put there")
+	}
+	if err := os.Remove(filepath.Join(h.folder, studioExe)); err != nil || h.whole() {
+		t.Errorf("without the studio it counts as whole: %v", err)
 	}
 	// Another version there is not this one, and is replaced when asked.
 	if err := os.WriteFile(h.exe(), []byte("older"), 0o700); err != nil {

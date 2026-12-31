@@ -255,8 +255,9 @@ func TestTheWholeOfIt(tt *testing.T) {
 			}
 		}
 	})
-	for _, v := range []string{"0.5.0", "0.5.1"} { // as somebody has it who fetched it
-		if err := os.CopyFS(filepath.Join(downloads, "quilzo_"+v), os.DirFS(filepath.Join(built, v))); err != nil {
+	const newer = "é Asha’s ज (2) quilzo_0.5.1"
+	for v, name := range map[string]string{"0.5.0": "quilzo_0.5.0", "0.5.1": newer} { // as somebody has it who fetched it
+		if err := os.CopyFS(filepath.Join(downloads, name), os.DirFS(filepath.Join(built, v))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -264,7 +265,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if err := os.WriteFile(bill, []byte("Invoice 7, amount due 12"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first, second := filepath.Join(downloads, "quilzo_0.5.0", "Quilzo.exe"), filepath.Join(downloads, "quilzo_0.5.1", "Quilzo.exe")
+	first, second := filepath.Join(downloads, "quilzo_0.5.0", "Quilzo.exe"), filepath.Join(downloads, newer, "Quilzo.exe")
 	open := func(exe string) *exec.Cmd {
 		t.Helper()
 		cmd := exec.Command(exe)
@@ -300,6 +301,37 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.shut(w)
 	t.no("Quilzo")
 
+	t.Log("— a virus scanner takes the studio away, and Quilzo is fetched once more")
+	studio := filepath.Join(t.h.folder, studioExe)
+	if err := winshell.Patient(func() error { return os.Remove(studio) }); err != nil {
+		t.Fatal(err)
+	}
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	t.press(w, "Make a web app")
+	web := t.window("Your web app – Quilzo", 20*time.Second)
+	t.reads(web, "This did not open.", "A part of Quilzo is not here", "get Quilzo once more", "Open again")
+	t.picture("no-studio")
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	for _, damaged := range []string{"", studio, t.h.exe()} { // gone, or not all there
+		if damaged != "" {
+			if err := winshell.Patient(func() error { return os.WriteFile(damaged, []byte("MZ"), 0o700) }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		open(first)
+		w = t.window("Quilzo", 30*time.Second)
+		t.until("the one that is kept is open", 5*time.Second, func() bool { return slices.Contains(winshell.Running(t.h.folder), w.pid) })
+		if !winshell.Alike(first, t.h.exe()) || !winshell.Alike(filepath.Join(filepath.Dir(first), studioExe), studio) {
+			t.Errorf("it is not whole again after %q", damaged)
+		}
+		t.shut(w)
+		t.no("Quilzo")
+		t.until("it has ended", 10*time.Second, func() bool { return runs() == 0 })
+	}
+
 	t.Log("— opened from the Start menu")
 	entry := filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs\Quilzo.lnk`)
 	if err := (desk.Computer{}).Open(entry); err != nil {
@@ -321,7 +353,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	took = t.until("the window for it is there", 20*time.Second, func() bool { return len(windowsOf(w.pid)) == 2 })
 	t.limit("the window for web apps", took, 3*time.Second)
 	start := time.Now()
-	web := t.window("What shall it be?", 30*time.Second)
+	web = t.window("What shall it be?", 30*time.Second)
 	t.limit("the first page of the studio", time.Since(start), 8*time.Second)
 	t.reads(web, "What shall it be?")
 	t.picture("studio")
@@ -369,6 +401,29 @@ func TestTheWholeOfIt(tt *testing.T) {
 	winshell.End(w.pid)
 	t.until("nothing of it runs on", 10*time.Second, func() bool { return runs() == 0 })
 
+	t.Log("— everything is closed while something is on its way")
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	t.press(w, "Open my web app")
+	web = t.window("The stand-in studio", 20*time.Second)
+	t.press(web, "Send it")
+	start = time.Now()
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	open(t.h.exe()) // and once more, for somebody thought of something
+	if again := t.window("Quilzo", 5*time.Second); again.pid != w.pid {
+		t.Error("another one opened beside the one that sends")
+	} else {
+		t.shut(again)
+	}
+	t.no("Quilzo")
+	t.Logf("nobody sees it after %d ms", time.Since(start).Milliseconds())
+	if arrived := filepath.Join(work, ".quilzo", "arrived.txt"); !there(arrived) {
+		t.until("it has arrived all the same", 15*time.Second, func() bool { return there(arrived) })
+	}
+	t.until("and then nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
+
 	t.Log("— a newer one is opened from Downloads while the older is open")
 	open(t.h.exe())
 	w = t.window("Quilzo", 20*time.Second)
@@ -376,7 +431,21 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.press(w, "Open my web app")
 	t.window("The stand-in studio", 20*time.Second)
 	old := w.pid
-	open(second)
+	twice := []*exec.Cmd{open(second), open(second)} // pressed twice, as many people do
+	asksOnce := func() {
+		t.Helper()
+		t.until("the second press went away", 15*time.Second, func() bool { return !lives(twice[0].Process.Pid) || !lives(twice[1].Process.Pid) })
+		boxes := 0
+		for _, o := range windows() {
+			if o.class == "#32770" && o.title == "Quilzo" {
+				boxes++
+			}
+		}
+		if boxes > 1 {
+			t.Errorf("%d boxes ask the same", boxes)
+		}
+	}
+	asksOnce()
 	if s := t.box("Quilzo 0.5.0 is on this PC.", 6); !strings.Contains(s, "What you made stays.") {
 		t.Error(s)
 	}
@@ -417,18 +486,21 @@ func TestTheWholeOfIt(tt *testing.T) {
 			t.Errorf("Windows' list has no %s: %s", want, list)
 		}
 	}
-	remove := exec.Command(t.h.exe(), "uninstall")
-	remove.Dir = os.Getenv("SystemRoot")
-	if err := remove.Start(); err != nil {
-		t.Fatal(err)
+	for i := range twice {
+		twice[i] = exec.Command(t.h.exe(), "uninstall")
+		twice[i].Dir = t.h.folder // as the Start menu has it, and it has to go all the same
+		if err := twice[i].Start(); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = twice[i].Wait() }()
 	}
+	asksOnce()
 	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work stays: %s", s)
 	}
 	if s := t.box("Quilzo is off this PC.", 2); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work is: %s", s)
 	}
-	_ = remove.Wait()
 	t.until("nothing of it runs", 10*time.Second, func() bool { return runs() == 0 })
 	t.until("its last copy is gone", 10*time.Second, func() bool {
 		left, _ := filepath.Glob(filepath.Join(os.TempDir(), "Quilzo-*.exe"))
@@ -468,7 +540,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 	}
 	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
 	person, _ := os.UserHomeDir()
-	at, err := os.MkdirTemp(person, "real-")
+	at, err := os.MkdirTemp(person, "é Asha’s ज real-") // a person’s folder can have any letters
 	if err != nil {
 		t.Fatal(err)
 	}

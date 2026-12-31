@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -129,9 +130,18 @@ func hold(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	const inUse = syscall.Errno(32)
+	for end := time.Now().Add(holdsUp); ; time.Sleep(50 * time.Millisecond) {
+		h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, 0, 0)
+		if err == nil {
+			return os.NewFile(uintptr(h), path), nil
+		}
+		if err != inUse || time.Now().After(end) {
+			return nil, &os.PathError{Op: "open", Path: path, Err: err}
+		}
 	}
-	return os.NewFile(uintptr(h), path), nil
 }
+
+// holdsUp is how long a virus scanner is waited for that has the program to
+// itself, as some have for seconds what is new on the PC.
+const holdsUp = 20 * time.Second

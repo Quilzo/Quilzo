@@ -65,6 +65,18 @@ func Number(root syscall.Handle, path, name string) (uint32, bool) {
 	return v, true
 }
 
+// letters is how large the person has Windows' letters, in per cent. It is a
+// slider of its own under Accessibility, beside the one that makes everything
+// larger. The web view shows its pages by it, so the window has to be as much
+// larger to have room for them, and so have the words this program draws.
+func letters() uint32 {
+	n, ok := Number(syscall.HKEY_CURRENT_USER, `Software\Microsoft\Accessibility`, "TextScaleFactor")
+	if !ok || n < 100 || n > 225 {
+		return 100
+	}
+	return n
+}
+
 // back is the colour behind the page, as 0xRRGGBB.
 func (w *Window) back() uint32 {
 	c := w.o.Light
@@ -124,7 +136,7 @@ func (w *Window) draw() {
 	if dpi == 0 {
 		dpi = 96
 	}
-	px := func(n int32) int32 { return n * int32(dpi) / 96 }
+	px := func(n int32) int32 { return n * int32(dpi) / 96 * int32(w.app.letters) / 100 }
 	r := new(rect)
 	_, _, _ = getClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(r)))
 	size := px(72)
@@ -186,6 +198,18 @@ func Lone(name string, what int) bool {
 		}
 	}
 	return false
+}
+
+// First says whether nobody else of this person's programs is at what goes by
+// this name, and keeps the name for as long as this one runs. Somebody who
+// presses twice is asked once.
+func First(name string) bool {
+	h, _, err := createMutex.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide(`Local\Quilzo.first.`+name))))
+	if h != 0 && err == syscall.Errno(183) {
+		_ = syscall.CloseHandle(syscall.Handle(h))
+		return false
+	}
+	return true
 }
 
 // Runs says whether one with windows runs for this person.
