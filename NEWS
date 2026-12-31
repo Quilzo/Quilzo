@@ -57,8 +57,30 @@ paid, being written to and being believed.
    while they pay on Stripe's own page, is theirs once they have, and is free
    again if they do not.  When one has to go back, Today says so until you have
    done it.
+** Bookings starts from the hours you have given, and a day you mark as closed
+   under Get found is closed for bookings too.
+** Book somebody who rang, block a time that nobody can book, and let two or
+   more be booked at once.  Free times follow on from the booking before, so a
+   short one no longer spoils the day for long ones.
+** Nothing typed is lost.  The forms for bookings and payments keep what you
+   wrote, say beside each box what to change, and read 9-5, 9:00-17:30, £10 and
+   12,50 €.  A visitor whose booking is not taken keeps what they wrote too, and
+   pressing Book twice makes one booking.
+** Once mail is set up, your business's own address is told when somebody books,
+   calls off, writes or says how it was.  Tell me by mail, on Bookings, Inbox and
+   Reviews, adds another address or stops it.
+** Take payments without a command line: give your Stripe key on the Payments
+   screen, and it is tried and then kept sealed.
+** A spreadsheet with prices becomes a page of things to buy.  Payments chooses
+   what you sell with one button, and says why anything is not for sale.
 ** Voucher codes for the checkout, made on the Payments screen: 10% off, or an
    amount, until a day or for so many uses.
+** After it builds a site, Quilzo says what you asked for that is not on it yet,
+   with a button to make each.
+** The question box on a site answers where you are, whether you are open on a
+   day, how to reach you and what a thing costs, in one line.
+** Search finds the screen for everyday words, such as deposit, voucher, holiday
+   and poster.
 ** The thank-you letter can offer a page to pass on to a friend, with a code
    for them if you like, and Links counts who comes by it.
 ** Your products are in the lists that Google's free listings, Microsoft, Meta
@@ -87,6 +109,8 @@ paid, being written to and being believed.
    link charged a hundredth of the first two.  Links made before are replaced at
    the next sync.
 ** A job of the site cannot do what a person has to decide, whoever started it.
+** Two people at work on two pages are in nobody's way.  The form of a page was
+   refused when a colleague had saved another one meanwhile.
 ** Whoever the log's writer refuses is told why.  A site under an account that
    may not write to the log was sometimes told of a broken connection.
 ** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,
