@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -97,13 +99,18 @@ func cmdOneDesk(root string, args []string) error {
 	return err
 }
 
-// plainly is an error as one sentence.
+// plainly is an error as one sentence, or as the few that help when it is the
+// disk's.
 func plainly(err error) string {
+	if s := atomicfile.Trouble(err.Error()); s != "" {
+		return s
+	}
 	s := strings.Join(strings.Fields(err.Error()), " ")
 	if s == "" {
 		s = "something went wrong"
 	}
-	s = strings.ToUpper(s[:1]) + s[1:]
+	first, size := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(first)) + s[size:]
 	if !strings.ContainsAny(s[len(s)-1:], ".!?") {
 		s += "."
 	}
@@ -121,7 +128,8 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(96 << 20)
 
-	if err := openWaitingCopy(root, *templates); err != nil {
+	why, err := openWaitingCopy(root, *templates)
+	if err != nil {
 		return err
 	}
 	owner, err := deskStore(root, *templates)
@@ -144,19 +152,23 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 	}
 	defer siteLn.Close()
 	now := deskPorts{Studio: portIn(ln), Site: portIn(siteLn)}
-	if now != had {
-		if err := saveJSON(deskFile(root), now); err != nil {
-			return err
-		}
-	}
 	siteAt := "http://localhost:" + strconv.Itoa(now.Site)
-	if err := deskSiteAddress(root, siteAt); err != nil {
-		return err
-	}
 	desk, err := admin.NewDesk(ln, owner)
 	if err != nil {
 		return err
 	}
+	// Neither is needed to open it. On a full disk a person still sees what
+	// they made, and is told there why nothing more is saved.
+	if now != had {
+		err = saveJSON(deskFile(root), now)
+	}
+	if err = errors.Join(err, deskSiteAddress(root, siteAt)); err != nil {
+		fmt.Fprintf(os.Stderr, "  %v\n", err)
+		if why == "" {
+			why = plainly(err)
+		}
+	}
+	desk.Tell(why)
 	side := newLazySite(siteLn, deskSiteRun(root, *templates))
 	defer side.stop()
 
@@ -206,7 +218,9 @@ type deskRun struct {
 // deskAsks answers the window until its end of the pipe closes.
 func deskAsks(pipe *deskPipe, desk *admin.Desk) {
 	lines := bufio.NewScanner(pipe.in)
-	lines.Buffer(make([]byte, 0, 4096), 64<<10)
+	// Room for the longest path the window asks for, written with an escape for
+	// each letter: a line that does not fit ends this as the window's end does.
+	lines.Buffer(make([]byte, 0, 4096), 256<<10)
 	for lines.Scan() {
 		if strings.TrimSpace(lines.Text()) == "" {
 			continue
@@ -315,34 +329,92 @@ func deskListen(had int) (net.Listener, error) {
 	for range 40 {
 		try = append(try, 20000+rand.IntN(12000)) // #nosec G404 -- which port is free is no secret
 	}
+	// localhost is two addresses, and a browser asks ::1 first. Somebody else
+	// on this computer who answered there, at once or an hour later, would be
+	// given the way in, and what a browser shows to prove who it is. So both
+	// are taken, and kept.
+	six := false
+	if ln, err := net.Listen("tcp", "[::1]:0"); err == nil {
+		_ = ln.Close()
+		six = true
+	}
 	var last error
 	for _, port := range try {
 		at := strconv.Itoa(port)
-		// A browser asks ::1 for localhost first. Somebody who answers there
-		// would be given the way in.
-		if six, err := net.Listen("tcp", net.JoinHostPort("::1", at)); err == nil {
-			_ = six.Close()
-		} else if taken(at) {
+		four, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", at))
+		if err != nil {
+			last = err
 			continue
 		}
-		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", at))
-		if err == nil {
-			return ln, nil
+		if !six {
+			return four, nil
 		}
-		last = err
+		other, err := net.Listen("tcp", net.JoinHostPort("::1", at))
+		if err != nil {
+			_ = four.Close()
+			last = err
+			continue
+		}
+		return bothWays(four, other), nil
 	}
 	return nil, fmt.Errorf("no way was found to open a page on this computer (%w)", last)
 }
 
-// taken is whether something answers at a port of ::1. A computer without
-// that address refuses to listen there and has nobody on it.
-func taken(port string) bool {
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("::1", port), 200*time.Millisecond)
-	if err != nil {
-		return false
+// pair is a listener at both of the addresses localhost has. The address it
+// says is its own is the first one's.
+type pair struct {
+	net.Listener
+	other net.Listener
+	came  chan net.Conn
+	gone  chan struct{}
+	once  sync.Once
+}
+
+func bothWays(four, six net.Listener) *pair {
+	p := &pair{Listener: four, other: six, came: make(chan net.Conn), gone: make(chan struct{})}
+	for _, ln := range []net.Listener{four, six} {
+		go p.take(ln)
 	}
-	_ = c.Close()
-	return true
+	return p
+}
+
+func (p *pair) take(ln net.Listener) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			select {
+			case <-p.gone:
+				return
+			case <-time.After(50 * time.Millisecond):
+				// One that was not to be had says nothing of the next.
+				continue
+			}
+		}
+		select {
+		case p.came <- c:
+		case <-p.gone:
+			_ = c.Close()
+			return
+		}
+	}
+}
+
+func (p *pair) Accept() (net.Conn, error) {
+	select {
+	case c := <-p.came:
+		return c, nil
+	case <-p.gone:
+		return nil, net.ErrClosed
+	}
+}
+
+func (p *pair) Close() error {
+	err := net.ErrClosed
+	p.once.Do(func() {
+		close(p.gone)
+		err = errors.Join(p.Listener.Close(), p.other.Close())
+	})
+	return err
 }
 
 // deskClock takes zone, the clock of this computer, for the times of bookings and
@@ -474,9 +546,13 @@ func deskCopyHooks(root string, c *admin.Copy, again func()) *admin.Copy {
 		m, err := unpackCopy(file, k, filepath.Join(next, "store"), filepath.Join(next, "templates"))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  the copy was not opened: %v\n", err)
-			err = errors.New("that file did not open. Either it is not a copy, or not all of it is there, or the key is that of another copy. Nothing here was changed")
-		} else {
-			err = onePersons(filepath.Join(next, "store"))
+			if atomicfile.Trouble(err.Error()) == "" {
+				err = errors.New("that file did not open. Either it is not a copy, or not all of it is there, or the key is that of another copy. Nothing here was changed")
+			}
+		} else if err = onePersons(filepath.Join(next, "store")); err == nil {
+			// A copy with no design of its own takes the place of one all the
+			// same, and is given the usual one (deskStore).
+			err = os.MkdirAll(filepath.Join(next, "templates"), 0o700)
 		}
 		if err != nil {
 			_ = os.RemoveAll(next)
@@ -492,33 +568,68 @@ func deskCopyHooks(root string, c *admin.Copy, again func()) *admin.Copy {
 // copyReady marks a waiting copy that was read to its end and checked.
 const copyReady = "ready"
 
+// errHalfOpen is a copy that could be put in neither the new place nor back.
+var errHalfOpen = errors.New("a copy is being opened, and another program has some of its files open. Wait a minute, and open Quilzo again")
+
 // openWaitingCopy puts a copy that was asked for in the place of the store,
-// and what was there beside it.
-func openWaitingCopy(root, templates string) error {
+// and what was there beside it. Why it could not is for the person to read:
+// what was here is as it was, and is opened.
+func openWaitingCopy(root, templates string) (why string, err error) {
 	next := nextFolder(root)
-	if !fileExists(filepath.Join(next, copyReady)) {
-		return nil
+	mark := filepath.Join(next, copyReady)
+	if !fileExists(mark) {
+		return "", nil
 	}
 	aside := asideFolder(root, time.Now())
-	if err := os.MkdirAll(aside, 0o700); err != nil {
-		return err
-	}
-	// Each is moved, and moved back when the one after it could not be: one
-	// store or the other is there, whole, whatever happens.
+	// Each is moved, and moved back when the one after it could not be. A part
+	// that is not waiting any more was moved by a start that was cut off, and
+	// what stands in its place is the copy.
 	type move struct{ from, to string }
 	var done []move
-	for _, m := range []move{{root, filepath.Join(aside, filepath.Base(absPath(root)))}, {templates, filepath.Join(aside, "templates")},
-		{filepath.Join(next, "store"), root}, {filepath.Join(next, "templates"), templates}} {
+	shift := func(from, to string) error {
+		if err := atomicfile.Move(from, to); err != nil {
+			return err
+		}
+		done = append(done, move{from, to})
+		return nil
+	}
+	whole, bad := true, error(nil)
+	for _, m := range []struct{ from, to, aside string }{
+		{filepath.Join(next, "store"), root, filepath.Join(aside, filepath.Base(absPath(root)))},
+		{filepath.Join(next, "templates"), templates, filepath.Join(aside, "templates")}} {
 		if _, err := os.Stat(m.from); errors.Is(err, os.ErrNotExist) {
+			whole = false
 			continue
 		}
-		if err := atomicfile.Replace(m.from, m.to); err != nil {
-			for i := len(done) - 1; i >= 0; i-- {
-				_ = atomicfile.Replace(done[i].to, done[i].from)
+		if _, err := os.Stat(m.to); err == nil {
+			if bad = os.MkdirAll(aside, 0o700); bad == nil {
+				bad = shift(m.to, m.aside)
 			}
-			return fmt.Errorf("the copy could not take the place of what is here, which is as it was: %w", err)
 		}
-		done = append(done, m)
+		if bad == nil {
+			bad = shift(m.from, m.to)
+		}
+		if bad != nil {
+			break
+		}
 	}
-	return os.RemoveAll(next)
+	if bad != nil {
+		fmt.Fprintf(os.Stderr, "  the copy was not opened: %v\n", bad)
+		for i := len(done) - 1; i >= 0; i-- {
+			whole = atomicfile.Move(done[i].to, done[i].from) == nil && whole
+		}
+		if !whole {
+			// The next start goes on from here.
+			return "", errHalfOpen
+		}
+		_ = os.Remove(aside)
+		why = "The copy could not take the place of what is here, because another program has some of its files open. What was here is as it was. Open the copy again under Backup."
+	}
+	// The mark first: without it the rest is only taking up room, and the next
+	// copy clears it away.
+	if err := os.Remove(mark); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "  %v\n", err)
+	}
+	_ = os.RemoveAll(next)
+	return why, nil
 }

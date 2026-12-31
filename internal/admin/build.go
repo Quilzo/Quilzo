@@ -70,8 +70,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
-	model := s.hasModel(p)
-	data["Model"] = model
+	data["Model"] = s.hasModel(p)
 	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
 		data["Error"] = "The ready beginnings are not here. Close Quilzo and open it again."
 		s.render(w, r, "build.html", data)
@@ -79,6 +78,9 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	made := !s.nothingMade()
 	if r.Method != http.MethodPost {
+		if data["Error"] == "" {
+			data["Error"] = s.Desk.told()
+		}
 		if made {
 			data["Next"] = s.buildNextFor(p)
 		}

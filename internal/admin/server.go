@@ -1440,6 +1440,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		data["Nav"] = ""
 	}
 	navKey, _ := data["Nav"].(string)
+	if s.Desk != nil {
+		s.deskWords(data)
+	}
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
@@ -2300,7 +2303,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle(public.ReportsPath, s.Reports)
 	}
 	if s.Desk != nil {
-		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskGate(mux)))))))
+		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskPlain(s.deskGate(mux))))))))
 	}
 	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
@@ -4693,6 +4696,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// The draft as it is now goes live, and one person's screen says which it
 	// showed them: their press is a yes to that one.
 	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is published.
+			s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
+				"Site": s.siteAddress(), "Same": true, "Online": s.thenOnline(p)})
+			return
+		}
 		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
 		return
 	}

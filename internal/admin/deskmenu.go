@@ -134,7 +134,7 @@ var deskScreens = []deskScreen{
 	{Key: "shield", Not: "a server's"},
 	{Key: "signins", Not: "there is no sign-in"},
 	{Key: "mail", Not: "letters go once it is online"},
-	{Key: "accounts", Not: "the chat asks for one when it needs it"},
+	{Key: "accounts", Not: "a service is signed in to in the browser, which does not come back to the window, and finished pages use none"},
 	{Key: "integrations", Not: "doors for other people's programs"},
 	{Key: "profile", Not: "there is one person"},
 	{Key: "passkeys", Not: "there is no sign-in"},
@@ -171,8 +171,7 @@ var deskOpens = map[string]bool{
 	// the page as visitors see it
 	"/preview/": true, "/preview.css": true, "/site.css": true, "/app.css": true, "/art/": true,
 	// the chat, and what it asks
-	"/build/": true, "/assist/": true, "/agents/steps/": true, "/connections/change": true, "/connections/callback": true,
-	connectionsAnswers: true, ConnectionsDocumentPath: true, connectionsDocuments: true,
+	"/build/": true, "/assist/": true, "/agents/steps/": true,
 	// pages
 	"/": true, "/page/": true, "/save": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
 	"/sections/edit": true, "/sections/fields": true, "/structure/menu": true, "/structure/menu/item/remove": true,

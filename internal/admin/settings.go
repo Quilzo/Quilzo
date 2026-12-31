@@ -159,7 +159,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	value := strings.TrimSpace(r.FormValue("value"))
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	if s.Desk != nil && !slices.ContainsFunc(deskSettings, func(d deskSetting) bool { return d.Key == key }) {
-		s.settingsProblem(w, r, "that is not one of the settings here")
+		s.settingsProblem(w, r, "That is not one of the settings here.")
 		return
 	}
 
@@ -242,7 +242,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
-	s.settingsBack(w, r, key+" is now "+cfg.Shown(key))
+	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), "Saved."))
 }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {
