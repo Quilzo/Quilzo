@@ -5,6 +5,7 @@ package listing
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/store"
@@ -111,6 +112,7 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 		// capability this language deliberately does not have.
 		rows := make([]any, 0, len(res.Rows))
 		for _, row := range res.Rows {
+			called(l, row)
 			rows = append(rows, map[string]any(row))
 		}
 		entry := map[string]any{
@@ -126,6 +128,21 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 		out[name] = entry
 	}
 	return out, nil
+}
+
+// called gives a row with neither a name nor a title the first words it
+// shows as one: a page draws a record by those two, and a list of samples by
+// their code was a page of empty cards.
+func called(l *Listing, row Row) {
+	if row["name"] != nil || row["title"] != nil {
+		return
+	}
+	for _, f := range l.Fields {
+		if s, _ := row[f].(string); strings.TrimSpace(s) != "" {
+			row["title"] = s
+			return
+		}
+	}
 }
 
 // Context builds the full render context for a page.

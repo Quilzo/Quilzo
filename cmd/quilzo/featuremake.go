@@ -169,7 +169,7 @@ func featureFromCmd(root string, args []string) error {
 	if n == "" {
 		n = strings.TrimSuffix(filepath.Base(pos[0]), filepath.Ext(pos[0]))
 	}
-	in, err := feature.Infer(n, body)
+	in, err := feature.InferIn(n, body, homeMoney(root))
 	if err != nil {
 		return err
 	}

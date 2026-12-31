@@ -2021,7 +2021,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			return d.Body, d.Notes, d.Invalid, nil
 		},
 		FromData: func(name string, data []byte, _ admin.Actor) ([]byte, string, int, string, []string, error) {
-			in, err := feature.Infer(name, data)
+			in, err := feature.InferIn(name, data, homeMoney(root))
 			if err != nil {
 				return nil, "", 0, "", nil, err
 			}

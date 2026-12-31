@@ -153,7 +153,8 @@ func fileRows(root, coll string, body []byte, t *schema.Type, opts bringOptions)
 		rows, err := jsonRows(body, t)
 		return kind, rows, nil, nil, err
 	default:
-		sh, err := sheet.Read(body, sheet.Options{Type: t, Map: opts.mapping, Dates: opts.dates})
+		sh, err := sheet.Read(body, sheet.Options{Type: t, Map: opts.mapping, Dates: opts.dates,
+			Sold: true, Money: homeMoney(root)})
 		if err != nil {
 			return kind, nil, nil, nil, err
 		}

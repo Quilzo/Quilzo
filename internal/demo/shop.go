@@ -181,7 +181,7 @@ func (s *Site) addTypes() {
 				// compared and served to something that has to decide with
 				// it; bounded so a slipped decimal point is refused at the
 				// type rather than discovered on an invoice.
-				{Name: "price", Kind: schema.Number, Label: "Price (pence)",
+				{Name: "price", Kind: schema.Number, Label: "Price",
 					Required: true, Min: num(1), Max: num(500000)},
 				{Name: "currency", Kind: schema.Choice, Label: "Currency",
 					Required: true, Choices: []string{"GBP", "EUR", "USD"}},

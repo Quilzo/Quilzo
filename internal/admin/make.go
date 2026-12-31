@@ -580,12 +580,12 @@ func (s *Server) handleMakeFrom(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		makeBack(w, r, "", errors.New("choose a CSV or JSON file"))
+		makeBack(w, r, "", errors.New("choose a spreadsheet or a CSV file first"))
 		return
 	}
 	f, hdr, err := r.FormFile("data")
 	if err != nil {
-		makeBack(w, r, "", errors.New("choose a CSV or JSON file"))
+		makeBack(w, r, "", errors.New("choose a spreadsheet or a CSV file first"))
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 64<<20))

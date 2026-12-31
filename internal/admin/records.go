@@ -309,6 +309,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			body = editing
 		}
 		fields := s.withPictures(t, typedFields(t, body, nil))
+		priceShown(t, body, fields)
 		if kept != nil {
 			for i := range fields {
 				fields[i].Invalid = kept.Invalid[fields[i].Key]
@@ -337,6 +338,9 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			pg := paginate(r, len(all), recordsPageSize)
 			recs, total := collection.Query{Sort: r.URL.Query().Get("sort"),
 				Offset: pg.Offset, Limit: pg.Size}.Apply(all)
+			if t, ok := s.recordType(selected); ok {
+				recs = pricesInTable(t, recs)
+			}
 			data["Records"] = recs
 			data["Total"] = total
 			data["Columns"] = columnsOf(recs)
@@ -476,6 +480,11 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 			if k != "collection" && k != "id" && k != "once" {
 				form[k] = v
 			}
+		}
+		if err := priceTyped(t, form, fields); err != nil {
+			coerceForm(t, form, fields)
+			s.recordRefused(w, r, p, coll, keptRecord{ID: id, Fields: fields, Problem: err.Error(), Invalid: map[string]bool{schema.PriceField: true}})
+			return
 		}
 		coerceForm(t, form, fields)
 	} else {
