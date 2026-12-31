@@ -503,6 +503,13 @@ func escapeBareURL(v string) string {
 	return escapeBare(s)
 }
 
+// Linkable is whether a page can point at an address: anything else is drawn
+// as a link to nowhere, so whoever types one is better told.
+func Linkable(v string) bool {
+	_, ok := safeURL(v)
+	return ok
+}
+
 // safeURL is an address with the space round it taken off, and whether its
 // scheme is one that cannot execute.
 func safeURL(v string) (string, bool) {

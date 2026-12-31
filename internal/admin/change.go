@@ -22,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // Changing a page by touching it.
@@ -453,6 +454,9 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 				return out, err
 			}
 		}
+		if !leadsSomewhere(at.path, value) {
+			return out, errNoSuchLink
+		}
 		next, err = section.Set(body, at.path, value)
 		out.Say = "Saved."
 		if n := len(site.BlockUses(pages)[target]); target != name && n > 1 {
@@ -598,12 +602,23 @@ func (s *Server) setFields(name, target string, pages map[string]any, form url.V
 				return nil, 0, err
 			}
 		}
+		if !leadsSomewhere(at.path, value) {
+			return nil, 0, errNoSuchLink
+		}
 		if next, err = section.Set(next, at.path, value); err != nil {
 			return nil, 0, fmt.Errorf("%s: %w", section.FieldWords(at.where.Kind, at.where.Field), err)
 		}
 		set++
 	}
 	return next, set, nil
+}
+
+var errNoSuchLink = errors.New("that address cannot be linked to. A link goes to a page of yours, like /contact, to a website, like https://example.com, or to tel: or mailto:")
+
+// leadsSomewhere is false for a link no page would draw, so that nobody is
+// left with a button that does nothing and no word of why.
+func leadsSomewhere(path, value string) bool {
+	return value == "" || kindOf(section.Editable{Path: path}) != "link" || tmpl.Linkable(value)
 }
 
 // libraryFile is a file of the library as a page names it, with its
