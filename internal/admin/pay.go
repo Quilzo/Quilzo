@@ -23,6 +23,9 @@ import (
 
 // PayStatus is what the screen says about payments.
 type PayStatus struct {
+	// Writes says that buyers are written to, for which their names and
+	// addresses are read from the provider (Letters).
+	Writes bool
 	// Provider is who takes the money; empty is off.
 	Provider string
 	Options  pay.Options

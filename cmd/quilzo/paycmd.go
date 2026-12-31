@@ -705,7 +705,7 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			if err != nil {
 				return admin.PayStatus{}, err
 			}
-			out := admin.PayStatus{Provider: st.Provider, Options: st.Options, By: st.By, At: st.At,
+			out := admin.PayStatus{Writes: buyersAreWrittenTo(root), Provider: st.Provider, Options: st.Options, By: st.By, At: st.At,
 				Synced: st.Synced, Problem: st.Problem, Waiting: payPending(root)}
 			if key, kerr := readSecret(root, paySecret); kerr == nil && pay.ValidStripeKey(key) {
 				out.Key, out.LiveKey = true, (&pay.Stripe{Key: key}).Live()

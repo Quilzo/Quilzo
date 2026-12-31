@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -82,13 +81,7 @@ func (h *BookingHooks) withUnsettled(list []booking.Booking) ([]booking.Booking,
 	if err != nil {
 		return list, err
 	}
-	for _, b := range more {
-		if !slices.ContainsFunc(list, func(x booking.Booking) bool { return x.When.ID == b.When.ID }) {
-			list = append(list, b)
-		}
-	}
-	slices.SortStableFunc(list, func(a, b booking.Booking) int { return a.When.Start.Compare(b.When.Start) })
-	return list, nil
+	return booking.Together(list, more), nil
 }
 
 type weekRow struct{ Key, Label, Spans string }

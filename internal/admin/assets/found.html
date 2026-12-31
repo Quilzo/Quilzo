@@ -4,7 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-{{if .OldLayout}}<p class="notice" role="status">Your site was made before there was a <strong>business</strong> section, and its layout draws none. Choose your starter again under <a href="/design">Design</a>, which keeps your words, and one on a page shows your details.</p>{{end}}
+{{if .OldLayout}}<p class="notice" role="status">Your site was made before there was a <strong>business</strong> section, and its layout draws none. Choose your starter again under <a href="/design">Design</a>: your words stay, a layout you changed by hand does not. After that, one on a page shows your details.</p>{{end}}
 <section aria-labelledby="found-todo">
 <h2 id="found-todo">{{if .Todo}}To do{{else}}Nothing left to do{{end}}</h2>
 {{if .Todo}}<ol class="found-list">{{range .Todo}}<li class="card" id="found-{{.ID}}">
@@ -32,7 +32,8 @@
 {{if .Unlisted}}<div class="table-wrap"><table><thead><tr><th scope="col">Left out</th><th scope="col">What it lacks</th></tr></thead><tbody>
 {{range .Unlisted}}<tr><th scope="row">{{or .Name .ID}}</th><td>{{range $i, $l := .Lacks}}{{if $i}}; {{end}}{{$l}}{{end}}</td></tr>{{end}}
 </tbody></table></div>
-<p class="hint">Mend them under <a href="/records">Records</a>. Something another firm makes has a number under its barcode: put it in a field called <code>gtin</code>, and its maker in one called <code>brand</code>.</p>{{end}}
+<p class="hint">Mend them under <a href="/records">Records</a>.</p>{{end}}
+<p class="hint">Something another firm makes has a number under its barcode: put it in a field called <code>gtin</code>, and its maker in one called <code>brand</code>. What you make yourself needs neither.</p>
 <details><summary>Hand it in, once<span class="chev">{{icon "expand_more"}}</span></summary>
 <ol>
 <li>Copy the address: <code>{{.List}}</code></li>

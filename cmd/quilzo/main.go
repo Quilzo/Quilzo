@@ -344,7 +344,7 @@ business (who and where you are, said once for every page and for search engines
 
 letters (what customers get by themselves after they book or buy: booked, the day before, cancelled, paid, thank you)
   quilzo letters show                      what each says, whether it goes, and how many went
-  quilzo letters on | off                  send them, for what is booked and bought from then on, or stop
+  quilzo letters on | off                  send them, for what is booked and bought from then on and visits to come, or stop
   quilzo letters set KIND [--subject TEXT] [--words TEXT] [--stop | --send] [--usual]   change one
   quilzo letters friend on [--to /PAGE] [--code CODE] [--words TEXT] | off   a page to pass on, in the thank-you letter
   quilzo letters test ADDRESS              send yourself all of them

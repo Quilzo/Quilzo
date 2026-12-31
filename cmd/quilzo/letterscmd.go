@@ -198,6 +198,12 @@ const (
 	lettersAhead = 400
 )
 
+// buyersAreWrittenTo says whether any letter goes to somebody who paid.
+func buyersAreWrittenTo(root string) bool {
+	s, err := loadLetters(root)
+	return err == nil && (s.Sends(letters.Paid) || s.Sends(letters.Thanks))
+}
+
 // booked is every booking near enough to write about.
 func (p *postman) booked(now time.Time) ([]letters.About, error) {
 	book, err := openBookings(p.root)

@@ -211,6 +211,12 @@ func bookingList(root string, args []string, caller *Caller) error {
 	if err != nil {
 		return err
 	}
+	// And whoever is owed money, however long ago they came.
+	owed, err := book.Unsettled(now)
+	if err != nil {
+		return err
+	}
+	list = booking.Together(list, owed)
 	if w.JSON(map[string]any{"bookings": list}) {
 		return nil
 	}
@@ -264,9 +270,16 @@ func depositState(x booking.Busy, loc *time.Location) string {
 	case x.Extra > 0:
 		return "DEPOSIT PAID MORE THAN ONCE: give " + count(x.Extra, "payment") + " back at your payment company"
 	case x.Paid != nil:
-		return "deposit paid"
+		return "deposit paid" + didNotCome(x)
 	}
-	return ""
+	return strings.TrimPrefix(didNotCome(x), ", ")
+}
+
+func didNotCome(x booking.Busy) string {
+	if x.Missed == nil {
+		return ""
+	}
+	return ", did not come"
 }
 
 // bookingDepositCmd says of a deposit what only a person can: that it came

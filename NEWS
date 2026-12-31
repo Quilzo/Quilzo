@@ -18,7 +18,8 @@ Unreleased
    reminder the morning before, called off, paid, and thanks.  Each can be read,
    changed and sent to yourself first.
 ** Customers say how it was, by a link in the thank-you letter, and a reviews
-   section shows it with the average.  Nobody else can add one, none can be
+   section shows it with the average.  Only somebody who booked or bought can
+   say so, once for each, none can be
    taken off for being bad, and your answer stands under each.
 ** The Inbox has everybody waiting for you in one list, form enquiries too, the
    longest wait on top.  Answer by mail from there, with a suggestion from your
@@ -36,11 +37,12 @@ Unreleased
    again if they do not.  When one has to go back, Today says so until you have
    done it.
 ** Voucher codes for the checkout, made on the Payments screen: 10% off, or an
-   amount, until a day or for so many people.
+   amount, until a day or for so many uses.
 ** The thank-you letter can offer a page to pass on to a friend, with a code
    for them if you like, and Links counts who comes by it.
-** Your products are in the lists that Google's free listings, Microsoft, Meta,
-   Pinterest and ChatGPT read, always with the price and stock your pages show.
+** Your products are in the lists that Google's free listings, Microsoft, Meta
+   and Pinterest read, and ChatGPT's for a shop that delivers to the United
+   States, Canada or Mexico, always with the price and stock your pages show.
    Get found says which product is left out and what it lacks.
 ** Somebody's own Claude or ChatGPT can ask your site when you are open, what
    you sell and when you have a free time.  It is given the page to book or buy
@@ -57,6 +59,13 @@ Unreleased
    is not put in, and it says so.  You can still write any quote yourself.
 ** When a model is not asked because its allowance or credit is used up, or its
    key is not accepted, that is what you are told, with when it is asked again.
+** `quilzo person` finds, exports and erases what somebody said in a review, and
+   an export has what you answered them.
+** A price in Icelandic kronur, Ugandan shillings or Malagasy ariary is charged
+   as it is written.  Stripe counts those three in its own way, and until now a
+   link charged a hundredth of the first two.  Links made before are replaced at
+   the next sync.
+** A job of the site cannot do what a person has to decide, whoever started it.
 ** Whoever the log's writer refuses is told why.  A site under an account that
    may not write to the log was sometimes told of a broken connection.
 ** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,

@@ -5,6 +5,7 @@ package booking
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -196,6 +197,17 @@ func (b *Book) Awaiting(now time.Time) ([]Busy, error) {
 // owedFor is how long after its appointment a booking is kept for the money
 // owed for it, when nobody has said that it was given back.
 const owedFor = 365 * 24 * time.Hour
+
+// Together is a list and more bookings, each of them once, by start.
+func Together(list, more []Booking) []Booking {
+	for _, b := range more {
+		if !slices.ContainsFunc(list, func(x Booking) bool { return x.When.ID == b.When.ID }) {
+			list = append(list, b)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b Booking) int { return a.When.Start.Compare(b.When.Start) })
+	return list
+}
 
 // Unsettled are the bookings with money to give back, however long ago they
 // were or far ahead they are, and those cancelled lately by whoever booked

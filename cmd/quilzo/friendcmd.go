@@ -193,6 +193,11 @@ func friendCmd(root string, args []string, caller *Caller) error {
 		return nil
 	}
 	w.Human("The thank-you letter ends with it from now on. quilzo go counts who comes by it.\n")
+	if s, err := loadLetters(root); err == nil {
+		if why := friendNow(root, s).Problem; why != "" {
+			w.Human("%s%s%s\n", yellow, why, reset)
+		}
+	}
 	return nil
 }
 

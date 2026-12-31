@@ -10,7 +10,7 @@
 {{if .Catalogue}}<p class="notice bad">{{.Catalogue}}</p>{{else}}
 <p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale, products and deposits on bookings together, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
 {{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
-<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice; Quilzo collects none of them.</p>
+<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With <a href="/letters">Letters</a> on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
 <div class="confirmactions">
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="sync"><button type="submit" class="btn-tonal">Bring the links up to date</button></form>
   <a href="/pay?orders=1">Show the latest orders</a>

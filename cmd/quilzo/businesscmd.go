@@ -64,6 +64,12 @@ func changeBusiness(root string, pieces map[string]string, caller *Caller) (busi
 	if err := mayChangeBusiness(root, caller); err != nil {
 		return business.Details{}, err
 	}
+	// Two changes at once are two changes, and not the later one alone.
+	unlock, err := atomicfile.Lock(businessPath(root) + ".lock")
+	if err != nil {
+		return business.Details{}, err
+	}
+	defer unlock()
 	var d business.Details
 	// Details that cannot be read are no start for new ones, and all of them
 	// given again are.
@@ -72,7 +78,7 @@ func changeBusiness(root string, pieces map[string]string, caller *Caller) (busi
 	} else if was != nil {
 		d = *was
 	}
-	d, err := d.With(pieces)
+	d, err = d.With(pieces)
 	if err != nil {
 		return d, err
 	}
@@ -101,6 +107,11 @@ func forgetBusiness(root string, caller *Caller) error {
 	if err := mayChangeBusiness(root, caller); err != nil {
 		return err
 	}
+	unlock, err := atomicfile.Lock(businessPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := os.Remove(businessPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
