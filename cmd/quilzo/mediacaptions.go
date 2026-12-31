@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
 )
 
@@ -28,13 +27,6 @@ import (
 // captions is a WCAG 1.2.2 failure at Level A, which this program refuses
 // rather than warns about, and a refusal that depended on which page the video
 // happened to be on would be a refusal nobody could act on.
-
-// reLang matches a BCP 47 tag conservatively.
-//
-// This value becomes an attribute a browser reads to decide what to offer in
-// a language menu, so it is matched rather than trusted — and the subset here
-// covers every tag a caption file realistically carries.
-var reLang = lazyre.New(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$`)
 
 func mediaCaptions(root string, args []string) error {
 	fs := flag.NewFlagSet("captions", flag.ContinueOnError)
@@ -108,7 +100,7 @@ func mediaCaptions(root string, args []string) error {
 				"cannot offer in a menu, so a reader with two to choose from " +
 				"cannot choose")
 	}
-	if !reLang.MatchString(tag) {
+	if !media.ValidTrackLang(tag) {
 		return fmt.Errorf(
 			"%q is not a language tag; they look like en, fr or pt-BR", tag)
 	}
@@ -117,28 +109,14 @@ func mediaCaptions(root string, args []string) error {
 		ID: track.ID, Lang: tag, Label: strings.TrimSpace(*label),
 		Kind: *kind, Default: *asDefault,
 	}
-	// Replaced rather than added twice. Attaching the same file again is
-	// somebody correcting its label or its language, and two tracks pointing
-	// at one file would put the same language in the menu twice.
-	kept := make([]media.Track, 0, len(video.Tracks)+1)
-	for _, t := range video.Tracks {
-		if t.ID == next.ID {
-			continue
-		}
-		if next.Default {
-			// One default, or a browser picks for itself and the answer
-			// depends on which it read first.
-			t.Default = false
-		}
-		kept = append(kept, t)
-	}
+	tracks := video.WithTrack(next)
 	// Attached again as subtitles, the last captions track is taken off as
 	// surely as by --remove, and on the live page as soon.
-	if err := keepLiveCaptions(root, video, append(kept, next),
+	if err := keepLiveCaptions(root, video, tracks,
 		"attaching its last captions track again as "+next.Kind); err != nil {
 		return err
 	}
-	video.Tracks = append(kept, next)
+	video.Tracks = tracks
 
 	if err := putSameBytes(lib, video); err != nil {
 		return err

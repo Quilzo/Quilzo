@@ -109,6 +109,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         {{if .Width}}{{if .Focus}}<span class="tag">crops from {{.Focus.Position}}</span>{{end}}{{end}}
         {{with index $.Copies .ID}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
         {{with index $.StillOf .ID}}<span class="tag">still from {{.}}</span>{{end}}
+        {{if and (eq (printf "%s" .Kind) "video") (not .Captions) (not .Silent)}}<span class="tag tag-warn">no captions yet</span>{{end}}
         {{if .RenditionOf}}<span class="tag">a narrower copy of {{with index $.Names .RenditionOf}}{{.}}{{else}}a picture no longer here{{end}}</span>{{end}}
         {{/* Both directions. Supersedes points backwards, so a reader looking
              at a retired picture has no way to know it was retired without
@@ -117,6 +118,28 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         {{$by := index $.ReplacedBy .ID}}
         {{if $by}}<strong>replaced by {{range $i, $n := $by}}{{if $i}} and {{end}}{{$n}}{{end}}</strong>{{end}}
       </p>
+      {{if eq (printf "%s" .Kind) "video"}}
+      <details class="media-more" id="captions-{{.ID}}"{{if and $.CanWrite (not .Captions) (not .Silent)}} open{{end}}>
+        <summary>Captions<span class="sr"> of {{.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+        {{if .Tracks}}<ul>{{range .Tracks}}<li>{{if .Label}}{{.Label}}{{else}}{{.Lang}}{{end}}{{if ne .Kind "captions"}} (a translation, not captions){{end}}: <a href="/media/file/{{.ID}}">open</a></li>{{end}}</ul>
+        {{else if .Silent}}<p class="hint">It has no sound, so it needs none.</p>
+        {{else}}<p class="hint">A page that shows this video cannot go live before it has captions: people who cannot hear would miss what is said.</p>{{end}}
+        {{if $.CanWrite}}
+        <form method="post" action="/media/captions" enctype="multipart/form-data" class="media-form">
+          <h3>{{if .Captions}}Add or replace captions{{else}}Add captions{{end}}</h3>
+          <input type="hidden" name="id" value="{{.ID}}">
+          <p><label for="vtt-{{.ID}}">Captions file</label>
+            <input id="vtt-{{.ID}}" type="file" name="file" accept=".vtt,text/vtt" aria-describedby="vtt-{{.ID}}-h">
+            <span class="hint" id="vtt-{{.ID}}-h">Its name ends in .vtt. YouTube and most programs that edit video can save one. It says who is speaking, and other sounds that matter.</span></p>
+          {{if $.CaptionFiles}}<p><label for="have-{{.ID}}">Or one that is here already</label>
+            <select id="have-{{.ID}}" name="track"><option value="">None</option>{{range $.CaptionFiles}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></p>{{end}}
+          <p><label for="spoken-{{.ID}}">Language of the captions</label>
+            <select id="spoken-{{.ID}}" name="lang">{{range $.Spoken}}<option value="{{.Tag}}" lang="{{.Tag}}">{{.Name}}</option>{{end}}</select></p>
+          <p class="media-buttons"><button type="submit">Add captions</button></p>
+        </form>
+        {{end}}
+      </details>
+      {{end}}
       <details class="media-more">
         <summary>Details<span class="chev">{{icon "expand_more"}}</span></summary>
         <div class="media-path">

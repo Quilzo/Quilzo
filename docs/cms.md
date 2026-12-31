@@ -573,6 +573,11 @@ There is no `else`: for the common cases an object also has `unlinked`,
 `no_image` and `no_slug`, which are there when the link, picture or address is
 not.
 
+A layout you have not changed since a release of Quilzo gave it to you is drawn
+as the newest release has it, so what is mended in it reaches your site when you
+update. One you have changed is yours and is drawn as it is, as is every layout
+of a site with a stylesheet of its own (`site.css`).
+
 ### Records, types and listings
 
 Things you have many of, such as products, events or staff, are records. A type
@@ -603,6 +608,8 @@ Add them on the Media screen or with `quilzo media`.
 - A file is taken by what its bytes are and not by its name.
 - A picture needs a description before a page with it publishes, for people who
   cannot see it. A video needs captions, or a description if it has no sound.
+  Captions are a file whose name ends in `.vtt`: add it on the video's card, or
+  with `quilzo media captions`.
 - A photograph is turned the right way up, and what the camera wrote into it
   (where, when, which phone) is taken out.
 - A crop is a new picture and leaves the original as it was. A focal point says
@@ -633,6 +640,13 @@ kept, and the program deletes them when that time is over.
   topic is Returns. Write `"when": {"field": "topic", "is": "Returns"}`, or
   choose *Asked only when* on the screen. The server decides, so an answer to a
   question that was not asked is not kept.
+- **An answer that is missing or wrong** brings the form back on its own page
+  with everything written still in it, and says beside each box what to do. A
+  file has to be chosen again, which no page can do for somebody, and an answer
+  marked sensitive is asked for again and never shown. This works for a form
+  pasted into a page as well.
+- A box says "(optional)" when it is, and a browser is told which boxes are a
+  name, an address or a telephone number, so that it can fill them in.
 - **Spam** is held off with a hidden field and a check of how fast the form was
   filled in. There is no puzzle to solve.
 - **Export** as a spreadsheet, with nothing in it that a spreadsheet would run.
@@ -4896,6 +4910,13 @@ fingerprint of its own bytes (SHA-256), so nothing is ever written over, and
 | App data | an address that would show a member's record to somebody else |
 | Marking | a page marked above what this installation may show |
 | A model's pages | one that neither says so to readers nor was reviewed by a person, with `compliance.ai_act` on |
+
+The Review screen says each thing accessibility found in plain words: what is
+wrong, who is shut out by it, the heading it is under and a link to mend it.
+What only makes a page worse is listed as worth mending and stops nothing: a
+description that is a file's name or no word at all, a table heading with
+nothing in it, a link that says "click here". The rule's name and its number in
+WCAG are under Details, and `quilzo publish` prints them.
 
 The first two can be passed with a written reason, which is recorded. The
 assistant and other agents cannot pass them. The rest cannot be passed: each has
