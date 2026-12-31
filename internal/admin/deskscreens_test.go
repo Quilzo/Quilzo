@@ -450,3 +450,46 @@ func TestOnePersonPublishesWhatTheyWereShown(t *testing.T) {
 		t.Error("something else is live")
 	}
 }
+
+// Beside what a model wrote is the way to tell those who make Quilzo that it
+// was bad, as the Microsoft Store asks of a program that writes with one. The
+// address says nothing of the person or of the talk, for the page it opens is
+// public, and that is said. A team has somebody of its own to tell.
+func TestOnePersonCanReportWhatAModelWrote(t *testing.T) {
+	const asked = "Write about my shop in Patan"
+	ways := regexp.MustCompile(`<a href="([^"]*)"[^>]*rel="noopener noreferrer"[^>]*>Report something bad<`)
+	talk := func(srv *Server, do func(method, path string, form url.Values) *httptest.ResponseRecorder) string {
+		w := do(http.MethodPost, "/assist", url.Values{"asked": {asked}, "mode": {"discuss"}})
+		at, _, _ := strings.Cut(w.Header().Get("Location"), "#")
+		if w.Code != http.StatusSeeOther || !strings.HasPrefix(at, "/assist/") {
+			t.Fatalf("no talk began: %d, %q %.300s", w.Code, at, w.Body)
+		}
+		page := do(http.MethodGet, at, nil).Body.String()
+		if !strings.Contains(page, asked) {
+			t.Fatalf("%s does not show the talk", at)
+		}
+		return page
+	}
+
+	srv, b := atTheDesk(t)
+	bench(t, srv, "It is a shop.")
+	page := talk(srv, b.do)
+	if m := ways.FindAllStringSubmatch(page, -1); len(m) != 1 || m[0][1] != "https://github.com/Quilzo/Quilzo/issues/new" {
+		t.Errorf("the ways to report it: %q", m)
+	}
+	if !strings.Contains(page, "Everybody can read a report, so write nothing private in it.") {
+		t.Error("nothing says that a report is public")
+	}
+
+	team, tokens := admins(t, "dana@example.com")
+	bench(t, team, "It is a shop.")
+	page = talk(team, func(method, path string, form url.Values) *httptest.ResponseRecorder {
+		if form != nil {
+			return postForm(t, team, path, tokens["dana@example.com"], form.Encode())
+		}
+		return get(t, team, path, tokens["dana@example.com"])
+	})
+	if strings.Contains(page, "issues/new") {
+		t.Error("a team is sent to the makers of Quilzo")
+	}
+}

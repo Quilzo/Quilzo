@@ -12,22 +12,17 @@
 param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
 $Bin = (Resolve-Path $Bin).Path
-$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$arch = if ((Get-CimInstance Win32_OperatingSystem).OSArchitecture -like 'ARM*') { 'arm64' } else { 'amd64' }
 $in = Join-Path $Bin "windows-$arch"
 function Check([bool]$ok, [string]$what) { if (-not $ok) { throw "not so: $what" }; Write-Host "ok: $what" }
-function Opened([string]$like) {
-    foreach ($i in 1..80) {
-        $w = Get-Process Quilzo -ErrorAction SilentlyContinue | Where-Object { $_.Path -like $like -and $_.MainWindowTitle -eq 'Quilzo' }
-        if ($w) { return $w }
-        Start-Sleep -Milliseconds 500
-    }
-}
 
 Add-Type -AssemblyName System.Drawing
+$called = @{ 'Quilzo.exe' = 'Quilzo'; 'quilzo-studio.exe' = 'Quilzo studio' }
 foreach ($name in 'Quilzo.exe', 'quilzo-studio.exe') {
     $exe = Join-Path $in $name
     $says = (Get-Item $exe).VersionInfo
     Check ($says.ProductName -eq 'Quilzo' -and $says.CompanyName -like '*Quilzo contributors') "$name says it is $($says.ProductName), by $($says.CompanyName)"
+    Check ($says.OriginalFilename -ceq $name -and $says.InternalName -ceq [IO.Path]::GetFileNameWithoutExtension($name) -and $says.FileDescription -ceq $called[$name]) "and which of the two: $($says.FileDescription)"
     Check ("$($says.FileMajorPart).$($says.FileMinorPart).$($says.FileBuildPart)" -eq $Version.TrimStart('v')) "and which version: $($says.FileVersion)"
     $drawn = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
     $blue = 0
@@ -69,34 +64,5 @@ try {
     [IO.File]::WriteAllText((Join-Path $Bin 'SHA256SUMS'), (($sums -join "`n") + "`n"))
 } finally { Stop-Process $serve }
 
-# The Store's package. The Store signs it with its own certificate; here one
-# is made for the test.
-$env:STORE_NAME = 'Quilzo.Test'; $env:STORE_PUBLISHER = 'CN=Quilzo test'; $env:STORE_PUBLISHER_NAME = 'Quilzo test'
-$work = Join-Path $env:RUNNER_TEMP 'store'
-go run ./scripts/desktop store $Version $arch $in (Join-Path $work 'in')
-Check ($LASTEXITCODE -eq 0) "the package's files are laid out"
-$kit = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-$msix = Join-Path $work 'quilzo.msix'
-& $kit.FullName pack /o /d (Join-Path $work 'in') /p $msix | Select-Object -Last 3
-Check ($LASTEXITCODE -eq 0) 'makeappx takes the manifest and its pictures'
-$cert = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
-    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate -Cert $cert -FilePath (Join-Path $work 'test.cer') | Out-Null
-Import-Certificate -FilePath (Join-Path $work 'test.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
-& (Join-Path $kit.DirectoryName 'signtool.exe') sign /fd SHA256 /sha1 $cert.Thumbprint $msix
-Check ($LASTEXITCODE -eq 0) 'it is signed'
-Add-AppxPackage $msix
-$got = Get-AppxPackage Quilzo.Test
-$n = $Version.TrimStart('v').Split('.')
-Check ("$($got.Version)" -eq "$([int]$n[0] + 1).$($n[1]).$($n[2]).0") "it installs, as $($got.PackageFullName)"
-$mine = Join-Path $env:LOCALAPPDATA 'Programs\Quilzo'
-$before = (Get-Item (Join-Path $mine 'Quilzo.exe')).LastWriteTimeUtc
-Start-Process "shell:AppsFolder\$($got.PackageFamilyName)!Quilzo"
-$open = Opened "$($got.InstallLocation)\*"
-Check ([bool]$open) 'it opens its window from where the Store put it'
-Check ((Get-Item (Join-Path $mine 'Quilzo.exe')).LastWriteTimeUtc -eq $before) 'and puts no second copy anywhere'
-$open | Stop-Process -Force
-Start-Sleep 1
-Remove-AppxPackage $got.PackageFullName
-Check (-not (Get-AppxPackage Quilzo.Test)) 'and it is taken away'
+& (Join-Path $PSScriptRoot 'package.ps1') -Bin $Bin -Version $Version
 Write-Host 'Windows knows it, installs it and opens it'

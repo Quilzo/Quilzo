@@ -45,10 +45,31 @@ func TestADailyTimeIsAskedForWithoutMoreRights(t *testing.T) {
 	s := Daily{Name: "Quilzo", About: "Puts <Downloads> in order", Exe: `C:\A & B\Quilzo.exe`, Args: `evening "x"`, Hour: 19, Minute: 5}.
 		xml(time.Date(2026, 12, 31, 23, 0, 0, 0, time.FixedZone("Nepal", 20700)))
 	whole(t, s)
-	for _, want := range []string{"<StartBoundary>2026-12-31T19:05:00<", "<RunLevel>LeastPrivilege<", "<LogonType>InteractiveToken<", "<StartWhenAvailable>true<",
+	for _, want := range []string{"<RunLevel>LeastPrivilege<", "<LogonType>InteractiveToken<", "<StartWhenAvailable>true<",
 		"<WakeToRun>false<", "<ExecutionTimeLimit>PT30M<", `<Command>C:\A &amp; B\Quilzo.exe<`, "<DisallowStartIfOnBatteries>false<"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the task does not say %s: %s", want, s)
+		}
+	}
+}
+
+// A task outlives the program that asked for it, so it has an end that each
+// run moves on, and Windows takes it away after.
+func TestADailyTimeEndsByItself(t *testing.T) {
+	nepal := time.FixedZone("Nepal", 20700)
+	for at, want := range map[time.Time][2]string{
+		time.Date(2026, 12, 31, 8, 30, 0, 0, nepal):  {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
+		time.Date(2026, 12, 31, 19, 4, 59, 0, nepal): {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
+		// Asked for again by the run itself, or in the evening after it: not
+		// once more today.
+		time.Date(2026, 12, 31, 19, 5, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
+		time.Date(2026, 12, 31, 23, 0, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
+	} {
+		s := Daily{Name: "Quilzo", Hour: 19, Minute: 5}.xml(at)
+		whole(t, s)
+		if !strings.Contains(s, "<StartBoundary>"+want[0]+"</StartBoundary><EndBoundary>"+want[1]+"</EndBoundary>") ||
+			!strings.Contains(s, "<DeleteExpiredTaskAfter>PT0S<") {
+			t.Errorf("asked for at %v, it should go from %s to %s: %s", at, want[0], want[1], s)
 		}
 	}
 }
