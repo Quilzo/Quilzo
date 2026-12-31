@@ -151,7 +151,7 @@ func New(o Options) (*Desk, error) {
 	lost := err != nil && !errors.Is(err, os.ErrNotExist)
 	if lost {
 		d.set = settings{}
-		_ = os.Rename(d.settingsFile(), d.settingsFile()+".unread")
+		_ = atomicfile.Replace(d.settingsFile(), d.settingsFile()+".unread")
 	}
 	if d.folder, err = openFolder(o.Folder, filepath.Join(o.State, "sorted")); err != nil {
 		return nil, err
