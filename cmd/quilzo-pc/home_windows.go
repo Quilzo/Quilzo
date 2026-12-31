@@ -167,7 +167,10 @@ func (h *home) Leave() error { return h.leave() }
 // out takes away what Windows knows of Quilzo. The programs go last, and not
 // here, for one cannot go while it runs.
 func (h *home) out() error {
-	return errors.Join(h.SetEvenings(false), winshell.Take(h.name), winshell.Unlink(scheme), winshell.Unlist(h.name))
+	if err := errors.Join(h.SetEvenings(false), winshell.Take(h.name), winshell.Unlink(scheme)); err != nil {
+		return err // and it stays on the list, from where it can be tried again
+	}
+	return winshell.Unlist(h.name)
 }
 
 // inside says whether this program is the one that is kept.

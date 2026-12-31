@@ -3,8 +3,9 @@
 #
 # Somebody at a window, by the names a screen reader hears: presses what is
 # called so, or writes into it, or says what the window reads. A name can end
-# in a star for whatever follows.
-param([long]$Window, [string]$Name, [string]$Text, [switch]$Read)
+# in a star for whatever follows. -Button leaves out links, for a menu often
+# has one of the same name.
+param([long]$Window, [string]$Name, [string]$Text, [switch]$Read, [switch]$Button)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -18,6 +19,10 @@ if ($Read) {
 }
 $can = if ($Text) { $A::IsValuePatternAvailableProperty } else { $A::IsInvokePatternAvailableProperty }
 $able = New-Object Windows.Automation.PropertyCondition($can, $true)
+if ($Button) {
+  $able = New-Object Windows.Automation.AndCondition($able, (New-Object Windows.Automation.PropertyCondition(
+    $A::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
+}
 while ($true) {
   try {
     $e = $w.FindAll('Descendants', $able) | Where-Object { $_.Current.Name -like $Name } | Select-Object -First 1

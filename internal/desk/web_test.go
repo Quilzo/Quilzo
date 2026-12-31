@@ -139,7 +139,7 @@ func TestAWebAppIsMadeFromHere(t *testing.T) {
 	if m.last() != "/" {
 		t.Errorf("%q", m.last())
 	}
-	for s, want := range map[string]string{"open my website": "/", "my web app": "/", "put it online": "/online", "change my website": "/build", "add a page with prices to my website": "/build?say=add+a+page+with+prices+to+my+website"} {
+	for s, want := range map[string]string{"open my website": "/", "my web app": "/", "put it online": "/online", "change my website": "/build", "add a page with prices to my website": "/assist?asked=add+a+page+with+prices+to+my+website"} {
 		p.say(s)
 		if m.last() != want {
 			t.Errorf("%q opened %q, want %q", s, m.last(), want)

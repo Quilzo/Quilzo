@@ -156,6 +156,9 @@ func studio(root string, deaf bool) error {
 		}
 		page(w, "What shall it be?", `<textarea id="wish" aria-label="What shall it be?">`+html.EscapeString(wish)+`</textarea>`)
 	})
+	mux.HandleFunc("GET /assist", func(w http.ResponseWriter, r *http.Request) {
+		page(w, "Ask for changes", `<textarea aria-label="What shall be different?">`+html.EscapeString(r.URL.Query().Get("asked"))+`</textarea>`)
+	})
 	mux.HandleFunc("GET /online", func(w http.ResponseWriter, _ *http.Request) { page(w, "Put it online", "") })
 	mux.HandleFunc("GET /copy.zip", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="copy.zip"`)
