@@ -5,6 +5,7 @@ package window
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -56,23 +57,31 @@ var (
 	moduleHandle      = kernel32.NewProc("GetModuleHandleW")
 	shell32           = syscall.NewLazyDLL("shell32.dll")
 	propertiesOf      = shell32.NewProc("SHGetPropertyStoreForWindow")
+	beginPaint        = user32.NewProc("BeginPaint")
+	endPaint          = user32.NewProc("EndPaint")
+	redraw            = user32.NewProc("InvalidateRect")
+	inFront           = user32.NewProc("GetForegroundWindow")
 	errThreadIsOthers = errors.New("this thread is used by something else")
 )
 
 const (
 	wmDestroy    = 0x0002
 	wmMove       = 0x0003
+	wmPaint      = 0x000F
+	wmClose      = 0x0010
 	wmErase      = 0x0014
 	wmSettings   = 0x001A
 	wmSize       = 0x0005
 	wmSetFocus   = 0x0007
+	wmKeyDown    = 0x0100
+	wmPressed    = 0x0202 // the left button of the mouse, let go
 	wmDPIChanged = 0x02E0
 	wmApp        = 0x8000
 	wmShow       = 0x8001
 
 	sizeMinimized = 1
 
-	overlapped = 0x00CF0000 // a window with a title, a frame and its three buttons
+	overlapped = 0x02CF0000 // a window with a title, a frame and its three buttons, which leaves its inside alone
 	useDefault = 0x80000000
 	messages   = ^uintptr(2) // a window nobody sees, for messages alone
 )
@@ -84,16 +93,14 @@ type App struct {
 	// What it was started for is a number of the caller's own.
 	Again func(what int)
 
-	profile string
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
-	env     *wincom.Object
-	envs    int // how many times the web view was started
-	watched int // which of those is being watched
+	made    *engine // shows what this program answers itself
+	local   *engine // shows the pages of a server on this PC
 	windows map[uintptr]*Window
 	dark    bool
-	falls   int
-	off     map[int]bool // which of the view's habits are known to be off
+	does    map[int]bool     // what the web view was told, and whether it does so
+	refused func(url string) // hears of what no page may have, in a test
 
 	mu   sync.Mutex
 	jobs []func()
@@ -104,15 +111,34 @@ type App struct {
 // Window is one window.
 type Window struct {
 	app  *App
+	eng  *engine
 	o    Options
 	hwnd uintptr
 	ctl  *wincom.Object
 	view *wincom.Object
 	ends []time.Time // when its page ended, in the last minute
+	slow []time.Time // when it did not answer
 	ctx  context.Context
 	end  context.CancelFunc
 	// at is the page it shows, to come back to when its process has ended.
 	at string
+	// say is what Windows itself writes into the window while no page is
+	// there. When the page is there no more, halted, a press tries again.
+	say    string
+	halted bool
+	shown  bool // a page has been there, and covers what Windows wrote
+
+	// These are for the pages of a server on this PC.
+	site    []string // whose they may be
+	extra   bool     // a page opened it, and not this program
+	came    bool     // a page of the server has come
+	leaving bool     // it is closed once the page has let go
+	anew    bool     // the web view was started anew, and knows nobody
+	next    string   // where it is on the way to
+	base    string   // the ID of the window whose page opened it
+	adopt   func(view *wincom.Object)
+
+	tries int // how often an inside was asked for, to know the last from one before
 }
 
 // the is the one App there is: Windows' callbacks bring no more than a
@@ -120,8 +146,9 @@ type Window struct {
 var the *App
 
 // Run shows windows until the last is closed. The profile is a folder of
-// this program's own for what the web view keeps. start is called when the
-// first window can be opened.
+// this program's own for what the web view keeps; the pages of a server on
+// this PC have another beside it. start is called when the first window can
+// be opened.
 func Run(profile string, start func(*App) error) error {
 	if the != nil {
 		return errors.New("the windows are running already")
@@ -132,21 +159,19 @@ func Run(profile string, start func(*App) error) error {
 		return errThreadIsOthers
 	}
 	_, _, _ = setDPIAware.Call(^uintptr(3)) // each window for the screen it is on
-	a := &App{profile: profile, windows: map[uintptr]*Window{}}
+	a := &App{windows: map[uintptr]*Window{}}
+	a.made = &engine{app: a, profile: profile, asked: asked + nowhere}
+	a.local = &engine{app: a, profile: profile + "-local", asked: asked + hereOnly}
 	a.thread, _, _ = currentThread.Call()
 	the = a
 	defer func() { the = nil }()
 	if err := a.classes(); err != nil {
 		return err
 	}
-	if err := a.view(func() {
-		if err := start(a); err != nil {
-			a.stop(err)
-		} else if len(a.windows) == 0 {
-			a.stop(nil)
-		}
-	}); err != nil {
-		return err
+	if err := start(a); err != nil {
+		a.stop(err)
+	} else if len(a.windows) == 0 {
+		a.stop(nil)
 	}
 	var m struct {
 		hwnd           uintptr
@@ -167,8 +192,10 @@ func Run(profile string, start func(*App) error) error {
 		_, _, _ = translateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
 	}
+	for h := range a.windows { // it was stopped from within
+		_, _, _ = destroyWindow.Call(h)
+	}
 	_, _, _ = destroyWindow.Call(a.inbox)
-	a.env.Release()
 	return a.err
 }
 
@@ -230,7 +257,7 @@ func (a *App) classes() error {
 			background             uintptr
 			menu, name             uintptr
 			small                  uintptr
-		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: uintptr(unsafe.Pointer(wincom.Wide(name)))}
+		}{style: 3, proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: uintptr(unsafe.Pointer(wincom.Wide(name)))}
 		c.size = uint32(unsafe.Sizeof(c))
 		if r, _, err := registerClass.Call(uintptr(unsafe.Pointer(&c))); r == 0 && err != syscall.Errno(1410) { // there already
 			return fmt.Errorf("a window cannot be made: %w", err)
@@ -270,6 +297,19 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 		case wmSetFocus:
 			_ = w.ctl.Call(ctlMoveFocus, 0)
 			return 0
+		case wmClose:
+			if w.leave() {
+				return 0
+			}
+		case wmPaint:
+			w.draw()
+			return 0
+		case wmPressed:
+			w.retry()
+		case wmKeyDown:
+			if wParam == 0x0D || wParam == 0x20 { // Enter, or the space bar
+				w.retry()
+			}
 		case wmDPIChanged:
 			r := (*[4]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
 			_, _, _ = setWindowPos.Call(hwnd, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0x14)
@@ -320,7 +360,24 @@ func (a *App) Open(o Options) (*Window, error) {
 }
 
 func (a *App) open(o Options) (*Window, error) {
-	w := &Window{app: a, o: o, at: "https://" + Host(o.ID) + "/" + strings.TrimPrefix(o.Path, "/")}
+	w, err := a.frame(o)
+	if err != nil {
+		return nil, err
+	}
+	if err := w.attach(); err != nil {
+		_, _, _ = destroyWindow.Call(w.hwnd)
+		return nil, err
+	}
+	return w, nil
+}
+
+// frame makes the window itself, with nothing inside yet.
+func (a *App) frame(o Options) (*Window, error) {
+	w := &Window{app: a, eng: a.made, o: o, say: o.Wait}
+	if o.Local {
+		w.eng = a.local
+	}
+	w.at = w.own(o.Path)
 	w.ctx, w.end = context.WithCancel(context.Background())
 	dpi, _, _ := dpiForSystem.Call()
 	if dpi == 0 {
@@ -347,11 +404,12 @@ func (a *App) open(o Options) (*Window, error) {
 	w.paint()
 	w.fit()
 	_, _, _ = showWindow.Call(h, 1)
-	if err := w.attach(); err != nil {
-		_, _, _ = destroyWindow.Call(h)
-		return nil, err
-	}
 	return w, nil
+}
+
+// own is the address of one of the pages this program answers for a window.
+func (w *Window) own(path string) string {
+	return "https://" + Host(w.o.ID) + "/" + strings.TrimPrefix(path, "/")
 }
 
 // fit keeps a new window inside its screen, above the taskbar.
@@ -392,7 +450,7 @@ func (w *Window) name() {
 		_     [6]byte
 		text  *uint16
 		other uintptr
-	}{kind: 31, text: wincom.Wide("Quilzo." + w.o.ID)}
+	}{kind: 31, text: wincom.Wide("Quilzo." + cmp.Or(w.o.Group, w.o.ID))}
 	_ = p.Call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
 	_ = p.Call(7)
 	runtime.KeepAlive(value)
@@ -411,14 +469,47 @@ func (w *Window) Close() { w.app.do(func() { _, _, _ = destroyWindow.Call(w.hwnd
 func (w *Window) gone() {
 	w.end()
 	delete(w.app.windows, w.hwnd)
-	if w.ctl != nil {
-		_ = w.ctl.Call(ctlClose)
-		w.view.Release()
-		w.ctl.Release()
-		w.ctl, w.view = nil, nil
+	w.empty()
+	w.adopted(nil)
+	w.eng.rest()
+	if w.o.Closed != nil {
+		go w.o.Closed()
 	}
 	if len(w.app.windows) == 0 {
 		w.app.stop(nil)
+	}
+}
+
+// empty takes the web view out of the window.
+func (w *Window) empty() {
+	if w.ctl == nil {
+		return
+	}
+	_ = w.ctl.Call(ctlClose)
+	w.view.Release()
+	w.ctl.Release()
+	w.ctl, w.view = nil, nil
+}
+
+// halt is for a page that keeps ending: its window stays and says so, and
+// the other windows go on. Windows itself writes it, for whatever shows
+// pages is what does not work.
+func (w *Window) halt(why string) {
+	w.empty()
+	w.halted, w.shown, w.say = true, false, why+"\n\nPress here to try again."
+	_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(why)))) // a reader hears a window's title
+	_, _, _ = redraw.Call(w.hwnd, 0, 1)
+}
+
+func (w *Window) retry() {
+	if !w.halted {
+		return
+	}
+	w.halted, w.ends, w.say = false, nil, w.o.Wait
+	_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(w.o.Title))))
+	_, _, _ = redraw.Call(w.hwnd, 0, 1)
+	if err := w.attach(); err != nil {
+		w.halt("Windows could not show this page.")
 	}
 }
 
@@ -476,7 +567,21 @@ func (w *Window) rest() {
 
 func (w *Window) wake() {
 	w.careful(0)
+	if w.shown {
+		_ = w.ctl.Call(ctlPutVisible, 1)
+	}
+}
+
+// uncover shows the page in place of what Windows wrote.
+func (w *Window) uncover() {
+	if w.shown || w.ctl == nil {
+		return
+	}
+	w.shown = true
 	_ = w.ctl.Call(ctlPutVisible, 1)
+	if h, _, _ := inFront.Call(); h == w.hwnd { // it had the keyboard before there was a page to have it
+		_ = w.ctl.Call(ctlMoveFocus, 0)
+	}
 }
 
 // Tell gives the page a message, which its script hears from
@@ -487,8 +592,8 @@ func (w *Window) Tell(json string) {
 }
 
 // Script runs a script in the page, and gives what it comes to as JSON. It is
-// how this program looks at its own pages: a page of somebody else's is
-// never in a window.
+// how this program looks at its own pages: nobody else's is in a window but
+// what a server of the person's own made (Options.Local).
 func (w *Window) Script(js string, done func(json string, err error)) {
 	w.app.do(func() {
 		if w.view == nil {
@@ -537,61 +642,67 @@ func (w *Window) Picture(done func([]byte, error)) {
 	})
 }
 
-// attach puts the web view into the window.
-func (w *Window) attach() error {
+// attach puts the web view into the window, once there is one.
+func (w *Window) attach() error { return w.eng.ready(w.inside) }
+
+func (w *Window) inside() {
+	if w.ctx.Err() != nil || w.ctl != nil || w.halted {
+		return
+	}
+	w.tries++
+	mine := w.tries
 	var h *wincom.Handler
 	h = wincom.On(func(r, p uintptr) uintptr {
 		h.Done()
-		if w.ctx.Err() != nil {
+		if w.ctx.Err() != nil || w.tries != mine || w.ctl != nil {
 			return 0
 		}
-		if err := wincom.Result(r); err != nil {
-			w.app.stop(fmt.Errorf("the window's inside cannot be made: %w", err))
+		if wincom.Result(r) != nil {
+			w.halt("Windows could not show this page.")
 			return 0
 		}
 		w.ctl = wincom.At(p)
 		_ = w.ctl.Call(1) // it is ours to keep
 		if w.view = w.ctl.Get(ctlGetView); w.view == nil {
-			w.app.stop(errors.New("the window has no inside"))
+			w.halt("Windows could not show this page.")
 			return 0
 		}
 		w.paint()
 		w.settings()
 		w.listen()
-		w.app.watch(w.view)
+		w.eng.watch(w.view)
 		w.sized(false)
-		_ = w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(w.at))))
+		if !w.shown {
+			_ = w.ctl.Call(ctlPutVisible, 0) // until there is something to see
+		}
+		if w.adopt != nil {
+			w.adopted(w.view) // whoever opened it says where it goes
+			return 0
+		}
+		w.go_()
 		return 0
 	})
-	if err := w.app.env.Call(envCreateController, w.hwnd, h.Ptr()); err != nil {
+	if err := w.eng.controller(w, h.Ptr()); err != nil {
 		h.Done()
-		return fmt.Errorf("the window's inside cannot be made: %w", err)
+		w.halt("Windows could not show this page.")
 	}
-	return nil
 }
 
-// watch waits for the process all windows share to end. The web view tells
-// of that itself, but not always: a program that is simply stopped has no
-// last word.
-func (a *App) watch(view *wincom.Object) {
-	if a.watched == a.envs {
+// go_ leads the page to where the window is meant to be. A web view that was
+// started anew is not signed in to the server any more, so the way back is
+// asked for.
+func (w *Window) go_() {
+	if at := w.at; w.anew && among(w.site, at) && w.o.Back != nil {
+		w.anew = false
+		go func() {
+			if to := w.o.Back(at); to != "" {
+				w.app.do(func() { _ = w.Lead(to, w.site...) })
+			}
+		}()
 		return
 	}
-	var pid uint32
-	if view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))) != nil || pid == 0 {
-		return
-	}
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
-	if err != nil {
-		return
-	}
-	a.watched = a.envs
-	which := a.envs
-	go func() {
-		_, _ = syscall.WaitForSingleObject(h, syscall.INFINITE)
-		_ = syscall.CloseHandle(h)
-		a.do(func() { a.again(which) })
-	}()
+	w.anew = false
+	_ = w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(w.at))))
 }
 
 func (w *Window) settings() {
@@ -602,6 +713,9 @@ func (w *Window) settings() {
 	defer s.Release()
 	for _, off := range []int{10, 12, 16, 20} { // status bar, developer tools, host objects, the view's own error pages
 		_ = s.Call(off, 0)
+	}
+	if w.o.Local {
+		_ = s.Call(6, 0) // this program has nothing to hear from a server's pages
 	}
 	// What somebody types into an app is the app's to keep, and the web view
 	// keeps nothing of it: no passwords, no forms filled in from last time.
@@ -635,35 +749,74 @@ func (w *Window) ours(address string) bool {
 	return err == nil && u.Scheme == "https" && u.Host == Host(w.o.ID)
 }
 
+// allowed says whether the window may show an address.
+func (w *Window) allowed(address string) bool {
+	return w.ours(address) || w.o.Local && among(w.site, address)
+}
+
 func (w *Window) listen() {
-	var token int64
-	add := func(method int, do func(args *wincom.Object)) {
-		h := wincom.On(func(_, args uintptr) uintptr { do(wincom.At(args)); return 0 })
-		_ = w.view.Call(method, h.Ptr(), uintptr(unsafe.Pointer(&token)))
-		context.AfterFunc(w.ctx, func() { w.app.do(h.Done) })
-	}
+	add := func(method int, do func(args *wincom.Object)) { w.hear(w.view, method, do) }
 	outside := func(args *wincom.Object, pressed int) {
 		var by int32
 		_ = args.Call(pressed, uintptr(unsafe.Pointer(&by)))
-		if u := args.Text(3); by != 0 && w.o.Outside != nil && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) && !w.ours(u) {
-			go w.o.Outside(u)
+		if u := args.Text(3); by != 0 || w.extra && !w.came {
+			w.outside(u)
 		}
 	}
 	add(viewOnStarting, func(args *wincom.Object) {
-		if u := args.Text(3); w.ours(u) {
+		u := args.Text(3)
+		switch {
+		case w.leaving && u == blank:
+			_ = args.Call(8, 1)
+			w.app.later(func() { _, _, _ = destroyWindow.Call(w.hwnd) })
+		case w.allowed(u):
+			w.next, w.leaving = u, false
+		case w.extra && u == blank: // a page that opens an empty window fills it next
+		default:
+			_ = args.Call(8, 1)
+			outside(args, 4)
+			w.unwanted()
+		}
+	})
+	add(viewOnSource, func(*wincom.Object) {
+		if u := w.view.Text(viewGetSource); w.allowed(u) {
 			w.at = u
+		}
+	})
+	if w.o.Local {
+		add(viewOnFrame, func(args *wincom.Object) {
+			// What a frame shows from the internet is told of by request; any
+			// other scheme starts a program.
+			if u := args.Text(3); !w.allowed(u) && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "about:") &&
+				!strings.HasPrefix(u, "data:") && !strings.HasPrefix(u, "blob:") {
+				_ = args.Call(8, 1)
+			}
+		})
+	}
+	add(viewOnNew, func(args *wincom.Object) {
+		if u := args.Text(3); w.o.Local && (w.allowed(u) || u == blank || u == "") {
+			w.another(args, u)
 			return
 		}
-		_ = args.Call(8, 1)
-		outside(args, 4)
-	})
-	add(viewOnNew, func(args *wincom.Object) {
 		_ = args.Call(6, 1)
 		outside(args, 8)
 	})
+	add(viewOnCompleted, func(args *wincom.Object) {
+		var fine, why int32
+		_ = args.Call(3, uintptr(unsafe.Pointer(&fine)))
+		_ = args.Call(4, uintptr(unsafe.Pointer(&why)))
+		w.uncover()
+		switch {
+		case !among(w.site, w.next):
+		case fine != 0 || why == 0: // or a page that says what is wrong
+			w.came = true
+		case slices.Contains(unheard, why) && w.o.Lost != nil:
+			go w.o.Lost(w.next)
+		}
+	})
 	add(viewOnAsk, func(args *wincom.Object) { _ = args.Call(7, 2) }) // camera, place and the like: no
 	add(viewOnTitle, func(*wincom.Object) {
-		if t := w.view.Text(viewGetTitle); t != "" {
+		if t := w.view.Text(viewGetTitle); t != "" && t != blank {
 			_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(t))))
 		}
 	})
@@ -673,66 +826,93 @@ func (w *Window) listen() {
 		_ = args.Call(3, uintptr(unsafe.Pointer(&kind)))
 		w.fell(kind)
 	})
-	_ = w.view.Call(viewFilter, uintptr(unsafe.Pointer(wincom.Wide("*"))), 0)
+	w.downloads()
+	// Every request of a page of our own is answered or refused here. Those
+	// of a server's pages go to the server, and only what would go to the
+	// internet comes here, to be refused. The newer way to ask for them has
+	// those of frames and workers too, which the older leaves out.
+	what := "*"
+	if w.o.Local {
+		what = "https://*"
+	}
+	filtered := false
+	if v := w.view.As(syscall.GUID{Data1: 0xDB75DFC7, Data2: 0xA857, Data3: 0x4632, Data4: [8]byte{0xA3, 0x98, 0x69, 0x69, 0xDD, 0xE2, 0x6C, 0x0A}}); v != nil {
+		filtered = v.Call(123, uintptr(unsafe.Pointer(wincom.Wide(what))), 0, 0xffffffff) == nil
+		v.Release()
+	}
+	if !filtered {
+		_ = w.view.Call(viewFilter, uintptr(unsafe.Pointer(wincom.Wide(what))), 0)
+	}
+	w.app.told(viewFilter, filtered)
 	add(viewOnRequest, w.request)
 }
 
+// unheard are the reasons of the web view that mean a server did not answer.
+// The others are a file that came in place of a page, or another press.
+var unheard = []int32{6, 7, 8, 10, 11, 12, 13}
+
+// hear has something done each time an object tells of an event, until the
+// window ends.
+func (w *Window) hear(of *wincom.Object, method int, do func(args *wincom.Object)) {
+	var token int64
+	h := wincom.On(func(_, args uintptr) uintptr { do(wincom.At(args)); return 0 })
+	if of.Call(method, h.Ptr(), uintptr(unsafe.Pointer(&token))) != nil {
+		h.Done()
+		return
+	}
+	context.AfterFunc(w.ctx, func() { w.app.do(h.Done) })
+}
+
+// outside opens an address in the person's own browser, or in the program
+// they write letters with.
+func (w *Window) outside(u string) {
+	if w.o.Outside == nil || w.allowed(u) {
+		return
+	}
+	for _, kind := range []string{"https://", "http://", "mailto:", "tel:"} {
+		if strings.HasPrefix(u, kind) {
+			go w.o.Outside(u)
+			return
+		}
+	}
+}
+
 // fell brings back what ended by itself: a page alone, or the process that
-// all windows share.
+// all windows of a kind share.
 func (w *Window) fell(kind int32) {
 	what := map[int32]string{0: "every window", 1: "a page", 2: "a page that did not answer"}[kind]
 	switch {
 	case what == "":
 		return // a helper of the web view, which it starts again itself
 	case kind == 0:
-		which := w.app.envs
-		w.app.later(func() { w.app.again(which) })
+		which := w.eng.starts
+		w.app.later(func() { w.eng.again(which) })
 		return
+	}
+	if kind == 2 && w.o.Local { // a page of somebody's work may only be slow, and is given time
+		if w.slow = lately(w.slow); len(w.slow) < most {
+			return
+		}
+		w.slow = nil
 	}
 	if w.o.Gone != nil {
 		go w.o.Gone(what)
 	}
 	// A page that ends again and again would be put back without end.
-	now := time.Now()
-	w.ends = append(slices.DeleteFunc(w.ends, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
-	if len(w.ends) > 3 {
-		w.app.stop(errors.New("the page keeps stopping"))
+	if w.ends = lately(w.ends); len(w.ends) > most {
+		w.app.later(func() { w.halt("This page stopped again and again.") })
 		return
 	}
 	w.app.later(func() { _ = w.view.Call(viewReload) })
 }
 
-// again starts the web view once more after its shared process has ended,
-// and puts every window's page back. It is told of one end from several
-// sides, and acts once.
-func (a *App) again(which int) {
-	if a.envs != which || len(a.windows) == 0 {
-		return
-	}
-	a.envs++
-	if a.falls++; a.falls > 5 {
-		a.stop(errors.New("the part of Windows that shows pages keeps stopping"))
-		return
-	}
-	a.env.Release()
-	a.env = nil
-	for _, w := range a.windows {
-		w.view.Release()
-		w.ctl.Release()
-		w.ctl, w.view = nil, nil
-		if w.o.Gone != nil {
-			go w.o.Gone("every window")
-		}
-	}
-	if err := a.view(func() {
-		for _, w := range a.windows {
-			if err := w.attach(); err != nil {
-				a.stop(err)
-			}
-		}
-	}); err != nil {
-		a.stop(err)
-	}
+// most is how often in a minute something is brought back by itself.
+const most = 3
+
+// lately is what happened in the last minute, with now.
+func lately(ts []time.Time) []time.Time {
+	now := time.Now()
+	return append(slices.DeleteFunc(ts, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
 }
 
 // maxBody bounds what one request may bring and one answer hold.
@@ -748,7 +928,16 @@ func (w *Window) request(args *wincom.Object) {
 	address := ask.Text(3)
 	if !w.ours(address) {
 		if !strings.HasPrefix(address, "data:") && !strings.HasPrefix(address, "blob:") {
-			w.answer(args, &reply{status: http.StatusForbidden})
+			if w.app.refused != nil {
+				w.app.refused(address)
+			}
+			out := &reply{status: http.StatusForbidden}
+			var kind int32
+			if w.o.Local && args.Call(7, uintptr(unsafe.Pointer(&kind))) == nil && kind == 1 { // the page of a frame
+				out.header = http.Header{"Content-Type": {"text/html; charset=utf-8"}, "Content-Security-Policy": {"default-src 'none'; style-src 'unsafe-inline'"}}
+				_, _ = io.WriteString(out, elsewhere(address))
+			}
+			w.answer(args, out)
 		}
 		return
 	}
@@ -835,7 +1024,7 @@ func (w *Window) answer(args *wincom.Object, out *reply) {
 	s := wincom.Stream(out.body.Bytes())
 	defer s.Release()
 	var p *wincom.Object
-	if w.app.env.Call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), uintptr(unsafe.Pointer(wincom.Wide(http.StatusText(out.status)))),
+	if w.eng.env.Call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), uintptr(unsafe.Pointer(wincom.Wide(http.StatusText(out.status)))),
 		uintptr(unsafe.Pointer(wincom.Wide(strings.TrimSuffix(h.String(), "\r\n")))), uintptr(unsafe.Pointer(&p))) != nil {
 		return
 	}

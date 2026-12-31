@@ -5,7 +5,7 @@ name: local
 # not there what they are on Linux.
 on:
   push:
-    branches: [local-centre]
+    branches: [local-centre, r5-window]
 
 permissions:
   contents: read

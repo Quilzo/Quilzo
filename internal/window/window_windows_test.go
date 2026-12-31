@@ -28,6 +28,8 @@ import (
 const page = `<!doctype html><meta charset=utf-8><title>A page of its own</title>
 <style>body{font:20px "Segoe UI";margin:3rem;background:#f6f2ea;color:#222}</style>
 <h1>Good evening</h1><p id=said>…</p>
+<iframe hidden src="https://quilzo-other.invalid/in-a-frame"></iframe>
+<iframe hidden sandbox=allow-scripts srcdoc="<script>for (const u of ['https://quilzo-first.invalid/framed', 'https://example.org/framed']) fetch(u).catch(() => {})</script>"></iframe>
 <script>
 const out = {};
 const tries = async (name, fn) => { try { out[name] = String(await fn()) } catch (e) { out[name] = "no: " + e.name } };
@@ -60,6 +62,7 @@ func TestAWindow(t *testing.T) {
 		}
 	}
 	defer func() { wincom.Trace = func(string, syscall.GUID) {} }()
+	var refused sync.Map
 	var once sync.Once
 	var w *Window
 	var app *App
@@ -87,6 +90,8 @@ func TestAWindow(t *testing.T) {
 		b, _ := io.ReadAll(f)
 		fmt.Fprintf(rw, "%s %s %s", r.FormValue("name"), h.Filename, b)
 	})
+	framed := make(chan bool, 9)
+	mux.HandleFunc("/framed", func(http.ResponseWriter, *http.Request) { framed <- true })
 	mux.HandleFunc("/tell", func(http.ResponseWriter, *http.Request) { w.Tell(`{"said":"something new"}`) })
 	mux.HandleFunc("/report", func(rw http.ResponseWriter, r *http.Request) {
 		var got map[string]string
@@ -124,6 +129,7 @@ func TestAWindow(t *testing.T) {
 	err = Run(profile, func(a *App) error {
 		since("windows can be opened")
 		app = a
+		a.refused = func(u string) { refused.Store(u, true) }
 		var err error
 		w, err = a.Open(Options{ID: "first", Title: "First", Handler: mux, Gone: func(s string) { fell <- s }})
 		if err != nil {
@@ -141,10 +147,10 @@ func TestAWindow(t *testing.T) {
 			}
 			since("everything was tried")
 			habits := make(chan map[int]bool, 1)
-			app.do(func() { habits <- maps.Clone(app.off) })
+			app.do(func() { habits <- maps.Clone(app.does) })
 			for which, off := range <-habits {
 				if !off {
-					t.Errorf("a habit of the web view (%d) is not off", which)
+					t.Errorf("the web view does not do as it was told (%d)", which)
 				}
 			}
 			answer := make(chan string, 1)
@@ -163,6 +169,17 @@ func TestAWindow(t *testing.T) {
 				}
 				if got[name] != want {
 					t.Errorf("%s: %q, want %q", name, got[name], want)
+				}
+			}
+			// What a frame of nobody's asks for is answered and refused as well.
+			select {
+			case <-framed:
+			case <-time.After(5 * time.Second):
+				t.Error("a request of a frame was not answered")
+			}
+			for _, u := range []string{"https://quilzo-other.invalid/in-a-frame", "https://example.org/framed", "https://example.com/"} {
+				if _, ok := refused.Load(u); !ok {
+					t.Errorf("%s was not refused", u)
 				}
 			}
 			picture(w, "first")

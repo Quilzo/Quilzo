@@ -1,0 +1,507 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package window
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+)
+
+// hand is somebody at the mouse and the keyboard of this computer: what a
+// person presses is told apart from what a page presses by itself, so only
+// Windows' own input will do.
+type hand struct {
+	t *testing.T
+	w *Window
+}
+
+var (
+	setCursor  = user32.NewProc("SetCursorPos")
+	mouseEvent = user32.NewProc("mouse_event")
+	keyEvent   = user32.NewProc("keybd_event")
+	toScreen   = user32.NewProc("ClientToScreen")
+)
+
+func (h hand) js(s string) string {
+	c := make(chan string, 1)
+	h.w.Script(s, func(v string, err error) {
+		if err != nil {
+			v = "no: " + err.Error()
+		}
+		c <- v
+	})
+	select {
+	case v := <-c:
+		return v
+	case <-time.After(10 * time.Second):
+		return "no answer"
+	}
+}
+
+func (h hand) until(what string, is func() bool) bool {
+	h.t.Helper()
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if is() {
+			return true
+		}
+	}
+	h.t.Errorf("never came: %s (at %s, %s)", what, h.w.At(), h.js("document.title+' / '+document.body?.innerText"))
+	return false
+}
+
+func (h hand) sees(js string) bool {
+	h.t.Helper()
+	return h.until(js, func() bool { return h.js("!!("+js+")") == "true" })
+}
+
+// at gives where an element is on the screen.
+func (h hand) at(selector string) (x, y uintptr, ok bool) {
+	q, _ := json.Marshal(selector)
+	var r []float64
+	if json.Unmarshal([]byte(h.js("(()=>{const e=document.querySelector("+string(q)+");if(!e)return null;const r=e.getBoundingClientRect();return [(r.x+r.width/2)*devicePixelRatio,(r.y+r.height/2)*devicePixelRatio]})()")), &r) != nil || len(r) != 2 {
+		return 0, 0, false
+	}
+	p := struct{ x, y int32 }{int32(r[0]), int32(r[1])}
+	_, _, _ = toScreen.Call(h.w.hwnd, uintptr(unsafe.Pointer(&p)))
+	return uintptr(p.x), uintptr(p.y), true
+}
+
+func (h hand) press(selector string) {
+	h.t.Helper()
+	_, _, _ = setWindowPos.Call(h.w.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x3) // above all others, or the press goes to them
+	x, y, ok := h.at(selector)
+	if !ok {
+		h.t.Errorf("there is no %s", selector)
+		return
+	}
+	_, _, _ = setCursor.Call(x, y)
+	time.Sleep(60 * time.Millisecond)
+	_, _, _ = mouseEvent.Call(2, 0, 0, 0, 0)
+	time.Sleep(30 * time.Millisecond)
+	_, _, _ = mouseEvent.Call(4, 0, 0, 0, 0)
+}
+
+func (h hand) back() {
+	_, _, _ = mouseEvent.Call(0x80, 0, 0, 1, 0)
+	time.Sleep(30 * time.Millisecond)
+	_, _, _ = mouseEvent.Call(0x100, 0, 0, 1, 0)
+}
+
+func (h hand) keys(vk ...uintptr) {
+	for _, k := range vk {
+		_, _, _ = keyEvent.Call(k, 0, 0, 0)
+		time.Sleep(20 * time.Millisecond)
+	}
+	for i := range vk {
+		_, _, _ = keyEvent.Call(vk[len(vk)-1-i], 0, 2, 0)
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+const served = `<!doctype html><meta charset=utf-8><title>Made here</title>
+<style>body{font:18px "Segoe UI";margin:2rem} a,button{display:block;width:max-content;padding:.6rem 1rem;margin:.4rem 0;background:#dde}</style>
+<h1>Made here</h1>
+<a id=next href="/next">Next</a>
+<a id=site href="%[1]s/" target=_blank>Open the site</a>
+<a id=far href="https://example.com/page">Far away</a>
+<a id=farnew href="https://example.com/new" target=_blank>Far away, in a new window</a>
+<a id=mail href="mailto:asha@example.com">Write</a>
+<a id=bad href="ms-settings:about">A program</a>
+<a id=file href="/list.csv" download>The list</a>
+<a id=filenew href="/list.csv" target=_blank>The list, in a new window</a>
+<button id=popup onclick="const w=open('', 'x', 'width=500,height=400'); w.location='/next?popped'; w.name2='kept'">In a small window</button>
+<textarea id=words></textarea>
+<iframe id=film src="https://films.example/1" width=500 height=90></iframe>
+<iframe srcdoc="<script>fetch('https://framed.example/x').catch(()=>{})</script>" sandbox=allow-scripts hidden></iframe>
+<script>
+document.getElementById("words").addEventListener("input", () => addEventListener("beforeunload", e => e.preventDefault()));
+document.cookie = "seen=1; SameSite=Strict";
+const out = {};
+const tries = async (name, fn) => { try { out[name] = String(await fn()) } catch (e) { out[name] = "no: " + e.name } };
+const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms));
+(async () => {
+  await tries("host", () => location.origin + " " + isSecureContext);
+  await tries("post", async () => (await fetch("/echo", {method: "POST", body: "Grüße"})).text());
+  await tries("other", async () => (await fetch("%[1]s/echo", {method: "POST", body: "over there"})).text());
+  await tries("https", async () => (await fetch("https://example.com/", {mode: "no-cors"})).type);
+  await tries("http", async () => (await fetch("http://example.com/", {mode: "no-cors"})).type);
+  await tries("figures", async () => (await fetch("http://127.0.0.1:%[2]s/echo", {method: "POST", mode: "no-cors"})).type);
+  await tries("socket", () => Promise.race([new Promise((ok, no) => { const s = new WebSocket("wss://example.com/"); s.onopen = () => ok("open"); s.onerror = () => no(new Error("shut")) }), wait(8000)]));
+  await tries("camera", async () => (await navigator.mediaDevices.getUserMedia({video: true})).id);
+  await tries("place", () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, e => no({name: "code " + e.code}))));
+  await tries("notices", () => Notification.requestPermission());
+  await tries("host objects", () => typeof chrome.webview?.hostObjects?.sync?.anything?.name);
+  document.title = "Tried";
+  await fetch("/report", {method: "POST", body: JSON.stringify(out)});
+})();
+</script>`
+
+// TestPagesOfAServer is somebody in a window that shows what a server on
+// this computer makes: links, new windows, files, going back, and closing it
+// with something unsaved. None of it reaches the internet.
+func TestPagesOfAServer(t *testing.T) {
+	if os.Getenv("NEED_VIEW") == "" {
+		t.Skip("NEED_VIEW is not set")
+	}
+	listen := func() (net.Listener, string) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, port, _ := net.SplitHostPort(l.Addr().String())
+		return l, port
+	}
+	la, pa := listen()
+	lb, pb := listen()
+	a, b := "http://localhost:"+pa, "http://localhost:"+pb
+	var loads atomic.Int32
+	reports := make(chan map[string]string, 40)
+	serve := func(title string) http.Handler {
+		mux := http.NewServeMux()
+		page := func(rw http.ResponseWriter, s string) {
+			rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(rw, s)
+		}
+		mux.HandleFunc("/{$}", func(rw http.ResponseWriter, r *http.Request) {
+			if title == "studio" {
+				page(rw, fmt.Sprintf(served, b, pa))
+				return
+			}
+			page(rw, "<!doctype html><title>The site</title><h1>The site</h1><p id=o></p><script>document.getElementById('o').textContent = opener ? 'opened' : 'alone'</script>")
+		})
+		mux.HandleFunc("/next", func(rw http.ResponseWriter, r *http.Request) {
+			loads.Add(1)
+			page(rw, "<!doctype html><title>Next page</title><h1>Next page</h1><a id=home href='/'>Home</a>")
+		})
+		mux.HandleFunc("/echo", func(rw http.ResponseWriter, r *http.Request) {
+			rw.Header().Set("Access-Control-Allow-Origin", a)
+			s, _ := io.ReadAll(r.Body)
+			fmt.Fprintf(rw, "%s %s", r.Method, s)
+		})
+		mux.HandleFunc("/list.csv", func(rw http.ResponseWriter, r *http.Request) {
+			rw.Header().Set("Content-Type", "text/csv")
+			rw.Header().Set("Content-Disposition", `attachment; filename="My list.csv"`)
+			_, _ = io.WriteString(rw, "a,b\n1,2\n")
+		})
+		mux.HandleFunc("/report", func(rw http.ResponseWriter, r *http.Request) {
+			var got map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			reports <- got
+		})
+		return mux
+	}
+	for l, title := range map[net.Listener]string{la: "studio", lb: "site"} {
+		s := &http.Server{Handler: serve(title), ReadHeaderTimeout: 5 * time.Second}
+		go func() { _ = s.Serve(l) }()
+		defer s.Close()
+	}
+
+	folder := t.TempDir()
+	outside := make(chan string, 20)
+	saved := make(chan string, 20)
+	backs := make(chan string, 20)
+	lost := make(chan string, 20)
+	gone := make(chan string, 90)
+	refused := make(chan string, 200)
+	profile, err := os.MkdirTemp("", "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(profile)
+	own := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(rw, "<!doctype html><title>Own</title><h1>Own %s</h1>", r.URL.Path)
+	})
+	start := time.Now()
+	since := func(what string) { t.Logf("%-36s %6d ms", what, time.Since(start).Milliseconds()) }
+	hears := func(what string, c chan string) string {
+		t.Helper()
+		select {
+		case s := <-c:
+			return s
+		case <-time.After(15 * time.Second):
+			t.Errorf("nothing came of %s", what)
+			return ""
+		}
+	}
+	silent := func(what string, c chan string) {
+		t.Helper()
+		time.Sleep(400 * time.Millisecond)
+		select {
+		case s := <-c:
+			t.Errorf("%s: %s", what, s)
+		default:
+		}
+	}
+
+	err = Run(profile, func(app *App) error {
+		app.refused = func(u string) {
+			select {
+			case refused <- u:
+			default:
+			}
+		}
+		desk, err := app.Open(Options{ID: "desk", Title: "Desk", Width: 500, Height: 300, Handler: own, Wait: "One moment"})
+		if err != nil {
+			return err
+		}
+		w, err := app.Open(Options{ID: "studio", Title: "Your web app", Group: "desk", Handler: own, Wait: "Opening your web app…", Local: true,
+			Outside: func(u string) { outside <- u }, Downloads: folder, Path: "wait",
+			Back: func(at string) string { backs <- at; return a + "/next?again" },
+			Lost: func(at string) { lost <- at }, Gone: func(s string) { gone <- s },
+			Saved: func(f string, err error) { saved <- fmt.Sprintf("%s %v", filepath.Base(f), err) }})
+		if err != nil {
+			return err
+		}
+		if err := desk.Lead(a+"/", a); err == nil {
+			t.Error("a window for this program's own pages was led to a server")
+		}
+		if err := w.Lead("https://example.com/", "https://example.com"); err == nil {
+			t.Error("a window was led to the internet")
+		}
+		if err := w.Lead(b+"/", a); err == nil {
+			t.Error("a window was led to a server nobody named")
+		}
+		go func() {
+			defer app.do(func() { app.stop(nil) })
+			h := hand{t, w}
+			if !h.sees(`document.title === "Own"`) {
+				return
+			}
+			since("its own page is there")
+			start = time.Now()
+			if err := w.Lead(a+"/", a, b); err != nil {
+				t.Error(err)
+				return
+			}
+			var got map[string]string
+			select {
+			case got = <-reports:
+			case <-time.After(60 * time.Second):
+				t.Error("the page never reported")
+				return
+			}
+			since("the server's page tried everything")
+			for name, want := range map[string]string{"host": a + " true", "post": "POST Grüße", "other": "POST over there"} {
+				if got[name] != want {
+					t.Errorf("%s: %q, want %q", name, got[name], want)
+				}
+			}
+			for _, name := range []string{"http", "figures", "socket", "camera", "place"} {
+				if !strings.HasPrefix(got[name], "no: ") {
+					t.Errorf("%s: %q, and it was to be refused", name, got[name])
+				}
+			}
+			if got["notices"] != "denied" || got["host objects"] != "undefined" {
+				t.Errorf("notices %q, host objects %q", got["notices"], got["host objects"])
+			}
+			heard := map[string]bool{}
+			for len(refused) > 0 {
+				heard[<-refused] = true
+			}
+			for _, u := range []string{"https://example.com/", "https://films.example/1", "https://framed.example/x"} {
+				if !heard[u] {
+					t.Errorf("%s was not refused by this program: %v", u, heard)
+				}
+			}
+
+			// What is of the internet opens in the browser, once a person presses it.
+			h.js(`location.href = "https://example.com/by-itself"`)
+			silent("a page opened the browser by itself", outside)
+			h.press("#far")
+			if u := hears("a link to the internet", outside); u != "https://example.com/page" {
+				t.Error(u)
+			}
+			h.press("#farnew")
+			if u := hears("a link to the internet in a new window", outside); u != "https://example.com/new" {
+				t.Error(u)
+			}
+			h.press("#mail")
+			if u := hears("a link to write to somebody", outside); u != "mailto:asha@example.com" {
+				t.Error(u)
+			}
+			h.press("#bad")
+			silent("a page started a program", outside)
+			h.js(`open("/next?by-itself")`)
+			time.Sleep(300 * time.Millisecond)
+			if n := len(app.Local()); n != 1 {
+				t.Errorf("%d windows after a page opened one by itself", n)
+			}
+
+			// A new window of the server's is one of Quilzo's, and the same
+			// page again is the same window.
+			for range 2 {
+				h.press("#site")
+				h.until("the site in a window of its own", func() bool { return len(app.Local()) == 2 })
+				site := hand{t, app.Local()[1]}
+				site.sees(`document.title === "The site"`)
+				if site.w.At() != b+"/" {
+					t.Error(site.w.At())
+				}
+			}
+			since("the site was opened twice")
+			site := hand{t, app.Local()[1]}
+			site.js("close()")
+			site.w.Close()
+			h.until("one window again", func() bool { return len(app.Local()) == 1 })
+			h.press("#popup")
+			h.until("a small window", func() bool { return len(app.Local()) == 2 })
+			small := hand{t, app.Local()[1]}
+			small.sees(`document.title === "Next page"`)
+			if s := small.js("innerWidth < 700 && !!opener"); s != "true" {
+				t.Errorf("the small window: %s, %s wide", s, small.js("innerWidth"))
+			}
+			small.w.Close()
+			h.until("one window once more", func() bool { return len(app.Local()) == 1 })
+
+			// Files.
+			h.press("#file")
+			if s := hears("a file", saved); s != "My list.csv <nil>" {
+				t.Error(s)
+			}
+			h.press("#filenew")
+			if s := hears("a file in a new window", saved); s != "My list (1).csv <nil>" {
+				t.Error(s)
+			}
+			h.until("no window left of a file", func() bool { return len(app.Local()) == 1 })
+			if f, err := os.ReadFile(filepath.Join(folder, "My list (1).csv")); string(f) != "a,b\n1,2\n" {
+				t.Errorf("the file holds %q, %v", f, err)
+			}
+			if at := w.At(); at != a+"/" {
+				t.Errorf("a file led the window to %s", at)
+			}
+
+			// Going on, loading again, going back, larger and smaller.
+			h.press("#next")
+			h.sees(`document.title === "Next page"`)
+			before := loads.Load()
+			h.keys(0x74) // F5
+			h.until("the page once more", func() bool { return loads.Load() > before })
+			h.sees(`document.title === "Next page"`)
+			ratio := h.js("devicePixelRatio")
+			h.keys(0x11, 0x6B) // Ctrl and plus
+			h.until("larger", func() bool { return h.js("devicePixelRatio") != ratio })
+			h.keys(0x11, 0x30) // Ctrl and nought
+			h.until("as before", func() bool { return h.js("devicePixelRatio") == ratio })
+			x, y, _ := h.at("h1")
+			_, _, _ = setCursor.Call(x, y)
+			h.back()
+			h.sees(`!!document.getElementById("words")`)
+			h.keys(0x7B) // F12
+			since("pages, keys and the mouse")
+
+			// Closing with something unsaved asks first.
+			h.press("#words")
+			h.keys(0x41)
+			h.sees(`document.getElementById("words").value !== ""`)
+			_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
+			time.Sleep(1500 * time.Millisecond)
+			if len(app.Local()) != 1 {
+				t.Error("a window with something unsaved closed without a word")
+				return
+			}
+			screen(t, "asks-first")
+			h.keys(0x1B) // Escape: stay
+			h.sees(`document.getElementById("words").value !== ""`)
+
+			// The server is gone, and this program's own page comes at once.
+			w.Own("fell")
+			h.sees(`document.body.innerText.includes("Own /fell")`)
+			if err := w.Lead("http://localhost:1/x", "http://localhost:1"); err != nil {
+				t.Error(err)
+			}
+			if at := hears("a server that does not answer", lost); at != "http://localhost:1/x" {
+				t.Error(at)
+			}
+			if err := w.Lead(a+"/next", a, b); err != nil {
+				t.Error(err)
+			}
+			h.sees(`document.title === "Next page"`)
+			t.Log("two web views:", memory())
+
+			// The process of these windows is ended. They come back by the way
+			// asked for, and the other kind of window never notices.
+			var pid uint32
+			c := make(chan struct{})
+			app.do(func() { _ = w.view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))); close(c) })
+			<-c
+			_ = exec.Command("taskkill", "/F", "/T", "/PID", fmt.Sprint(pid)).Run()
+			if at := hears("the end of the web view", backs); at != a+"/next" {
+				t.Errorf("the way back was asked for from %s", at)
+			}
+			h.sees(`location.search === "?again"`)
+			if s := (hand{t, desk}).js("document.title"); s != `"Own"` {
+				t.Errorf("the other window: %s", s)
+			}
+
+			// A page that ends again and again: its window says so, stays,
+			// and can be tried again. The other goes on.
+			for range most + 1 {
+				h.sees(`document.title === "Next page"`)
+				kill := `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*--type=renderer*' -and $_.CommandLine -like '*` + filepath.Base(profile) + `-local*' } | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }`
+				if out, err := exec.Command("powershell", "-NoProfile", "-Command", kill).CombinedOutput(); err != nil {
+					t.Logf("%v %s", err, out)
+				}
+				time.Sleep(700 * time.Millisecond)
+			}
+			halted := func() bool {
+				c := make(chan bool, 1)
+				app.do(func() { c <- w.halted })
+				return <-c
+			}
+			if h.until("a window that gives up", halted) {
+				screen(t, "gave-up")
+				if s := (hand{t, desk}).js("document.title"); s != `"Own"` {
+					t.Errorf("the other window: %s", s)
+				}
+				_, _, _ = postMessage.Call(w.hwnd, wmPressed, 0, 0)
+				h.sees(`document.title === "Next page"`)
+			}
+
+			// Nothing unsaved closes at once, and takes its web view along.
+			_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
+			h.until("the window closed", func() bool { return len(app.Local()) == 0 })
+			none := make(chan bool, 1)
+			app.do(func() { none <- app.local.env == nil && app.made.env != nil })
+			if !<-none {
+				t.Error("a web view without a window stays")
+			}
+			time.Sleep(3 * time.Second)
+			t.Log("one web view:", memory())
+		}()
+		return nil
+	})
+	if errors.Is(err, ErrNoView) {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// screen takes a picture of the whole screen, for whoever looks at the run.
+func screen(t *testing.T, name string) {
+	dir := os.Getenv("PICTURES")
+	if dir == "" {
+		return
+	}
+	cmd := exec.Command("powershell", "-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('`+filepath.Join(dir, name+".png")+`')`)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Logf("no picture of the screen: %v %.200s", err, out)
+	}
+}
