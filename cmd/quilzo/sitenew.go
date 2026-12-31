@@ -262,7 +262,10 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme}, caller.Name, time.Now())
 	if err != nil {
 		if b.Name == "" && why != "" {
-			return out, fmt.Errorf("%w; there is no model to suggest one, because %s", err, why)
+			// In the words of whoever is asked for it. Which model was looked
+			// for, and where, is on the Models screen and not the answer to a
+			// box left empty.
+			return out, errors.New("what is it called? With no model here to suggest a name, write one in")
 		}
 		return out, err
 	}

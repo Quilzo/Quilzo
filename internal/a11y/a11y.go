@@ -234,6 +234,10 @@ func (r *Report) add(rule string, sev Severity, criterion, detail, excerpt strin
 
 // -- the checks ------------------------------------------------------------
 
+// sampleAlt is section.SampleAlt: what stands where a new picture's
+// description goes, kept the same by TestTheSampleDescriptionIsCaught there.
+const sampleAlt = "Describe what is in the picture, for somebody who cannot see it"
+
 func (r *Report) checkImages(tags []tag) {
 	for _, t := range tags {
 		if t.name != "img" {
@@ -252,6 +256,13 @@ func (r *Report) checkImages(tags []tag) {
 		}
 		if strings.TrimSpace(alt) == "" {
 			continue // explicitly decorative, which is a decision, not an omission
+		}
+		if strings.TrimSpace(alt) == sampleAlt {
+			r.add("image-alt-is-the-sample", Blocking, "WCAG 1.1.1",
+				"a picture still has the example description. Say what is in the picture, "+
+					"or leave the description empty if it is only decoration",
+				t.raw)
+			continue
 		}
 		lower := strings.ToLower(strings.TrimSpace(alt))
 		if strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".png") ||

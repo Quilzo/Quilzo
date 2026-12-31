@@ -336,8 +336,9 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("base")); err != nil {
+	was := s.Store.GetRef(site.RefDraft)
+	now, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name, r.FormValue("base"))
+	if err != nil {
 
 		var c *site.Conflict
 		if errors.As(err, &c) {
@@ -347,6 +348,7 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		s.sectionsRedirect(w, r, name, "", err.Error())
 		return
 	}
+	s.byHand(p, was, now)
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{
 		"did": strings.TrimSpace(r.FormValue("do")),
 	})
@@ -567,6 +569,7 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 			// see formText.
 			values[path] = formText(submitted[0])
 		}
+		s.describe(body, at, values)
 		next, err = section.Apply(body, at, values)
 		msg = fmt.Sprintf("edit the %s section on %s", kind, name)
 	}
@@ -582,8 +585,9 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
-	if _, serr := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("base")); serr != nil {
+	was := s.Store.GetRef(site.RefDraft)
+	now, serr := site.SaveDraftFrom(s.Store, pages, msg, p.Name, r.FormValue("base"))
+	if serr != nil {
 
 		var c *site.Conflict
 		if errors.As(serr, &c) {
@@ -593,13 +597,64 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 		s.sectionsRedirect(w, r, name, "", serr.Error())
 		return
 	}
+	s.byHand(p, was, now)
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{
 		"did": strings.TrimSpace(r.FormValue("do")),
 	})
+	// On to the library when the button beside a picture was pressed: it saves
+	// what was typed first, which a link there threw away.
+	if to := strings.TrimSpace(r.FormValue("pick")); to != "" {
+		http.Redirect(w, r, fmt.Sprintf("/media/pick?page=%s&at=%d&path=%s", url.QueryEscape(name), at, url.QueryEscape(to)), http.StatusSeeOther)
+		return
+	}
 	// Back to the same section rather than to the list, because somebody
 	// editing a card's text is usually about to edit the next one.
 	http.Redirect(w, r, fmt.Sprintf("/sections/fields?page=%s&at=%d&m=%s",
 		url.QueryEscape(name), at, url.QueryEscape(msg)), http.StatusSeeOther)
+}
+
+// describe gives a picture chosen for a section the words the library has for
+// it, when the section has none of its own: a picture described once was asked
+// about again on every page, and went out with the example's words, or none.
+func (s *Server) describe(body any, at int, values map[string]string) {
+	if s.Media == nil || s.Media.Library == nil {
+		return
+	}
+	fields, err := section.Fields(body, at)
+	if err != nil {
+		return
+	}
+	now := map[string]string{}
+	for _, f := range fields {
+		now[f.Path] = f.Value
+	}
+	for path, value := range values {
+		kind, isFile := section.FileKind(path)
+		if !isFile || kind != string(media.Image) || value == "" || value == now[path] {
+			continue
+		}
+		words := path[:strings.LastIndexByte(path, '.')+1] + "alt"
+		has, there := now[words]
+		if typed, ok := values[words]; ok {
+			has = typed
+		}
+		if !there || strings.TrimSpace(has) != "" && has != section.SampleAlt {
+			continue
+		}
+		lib, err := s.Media.Library()
+		if err != nil {
+			return
+		}
+		files, err := lib.List()
+		if err != nil {
+			return
+		}
+		for _, f := range files {
+			if f.Alt != "" && sameAsset(value, f.ID) {
+				values[words] = f.Alt
+			}
+		}
+	}
 }
 
 // splitGroup reads a group path — "items.2" — into its list and index.

@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -194,6 +195,65 @@ func TestThePickerMarksTheCurrentChoice(t *testing.T) {
 	}
 	if strings.Contains(html, `name="v.poster" value="" checked`) {
 		t.Error("\"Nothing\" is checked although a picture is attached")
+	}
+}
+
+// A picture's words come with it from the library, unless the page has its
+// own; and what was typed beside it is kept when the library is opened.
+func TestAPictureBringsItsWords(t *testing.T) {
+	srv, token := setup(t)
+	id := withLibrary(t, srv)
+	lib, err := srv.Media.Library()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := lib.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := ""
+	for _, f := range files {
+		if f.ID == id {
+			said = f.Alt
+		}
+	}
+	if said == "" {
+		t.Fatal("the picture in the library has no words, so this checks nothing")
+	}
+	save := func(entry map[string]any, form string) map[string]any {
+		t.Helper()
+		if _, err := site.SaveDraft(srv.Store, map[string]any{"index": map[string]any{"title": "Home",
+			"sections": []any{map[string]any{"gallery": map[string]any{"title": "Cakes", "items": []any{entry}}}}}}, "x", "ann"); err != nil {
+			t.Fatal(err)
+		}
+		w := postForm(t, srv, "/sections/fields", token, "page=index&at=0&base="+srv.Store.GetRef(site.RefDraft)+"&"+form)
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("answered %d: %s", w.Code, w.Body.String())
+		}
+		if strings.Contains(form, "pick=") && !strings.HasPrefix(w.Header().Get("Location"), "/media/pick?page=index&at=0&path=items.0.image") {
+			t.Errorf("choosing went to %s", w.Header().Get("Location"))
+		}
+		pages, err := site.PagesAt(srv.Store, site.RefDraft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pages["index"].(map[string]any)["sections"].([]any)[0].(map[string]any)["gallery"].(map[string]any)
+	}
+	alt := func(g map[string]any) any { return g["items"].([]any)[0].(map[string]any)["alt"] }
+
+	for _, was := range []string{"", section.SampleAlt} {
+		if g := save(map[string]any{"image": "", "alt": was}, "v.items.0.image=/media/"+id); alt(g) != said {
+			t.Errorf("over %q the picture is described as %q, and the library says %q", was, alt(g), said)
+		}
+	}
+	if g := save(map[string]any{"image": "", "alt": "Mine"}, "v.items.0.image=/media/"+id); alt(g) != "Mine" {
+		t.Errorf("the page's own words were replaced by %q", alt(g))
+	}
+	if g := save(map[string]any{"image": "", "alt": ""}, "v.items.0.image=/media/"+id+"&v.items.0.alt=Typed+now"); alt(g) != "Typed now" {
+		t.Errorf("what was typed was replaced by %q", alt(g))
+	}
+	if g := save(map[string]any{"image": "", "alt": ""}, "v.title=Our+cakes&pick=items.0.image"); g["title"] != "Our cakes" {
+		t.Errorf("the title typed before choosing a picture is %q", g["title"])
 	}
 }
 

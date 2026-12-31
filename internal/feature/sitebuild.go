@@ -125,18 +125,23 @@ func SiteKindNamed(name string) (SiteKind, bool) {
 // GuessSiteKind reads which kind of site a description is for, by the words
 // in it. A description that names none is a business.
 func GuessSiteKind(description string) SiteKind {
-	words := map[string]bool{}
+	words, plural := map[string]bool{}, map[string]bool{}
 	for _, w := range strings.FieldsFunc(strings.ToLower(description), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-'
 	}) {
 		words[w] = true
-		words[strings.TrimSuffix(w, "s")] = true
+		if one, many := strings.CutSuffix(w, "s"); many {
+			words[one], plural[one] = true, true
+		}
 	}
 	best, score := siteKinds[0], 0
 	for _, k := range siteKinds {
 		n := 0
 		for _, w := range strings.Fields(k.words) {
-			if words[w] {
+			// An event is one of them: somebody who bakes for weddings and
+			// plays at parties has a trade, and was given a programme and a
+			// page to register on.
+			if words[w] && !(k.Name == "event" && plural[w]) {
 				n++
 			}
 		}

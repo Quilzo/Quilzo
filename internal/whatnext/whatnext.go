@@ -145,7 +145,7 @@ func All(f Facts) []Step {
 		add(true, Step{ID: "apart", Title: "Find out what brings your buyers", Where: "/links", Button: "Open Links",
 			Why: fmt.Sprintf("%d of the %d who booked, wrote or went to pay in four weeks came without saying from where: typed in, or from an app or a piece of paper. A link of its own on each poster, card and profile tells them apart.", rows[0].Did, did)})
 	}
-	point("described", "priced", "products", "mapped", "alike", "shown", "told", "own")
+	point("described", "priced", "products", "map", "alike", "shown", "told", "own")
 	add(sum.Visitors < Few && f.Links == 0, Step{ID: "first", Title: "Put your address where your customers already are", Where: "/links", Button: "Make a link",
 		Why: fmt.Sprintf("%s in four weeks is too few to learn anything from. A code to scan at the counter, on the receipt, on the van or in the window reaches people who know you already, and they are the first to come back.", count(sum.Visitors, "visit", "visits"))})
 	return out

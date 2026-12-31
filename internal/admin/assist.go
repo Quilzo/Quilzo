@@ -60,6 +60,7 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Asked": clip(r.URL.Query().Get("asked"), 600),
 	}
 	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
+	data["MayMake"] = s.Features != nil && s.Features.Site != nil && s.allows(p, auth.ActInstall, "/")
 	if !talkForm(w, r) {
 		return
 	}

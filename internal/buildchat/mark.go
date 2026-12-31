@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -108,12 +109,24 @@ func Place(marks []Mark, pages map[string]any) (placed []Mark, gone []string) {
 		}
 		m.Section, m.Kind, m.Label, m.Field = "", "", "", ""
 		if m.At > 0 {
-			on := section.On(body)
-			if m.At > len(on) {
+			// Counted as the page is drawn, with each reused block opened out.
+			// The page's own list has one entry for a block of three parts, so
+			// everything after one was taken for the part two above it.
+			parts := site.PartsOf(m.Page, body, pages)
+			if m.At > len(parts) {
 				gone = append(gone, fmt.Sprintf("section %d of %s is not there any more", m.At, m.Page))
 				continue
 			}
-			sec := on[m.At-1]
+			from := parts[m.At-1]
+			body = pages[from.Page]
+			on := section.On(body)
+			if from.At >= len(on) {
+				gone = append(gone, fmt.Sprintf("section %d of %s is not there any more", m.At, m.Page))
+				continue
+			}
+			// A part that comes from a block is changed in the block.
+			m.Page, m.At = from.Page, from.At+1
+			sec := on[from.At]
 			m.Section, m.Kind, m.Label = sec.ID, sec.Kind, quote(sec.Label)
 			m.Field = findWords(innerOf(body, m.At-1), m.Quote)
 		} else {

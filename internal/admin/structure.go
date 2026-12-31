@@ -291,13 +291,21 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 		m, _ = set.Get(name)
 	}
 
+	draft, _ := site.PagesAt(s.Store, site.RefDraft)
 	if label := strings.TrimSpace(r.FormValue("item_label")); label != "" {
-		order, _ := strconv.Atoi(r.FormValue("order"))
+		// After what is there, unless a place was asked for: an entry with no
+		// order went to the front of the menu.
+		order, err := strconv.Atoi(strings.TrimSpace(r.FormValue("order")))
+		if err != nil {
+			for _, it := range m.Items {
+				order = max(order, it.Order+1)
+			}
+		}
 		it := menu.Item{
 			ID:     strings.TrimSpace(r.FormValue("id")),
 			Label:  label,
 			Kind:   menu.Kind(r.FormValue("kind")),
-			Target: strings.TrimSpace(r.FormValue("target")),
+			Target: pageNamed(draft, r.FormValue("target")),
 			Parent: strings.TrimSpace(r.FormValue("parent")),
 			Order:  order,
 			Note:   strings.TrimSpace(r.FormValue("note")),
@@ -319,7 +327,6 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 
 	// Validated against the draft, so an entry pointing at nothing is refused
 	// at the point somebody writes it rather than discovered by a reader.
-	draft, _ := site.PagesAt(s.Store, site.RefDraft)
 	if err := m.Validate(draft); err != nil {
 		s.structRedirect(w, r, "", err.Error())
 		return
@@ -398,6 +405,22 @@ func nextID(m *menu.Menu) string {
 		}
 		n++
 	}
+}
+
+// pageNamed is a page as somebody writes its name: "Prices", "/prices" and
+// "prices" are one page. Anything that is no page is left as it was written.
+func pageNamed(pages map[string]any, said string) string {
+	said = strings.TrimSpace(said)
+	name := strings.Trim(said, "/")
+	if _, ok := pages[name]; ok {
+		return name
+	}
+	for _, try := range []string{strings.ToLower(name), strings.ReplaceAll(strings.ToLower(name), " ", "-")} {
+		if _, ok := pages[try]; ok {
+			return try
+		}
+	}
+	return said
 }
 
 // structureWriter asks for the right to publish: a menu and a term are on

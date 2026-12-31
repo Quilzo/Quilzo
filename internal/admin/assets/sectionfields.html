@@ -36,6 +36,8 @@
   <input type="hidden" name="page" value="{{.Page}}">
   <input type="hidden" name="at" value="{{.At}}">
   <input type="hidden" name="base" value="{{.Base}}">
+  {{/* What Enter in a field presses: the first button, which would otherwise be one that leaves for the library. */}}
+  <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Save this section</button>
 
   {{/*
     One partial, used twice. These were two copies of the same markup and they
@@ -175,9 +177,8 @@
   the input stays — it is still the value, and it can still be pasted — and
   beside it go the picture itself and a way to choose another.
 
-  Choosing is a link to a screen rather than a control that opens something,
-  because the policy on this response is script-src 'none'. See
-  internal/admin/mediapick.go.
+  Choosing is a button of this form, which saves what was typed and goes on to
+  the library: a link there lost it. See internal/admin/mediapick.go.
 */}}
 {{define "editfield"}}
 <p class="field">
@@ -204,9 +205,8 @@
     {{else}}
     <span class="hint">Nothing chosen.</span>
     {{end}}
-    <a class="filefield-pick"
-       href="/media/pick?page={{.Page}}&amp;at={{.At}}&amp;path={{.Path}}">Choose
-      {{.Noun}}<span class="sr"> for {{.Label}}</span></a>
+    <button type="submit" class="btn-tonal filefield-pick" name="pick" value="{{.Path}}">Choose
+      {{.Noun}}<span class="sr"> for {{.Label}}</span></button>
   </span>
   {{end}}
 </p>
