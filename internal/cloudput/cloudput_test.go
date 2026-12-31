@@ -439,7 +439,7 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 	if err != nil || link != "" {
 		t.Fatalf("%q, %v", link, err)
 	}
-	if !slices.Equal(w.order, []string{"shop-office", "shop"}) {
+	if !slices.Equal(w.order, []string{"shop", "shop-office"}) {
 		t.Errorf("put there in the order %v", w.order)
 	}
 	if w.given("shop-office", "BEGIN")+w.given("shop-office", "MOVE") != "" {

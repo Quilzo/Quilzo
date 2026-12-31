@@ -4,6 +4,8 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,5 +156,40 @@ func TestWhatIsDueNextIsTheSoonestAndNeverWhatHasPassed(t *testing.T) {
 	}
 	if at, ok, _ := nextDue(root, now); !ok || !at.Equal(now.Add(2*time.Hour)) {
 		t.Errorf("%v %v", at, ok)
+	}
+}
+
+// The office starts beside a public part that is still the release before, and
+// is refused a folder that one does not know: everything else is made, and the
+// owner gets in.
+func TestTheOfficeStartsBeforeTheSiteIsUpdated(t *testing.T) {
+	if os.Geteuid() == 0 || !modesSayWho {
+		t.Skip("a folder's mode does not bind this account")
+	}
+	dir := t.TempDir()
+	root, templates := filepath.Join(dir, "store"), filepath.Join(dir, "templates")
+	at := hostedAt{Admin: "https://a.example", Site: "https://s.example", Begin: enrol.NewSecret()}
+	if _, err := prepareHosted(root, templates, at); err != nil {
+		t.Fatal(err)
+	}
+	// Of two that are gone, one is where nothing may be made.
+	shut, free := siteEvents(root).Dir, saidStore(root).Dir
+	for _, d := range []string{shut, free} {
+		if err := os.RemoveAll(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(filepath.Dir(shut), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(shut), 0o700) })
+	if _, err := prepareSite(root, true); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("whoever runs --prepare is not told: %v", err)
+	}
+	if _, err := prepareHosted(root, templates, at); err != nil {
+		t.Errorf("the office does not start: %v", err)
+	}
+	if _, err := os.Stat(free); err != nil {
+		t.Errorf("one refused keeps the others from being made: %v", err)
 	}
 }

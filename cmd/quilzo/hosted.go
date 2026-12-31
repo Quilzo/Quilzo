@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,14 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 	}
 	// What the public part needs made, and cannot make: its forms' and its
 	// newsletter's keys, and the folders it writes to.
-	if _, err := prepareSite(root, true); err != nil {
+	switch _, err := prepareSite(root, true); {
+	case errors.Is(err, fs.ErrPermission):
+		// The public part keeps those folders, and is still the release before
+		// this one, which knows nothing of one that is new. It makes them when
+		// it starts anew, in a minute or two, and an owner who could not get in
+		// until then would think the update had broken it.
+		fmt.Fprintf(os.Stderr, "the site's part has yet to be this release: %v\n", err)
+	case err != nil:
 		return "", err
 	}
 	if err := wayBack(root, at, caller); err != nil {

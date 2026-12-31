@@ -114,6 +114,7 @@ func prepareSite(root string, strict bool) ([]string, error) {
 	}
 	dirs, files := siteWritable(root)
 	var made []string
+	var refused error
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			if !strict && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)) {
@@ -121,7 +122,10 @@ func prepareSite(root string, strict bool) ([]string, error) {
 					"until quilzo site --prepare is run as the store's owner%s\n", noteYellow, d, noteReset)
 				continue
 			}
-			return nil, fmt.Errorf("making %s for the confined site: %w", d, err)
+			// The others are made all the same, for who can do without one
+			// (prepareHosted).
+			refused = errors.Join(refused, fmt.Errorf("making %s for the confined site: %w", d, err))
+			continue
 		}
 		made = append(made, d)
 	}
@@ -132,7 +136,7 @@ func prepareSite(root string, strict bool) ([]string, error) {
 		}
 		_ = h.Close()
 	}
-	return append(made, files...), nil
+	return append(made, files...), refused
 }
 
 // errWritableAPIConfined refuses a writable content API on a site that is

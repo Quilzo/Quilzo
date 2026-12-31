@@ -148,14 +148,16 @@ func (c *Cloudflare) PutOnline(ctx context.Context, w Way) (Place, string, error
 	return at, at.Admin + "/enrol/" + link, nil
 }
 
-// both uploads both parts, each knowing the other. The public one goes first
-// and alone, since a part can only be given another that is there.
+// both uploads both parts, each knowing the other. The public one goes first:
+// alone where there is no office yet, since a part can only be given another
+// that is there. And the office keeps some of its files with it, so an office
+// that is newer than it asks for a folder it does not know.
 func (c *Cloudflare) both(ctx context.Context, w Way, front, office Upload) error {
 	alone, joined := front, front
 	joined.Beside = office.Name
 	order := []Upload{alone, office, joined}
 	if front.Migration != "" && office.Migration != "" {
-		order = []Upload{office, joined}
+		order = []Upload{joined, office}
 	}
 	if last := joined.Part.Migrations; len(order) == 3 {
 		order[2].Migration = last[len(last)-1].Tag
