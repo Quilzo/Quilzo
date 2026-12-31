@@ -242,8 +242,13 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 			}
 		}
 		for _, s := range slices.Backward(k.Sets) {
-			n.Earlier = append(n.Earlier, admin.PagesSet{Build: s.Build, When: s.When.Local(), Pages: s.Pages, Live: s.Build == k.Live})
+			e := admin.PagesSet{Build: s.Build, When: s.When.Local(), Pages: s.Pages, Live: s.Build == k.Live}
+			if i := len(n.Earlier) - 1; i >= 0 && n.Earlier[i].When.Truncate(time.Minute).Equal(e.When.Truncate(time.Minute)) {
+				n.Earlier[i].Close, e.Close = true, true
+			}
+			n.Earlier = append(n.Earlier, e)
 		}
+		n.Back = len(n.Earlier) > 0 && !n.Earlier[0].Live
 	}
 	return n, nil
 }

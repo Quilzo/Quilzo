@@ -148,7 +148,10 @@ type PagesNow struct {
 	// which may be this one (Mine).
 	Other   string
 	Earlier []PagesSet
-	Run     *PagesRun
+	// Back is that somebody went back: one that was sent later is not the one
+	// that is online.
+	Back bool
+	Run  *PagesRun
 }
 
 // PagesSet is one set that was put there.
@@ -157,6 +160,9 @@ type PagesSet struct {
 	When  time.Time
 	Pages int
 	Live  bool
+	// Close is that another was sent in the same minute, so that the time is
+	// told to the second.
+	Close bool
 }
 
 // PagesLook is what would go.

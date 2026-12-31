@@ -13,19 +13,18 @@ stays on your computer until you put it online yourself.
 
 What is new
 
-** A small window with a box to write in, and a few cards that say what it can
-   do.  What you write for its built-in jobs is understood without an AI model
+** A small window with a box to write in, and buttons for what it can do.  What you write for its built-in jobs is understood without an AI model
    and without the internet.
 ** "Sort my downloads" puts your Downloads in folders.  It shows you first, it
    never deletes or writes over a file, and it puts everything back when you
    ask.  It can do it each evening at 7.
 ** "Where is my ticket?" finds a file in your Downloads, by its name or by the
    words inside it.
-** Web apps are made in the same window.  Describe one or start from a ready
+** Web apps are made in a window of their own.  Describe one or start from a ready
    one, press on the words and pictures to change them, and go back to any
    version you published.
-** There is no password and no passkey.  Nothing but the window can open what
-   you are making, and nothing outside this computer reaches it.
+** There is no password and no passkey.  Nothing but the window can open the
+   place where you make it, and nothing outside this computer reaches it.
 ** One press puts the finished pages online, in your own Cloudflare account.
    Quilzo itself does not go there, and your computer can be switched off.
    You see first which pages everybody can read, what is left out and which

@@ -196,7 +196,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 	if run := over(t, o); run.Problem != "" || page() != first {
 		t.Errorf("back: %+v", run)
 	}
-	if n := state(); n.Auto || !n.Changed || !n.Earlier[2].Live {
+	if n := state(); n.Auto || !n.Changed || !n.Back || !n.Earlier[2].Live {
 		t.Errorf("after going back: auto %v, changed %v", n.Auto, n.Changed)
 	}
 

@@ -82,9 +82,10 @@
 </div>
 {{else}}
 <div class="card ok" role="status">
-  <h2>{{if and .Run .Run.Done (not .Changed)}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
+  <h2>{{if and .Run .Run.Done (or .Back (not .Changed))}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
   <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
-  {{if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
+  {{if and .Changed .Back}}<p>You went back to the one from {{template "pages-when" .Since}}. What you published after it is still on this computer.</p>
+  {{else if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
   {{else}}{{if .Run}}{{with .Run.Note}}<p>{{.}}</p>{{end}}{{end}}
   <p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>
   {{if .LookWaits}}<p>You changed the look since then. It goes online when you publish it. <a href="/review">Go to Publish</a></p>{{end}}
@@ -105,10 +106,10 @@
   <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
 </form>
 {{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
-  <ul class="plain-list">{{range .Earlier}}<li><span>{{template "pages-when" .When}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
+  <ul class="plain-list">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
     {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
     <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
-    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04"}}</span></button></form>{{end}}</li>{{end}}</ul></details>{{end}}
+    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{end}}</li>{{end}}</ul></details>{{end}}
 <details class="pages-more"><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
   <p>Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made stays on this computer, and you can put it online again.</p>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit" class="btn-danger">Take it down</button></form></details>

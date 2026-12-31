@@ -4079,8 +4079,9 @@ what it does, for whoever runs one or builds on it.
 
 **Two parts go up.** Everybody talks to the one that holds what is published and
 what people keep in the apps. The other is the owner's: drafts, people, keys, the
-assistant and the activity log. The public one cannot change the site and holds
-none of the owner's keys.
+assistant and the activity log. The public one cannot change the site. It does hold what
+the site answers with: the keys it signs and seals with, and the key of a model where a
+chatbot asks one. The other keys stay in the owner's part.
 
 **What moves** is everything that was made and everything people sent, straight from
 the computer to the account. **What stays** is what belongs to one address or one
