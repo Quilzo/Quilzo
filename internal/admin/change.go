@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/search"
@@ -78,6 +79,11 @@ type changeField struct {
 	// Now is what the page shows while it is empty: a headline nobody wrote
 	// is the page's name.
 	Now string `json:"now,omitempty"`
+	// Blank is what a value left to be filled in asks for. Only the owner knows
+	// it, and it is asked for and never taken for words somebody wrote.
+	Blank string `json:"-"`
+	// Takes is what sort of file goes there, for a picture or another file.
+	Takes string `json:"-"`
 	// Look is one about how the part looks.
 	Look bool `json:"look,omitempty"`
 	// Card is which entry it is in, counted from 1, 0 for the part itself.
@@ -126,6 +132,16 @@ func kindOf(f section.Editable) string {
 		return "long"
 	}
 	return "words"
+}
+
+// reBlank is a value that is nothing but a blank: "[[your address]]".
+var reBlank = lazyre.New(`^\s*\[\[([^\[\]]+)\]\]\s*$`)
+
+func blankOf(value string) string {
+	if m := reBlank.FindStringSubmatch(value); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // changeStateOf reads a page for the screen. pages is the whole draft at base.
@@ -195,6 +211,14 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 		}
 		st.Parts = append(st.Parts, part)
 	}
+	for i := range st.Top {
+		st.Top[i].Blank = blankOf(st.Top[i].Value)
+	}
+	for _, part := range st.Parts {
+		for i := range part.Fields {
+			part.Fields[i].Blank = blankOf(part.Fields[i].Value)
+		}
+	}
 	if last, ok, err := site.LastChange(s.Store, p.Name, name); err == nil && ok {
 		st.Undo = backWords(last.Message, name)
 	}
@@ -258,15 +282,56 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: changeViewCookie, Value: v, Path: "/change", MaxAge: 365 * 24 * 3600,
 			HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
 	}
+	s.renderChange(w, r, p, name, base, names, pages, list, nil, q.Get("e"))
+}
+
+// renderChange draws the screen. typed is a form that was refused: what
+// somebody wrote in it is in its boxes again.
+func (s *Server) renderChange(w http.ResponseWriter, r *http.Request, p principal, name, base string, names []string, pages map[string]any, list bool, typed url.Values, problem string) {
 	data := map[string]any{"Title": "Change your page", "Principal": p, "Nav": "change", "Pages": names, "Page": name, "List": list,
-		"Message": q.Get("m"), "Error": q.Get("e"), "Script": "/change.js", "Assist": s.Assist != nil, "Blocks": reusable(name, pages)}
+		"Message": r.URL.Query().Get("m"), "Error": problem, "Script": "/change.js", "Assist": s.Assist != nil, "Blocks": reusable(name, pages)}
 	if len(names) > 0 {
 		st := s.changeStateOf(p, name, base, pages)
+		put := func(fields []changeField) {
+			for i := range fields {
+				if v, ok := typed["v."+fields[i].Path]; ok && len(v) > 0 && (v[0] != "" || fields[i].Blank == "") {
+					fields[i].Value, fields[i].Blank = v[0], ""
+				}
+			}
+		}
+		put(st.Top)
+		for _, part := range st.Parts {
+			put(part.Fields)
+		}
+		files, more := map[string][]changePicture{}, map[string]int{}
+		take := func(fields []changeField) {
+			for i, f := range fields {
+				if f.Kind != "picture" && f.Kind != "file" {
+					continue
+				}
+				kind, _ := section.FileKind(f.Path)
+				if kind == section.Backdrop {
+					kind = string(media.Image)
+				}
+				// Chosen by what is in them, which is also what somebody hears.
+				if fields[i].Takes = kind; list && files[kind] == nil {
+					files[kind], more[kind], _ = s.filesFor(kind, "", 200)
+				}
+			}
+		}
+		take(st.Top)
+		for _, part := range st.Parts {
+			take(part.Fields)
+		}
+		data["Files"], data["More"] = files, more
 		data["State"], data["Kinds"] = st, section.InPlainWords()
 	}
 	if len(names) > 0 && s.allows(p, auth.ActPublish, "/") {
 		staged, _ := s.stagedFirst(base)
 		data["MayPublish"], data["PublishNow"] = true, staged == "" && !s.approvalFor(p, base).Configured
+	}
+	if problem != "" && typed != nil {
+		w.WriteHeader(http.StatusConflict)
 	}
 	s.render(w, r, "change.html", data)
 }
@@ -324,6 +389,12 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 		out = changed{Error: err.Error(), At: -1}
 		if v := r.PostForm.Get("value"); r.PostForm.Get("do") == "words" {
 			out.Kept = v
+		}
+	}
+	if !asked && err != nil && r.PostForm.Get("do") != "undo" {
+		if base, pages, mine, derr := s.draftFor(p); derr == nil && mine[name] != nil {
+			s.renderChange(w, r, p, name, base, slices.Sorted(maps.Keys(mine)), pages, true, r.PostForm, err.Error())
+			return
 		}
 	}
 	if !asked {
@@ -405,17 +476,35 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		return out, errPageGone
 	}
 	at := touched{part: site.Part{Page: name}, n: -1}
-	if path := form.Get("path"); path != "" {
+	path := form.Get("path")
+	if card, of := strings.CutPrefix(do, "card-"); of {
+		// The list has one form for a part and its cards: which card is chosen
+		// beside the button.
+		do, path = card, form.Get("card")
+	}
+	if path != "" {
 		if at, err = spotAt(name, pages, path); err != nil {
 			return out, err
 		}
 	}
 	// A card is moved on the page that keeps it, and a whole part on the page
 	// it is seen on: a shared part taken off this page stays on the others.
-	whole := form.Get("whole") != "" || at.where.List == ""
+	whole := form.Get("whole") != "" && path == form.Get("path") || at.where.List == ""
 	target := at.part.Page
 	if whole && do != "words" && do != "picture" {
 		target = name
+	}
+	// What was typed in the part's boxes goes with whatever button is pressed.
+	changes, was := map[string]map[string]any{}, pages
+	if kept := at.part.Page; do != "fields" && slices.ContainsFunc(slices.Collect(maps.Keys(form)), func(k string) bool { return strings.HasPrefix(k, "v.") }) {
+		with, n, err := s.setFields(name, kept, pages, form)
+		if err != nil {
+			return out, err
+		}
+		if n > 0 {
+			pages = maps.Clone(pages)
+			pages[kept], changes[kept] = with, with
+		}
 	}
 	body := pages[target]
 	var next map[string]any
@@ -571,7 +660,8 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 	if on >= 0 {
 		out.At = slices.IndexFunc(site.PartsOf(name, next, pages), func(p site.Part) bool { return p.On == on })
 	}
-	return s.saveChange(p, name, target, read, do, pages, next, out)
+	changes[target] = next
+	return s.saveChange(p, name, target, read, do, was, changes, out)
 }
 
 // setFields sets the boxes of one part whose words are not what the page has.
@@ -591,22 +681,35 @@ func (s *Server) setFields(name, target string, pages map[string]any, form url.V
 			return nil, 0, errPartGone
 		}
 		value := formText(form.Get(key))
-		if was, ok := section.Get(pages[target], at.path); ok && was == value {
+		was, had := section.Get(pages[target], at.path)
+		// The box of a blank is empty until somebody fills it in, and of a
+		// headline nobody wrote too.
+		if had && was == value || value == "" && (!had || blankOf(was) != "") {
 			continue
 		}
 		if len(value) > maxTouched {
-			return nil, 0, fmt.Errorf("%s: that is longer than fits in one place", section.FieldWords(at.where.Kind, at.where.Field))
+			return nil, 0, fmt.Errorf("“%s”: that is longer than fits in one place", section.FieldWords(at.where.Kind, at.where.Field))
 		}
 		if kind, isFile := section.FileKind(at.path); isFile && value != "" {
-			if value, _, err = s.libraryFile(value, kind); err != nil {
+			var alt string
+			if value, alt, err = s.libraryFile(value, kind); err != nil {
 				return nil, 0, err
+			}
+			// The words for people who cannot see it change with it, unless
+			// others were typed beside it.
+			beside := at.path[:strings.LastIndexByte(at.path, '.')+1] + "alt"
+			said, _ := section.Get(pages[target], beside)
+			if typed, there := form["v."+path[:strings.LastIndexByte(path, '.')+1]+"alt"]; !there || typed[0] == "" || formText(typed[0]) == said {
+				if with, werr := section.Set(next, beside, alt); werr == nil {
+					next = with
+				}
 			}
 		}
 		if !leadsSomewhere(at.path, value) {
 			return nil, 0, errNoSuchLink
 		}
 		if next, err = section.Set(next, at.path, value); err != nil {
-			return nil, 0, fmt.Errorf("%s: %w", section.FieldWords(at.where.Kind, at.where.Field), err)
+			return nil, 0, fmt.Errorf("“%s”: %w", section.FieldWords(at.where.Kind, at.where.Field), err)
 		}
 		set++
 	}
@@ -644,23 +747,30 @@ func (s *Server) libraryFile(value, kind string) (addr, alt string, err error) {
 }
 
 // saveChange writes a changed page into the draft and says what stands now.
-func (s *Server) saveChange(p principal, name, target, read, do string, pages map[string]any, next map[string]any, out changed) (changed, error) {
-	if why := s.mayEdit(p, target, next); why != "" {
-		if target != name {
-			return out, fmt.Errorf("this part is kept on “%s”, and %s", target, why)
+// was is the draft it was made on, and changes the pages that are different.
+func (s *Server) saveChange(p principal, name, target, read, do string, before map[string]any, changes map[string]map[string]any, out changed) (changed, error) {
+	pages := maps.Clone(before)
+	for _, changed := range slices.Sorted(maps.Keys(changes)) {
+		next := changes[changed]
+		if why := s.mayEdit(p, changed, next); why != "" {
+			if changed != name {
+				return out, fmt.Errorf("this part is kept on “%s”, and %s", changed, why)
+			}
+			return out, errors.New(why)
 		}
-		return out, errors.New(why)
-	}
-	if s.CheckTypes != nil {
+		pages[changed] = next
+		if s.CheckTypes == nil {
+			continue
+		}
 		had := map[string]bool{}
-		for _, f := range s.CheckTypes(map[string]any{target: pages[target]}) {
+		for _, f := range s.CheckTypes(map[string]any{changed: before[changed]}) {
 			for _, problem := range f.Problems {
 				had[problem.String()] = true
 			}
 		}
 		// What was wrong before is not this change's doing, and whoever
 		// touches a word is not made to mend the rest first.
-		for _, f := range s.CheckTypes(map[string]any{target: next}) {
+		for _, f := range s.CheckTypes(map[string]any{changed: next}) {
 			for _, problem := range f.Problems {
 				if !had[problem.String()] {
 					return out, errors.New("that cannot be saved: " + problem.String())
@@ -668,7 +778,6 @@ func (s *Server) saveChange(p principal, name, target, read, do string, pages ma
 			}
 		}
 	}
-	pages[target] = next
 	message, was := fmt.Sprintf("%s on %s", changeWords[do], target), s.Store.GetRef(site.RefDraft)
 	cid, joined, err := site.SaveDraftOver(s.Store, pages, plaintext.Clip(message, 200, "…"), p.Name, read)
 	var clash *site.MergeConflict
@@ -769,7 +878,7 @@ func (s *Server) changePictures(w http.ResponseWriter, r *http.Request, p princi
 	if !s.canAnywhere(w, r, p, auth.ActEditDraft) {
 		return
 	}
-	all, more, err := s.picturesFor(r.URL.Query().Get("pictures"), 60)
+	all, more, err := s.filesFor(string(media.Image), r.URL.Query().Get("pictures"), 60)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err)
 		return
@@ -777,9 +886,9 @@ func (s *Server) changePictures(w http.ResponseWriter, r *http.Request, p princi
 	writeJSON(w, map[string]any{"pictures": all, "more": more})
 }
 
-// picturesFor are the library's pictures whose name or description has the
+// filesFor are the library's files of one sort whose name or description has the
 // words asked for, the newest first, and how many more there are.
-func (s *Server) picturesFor(asked string, most int) ([]changePicture, int, error) {
+func (s *Server) filesFor(kind, asked string, most int) ([]changePicture, int, error) {
 	out := []changePicture{}
 	if s.Media == nil || s.Media.Library == nil {
 		return out, 0, nil
@@ -794,7 +903,7 @@ func (s *Server) picturesFor(asked string, most int) ([]changePicture, int, erro
 	}
 	find := search.FoldLetters(strings.TrimSpace(asked))
 	files = slices.DeleteFunc(files, func(f media.File) bool {
-		return f.Kind != media.Image || f.RenditionOf != "" ||
+		return string(f.Kind) != kind || f.RenditionOf != "" ||
 			find != "" && !strings.Contains(search.FoldLetters(f.Name), find) && !strings.Contains(search.FoldLetters(f.Alt), find)
 	})
 	slices.SortStableFunc(files, func(a, b media.File) int {

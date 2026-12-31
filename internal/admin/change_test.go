@@ -276,6 +276,52 @@ func TestTheListDoesWhatTouchingDoes(t *testing.T) {
 	}
 }
 
+// TestWhatIsTypedGoesWithAnyButton: a part is one form on the list, so words
+// typed and not saved are not lost to a press of Move down, and a refusal
+// draws them again.
+func TestWhatIsTypedGoesWithAnyButton(t *testing.T) {
+	srv, token := changeSite(t)
+	w := postForm(t, srv, "/change", token, url.Values{"page": {"index"}, "do": {"down"}, "whole": {"1"}, "path": {"sections.0"},
+		"v.sections.0.features.title": {"What we make"}, "v.sections.0.features.items.0.title": {"Oak doors"}}.Encode())
+	if w.Code != http.StatusSeeOther || valueAt(t, srv, "index", "sections.1.features.title") != "What we make" ||
+		valueAt(t, srv, "index", "sections.1.features.items.0.title") != "Oak doors" {
+		t.Fatalf("answered %d, and the part holds %v", w.Code, valueAt(t, srv, "index", "sections.1"))
+	}
+	// A card, by the list's own names.
+	postForm(t, srv, "/change", token, url.Values{"page": {"index"}, "do": {"card-down"}, "whole": {"1"}, "path": {"sections.1"},
+		"card": {"sections.1.features.items.0.title"}}.Encode())
+	if got := valueAt(t, srv, "index", "sections.1.features.items.1.title"); got != "Oak doors" {
+		t.Errorf("the card was not moved: %v is second", got)
+	}
+	was := srv.Store.GetRef(site.RefDraft)
+	w = postForm(t, srv, "/change", token, url.Values{"page": {"index"}, "do": {"fields"}, "path": {"sections.2"},
+		"v.sections.2.cta.title": {"Come and see us"}, "v.sections.2.cta.cta_href": {"javascript:alert(1)"}}.Encode())
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `value="Come and see us"`) || !strings.Contains(w.Body.String(), "cannot be linked to") {
+		t.Errorf("a refusal answered %d and lost what was typed, or did not say why", w.Code)
+	}
+	if srv.Store.GetRef(site.RefDraft) != was {
+		t.Error("half of what was refused was saved")
+	}
+}
+
+// TestABlankIsAskedForAndNotWritten: a value only the owner knows is an empty
+// box that says what goes in it, and saving the rest does not empty it.
+func TestABlankIsAskedForAndNotWritten(t *testing.T) {
+	srv, token := changeSite(t)
+	page := get(t, srv, "/change?view=list", token).Body.String()
+	if strings.Contains(page, "[[what you make]]") || !strings.Contains(page, `placeholder="what you make"`) {
+		t.Error("the blank is shown as its marks")
+	}
+	postForm(t, srv, "/change", token, url.Values{"page": {"index"}, "do": {"fields"}, "v.hero.lead": {""}, "v.hero.title": {""},
+		"v.title": {"Vale Joiners"}}.Encode())
+	if got := valueAt(t, srv, "index", "hero.lead"); got != "[[what you make]]" {
+		t.Errorf("the blank became %v", got)
+	}
+	if got := valueAt(t, srv, "index", "title"); got != "Vale Joiners" {
+		t.Errorf("the name beside it is %v", got)
+	}
+}
+
 // TestThePageToTouchIsThePage: what is drawn to be touched is what a visitor
 // gets and marks that show nowhere, and a visitor's page has none of them.
 func TestThePageToTouchIsThePage(t *testing.T) {

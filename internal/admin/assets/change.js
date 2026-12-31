@@ -271,12 +271,17 @@
     return line;
   }
   // act does something to a card or a part. What was typed goes first.
+  // One press does one thing: a second while the first is on its way, or in the
+  // half second after the page came back, is a hand that shook or did not see
+  // it happen, and what it would hit is another part by then.
+  var steady = 0;
   function act(what, then) {
+    if (panel.getAttribute("aria-busy") === "true" || performance.now() < steady) return line;
     keepAll();
     panel.setAttribute("aria-busy", "true");
     line = line.then(function () { return post(what); }).then(took).then(function (a) {
       redraw(then ? then(a) : { n: a.at, show: a.at >= 0 });
-    }).catch(failed).then(function () { panel.removeAttribute("aria-busy"); });
+    }).catch(function (e) { panel.removeAttribute("aria-busy"); failed(e); });
     return line;
   }
   window.addEventListener("beforeunload", function (e) {
@@ -304,10 +309,14 @@
       old.remove();
       next.className = "";
       frame = next;
+      panel.removeAttribute("aria-busy");
+      steady = performance.now() + 500;
       next.addEventListener("load", framed);
       framed();
     }, { once: true });
     holder.append(next);
+    // A page that does not come back leaves the buttons usable.
+    setTimeout(function () { if (coming === next || !coming) panel.removeAttribute("aria-busy"); }, 8000);
   }
 
   function framed() {
@@ -327,6 +336,10 @@
     go = null;
     if (!to || to.n === undefined || to.n >= count() || to.n < 0 && !to.path) { choose(null); return; }
     choose({ n: to.n, path: to.path && field(to.path) ? to.path : "" }, { quiet: to.quiet, focus: !to.quiet && "heading" });
+    // Back on the button that was pressed, so that moving something three
+    // places is three presses.
+    var again = to.does && inside.querySelector(".change-acts [data-does=" + to.does + "]");
+    if (again) again.focus({ preventScroll: true });
     if (to.show) { see(to.n); glow(to.n); }
   }
 
@@ -640,21 +653,26 @@
   function acts(title, path, whole, at, of) {
     if (state.readonly) return null;
     var id = "c-acts-" + (whole ? "part" : "card");
-    function button(what, name, pic, danger) {
-      return el("button", { type: "button", "class": danger ? "btn-text danger" : "btn-tonal", "aria-describedby": id,
+    // The four stay where they are: one that would do nothing says so, and the
+    // next press of the same finger is never another button.
+    function button(what, name, pic, danger, off) {
+      return el("button", { type: "button", "class": danger ? "btn-text danger" : "btn-tonal", "aria-describedby": id, "data-does": what, "aria-disabled": off ? "true" : null,
         on: { click: function () {
-          act({ "do": what, path: path, whole: whole ? "1" : "" }, whole ? null : function (a) {
+          if (off) { tell(off); return; }
+          act({ "do": what, path: path, whole: whole ? "1" : "" }, whole ? function (a) {
+            return { n: a.at, show: a.at >= 0, does: what };
+          } : function (a) {
             // Follow the card to where it went.
             var by = what === "up" ? -1 : what === "remove" ? -1 : 1, to = at - 1 + by;
             if (what === "remove") return { n: a.at, show: true };
-            return { n: a.at, path: path.replace(new RegExp("(\\.[a-z_]+\\.)" + (at - 1) + "(\\.|$)"), "$1" + to + "$2"), show: false };
+            return { n: a.at, does: what, path: path.replace(new RegExp("(\\.[a-z_]+\\.)" + (at - 1) + "(\\.|$)"), "$1" + to + "$2"), show: false };
           });
         } } }, [icon(pic), name]);
     }
     return el("div", { "class": "change-acts", role: "group", "aria-labelledby": id }, [
       el("h3", { id: id, text: title }),
-      at > 1 ? button("up", "Move up", "up") : null,
-      at < of ? button("down", "Move down", "down") : null,
+      button("up", "Move up", "up", false, at > 1 ? "" : "It is the first already."),
+      button("down", "Move down", "down", false, at < of ? "" : "It is the last already."),
       button("copy", "Another like it", "copy"),
       button("remove", "Take it away", "remove", true)
     ]);
@@ -683,6 +701,8 @@
     input.value = said0(f);
     if (blank(f)) input.placeholder = blank(f).charAt(0).toUpperCase() + blank(f).slice(1);
     input.readOnly = !!state.readonly;
+    // Whatever language it is written in, it is written from its own side.
+    if (f.kind === "words" || f.kind === "long") input.dir = "auto";
     input.setAttribute("aria-describedby", id + "-e");
     var late = 0;
     input.addEventListener("input", function () {
@@ -767,7 +787,14 @@
       wait(f, value);
       keep(f);
     }
-    pick.addEventListener("change", function () { shape(); if (rest.hidden) set(); else { more.value = ""; more.focus(); } });
+    var hand = pointed(pick), left = false;
+    pick.addEventListener("change", function () {
+      shape();
+      left = !hand();
+      if (!rest.hidden) { more.value = ""; if (!left) more.focus(); } else if (!left) set();
+    });
+    pick.addEventListener("blur", function () { if (left && rest.hidden) set(); left = false; });
+    pick.addEventListener("keydown", function (e) { if (e.key === "Enter" && left && rest.hidden) { e.preventDefault(); left = false; set(); } });
     more.addEventListener("change", set);
     more.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); set(); } });
     shape();
@@ -973,11 +1000,24 @@
     e.preventDefault();
     act({ "do": e.submitter ? e.submitter.value : "undo" }, after);
   });
+  // chosen by a hand that opened the list, or by keys: an arrow on a closed
+  // list chooses each thing it passes, and none of those is meant yet.
+  function pointed(select) {
+    var by = false;
+    select.addEventListener("pointerdown", function () { by = true; });
+    select.addEventListener("keydown", function (e) { if (e.key !== "Enter") by = false; });
+    return function () { return by; };
+  }
+
   var pick = root.querySelector("[data-pick]");
-  root.querySelector("[data-go]").hidden = true;
+  var open = root.querySelector("[data-go]"), opened = pointed(pick);
+  open.hidden = true;
+  function leave() { keepAll().then(function () { location.href = "/change?page=" + encodeURIComponent(pick.value); }); }
   pick.addEventListener("change", function () {
-    keepAll().then(function () { location.href = "/change?page=" + encodeURIComponent(pick.value); });
+    if (opened()) leave(); else open.hidden = pick.value === page;
   });
+  pick.addEventListener("keydown", function (e) { if (e.key === "Enter" && !open.hidden) { e.preventDefault(); leave(); } });
+  open.addEventListener("click", function (e) { e.preventDefault(); leave(); });
   var widths = root.querySelector("[data-widths]");
   if (widths) {
     widths.hidden = false;
