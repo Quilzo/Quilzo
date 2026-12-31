@@ -78,6 +78,9 @@ main { position: relative; min-width: 0; min-height: 0; display: flex; flex-dire
 .sure { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; color: var(--on-surface-variant); }
 .sure li { display: flex; align-items: center; gap: .4rem; }
 .sure .tick, .terms .tick { color: var(--primary); }
+/* What else can be begun, each on one line with its button. */
+.offer { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem 1rem; align-items: center; padding: .9rem 1.1rem; background: var(--surface-container); border-radius: var(--shape-lg-inc); }
+.offer .acts { justify-content: flex-end; }
 article { scroll-margin-block: 1.4rem .6rem; display: flex; flex-direction: column; gap: .9rem; align-items: flex-start; }
 article > * { max-width: 100%; }
 article > ul, article > details, article > .note, article > .work, article > .one, article > .places, article > .other { width: 100%; }
@@ -195,6 +198,13 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .never li::before { content: ""; flex: none; width: 14px; height: 2.5px; border-radius: 9px; background: var(--on-surface-variant); margin: .7rem .2rem 0; }
 .rules details p { color: var(--on-surface-variant); padding-bottom: .4rem; }
 
+/* The window for web apps while there is nothing in it. */
+.between { grid-template-columns: minmax(0, 1fr); }
+.between main { margin: 0; border-radius: 0; display: grid; place-items: center; padding: 2rem; }
+.between section { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; text-align: center; max-width: 34rem; }
+.between p { font: var(--title-lg); font-weight: var(--weight-regular); color: var(--on-surface-variant); }
+.between h1 { font: var(--headline-lg); font-weight: var(--weight-medium); }
+
 @media (max-width: 52rem) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .side { flex-direction: row; align-items: center; padding: .4rem .75rem; overflow-x: auto; }
@@ -207,6 +217,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .ask { padding-inline: 1rem; } .send { right: 1.5rem; }
   .terms { grid-template-columns: 1fr; } .earlier { display: block; }
   .hits > li { grid-template-columns: auto minmax(0, 1fr); } .two { grid-column: 2; justify-content: flex-start; padding-top: .3rem; } .two .plain:first-child { padding-left: 0; }
+  .offer { grid-template-columns: auto minmax(0, 1fr); } .offer .acts { grid-column: 2; justify-content: flex-start; }
   .names li { flex-wrap: wrap; } .names li > span { flex: 1 1 12rem; }
 }
 @media (max-height: 40rem) { .hero { display: none; } .fresh.talk .ask { padding-bottom: 1.35rem; } }
@@ -232,7 +243,7 @@ details[open] > summary .chev { transform: rotate(90deg); }
 @keyframes turn { to { rotate: 1turn; } }
 @keyframes breathe { to { opacity: .35; } }
 @media (prefers-contrast: more) {
-  .groups > li, .hits > li, .rules > li, .note, .set, .one, .work, main { border: 1px solid var(--outline); }
+  .groups > li, .hits > li, .rules > li, .note, .set, .one, .work, .offer, main { border: 1px solid var(--outline); }
   small, .quiet, .lead, .hello p, .row { color: var(--on-surface); }
 }
 @media (forced-colors: active) {

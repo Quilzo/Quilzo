@@ -24,6 +24,14 @@ var (
 	findWindow   = user32.NewProc("FindWindowExW")
 	allowFront   = user32.NewProc("AllowSetForegroundWindow")
 	messageBox   = user32.NewProc("MessageBoxW")
+	dpiOf        = user32.NewProc("GetDpiForWindow")
+	loadImage    = user32.NewProc("LoadImageW")
+	drawIcon     = user32.NewProc("DrawIconEx")
+	drawText     = user32.NewProc("DrawTextW")
+	createFont   = gdi32.NewProc("CreateFontW")
+	selectObject = gdi32.NewProc("SelectObject")
+	textColour   = gdi32.NewProc("SetTextColor")
+	backMode     = gdi32.NewProc("SetBkMode")
 )
 
 const themes = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
@@ -103,12 +111,48 @@ func (w *Window) fill(dc uintptr) {
 	_, _, _ = deleteObject.Call(b)
 }
 
-// told remembers whether one of the view's habits is off, for a test.
-func (a *App) told(which int, off bool) {
-	if a.off == nil {
-		a.off = map[int]bool{}
+// draw writes Quilzo's picture and a sentence into a window that has no page
+// yet, or none any more. Windows does it, so it is there with the window.
+func (w *Window) draw() {
+	var ps [128]byte // more than Windows writes there on any machine
+	dc, _, _ := beginPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&ps)))
+	defer endPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&ps)))
+	if dc == 0 || w.shown || w.say == "" {
+		return
 	}
-	a.off[which] = off
+	dpi, _, _ := dpiOf.Call(w.hwnd)
+	if dpi == 0 {
+		dpi = 96
+	}
+	px := func(n int32) int32 { return n * int32(dpi) / 96 }
+	r := new(rect)
+	_, _, _ = getClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(r)))
+	size := px(72)
+	top := max(px(16), (r.bottom-size-px(24)-px(60))/2)
+	self, _, _ := moduleHandle.Call(0)
+	if icon, _, _ := loadImage.Call(self, 1, 1, uintptr(size), uintptr(size), 0x8000); icon != 0 {
+		_, _, _ = drawIcon.Call(dc, uintptr((r.right-size)/2), uintptr(top), icon, uintptr(size), uintptr(size), 0, 0, 3)
+	}
+	font, _, _ := createFont.Call(uintptr(-px(22)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wincom.Wide("Segoe UI"))))
+	was, _, _ := selectObject.Call(dc, font)
+	ink := uint32(0x1f1f1f)
+	if w.app.dark {
+		ink = 0xe3e3e3
+	}
+	_, _, _ = textColour.Call(dc, uintptr(ink))
+	_, _, _ = backMode.Call(dc, 1)
+	in := &rect{r.left + px(24), top + size + px(24), r.right - px(24), r.bottom}
+	_, _, _ = drawText.Call(dc, uintptr(unsafe.Pointer(wincom.Wide(w.say))), ^uintptr(0), uintptr(unsafe.Pointer(in)), 0x1|0x10|0x800) // in the middle, in lines, as it is
+	_, _, _ = selectObject.Call(dc, was)
+	_, _, _ = deleteObject.Call(font)
+}
+
+// told remembers whether the view did as it was told, for a test.
+func (a *App) told(which int, does bool) {
+	if a.does == nil {
+		a.does = map[int]bool{}
+	}
+	a.does[which] = does
 }
 
 // Lone says whether this is the only program with that name running for this
@@ -123,7 +167,7 @@ func Lone(name string, what int) bool {
 	}
 	// One that has no window left is just ending: it is waited for, rather
 	// than a press that does nothing.
-	for range 60 {
+	for range 100 {
 		if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
 			_, _, _ = allowFront.Call(^uintptr(0))
 			_, _, _ = postMessage.Call(in, wmShow, uintptr(what), 0)
@@ -136,6 +180,12 @@ func Lone(name string, what int) bool {
 		}
 	}
 	return false
+}
+
+// Runs says whether one with windows runs for this person.
+func Runs() bool {
+	in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0)
+	return in != 0
 }
 
 // Ask tells the one that runs already what is wanted, without bringing it to
@@ -168,6 +218,12 @@ func Alone() {
 
 // Say shows a few words in a box of Windows' own, for when there is no
 // window to say them in.
-func Say(title, text string) {
-	_, _, _ = messageBox.Call(0, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), 0x40)
+func Say(title, text string) { box(title, text, 0x40) }
+
+// Agree asks something in such a box and says whether the answer was yes.
+func Agree(title, text string) bool { return box(title, text, 0x4|0x20) == 6 }
+
+func box(title, text string, kind uintptr) uintptr {
+	r, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), kind|0x10000) // before other windows
+	return r
 }

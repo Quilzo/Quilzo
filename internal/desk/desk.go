@@ -64,7 +64,8 @@ type Options struct {
 	// Folder is the one kept in order, and Name what the person calls it.
 	Folder, Name string
 	Shell        Shell
-	Home         Home // nil where the computer has no such thing
+	Home         Home   // nil where the computer has no such thing
+	Studio       Studio // nil where no web apps are made
 	Now          func() time.Time
 }
 
@@ -104,6 +105,8 @@ type settings struct {
 	Own []tidy.Rule `json:"own,omitempty"`
 	// Not are the names of starting rules the person turned off.
 	Not []string `json:"not,omitempty"`
+	// NoHome is that Quilzo was offered to be put on the PC, and not wanted.
+	NoHome bool `json:"no_home,omitempty"`
 }
 
 // plan is a look at the folder, and what the person has said about it.

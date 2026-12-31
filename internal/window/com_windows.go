@@ -16,9 +16,12 @@ const (
 	ctlClose        = 24
 	ctlGetView      = 25
 	viewSettings    = 3
+	viewGetSource   = 4
 	viewNavigate    = 5
 	viewOnStarting  = 7
+	viewOnSource    = 11
 	viewOnCompleted = 15
+	viewOnFrame     = 17
 	viewOnAsk       = 23
 	viewOnFailed    = 25
 	viewScript      = 29

@@ -21,7 +21,8 @@ type Home interface {
 	// has that begin or end.
 	Evenings() bool
 	SetEvenings(on bool) error
-	// Leave takes all of it away again.
+	// Leave has all of it taken away again, once the person has said yes to
+	// the computer, which asks.
 	Leave() error
 }
 

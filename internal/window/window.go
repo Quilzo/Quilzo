@@ -15,11 +15,26 @@
 //
 // The web view is called as Windows defines it, through the calls of its
 // own that Go can make. Nothing is linked in or shipped beside.
+//
+// # The pages of a server on this PC
+//
+// Some windows show what a program beside this one serves (Options.Local).
+// They have a web view of their own, with a folder of its own, to which no
+// name leads anywhere but this PC's. So nothing a page there asks for goes to
+// the internet, and what the person presses that is there opens in their own
+// browser.
 package window
 
 import (
 	"errors"
+	"fmt"
+	"html"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -44,6 +59,27 @@ type Options struct {
 	// Gone is called when the page's own process has ended. It is loaded
 	// again after.
 	Gone func(what string)
+	// Group is the window whose place in the taskbar it shares, by ID.
+	Group string
+	// Wait is a sentence Windows writes into the window until the first page
+	// is there.
+	Wait string
+	// Closed is called when the window is gone.
+	Closed func()
+
+	// Local is a window for the pages of a server on this PC. It begins with
+	// what Handler answers, and is then taken to the server (Window.Lead). A
+	// page may open more windows of the same kind, with these options.
+	Local bool
+	// Back is asked for the way back to a page of the server when the web
+	// view had to be started anew: who was signed in is not, any more.
+	Back func(at string) string
+	// Lost is called when the server did not answer.
+	Lost func(at string)
+	// Downloads is the folder for files the server gives, and Saved is
+	// called with each, when it is there or did not come.
+	Downloads string
+	Saved     func(file string, err error)
 }
 
 // Errors a caller tells apart.
@@ -68,4 +104,49 @@ func (o Options) validate() error {
 		return errors.New("a window needs something to show")
 	}
 	return nil
+}
+
+var siteOnThisPC = regexp.MustCompile(`^http://localhost:[1-9][0-9]{0,4}$`)
+
+func validSites(sites []string) error {
+	if len(sites) == 0 {
+		return errors.New("no site is named")
+	}
+	for _, s := range sites {
+		if !siteOnThisPC.MatchString(s) {
+			return fmt.Errorf("%q is no server on this PC, as http://localhost:8080 is", s)
+		}
+	}
+	return nil
+}
+
+// among says whether an address is a page of one of these sites, or
+// something such a page made itself.
+func among(sites []string, address string) bool {
+	u, err := url.Parse(strings.TrimPrefix(address, "blob:"))
+	return err == nil && u.User == nil && slices.Contains(sites, u.Scheme+"://"+u.Host)
+}
+
+// elsewhere stands where a page shows a part that comes from the internet.
+func elsewhere(address string) string {
+	from := "the internet"
+	if u, err := url.Parse(address); err == nil && u.Hostname() != "" {
+		from = u.Hostname()
+	}
+	return `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Not shown here</title>` +
+		`<style>body{font:16px "Segoe UI Variable","Segoe UI",sans-serif;display:grid;place-items:center;text-align:center;min-height:90vh;margin:1rem}</style>` +
+		`<p>This part comes from ` + html.EscapeString(from) + `.<br>You see it here when you open the page in your browser.</p>`
+}
+
+// free is a name for a file that no other has yet.
+func free(path string) string {
+	ext := filepath.Ext(path)
+	stem := strings.TrimSuffix(path, ext)
+	for n := 1; n < 10000; n++ {
+		if _, err := os.Lstat(path); err != nil {
+			return path
+		}
+		path = fmt.Sprintf("%s (%d)%s", stem, n, ext)
+	}
+	return path
 }

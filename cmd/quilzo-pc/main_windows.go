@@ -18,17 +18,31 @@ import (
 	"github.com/quilzo/quilzo/internal/winshell"
 )
 
-// places are where the files and this program's own things are. A trial says
-// others, so that it never touches a person's own.
-func places() (downloads, state string, err error) {
-	if downloads, state = os.Getenv("QUILZO_PC_FOLDER"), os.Getenv("QUILZO_PC_STATE"); downloads != "" && state != "" {
-		return downloads, state, nil
+// places are where the files, this program's own things and the web work are.
+// A trial says others, so that it never touches a person's own.
+func places() (p struct {
+	downloads, state, work string
+	trial                  bool
+}, err error) {
+	if p.downloads, p.state = os.Getenv("QUILZO_PC_FOLDER"), os.Getenv("QUILZO_PC_STATE"); p.downloads != "" && p.state != "" {
+		p.trial = true
+		if p.work = os.Getenv("QUILZO_PC_WORK"); p.work == "" {
+			p.work = filepath.Join(p.state, "work")
+		}
+		return p, nil
 	}
-	if downloads, err = desk.Downloads(); err != nil {
-		return "", "", fmt.Errorf("your Downloads folder was not found: %w", err)
+	if p.downloads, err = desk.Downloads(); err != nil {
+		return p, fmt.Errorf("your Downloads folder was not found: %w", err)
 	}
-	state, err = desk.State()
-	return downloads, state, err
+	if p.state, err = desk.State(); err != nil {
+		return p, err
+	}
+	// Where `quilzo start` has always kept it, so work from before is found;
+	// not in Documents, which is often on another computer as well, and a
+	// store that is changed from two places at once is no store.
+	person, err := os.UserHomeDir()
+	p.work = filepath.Join(person, "Quilzo")
+	return p, err
 }
 
 // opened is told of the first window. A test looks at the running program
@@ -37,20 +51,34 @@ var opened = func(*window.App, *window.Window) {}
 
 // What the program is started for.
 const (
-	toTalk    = iota // by the person, to talk
-	toShow           // from a notice, to see what was done
-	toEvening        // by Windows' planner, to do the evening's work
+	toTalk      = iota // by the person, to talk
+	toShow             // from a notice, to see what was done
+	toEvening          // by Windows' planner, to do the evening's work
+	toSaved            // from a notice, to see a file a web app gave
+	toEnd              // by another Quilzo that takes its place, or takes it away
+	toInstall          // by a script, to put it on this PC without a question
+	toUninstall        // by Windows, to take it off
+	toFinish           // by itself, to remove what could not go before
 )
 
 // wanted reads what the program is started for. A link can come from any page
-// of the web, so only one is known, and it only shows a page.
+// of the web, so only two are known, and they only show something. What
+// changes the PC is one plain word: a link always begins with "quilzo:".
 func wanted(args []string) int {
 	if len(args) == 1 {
 		switch args[0] {
 		case "evening":
 			return toEvening
+		case "install":
+			return toInstall
+		case "uninstall":
+			return toUninstall
+		case "finish":
+			return toFinish
 		case didLink, didLink + "/":
 			return toShow
+		case savedLink, savedLink + "/":
+			return toSaved
 		}
 	}
 	return toTalk
@@ -82,24 +110,43 @@ func tell(d *desk.Desk) {
 func run() error {
 	window.Alone()
 	what := wanted(os.Args[1:])
-	downloads, state, err := places()
+	at, err := places()
 	if err != nil {
 		return err
+	}
+	studio := func() (string, error) { return second(at.downloads, at.state) }
+	h := here(studio)
+	switch what {
+	case toInstall:
+		return h.renew(false)
+	case toUninstall:
+		return uninstall(h, at.work)
+	case toFinish:
+		return finish(h, at.state, at.work)
+	case toEvening:
+	default:
+		if at.trial {
+			break
+		}
+		if over, err := h.settle(os.Args[1:]); over || err != nil {
+			return err
+		}
 	}
 	if what != toEvening && !window.Lone("desk", what) {
 		return nil // the one that runs comes to the front
 	}
 	debug.SetGCPercent(50)          // this program keeps little, and memory is the person's
 	debug.SetMemoryLimit(256 << 20) // what it reads inside files is let go before more is asked for
-	if err := os.MkdirAll(state, 0o700); err != nil {
+	if err := os.MkdirAll(at.state, 0o700); err != nil {
 		return err
 	}
 	// A program in a window has nowhere to say why it fell, so it is written.
-	if f, err := os.OpenFile(filepath.Join(state, "fell.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+	if f, err := os.OpenFile(filepath.Join(at.state, "fell.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 		_ = f.Close()
 	}
-	o := desk.Options{State: state, Folder: downloads, Name: "Downloads", Shell: desk.Computer{}, Home: here(), Now: time.Now}
+	web := newWebs(at.work, at.state, at.downloads, studio)
+	o := desk.Options{State: at.state, Folder: at.downloads, Name: "Downloads", Shell: desk.Computer{}, Home: h, Studio: web, Now: time.Now}
 	if what == toEvening {
 		return evening(o)
 	}
@@ -108,15 +155,21 @@ func run() error {
 		return err
 	}
 	defer d.Close()
+	defer web.keep.Close()
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
 			Path: path, Light: desk.Light, Dark: desk.Dark})
 	}
-	return window.Run(filepath.Join(state, "view"), func(a *window.App) error {
+	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
+		web.app = a
 		a.Again = func(what int) {
 			switch what {
 			case toEvening:
 				go tell(d)
+			case toEnd:
+				a.CloseAll()
+			case toSaved:
+				go web.show()
 			case toShow:
 				go func() {
 					if w, err := open(a, "did"); err == nil {
@@ -141,11 +194,17 @@ func run() error {
 
 // complain says in a box of Windows' own what went wrong.
 func complain(err error) {
-	if wanted(os.Args[1:]) == toEvening {
+	switch wanted(os.Args[1:]) {
+	case toEvening:
 		return // nobody is there; it is tried again tomorrow
+	case toInstall:
+		fmt.Fprintln(os.Stderr, "Quilzo:", err) // whoever started it reads what comes back
+		return
 	}
 	text := "Quilzo could not start.\n\n" + err.Error()
 	switch {
+	case wanted(os.Args[1:]) == toUninstall || wanted(os.Args[1:]) == toFinish:
+		text = "Quilzo could not be taken off this PC completely.\n\n" + err.Error()
 	case errors.Is(err, window.ErrNoView):
 		text = "Quilzo needs the part of Windows that shows pages, called Microsoft Edge WebView2 Runtime, and it is not on this PC.\n\n" +
 			"It comes with Microsoft Edge. Look for “WebView2 Runtime” on microsoft.com, install it, and open Quilzo again."
