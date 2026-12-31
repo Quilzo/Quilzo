@@ -5,6 +5,8 @@ package whatnext
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +65,24 @@ func TestOneForEachThing(t *testing.T) {
 	// Whoever waits comes before anything else.
 	if all := All(Facts{Waiting: 1, Unanswered: 1, Points: []found.Point{{ID: "online"}, {ID: "business"}}}); ids(all) != "waiting found:online reviews found:business first" {
 		t.Errorf("the order is %s", ids(all))
+	}
+}
+
+// Every point Get found can name is one a week can suggest: getting on the map
+// was asked for under another name here, and never was.
+func TestEveryPointToBeFoundCanBeSuggested(t *testing.T) {
+	src, err := os.ReadFile("../found/found.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := regexp.MustCompile(`Point\{ID: "([a-z]+)"`).FindAllStringSubmatch(string(src), -1)
+	if len(names) < 12 {
+		t.Fatalf("%d points are read from Get found, and it has twelve", len(names))
+	}
+	for _, m := range names {
+		if got := ids(All(Facts{Days: []analytics.Day{{Visitors: 200}}, Points: []found.Point{{ID: m[1], Title: "T"}}})); got != "found:"+m[1] {
+			t.Errorf("with %q to do, the week suggests %q", m[1], got)
+		}
 	}
 }
 

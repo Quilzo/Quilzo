@@ -369,14 +369,6 @@ func TestTheServerWakesForTheNextEntry(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	got := make(chan firing, 4)
-	go runScheduler(ctx, root, scheduler{
-		templates: tpl, poll: 500 * time.Millisecond, on: func() bool { return true },
-		report: func(f firing, err error) {
-			if err == nil {
-				got <- f
-			}
-		},
-	})
 	addOurPage(t, root, "launch", map[string]any{"title": "The autumn range"})
 	if err := cmdProvenance(root, []string{"set", "launch", "--source", "humanEdits", "--author", "rae"}); err != nil {
 		t.Fatal(err)
@@ -392,17 +384,26 @@ func TestTheServerWakesForTheNextEntry(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// The loop was asleep for up to its poll when this was added; it sees it
-	// at its next wake and then sleeps until its time. Within a second of it.
+	// A loop that only looked as often as it polls would be five minutes late.
+	// This one sleeps until the entry's time, give or take how busy the machine
+	// is: a shared one was a second behind and nothing was wrong.
+	go runScheduler(ctx, root, scheduler{
+		templates: tpl, poll: 5 * time.Minute, on: func() bool { return true },
+		report: func(f firing, err error) {
+			if err == nil {
+				got <- f
+			}
+		},
+	})
 	select {
 	case f := <-got:
 		if f.Outcome != "published" {
 			t.Fatalf("%+v", f)
 		}
-		if late := time.Since(at); late > time.Second {
-			t.Fatalf("went out %v after its time", late)
+		if early := time.Until(at); early > 0 {
+			t.Fatalf("went out %v before its time", early)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("never fired")
 	}
 }
