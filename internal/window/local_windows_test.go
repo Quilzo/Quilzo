@@ -405,6 +405,11 @@ func TestPagesOfAServer(t *testing.T) {
 				screen(t, "a-file")
 			}
 			h.until("no window left of a file", func() bool { return len(app.Local()) == 1 })
+			h.until("no empty list of files over the page", func() bool {
+				c := make(chan bool, 1)
+				app.do(func() { c <- w.listed() })
+				return !<-c
+			})
 			if f, err := os.ReadFile(filepath.Join(folder, "My list (1).csv")); string(f) != "a,b\n1,2\n" {
 				t.Errorf("the file holds %q, %v", f, err)
 			}

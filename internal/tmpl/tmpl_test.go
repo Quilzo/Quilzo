@@ -213,3 +213,13 @@ func indexOf(h, n string) int {
 	}
 	return -1
 }
+
+// A number is written with spaces, and the link that dials it has none.
+func TestANumberIsDialledWithoutItsSpaces(t *testing.T) {
+	if got := escapeURL("tel:+977 61 555 0100"); got != "tel:+977615550100" {
+		t.Errorf("the link is %q", got)
+	}
+	if got := escapeURL("mailto:maya@example.com?subject=A cake"); got != "mailto:maya@example.com?subject=A cake" {
+		t.Errorf("an address of mail was changed: %q", got)
+	}
+}

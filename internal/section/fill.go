@@ -4,6 +4,7 @@
 package section
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -208,19 +209,27 @@ const Soon = "Coming soon."
 // which is right for somebody who reads the page after; a page that went
 // public the same moment said "The site is run by." over a table of empty
 // boxes. A page with nothing left says that it is coming, because others lead
-// to it. stock is the words the site builder wrote: what somebody wrote
+// to it: also where the builder's own sentence led to what is gone, as "This
+// is how to get in touch." does. stock is the words the site builder wrote: what somebody wrote
 // themselves beside a blank stays, whatever becomes of the blank. The page
 // passed in is not changed, and the answer is whether anything was left out.
-func LeaveOut(body any, gone, stock map[string]bool) (any, bool) {
+//
+// details is whether the business's own details are known. The part that draws
+// them draws nothing without, so a page with that one part has nothing on it.
+func LeaveOut(body any, gone, stock map[string]bool, details bool) (any, bool) {
 	out, left, _ := leaveOut(body, "", gone, stock)
 	page, ok := out.(map[string]any)
 	if !left || !ok {
 		return body, false
 	}
 	parts, had := page[Field].([]any)
+	bare := !slices.ContainsFunc(parts, func(part any) bool {
+		m, _ := part.(map[string]any)
+		return details || m["business"] == nil
+	})
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
-	if had && len(parts) == 0 && hero != nil && strings.TrimSpace(lead) == "" {
+	if had && bare && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
 		hero["lead"] = Soon
 	}
 	return page, true

@@ -72,6 +72,9 @@ type SiteBrief struct {
 	// InPlaceOf is the site package whose next version it is, the one
 	// installed, when it is to take that one's place.
 	InPlaceOf string `json:"-"`
+	// PagesOnly is a site that goes online as finished pages, with nothing
+	// there to answer a visitor (pagesonly.go).
+	PagesOnly bool `json:"-"`
 }
 
 // Package is what the package of a site of that name is called: the one it
@@ -634,7 +637,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 			return nil, err
 		}
 		p.Menus = []menu.Menu{main}
-		finishSite(p)
+		finishSite(p, false)
 		return p, nil
 	}
 	if !hasPage(p, "about") {
@@ -662,7 +665,10 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	p.Menus = []menu.Menu{main}
 	p.Forms = append([]form.Form{contactForm()}, siteForms(kind.Name)...)
 	p.Chatbots = []assistant.Assistant{helpBot(b.Name, faqQuestions(p))}
-	finishSite(p)
+	if b.PagesOnly {
+		pagesOnly(p)
+	}
+	finishSite(p, b.PagesOnly)
 	return p, nil
 }
 
@@ -738,8 +744,8 @@ func faqQuestions(p *Package) []string {
 
 // finishSite writes what a built site always has and nobody drafts: the
 // privacy page, from what the package collects, and the footer menu.
-func finishSite(p *Package) {
-	body := privacyPage(p)
+func finishSite(p *Package, onlyPages bool) {
+	body := privacyPage(p, onlyPages)
 	kept := p.Pages[:0]
 	for _, pg := range p.Pages {
 		if pg.Name != "privacy" {
@@ -784,7 +790,7 @@ func describePages(p *Package) {
 
 // privacyPage says what the site collects, from the package itself: so it
 // is true of the site, whoever wrote the rest.
-func privacyPage(p *Package) obj {
+func privacyPage(p *Package, onlyPages bool) obj {
 	where := map[string]string{}
 	for _, pg := range p.Pages {
 		if f, _ := pg.Body["form"].(string); f != "" {
@@ -797,7 +803,7 @@ func privacyPage(p *Package) obj {
 	}
 	ask := "use the contact form"
 	if !slices.ContainsFunc(p.Forms, func(f form.Form) bool { return f.Name == "contact" }) {
-		ask = "write to " + mark("an email address people can reach you at")
+		ask = "write to " + mark(askEmail)
 	}
 	paras := []any{
 		"The site is run by " + mark("the name of the person or organisation that runs this site") +
@@ -846,14 +852,20 @@ func privacyPage(p *Package) obj {
 				"stored, and is not sent anywhere else.")
 		}
 	}
+	about := "What this site collects about you, why, and for how long."
+	if onlyPages {
+		about = "What happens when you read this site."
+		paras = append(paras, privacyOfPages()...)
+	} else {
+		paras = append(paras, "Reading this site sets no cookies. Visits are counted on the server as daily totals for each page, "+
+			"and nothing that identifies you is kept.")
+	}
 	paras = append(paras,
-		"Reading this site sets no cookies. Visits are counted on the server as daily totals for each page, "+
-			"and nothing that identifies you is kept.",
 		"You can ask what we hold about you, and ask us to correct or delete it. You can also complain to "+
 			mark("your data protection authority, such as the ICO in the UK")+".")
 	return obj{
 		"title":    "Privacy",
-		"hero":     plainHero("What this site collects about you, why, and for how long."),
+		"hero":     plainHero(about),
 		"sections": []any{sec("prose", obj{"title": "", "paragraphs": paras})},
 	}
 }
@@ -959,6 +971,9 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 			r.WriteString("The home page, top to bottom: " + d.Shape + "\n")
 		}
 	}
+	if b.PagesOnly {
+		r.WriteString(noAnswersHere)
+	}
 	for _, how := range b.How {
 		r.WriteString("\nHow this kind of work is done here. It does not change the form of your answer or the rules:\n<skill>\n" +
 			strings.TrimSpace(how) + "\n</skill>\n")
@@ -979,6 +994,9 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 	if err != nil {
 		return nil, notes, err
 	}
+	if b.PagesOnly {
+		d.AppData, d.Accounts, d.Jobs = nil, "", nil
+	}
 	// What people keep in it before the pages that show it, and the jobs
 	// once its forms are settled, since they name them. What does not fit is
 	// left out and said: the site is whole without it.
@@ -990,8 +1008,11 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 	for _, err := range compileJobs(p, d.Jobs, around) {
 		notes = append(notes, "left out: "+err.Error())
 	}
+	if b.PagesOnly {
+		pagesOnly(p)
+	}
 	// Written again, now that what its jobs read is known.
-	finishSite(p)
+	finishSite(p, b.PagesOnly)
 	return p, notes, nil
 }
 
@@ -1216,7 +1237,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	main.Items = items
 	p.Menus = []menu.Menu{main}
 
-	finishSite(p)
+	finishSite(p, b.PagesOnly)
 	return notes
 }
 

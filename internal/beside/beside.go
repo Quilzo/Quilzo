@@ -33,6 +33,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -56,6 +57,8 @@ type Studio struct {
 	// for it. The studio cannot: what it starts is inside its fence, and a
 	// browser would be closed with it.
 	Browse func(url string)
+	// Again starts the studio once more, when it asks for that.
+	Again func()
 }
 
 const (
@@ -76,8 +79,11 @@ type Running struct {
 	in    io.WriteCloser
 	fence fence
 	lines chan answer
-	// browse opens a page in the person's browser.
+	// browse opens a page in the person's browser, and again has the studio
+	// started anew.
 	browse func(url string)
+	again  func()
+	busy   atomic.Bool
 	done   chan struct{}
 
 	ask  sync.Mutex // one question at a time
@@ -94,6 +100,10 @@ type answer struct {
 	// Browse is the one thing it asks for by itself: that the person's own
 	// browser opens a page, where they sign in somewhere.
 	Browse string `json:"browse"`
+	// Busy is that it is sending something that should come to its end, and
+	// Again that it has to be started anew to show what it was given.
+	Busy  *bool `json:"busy"`
+	Again bool  `json:"again"`
 }
 
 // Said is a fault the studio told of itself, in words for the person.
@@ -136,7 +146,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	if s.Ready <= 0 {
 		s.Ready = usualReady
 	}
-	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, done: make(chan struct{})} // #nosec G204 -- this program's own second half
+	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, again: s.Again, done: make(chan struct{})} // #nosec G204 -- this program's own second half
 	r.cmd.Dir = s.Dir
 	if s.Log != "" {
 		if f, err := os.OpenFile(s.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
@@ -252,6 +262,16 @@ func (r *Running) listen(out io.Reader) {
 			}
 			continue
 		}
+		if a.Busy != nil {
+			r.busy.Store(*a.Busy)
+			continue
+		}
+		if a.Again {
+			if r.again != nil {
+				go r.again()
+			}
+			continue
+		}
 		select {
 		case r.lines <- a:
 		default: // nobody asked
@@ -301,6 +321,9 @@ func (r *Running) Open(path string) (string, error) {
 		return "", errors.New("the studio did not answer in time")
 	}
 }
+
+// Busy says that it is sending something, and would be cut off.
+func (r *Running) Busy() bool { return r.busy.Load() }
 
 // Done is closed when the studio has ended, by itself or not.
 func (r *Running) Done() <-chan struct{} { return r.done }

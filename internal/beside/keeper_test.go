@@ -94,6 +94,67 @@ func TestItEndsWhenNobodyLooks(t *testing.T) {
 	}
 }
 
+// Something that is being sent is let arrive when nobody looks any more, and
+// then its memory comes back.
+func TestItStaysWhileSomethingIsSent(t *testing.T) {
+	k, fell := keep(t, 100*time.Millisecond)
+	door, sites, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, r := someone(), k.Runs()
+	get(t, me, door)
+	get(t, me, sites[0]+"/busy")
+	for end := time.Now().Add(5 * time.Second); !r.Busy(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it is not heard to be busy")
+		}
+	}
+	k.Idle()
+	select {
+	case <-r.Done():
+		t.Fatal("what was on its way is cut off")
+	case <-time.After(600 * time.Millisecond):
+	}
+	get(t, me, sites[0]+"/done")
+	select {
+	case <-r.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("it stays after it arrived")
+	}
+	quiet(t, fell)
+}
+
+// The studio asks to be started once more, and is, without anybody being
+// told that it fell.
+func TestItIsStartedOnceMoreWhenItAsks(t *testing.T) {
+	k, fell := keep(t, time.Hour)
+	asked := make(chan struct{}, 1)
+	k.Studio.Again = func() { asked <- struct{}{} }
+	door, sites, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, first := someone(), k.Runs()
+	get(t, me, door)
+	get(t, me, sites[0]+"/again")
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody heard it")
+	}
+	k.Renew()
+	select {
+	case <-first.Done():
+	default:
+		t.Error("the one before runs still")
+	}
+	if _, now, err := k.Door("/"); err != nil || now[0] != sites[0] || k.Runs() == first {
+		t.Error("no new one at the same address", now, err)
+	}
+	quiet(t, fell)
+}
+
 func TestOneThatFellIsToldOfAndStartedAgain(t *testing.T) {
 	k, fell := keep(t, time.Hour)
 	door, sites, err := k.Door("/")

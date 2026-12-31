@@ -14,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -160,7 +162,7 @@ func TestEveryReadyBeginningGoesOnline(t *testing.T) {
 		}
 		t.Run(k.Name, func(t *testing.T) {
 			root, tpl := siteStore(t)
-			builtAndInstalled(t, root, feature.SiteBrief{Kind: k.Name, Name: "Sample", Description: "A small place by the lake"}, false)
+			builtAndInstalled(t, root, feature.SiteBrief{Kind: k.Name, Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
 			if err := assistant.Save(assistantsPath(root), &assistant.Set{Assistants: []assistant.Assistant{{Name: "help", Title: "Help",
 				Greeting: "Hello", Public: true, Launcher: &assistant.Launcher{Label: "Talk to Quill"}}}}); err != nil {
 				t.Fatal(err)
@@ -178,11 +180,101 @@ func TestEveryReadyBeginningGoesOnline(t *testing.T) {
 					t.Errorf("%s: %s", l.At, l.What)
 				}
 			}
+			for _, l := range fin.Left {
+				if l.Page != "contact" || l.What != "the chatbot" { // the one put in above
+					t.Errorf("it is made with something that stays behind: %+v", l)
+				}
+			}
+			if page := string(fin.Files["contact/index.html"]); !strings.Contains(page, `href="tel:`) || !strings.Contains(page, `href="mailto:`) {
+				t.Errorf("nothing on the contact page is pressed to call or write: %s", page)
+			}
 			for name, body := range fin.Files {
 				if strings.HasSuffix(name, ".html") && regexp.MustCompile(`(?i)<form|/ask/|Talk to Quill`).Match(body) {
 					t.Errorf("%s has something nobody answers: %s", name, regexp.MustCompile(`(?i).{0,80}(<form|/ask/|Talk to Quill).{0,80}`).Find(body))
 				}
 			}
 		})
+	}
+}
+
+// The copy that goes online is the published site, and the site is more than
+// its pages: where the moved ones went, when each was changed, which are
+// other versions of a page, and a look that was published too.
+func TestWhatTheSiteKnowsBesidesItsPagesGoesOnlineToo(t *testing.T) {
+	if w == nil {
+		demoStore(t)
+	}
+	root, tpl := storeFolder(t)+"/st", t.TempDir()+"/tpl"
+	if err := cmdInit(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdDemo(root, []string{"-templates", tpl}); err != nil {
+		t.Fatal(err)
+	}
+	finish := func() *finishedSite {
+		t.Helper()
+		fin, err := finishSite(root, tpl, "https://marginalia.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fin
+	}
+	fin := finish()
+	var other string
+	for _, p := range fin.Pages {
+		if name := strings.Trim(p.At, "/"); name != "" && !strings.Contains(name, "/") {
+			other = name
+		}
+	}
+	if other == "" {
+		t.Fatalf("the shop has one page: %+v", fin.Pages)
+	}
+	if !strings.Contains(string(fin.Files["sitemap.xml"]), "/"+other+"<") || !strings.Contains(string(fin.Files["sitemap.xml"]), "<lastmod>") {
+		t.Errorf("the list for search engines says nothing of %s, or of when a page changed:\n%s", other, fin.Files["sitemap.xml"])
+	}
+
+	if err := changeRedirects(root, func(f *redirectFile) error {
+		f.Redirects = append(f.Redirects, seo.Redirect{From: "/old-shop.php", To: "/" + other})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := finish().Redirects; !strings.Contains(got, "/old-shop.php /"+other+" 30") && !strings.Contains(got, "/old-shop.php /"+other+" ") {
+		t.Errorf("an address that moved is lost online: %q", got)
+	}
+
+	if err := experiment.Save(experimentsPath(root), &experiment.Set{Experiments: []experiment.Experiment{{
+		Name: "words", Page: "index", Goal: "page:/thanks", Running: true,
+		Variants: []experiment.Variant{{Name: "a", Page: "index", Weight: 1}, {Name: "b", Page: other, Weight: 1}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	fin = finish()
+	if fin.Files[other+"/index.html"] != nil || strings.Contains(string(fin.Files["sitemap.xml"]), "/"+other+"<") {
+		t.Errorf("%s is another version of the first page, and went online as a page", other)
+	}
+
+	if len(fin.Stops) > 0 {
+		t.Fatalf("stopped before the look changed: %+v", fin.Stops)
+	}
+	if _, _, err := markDesignPublished(root, tpl, ""); err != nil {
+		t.Fatal(err)
+	}
+	css := filepath.Join(tpl, "site.css")
+	was, err := os.ReadFile(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(css, append(was, "\nbody { letter-spacing: 1px }\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fin = finish(); !fin.LookWaits || len(fin.Stops) != 1 || !strings.Contains(fin.Stops[0].What, "Press Publish first") {
+		t.Errorf("a look nobody published goes online: %+v", fin.Stops)
+	}
+	if _, _, err := markDesignPublished(root, tpl, ""); err != nil {
+		t.Fatal(err)
+	}
+	if fin = finish(); fin.LookWaits || len(fin.Stops) > 0 {
+		t.Errorf("published, and still stopped: %+v", fin.Stops)
 	}
 }

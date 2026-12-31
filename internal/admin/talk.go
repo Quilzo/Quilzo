@@ -1510,7 +1510,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}
+	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil}
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}

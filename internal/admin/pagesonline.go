@@ -39,7 +39,10 @@ type PagesOnline struct {
 
 	// Put begins sending what Look showed, which seen names. Back has an
 	// earlier one answer again, and Down takes it off the internet.
-	Put  func(name, seen string, by Actor) error
+	Put func(name, seen string, by Actor) error
+	// Mine is Put in the place of one of that name that was put there with
+	// Quilzo before, which the person says is this one.
+	Mine func(seen string, by Actor) error
 	Back func(build string, by Actor) error
 	Down func(by Actor) error
 	// Auto has each publishing go online by itself.
@@ -132,8 +135,18 @@ type PagesNow struct {
 	Site, Name string
 	Since      time.Time
 	Auto       bool
-	// Changed is that something was published since.
-	Changed bool
+	// Changed is that something was published since. LookWaits is that the look
+	// was changed and is not published.
+	Changed, LookWaits bool
+	// Unsure is that something was begun there and nobody knows how it ended:
+	// the line was cut, or the program ended meanwhile.
+	Unsure bool
+	// Pasted is that the key was made at Cloudflare and pasted, so it goes on
+	// working there until it is deleted there.
+	Pasted bool
+	// Other is the name of a web app that was put there with Quilzo before,
+	// which may be this one (Mine).
+	Other   string
 	Earlier []PagesSet
 	Run     *PagesRun
 }
@@ -173,8 +186,9 @@ type PagesRun struct {
 	// Percent is of this step, -1 where nobody can say.
 	Percent int
 	Over    bool
-	// Done is what came of it, Problem why nothing did.
-	Done, Problem string
+	// Done is what came of it, with a Note where there is more to say, and
+	// Problem why nothing did.
+	Done, Note, Problem string
 }
 
 func (s *Server) handlePagesOnline(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +218,7 @@ func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p princ
 		data["Refresh"] = "1"
 	case now.Waiting != "":
 		data["Refresh"] = "2"
-	case now.Connected && now.Run == nil:
+	case now.Connected:
 		look, err := s.PagesOnline.Look()
 		if err != nil {
 			data["NoLook"] = asNotice(err.Error())
@@ -243,6 +257,8 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 			s.showPagesOnline(w, r, p, asNotice(err.Error()), name)
 			return
 		}
+	case "mine":
+		err = on.Mine(v("seen"), by)
 	case "back":
 		err = on.Back(v("build"), by)
 	case "down":

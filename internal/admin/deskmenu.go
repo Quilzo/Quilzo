@@ -42,16 +42,22 @@ type deskScreen struct {
 // deskPlaces are the places, in order.
 var deskPlaces = []string{"Make", "Online", "Settings"}
 
-// deskHelp is where help with a screen is, for one person: the guide of the
-// program they have, and not that of the server it can be.
+// deskHelp is where help with a screen is, for one person: the part of the
+// manual of the program they have, and not that of the server it can be.
 func deskHelp(screen string) string {
-	switch screen {
-	case "online":
-		return "https://quilzo.io/online/"
-	case "models":
-		return "https://quilzo.io/guide/#ai"
+	const manual = "https://quilzo.io/manual/"
+	if part := deskParts[screen]; part != "" {
+		return manual + "#" + part
 	}
-	return "https://quilzo.io/guide/"
+	return manual
+}
+
+// deskParts are the parts of docs/manual.md, by the screen they are about.
+var deskParts = map[string]string{
+	"build": "make-a-web-app", "assist": "change-it", "change": "change-it", "pages": "change-it",
+	"structure": "change-it", "design": "change-it", "media": "pictures",
+	"review": "change-it", "history": "earlier-versions", "online": "put-it-online",
+	"transfer": "back-up-and-move-to-a-new-computer", "models": "connect-a-model",
 }
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it

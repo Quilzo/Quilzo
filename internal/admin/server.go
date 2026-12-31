@@ -1444,6 +1444,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
 		}
+		if name == "history.html" {
+			data["Online"] = s.sentByItself()
+		}
 		name = own
 	}
 

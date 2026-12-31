@@ -52,7 +52,7 @@ func newWebs(dir, state, downloads string, exe func() (string, error)) *webs {
 	s := &webs{dir: dir, state: state, downloads: downloads, exe: exe, was: map[*window.Window]string{}}
 	s.keep = beside.Keeper{After: after, Fell: s.fell, Studio: beside.Studio{Dir: dir, Sum: studioSum,
 		Args: []string{"--root", filepath.Join(dir, ".quilzo"), "studio", "--templates", filepath.Join(dir, "templates")},
-		Log:  filepath.Join(state, "studio.txt"), Browse: func(u string) { _ = desk.Computer{}.Open(u) }}}
+		Log:  filepath.Join(state, "studio.txt"), Browse: func(u string) { _ = desk.Computer{}.Open(u) }, Again: s.anew}}
 	s.between = desk.Between{Again: func() { go s.again() }, Why: func() string { s.mu.Lock(); defer s.mu.Unlock(); return s.why }}
 	s.pages = s.between.Handler()
 	return s
@@ -205,6 +205,23 @@ func (s *webs) again() {
 		}
 	}
 	s.look()
+}
+
+// anew starts the studio once more, which then has what it was given: a copy
+// somebody opened takes the place of what was here before anything opens it.
+func (s *webs) anew() {
+	r := s.keep.Runs()
+	for _, w := range s.app.Local() {
+		at := "/"
+		if r != nil && strings.HasPrefix(w.At(), r.Site+"/") {
+			at = w.At()
+		}
+		s.mu.Lock()
+		s.was[w] = at
+		s.mu.Unlock()
+	}
+	s.keep.Renew()
+	s.again()
 }
 
 type way struct {

@@ -261,7 +261,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 		name = "Your site"
 	}
 	start, err := feature.BuildSite(feature.SiteBrief{Description: b.Description, Name: name, Kind: b.Kind,
-		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme, InPlaceOf: b.InPlaceOf}, caller.Name, time.Now())
+		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme, InPlaceOf: b.InPlaceOf, PagesOnly: b.PagesOnly}, caller.Name, time.Now())
 	if err != nil {
 		if b.Name == "" && why != "" {
 			// In the words of whoever is asked for it. Which model was looked
@@ -642,17 +642,23 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 		empty[what] = v == ""
 	}
 	var stock map[string]bool
+	details := false
 	if leave {
 		if stock, err = builderWords(root); err != nil {
 			return 0, nil, err
 		}
+		b, err := loadBusiness(root)
+		if err != nil {
+			return 0, nil, err
+		}
+		details = b != nil
 	}
 	total := 0
 	var changed []string
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		page, n := pages[name], 0
 		if leave {
-			if out, left := section.LeaveOut(page, empty, stock); left {
+			if out, left := section.LeaveOut(page, empty, stock, details); left {
 				page, n = out, 1
 			}
 		}

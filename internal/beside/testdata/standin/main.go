@@ -167,6 +167,9 @@ func studio(root string, deaf bool) error {
 	mux.HandleFunc("GET /fall", func(w http.ResponseWriter, _ *http.Request) {
 		go func() { time.Sleep(50 * time.Millisecond); os.Exit(3) }()
 	})
+	mux.HandleFunc("GET /busy", func(http.ResponseWriter, *http.Request) { say(map[string]any{"busy": true}) })
+	mux.HandleFunc("GET /done", func(http.ResponseWriter, *http.Request) { say(map[string]any{"busy": false}) })
+	mux.HandleFunc("GET /again", func(http.ResponseWriter, *http.Request) { say(map[string]any{"again": true}) })
 	mux.HandleFunc("GET /pids", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, "[%d,%d]", os.Getpid(), child.Process.Pid)
 	})

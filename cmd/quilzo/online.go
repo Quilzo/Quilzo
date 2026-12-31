@@ -128,7 +128,15 @@ func movingFiles(root, templates string) ([]cloudput.Kept, int64, error) {
 	given(cloudput.Store+"config.json", conf)
 	// The key of the sealed credentials, which no backup holds: this goes to
 	// the owner's own account and nowhere else.
-	if err := file(cloudput.Store+credentialKeyFile, credentialKeyPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if b, err := atomicfile.Read(credentialKeyPath(root)); err == nil {
+		// Without the lock of this computer, which does not open there.
+		text, err := unlockedKey(credentialKeyPath(root), b)
+		if err != nil {
+			return nil, 0, err
+		}
+		size += int64(len(text) + 1)
+		given(cloudput.Store+credentialKeyFile, []byte(text+"\n"))
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, 0, err
 	}
 	for _, s := range srcs {

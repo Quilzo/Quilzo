@@ -22,8 +22,11 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/cloudput"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/winkeep"
 )
 
@@ -47,6 +50,11 @@ type pagesKept struct {
 	// Sets are the ones put there, newest last, and Live the one that answers.
 	Sets []pagesSet `json:"sets,omitempty"`
 	Live string     `json:"live,omitempty"`
+	// Unsure is that something was begun there and its end is not known: the
+	// line was cut, or the program ended. It is written down before anybody
+	// can see a change, so there is never a page online that nobody here
+	// knows of.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 type pagesSet struct {
@@ -57,6 +65,8 @@ type pagesSet struct {
 	// about it then.
 	Seen   string `json:"seen"`
 	Agreed string `json:"agreed"`
+	// Commit is what was published then.
+	Commit string `json:"commit,omitempty"`
 }
 
 // setsKept is how many earlier ones are offered. Cloudflare keeps a hundred.
@@ -80,6 +90,28 @@ func loadPages(root string) (*pagesKept, error) {
 	k := &pagesKept{Auto: true}
 	err := loadJSON(pagesPath(root), k)
 	return k, err
+}
+
+// changePages writes down one thing about it, and leaves what else was
+// written meanwhile. k is what the caller holds, brought up to date.
+func changePages(root string, k *pagesKept, change func(k *pagesKept)) error {
+	unlock, err := atomicfile.Lock(pagesPath(root) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	now, err := loadPages(root)
+	if err != nil {
+		return err
+	}
+	change(now)
+	if err := saveJSON(pagesPath(root), now); err != nil {
+		return err
+	}
+	if k != nil {
+		*k = *now
+	}
+	return nil
 }
 
 // cloudKeyFile is where the key to the account is: one for all of this
@@ -108,6 +140,14 @@ type pagesOnline struct {
 	in      *cloudput.SignIn
 	several []admin.OnlineAccount
 	why     string
+	// busy tells the window that something is being sent, so that it lets it
+	// arrive. Nil where there is no window.
+	busy func(on bool)
+	// next is who published something while the one before was still going.
+	next *admin.Actor
+	// other is the mark of a web app of the name that was asked for, which
+	// may be this one from before (mine).
+	other, otherName string
 }
 
 func newPagesOnline(root, templates string) (*pagesOnline, error) {
@@ -118,21 +158,46 @@ func newPagesOnline(root, templates string) (*pagesOnline, error) {
 	return &pagesOnline{root: root, templates: templates, keep: cloudput.OpenKeeper(file, winkeep.New(filepath.Dir(file)))}, nil
 }
 
-// pagesHooks is that for the screen of a program one person runs. browse has a
-// page opened in their own browser.
-func pagesHooks(root, templates string, browse func(url string)) (*admin.PagesOnline, error) {
+// pagesHooks is that for the screen of a program one person runs.
+func pagesHooks(root, templates string, desk *deskRun) (*admin.PagesOnline, error) {
 	o, err := newPagesOnline(root, templates)
 	if err != nil {
 		return nil, err
 	}
+	o.busy = desk.busy
+	time.AfterFunc(pagesGoOn, func() { o.goOnAfter(admin.Actor{Name: desk.owner, Role: auth.RoleAdmin}) })
 	h := o.hooks()
-	h.Browse = browse
+	h.Browse = desk.browse
 	return h, nil
+}
+
+// pagesGoOn is how long after a start something that was cut off is sent.
+const pagesGoOn = 5 * time.Second
+
+// goOnAfter sends what was published and did not get there, because there was
+// no line then, or the program was ended: publishing was said to send it. What
+// a newer Quilzo draws differently is not a reason, and neither is a copy
+// somebody opened, which knows what was online when it was made.
+func (o *pagesOnline) goOnAfter(by admin.Actor) {
+	k, err := loadPages(o.root)
+	if err != nil || !k.Auto || k.Unsure || o.working() {
+		return
+	}
+	s, err := open(o.root)
+	if err != nil {
+		return
+	}
+	if live := k.live(); live == nil || live.Commit == "" || live.Commit == s.GetRef(site.RefLive) {
+		return
+	}
+	if _, err := o.published(by); err != nil {
+		o.note("pages.online", audit.Failure, map[string]string{"reason": clip(err.Error(), 300)}, by)
+	}
 }
 
 func (o *pagesOnline) hooks() *admin.PagesOnline {
 	return &admin.PagesOnline{Now: o.now, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
-		Disconnect: o.disconnect, Put: o.put, Back: o.back, Down: o.down, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
+		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
 }
 
 func (o *pagesOnline) now() (admin.PagesNow, error) {
@@ -148,7 +213,7 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 		n.Name = "my-web-app"
 	}
 	if at, ok := o.keep.Now(); ok {
-		n.Connected, n.Account = true, at.Name
+		n.Connected, n.Account, n.Pasted = true, at.Name, at.How == cloudput.ByToken
 	}
 	o.mu.Lock()
 	n.Several, n.Again = o.several, o.why
@@ -159,11 +224,20 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 		run := *o.run
 		n.Run = &run
 	}
+	n.Other = o.otherName
 	o.mu.Unlock()
+	still := n.Run == nil || n.Run.Over
+	n.Unsure = k.Unsure && still
 	if live := k.live(); live != nil {
 		n.Since = live.When.Local()
-		if n.Run == nil && n.Connected {
-			if fin, err := o.finish(""); err == nil {
+		if still && n.Connected {
+			// What cannot be made ready is not what is online either.
+			switch fin, err := o.finish(""); {
+			case err != nil:
+				n.Changed = true
+			case fin.LookWaits && fin.Commit == live.Commit:
+				n.LookWaits = true // and what is published is what is online
+			default:
 				n.Changed = fin.seen != live.Seen
 			}
 		}
@@ -346,9 +420,18 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 	}
 	ctx, stop := context.WithTimeout(context.Background(), time.Hour)
 	run := &admin.PagesRun{Doing: "Getting ready", Percent: -1}
-	o.run, o.stop = run, stop
+	o.run, o.stop, o.other, o.otherName = run, stop, "", ""
+	if o.busy != nil {
+		o.busy(true)
+	}
 	go func() {
 		defer stop()
+		defer func() {
+			if o.busy != nil && !o.working() {
+				o.busy(false)
+			}
+		}()
+		defer o.goOn()
 		var k *pagesKept
 		try := func() (done string, err error) {
 			if k, err = loadPages(o.root); err != nil {
@@ -383,6 +466,8 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		case errors.Is(err, cloudput.ErrAgain):
 			o.why = plainly(err)
 			o.run = nil
+		case errors.Is(err, context.Canceled) && k.Unsure:
+			run.Problem = "You stopped it halfway, so people may see the new one or the one before."
 		case errors.Is(err, context.Canceled):
 			run.Problem = "You stopped it. What was online before is online still."
 		case errors.As(err, &problem) && (problem.Status == http.StatusUnauthorized || problem.Status == http.StatusForbidden):
@@ -392,6 +477,29 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		}
 	}()
 	return nil
+}
+
+// goOn sends what was published while the last one was going.
+func (o *pagesOnline) goOn() {
+	o.mu.Lock()
+	by := o.next
+	o.next = nil
+	o.mu.Unlock()
+	if by == nil {
+		return
+	}
+	if _, err := o.published(*by); err != nil {
+		o.note("pages.online", audit.Failure, map[string]string{"reason": clip(err.Error(), 300)}, *by)
+	}
+}
+
+// also says something beside what was done.
+func (o *pagesOnline) also(note string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.run != nil {
+		o.run.Note = note
+	}
 }
 
 func (o *pagesOnline) say(what string, done, of int64) {
@@ -434,21 +542,44 @@ func (o *pagesOnline) put(name, seen string, by admin.Actor) error {
 	return o.send(name, l, by)
 }
 
+// mine takes a web app that was put there with Quilzo before for this one,
+// which the person says it is, and has what is published here take its place.
+func (o *pagesOnline) mine(seen string, by admin.Actor) error {
+	o.mu.Lock()
+	app, name := o.other, o.otherName
+	o.mu.Unlock()
+	if app == "" {
+		return errors.New("that is not asked any more. Put it online again")
+	}
+	k, err := loadPages(o.root)
+	if err != nil {
+		return err
+	}
+	if k.Site != "" {
+		return errors.New("this one is online already")
+	}
+	if err := changePages(o.root, nil, func(k *pagesKept) { k.App = app }); err != nil {
+		return err
+	}
+	return o.put(name, seen, by)
+}
+
 func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 	return o.begin("pages.online", by, func(ctx context.Context, c *cloudput.Cloudflare, at cloudput.Connection, k *pagesKept) (string, error) {
 		if k.Site != "" && k.Account != at.Account {
-			return "", errors.New("it is online at another Cloudflare account. Connect that one, or take it down first")
+			return "", errors.New("it is online at another Cloudflare account. Connect that one to change it")
 		}
-		first := k.Site == ""
-		if k.App == "" {
-			var b [12]byte
-			_, _ = rand.Read(b[:])
-			k.App = hex.EncodeToString(b[:])
-		}
+		first := k.live() == nil
 		// Written down before anything is there, so a try that is cut off is
 		// known as this one's and not as somebody else's.
-		k.Account, k.Name = at.Account, name
-		if err := saveJSON(pagesPath(o.root), k); err != nil {
+		if err := changePages(o.root, k, func(k *pagesKept) {
+			if k.App == "" {
+				var b [12]byte
+				_, _ = rand.Read(b[:])
+				k.App = hex.EncodeToString(b[:])
+			}
+			k.Account, k.Name = at.Account, name
+		}); err != nil {
 			return "", err
 		}
 		o.say("Making your pages ready", 0, 0)
@@ -466,32 +597,60 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		if fin.Commit != l.Commit {
 			return "", errChanged
 		}
-		on, err := c.PutPages(ctx, cloudput.Pages{Account: at.Account, Name: name, App: k.App, At: to,
-			Files: fin.Files, Headers: fin.Headers, Redirects: fin.Redirects}, o.say)
-		slow := errors.Is(err, cloudput.ErrSlow)
-		if err != nil && !slow && on.Site == "" {
-			return "", err
-		}
+		was := *k
 		// It is there, whether it was seen or not.
-		k.Site, k.Live = on.Site, on.Build
-		k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == on.Build })
-		k.Sets = append(k.Sets, pagesSet{Online: on, When: time.Now().UTC(), Pages: len(fin.Pages), Seen: l.seen, Agreed: l.agreed})
-		if n := len(k.Sets); n > setsKept {
-			k.Sets = slices.Clone(k.Sets[n-setsKept:])
+		there := func(on cloudput.Online) error {
+			err := changePages(o.root, k, func(k *pagesKept) {
+				k.Site, k.Live, k.Unsure = on.Site, on.Build, false
+				k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == on.Build })
+				k.Sets = append(k.Sets, pagesSet{Online: on, When: time.Now().UTC(), Pages: len(fin.Pages), Seen: l.seen, Agreed: l.agreed, Commit: fin.Commit})
+				if n := len(k.Sets); n > setsKept {
+					k.Sets = slices.Clone(k.Sets[n-setsKept:])
+				}
+			})
+			if err != nil {
+				return fmt.Errorf("it is online at %s, and that could not be written down here: %w", on.Site, err)
+			}
+			return nil
 		}
-		if serr := saveJSON(pagesPath(o.root), k); serr != nil {
-			return "", fmt.Errorf("it is online at %s, and that could not be written down here: %w", on.Site, serr)
+		_, err = c.PutPages(ctx, cloudput.Pages{Account: at.Account, Name: name, App: k.App, At: to,
+			Files: fin.Files, Headers: fin.Headers, Redirects: fin.Redirects,
+			Going: func(on cloudput.Online) error {
+				return changePages(o.root, k, func(k *pagesKept) { k.Site, k.Unsure = on.Site, true })
+			}, There: there}, o.say)
+		slow, shut := errors.Is(err, cloudput.ErrSlow), errors.Is(err, cloudput.ErrShut)
+		if err != nil && !slow && !shut {
+			var other *cloudput.Marked
+			if errors.As(err, &other) && was.Site == "" {
+				o.mu.Lock()
+				o.other, o.otherName = other.App, name
+				o.mu.Unlock()
+			}
+			return "", errors.Join(err, o.sure(err, k, was))
 		}
 		switch {
+		case slow && ctx.Err() != nil:
+			o.also("To undo it, go back to an earlier one or take it down.")
 		case slow:
-			return "It is there. The address can take a few minutes to open the first time.", nil
-		case err != nil:
+			o.also("The address can take a few minutes to open the first time.")
+		case shut:
 			return "", err
-		case first:
+		}
+		if first {
 			return "It is online", nil
 		}
 		return "The changes are online", nil
 	})
+}
+
+// sure takes back that something may have changed there, where Cloudflare
+// answered that it did not do it.
+func (o *pagesOnline) sure(err error, k *pagesKept, was pagesKept) error {
+	problem := (*cloudput.Problem)(nil)
+	if !k.Unsure || !errors.As(err, &problem) || problem.Status >= http.StatusInternalServerError {
+		return nil
+	}
+	return changePages(o.root, k, func(k *pagesKept) { k.Site, k.Unsure = was.Site, was.Unsure })
 }
 
 func (o *pagesOnline) back(build string, by admin.Actor) error {
@@ -500,15 +659,22 @@ func (o *pagesOnline) back(build string, by admin.Actor) error {
 		if i < 0 || k.Site == "" {
 			return "", errors.New("that one is not known here any more")
 		}
+		if k.Account != at.Account {
+			return "", errors.New("it is online at another Cloudflare account. Connect that one to change it")
+		}
 		o.say("Putting the earlier one back", 0, 0)
-		if err := c.BackTo(ctx, k.Sets[i].Online, k.App); err != nil && !errors.Is(err, cloudput.ErrSlow) {
+		was, to := *k, k.Sets[i].Online
+		if err := changePages(o.root, k, func(k *pagesKept) { k.Unsure = true }); err != nil {
 			return "", err
 		}
-		k.Live = build
-		// What is published here is newer, and would go again with the next
-		// publishing.
-		k.Auto = false
-		return "The earlier one is online again", saveJSON(pagesPath(o.root), k)
+		if err := c.BackTo(ctx, to, k.App); err != nil && !errors.Is(err, cloudput.ErrSlow) {
+			return "", errors.Join(err, o.sure(err, k, was))
+		}
+		return "The earlier one is online again", changePages(o.root, k, func(k *pagesKept) {
+			// What is published here is newer, and would go again with the
+			// next publishing.
+			k.Live, k.Unsure, k.Auto = build, false, false
+		})
 	})
 }
 
@@ -521,37 +687,51 @@ func (o *pagesOnline) down(by admin.Actor) error {
 		if k.Account != at.Account {
 			return "", errors.New("it is online at another Cloudflare account. Connect that one to take it down")
 		}
-		if err := c.TakeDown(ctx, cloudput.Online{Account: k.Account, Name: k.Name}, k.App); err != nil {
+		was := *k
+		if err := changePages(o.root, k, func(k *pagesKept) { k.Unsure = true }); err != nil {
 			return "", err
+		}
+		if err := c.TakeDown(ctx, cloudput.Online{Account: k.Account, Name: k.Name}, k.App); err != nil {
+			return "", errors.Join(err, o.sure(err, k, was))
 		}
 		// The mark goes too: a program of that name there is somebody else's
 		// from now on, or a new one of ours.
-		*k = pagesKept{Name: k.Name, Auto: k.Auto}
-		return "It is off the internet", saveJSON(pagesPath(o.root), k)
+		return "It is off the internet", changePages(o.root, k, func(k *pagesKept) { *k = pagesKept{Name: k.Name, Auto: k.Auto} })
 	})
 }
 
+// auto can be changed while one is going: what is begun ends as it began, and
+// nothing goes after it.
 func (o *pagesOnline) auto(on bool, by admin.Actor) error {
-	if o.working() {
-		return errWorking
-	}
-	k, err := loadPages(o.root)
-	if err != nil {
+	if err := changePages(o.root, nil, func(k *pagesKept) { k.Auto = on }); err != nil {
 		return err
 	}
-	k.Auto = on
 	o.note("pages.auto", audit.Success, map[string]string{"on": fmt.Sprint(on)}, by)
-	return saveJSON(pagesPath(o.root), k)
+	return nil
 }
 
 // published sends what was just published, where that was asked for and
 // nothing is said about it that was not said of the last one.
 func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	k, err := loadPages(o.root)
-	if err != nil || k.live() == nil {
+	if err != nil || k.Site == "" && !o.working() {
 		return admin.NotOnline, err
 	}
 	if _, ok := o.keep.Now(); !ok || !k.Auto {
+		return admin.ItWaits, nil
+	}
+	o.mu.Lock()
+	busy := o.run != nil && !o.run.Over
+	if busy {
+		o.next = &by
+	} else {
+		o.run = nil // what came of the one before is not said of this one
+	}
+	o.mu.Unlock()
+	if busy {
+		return admin.ItGoes, nil
+	}
+	if k.Unsure || k.live() == nil {
 		return admin.ItWaits, nil
 	}
 	l, err := o.finish("")

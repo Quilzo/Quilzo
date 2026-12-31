@@ -56,8 +56,12 @@ func builtAndInstalled(t *testing.T, root string, b feature.SiteBrief, useModel 
 	if err := installFeatureFile(root, path, "", "", asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
-	// A site has a contact form, so a second administrator approves it.
+	// A site has a contact form, so a second administrator approves it. One of
+	// finished pages asks nobody for anything, and is there at once.
 	pend, err := pendingFeatures(root)
+	if err == nil && b.PagesOnly && len(pend) == 0 {
+		return built
+	}
 	if err != nil || len(pend) != 1 {
 		t.Fatalf("waiting: %v %v", pend, err)
 	}

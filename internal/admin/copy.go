@@ -32,7 +32,12 @@ type Copy struct {
 	// Restore reads a copy and leaves it to be opened in the place of what is
 	// here the next time this starts. Nil where a copy is opened from a command line instead.
 	Restore func(file io.Reader, key string, by Actor) error
+	// Restored has this start once more, where a window can do that.
+	Restored func()
 }
+
+// restoredAfter is how long the page that says so is there first.
+const restoredAfter = 1500 * time.Millisecond
 
 // MaxCopy bounds a copy that is brought back.
 const MaxCopy = 1 << 30
@@ -72,7 +77,10 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "message.html", map[string]any{"Title": "The copy is ready", "Principal": p, "Heading": "The copy is ready",
-		"Body": "Close this window and open your web apps again from Quilzo. Then you see the copy. What is here now is kept too, in a folder beside it whose name begins with “before”."})
+		"Body": "It opens here in a moment. Does this page stay? Then close this window, and open your web app again from Quilzo. What was here before is kept too, in a folder beside it whose name begins with “before”."})
+	if s.Copy.Restored != nil {
+		time.AfterFunc(restoredAfter, s.Copy.Restored)
+	}
 }
 
 func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {

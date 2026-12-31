@@ -27,6 +27,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 			did = "put " + name + " " + seen
 			return putErr
 		},
+		Mine:       func(seen string, _ Actor) error { did = "mine " + seen; return nil },
 		Back:       func(b string, _ Actor) error { did = "back " + b; return nil },
 		Down:       func(Actor) error { did = "down"; return nil },
 		Auto:       func(on bool, _ Actor) error { did = "auto"; return nil },
@@ -75,12 +76,26 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Run = &PagesRun{Doing: "Sending your pages", Percent: 40}
 	page("Sending your pages", "40%", `value="stop"`, `!value="put"`)
 	now.Run = &PagesRun{Over: true, Problem: "The line was cut."}
-	page("It did not work", "The line was cut.")
+	page("It did not work", "The line was cut.", "Send the changes", "!take its place")
 	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
-	page("The changes are online", now.Site)
-	now.Run = nil
+	page("!The changes are online", "It is online", now.Site, "Send the changes") // something newer waits
+	now.Changed, now.Run.Note = false, "It takes a minute."
+	page("The changes are online", "It takes a minute.", now.Site, "!Send the changes", "Take it down")
+	now.Run, now.LookWaits = nil, true
+	page("You changed the look since then", `href="/review"`, "Everybody sees what you published", "!Send the changes")
+	now.LookWaits, now.Unsure = false, true
+	page("This was not finished", "Send it once more", "Take it down", "!Everybody sees what you published")
+	now.Unsure = false
+	page("!delete it there")
+	now.Pasted = true
+	page("delete it there", "https://dash.cloudflare.com/profile/api-tokens")
+	now.Site, now.Other, now.Run = "", "momo", &PagesRun{Over: true, Problem: "It was put there before."}
+	page("If <strong>momo</strong> is this web app", `value="mine"`, `name="name"`)
+	now.Run = &PagesRun{Over: true, Done: "It is off the internet"}
+	page("It is off the internet", `name="name"`, "!take its place")
+	now.Site, now.Other, now.Run = "https://bakery.x.workers.dev", "", nil
 
-	for do, want := range map[string]string{"back": "back b1", "down": "down", "auto": "auto", "choose": "choose two", "cancel": "cancel", "stop": "stop",
+	for do, want := range map[string]string{"back": "back b1", "mine": "mine abc", "down": "down", "auto": "auto", "choose": "choose two", "cancel": "cancel", "stop": "stop",
 		"seen": "seen", "disconnect": "disconnect", "put": "put my-shop abc"} {
 		did = ""
 		w := postForm(t, srv, "/online/do", tok, url.Values{"do": {do}, "build": {"b1"}, "account": {"two"}, "name": {" My-Shop "}, "seen": {"abc"}}.Encode())
@@ -143,5 +158,25 @@ func TestPublishingSaysWhatBecomesOnline(t *testing.T) {
 		if got := srv.sentByItself(); got != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+}
+
+// So does going back: whoever only wants to look at an old one must know that
+// everybody else would see it as well.
+func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
+	srv, b := atTheDesk(t)
+	now := PagesNow{Connected: true, Auto: true, Site: "https://a.b.workers.dev"}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
+	page := func() string { return b.do("GET", "/history", nil).Body.String() }
+	if got := page(); !strings.Contains(got, "goes there by itself, and everybody sees it") {
+		t.Errorf("it is not said that everybody sees it: %s", got)
+	}
+	now.Auto = false
+	if got := page(); strings.Contains(got, "goes there by itself") || !strings.Contains(got, "until you send it") {
+		t.Errorf("sent by hand, it says: %s", got)
+	}
+	now.Site = ""
+	if got := page(); strings.Contains(got, "until you send it") {
+		t.Errorf("with nothing online, it says: %s", got)
 	}
 }

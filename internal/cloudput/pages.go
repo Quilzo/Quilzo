@@ -56,6 +56,11 @@ type Pages struct {
 	Headers, Redirects string
 	// At is where it will be (Address): the pages name it themselves.
 	At Address
+	// Going is told just before everybody may see it: until then nothing at
+	// that address has changed.
+	Going func(Online) error
+	// There is told when it is, before it is looked at.
+	There func(Online) error
 }
 
 // Address is where a set of pages is to be.
@@ -202,6 +207,16 @@ func isApp(app string) bool {
 	return len(app) >= 16 && len(app) <= 40 && strings.Trim(app, "0123456789abcdef") == ""
 }
 
+// Marked is a program put there from a Quilzo that has another mark: another
+// web app's, or this one's from another computer or from before a copy of it
+// was opened. App is its mark.
+type Marked struct{ App string }
+
+func (m *Marked) Error() string {
+	return "a web app of that name was put there with Quilzo before, from another computer or from before a copy was opened"
+}
+func (m *Marked) Is(err error) bool { return err == ErrTaken }
+
 // ours says whether the account has a program of that name, and refuses one
 // that is not this app's.
 func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there bool, err error) {
@@ -214,17 +229,23 @@ func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there
 	}
 	for _, s := range all {
 		if s.ID == name {
-			if !slices.Contains(s.Tags, Tag(app)) {
-				return true, ErrTaken
+			if slices.Contains(s.Tags, Tag(app)) {
+				return true, nil
 			}
-			return true, nil
+			for _, t := range s.Tags {
+				if other, ok := strings.CutPrefix(t, Tag("")); ok && isApp(other) {
+					return true, &Marked{App: other}
+				}
+			}
+			return true, ErrTaken
 		}
 	}
 	return false, nil
 }
 
 // PutPages puts the set online, in the place of the one before. say is told
-// what is being done and how much of it is.
+// what is being done and how much of it is. With ErrSlow it is online and was
+// not seen yet, and with ErrShut it is there and its address may not open.
 func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string, done, of int64)) (Online, error) {
 	all, build, err := p.manifest()
 	if err != nil {
@@ -263,6 +284,11 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 	if err != nil {
 		return Online{}, err
 	}
+	if p.Going != nil {
+		if err := p.Going(on); err != nil {
+			return Online{}, err
+		}
+	}
 	at := "/accounts/" + p.Account + "/workers/scripts/" + p.Name
 	if _, err := steady(ctx, func() (struct{}, error) {
 		return struct{}{}, c.ask(ctx, http.MethodPut, at, bytes.NewReader(body), kind, nil)
@@ -270,25 +296,30 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 		return Online{}, err
 	}
 	if _, err := steady(ctx, func() (struct{}, error) { return struct{}{}, c.Open(ctx, p.Account, p.Name) }); err != nil {
-		return on, err
+		return on, fmt.Errorf("%w: %w", ErrShut, err)
 	}
 	if p.At.Domain != "" {
 		if _, err := steady(ctx, func() (struct{}, error) {
 			return struct{}{}, c.Attach(ctx, p.Account, p.Name, p.At.Domain)
 		}); err != nil {
-			return on, err
+			return on, fmt.Errorf("%w: %w", ErrShut, err)
 		}
 	}
 	// What it is called there, to go back to. Not knowing it costs only that.
 	if v, err := steady(ctx, func() (string, error) { return c.Running(ctx, p.Account, p.Name) }); err == nil {
 		on.Version = v
 	}
+	if p.There != nil {
+		if err := p.There(on); err != nil {
+			return on, err
+		}
+	}
 	say(PagesLooking, 0, 0)
 	if p.At.Fresh {
 		// A name server asked too early for a new address remembers for half an
 		// hour that there is none.
-		if err := wait(ctx, Waits.Fresh); err != nil {
-			return on, err
+		if wait(ctx, Waits.Fresh) != nil {
+			return on, ErrSlow
 		}
 	}
 	return on, c.shows(ctx, on.Site, build)
@@ -307,7 +338,11 @@ var Waits = struct {
 // ErrSlow is a set that is there, and was not seen at its address yet.
 var ErrSlow = errors.New("your pages are at Cloudflare, and the address does not show them yet. That can take some minutes the first time")
 
-// shows waits until the address gives out this set.
+// ErrShut is a set that is there, behind an address that was not opened.
+var ErrShut = errors.New("your pages are at Cloudflare, and their address was not opened")
+
+// shows waits until the address gives out this set. It is there all the same
+// when that takes too long, or nobody waits for it: ErrSlow.
 func (c *Cloudflare) shows(ctx context.Context, site, build string) error {
 	err := again(ctx, Waits.Look, func() error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
@@ -327,10 +362,10 @@ func (c *Cloudflare) shows(ctx context.Context, site, build string) error {
 		}
 		return nil
 	})
-	if err != nil && ctx.Err() == nil {
+	if err != nil {
 		return ErrSlow
 	}
-	return err
+	return nil
 }
 
 // sendFiles sends what Cloudflare does not have yet, and answers with the mark
@@ -525,6 +560,10 @@ func (c *Cloudflare) BackTo(ctx context.Context, on Online, app string) error {
 	if _, err := steady(ctx, func() (struct{}, error) {
 		return struct{}{}, c.Back(ctx, on.Account, on.Name, on.Version)
 	}); err != nil {
+		return err
+	}
+	// Taking it down may have been cut off once the address was closed.
+	if _, err := steady(ctx, func() (struct{}, error) { return struct{}{}, c.Open(ctx, on.Account, on.Name) }); err != nil {
 		return err
 	}
 	return c.shows(ctx, on.Site, on.Build)

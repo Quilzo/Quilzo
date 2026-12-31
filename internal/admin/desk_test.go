@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -242,6 +244,27 @@ func TestADeskHasOnlyItsOwnScreens(t *testing.T) {
 			if w := answered(h, d.ask("GET", dest.Path, func(r *http.Request) { r.AddCookie(c) })); w.Code == http.StatusOK {
 				t.Errorf("%s is not offered (%s), and opens", dest.Path, s.Not)
 			}
+		}
+	}
+}
+
+// Help with a screen opens the part of the manual that is about it, and the
+// manual has that part.
+func TestHelpOpensAPartTheManualHas(t *testing.T) {
+	manual, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := map[string]bool{}
+	for _, d := range deskDestinations() {
+		shown[d.Key] = true
+	}
+	for screen, part := range deskParts {
+		if !shown[screen] {
+			t.Errorf("%s is not a screen one person has", screen)
+		}
+		if !strings.Contains(string(manual), "](#"+part+")\n") {
+			t.Errorf("help with %s opens #%s, which the manual does not list", screen, part)
 		}
 	}
 }
