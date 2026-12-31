@@ -360,6 +360,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 		})
 	})
 	w = t.window("Quilzo", time.Second)
+	t.until("before the others", 5*time.Second, func() bool { return onTop(w.hwnd) })
 	if !there(filepath.Join(work, ".quilzo", "saved.txt")) {
 		t.Error("the older studio was ended before it could save")
 	}
