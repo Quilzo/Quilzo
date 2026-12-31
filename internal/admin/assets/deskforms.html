@@ -69,7 +69,7 @@
 {{if and .CanErase .Forms}}<details><summary>Delete every message of a form<span class="chev">{{icon "expand_more"}}</span></summary>
 <p>This cannot be undone.</p>
 {{range .Forms}}<form method="post" action="/forms/purge" class="inline"><input type="hidden" name="form" value="{{.Name}}">
-  <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of {{.Name}}</label></span>
+  <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of {{.Name}}{{template "req"}}</label></span>
   <button type="submit" class="danger">Delete them all<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
 </details>{{end}}
 {{template "foot" .}}

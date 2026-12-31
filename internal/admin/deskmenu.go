@@ -250,9 +250,7 @@ var deskSettings = []deskSetting{
 	{Key: "site.name", Label: "The name of your web app", Help: "People see it at the top of every page."},
 	{Key: "site.description", Label: "What it is, in one sentence", Help: "Search engines show it under the name.",
 		Hint: "Fresh momo and tea by the lake in Pokhara"},
-	{Key: "site.members", Label: "Do people have an account in it?", Help: "Most web apps need none. With accounts, people see what is theirs.",
-		Choices: []choice{{"off", "No, everybody sees the same"}, {"invite", "Yes, the people I invite"}, {"open", "Yes, anybody who wants one"}}},
-	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times of bookings and events. Write the part of the world and the city, in English.",
+	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times on your pages. Write the part of the world and the city, in English.",
 		Hint: "Asia/Kathmandu"},
 }
 

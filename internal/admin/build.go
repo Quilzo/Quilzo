@@ -221,8 +221,19 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	if err != nil {
 		return err
 	}
+	was := map[string]bool{}
+	if s.CheckTypes != nil {
+		was = failingPages(s.CheckTypes(now))
+	}
 	for _, name := range pages {
 		delete(now, name)
+	}
+	if s.CheckTypes != nil {
+		for _, f := range s.CheckTypes(now) {
+			if !was[f.Page] {
+				return fmt.Errorf("%s needs a page that would go, so nothing was changed. Take that one away first", wordsOf(f.Page))
+			}
+		}
 	}
 	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
 	return err

@@ -649,7 +649,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.FilesOnly = true
 		st.OfflineForms = false
 		st.Members, st.Boards, st.MemberData, st.Newsletter, st.Bookings = nil, nil, nil, nil, nil
-		st.Push, st.Share, st.Signals = nil, nil, nil
+		st.Push, st.Share, st.Signals, st.Assistants = nil, nil, nil, nil
 	}
 	return st, nil
 }

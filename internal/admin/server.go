@@ -1718,6 +1718,9 @@ const exportUploadPath = "/make/import-file"
 // collection.
 const recordUploadPath = "/records/import"
 
+// restorePath is where a copy to open again is sent (copy.go).
+const restorePath = "/transfer/restore"
+
 // LivePath is where an open screen hears that what it is about has changed
 // (live.go).
 const LivePath = "/live"
