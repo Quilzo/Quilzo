@@ -97,3 +97,31 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 		t.Error("a name that is taken is not said, or what was typed is lost")
 	}
 }
+
+// Another web app in the place of the one that is online does not go there by
+// itself, however the one before did.
+func TestANewWebAppWaitsBeforeItGoesOnline(t *testing.T) {
+	srv, _ := admins(t, "dana")
+	p := principal{Name: "dana"}
+	srv.sendMyself(p) // where nothing goes online, nothing happens
+	if srv.thenOnline(p) != NotOnline {
+		t.Error("something goes online with nothing to send it")
+	}
+	now, said := PagesNow{Auto: true}, 0
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil },
+		Auto:      func(on bool, _ Actor) error { said++; now.Auto = on; return nil },
+		Published: func(Actor) (AfterPublish, error) { return ItWaits, errors.New("no line") }}
+	srv.sendMyself(p)
+	srv.sendMyself(p)
+	if now.Auto || said != 1 {
+		t.Errorf("sent by itself: %v, said %d times", now.Auto, said)
+	}
+	if srv.thenOnline(p) != ItWaits {
+		t.Error("what could not be sent is said to be there")
+	}
+	for _, a := range []AfterPublish{NotOnline, ItGoes, ItWaits, ItIsThere} {
+		if wentBack[a] == "" {
+			t.Errorf("nothing is said after going back when it is %q", a)
+		}
+	}
+}

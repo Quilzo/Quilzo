@@ -159,7 +159,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 	if !strings.Contains(page(), "Second words") || sky.Sent-sent > 12 {
 		t.Errorf("the change is not there, or %d files went for one page", sky.Sent-sent)
 	}
-	if what, err := o.published(by); err != nil || what != admin.ItGoes || state().Run != nil {
+	if what, err := o.published(by); err != nil || what != admin.ItIsThere || state().Run != nil {
 		t.Error("the same thing went twice")
 	}
 

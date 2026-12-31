@@ -63,6 +63,21 @@ const (
 	ItIsThere AfterPublish = "there"
 )
 
+// sendMyself has what is published next wait for a press before it goes
+// online: another web app is about to take the place of the one there.
+func (s *Server) sendMyself(p principal) {
+	on := s.PagesOnline
+	if on == nil || on.Now == nil || on.Auto == nil {
+		return
+	}
+	if now, err := on.Now(); err == nil && !now.Auto {
+		return
+	}
+	if err := on.Auto(false, p.actor()); err != nil {
+		s.audit("pages.auto", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": err.Error()})
+	}
+}
+
 // wentBack is what is said after going back to an earlier one.
 var wentBack = map[AfterPublish]string{
 	NotOnline: "Your web app is that one again.",

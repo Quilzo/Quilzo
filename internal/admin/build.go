@@ -140,7 +140,12 @@ func (s *Server) hasModel(p principal) bool {
 // A site is one package's. Given the name of the one that is there, the new one
 // is its next version: what the old one made goes, and what is new comes, in
 // one step, and an answer that fails its checks leaves the old one whole.
-func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) error {
+func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (err error) {
+	defer func() {
+		if err == nil && b.InPlaceOf != "" {
+			s.sendMyself(p)
+		}
+	}()
 	if s.Features.Installed != nil {
 		installed, err := s.Features.Installed()
 		if err != nil {
