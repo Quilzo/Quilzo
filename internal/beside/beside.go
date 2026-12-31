@@ -78,7 +78,7 @@ type Running struct {
 	lines chan answer
 	// browse opens a page in the person's browser.
 	browse func(url string)
-	done  chan struct{}
+	done   chan struct{}
 
 	ask  sync.Mutex // one question at a time
 	stop sync.Once
