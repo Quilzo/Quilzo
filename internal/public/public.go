@@ -347,6 +347,9 @@ type Site struct {
 	// The one deep OS integration this product can offer without client
 	// script: a manifest declaration and a form POST. See share.go.
 	Share *ShareTarget
+	// FilesOnly is a site made to be put online as files, where nothing
+	// answers (filesonly.go).
+	FilesOnly bool
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
@@ -546,6 +549,7 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/{file}", st.orPage(st.book))
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
+	add("GET "+findPath, st.findIn)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
 	add("GET /go/{name}", st.orPage(st.followLink))
 	add("GET /buy/{end}", st.orPage(st.goToPay))
@@ -1246,8 +1250,22 @@ const defaultCSP = "default-src 'none'; img-src 'self' data:; " +
 	"style-src 'self' 'unsafe-inline'; script-src 'self'; manifest-src 'self'; " +
 	"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
-// pages returns the live content and the tree that names each page's hash.
+// pages returns the live content and the tree that names each page's hash:
+// for a site of files alone, without what needs an answer (filesonly.go).
 func (st *Site) pages() (map[string]any, map[string]string, error) {
+	pages, tree, err := st.published()
+	if err != nil || !st.FilesOnly {
+		return pages, tree, err
+	}
+	out := make(map[string]any, len(pages))
+	for name, body := range pages {
+		out[name], _ = st.withoutAnswers(body)
+	}
+	return out, tree, nil
+}
+
+// published is the live content as it was written.
+func (st *Site) published() (map[string]any, map[string]string, error) {
 	live := st.served()
 	if live == "" {
 		return nil, nil, fmt.Errorf("nothing is published")
@@ -1857,6 +1875,9 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	if st.LoadProvenance != nil {
 		if idx, err := st.LoadProvenance(); err == nil {
 			if rec, ok := idx.Get(page); ok && rec.ContentHash == hash {
+				if st.FilesOnly {
+					rec = *rec.Nameless()
+				}
 				b.WriteString(rec.MetaTags())
 				if ld, err := rec.JSONLD(); err == nil && rec.SourceType.RequiresDisclosure() {
 					b.WriteString(`<script type="application/ld+json">` + "\n")
@@ -1885,6 +1906,9 @@ func (st *Site) disclosureOf(page, hash string) string {
 	rec, ok := idx.Get(page)
 	if !ok || rec.ContentHash != hash {
 		return ""
+	}
+	if st.FilesOnly {
+		rec = *rec.Nameless()
 	}
 	return rec.Disclosure()
 }
@@ -2469,7 +2493,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial
 	}
-	src.Members = st.membersOn()
+	src.Members = st.membersOn() && !st.FilesOnly
 	if st.Menus != nil {
 		if set, err := st.Menus(); err == nil {
 			src.Menus = set

@@ -140,6 +140,16 @@ type Record struct {
 	Note string `json:"note,omitempty"`
 }
 
+// Nameless is the record without who wrote it and who looked at it, only that
+// somebody did: for pages that leave the computer they were made on.
+func (r Record) Nameless() *Record {
+	r.Author, r.Instruction, r.ReviewNote, r.Note = "", "", "", ""
+	if r.ReviewedBy != "" {
+		r.ReviewedBy = "a person"
+	}
+	return &r
+}
+
 // Disclosure is the sentence a reader should see.
 func (r *Record) Disclosure() string {
 	if !r.SourceType.RequiresDisclosure() {
@@ -384,9 +394,11 @@ func (r *Record) JSONLD() (string, error) {
 		"@type":               "CreativeWork",
 		"digitalSourceType":   string(r.SourceType),
 		"sdDatePublished":     time.Unix(r.At, 0).UTC().Format(time.RFC3339),
-		"creditText":          r.Author,
 		"identifier":          "sha256:" + r.ContentHash,
 		"isAccessibleForFree": true,
+	}
+	if r.Author != "" {
+		doc["creditText"] = r.Author
 	}
 	if r.SourceType.RequiresDisclosure() {
 		doc["disclaimer"] = r.Disclosure()
