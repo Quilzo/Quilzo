@@ -104,7 +104,8 @@ func InstallDecision(p feature.Pending, plan feature.Plan, rowsDigest string) (a
 
 // dualShown is what approving a privileged change lets happen: the change
 // itself, as whoever applies it reads it, the sentence its approver reads,
-// who asked and why, and whose approvals an approval policy would count.
+// who asked and why, whose approvals an approval policy would count, and
+// who a compulsory sign-in leaves out.
 type dualShown struct {
 	Kind      string          `json:"kind"`
 	What      string          `json:"what"`
@@ -112,6 +113,7 @@ type dualShown struct {
 	Why       string          `json:"why,omitempty"`
 	By        string          `json:"by"`
 	Approvers string          `json:"approvers,omitempty"`
+	Exempt    string          `json:"exempt,omitempty"`
 }
 
 // DualDecision is the decision a privileged change waits for, as its
@@ -126,7 +128,7 @@ func DualDecision(r dual.Request) (approval.Decision, error) {
 			"decline it, and ask again", r.ID)
 	}
 	return approval.NewDecision(SourceDual, r.ID, "/", dualShown{Kind: r.Kind, What: r.What, Payload: r.Payload,
-		Why: r.Why, By: r.By, Approvers: r.Approvers()})
+		Why: r.Why, By: r.By, Approvers: r.Approvers(), Exempt: r.Exempt()})
 }
 
 // DualShows is the hash of a request as its approver is shown it, which

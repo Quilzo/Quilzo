@@ -239,9 +239,10 @@ func signalsBase(root, provider string) (string, error) {
 			return "", errors.New("no OIDC provider is configured, so there are no sessions for its events to end: " +
 				"quilzo oidc configure first")
 		}
-		u, err := url.Parse(oc.RedirectURI)
+		back := oidcRedirect(root, oc)
+		u, err := url.Parse(back)
 		if err != nil || u.Host == "" {
-			return "", fmt.Errorf("the OIDC redirect URI %q is not an address", oc.RedirectURI)
+			return "", fmt.Errorf("the OIDC redirect URI %q is not an address", back)
 		}
 		return u.Scheme + "://" + u.Host, nil
 	case strings.HasPrefix(provider, "saml:"):

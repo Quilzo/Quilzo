@@ -408,7 +408,7 @@ func Assess(role Role, uses []Use, here bool) (Assessment, error) {
 			add("Art. 26(5)", "Monitor it, and suspend it and tell the provider when it presents a risk", Deployer, highFrom,
 				"suspends an agent at once when its go-live decision is suspended")
 			add("Art. 26(6)", "Keep the logs it generates for at least six months", Deployer, highFrom,
-				"keeps the signed log; retention is yours to set no shorter")
+				"keeps the signed log without end, and no setting shortens it")
 			if has[AtWork] {
 				add("Art. 26(7)", "Tell workers and their representatives before putting it to use at work", Deployer, highFrom, "")
 			}

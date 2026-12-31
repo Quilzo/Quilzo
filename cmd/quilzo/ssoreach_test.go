@@ -65,12 +65,12 @@ func TestAnIdentityProviderOnThePrivateNetworkIsReachedOnlyWhereDeclared(t *test
 	// The metadata is fetched through the same rule: loopback, declared,
 	// is dialled (and nothing answers on port 1), where before it was
 	// refused before anything was dialled.
-	_, err = samlAdd(root, []string{"kc", "--metadata", "https://127.0.0.1:1/descriptor",
+	err = samlAdd(root, resolveCaller(root, ""), []string{"kc", "--metadata", "https://127.0.0.1:1/descriptor",
 		"--url", "https://admin.qz.test"})
 	if err == nil || strings.Contains(err.Error(), "refusing to") {
 		t.Errorf("metadata on a declared address: %v", err)
 	}
-	_, err = samlAdd(root, []string{"kc", "--metadata", "https://10.1.2.3/descriptor",
+	err = samlAdd(root, resolveCaller(root, ""), []string{"kc", "--metadata", "https://10.1.2.3/descriptor",
 		"--url", "https://admin.qz.test"})
 	if err == nil || !strings.Contains(err.Error(), "refusing to") {
 		t.Errorf("metadata outside the declared range: %v", err)

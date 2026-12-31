@@ -560,9 +560,11 @@ type Server struct {
 	SAML      *SAMLAdmin
 	samlState samlState
 
-	// OIDC, when an identity provider is configured. Nil means the only way in
-	// is a token, which is the default and is a complete configuration.
-	OIDC *OIDC
+	// OpenID is single sign-on through an OpenID Connect provider, as it is
+	// set up now (openid.go). OIDC is one that never changes, for a server
+	// without that hook.
+	OpenID *OpenID
+	OIDC   *OIDC
 	// SaveTokens persists a session minted after an OIDC sign-in, so it
 	// survives a restart and so revoking it is possible from the CLI.
 	SaveTokens func(*auth.TokenStore) error
@@ -996,6 +998,9 @@ type principal struct {
 	// records it (auth.Token's Active), where the idle clock starts a
 	// session this process has not seen (idle.go).
 	Active int64
+	// GivenBy is who gave this person their way in on their own word
+	// (auth.Token.GivenBy).
+	GivenBy string
 }
 
 // firstFactorOnly is what a session signed in with a token alone is told:
@@ -1060,7 +1065,7 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 	p := principal{
 		Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
 		Limits: tok.Scope, TokenID: tok.ID, Session: tok.IsSession(), StepUp: tok.StepUp,
-		Bound: tok.Bound, Level: tok.Level(), Methods: tok.Methods, Bearer: bearer,
+		Bound: tok.Bound, Level: tok.Level(), Methods: tok.Methods, Bearer: bearer, GivenBy: tok.GivenBy,
 		Active: tok.Active}
 	// Two factors on every request a person makes (SP 800-63B-4 AAL2), not
 	// only at the sign-in form: a token pasted into the form, or sent in a
@@ -2603,7 +2608,7 @@ func (s *Server) signInForm(w http.ResponseWriter, r *http.Request) {
 	case "oidc", "saml":
 		data["SignedOut"] = s.idpName(via)
 		if via == "oidc" {
-			data["SignOutAt"] = s.OIDC.signOutURL()
+			data["SignOutAt"] = s.oidcNow().signOutURL()
 		}
 	}
 	if s.Throttle != nil && r.URL.Query().Get("e") == "throttled" {
@@ -2630,7 +2635,14 @@ func (s *Server) showSignIn(w http.ResponseWriter, r *http.Request, data map[str
 	if data["Title"] == nil {
 		data["Title"] = "Sign in"
 	}
-	data["OIDC"], data["OIDCLabel"], data["SSO"] = s.OIDC != nil, s.oidcLabel(), s.ssoChoices()
+	sso := s.ssoChoices()
+	data["SSO"] = sso
+	data["ByEmail"] = len(sso) > 1 || len(sso) == 1 && sso[0].Name != ""
+	// Set up and not working: said, so somebody whose only way in it is does
+	// not look for a button that is not there. Why is for an administrator.
+	if st := s.openID(); st.Setup != nil && st.In == nil {
+		data["SSODown"] = st.name()
+	}
 	// A refused token leaves the token's form open, where it was typed.
 	data["ShowToken"] = data["Error"] != nil
 	// The passkey button, with the policy its script needs, where a browser
@@ -2683,7 +2695,7 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 		data := map[string]any{"Title": "Sign out", "Who": p.Name}
 		if via != "" {
 			data["IdP"] = s.idpName(via)
-			data["IdPOut"] = via == "oidc" && s.OIDC.signOutURL() != ""
+			data["IdPOut"] = via == "oidc" && s.oidcNow().signOutURL() != ""
 		}
 		s.render(w, r, "signout.html", data)
 		return
@@ -2735,7 +2747,7 @@ func (s *Server) idpName(via string) string {
 func (s *Server) afterSignOut(r *http.Request, via string) string {
 	switch via {
 	case "oidc":
-		if out := s.OIDC.signOutURL(); out != "" && r.FormValue("idp") == "1" {
+		if out := s.oidcNow().signOutURL(); out != "" && r.FormValue("idp") == "1" {
 			return out
 		}
 		return "/signin?out=oidc"

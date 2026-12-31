@@ -269,7 +269,7 @@ func envRemove(root string, args []string) error {
 
 func envPromote(root string, args []string) error {
 	fs := flag.NewFlagSet("env promote", flag.ContinueOnError)
-	skipFlag := fs.Bool("skip", false, "promote past the environments in between, and record that you did")
+	skipFlag := fs.Bool("skip", false, "promote past the environments in between, and record that you did (needs --reason)")
 	// Promoting into production is publishing, so it takes publishing's
 	// options, and its refusals name them.
 	force := fs.Bool("force-inaccessible", false,
@@ -303,6 +303,11 @@ func envPromote(root string, args []string) error {
 
 	plan, err := site.PlanPromotion(s, e, rest[0], rest[1], skip)
 	var p site.Promotion
+	if err == nil {
+		if no := plan.NoReason(*reason); no != "" {
+			err = errBlocked{fmt.Errorf("%s with --reason \"...\"", no)}
+		}
+	}
 	switch {
 	case err != nil:
 	case plan.IntoProduction():
@@ -323,6 +328,9 @@ func envPromote(root string, args []string) error {
 	}
 	if skip {
 		detail["skipped"] = "an environment was bypassed deliberately"
+		if why := strings.TrimSpace(*reason); why != "" {
+			detail["why"] = truncate(why, 200)
+		}
 	}
 	record(root, caller.auditRecord("env.promote", "/", audit.Success, detail))
 
@@ -399,7 +407,7 @@ func unstagedPublish(root string, s *store.Store, commit string) error {
 	}
 	return errBlocked{fmt.Errorf("%v.\n"+
 		"  quilzo env promote %s %s, look at it there, then quilzo env promote %s %s\n"+
-		"  or, to go past %s on purpose: quilzo env promote draft %s --skip",
+		"  or, to go past %s on purpose: quilzo env promote draft %s --skip --reason \"...\"",
 		uerr, from, before.Name, before.Name, prod, before.Name, prod)}
 }
 

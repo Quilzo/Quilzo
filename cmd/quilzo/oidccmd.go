@@ -12,62 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/fetch"
-	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/oidc"
 )
 
 func oidcPath(root string) string { return filepath.Join(root, "oidc.json") }
 
-// oidcConfig is what an operator sets up.
-//
-// The client secret is deliberately not here. It comes from the environment,
-// for the same reason the encryption key does: a credential stored beside the
-// data it protects is a credential that travels with every backup.
-type oidcConfig struct {
-	Issuer      string `json:"issuer"`
-	ClientID    string `json:"client_id"`
-	RedirectURI string `json:"redirect_uri"`
-	// Claim is which claim becomes the quilzo principal. Defaults to email,
-	// because that is what an access policy is written in terms of — but sub is
-	// the stable one, and an operator whose provider recycles addresses should
-	// say so.
-	Claim string `json:"claim"`
-	// RequireVerifiedEmail refuses a sign-in whose email the provider has not
-	// verified. On by default: an unverified address is a claim by whoever
-	// signed up, and mapping it to a principal lets them choose who to be.
-	RequireVerifiedEmail bool `json:"require_verified_email"`
-	// Provider is google or microsoft when configured from a preset, which
-	// switches on that provider's own check: hd for Google, tid and the
-	// sign-in name for Microsoft.
-	Provider string `json:"provider,omitempty"`
-	// Domains are the organisation's domains: the Workspace domains a
-	// Google token must be managed by, or the domains a Microsoft sign-in
-	// name must be in.
-	Domains []string `json:"domains,omitempty"`
-	// Tenant is the Entra tenant's identifier.
-	Tenant string `json:"tenant,omitempty"`
-	// MFAACR are the acr values that mean the provider used more than one
-	// factor, asked for on every sign-in; an amr naming mfa says so without
-	// them.
-	MFAACR []string `json:"mfa_acr,omitempty"`
-	// PhishingACR are the acr values that mean the provider used a method
-	// that cannot be phished, which whoever approves a decision needs; an
-	// amr naming hwk, phr or phrh says so without them.
-	PhishingACR []string `json:"phishing_acr,omitempty"`
-}
-
-// providerLabel is what the sign-in button calls a preset.
-func (c *oidcConfig) providerLabel() string {
-	switch c.Provider {
-	case "google":
-		return "Google"
-	case "microsoft":
-		return "Microsoft"
-	}
-	return ""
-}
+// oidcConfig is the provider as an administrator set it up.
+type oidcConfig = oidc.Setup
 
 const oidcSecretEnv = "QUILZO_OIDC_SECRET"
 
@@ -107,11 +60,6 @@ func ssoReachHint(err error) error {
 		"quilzo config set sso.reach 10.20.0.0/16 --accept-risk \"why\"; a second administrator approves it", err)
 }
 
-var (
-	reDomain = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
-	reTenant = lazyre.New(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-)
-
 func loadOIDC(root string) (*oidcConfig, error) {
 	c := &oidcConfig{}
 	if err := loadJSON(oidcPath(root), c); err != nil {
@@ -138,10 +86,17 @@ func cmdOIDC(root string, args []string) error {
 		return oidcStatus(root)
 	case "configure":
 		return oidcConfigure(root, args[1:])
+	case "secret":
+		return oidcSecretCmd(root, args[1:])
+	case "remove":
+		if err := noArguments(args[1:]); err != nil {
+			return err
+		}
+		return oidcRemove(root)
 	case "check":
 		return oidcCheck(root, args[1:])
 	default:
-		return errMisused{fmt.Errorf("unknown oidc command %q; try status, configure or check",
+		return errMisused{fmt.Errorf("unknown oidc command %q; try status, configure, secret, check or remove",
 			args[0])}
 	}
 }
@@ -150,7 +105,8 @@ func oidcConfigure(root string, args []string) error {
 	fs := flag.NewFlagSet("configure", flag.ContinueOnError)
 	issuer := fs.String("issuer", "", "the provider's issuer URL")
 	clientID := fs.String("client-id", "", "this application's client id")
-	redirect := fs.String("redirect-uri", "", "where the provider sends the browser back")
+	redirect := fs.String("redirect-uri", "", "where the provider sends the browser back; "+
+		"left out, it is admin.base_url with /auth/callback")
 	claim := fs.String("claim", "email", "which claim becomes the principal: email or sub")
 	allowUnverified := fs.Bool("allow-unverified-email", false,
 		"accept an email the provider has not verified")
@@ -163,104 +119,36 @@ func oidcConfigure(root string, args []string) error {
 		"(urn:okta:loa:2fa:any, or a Keycloak level)")
 	phishingACR := fs.String("phishing-resistant-acr", "", "acr values that mean a method that cannot be phished "+
 		"was used, comma-separated; whoever approves a decision needs one, or a passkey")
+	required := fs.Bool("required", false, "people in the domains must sign in this way")
+	breakGlass := fs.String("break-glass", "", "people who may still use a token or passkey, comma-separated")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
 	}
-	var doms []string
-	for _, d := range strings.Split(*domains, ",") {
-		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
-			if !reDomain.MatchString(d) {
-				return fmt.Errorf("%q is not a domain", d)
-			}
-			doms = append(doms, d)
-		}
-	}
-	switch *provider {
-	case "":
-	case "google":
-		// Google's issuer is one for every account in the world, so the
-		// domain is what makes a sign-in this organisation's.
-		if len(doms) == 0 {
-			return fmt.Errorf("--provider google needs --domain: the " +
-				"Workspace domain whose accounts may sign in. Without it " +
-				"any Google account carrying a matching address would do, " +
-				"including a personal one somebody kept after leaving")
-		}
-		*issuer, *claim = "https://accounts.google.com", "email"
-		*allowUnverified = false
-	case "microsoft":
-		t := strings.ToLower(strings.TrimSpace(*tenant))
-		if !reTenant.MatchString(t) {
-			return fmt.Errorf("--provider microsoft needs --tenant, the " +
-				"tenant's ID (a GUID from the Entra admin centre). Not common, " +
-				"organizations or consumers: those accept every tenant's " +
-				"accounts, and not a domain name, whose issuer does not match")
-		}
-		*tenant = t
-		*issuer = "https://login.microsoftonline.com/" + t + "/v2.0"
-		*claim = "preferred_username"
-	default:
-		return fmt.Errorf("--provider is google or microsoft; for any other " +
-			"provider give --issuer")
-	}
-	if *issuer == "" || *clientID == "" || *redirect == "" {
+	cfg := &oidcConfig{Issuer: *issuer, ClientID: *clientID, RedirectURI: *redirect, Claim: *claim,
+		RequireVerifiedEmail: !*allowUnverified, Provider: *provider, Tenant: *tenant,
+		Domains: strings.Split(*domains, ","), MFAACR: strings.Split(*mfaACR, ","),
+		PhishingACR: strings.Split(*phishingACR, ","), Required: *required, BreakGlass: strings.Split(*breakGlass, ",")}
+	if *clientID == "" || *issuer == "" && *provider == "" {
 		return errMisused{fmt.Errorf(
 			"usage: quilzo oidc configure --issuer https://idp.example \\\n" +
 				"    --client-id ... --redirect-uri https://cms.example/auth/callback")}
 	}
-	sso, err := ssoClient(root)
-	if err != nil {
+	if err := checkOIDC(root, cfg); err != nil {
 		return err
 	}
-	if _, err := sso.ValidateURL(*issuer); err != nil {
-		return ssoReachHint(fmt.Errorf("the issuer URL is not usable: %w", err))
-	}
-	switch *claim {
-	case "email", "sub", "preferred_username":
-	default:
-		return fmt.Errorf("--claim must be email or sub; %q is not a claim this "+
-			"maps to a principal", *claim)
-	}
-
-	cfg := &oidcConfig{
-		Issuer: strings.TrimSuffix(*issuer, "/"), ClientID: *clientID,
-		RedirectURI: *redirect, Claim: *claim,
-		RequireVerifiedEmail: !*allowUnverified,
-		Provider:             *provider, Domains: doms, Tenant: *tenant,
-	}
-	for _, v := range strings.Split(*mfaACR, ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			cfg.MFAACR = append(cfg.MFAACR, v)
-		}
-	}
-	for _, v := range strings.Split(*phishingACR, ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			cfg.PhishingACR = append(cfg.PhishingACR, v)
-		}
-	}
-	if err := saveJSON(oidcPath(root), cfg); err != nil {
-		return err
-	}
-
 	caller := resolveCaller(root, "")
-	record(root, audit.Record{
-		Action: "oidc.configure", Resource: "/", Outcome: audit.Success,
-		Principal: caller.Name, Kind: caller.Kind, Model: caller.Model, Verified: caller.Verified,
-		Detail: map[string]string{
-			"issuer": cfg.Issuer, "client": cfg.ClientID, "claim": cfg.Claim,
-			"provider": cfg.Provider, "domains": strings.Join(cfg.Domains, ","),
-			"mfa_acr": strings.Join(cfg.MFAACR, " "), "phishing_acr": strings.Join(cfg.PhishingACR, " "),
-		},
-	})
+	done, err := changeSSO(root, caller, dual.SSOChange{OIDC: cfg})
+	if err != nil || !done {
+		return err
+	}
 
 	if w.JSON(cfg) {
 		return nil
 	}
 	w.Human("configured %s%s%s\n", bold, cfg.Issuer, reset)
-	w.Human("  %sthe client secret is not stored here. Set %s%s\n",
-		dim, oidcSecretEnv, reset)
-	w.Human("  %sa secret kept beside the data it protects travels with every "+
-		"backup%s\n", dim, reset)
+	if !oidcSecretKept(root, cfg) {
+		w.Human("  %snow give it the client secret: quilzo oidc secret < file%s\n", yellow, reset)
+	}
 	w.Human("\n  %s%s%s\n", dim, secondFactorHint(cfg), reset)
 	w.Human("\n  %squilzo oidc check — talk to the provider and report what it "+
 		"offers%s\n", dim, reset)
@@ -303,38 +191,42 @@ func oidcStatus(root string) error {
 	}
 	if w.JSON(map[string]any{
 		"configured": true, "issuer": cfg.Issuer, "client_id": cfg.ClientID,
-		"claim": cfg.Claim, "secret_set": secretSet(), "secret_checked_in": secretWhere,
+		"claim": cfg.Claim, "secret_set": oidcSecretKept(root, cfg), "secret_checked_in": secretWhere,
+		"redirect_uri": oidcRedirect(root, cfg), "domains": cfg.Domains, "required": cfg.Required, "break_glass": cfg.BreakGlass,
 		"mfa_acr": cfg.MFAACR, "phishing_acr": cfg.PhishingACR,
 	}) {
 		return nil
 	}
 	w.Human("%s%s%s\n", bold, cfg.Issuer, reset)
 	w.Human("  client       %s\n", cfg.ClientID)
-	w.Human("  redirect     %s\n", cfg.RedirectURI)
+	w.Human("  redirect     %s\n", oidcRedirect(root, cfg))
 	w.Human("  principal    the %s claim\n", cfg.Claim)
 	if cfg.RequireVerifiedEmail && cfg.Claim == "email" {
 		w.Human("  %sunverified addresses are refused%s\n", dim, reset)
 	}
+	if len(cfg.Domains) > 0 {
+		w.Human("  domains      %s%s\n", strings.Join(cfg.Domains, ", "), map[bool]string{true: " (required)"}[cfg.Required])
+	}
 	w.Human("  %s%s%s\n", dim, secondFactorHint(cfg), reset)
-	if secretSet() {
+	if os.Getenv(oidcSecretEnv) != "" {
 		w.Human("  %s%s is set in this shell; quilzo serve reads it from its own environment%s\n",
 			dim, oidcSecretEnv, reset)
-	} else {
-		w.Human("  %s%s is not set in this shell. quilzo serve reads it from its own environment "+
-			"and does not start without it, so a server started from here would not start%s\n",
-			yellow, oidcSecretEnv, reset)
+		return nil
 	}
+	if oidcSecretKept(root, cfg) {
+		w.Human("  %sthe client secret is kept here, sealed%s\n", dim, reset)
+		return nil
+	}
+	w.Human("  %sno client secret is kept here, and %s is not set in this shell. Until quilzo serve has one "+
+		"nobody can sign in this way: quilzo oidc secret < file%s\n", yellow, oidcSecretEnv, reset)
 	return nil
 }
 
-// secretSet reports whether the client secret is in this command's
-// environment, which is seldom the server's. oidc status said
-// "QUILZO_OIDC_SECRET is not set" in a shell beside a server that had it
-// and was signing people in, so it says where it looked (secretWhere).
-func secretSet() bool { return os.Getenv(oidcSecretEnv) != "" }
-
-// secretWhere is where secretSet looks, for whoever reads secret_set.
-const secretWhere = "the environment of this command; quilzo serve reads its own"
+// secretWhere is where the client secret was looked for, for whoever reads
+// secret_set. This command's environment is seldom the server's: oidc status
+// said "QUILZO_OIDC_SECRET is not set" in a shell beside a server that had it
+// and was signing people in.
+const secretWhere = "the store, and the environment of this command; quilzo serve reads its own environment"
 
 // oidcCheck talks to the provider and reports what was negotiated.
 //

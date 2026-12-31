@@ -44,11 +44,13 @@ var ErrNoLink = errors.New("this enrolment link does not work: it has been used,
 
 // Link is one waiting enrolment.
 type Link struct {
-	Hash      string    `json:"hash"`
-	Principal string    `json:"principal"`
-	By        string    `json:"by"`
-	Created   time.Time `json:"created"`
-	Expires   time.Time `json:"expires"`
+	Hash      string `json:"hash"`
+	Principal string `json:"principal"`
+	By        string `json:"by"`
+	// Second is the other administrator who agreed to it, or empty.
+	Second  string    `json:"second,omitempty"`
+	Created time.Time `json:"created"`
+	Expires time.Time `json:"expires"`
 }
 
 type file struct {
@@ -72,11 +74,20 @@ func hashOf(secret string) string {
 // stops working.
 func (s Store) Issue(principal, by string, life time.Duration, now time.Time) (string, Link, error) {
 	secret := NewSecret()
-	l, err := s.IssueAs(secret, principal, by, life, now)
+	l, err := s.IssueAs(secret, principal, by, "", life, now)
 	if err != nil {
 		return "", Link{}, err
 	}
 	return secret, l, nil
+}
+
+// GivenBy is who gave the link on their own word, or empty when a second
+// administrator agreed to it (auth.Token's GivenBy).
+func (l Link) GivenBy() string {
+	if l.Second != "" || strings.EqualFold(l.By, l.Principal) {
+		return ""
+	}
+	return l.By
 }
 
 // NewSecret is a link's secret: 256 bits nobody guesses.
@@ -88,8 +99,9 @@ func NewSecret() string {
 
 const secretBytes = 32
 
-// IssueAs is Issue with a secret made elsewhere by NewSecret.
-func (s Store) IssueAs(secret, principal, by string, life time.Duration, now time.Time) (Link, error) {
+// IssueAs is Issue with a secret made elsewhere by NewSecret, and second,
+// the other administrator who agreed to it, if one did.
+func (s Store) IssueAs(secret, principal, by, second string, life time.Duration, now time.Time) (Link, error) {
 	raw, ok := strings.CutPrefix(secret, Prefix)
 	if b, err := enc.DecodeString(strings.ToUpper(raw)); !ok || err != nil || len(b) != secretBytes {
 		return Link{}, errors.New("that is not an enrolment link's secret")
@@ -101,7 +113,7 @@ func (s Store) IssueAs(secret, principal, by string, life time.Duration, now tim
 	if life <= 0 || life > MaxLife {
 		return Link{}, fmt.Errorf("an enrolment link lasts more than nothing and at most %s", MaxLife)
 	}
-	l := Link{Hash: hashOf(secret), Principal: principal, By: by, Created: now.UTC(), Expires: now.UTC().Add(life)}
+	l := Link{Hash: hashOf(secret), Principal: principal, By: by, Second: second, Created: now.UTC(), Expires: now.UTC().Add(life)}
 	err := atomicfile.Update(s.Path, func(f *file) error {
 		kept := f.Links[:0]
 		for _, x := range f.Links {

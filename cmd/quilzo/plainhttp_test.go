@@ -20,7 +20,7 @@ func TestPlainHTTPIsRefusedWithTheReasonThatApplies(t *testing.T) {
 				"--client-id", "x", "--redirect-uri", "http://localhost:18090/auth/callback"})
 		},
 		"http metadata": func() error {
-			_, err := samlAdd(root, []string{"kc", "--metadata",
+			err := samlAdd(root, resolveCaller(root, ""), []string{"kc", "--metadata",
 				"http://localhost:18080/realms/quilzo/protocol/saml/descriptor", "--url", "http://localhost:18090"})
 			return err
 		},

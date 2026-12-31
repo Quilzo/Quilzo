@@ -98,14 +98,39 @@ func authEnrol(root string, args []string) error {
 	if *life <= 0 || *life > enrol.MaxLife {
 		return fmt.Errorf("an enrolment link lasts more than nothing and at most %s", enrol.MaxLife)
 	}
-	if dual.Privileged(heldBy(pol, name)) {
+	//
+	// And one for whoever may publish, while a change needs approvals
+	// (dual.WayInNeedsSecond).
+	needs, err := wayInNeedsSecond(root, heldBy(pol, name)...)
+	if err != nil {
+		return err
+	}
+	if needs {
 		apply, err := proposeSecondFor(root, caller, name, dual.Enrol, "a passkey enrolment link for "+name,
 			dual.EnrolChange{Principal: name, For: *life}, "")
 		if err != nil || !apply {
 			return err
 		}
 	}
-	return issueEnrolment(root, name, caller.Name, *life, caller)
+	return issueEnrolment(root, name, caller.Name, "", *life, caller)
+}
+
+// wayInNeedsSecond is dual.WayInNeedsSecond for a way in for somebody
+// holding held, under the approvals this store asks for.
+func wayInNeedsSecond(root string, held ...auth.Binding) (bool, error) {
+	pol, err := loadApprovalPolicy(root)
+	if err != nil {
+		return false, err
+	}
+	return dual.WayInNeedsSecond(held, pol.Required > 0 || pol.RequiredHumans > 0), nil
+}
+
+// roleWord is a role's token in words.
+func roleWord(r auth.Role) string {
+	if r == auth.RoleAdmin {
+		return "an administrator's"
+	}
+	return "a " + string(r) + "'s"
 }
 
 // heldBy is what name holds that is not a deny.
@@ -144,7 +169,7 @@ func redeemEnrolment(root string, r dual.Request, c *Caller, now time.Time) erro
 	if life <= 0 {
 		life = enrol.MaxLife
 	}
-	return issueEnrolment(root, ch.Principal, c.Name, life, c)
+	return issueEnrolment(root, ch.Principal, c.Name, r.DecidedBy, life, c)
 }
 
 // enteredBefore reports whether anybody has held a credential for this
@@ -274,8 +299,8 @@ func holdsAny(pol *auth.Policy, name string) bool {
 
 // issueEnrolment makes the link, records it (never the secret), and
 // prints it once.
-func issueEnrolment(root, name, by string, life time.Duration, caller *Caller) error {
-	secret, l, err := newEnrolment(root, name, by, life, caller)
+func issueEnrolment(root, name, by, second string, life time.Duration, caller *Caller) error {
+	secret, l, err := enrolmentWith(root, enrol.NewSecret(), name, by, second, life, caller)
 	if err != nil {
 		return err
 	}
@@ -348,7 +373,7 @@ func initAdmin(root string, args []string, created bool) error {
 		return err
 	}
 	w.Human("The first administrator is %s. Start the admin (quilzo serve) and open this, once, to add their passkey:\n", *admin)
-	return issueEnrolment(root, *admin, "quilzo init", enrol.MaxLife, resolveCaller(root, ""))
+	return issueEnrolment(root, *admin, "quilzo init", "", enrol.MaxLife, resolveCaller(root, ""))
 }
 
 // firstAdministrator makes name an administrator of a store that has none,
@@ -366,16 +391,12 @@ func firstAdministrator(root string, pol *auth.Policy, name, by string) error {
 	return firstAnswersForAgents(root, name, resolveCaller(root, ""))
 }
 
-// newEnrolment makes a link's secret, which is nothing until it is on the
-// record.
-func newEnrolment(root, name, by string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
-	return enrolmentWith(root, enrol.NewSecret(), name, by, life, caller)
-}
-
-// enrolmentWith is newEnrolment with the secret given: whoever put Quilzo
-// where it runs made it, and holds the link already (hosted.go).
-func enrolmentWith(root, secret, name, by string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
-	l, err := enrolStore(root).IssueAs(secret, name, by, life, time.Now())
+// enrolmentWith makes a link with the secret given, which is nothing until
+// it is on the record: whoever put Quilzo where it runs made one, and holds
+// the link already (hosted.go). second is the other administrator who
+// agreed to it, if one did.
+func enrolmentWith(root, secret, name, by, second string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
+	l, err := enrolStore(root).IssueAs(secret, name, by, second, life, time.Now())
 	if err != nil {
 		return "", l, err
 	}

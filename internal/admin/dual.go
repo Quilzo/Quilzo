@@ -194,7 +194,8 @@ func (s *Server) signsInBySSO(who string) bool {
 			}
 		}
 	}
-	return s.OIDC != nil && dual.OpenIDConnect(s.OIDC.Claim, s.OIDC.Domains).Covers(who)
+	st := s.openID()
+	return st.Unread != nil || st.Setup != nil && dual.OpenIDConnect(st.Setup.Claim, st.Setup.Domains).Covers(who)
 }
 
 // applyDual makes an approved change, as by, and says what Dual.Apply
@@ -285,6 +286,8 @@ type pendingRow struct {
 	// Approve the ceremony over it; Problem says why it cannot be approved
 	// here instead.
 	Hash, Short, Challenge, Approve, Problem string
+	// Like says that whoever it is about reads like somebody else.
+	Like string
 }
 
 // pendingRows are the requests waiting, for the Team screen, with what p
@@ -310,7 +313,8 @@ func (s *Server) pendingRows(p principal, now time.Time) []pendingRow {
 		row := pendingRow{Request: r, Words: dual.StateWords(r, now),
 			CanDecide: dual.MayApprove(r, p.Name, alone, now) == nil, CanTakeBack: mine,
 			CanReceive: mine && r.Redeemable(now) && receivedHere(r),
-			Gives:      map[bool]string{true: "the link", false: "the token"}[r.Kind == dual.Enrol]}
+			Gives:      map[bool]string{true: "the link", false: "the token"}[r.Kind == dual.Enrol],
+			Like:       s.PolicyNow().ReadsLikeWords(r.Subject())}
 		if row.CanDecide {
 			if d, err := waiting.DualDecision(r); err != nil {
 				row.Problem = err.Error()
@@ -623,7 +627,7 @@ func (s *Server) receiveCredential(w http.ResponseWriter, r *http.Request, p pri
 	maps.Copy(detail, req.About())
 	s.audit("dual.redeemed", "/", detail)
 	if req.Kind == dual.Enrol {
-		s.giveEnrolLink(w, r, p, ch.Principal, ch.For)
+		s.giveEnrolLink(w, r, p, ch.Principal, req.DecidedBy, ch.For)
 		return
 	}
 	made := scim.TokenMade{By: p.Name, Approval: scim.ByTwo, ApprovedBy: req.DecidedBy}

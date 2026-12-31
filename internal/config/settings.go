@@ -313,7 +313,9 @@ var settings = []Setting{
 			"publishing refuses a page whose provenance says a model wrote it unless its layout shows " +
 			"readers {{ provenance.disclosure }}, or a person of this store recorded a review of exactly " +
 			"its current content (quilzo provenance review PAGE, or the Provenance screen). Off, nothing " +
-			"is refused, and the posture scan reports a published page that is neither.",
+			"is refused, and the posture scan reports a published page that is neither. Turning it off " +
+			"once it is on takes a reason and a second administrator.",
+		TurnedOff: "it was on, and now a page a model wrote is published without saying so and without a person having read it",
 	},
 	{
 		Key: "publish.require_types", Kind: Bool, Default: "true",
@@ -838,7 +840,9 @@ var settings = []Setting{
 			"and the refusal says which. Off, agents run and each run without a decision is in the signed log " +
 			"with the reason, so turning it on stops exactly what the log lists. Evaluations run either way. " +
 			"`quilzo ai propose NAME` asks for the decision. Off by default for now, so an install that " +
-			"runs agents today keeps running them; `quilzo ai list` names each agent the gate would stop.",
+			"runs agents today keeps running them; `quilzo ai list` names each agent the gate would stop. " +
+			"Turning it off once it is on takes a reason and a second administrator.",
+		TurnedOff: "it was on, and now an agent runs without anybody having approved it",
 	},
 	{
 		Key: "ai.authzen", Kind: Bool, Default: "false",

@@ -103,10 +103,75 @@
     <p><label><input type="checkbox" name="replace"> Replace a provider with this name</label></p>
   </fieldset>
   <button type="submit">Read the metadata</button>
+  {{if .Two}}<p class="hint">A second administrator approves this on <a href="/people">Team</a> before it counts.</p>{{end}}
 </form>
+{{end}}
 
-<h2>OpenID Connect</h2>
-<p>{{if .OIDC}}Signing in with {{if .OIDCLabel}}{{.OIDCLabel}}{{else}}your organisation's provider{{end}} is set up{{with .OIDCDomains}}, for {{.}}{{end}}.{{else}}Not set up.{{end}}
-  It is configured with <code>quilzo oidc configure</code>; see <a href="/integrations">Integrations</a>.</p>
+{{if .CanOpenID}}{{$st := .OpenID}}{{$set := .Set}}
+<h2 id="openid">Google, Microsoft or another OpenID Connect provider</h2>
+{{with $st.Unread}}<p class="notice bad" role="alert">What was set up cannot be read: {{.}}. Fill the form in again to replace it.</p>{{end}}
+{{if $st.Setup}}<section class="card sso-card" aria-labelledby="oidc-h">
+  <h3 id="oidc-h">{{.OpenIDName}}</h3>
+  {{if $st.In}}<p class="notice ok" role="status">People can sign in with it.</p>
+  {{else}}<p class="notice bad" role="alert">Nobody can sign in with it now: {{$st.Why}}. Quilzo tries again every minute. Passkeys work meanwhile.</p>{{end}}
+  <dl class="kv">
+    <dt>Its address</dt><dd><code>{{$set.Issuer}}</code></dd>
+    <dt>Client ID</dt><dd><code>{{$set.ClientID}}</code></dd>
+    <dt>Client secret</dt><dd>{{if $st.NoSecret}}<strong>missing</strong>: give it below{{else}}kept, and never shown{{end}}</dd>
+    <dt>Domains</dt><dd>{{if $set.Domains}}{{range $i, $d := $set.Domains}}{{if $i}}, {{end}}{{$d}}{{end}}{{if $set.Required}}; people in them must sign in this way{{end}}{{else}}<span class="hint">none: anybody it vouches for who has access here</span>{{end}}</dd>
+    {{if $set.Required}}<dt>May still use a passkey</dt><dd>{{range $i, $d := $set.BreakGlass}}{{if $i}}, {{end}}{{$d}}{{end}}</dd>{{end}}
+  </dl>
+  <form method="post" action="/sso/act" class="actions">
+    <input type="hidden" name="do" value="remove"><input type="hidden" name="name" value="oidc">
+    <button type="submit" class="danger">Remove<span class="visually-hidden"> {{.OpenIDName}}</span></button>
+  </form>
+</section>{{end}}
+<form method="post" action="/sso/act" class="card">
+  <input type="hidden" name="do" value="openid">
+  <p>Make an application at your provider first. It asks where people come back to: give it this address.</p>
+  <p><code>{{.Back}}</code></p>
+  <div class="field"><label for="oprovider">Provider</label>
+    <select id="oprovider" name="provider">
+      <option value="google"{{if eq $set.Provider "google"}} selected{{end}}>Google Workspace</option>
+      <option value="microsoft"{{if eq $set.Provider "microsoft"}} selected{{end}}>Microsoft Entra</option>
+      <option value=""{{if eq $set.Provider ""}} selected{{end}}>Another one</option>
+    </select></div>
+  <div class="field"><label for="odomains">Your organisation's domains</label>
+    <input id="odomains" name="domains" placeholder="northwind.example" value="{{range $i, $d := $set.Domains}}{{if $i}}, {{end}}{{$d}}{{end}}" aria-describedby="odomains-help">
+    <p id="odomains-help" class="help">What stands after the @ in people's work addresses. Google needs it.</p></div>
+  <div class="field"><label for="otenant">Tenant ID, for Microsoft</label>
+    <input id="otenant" name="tenant" value="{{$set.Tenant}}" spellcheck="false" autocomplete="off"></div>
+  <div class="field"><label for="oissuer">Its address, for another provider</label>
+    <input id="oissuer" name="issuer" type="url" placeholder="https://login.northwind.example" value="{{if not $set.Provider}}{{$set.Issuer}}{{end}}" aria-describedby="oissuer-help">
+    <p id="oissuer-help" class="help">Your provider calls it the issuer.</p></div>
+  <div class="field"><label for="oclient">Client ID {{template "req"}}</label>
+    <input id="oclient" name="client_id" required value="{{$set.ClientID}}" spellcheck="false" autocomplete="off"></div>
+  <div class="field"><label for="osecret">Client secret</label>
+    <input id="osecret" name="client_secret" type="password" autocomplete="off" aria-describedby="osecret-help">
+    <p id="osecret-help" class="help">Kept sealed and never shown again. Leave it empty to keep the one that is here.</p></div>
+  <fieldset><legend>Rules</legend>
+    <p><label><input type="checkbox" name="required"{{if $set.Required}} checked{{end}}> People in these domains must sign in this way</label></p>
+    <div class="field"><label for="oglass">Who may still use a passkey or a token</label>
+      <input id="oglass" name="break_glass" value="{{range $i, $d := $set.BreakGlass}}{{if $i}}, {{end}}{{$d}}{{end}}" placeholder="admin@northwind.example" aria-describedby="oglass-help">
+      <p id="oglass-help" class="help">Name one person at least, for the day the provider does not answer.</p></div>
+  </fieldset>
+  <details class="help"><summary>More, for whoever runs the provider<span class="chev">{{icon "expand_more"}}</span></summary>
+    <div class="field"><label for="oclaim">Who they become here</label>
+      <select id="oclaim" name="claim">
+        <option value="email"{{if ne $set.Claim "sub"}} selected{{end}}>their address (email)</option>
+        <option value="sub"{{if eq $set.Claim "sub"}} selected{{end}}>the provider's own number for them (sub)</option>
+        {{if and (eq $set.Claim "preferred_username") (not $set.Provider)}}<option value="preferred_username" selected>their sign-in name (preferred_username)</option>{{end}}
+      </select></div>
+    <div class="field"><label for="oback">Where people come back to</label>
+      <input id="oback" name="redirect_uri" type="url" value="{{$set.RedirectURI}}" placeholder="{{.Back}}"></div>
+    <p><label><input type="checkbox" name="allow_unverified"{{if and $st.Setup (not $set.RequireVerifiedEmail)}} checked{{end}}> Take addresses the provider has not verified</label></p>
+    <div class="field"><label for="omfa">Its answers (acr) that mean two factors were used</label>
+      <input id="omfa" name="mfa_acr" value="{{range $i, $d := $set.MFAACR}}{{if $i}}, {{end}}{{$d}}{{end}}" spellcheck="false" autocomplete="off"></div>
+    <div class="field"><label for="ophr">Its answers (acr) that mean a method that cannot be phished</label>
+      <input id="ophr" name="phishing_acr" value="{{range $i, $d := $set.PhishingACR}}{{if $i}}, {{end}}{{$d}}{{end}}" spellcheck="false" autocomplete="off"></div>
+  </details>
+  <button type="submit">Save</button>
+  {{if .Two}}<p class="hint">A second administrator approves this on <a href="/people">Team</a> before it counts.</p>{{end}}
+</form>
 {{end}}
 {{template "foot" .}}

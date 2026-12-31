@@ -60,11 +60,19 @@
     <label>Who
       <input name="who" value="{{.Who}}" spellcheck="false" autocomplete="off">
     </label>
+    <label>From
+      <input name="from" type="date" value="{{.From}}">
+    </label>
+    <label>To
+      <input name="to" type="date" value="{{.To}}">
+    </label>
     <span class="row-send"><button type="submit">Filter</button></span>
   </div>
 </form>
 
-<p class="hint">{{.Total}} of {{.Entries}} entries</p>
+{{if .BadDay}}<p class="notice bad" role="alert">A day is written like 2026-12-31. The one that was not has been left out.</p>{{end}}
+<p class="hint">{{.Total}} of {{.Entries}} entries. Times and days are UTC.{{if .CanExport}} To download the log, go to
+  <a href="/integrations#export-log">Integrations</a>.{{end}}</p>
 
 <div class="table-wrap">
 <table>
@@ -98,7 +106,7 @@
 </div>
 
 {{if .HasNext}}
-<p><a href="/logs?offset={{.Next}}&action={{.Action}}&outcome={{.Outcome}}&who={{.Who}}">Older entries</a></p>
+<p><a href="/logs?offset={{.Next}}&action={{.Action}}&outcome={{.Outcome}}&who={{.Who}}&from={{.From}}&to={{.To}}">Older entries</a></p>
 {{end}}
 
 <p class="hint">

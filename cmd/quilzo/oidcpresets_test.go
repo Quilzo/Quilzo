@@ -31,7 +31,7 @@ func TestTheSignInPresetsRefuseWhatWouldLetOutsidersIn(t *testing.T) {
 	c, _ := loadOIDC(root)
 	if c.Issuer != "https://accounts.google.com" || c.Claim != "email" ||
 		!c.RequireVerifiedEmail || len(c.Domains) != 2 ||
-		c.Domains[0] != "acme.com" || c.providerLabel() != "Google" {
+		c.Domains[0] != "acme.com" || c.Label() != "Google" {
 		t.Errorf("google preset: %+v", c)
 	}
 

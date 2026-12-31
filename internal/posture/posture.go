@@ -166,7 +166,8 @@ type ParameterGap struct {
 	Declared string `json:"declared"`
 }
 
-// WeakenedSetting is a configuration value running below its default.
+// WeakenedSetting is a configuration value running below its default, or a
+// protection that was on and was turned off.
 type WeakenedSetting struct {
 	Key      string `json:"key"`
 	Value    string `json:"value"`
@@ -175,6 +176,8 @@ type WeakenedSetting struct {
 	By       string `json:"by,omitempty"`
 	Accepted bool   `json:"accepted"`
 	Expired  bool   `json:"expired,omitempty"`
+	// Back is the value that is safe again, when it is not the default.
+	Back string `json:"back,omitempty"`
 }
 
 type FileFact struct {

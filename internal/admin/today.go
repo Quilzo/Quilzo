@@ -12,6 +12,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/shield"
 	"github.com/quilzo/quilzo/internal/site"
@@ -239,6 +240,17 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		if st, err := shield.Load(s.ShieldAdmin.Root); err == nil {
 			add(len(st.Active(now)), "Protection in force, put on by the shield or a person",
 				"Protections in force, put on by the shield or people", "/security/shield", true)
+		}
+	}
+	// Set up and not working: the button is gone from the sign-in page, and
+	// whoever can mend it hears why here.
+	if visible["sso"] {
+		if st := s.openID(); st.Unread != nil || st.Setup != nil && st.In == nil {
+			why := st.Why
+			if st.Unread != nil {
+				why = "what was set up cannot be read"
+			}
+			add(1, "Way to sign in that does not work now, "+st.name()+": "+plaintext.Clip(why, 200, "…"), "", "/sso", true)
 		}
 	}
 	if visible["signins"] && s.TokensNow() != nil {

@@ -5,11 +5,13 @@
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Pending}}<h2>Waiting for a second administrator</h2>
-<p class="hint">Making somebody an administrator, an administrator's token or passkey enrolment link, the provisioning token while a group makes administrators, a weaker setting, fewer approvers and moving the audit log each take two administrators: one asks, another approves.</p>
+<p class="hint">Making somebody an administrator, an administrator's token or passkey enrolment link, one for whoever may publish while changes need approvals, the provisioning token while a group makes administrators, a weaker setting, fewer approvers, an identity provider people sign in through and moving the audit log each take two administrators: one asks, another approves.</p>
 <ul class="auto-list">{{range .Pending}}<li class="auto-card waiting" id="pending-{{.ID}}">
   <div class="auto-head"><span class="wf-band as-written warning"><span class="wf-icon">{{icon "error"}}</span>Waiting</span><strong>{{.What}}</strong></div>
   <p>Asked by {{.By}} at {{.At.UTC.Format "15:04 2 Jan"}}{{if .Why}}: “{{.Why}}”{{end}}. {{.Words}}.</p>
+  {{with .Like}}<p class="notice warn" role="note">{{.}}</p>{{end}}
   {{with .Approvers}}<p>Approving this counts approvals only from {{.}}.</p>{{end}}
+  {{with .Exempt}}<p>Who may still use a passkey or a token: {{.}}.</p>{{end}}
   {{if .Mapping}}{{if .TokensUnread}}<p class="notice bad">Approving this lets the provisioning token make administrators, and which tokens work could not be read: {{.TokensUnread}}</p>
   {{else if .Tokens}}<p>Approving this lets the provisioning token make administrators:</p>
   <ul>{{range .Tokens}}<li>{{.Words}}.</li>{{end}}</ul>
@@ -113,6 +115,7 @@
 {{range .People}}
 <section class="person">
   <h3>{{.Name}}{{if .IsSelf}} <span class="tag">you</span>{{end}}{{if .GuestUntil}} <span class="tag">guest until {{.GuestUntil}}</span>{{end}}</h3>
+  {{with .Like}}<p class="notice warn" role="note">{{.}}</p>{{end}}
   {{if and $.Enrol (not .IsSelf)}}<form method="post" action="/people/enrol" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">Give a passkey enrolment link</button></form>
   {{if index $.Waiting .Name}}<form method="post" action="/people/enrol/revoke" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">End their waiting enrolment link</button></form>{{end}}{{end}}
   <p class="hint">

@@ -160,7 +160,13 @@ func scimAuthenticate(root, token string) bool {
 // validMapping reports whether a group may be mapped to this: a role, a
 // permission, a job, or a role an installed feature declares, and for a
 // job granted only for a time, until a day to come (scim.CheckEnds).
-func validMapping(root, mapping string) error {
+//
+// A group with no name is refused: it stood on Provisioning as a row with
+// nothing to call it by, and no provider sends one.
+func validMapping(root, group, mapping string) error {
+	if strings.TrimSpace(group) == "" {
+		return errors.New("name the group, as the identity provider spells it")
+	}
 	to, _, _ := scim.SplitMapping(mapping)
 	if err := grantable(root, to); err != nil {
 		return err
@@ -195,7 +201,7 @@ func grantable(root, to string) error {
 // to date. Mapping to an administrator's role or job waits for a second
 // administrator first (dual.MapsToAdministrator), which is its callers'.
 func scimMap(root, group, to string) error {
-	if err := validMapping(root, to); err != nil {
+	if err := validMapping(root, group, to); err != nil {
 		return err
 	}
 	// A group that made administrators and is mapped to less takes the
@@ -802,7 +808,7 @@ func cmdSCIM(root string, args []string) error {
 			}
 			to = scim.MappedUntil(to, startOfDayAfter(time.Unix(ends, 0)))
 		}
-		if err := validMapping(root, to); err != nil {
+		if err := validMapping(root, group, to); err != nil {
 			if errors.Is(err, scim.ErrMustEnd) {
 				return fmt.Errorf("%w: give --for (30d, say) or --until a day", err)
 			}

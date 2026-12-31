@@ -175,7 +175,7 @@ func configShow(root string) error {
 		}
 	}
 	if weak > 0 {
-		w.Human("\n  %s%d setting(s) are weaker than the default and are "+
+		w.Human("\n  %s%d setting(s) give up security and are "+
 			"reported by `quilzo posture scan`%s\n", dim, weak, reset)
 	}
 	return nil
@@ -207,7 +207,7 @@ func configList() error {
 			w.Human("\n%s%s%s\n", bold, group, reset)
 		}
 		guarded := ""
-		if s.Weaker != nil {
+		if s.Weaker != nil || s.TurnedOff != "" {
 			guarded = yellow + " ·" + reset
 		}
 		w.Human("  %-28s %-10s %s%s\n", s.Key, s.DefaultShown(), s.Summary, guarded)
@@ -233,7 +233,7 @@ func configExplain(args []string) error {
 	w.Human("%s%s%s  %s\n", bold, s.Key, reset, s.Summary)
 	w.Human("  %sdefault %s · %s%s\n\n", dim, s.DefaultShown(), s.Kind, reset)
 	w.Human("%s\n", wrapText(s.Why, 74, "  "))
-	if s.Weaker != nil {
+	if s.Weaker != nil || s.TurnedOff != "" {
 		w.Human("\n  %sthis setting has a security dimension: some values "+
 			"need a recorded reason%s\n", yellow, reset)
 	}
@@ -366,19 +366,25 @@ func configUnset(root string, args []string) error {
 	}
 	before := c.Raw(args[0])
 	caller := resolveCaller(root, "")
+	// Before anybody is asked: a protection turned off takes a reason, which
+	// config set has a flag for.
+	if err := c.Unset(args[0]); err != nil {
+		var need *config.ErrNeedsAcceptance
+		if errorsAs(err, &need) {
+			return errBlocked{err}
+		}
+		return err
+	}
 	// Back to a default that needs fewer approvers than now waits for a
 	// second administrator too.
 	if st, ok := config.Lookup(args[0]); ok {
-		if second, why := dual.SettingNeedsSecond(c, args[0], st.Default); second {
+		if second, why := dual.SettingNeedsSecond(mustConfig(root), args[0], st.Default); second {
 			apply, err := proposeSecond(root, caller, dual.Setting, fmt.Sprintf("set %s to %s: %s", args[0], st.Default, why),
 				dual.SettingChange{Key: args[0], Value: st.Default}, "")
 			if err != nil || !apply {
 				return err
 			}
 		}
-	}
-	if err := c.Unset(args[0]); err != nil {
-		return err
 	}
 	if err := saveConfig(root, c); err != nil {
 		return err

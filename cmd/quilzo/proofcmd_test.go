@@ -35,6 +35,7 @@ func TestAPublishAnInstallAnApprovalAndADecisionAreProved(t *testing.T) {
 	for _, r := range []audit.Record{
 		{Action: "feature.installed", Detail: map[string]string{"feature": "opening-hours", "version": "1"}},
 		{Action: "approval.decided", Detail: map[string]string{"source": "review", "decision": live, "surface": surface}},
+		{Action: "review.approve", Detail: map[string]string{"approved": live, "surface": surface}},
 		{Action: "register.put", Resource: "/@register", Detail: map[string]string{"commit": strings.Repeat("e", 64), "receipt": receipt}},
 	} {
 		r.Outcome, r.Principal, r.Kind, r.Verified = audit.Success, "dana", audit.KindHuman, true

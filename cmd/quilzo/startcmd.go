@@ -209,7 +209,7 @@ func startingPerson(root, name, addr, secret string) (who, link string, err erro
 	if err := firstAdministrator(root, pol, name, "quilzo start"); err != nil {
 		return "", "", err
 	}
-	if _, _, err := enrolmentWith(root, secret, name, "quilzo start", enrol.MaxLife, resolveCaller(root, "")); err != nil {
+	if _, _, err := enrolmentWith(root, secret, name, "quilzo start", "", enrol.MaxLife, resolveCaller(root, "")); err != nil {
 		return "", "", err
 	}
 	base, _ := adminAddress(addr)

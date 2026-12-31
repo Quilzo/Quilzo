@@ -303,6 +303,24 @@ func TestCEFEscapesLogInjectionInValues(t *testing.T) {
 	}
 }
 
+// An export says what made it, by the product's own name and the version
+// that wrote it. Every event named the vendor rsh1k and version 1.
+func TestAnExportSaysWhatMadeIt(t *testing.T) {
+	old := Build
+	Build = "9.8.7"
+	t.Cleanup(func() { Build = old })
+	events := log(t, nil, audit.Record{Action: "publish", Resource: "/", Outcome: audit.Success, Principal: "dana", Kind: audit.KindHuman})
+	for format, want := range map[Format]string{CEF: "CEF:0|Quilzo|quilzo|9.8.7|", OCSF: `"vendor_name":"Quilzo"`} {
+		res, err := Export(format, events, Options{}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.Body, want) || !strings.Contains(res.Body, "9.8.7") {
+			t.Errorf("%s does not say %s: %s", format, want, res.Body)
+		}
+	}
+}
+
 // A pipe in a header field ends it, so a crafted action would shift every
 // subsequent field one place left and change the reported severity.
 func TestCEFEscapesPipesInHeaders(t *testing.T) {

@@ -177,6 +177,10 @@ type StoredCredential struct {
 	// bound to one site, and deriving that binding from the request being
 	// checked would let the request choose what it is checked against.
 	RelyingParty string `json:"relying_party"`
+	// GivenBy is who gave the link it was added with on their own word, and
+	// for one added later that of the session it was added from
+	// (auth.Token.GivenBy).
+	GivenBy string `json:"given_by,omitempty"`
 }
 
 // challenge is one outstanding ceremony.
@@ -612,7 +616,7 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	cred.CreatedAt = time.Now().Unix()
 
-	if err := s.Passkeys.add(StoredCredential{Credential: cred, RelyingParty: party.ID}); err != nil {
+	if err := s.Passkeys.add(StoredCredential{Credential: cred, RelyingParty: party.ID, GivenBy: who.GivenBy}); err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, errPasskeyExists) {
 			code = http.StatusConflict
@@ -927,6 +931,9 @@ func (s *Server) passkeySession(r *http.Request, cred StoredCredential, used web
 		methods = append(append([]string(nil), stepped.Methods...), auth.MethodPasskey)
 	}
 	secret, tok, err := s.newSession("passkey:"+cred.Principal, cred.Principal, s.sessionMax(), methods...)
+	if err == nil && cred.GivenBy != "" {
+		err = s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.RecordGiver(tok.ID, cred.GivenBy) })
+	}
 	if err != nil {
 		return refused(http.StatusInternalServerError, err)
 	}

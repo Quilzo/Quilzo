@@ -1602,7 +1602,7 @@ func authoriseCommand(root, cmd string, args []string) error {
 				// a command that did nothing.
 				return fmt.Errorf("%w, so it was not run: %v", errHelpOnly, err)
 			}
-			record(root, caller.auditRecord(sub, resource, audit.Denied,
+			record(root, caller.auditRecord(refusedName(cmd, args), resource, audit.Denied,
 				map[string]string{"reason": "authorisation"}))
 			if n.server {
 				return fmt.Errorf("%w\n%s", err, storeOwnerHint(root))

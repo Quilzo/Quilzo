@@ -280,10 +280,10 @@ func authRoles(root string) error {
 			}
 		}
 	}
-	fmt.Printf("\n  %sthat is the whole model — four roles, five permissions, the jobs\n"+
-		"  that bundle them, and roles a feature declares over its own records,\n"+
+	fmt.Printf("\n  %sthat is the whole model — %d roles, %d permissions, the jobs that\n"+
+		"  bundle them, and roles a feature declares over its own records,\n"+
 		"  pages and agents. Nothing else, because that is how a role surface\n"+
-		"  stops being reviewable%s\n", dim, reset)
+		"  stops being reviewable%s\n", dim, len(auth.Roles), len(auth.Permissions), reset)
 	return nil
 }
 
@@ -366,6 +366,9 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	if len(rest) != 2 {
 		return errMisused{fmt.Errorf("usage: quilzo auth grant <principal> <role> " +
 			"[--on /path]\n   or: quilzo auth deny <principal> <role> [--on /path]")}
+	}
+	if err := auth.ValidPrincipal(rest[0]); err != nil {
+		return err
 	}
 
 	expires, err := grantExpiry(*until, *forDur, time.Now())
@@ -473,6 +476,8 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 			return err
 		}
 	}
+
+	sayReadsLike(root, rest[0])
 
 	// One document under --json, the same for a role, a permission and a
 	// job: the binding made and what it lets the principal do. This was a
@@ -1153,7 +1158,19 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	// a second administrator left it waiting for somebody who could not
 	// exist. It is the only administrator's change, made alone, and the
 	// record says how it came about.
-	if auth.Role(*role) == auth.RoleAdmin && !approved {
+	//
+	// And one that may publish, for somebody else, while a change needs
+	// approvals: it is what an approval is given with (dual.WayInNeedsSecond).
+	needs, err := wayInNeedsSecond(root, auth.Binding{Role: auth.Role(*role)})
+	if err != nil {
+		return err
+	}
+	if auth.Role(*role) == auth.RoleAdmin {
+		needs = true
+	} else if scope.ReadOnly || auth.SamePerson(*principal, resolveCaller(root, "").Name) {
+		needs = false
+	}
+	if needs && !approved {
 		if first {
 			c := resolveCaller(root, "")
 			if err := recordE(root, c.auditRecord("dual.approved", "/", audit.Success, map[string]string{
@@ -1163,7 +1180,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 			}
 		} else {
 			apply, err := proposeSecondFor(root, resolveCaller(root, ""), *principal, dual.Token,
-				fmt.Sprintf("an administrator's token %q acting as %s on %s", rest[0], *principal, *on),
+				fmt.Sprintf("%s token %q acting as %s on %s", roleWord(auth.Role(*role)), rest[0], *principal, *on),
 				dual.TokenChange{Args: args}, "")
 			if err != nil || !apply {
 				return err
@@ -1189,6 +1206,11 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		return err
 	}
 	tok.Kind = kind
+	if by := resolveCaller(root, ""); !approved && !auth.SamePerson(by.Name, *principal) {
+		if err := ts.RecordGiver(tok.ID, by.Name); err != nil {
+			return err
+		}
+	}
 	if err := saveTokens(root, ts); err != nil {
 		return err
 	}

@@ -204,7 +204,8 @@ func (s *Server) handleEnrolRegister(w http.ResponseWriter, r *http.Request) {
 		cred.Label = s.deviceOf(r)
 	}
 	cred.CreatedAt = time.Now().Unix()
-	if err := s.Passkeys.add(StoredCredential{Credential: cred, RelyingParty: party.ID}); err != nil {
+	stored := StoredCredential{Credential: cred, RelyingParty: party.ID, GivenBy: l.GivenBy()}
+	if err := s.Passkeys.add(stored); err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, errPasskeyExists) {
 			code = http.StatusConflict
@@ -219,7 +220,7 @@ func (s *Server) handleEnrolRegister(w http.ResponseWriter, r *http.Request) {
 	// And signed in with it: the browser has just had the person prove
 	// themselves to the passkey, which is all signing in would ask of them
 	// a second time. Whoever holds the link could always have done both.
-	if in, ok := s.linkSignsIn(r, StoredCredential{Credential: cred, RelyingParty: party.ID}); ok {
+	if in, ok := s.linkSignsIn(r, stored); ok {
 		s.setSession(w, r, in.secret)
 		writeJSON(w, map[string]any{"ok": true, "next": in.next})
 		return

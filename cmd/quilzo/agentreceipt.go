@@ -162,6 +162,7 @@ func proveRecords(root string, subject proof.Subject, now time.Time) (*proof.Bun
 	if err != nil {
 		return nil, err
 	}
+	entries = proof.Taken(events, entries)
 	b := &proof.Bundle{Format: proof.Format, Subject: subject, Made: now.UTC().Format(time.RFC3339), Entries: entries}
 	if len(entries) == 0 {
 		return b, nil
@@ -182,6 +183,7 @@ func proveRecords(root string, subject proof.Subject, now time.Time) (*proof.Bun
 		if b.Entries, head, err = proof.Collect(events[:wh.Head.Size], subject, now); err != nil {
 			return nil, err
 		}
+		b.Entries = proof.Taken(events, b.Entries)
 		if head.Root != wh.Head.Root || len(b.Entries) != len(entries) {
 			return nil, fmt.Errorf("the log's first %s no longer make the head witnesses cosigned: "+
 				"entries the witnesses saw have changed (quilzo auditlog verify)", count(wh.Head.Size, "entry"))

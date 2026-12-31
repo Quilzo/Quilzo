@@ -57,6 +57,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Role is a rung on the ladder. Higher includes everything below it.
@@ -610,6 +612,10 @@ func (p *Policy) EvaluateOwned(principal string, action Action, resource,
 // would make two names that read the same and a log line that lies.
 // internal/agent asks the same of an agent's sponsor.
 //
+// Nor has it a mark that is not seen: one that turns the writing round made
+// two names read alike, and a list lie. The two joiners stay, since Persian,
+// Hindi and others are spelt with them.
+//
 // Nor is it a name this program signs its own grants with. What somebody
 // called scim granted was taken for the identity provider's, so an access
 // review never showed it.
@@ -619,10 +625,62 @@ func ValidPrincipal(name string) error {
 		return fmt.Errorf("a binding needs a principal")
 	case name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) || len(name) > 254:
 		return fmt.Errorf("%q is not a principal: a name has no space round it and nothing unprintable in it", name)
+	case strings.ContainsFunc(name, unseen):
+		return fmt.Errorf("%q is not a principal: it has a mark in it that nobody can see. Type the name again "+
+			"by hand, rather than pasting it", name)
 	case strings.EqualFold(name, "scim"), strings.EqualFold(name, "signals"):
 		return fmt.Errorf("%q is a name this program signs its own work with; use another", name)
 	}
 	return nil
+}
+
+// joiner is a mark some scripts are spelt with and nobody sees.
+func joiner(r rune) bool { return r == '\u200c' || r == '\u200d' }
+
+// unseen is a mark nobody sees and no script is spelt with.
+func unseen(r rune) bool { return unicode.Is(unicode.Cf, r) && !joiner(r) }
+
+// readsAs is a name as somebody looking at it reads it: without capitals,
+// joiners or which script a letter came from.
+func readsAs(name string) string {
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		case unicode.IsSpace(r):
+			return ' '
+		}
+		return r
+	}, name)
+	return plaintext.Skeleton(strings.ToLower(plaintext.Skeleton(name)))
+}
+
+// ReadsLike is somebody else the policy names whose name reads the same as
+// name: in letters another script draws alike, or in other capitals. Empty
+// when nobody's does. "ravi" with a Cyrillic i was made an administrator
+// beside ravi, and the administrator who approved it was told nothing.
+func (p *Policy) ReadsLike(name string) string {
+	if p == nil {
+		return ""
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	want := readsAs(name)
+	for _, b := range p.Bindings {
+		if b.Principal != name && readsAs(b.Principal) == want {
+			return b.Principal
+		}
+	}
+	return ""
+}
+
+// ReadsLikeWords says what ReadsLike found, or nothing.
+func (p *Policy) ReadsLikeWords(name string) string {
+	other := p.ReadsLike(name)
+	if other == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s looks like %s, who is somebody else here. Check that this is the person you mean.", name, other)
 }
 
 // Grant adds a binding. Refuses a duplicate rather than stacking one.
@@ -830,6 +888,13 @@ type Token struct {
 	// issued before this was recorded.
 	Kind string `json:"kind,omitempty"`
 
+	// GivenBy is the administrator who gave this way in to somebody else on
+	// their own word: who issued the token, or the link the passkey behind
+	// this session was added with, when no second administrator agreed to
+	// it. Sessions carry it on. An approval given with it may be theirs
+	// (collab.Proposal.MayApprove).
+	GivenBy string `json:"given_by,omitempty"`
+
 	// StepUp, when set, says why this session must prove its person before
 	// it may do anything else: the sign-in policy judged a sign-in, or
 	// something seen elsewhere, unlike them (cmd/quilzo's signinpolicy.go).
@@ -974,6 +1039,20 @@ func (ts *TokenStore) RecordKind(id, kind string) error {
 	for i := range ts.Tokens {
 		if ts.Tokens[i].ID == id {
 			ts.Tokens[i].Kind = kind
+			return nil
+		}
+	}
+	return fmt.Errorf("no token %s", id)
+}
+
+// RecordGiver says who gave a credential to its holder on their own word
+// (Token.GivenBy).
+func (ts *TokenStore) RecordGiver(id, by string) error {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for i := range ts.Tokens {
+		if ts.Tokens[i].ID == id {
+			ts.Tokens[i].GivenBy = by
 			return nil
 		}
 	}
@@ -1514,7 +1593,7 @@ func (ts *TokenStore) ExchangeProved(parentSecret string, role Role, resource st
 		Key:   thumbprint,
 		// Whose hands it is in is whose the token it came from is: a
 		// person's own token exchanged for a session is still theirs.
-		Kind: kindOf(*parent),
+		Kind: kindOf(*parent), GivenBy: parent.GivenBy,
 		// A token is one factor, and a session made from one is too, until
 		// its person proves themselves another way (see Level).
 		Methods: []string{MethodToken}, AAL: 1, AuthAt: now.Unix(),

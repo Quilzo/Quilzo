@@ -662,10 +662,14 @@ func reviewApprove(root string, args []string) error {
 	if err != nil {
 		return errBlocked{err}
 	}
-	for _, a := range prop.Approvals {
-		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, caller.Name) {
-			return errBlocked{fmt.Errorf("%s has already approved this", caller.Name)}
-		}
+	giver, err := loneGiver(root, caller.GivenBy)
+	if err != nil {
+		return err
+	}
+	if err := prop.MayApprove(caller.Name, giver); err != nil {
+		record(root, caller.auditRecord("review.approve", "/", audit.Denied,
+			map[string]string{"approved": prop.Content, "author": prop.Author, "reason": collab.NotCounted}))
+		return errBlocked{err}
 	}
 	d, err := waitlist.ReviewDecision(*prop)
 	if err != nil {
@@ -713,21 +717,26 @@ func reviewApprove(root string, args []string) error {
 	// public, and under AC-3(2) the whole point of dual authorization is that
 	// the record shows who agreed to what. The content hash is in the record,
 	// so "approved" can never be separated from "approved *this*".
+	detail := map[string]string{
+		// "approved" rather than "content": the audit package refuses any
+		// Detail key containing "content", "body", "key" or "secret",
+		// because those are how page text and credentials leak into a log.
+		// This holds a hash, but the check is a substring match and it is
+		// right to be — a key that has to be argued about is a key that
+		// eventually carries the thing it was named after.
+		"approved": prop.Content, "author": prop.Author, "surface": string(decided.Surface),
+		"author_kind": prop.AuthorKind, "note": truncate(*note, 200),
+		"alone":    strconv.FormatBool(alone),
+		"reviewed": strconv.Itoa(len(marked)),
+	}
+	if caller.GivenBy != "" {
+		// Who gave the approver the way in they used, on their own word.
+		detail["link_by"] = caller.GivenBy
+	}
 	record(root, audit.Record{
 		Action: "review.approve", Resource: "/", Outcome: audit.Success,
 		Principal: caller.Name, Kind: caller.Kind, Model: caller.Model, Verified: caller.Verified,
-		Detail: map[string]string{
-			// "approved" rather than "content": the audit package refuses any
-			// Detail key containing "content", "body", "key" or "secret",
-			// because those are how page text and credentials leak into a log.
-			// This holds a hash, but the check is a substring match and it is
-			// right to be — a key that has to be argued about is a key that
-			// eventually carries the thing it was named after.
-			"approved": prop.Content, "author": prop.Author, "surface": string(decided.Surface),
-			"author_kind": prop.AuthorKind, "note": truncate(*note, 200),
-			"alone":    strconv.FormatBool(alone),
-			"reviewed": strconv.Itoa(len(marked)),
-		},
+		Detail: detail,
 	})
 
 	pol, _ := loadApprovalPolicy(root)
@@ -748,6 +757,26 @@ func reviewApprove(root string, args []string) error {
 		w.Human("  %squilzo publish%s\n", dim, reset)
 	}
 	return nil
+}
+
+// loneGiver is by, who gave somebody their way in on their own word, when
+// there is another administrator who could have agreed to it. The only
+// administrator gives everybody their way in, and what those people approve
+// of theirs counts, though not in the day after another administrator was
+// removed (dual.Settle).
+func loneGiver(root, by string) (string, error) {
+	if by == "" {
+		return "", nil
+	}
+	pol, err := loadPolicy(root)
+	if err != nil {
+		return "", err
+	}
+	rm, err := dualStore(root).Settling(time.Now())
+	if err != nil || rm != nil || dual.OthersAdminister(pol, by) {
+		return by, err
+	}
+	return "", nil
 }
 
 // showReview prints the change an approval agrees to, as its approver is

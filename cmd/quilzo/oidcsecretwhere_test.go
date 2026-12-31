@@ -42,7 +42,7 @@ func TestOIDCStatusSaysWhereItLookedForTheSecret(t *testing.T) {
 	t.Setenv(oidcSecretEnv, "")
 	got := status(false)
 	if !strings.Contains(got, oidcSecretEnv+" is not set in this shell") ||
-		!strings.Contains(got, "quilzo serve reads it from its own environment") {
+		!strings.Contains(got, "no client secret is kept here") || strings.Contains(got, "not start") {
 		t.Errorf("the line does not say where it looked:\n%s", got)
 	}
 

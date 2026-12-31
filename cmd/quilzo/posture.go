@@ -270,6 +270,9 @@ func Observe(root, tplDir string, srv posture.ServerFacts) posture.State {
 				Key: e.Setting.Key, Value: e.Value, Why: e.Why,
 				Expired: e.Expired,
 			}
+			if e.Setting.TurnedOff != "" {
+				ws.Back = "true"
+			}
 			if e.Accepted != nil {
 				ws.Accepted, ws.Reason, ws.By = true, e.Accepted.Reason, e.Accepted.By
 			}

@@ -62,6 +62,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -265,6 +266,25 @@ func Collect(events []audit.Event, s Subject, now time.Time) ([]Entry, audit.Hea
 		out = append(out, Entry{Entry: e, Index: i, Proof: p})
 	}
 	return out, head, nil
+}
+
+// Taken is entries without the approvals that were not taken.
+//
+// A log written before an author's own try was refused in time holds that
+// try as an approval given, with no review.approve after it by the same
+// person. It is proved to be in the log as every record is, and handed to
+// an auditor it said that the author approved their own work.
+func Taken(events []audit.Event, entries []Entry) []Entry {
+	return slices.DeleteFunc(entries, func(x Entry) bool {
+		e := x.Entry
+		if e.Action != approval.AuditDecided || e.Detail["source"] != "review" {
+			return false
+		}
+		return !slices.ContainsFunc(events[x.Index+1:], func(l audit.Event) bool {
+			return l.Action == "review.approve" && l.Outcome == audit.Success && l.Principal == e.Principal &&
+				l.Detail["surface"] == e.Detail["surface"]
+		})
+	})
 }
 
 // legacy is the shape of the receipts before Format.

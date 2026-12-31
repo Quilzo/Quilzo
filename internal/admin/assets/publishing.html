@@ -64,10 +64,12 @@ what production serves is the bytes that were checked — not a copy of them.</p
   <span class="pair"><label for="p-to">To {{template "req"}}</label>
   <input id="p-to" name="to" required spellcheck="false"></span>
   <span class="pair check"><input id="p-skip" type="checkbox" name="skip" value="1"> <label for="p-skip">Skip what is between</label></span>
+  <span class="pair"><label for="p-why">Why skip it</label>
+  <input id="p-why" name="skip_reason" maxlength="200"></span>
   <button type="submit">Promote</button>
 </form>
 <p class="hint">
-  Skipping has to be asked for, and it is recorded. A pipeline that can quietly
+  Skipping has to be asked for, with a reason, and both are recorded. A pipeline that can quietly
   bypass staging is one that eventually does, in a hurry, at the worst moment.
 </p>
 

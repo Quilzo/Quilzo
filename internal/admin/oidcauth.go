@@ -35,8 +35,8 @@ import (
 type OIDC struct {
 	Provider *oidc.Provider
 	ClientID string
-	// Secret is read from the environment by the caller. It is never stored
-	// beside the data.
+	// Secret is the client secret, which the caller opens or reads from the
+	// environment. It is never shown.
 	Secret      string
 	RedirectURI string
 	// Claim is which claim becomes the principal: "email" or "sub".
@@ -408,11 +408,16 @@ func (o *OIDC) signOutURL() string {
 
 // handleOIDCStart begins a sign-in.
 func (s *Server) handleOIDCStart(w http.ResponseWriter, r *http.Request) {
-	if s.OIDC == nil {
+	st := s.openID()
+	if st.Setup == nil {
 		http.NotFound(w, r)
 		return
 	}
-	s.OIDC.start(w, r, s.oidcCookie(r), s.sessionMax())
+	if st.In == nil {
+		s.showSignIn(w, r, map[string]any{"Status": http.StatusServiceUnavailable})
+		return
+	}
+	st.In.start(w, r, s.oidcCookie(r), s.sessionMax())
 }
 
 // oidcCookie names the cookie an OIDC sign-in is bound to: __Host- where
@@ -426,8 +431,9 @@ func (s *Server) oidcCookie(r *http.Request) string {
 
 // handleOIDCCallback finishes one.
 func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
-	if s.OIDC == nil {
-		http.NotFound(w, r)
+	o := s.oidcNow()
+	if o == nil {
+		s.handleOIDCStart(w, r)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -437,7 +443,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// Spent either way: the binding is for one sign-in.
 	http.SetCookie(w, &http.Cookie{Name: cn, Value: "", Path: "/", HttpOnly: true,
 		Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	principal, proof, asked, err := s.OIDC.callback(ctx, r, cn)
+	principal, proof, asked, err := o.callback(ctx, r, cn)
 	if errors.As(err, new(unstarted)) {
 		s.refuseSignIn(w, r, err.Error(), "")
 		return
@@ -477,8 +483,8 @@ func (s *Server) oidcRefused(why, who string) {
 	if who != "" {
 		d["principal"] = who
 	}
-	if s.OIDC != nil && s.OIDC.Provider != nil {
-		d["issuer"] = s.OIDC.Provider.Discovery.Issuer
+	if set := s.openID().Setup; set != nil && set.Issuer != "" {
+		d["issuer"] = set.Issuer
 	}
 	s.audit("signin.oidc.refused", "/", d)
 }
@@ -510,7 +516,7 @@ func (s *Server) finishOIDC(w http.ResponseWriter, r *http.Request, principal st
 	s.refresh()
 	// An address is found in the policy whatever its case (policyName); a
 	// subject is an identifier the provider chose, compared exactly.
-	if s.OIDC.Claim != "sub" {
+	if set := s.openID().Setup; set == nil || set.Claim != "sub" {
 		principal = s.policyName(principal)
 	}
 	if s.suspended(principal) {
@@ -596,8 +602,8 @@ func (s *Server) ssoNext(r *http.Request, principal string, p ssoProof, asked st
 // oidcTTL is the provider's own session length or session.max, whichever
 // is shorter: the organisation's limit is never extended by a provider.
 func (s *Server) oidcTTL() time.Duration {
-	if d, max := s.OIDC.ttl(), s.sessionMax(); d < max {
-		return d
+	if o := s.oidcNow(); o != nil && o.ttl() < s.sessionMax() {
+		return o.ttl()
 	}
 	return s.sessionMax()
 }
@@ -705,10 +711,14 @@ func (s *Server) roleFor(name string) auth.Role {
 	return auth.RoleReader
 }
 
-// oidcLabel is the name on the sign-in button.
+// oidcLabel is the provider's own name, or empty.
 func (s *Server) oidcLabel() string {
-	if s.OIDC == nil {
-		return ""
+	st := s.openID()
+	switch {
+	case st.In != nil:
+		return st.In.Label
+	case st.Setup != nil:
+		return st.Setup.Label()
 	}
-	return s.OIDC.Label
+	return ""
 }

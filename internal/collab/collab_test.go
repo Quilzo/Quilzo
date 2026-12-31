@@ -90,6 +90,24 @@ func TestAnAuthorCannotApproveTheirOwnChange(t *testing.T) {
 	}
 }
 
+// An approval given with a way in the author alone gave out is the author's
+// as far as anybody can tell, and so is one from whoever a model wrote the
+// change for. Anybody else's, and one two administrators agreed to, counts.
+func TestAWayInTheAuthorGaveOutIsNotASecondPerson(t *testing.T) {
+	own := Proposal{Content: "a", Author: "dana"}
+	asked := Proposal{Content: "a", Author: "assistant", AuthorKind: "ai", OnBehalfOf: "lee", AlsoOnBehalfOf: []string{"dana"}}
+	for _, prop := range []Proposal{own, asked} {
+		if err := prop.MayApprove("kim", "Dana"); err == nil || !strings.Contains(err.Error(), "new link") {
+			t.Errorf("%+v approved with the way in dana gave kim: %v", prop, err)
+		}
+		for _, giver := range []string{"", "ned"} {
+			if err := prop.MayApprove("kim", giver); err != nil {
+				t.Errorf("%+v approved with a way in %q gave: %v", prop, giver, err)
+			}
+		}
+	}
+}
+
 func TestOnePersonClickingTwiceIsStillOnePerson(t *testing.T) {
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
 	if err := prop.Approve("sam", "yes", signed, now); err != nil {

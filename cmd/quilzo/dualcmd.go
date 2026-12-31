@@ -41,6 +41,20 @@ func proposeSecond(root string, c *Caller, kind, what string, payload any, why s
 	return proposeSecondFor(root, c, "", kind, what, payload, why)
 }
 
+// sayReadsLike warns when who reads like somebody else the policy names
+// (auth.Policy.ReadsLike). On stderr, since what is said of may be a secret
+// shown once on stdout.
+func sayReadsLike(root, who string) {
+	pol, err := loadPolicy(root)
+	if who == "" || err != nil {
+		return
+	}
+	if like := pol.ReadsLikeWords(who); like != "" {
+		n := w.Notes()
+		n.Human("%s%s%s\n", n.Yellow(), like, n.Reset())
+	}
+}
+
 // proposeSecondFor is proposeSecond for a way in for subject (a token or
 // an enrolment link), which is approved alone also when subject is an
 // administrator with no way in yet and the caller the only other one
@@ -84,6 +98,7 @@ func proposeSecondFor(root string, c *Caller, subject, kind, what string, payloa
 		return false, nil
 	}
 	w.Human("%swaiting for a second administrator%s: %s (request %s)\n", yellow, reset, what, r.ID)
+	sayReadsLike(root, r.Subject())
 	w.Human("  %sanother administrator approves it with quilzo pending approve %s%s\n", dim, r.ID, reset)
 	return false, nil
 }
@@ -253,6 +268,13 @@ func applyDual(root string, r dual.Request, by string) error {
 			return err
 		}
 		return grantSends(root, ch, r.Why, r.By, by, r.Alone, resolveCaller(root, ""))
+	case dual.SSO:
+		ch, err := dual.ReadSSO(r)
+		if err != nil {
+			return err
+		}
+		return applySSO(root, ch, &Caller{Name: r.By, Kind: audit.KindHuman, Verified: true},
+			map[string]string{"request": r.ID, "approved_by": by})
 	case dual.Token, dual.Enrol, dual.SCIMToken:
 		return nil
 	case dual.Elevate:
@@ -328,8 +350,12 @@ func cmdPending(root string, args []string) error {
 			if r.Why != "" {
 				w.Human("  %swhy: %s%s\n", dim, r.Why, reset)
 			}
+			sayReadsLike(root, r.Subject())
 			if a := r.Approvers(); a != "" {
 				w.Human("  %sapprovals would count only from: %s%s\n", dim, a, reset)
+			}
+			if e := r.Exempt(); e != "" {
+				w.Human("  %swho may still use a passkey or a token: %s%s\n", dim, e, reset)
 			}
 			if r.Kind == dual.Mapping && r.Open(now) {
 				w.Human("  %squilzo pending show %s lists the provisioning tokens it lets make administrators%s\n",
@@ -634,8 +660,12 @@ func showPending(root, id string, now time.Time) error {
 	if r.Why != "" {
 		w.Human("  %swhy: %s%s\n", dim, r.Why, reset)
 	}
+	sayReadsLike(root, r.Subject())
 	if a := r.Approvers(); a != "" {
 		w.Human("  %sapprovals would count only from: %s%s\n", dim, a, reset)
+	}
+	if e := r.Exempt(); e != "" {
+		w.Human("  %swho may still use a passkey or a token: %s%s\n", dim, e, reset)
 	}
 	if r.Kind != dual.Mapping {
 		return nil

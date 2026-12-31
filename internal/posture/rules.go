@@ -1866,7 +1866,7 @@ var rules = []Rule{
 	},
 	{
 		ID:       "config.weakened",
-		Title:    "A setting is running weaker than its default",
+		Title:    "A setting is less safe than its default, or than it was",
 		Severity: Medium,
 		Controls: []string{"CM-6", "CM-7"},
 		OWASP:    "A02:2025 Security Misconfiguration",
@@ -1884,6 +1884,9 @@ var rules = []Rule{
 					Detail:   wk.Key + " = " + wk.Value + ": " + wk.Why,
 					Fix: "quilzo config unset " + wk.Key +
 						"  # or renew the acceptance",
+				}
+				if wk.Back != "" {
+					f.Fix = "quilzo config set " + wk.Key + " " + wk.Back + "  # or renew the acceptance"
 				}
 				switch {
 				case !wk.Accepted:

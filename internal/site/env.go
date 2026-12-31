@@ -233,6 +233,17 @@ type PromotionPlan struct {
 	From   string
 	To     Env
 	Commit string
+	// Skipped is the environment before To that this goes past, or empty.
+	Skipped string
+}
+
+// NoReason is what to say when a promotion goes past an environment and
+// nobody says why, or empty.
+func (p PromotionPlan) NoReason(why string) string {
+	if p.Skipped == "" || strings.TrimSpace(why) != "" {
+		return ""
+	}
+	return fmt.Sprintf("this goes past %s, where others look first: say why", p.Skipped)
 }
 
 // IntoProduction reports whether the promotion changes what the public
@@ -273,8 +284,9 @@ func PlanPromotion(s *store.Store, envs *Envs, from, to string, allowSkip bool) 
 			"%s is not before %s in the promotion order, so this would move "+
 				"content backwards", srcName, dst.Name)
 	}
-	if !allowSkip {
-		if prev, has := envs.Previous(dst.Name); has && prev.Name != srcName {
+	skipped := ""
+	if prev, has := envs.Previous(dst.Name); has && prev.Name != srcName {
+		if skipped = prev.Name; !allowSkip {
 			return PromotionPlan{}, fmt.Errorf(
 				"%s comes after %s, not after %s.\n"+
 					"  Promoting straight to %s skips the environment that "+
@@ -288,7 +300,7 @@ func PlanPromotion(s *store.Store, envs *Envs, from, to string, allowSkip bool) 
 	if commit == "" {
 		return PromotionPlan{}, fmt.Errorf("%s holds nothing to promote", srcName)
 	}
-	return PromotionPlan{From: srcName, To: dst, Commit: commit}, nil
+	return PromotionPlan{From: srcName, To: dst, Commit: commit, Skipped: skipped}, nil
 }
 
 // Promote moves one environment's ref to whatever another one holds.

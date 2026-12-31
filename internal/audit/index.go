@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,6 +74,8 @@ type Entry struct {
 	Action    string
 	Outcome   Outcome
 	Principal string
+	// Day is the day it was written, YYYY-MM-DD in UTC, as At begins.
+	Day string
 
 	off int64
 	n   int
@@ -82,6 +85,11 @@ type Entry struct {
 	// could be made.
 	leaf   [32]byte
 	hashed bool
+}
+
+// dayOf is the day an entry's time begins with.
+func dayOf(at string) string {
+	return strings.Clone(at[:min(len(at), len(time.DateOnly))])
 }
 
 // Index is one log file, read once and then as it grows.
@@ -264,7 +272,7 @@ func (x *Index) read(line []byte, off int64, no int, chain *link, problems []Pro
 	problems = chain.checkHashed(&e, want, herr, problems)
 	sum := sha256.Sum256(line)
 	ent := &Entry{Seq: e.Seq, Action: x.intern(e.Action), Outcome: Outcome(x.intern(string(e.Outcome))),
-		Principal: x.intern(e.Principal), off: off, n: len(line)}
+		Principal: x.intern(e.Principal), Day: x.intern(dayOf(e.At)), off: off, n: len(line)}
 	copy(ent.sum[:], sum[:])
 	if leaf, err := leafOf(&e, want, herr); err == nil && len(leaf) == len(ent.leaf) {
 		copy(ent.leaf[:], leaf)
@@ -359,7 +367,7 @@ func SnapshotOfRead(events []Event, readErr error) (*Snapshot, error) {
 	s := &Snapshot{events: events, entries: make([]Entry, len(events)), report: report}
 	seen := map[string]bool{}
 	for i, e := range events {
-		s.entries[i] = Entry{Seq: e.Seq, Action: e.Action, Outcome: e.Outcome, Principal: e.Principal}
+		s.entries[i] = Entry{Seq: e.Seq, Action: e.Action, Outcome: e.Outcome, Principal: e.Principal, Day: dayOf(e.At)}
 		if !seen[e.Action] {
 			seen[e.Action] = true
 			s.actions = append(s.actions, e.Action)

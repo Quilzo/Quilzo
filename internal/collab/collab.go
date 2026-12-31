@@ -505,16 +505,17 @@ func (p Policy) Evaluate(prop Proposal, kindOf KindOf, now time.Time) Decision {
 	}
 }
 
-// Approve records an agreement given with sig, refusing the cases that
-// would make it meaningless. The signature has been checked by whoever
-// asks (approval.Approvals.Decide), so the approval holds as it is given.
-func (prop *Proposal) Approve(by, note string, sig Signature, now time.Time) error {
-	if strings.TrimSpace(by) == "" {
-		return fmt.Errorf("an approval needs a name")
-	}
-	if sig.Surface == "" || sig.Evidence == "" {
-		return fmt.Errorf("an approval is given over the hash of what it approves, with a passkey or at the console")
-	}
+// NotCounted is what the log says of an approval MayApprove refuses: whose
+// the change is stands beside it, under a key the log keeps as a code.
+const NotCounted = "their approval does not count for this change"
+
+// MayApprove is why by's approval of these bytes would not be taken, or
+// nil. giver is who gave by the way in they are using on their own word
+// (auth.Token.GivenBy), or empty: the author who holds it could be the one
+// approving. Asked before anything is signed and recorded: asked only after,
+// the author's own try stood in the log as an approval given, and went from
+// there into the proof somebody else is handed.
+func (prop Proposal) MayApprove(by, giver string) error {
 	// The author, and an approver who has, under any spelling of their
 	// name (auth.SamePerson): compared exactly, "dana" approved "Dana"'s
 	// change, and "Sam" and "sam" were two approvals.
@@ -525,6 +526,27 @@ func (prop *Proposal) Approve(by, note string, sig Signature, now time.Time) err
 		if auth.SamePerson(a.By, by) && a.Content == prop.Content && a.Holds {
 			return fmt.Errorf("%s has already approved this", by)
 		}
+	}
+	theirs := func(who string) bool { return giver != "" && auth.SamePerson(giver, who) }
+	if theirs(prop.Author) || slices.ContainsFunc(prop.ForWhom(), theirs) {
+		return fmt.Errorf("this change is %s's, who alone gave %s the way in used here, so this does not count as "+
+			"a second person: ask another administrator for a new link, and approve it with that", giver, by)
+	}
+	return nil
+}
+
+// Approve records an agreement given with sig, refusing the cases that
+// would make it meaningless. The signature has been checked by whoever
+// asks (approval.Approvals.Decide), so the approval holds as it is given.
+func (prop *Proposal) Approve(by, note string, sig Signature, now time.Time) error {
+	if strings.TrimSpace(by) == "" {
+		return fmt.Errorf("an approval needs a name")
+	}
+	if sig.Surface == "" || sig.Evidence == "" {
+		return fmt.Errorf("an approval is given over the hash of what it approves, with a passkey or at the console")
+	}
+	if err := prop.MayApprove(by, ""); err != nil {
+		return err
 	}
 	prop.Approvals = append(prop.Approvals, Approval{
 		Content: prop.Content, By: by, At: now.Unix(), Note: note,

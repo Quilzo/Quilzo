@@ -251,7 +251,7 @@ human-written.</p>
 <h2>Publish</h2>
 {{with .Staged}}<p class="notice">{{.}}</p>{{end}}
 {{with .Promote}}<form method="post" action="/publishing/promote">
-  <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">{{if .Skip}}<input type="hidden" name="skip" value="1">{{end}}
+  <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">{{if .Skip}}<input type="hidden" name="skip" value="1"><input type="hidden" name="skip_reason" value="{{.SkipReason}}">{{end}}
 {{else}}<form method="post" action="/publish">{{end}}
   {{if or (gt .Blocking 0) .Unmarked .UnmarkedHidden .Expired .ExpiredHidden .BrokenLinks}}
   <div class="field">

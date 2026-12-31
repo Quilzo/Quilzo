@@ -93,15 +93,19 @@ type Options struct {
 	AsStored bool
 }
 
+// Build is the version of the program an export says it came from. The
+// program sets it as it starts: every event said version 1, whatever wrote it.
+var Build = "dev"
+
 func (o Options) withDefaults() Options {
 	if o.Vendor == "" {
-		o.Vendor = "rsh1k"
+		o.Vendor = "Quilzo"
 	}
 	if o.Product == "" {
 		o.Product = "quilzo"
 	}
 	if o.Version == "" {
-		o.Version = "1"
+		o.Version = Build
 	}
 	return o
 }

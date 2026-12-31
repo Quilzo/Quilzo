@@ -39,28 +39,21 @@
     {{if .SSO}}
     <div class="card">
       <h2>Continue with your organisation</h2>
-      <form method="post" action="/signin/sso" class="sso-discover">
+      {{if .ByEmail}}<form method="post" action="/signin/sso" class="sso-discover">
         {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
         <div class="field"><label for="work-email">Work email {{template "req"}}</label>
           <input id="work-email" name="email" type="email" autocomplete="username" required autofocus></div>
         <button type="submit">Continue</button>
-      </form>
-      <p class="actions sso-buttons">{{range .SSO}}<a class="btn tonal" href="{{.Href}}{{with $.Next}}?next={{.}}{{end}}">Sign in with {{.Label}}</a> {{end}}</p>
+      </form>{{end}}
+      <p class="actions sso-buttons">{{range .SSO}}<a class="btn{{if $.ByEmail}} tonal{{end}}" href="{{.Href}}{{with $.Next}}?next={{.}}{{end}}">Sign in with {{.Label}}</a> {{end}}</p>
+      <p class="help">Signing in there proves who you are. What you may do here
+        is decided here, by an administrator, so an account there is not by
+        itself access to this site.</p>
     </div>
-    {{if and .Passkey (not .OIDC)}}<p class="or-divider"><span>or</span></p>{{end}}
-    {{end}}
-    {{if .OIDC}}
-    <div class="card">
-      <h2>{{if .OIDCLabel}}Sign in with {{.OIDCLabel}}{{else}}Continue with your organisation{{end}}</h2>
-      <p>You will be sent to {{if .OIDCLabel}}{{.OIDCLabel}}{{else}}your identity provider{{end}} and back here.</p>
-      <p class="actions"><a class="btn" href="/signin/oidc{{with .Next}}?next={{.}}{{end}}">{{if .OIDCLabel}}Continue with {{.OIDCLabel}}{{else}}Continue{{end}}</a></p>
-    </div>
-    <p class="help">Signing in there proves who you are. What you may do here
-      is decided by this site’s access policy, which an administrator
-      maintains — so an account with the provider is not by itself access to
-      this site.</p>
     {{if .Passkey}}<p class="or-divider"><span>or</span></p>{{end}}
     {{end}}
+    {{with .SSODown}}<p class="notice warn" role="status">Signing in with {{.}} does not work just now. Try again in a few
+      minutes, or use {{if $.Passkey}}your passkey{{else}}another way{{end}}. An administrator can see why on Single sign-on.</p>{{end}}
 
     {{if .Passkey}}
     <p class="actions"><button id="go" class="btn" type="button" data-next="{{.Next}}">Sign in with a passkey</button></p>

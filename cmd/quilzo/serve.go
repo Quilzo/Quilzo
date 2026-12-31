@@ -59,7 +59,6 @@ import (
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/medialib"
 	"github.com/quilzo/quilzo/internal/menu"
-	"github.com/quilzo/quilzo/internal/oidc"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/profile"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -625,7 +624,7 @@ func serveAdmin(root string, run adminRun) error {
 			if err != nil || c == nil {
 				return "", "", "", "", false, false
 			}
-			return c.Issuer, c.ClientID, c.RedirectURI, c.Claim,
+			return c.Issuer, c.ClientID, oidcRedirect(root, c), c.Claim,
 				c.RequireVerifiedEmail, true
 		},
 	}
@@ -1155,57 +1154,22 @@ func serveAdmin(root string, run adminRun) error {
 	// the same claims. Re-read per request rather than held in memory for the
 	// same reason tokens are: a claim made in another process has to be visible
 	// in this one or the courtesy is only a courtesy to whoever restarted last.
-	// An identity provider, if one is configured. Discovery happens at startup
-	// rather than on the first sign-in, so a misconfiguration is a failure to
-	// start rather than a person who cannot log in and no information about why.
-	if cfg, cerr := loadOIDC(root); cerr == nil && cfg != nil {
-		secret := os.Getenv(oidcSecretEnv)
-		if secret == "" {
-			return fmt.Errorf(
-				"%s is configured as the identity provider but %s is not set.\n"+
-					"  Refusing to start rather than offering a sign-in button "+
-					"that cannot work", cfg.Issuer, oidcSecretEnv)
+	// An OpenID Connect provider, where one is set up, reached beside the
+	// rest and never in its way (oidcsignin.go).
+	srv.OpenID = openIDHooks(root)
+	srv.OnSignIn = func(principal, tokenID string) {
+		issuer := ""
+		if cfg, err := loadOIDC(root); err == nil && cfg != nil {
+			issuer = cfg.Issuer
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		sso, serr := ssoClient(root)
-		if serr != nil {
-			cancel()
-			return serr
-		}
-		provider, derr := oidc.Discover(ctx, cfg.Issuer, sso)
-		cancel()
-		if derr != nil {
-			return ssoReachHint(fmt.Errorf("cannot reach the identity provider: %w", derr))
-		}
-		if err := provider.Warm(context.Background()); err != nil {
-			return ssoReachHint(fmt.Errorf("cannot read the provider's signing keys: %w", err))
-		}
-		srv.OIDC = &admin.OIDC{
-			Provider: provider, ClientID: cfg.ClientID, Secret: secret,
-			RedirectURI: cfg.RedirectURI, Claim: cfg.Claim,
-			RequireVerifiedEmail: cfg.RequireVerifiedEmail,
-			Label:                cfg.providerLabel(), Tenant: cfg.Tenant,
-			Domains: cfg.Domains, MFAACR: cfg.MFAACR, PhishingACR: cfg.PhishingACR,
-		}
-		if cfg.Provider == "google" {
-			srv.OIDC.HostedDomains = cfg.Domains
-		}
-		srv.SaveTokens = func(ts *auth.TokenStore) error {
-			return saveTokens(root, ts)
-		}
-		srv.OnSignIn = func(principal, tokenID string) {
-			record(root, audit.Record{
-				Action: "signin.oidc", Resource: "/", Outcome: audit.Success,
-				// Verified, and this is the one place that word is fully
-				// earned: the provider proved the identity cryptographically
-				// rather than it being taken from an environment variable.
-				Principal: principal, Kind: audit.KindHuman, Verified: true,
-				Detail: map[string]string{
-					"issuer": cfg.Issuer, "session": tokenID,
-				},
-			})
-		}
-		fmt.Fprintf(os.Stderr, "  %ssign-in via %s%s\n", noteDim, cfg.Issuer, noteReset)
+		record(root, audit.Record{
+			Action: "signin.oidc", Resource: "/", Outcome: audit.Success,
+			// Verified, and this is the one place that word is fully
+			// earned: the provider proved the identity cryptographically
+			// rather than it being taken from an environment variable.
+			Principal: principal, Kind: audit.KindHuman, Verified: true,
+			Detail: map[string]string{"issuer": issuer, "session": tokenID},
+		})
 	}
 
 	// Evaluations. An evaluation can take minutes with a model choosing, so
@@ -1270,29 +1234,10 @@ func serveAdmin(root string, run adminRun) error {
 	srv.SAML = &admin.SAMLAdmin{
 		Providers: func() ([]saml.Config, error) { return loadSAML(root) },
 		Fetch:     func(addr string) ([]byte, error) { return samlFetch(root, addr) },
-		Save: func(c saml.Config) error {
-			if err := saveSAML(root, c); err != nil {
-				return err
-			}
-			record(root, audit.Record{Action: "saml.add", Resource: "/", Outcome: audit.Success,
-				Principal: c.AddedBy, Kind: audit.KindHuman, Verified: true,
-				Detail: map[string]string{"provider": c.Name, "entity": c.EntityID,
-					"certs": fmt.Sprint(len(c.Certs)), "domains": strings.Join(c.Domains, ","),
-					"required": fmt.Sprint(c.Required)}})
-			return nil
+		Waits:     func(ch dual.SSOChange) (bool, error) { return ssoWaits(root, ch) },
+		Change: func(ch dual.SSOChange, by string) error {
+			return applySSO(root, ch, &Caller{Name: by, Kind: audit.KindHuman, Verified: true}, nil)
 		},
-		Remove: func(name, by string) error {
-			if err := removeSAML(root, name); err != nil {
-				return err
-			}
-			record(root, audit.Record{Action: "saml.remove", Resource: "/", Outcome: audit.Success,
-				Principal: by, Kind: audit.KindHuman, Verified: true,
-				Detail: map[string]string{"provider": name}})
-			return nil
-		},
-	}
-	if srv.SaveTokens == nil {
-		srv.SaveTokens = func(ts *auth.TokenStore) error { return saveTokens(root, ts) }
 	}
 
 	// The same content gates `quilzo publish` runs, built here because this is

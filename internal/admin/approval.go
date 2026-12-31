@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/seckit"
@@ -282,6 +283,8 @@ func (s *Server) approvalFor(p principal, draft string) approvalState {
 		}
 		if d, err := waiting.ReviewDecision(*prop); already {
 			st.Why = "You have already approved this."
+		} else if no := prop.MayApprove(p.Name, s.loneGiver(p)); no != nil {
+			st.Why = strings.ToUpper(no.Error()[:1]) + no.Error()[1:] + "."
 		} else if err != nil {
 			st.Why = err.Error()
 		} else {
@@ -440,6 +443,21 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	s.withoutScript(w, r, p, line)
 }
 
+// loneGiver is who gave p their way in on their own word, when another
+// administrator could have agreed to it or was removed a moment ago
+// (dual.OthersAdminister, dual.Settle).
+func (s *Server) loneGiver(p principal) string {
+	if p.GivenBy == "" || dual.OthersAdminister(s.PolicyNow(), p.GivenBy) {
+		return p.GivenBy
+	}
+	if s.Dual != nil && s.Dual.Store != nil {
+		if rm, err := s.Dual.Store.Settling(time.Now()); err != nil || rm != nil {
+			return p.GivenBy
+		}
+	}
+	return ""
+}
+
 // reviewToApprove is the proposal p may approve now, and the decision it
 // is: the draft as it stands, from somebody whose approval counts, who is
 // not who it is for and has not approved it. Each re-checked here rather
@@ -468,13 +486,8 @@ func (s *Server) reviewToApprove(p principal) (*collab.Proposal, approval.Decisi
 			return fail(serr)
 		}
 	}
-	for _, a := range prop.Approvals {
-		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, p.Name) {
-			return fail(errors.New(p.Name + " has already approved this"))
-		}
-	}
-	if auth.SamePerson(p.Name, prop.Author) {
-		return fail(errors.New(p.Name + " wrote this change and cannot approve it"))
+	if err := prop.MayApprove(p.Name, s.loneGiver(p)); err != nil {
+		return fail(err)
 	}
 	d, err := waiting.ReviewDecision(*prop)
 	if err != nil {
@@ -524,6 +537,13 @@ func (s *Server) handleReviewCeremony(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		// Not the refusal's own words, which may name people the log would
+		// then hold in clear.
+		detail := map[string]string{"outcome": "denied", "reason": collab.NotCounted}
+		if prop, err := s.Approvals.Current(); err == nil && prop != nil {
+			detail["author"], detail["commit"] = prop.Author, shortHash(prop.Content)
+		}
+		s.auditPub(p, "review.approve", "/", detail)
 		writeJSONError(w, http.StatusForbidden, err)
 		return
 	}
@@ -553,9 +573,13 @@ func (s *Server) handleReviewCeremony(w http.ResponseWriter, r *http.Request) {
 	}
 	marked := s.markReviewed(prop.Content, p.Name)
 	// review.approve, as `quilzo review approve` writes it.
-	s.auditPub(p, "review.approve", "/", map[string]string{
+	detail := map[string]string{
 		"commit": shortHash(prop.Content), "alone": strconv.FormatBool(alone), "surface": string(decided.Surface),
-		"reviewed": strconv.Itoa(len(marked))})
+		"reviewed": strconv.Itoa(len(marked))}
+	if p.GivenBy != "" {
+		detail["link_by"] = p.GivenBy
+	}
+	s.auditPub(p, "review.approve", "/", detail)
 	said := "Approved: your passkey signed " + string(decided.Surface) + ", the change as it is proposed."
 	writeJSON(w, map[string]any{"surface": decided.Surface, "said": said,
 		"next": signFlash(s.flashKey, "/review?m="+url.QueryEscape("recorded"))})

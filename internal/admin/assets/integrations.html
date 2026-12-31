@@ -292,18 +292,14 @@ write.</p>
   </tbody>
 </table>
 </div>
-<p class="hint">
-  The client secret is read from the environment and never from this store, so
-  it is not here to show. Changing any of this is a configuration file and a
-  restart, deliberately: a provider misconfiguration should stop the server
-  rather than produce a sign-in button that cannot work.
-</p>
+<p class="hint">Whether it works now, its client secret and any change to it are on
+  <a href="/sso">Single sign-on</a>.</p>
 {{else}}
-<p>No identity provider is configured, so the only way in is a token. That is
-  the default and it is a complete configuration.</p>
+<p>None is set up here, so people sign in with their passkey. <a href="/sso">Single
+  sign-on</a> sets one up.</p>
 {{end}}
 
-<h2>Send the audit log to a SIEM</h2>
+<h2 id="export-log">Send the audit log to a SIEM</h2>
 <form method="post" action="/integrations/siem" class="inline">
   <span class="pair"><label for="s-format">Format</label>
   <select id="s-format" name="format">

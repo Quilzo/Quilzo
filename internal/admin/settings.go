@@ -176,12 +176,13 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	second, why := dual.SettingNeedsSecond(cfg, key, next)
 
-	if r.FormValue("reset") == "1" {
+	gives, _ := cfg.GivesUp(key, next)
+	if r.FormValue("reset") == "1" && !gives {
 		if err := cfg.Unset(key); err != nil {
 			s.settingsProblem(w, r, err.Error())
 			return
 		}
-	} else if err := cfg.Set(key, value, reason, p.Name); err != nil {
+	} else if err := cfg.Set(key, next, reason, p.Name); err != nil {
 		// The acceptance path is surfaced rather than flattened into "invalid".
 		// A refusal that does not say a reason would make this work is a
 		// refusal somebody reads as "you cannot", which is not what it means.
@@ -191,7 +192,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 				s.settingsProblem(w, r, key+" is held by the organisation's policy, which cannot be read, so it is not changed until the policy is repaired")
 				return
 			}
-			s.settingsProblem(w, r, key+" = "+value+" is below the organisation's policy: "+below.Floor.Param+
+			s.settingsProblem(w, r, key+" = "+next+" is below the organisation's policy: "+below.Floor.Param+
 				" is "+below.Floor.Declared+". It may be stricter, never weaker; changing the policy is on the Organisation policy screen and takes two administrators")
 			return
 		}

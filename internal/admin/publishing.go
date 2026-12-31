@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schedule"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -149,7 +150,15 @@ func (s *Server) handlePromote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Why it is skipped, apart from the reason that waives a check: one given
+	// for going past staging must not also publish what a check refuses.
+	why := strings.TrimSpace(r.FormValue("skip_reason"))
 	plan, err := site.PlanPromotion(s.Store, envs, from, to, skip)
+	if err == nil {
+		if no := plan.NoReason(why); no != "" {
+			err = errors.New(strings.ToUpper(no[:1]) + no[1:] + ", beside the box.")
+		}
+	}
 	if err == nil && plan.IntoProduction() {
 		s.promoteByPublishing(w, r, p, plan, skip)
 		return
@@ -167,7 +176,7 @@ func (s *Server) handlePromote(w http.ResponseWriter, r *http.Request) {
 	detail := map[string]string{"from": prom.From, "to": prom.To,
 		"commit": shortHash(prom.Commit), "was": shortHash(prom.Previous)}
 	if skip {
-		detail["skipped"] = "an environment was bypassed deliberately"
+		detail["skipped"], detail["why"] = "an environment was bypassed deliberately", plaintext.Clip(why, 200, "…")
 	}
 	s.auditPub(p, "env.promote", "/", detail)
 
@@ -193,8 +202,9 @@ func (s *Server) promoteByPublishing(w http.ResponseWriter, r *http.Request, p p
 
 	detail := map[string]string{"from": plan.From, "to": plan.To.Name,
 		"commit": shortHash(plan.Commit), "was": shortHash(s.Store.GetRef(site.RefLive))}
+	why := strings.TrimSpace(r.FormValue("skip_reason"))
 	if skip {
-		detail["skipped"] = "an environment was bypassed deliberately"
+		detail["skipped"], detail["why"] = "an environment was bypassed deliberately", plaintext.Clip(why, 200, "…")
 	}
 	if plan.To.Ref != site.RefLive {
 		msg := fmt.Sprintf("%s is served from the ref %q, and publishing moves %q.",
@@ -222,7 +232,7 @@ func (s *Server) promoteByPublishing(w http.ResponseWriter, r *http.Request, p p
 		s.auditPub(p, "env.promote", "/", map[string]string{
 			"from": plan.From, "to": plan.To.Name, "outcome": "denied",
 			"reason": "a check publishing makes"})
-		s.showRefusal(w, r, refusal, map[string]any{"From": plan.From, "To": plan.To.Name, "Skip": skip})
+		s.showRefusal(w, r, refusal, map[string]any{"From": plan.From, "To": plan.To.Name, "Skip": skip, "SkipReason": why})
 		return
 	}
 	// The design the checks rendered through goes live with the pages, as

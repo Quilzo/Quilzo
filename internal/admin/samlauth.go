@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/oidc"
 	"github.com/quilzo/quilzo/internal/saml"
 )
 
@@ -52,9 +54,11 @@ type SAMLAdmin struct {
 	Providers func() ([]saml.Config, error)
 	// Fetch reads metadata from an address, through the egress policy.
 	Fetch func(addr string) ([]byte, error)
-	// Save and Remove change the configuration; both are recorded.
-	Save   func(c saml.Config) error
-	Remove func(name, by string) error
+	// Waits reports whether a change to a provider, SAML's or OpenID
+	// Connect's, takes a second administrator, and Change makes it and
+	// records it.
+	Waits  func(ch dual.SSOChange) (bool, error)
+	Change func(ch dual.SSOChange, by string) error
 }
 
 type samlPending struct {
@@ -423,16 +427,18 @@ type ssoProviderRow struct {
 	Name, Label, Href string
 }
 
-// ssoChoices are the SAML providers, for the sign-in page.
+// ssoChoices are the ways in through the organisation, for the sign-in page:
+// one list, each with its provider's name, whichever protocol it speaks.
+// There were two parts, both headed "Continue with your organisation".
 func (s *Server) ssoChoices() []ssoProviderRow {
-	if s.SAML == nil || s.SAML.Providers == nil {
-		return nil
-	}
-	all, err := s.SAML.Providers()
-	if err != nil {
-		return nil
+	var all []saml.Config
+	if s.SAML != nil && s.SAML.Providers != nil {
+		all, _ = s.SAML.Providers()
 	}
 	var out []ssoProviderRow
+	if st := s.openID(); st.In != nil {
+		out = append(out, ssoProviderRow{Label: st.name(), Href: "/signin/oidc"})
+	}
 	for _, c := range all {
 		out = append(out, ssoProviderRow{Name: c.Name, Label: label(&c), Href: "/signin/saml/" + c.Name})
 	}
@@ -474,19 +480,9 @@ func (s *Server) handleSSODiscover(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if s.OIDC != nil {
-		if _, d, ok := strings.Cut(strings.ToLower(addr), "@"); ok {
-			for _, want := range s.OIDC.Domains {
-				if strings.EqualFold(d, want) {
-					name := s.oidcLabel()
-					if name == "" {
-						name = "your organisation"
-					}
-					onward("/signin/oidc"+carry, name)
-					return
-				}
-			}
-		}
+	if st := s.openID(); st.In != nil && st.Setup != nil && st.Setup.Owns(addr) {
+		onward("/signin/oidc"+carry, st.name())
+		return
 	}
 	signInAgain(w, r, "nosso")
 }
@@ -494,6 +490,12 @@ func (s *Server) handleSSODiscover(w http.ResponseWriter, r *http.Request) {
 // ssoRequired names the provider somebody must use, or "" if they may sign
 // in with a token or a passkey.
 func (s *Server) ssoRequired(principal string) string {
+	// Compulsory once its client secret is here. Without it nobody can sign
+	// in that way at all, as in a store just put online or opened from a
+	// backup, and whoever has to give it could not get in to do so.
+	if st := s.openID(); st.Setup != nil && !st.NoSecret && st.Setup.MustUse(principal) {
+		return st.name()
+	}
 	if s.SAML == nil || s.SAML.Providers == nil {
 		return ""
 	}
@@ -544,9 +546,16 @@ func (s *Server) handleSSO(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderSSO(w http.ResponseWriter, r *http.Request, p principal, preview map[string]any) {
 	data := map[string]any{"Title": "Single sign-on", "Nav": "sso", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Preview": preview,
-		"OIDC": s.OIDC != nil, "OIDCLabel": s.oidcLabel(), "Presets": samlPresetRows()}
-	if s.OIDC != nil {
-		data["OIDCDomains"] = strings.Join(s.OIDC.Domains, ", ")
+		"Presets": samlPresetRows(), "Two": !s.onlyAdministrator(p.Name), "CanOpenID": s.OpenID != nil}
+	st := s.openID()
+	set := oidc.Setup{Provider: "google", RequireVerifiedEmail: true}
+	if st.Setup != nil {
+		set = *st.Setup
+	}
+	data["OpenID"], data["Set"] = st, set
+	data["OpenIDName"] = st.name()
+	if data["Back"] = st.Redirect; st.Redirect == "" {
+		data["Back"] = s.ownOrigin(r) + oidc.CallbackPath
 	}
 	if s.SAML == nil || s.SAML.Providers == nil {
 		data["Unavailable"] = "This build was started without SAML."
@@ -611,22 +620,34 @@ func (s *Server) handleSSOAct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this token is read-only", http.StatusForbidden)
 		return
 	}
-	if s.SAML == nil || s.SAML.Save == nil {
-		http.Error(w, "this build has no SAML", http.StatusServiceUnavailable)
-		return
-	}
 	back := func(key, msg string) {
 		http.Redirect(w, r, "/sso?"+url.Values{key: {msg}}.Encode(), http.StatusSeeOther)
 	}
 	switch r.FormValue("do") {
 	case "remove":
 		name := r.FormValue("name")
-		if err := s.SAML.Remove(name, p.Name); err != nil {
+		done := name + " is removed. Nobody can sign in through it."
+		if name == "oidc" {
+			done = "It is removed. Nobody can sign in through it."
+		}
+		msg, err := s.ssoChange(p, dual.SSOChange{Remove: name}, done)
+		if err != nil {
 			back("e", err.Error())
 			return
 		}
-		back("m", name+" is removed. Nobody can sign in through it.")
+		back("m", msg)
+	case "openid":
+		msg, err := s.openIDForm(r, p)
+		if err != nil {
+			back("e", err.Error())
+			return
+		}
+		back("m", msg)
 	case "add":
+		if s.SAML == nil {
+			http.Error(w, "this build has no SAML", http.StatusServiceUnavailable)
+			return
+		}
 		c, meta, err := s.samlFromForm(r)
 		if err != nil {
 			back("e", err.Error())
@@ -648,11 +669,12 @@ func (s *Server) handleSSOAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.Added, c.AddedBy = time.Now().Unix(), p.Name
-		if err := s.SAML.Save(c); err != nil {
+		msg, err := s.ssoChange(p, dual.SSOChange{SAML: &c}, label(&c)+" is set up. Give it the values below, then try signing in.")
+		if err != nil {
 			back("e", err.Error())
 			return
 		}
-		back("m", label(&c)+" is set up. Give it the values below, then try signing in.")
+		back("m", msg)
 	default:
 		http.NotFound(w, r)
 	}

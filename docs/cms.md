@@ -4914,6 +4914,13 @@ approving again. `--humans N` says how many of the approvals have to be
 people's, so two programs cannot agree with each other. A model approves
 nothing.
 
+An author cannot be the second person under another name either. While changes
+need approvals, a token or an enrolment link for somebody else who may publish
+takes two administrators, as an administrator's own always does. And an approval
+given with a way in that the change's author alone gave out is refused, and says
+to ask another administrator for a new link. With one administrator there is
+nobody else to ask, so none of this waits.
+
 ### Publish later, and try it somewhere first
 
 **On a date.** `quilzo schedule add 48h`, or the Publishing screen, publishes at
@@ -4936,7 +4943,8 @@ quilzo env promote staging production     # exactly what staging shows
 ```
 
 From then on production takes only what staging holds. Going past that is asked
-for by name (`--skip`, or the box on Publishing) and recorded.
+for by name (`--skip`, or the box on Publishing), with a reason, and both are
+recorded.
 
 ### Working on the same site at the same time
 
@@ -5190,14 +5198,29 @@ password is ever set. What the store keeps is public keys, and a copy of it lets
 nobody sign in as anybody. A sign-in unlike the person's own (impossible travel,
 a session copied to another device) gets no session until a passkey confirms it.
 
-**OpenID Connect** against whatever your organisation already runs:
-`quilzo oidc configure --issuer ... --client-id ...`, with PKCE. `quilzo oidc check`
-talks to the provider and reports what it offers.
+**OpenID Connect** against whatever your organisation already runs, on the
+Single sign-on screen or with `quilzo oidc configure --issuer ... --client-id ...`
+and PKCE. Its client secret goes in on the same screen, or with `quilzo oidc
+secret`, and is kept sealed for that one provider; `QUILZO_OIDC_SECRET`, where it
+is set, wins. `quilzo oidc check` talks to the provider and reports what it
+offers. While the provider does not answer, or its secret is missing, Quilzo runs
+all the same: the sign-in page leaves its button out, Today and Single sign-on
+say why, the log has it once, and it is tried again every minute. `quilzo oidc
+remove` takes it away.
 
 **SAML**, for the providers that speak only that:
 `quilzo saml add NAME --metadata F --url U`, with a preset for each common console (`quilzo saml
-presets`). A response nobody signed is refused. Single sign-on can be required,
-with named break-glass accounts.
+presets`). A response nobody signed is refused.
+
+Either of the two can be **the only way in** for the people of its domains
+(`--required`), with people named who may still use a passkey or a token
+(`--break-glass`). OpenID Connect asks for at least one, and does not hold anybody
+to it while its client secret is missing.
+
+Whoever holds a provider's key can sign anybody in as anybody, so **setting one up
+or changing it takes two administrators**: one asks, and another sees its address,
+its key and its domains, and approves on Team. Taking away a provider nobody has
+to use takes one, so it can be shut the moment its key is stolen.
 
 **SCIM provisioning** from Okta, Entra and others: `quilzo scim token`, then
 `quilzo scim map GROUP ROLE` for what each of their groups means here. It signs
@@ -5209,7 +5232,9 @@ person's own**. A token is issued for a job and can do that job only.
 `quilzo token stale` finds the ones nobody has used.
 
 **Roles**, from reader to admin, scoped to a path, and a deny wins wherever it
-sits.
+sits. A name with a mark in it that nobody can see is refused. Where a name reads
+like another's here, in letters another alphabet draws the same or in other
+capitals, Team and the request for a second administrator say so.
 `quilzo auth explain WHO ACTION` answers *why* somebody can or cannot do a thing,
 which is the question that actually gets asked, and it answers it by evaluating
 the real policy rather than by describing it.
@@ -5589,7 +5614,8 @@ programs that read one.)
 
 A setting that makes the installation weaker asks for a reason
 (`quilzo config set KEY VALUE --accept-risk "why"`), and most take a second
-administrator.
+administrator. So does turning `agents.go_live` or `compliance.ai_act` off once it
+is on, and the scan reports it until it is on again.
 
 ### The log writer, which also signs for the log
 
@@ -5843,7 +5869,8 @@ so somebody who finds a flaw in your site knows whom to tell.
 - `quilzo siem ocsf` (or `cef`, `jsonl`) exports the audit log, with an envelope
   that shows whether anything was changed. People are written as a code unless
   you ask for names, and asking is recorded. `quilzo auditlog export -o FILE`
-  writes the whole log as it is stored.
+  writes the whole log as it is stored. The Audit log screen narrows it by day,
+  and an export downloads from Integrations.
 - **As it is written:** set `siem.stream.url`, and the log goes there every
   fifteen seconds while the admin runs, in signed batches that prove nothing is
   missing (OCSF, signed with RFC 9421). `quilzo siem stream status` says how far
@@ -5851,8 +5878,9 @@ so somebody who finds a flaw in your site knows whom to tell.
   with. [A Falco plugin](../integrations/falco/README.md) can receive it.
 - **Traces:** `telemetry.otlp_endpoint` sends each agent run and model call as
   OpenTelemetry.
-- One act has one name in the log, whichever screen or command did it, so
-  `auth.granted` is every grant. A web address is written without its password,
+- One act has one name in the log, whichever screen or command did it, and
+  whether it was done or refused, so `auth.granted` is every grant and every
+  grant somebody tried without the right to. A web address is written without its password,
   its query or a webhook's secret path.
 - A control that failed is sent as a finding about the control and not as a
   refused request.

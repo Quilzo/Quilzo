@@ -76,6 +76,11 @@ type Setting struct {
 	// refuses the whole value for one, so `quilzo config list --json`,
 	// `config show` and `config explain` wrote nothing and exited 0.
 	Weaker func(value string) (bool, string) `json:"-"`
+	// TurnedOff is what is given up when a protection that starts off, and
+	// was turned on, is turned off again. Its default is not weaker than
+	// itself, so Weaker has nothing to say of it, and one person could turn
+	// it off with no reason and nothing reported it.
+	TurnedOff string `json:",omitempty"`
 	// Controls and OWASP tie the setting to the frameworks an enterprise is
 	// audited against, so a reviewer can find it from their side.
 	Controls []string
@@ -495,7 +500,7 @@ func (c *Config) Set(key, value, reason, by string) error {
 		return e
 	}
 
-	if weaker, why := s.IsWeaker(value); weaker {
+	if weaker, why := c.GivesUp(key, value); weaker {
 		if strings.TrimSpace(reason) == "" {
 			return &ErrNeedsAcceptance{Key: key, Value: value, Why: why}
 		}
@@ -550,6 +555,27 @@ func (c *Config) Put(key, value, reason, by string) error {
 	return nil
 }
 
+// GivesUp reports whether setting key to value gives up security as the
+// configuration stands, and what: a value weaker than the default, or a
+// protection turned off that is on now. One turned off before still counts,
+// or saying it twice would drop the reason and the report.
+func (c *Config) GivesUp(key, value string) (bool, string) {
+	s, ok := Lookup(key)
+	if !ok {
+		return false, ""
+	}
+	if weaker, why := s.IsWeaker(value); weaker {
+		return true, why
+	}
+	if on, err := strconv.ParseBool(value); s.TurnedOff == "" || err != nil || on {
+		return false, ""
+	}
+	if !c.Bool(key) && c.acceptance(key) == nil {
+		return false, ""
+	}
+	return true, s.TurnedOff
+}
+
 // Unset returns a setting to its default.
 func (c *Config) Unset(key string) error {
 	s, ok := Lookup(key)
@@ -558,6 +584,9 @@ func (c *Config) Unset(key string) error {
 	}
 	if e := c.belowFloor(key, s.Default); e != nil {
 		return e
+	}
+	if gives, why := c.GivesUp(key, s.Default); gives {
+		return &ErrNeedsAcceptance{Key: key, Value: s.Default, Why: why}
 	}
 	delete(c.file.Values, key)
 	c.dropAcceptance(key)
@@ -612,7 +641,11 @@ func (c *Config) Effectives() []Effective {
 	for _, s := range settings {
 		v := c.Raw(s.Key)
 		e := Effective{Setting: s, Value: v, Overriden: !c.IsDefault(s.Key), Floors: c.floors[s.Key]}
-		e.Weaker, e.Why = s.IsWeaker(v)
+		if e.Weaker, e.Why = s.IsWeaker(v); !e.Weaker && !c.Bool(s.Key) {
+			if gives, why := c.GivesUp(s.Key, v); gives {
+				e.Weaker, e.Why = true, why
+			}
+		}
 		if a := c.acceptance(s.Key); a != nil {
 			e.Accepted = a
 			if until, err := time.Parse(time.RFC3339, a.Until); err == nil {
@@ -633,7 +666,8 @@ func (c *Config) acceptance(key string) *AcceptedRisk {
 	return nil
 }
 
-// Weakened returns the settings currently running weaker than their default.
+// Weakened returns the settings currently running weaker than their
+// default, and the protections that were on and were turned off.
 //
 // This is what the posture scan reports on. A value that was weakened by
 // editing the file directly appears here with no acceptance, which is the

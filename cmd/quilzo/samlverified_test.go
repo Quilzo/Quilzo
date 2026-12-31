@@ -39,7 +39,7 @@ func TestAKeycloakProviderSignsInOnlyAddressesItVerified(t *testing.T) {
 		t.Helper()
 		args := append([]string{name, "--metadata", meta, "--url", "https://admin.qz.test",
 			"--preset", "keycloak", "--domain", "qz.test", "--fingerprint", fp}, more...)
-		if _, err := samlAdd(root, args); err != nil {
+		if err := samlAdd(root, resolveCaller(root, ""), args); err != nil {
 			t.Fatal(err)
 		}
 		c, err := findSAML(root, name)
@@ -96,7 +96,7 @@ func TestAKeycloakProviderSignsInOnlyAddressesItVerified(t *testing.T) {
 func TestAKeycloakAddedBeforeItWasAskedIsReported(t *testing.T) {
 	root := connectStore(t)
 	meta, fp := keycloakDescriptor(t)
-	if _, err := samlAdd(root, []string{"kc", "--metadata", meta, "--url", "https://admin.qz.test",
+	if err := samlAdd(root, resolveCaller(root, ""), []string{"kc", "--metadata", meta, "--url", "https://admin.qz.test",
 		"--preset", "keycloak", "--domain", "qz.test", "--fingerprint", fp}); err != nil {
 		t.Fatal(err)
 	}

@@ -20,13 +20,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/saml"
 	"github.com/quilzo/quilzo/internal/xmldsig"
 )
@@ -84,30 +87,19 @@ func samlServer(t *testing.T, edit func(*saml.Config)) (*Server, string) {
 			defer mu.Unlock()
 			return append([]saml.Config(nil), saved...), nil
 		},
-		Save: func(c saml.Config) error {
+		Change: func(ch dual.SSOChange, by string) error {
 			mu.Lock()
 			defer mu.Unlock()
-			for i := range saved {
-				if saved[i].Name == c.Name {
-					saved[i] = c
-					return nil
-				}
+			saved = slices.DeleteFunc(saved, func(c saml.Config) bool {
+				return c.Name == ch.Remove || ch.SAML != nil && c.Name == ch.SAML.Name
+			})
+			if ch.SAML != nil {
+				saved = append(saved, *ch.SAML)
 			}
-			saved = append(saved, c)
 			return nil
 		},
-		Remove: func(name, by string) error {
-			mu.Lock()
-			defer mu.Unlock()
-			for i := range saved {
-				if saved[i].Name == name {
-					saved = append(saved[:i], saved[i+1:]...)
-					return nil
-				}
-			}
-			return fmt.Errorf("no %s", name)
-		},
 	}
+	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(t.TempDir(), "dual.json")}}
 	if err := srv.Policy.Grant(auth.Binding{Principal: "dana.reyes@northwind.example", Role: auth.RoleAuthor, Resource: "/"}); err != nil {
 		t.Fatal(err)
 	}

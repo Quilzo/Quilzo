@@ -110,6 +110,16 @@ func TestSkippingAnEnvironmentMustBeAskedFor(t *testing.T) {
 		t.Errorf("the refusal does not say how to proceed: %v", err)
 	}
 
+	// What is passed over is named, so whoever asks can ask why; nothing is
+	// asked of a promotion that passes nothing over.
+	if p, err := PlanPromotion(s, e, "draft", "production", true); err != nil || p.Skipped != "staging" ||
+		p.NoReason(" ") == "" || p.NoReason("the shop is shut today") != "" {
+		t.Errorf("skipping staging: %+v %v", p, err)
+	}
+	if p, err := PlanPromotion(s, e, "draft", "staging", true); err != nil || p.NoReason("") != "" {
+		t.Errorf("skipping nothing: %+v %v", p, err)
+	}
+
 	if _, err := Promote(s, e, "draft", "production", true); err != nil {
 		t.Fatalf("--skip did not work: %v", err)
 	}

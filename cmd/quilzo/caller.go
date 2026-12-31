@@ -62,6 +62,9 @@ type Caller struct {
 	// program's credential" said of ada's token that the person ada was
 	// refused for.
 	Credential string
+	// GivenBy is who gave the caller that token on their own word
+	// (auth.Token.GivenBy).
+	GivenBy string
 	// Remote marks a caller at the agent interface over HTTP, and Grant the
 	// app consent its token came from, when it came from one. See
 	// agentinterface.go.
@@ -258,7 +261,7 @@ func resolveCaller(root, explicitToken string) *Caller {
 	}
 	return withActor(&Caller{
 		Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
-		Limits: tok.Scope, Kind: kind, Verified: true, Credential: tok.Name,
+		Limits: tok.Scope, Kind: kind, Verified: true, Credential: tok.Name, GivenBy: tok.GivenBy,
 	}, *tok)
 }
 

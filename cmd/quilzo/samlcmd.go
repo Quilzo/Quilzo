@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
-	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/saml"
 )
 
@@ -183,18 +183,7 @@ func cmdSAML(root string, args []string) error {
 		}
 		return samlShow(c)
 	case "add":
-		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-			return fmt.Errorf("setting up single sign-on decides who can become an administrator, "+
-				"so it is for an administrator of the whole site: %w", err)
-		}
-		c, err := samlAdd(root, args[1:])
-		if err != nil {
-			return err
-		}
-		return recordE(root, caller.auditRecord("saml.add", "/", audit.Success, map[string]string{
-			"provider": c.Name, "entity": c.EntityID, "certs": fmt.Sprint(len(c.Certs)),
-			"domains": strings.Join(c.Domains, ","), "required": fmt.Sprint(c.Required),
-			"verified_attribute": c.VerifiedAttribute, "allow_unverified": fmt.Sprint(c.AllowUnverified)}))
+		return samlAdd(root, caller, args[1:])
 	case "remove":
 		if len(args) < 2 {
 			return samlUsage()
@@ -204,15 +193,12 @@ func cmdSAML(root string, args []string) error {
 		if _, err := positionals(args[1:], 1); err != nil {
 			return err
 		}
-		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-			return fmt.Errorf("removing single sign-on is for an administrator of the whole site: %w", err)
-		}
-		if err := removeSAML(root, args[1]); err != nil {
+		done, err := changeSSO(root, caller, dual.SSOChange{Remove: args[1]})
+		if err != nil || !done {
 			return err
 		}
 		w.Human("removed %s; nobody can sign in through it\n", args[1])
-		return recordE(root, caller.auditRecord("saml.remove", "/", audit.Success,
-			map[string]string{"provider": args[1]}))
+		return nil
 	}
 	return samlUsage()
 }
@@ -266,9 +252,12 @@ func samlShow(c *saml.Config) error {
 	return nil
 }
 
-func samlAdd(root string, args []string) (*saml.Config, error) {
+func samlAdd(root string, caller *Caller, args []string) error {
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+		return err
+	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return nil, samlUsage()
+		return samlUsage()
 	}
 	name := args[0]
 	fs := flag.NewFlagSet("saml add", flag.ContinueOnError)
@@ -289,10 +278,10 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 	phishing := fs.String("phishing-resistant-context", "",
 		"AuthnContext classes that mean a method that cannot be phished was used, comma-separated; whoever approves a decision needs one, or a passkey")
 	if err := parseFlags(fs, args[1:], nil, 0); err != nil {
-		return nil, err
+		return err
 	}
 	if *meta == "" || *adminURL == "" {
-		return nil, samlUsage()
+		return samlUsage()
 	}
 	var raw []byte
 	var err error
@@ -304,22 +293,22 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 		raw, err = atomicfile.Read(*meta)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading the metadata: %w", err)
+		return fmt.Errorf("reading the metadata: %w", err)
 	}
 	m, err := saml.ParseMetadata(raw)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	c := saml.Config{Name: name, URL: strings.TrimRight(*adminURL, "/"), EntityID: m.EntityID,
 		SSOURL: m.SSOURL, Principal: *principal, Required: *required, Preset: *preset}
 	if p, ok := saml.Presets[*preset]; ok {
 		c.UsePreset(p)
 	} else if *preset != "" {
-		return nil, fmt.Errorf("%q is not a preset; quilzo saml presets lists them", *preset)
+		return fmt.Errorf("%q is not a preset; quilzo saml presets lists them", *preset)
 	}
 	switch {
 	case *verifiedAttr != "" && *allowUnverified:
-		return nil, errors.New("--verified-attribute requires the address to be verified and " +
+		return errors.New("--verified-attribute requires the address to be verified and " +
 			"--allow-unverified-email takes it unverified; give one")
 	case *verifiedAttr != "":
 		c.VerifiedAttribute = strings.TrimSpace(*verifiedAttr)
@@ -354,7 +343,7 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 		c.Certs = append(c.Certs, base64.StdEncoding.EncodeToString(cert.Raw))
 	}
 	if err := c.Validate(); err != nil {
-		return nil, err
+		return err
 	}
 	if !match {
 		// The decision a person makes: nothing is saved until they have
@@ -366,20 +355,25 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 			w.Human("  %s\n", fp)
 		}
 		w.Human("\nthen run the same command again with --fingerprint and that value.\n")
-		return nil, errors.New("not saved: the certificate has not been confirmed")
+		return errors.New("not saved: the certificate has not been confirmed")
 	}
 	if existing, _ := findSAML(root, name); existing != nil && !*replace {
-		return nil, fmt.Errorf("%s is already set up; add --replace to change it", name)
+		return fmt.Errorf("%s is already set up; add --replace to change it", name)
 	}
 	if m.WantsSignedRequests {
 		w.Human("%snote: the metadata asks for signed requests; Quilzo sends unsigned ones, so turn "+
 			"that requirement off for this application at the provider%s\n", dim, reset)
 	}
-	c.Added, c.AddedBy = time.Now().Unix(), resolveCaller(root, "").Name
-	if err := saveSAML(root, c); err != nil {
-		return nil, err
+	c.Added, c.AddedBy = time.Now().Unix(), caller.Name
+	done, err := changeSSO(root, caller, dual.SSOChange{SAML: &c})
+	if err != nil {
+		return err
 	}
-	w.Human("set up %s%s%s. Give the identity provider:\n", bold, name, reset)
+	if !done {
+		w.Human("Once it is approved, give the identity provider:\n")
+	} else {
+		w.Human("set up %s%s%s. Give the identity provider:\n", bold, name, reset)
+	}
 	w.Human("  entity ID   %s\n  ACS URL     %s\n  metadata    %s\n", c.ServiceEntityID(), c.ACS(), c.MetadataURL())
-	return &c, nil
+	return nil
 }

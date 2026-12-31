@@ -46,8 +46,8 @@ func TestPromotingIntoProductionOnTheScreenTakesThePublishChecks(t *testing.T) {
 	if w := postForm(t, srv, "/publish", token, "reason=go"); w.Code == http.StatusOK {
 		t.Fatal("control: Publish did not refuse")
 	}
-	promote(url.Values{"from": {"draft"}, "to": {"production"}, "skip": {"1"}})
-	promote(url.Values{"from": {"draft"}, "to": {"production"}, "skip": {"1"}, "reason": {"go"}})
+	promote(url.Values{"from": {"draft"}, "to": {"production"}, "skip": {"1"}, "skip_reason": {"a test"}})
+	promote(url.Values{"from": {"draft"}, "to": {"production"}, "skip": {"1"}, "skip_reason": {"a test"}, "reason": {"go"}})
 	if live := srv.Store.GetRef(site.RefLive); live != "" {
 		t.Fatal("the Publishing screen put an unchecked draft live")
 	}

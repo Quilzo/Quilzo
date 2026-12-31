@@ -7,7 +7,7 @@
 
 {{if .Weakened}}
 <div class="card bad weakened">
-  <p><strong>{{plural (len .Weakened) "setting is" "settings are"}} running weaker than the default.</strong></p>
+  <p><strong>{{plural (len .Weakened) "setting is" "settings are"}} less safe than the default, or than before.</strong></p>
   <ul>
   {{range .Weakened}}
     <li><code>{{.Setting.Key}}</code> = {{.Shown}} &mdash; {{.Why}}
@@ -39,7 +39,7 @@
 <summary>
   <h2>{{.Label}}</h2>
   <span class="hint">{{len .Items}} setting{{if ne (len .Items) 1}}s{{end}}{{if .Changed}}, {{.Changed}} changed{{end}}</span>
-  {{if .HasWeaker}}<span class="pill warn">weaker than default</span>{{end}}
+  {{if .HasWeaker}}<span class="pill warn">less safe</span>{{end}}
   <span class="chev">{{icon "expand_more"}}</span>
 </summary>
 <div class="table-wrap">
@@ -67,7 +67,7 @@
         <input type="hidden" name="key" value="{{.Setting.Key}}">
         <input name="value" value="{{.Shown}}" size="10" spellcheck="false"
           aria-label="Value for {{.Setting.Key}}">
-        {{if .Setting.Weaker}}<input name="reason" placeholder="Reason"
+        {{if or .Setting.Weaker .Setting.TurnedOff}}<input name="reason" placeholder="Reason"
           size="14" aria-label="Reason for weakening {{.Setting.Key}}">{{end}}
         <button type="submit">Set</button>
       </form>
@@ -75,6 +75,8 @@
       <form method="post" action="/settings/save" class="inline">
         <input type="hidden" name="key" value="{{.Setting.Key}}">
         <input type="hidden" name="reset" value="1">
+        {{if .Setting.TurnedOff}}<input name="reason" placeholder="Reason"
+          size="14" aria-label="Reason for resetting {{.Setting.Key}}">{{end}}
         <button type="submit" class="btn-text">Reset<span class="visually-hidden"> {{.Setting.Key}}</span></button>
       </form>
       {{end}}
@@ -89,7 +91,8 @@
 {{end}}
 
 <p class="hint">
-  A setting weaker than its default is allowed and needs a reason. The reason
+  A setting weaker than its default is allowed and needs a reason, and so does
+  turning some protections off once they are on. The reason
   goes in the audit log, lapses after {{.Days}} days, and is reported by the
   security posture until it is changed back or renewed. Nothing here is
   forbidden and nothing is silent.

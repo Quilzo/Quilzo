@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -237,6 +238,29 @@ func Privileged(bindings []auth.Binding) bool {
 	return false
 }
 
+// WayInNeedsSecond reports whether a way in for somebody else (a token, or a
+// link that adds a passkey) waits for a second administrator: for whoever
+// administers anything always, and for whoever may publish while a change
+// needs approvals, which publishing's permission is what counts for. An
+// administrator who writes a change and holds a colleague's way in is the
+// author and the second person at once.
+func WayInNeedsSecond(held []auth.Binding, approvals bool) bool {
+	return Privileged(held) || approvals && slices.ContainsFunc(held, func(b auth.Binding) bool {
+		return !b.Deny && (b.Role.AtLeast(auth.RolePublisher) || b.Permission == auth.ActPublish)
+	})
+}
+
+// OthersAdminister reports whether somebody besides who administers the
+// whole site, who could have agreed to what who did alone.
+func OthersAdminister(pol *auth.Policy, who string) bool {
+	for name := range Administrators(pol) {
+		if !auth.SamePerson(name, who) {
+			return true
+		}
+	}
+	return false
+}
+
 // Lowering are the settings whose every decrease waits for a second
 // administrator, because each is how many people a change needs.
 var Lowering = []string{"review.required_approvals", "approval.required_humans"}
@@ -261,13 +285,12 @@ func AppliesAbove(c *config.Config, approvals, people int) map[string]string {
 }
 
 // SettingNeedsSecond says why a setting's new value waits for a second
-// administrator: weaker than the default, or fewer people needed for a
-// change than now (c is the configuration as it stands).
+// administrator: weaker than the default, a protection turned off that is
+// on now, or fewer people needed for a change than now (c is the
+// configuration as it stands).
 func SettingNeedsSecond(c *config.Config, key, value string) (bool, string) {
-	if s, ok := config.Lookup(key); ok {
-		if weaker, why := s.IsWeaker(value); weaker {
-			return true, why
-		}
+	if gives, why := c.GivesUp(key, value); gives {
+		return true, why
 	}
 	for _, k := range Lowering {
 		if k != key {
@@ -386,6 +409,15 @@ func (r Request) Approvers() string {
 		return ""
 	}
 	return strings.Join(ch.Approvers, ", ")
+}
+
+// Subject is who a request is about, or empty.
+func (r Request) Subject() string {
+	about := r.About()
+	if s := about["subject"]; s != "" {
+		return s
+	}
+	return about["for"]
 }
 
 // Open reports whether a request still waits for a decision at now.

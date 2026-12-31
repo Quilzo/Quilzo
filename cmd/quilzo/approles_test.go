@@ -165,10 +165,10 @@ func TestAnUpgradeChangesWhatARolesHoldersMayDo(t *testing.T) {
 // only for one an installed feature declares.
 func TestAProvisionedGroupCanBeARoleInAnApp(t *testing.T) {
 	root := labSite(t)
-	if err := validMapping(root, "lab-samples/cleaner"); err == nil {
+	if err := validMapping(root, "lab", "lab-samples/cleaner"); err == nil {
 		t.Error("a group was mapped to a role nobody declares")
 	}
-	if err := validMapping(root, "lab-samples/technician"); err != nil {
+	if err := validMapping(root, "lab", "lab-samples/technician"); err != nil {
 		t.Fatal(err)
 	}
 	_ = scimStore(root).Update(func(st *scim.State) error { return nil })

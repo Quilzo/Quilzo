@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -160,6 +161,14 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	action := audit.Canonical(strings.TrimSpace(q.Get("action")))
 	outcome := strings.TrimSpace(q.Get("outcome"))
 	who := strings.TrimSpace(q.Get("who"))
+	// A day typed where the browser has no calendar may be anything: what is
+	// not a day is left out and said, rather than answered with nothing.
+	from, to, badDay := strings.TrimSpace(q.Get("from")), strings.TrimSpace(q.Get("to")), false
+	for _, d := range []*string{&from, &to} {
+		if _, err := time.Parse(time.DateOnly, *d); err != nil && *d != "" {
+			*d, badDay = "", true
+		}
+	}
 	offset := 0
 	if v := q.Get("offset"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -173,7 +182,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	var data map[string]any
 	var err error
 	for try := 0; try < 2; try++ {
-		if data, err = s.logPage(action, outcome, who, offset); !errors.Is(err, audit.ErrChanged) {
+		if data, err = s.logPage(logFilter{action: action, outcome: outcome, who: who, from: from, to: to}, offset); !errors.Is(err, audit.ErrChanged) {
 			break
 		}
 	}
@@ -189,7 +198,9 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	for k, v := range map[string]any{
 		"Nav":   "logs",
 		"Title": "Audit log", "Principal": p,
-		"Action": action, "Outcome": outcome, "Who": who,
+		"Action": action, "Outcome": outcome, "Who": who, "From": from, "To": to, "BadDay": badDay,
+		"CanExport": s.Integrations != nil && s.Integrations.Events != nil &&
+			s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 		"Separated": s.LogSeparated, "HeadsByWriter": byWriter,
 		"HeadsRefused": refused, "HeadKeys": keys,
 	} {
@@ -197,6 +208,10 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "logs.html", data)
 }
+
+// logFilter is what the log page is asked for; from and to are days, the
+// first and the last shown.
+type logFilter struct{ action, outcome, who, from, to string }
 
 // logPage is one page of the log, newest first, and what the page says about
 // the whole of it.
@@ -208,7 +223,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 // look at what the index keeps of each entry; only the rows on the page are
 // read in full, built and resolved; and a filter on a name resolves each
 // person once.
-func (s *Server) logPage(action, outcome, who string, offset int) (map[string]any, error) {
+func (s *Server) logPage(f logFilter, offset int) (map[string]any, error) {
 	var snap *audit.Snapshot
 	if s.AuditIndex != nil {
 		var err error
@@ -277,20 +292,23 @@ func (s *Server) logPage(action, outcome, who string, offset int) (map[string]an
 	total := 0
 	for i := snap.Len() - 1; i >= 0; i-- {
 		e := snap.Entry(i)
-		if action != "" && audit.Canonical(e.Action) != action {
+		if f.from != "" && e.Day < f.from || f.to != "" && e.Day > f.to {
 			continue
 		}
-		if outcome != "" && string(e.Outcome) != outcome {
+		if f.action != "" && audit.Canonical(e.Action) != f.action {
 			continue
 		}
-		if who != "" {
+		if f.outcome != "" && string(e.Outcome) != f.outcome {
+			continue
+		}
+		if f.who != "" {
 			name := e.Principal
 			if resolve != nil {
 				if n := resolve(e.Principal); n != "" {
 					name = n
 				}
 			}
-			if !strings.EqualFold(name, who) {
+			if !strings.EqualFold(name, f.who) {
 				continue
 			}
 		}

@@ -79,6 +79,8 @@ type person struct {
 	// GuestUntil is the day a guest's access ends, for somebody from
 	// outside (auth's guestRules), or empty.
 	GuestUntil string
+	// Like says that their name reads like somebody else's.
+	Like string
 }
 
 // passkeyView is one passkey somebody signs in with, as People lists it.
@@ -245,6 +247,7 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 		sort.Slice(who.Sessions, func(i, j int) bool {
 			return who.Sessions[i].LastUsed.After(who.Sessions[j].LastUsed)
 		})
+		who.Like = s.PolicyNow().ReadsLikeWords(who.Name)
 		people = append(people, who)
 	}
 	sort.Slice(people, func(i, j int) bool { return people[i].Name < people[j].Name })
@@ -327,6 +330,10 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 	who := strings.TrimSpace(r.FormValue("principal"))
 	if who == "" {
 		who = strings.TrimSpace(r.FormValue("new_principal"))
+	}
+	if err := auth.ValidPrincipal(who); err != nil {
+		s.peopleProblem(w, r, err.Error())
+		return
 	}
 	role := auth.Role(strings.TrimSpace(r.FormValue("role")))
 	on := strings.TrimSpace(r.FormValue("resource"))
@@ -460,6 +467,9 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 	if base.Guest {
 		said += fmt.Sprintf(", as a guest until %s", time.Unix(expires, 0).UTC().Format("2 Jan 2006"))
 	}
+	if like := s.PolicyNow().ReadsLikeWords(who); like != "" {
+		said += ". " + like
+	}
 	s.peopleBack(w, r, said)
 }
 
@@ -493,7 +503,10 @@ func (s *Server) handlePeopleEnrol(w http.ResponseWriter, r *http.Request) {
 	// it: they asked for somebody to be made an administrator, gave
 	// themselves a link for the other administrator, opened it with their
 	// own authenticator and approved their request as her.
-	if dual.Privileged(held) {
+	//
+	// And, while a change needs approvals, one for whoever may publish: the
+	// approval was as easily their own (dual.WayInNeedsSecond).
+	if dual.WayInNeedsSecond(held, s.asksApprovals()) {
 		apply, msg, err := s.proposeSecondFor(p, who, dual.Enrol, "a passkey enrolment link for "+who,
 			dual.EnrolChange{Principal: who}, "")
 		if err != nil {
@@ -505,7 +518,7 @@ func (s *Server) handlePeopleEnrol(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.giveEnrolLink(w, r, p, who, enrol.MaxLife)
+	s.giveEnrolLink(w, r, p, who, "", enrol.MaxLife)
 }
 
 // heldBy is what somebody holds that is not a deny.
@@ -519,12 +532,24 @@ func (s *Server) heldBy(who string) []auth.Binding {
 	return out
 }
 
-// giveEnrolLink makes a link for who and shows it, once, to p.
-func (s *Server) giveEnrolLink(w http.ResponseWriter, r *http.Request, p principal, who string, life time.Duration) {
+// asksApprovals reports whether publishing here needs somebody's approval.
+// A policy that cannot be read is taken to.
+func (s *Server) asksApprovals() bool {
+	if s.Approvals == nil || s.Approvals.Policy == nil {
+		return false
+	}
+	pol, err := s.Approvals.Policy()
+	return err != nil || pol.Required > 0 || pol.RequiredHumans > 0
+}
+
+// giveEnrolLink makes a link for who, which second agreed to if anybody
+// did, and shows it, once, to p.
+func (s *Server) giveEnrolLink(w http.ResponseWriter, r *http.Request, p principal, who, second string, life time.Duration) {
 	if life <= 0 || life > enrol.MaxLife {
 		life = enrol.MaxLife
 	}
-	secret, l, err := s.Enrol.Issue(who, p.Name, life, time.Now())
+	secret := enrol.NewSecret()
+	l, err := s.Enrol.IssueAs(secret, who, p.Name, second, life, time.Now())
 	if err != nil {
 		s.peopleProblem(w, r, err.Error())
 		return

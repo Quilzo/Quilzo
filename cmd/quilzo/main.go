@@ -43,6 +43,7 @@ import (
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/siem"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -92,7 +93,10 @@ func (e errBlocked) Unwrap() error { return e.error }
 // and the init below reads its module version instead (version.go).
 var version = "dev"
 
-func init() { version = moduleVersion(version, debug.ReadBuildInfo) }
+func init() {
+	version = moduleVersion(version, debug.ReadBuildInfo)
+	siem.Build = version
+}
 
 func usage() { fmt.Print(fullHelp()) }
 
@@ -562,7 +566,10 @@ access
   quilzo oidc configure --provider google --domain D   sign in with Google Workspace
   quilzo oidc configure --provider microsoft --tenant T   sign in with Microsoft Entra
   quilzo oidc status                       whether an IdP is configured, and which
+  quilzo oidc configure ... --required --break-glass NAME   the only way in, and who may still use a passkey
+  quilzo oidc secret [--client-id ID]      keep its client secret here, sealed; read from stdin
   quilzo oidc check                        talk to the provider, report what it offers
+  quilzo oidc remove                       stop signing people in through it
   quilzo saml add NAME --metadata F --url U --preset okta   sign in with a SAML IdP
   quilzo saml add ... --fingerprint SHA256  trust its key, once you have checked it
   quilzo saml list | show NAME | metadata NAME | presets | remove NAME
