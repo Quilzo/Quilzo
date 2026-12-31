@@ -323,6 +323,7 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 			_ = w.ctl.Call(ctlMoveFocus, 0)
 			return 0
 		case wmClose:
+			w.surely()
 			if w.leave() {
 				return 0
 			}
@@ -352,7 +353,7 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 			if n := letters(); n != a.letters {
 				a.letters = n
 				for _, w := range a.windows {
-					w.enlarge()
+					_, _, _ = redraw.Call(w.hwnd, 0, 1)
 				}
 			}
 		case wmDestroy:
@@ -726,9 +727,6 @@ func (w *Window) inside() {
 			return 0
 		}
 		w.paint()
-		if w.app.letters != 100 {
-			w.enlarge()
-		}
 		w.settings()
 		w.listen()
 		w.eng.watch(w.view)

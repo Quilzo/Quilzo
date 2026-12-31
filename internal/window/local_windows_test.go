@@ -415,34 +415,14 @@ func TestPagesOfAServer(t *testing.T) {
 			small.js("close()") // as its page can
 			h.until("one window once more", func() bool { return len(app.Local()) == 1 })
 
-			// A window closes though its page is stuck, and though the web view
-			// itself does not move.
-			for _, how := range []string{"its page", "the web view"} {
-				h.press("#site")
-				h.until("the site once more", func() bool { return len(app.Local()) == 2 })
-				stuck := hand{t, app.Local()[1]}
-				stuck.sees(`document.title === "The site"`)
-				move := func() {}
-				if how == "its page" {
-					stuck.w.Script(`setTimeout(() => { for (const end = Date.now() + 15000; Date.now() < end;); }, 0)`, func(string, error) {})
-				} else {
-					move = stands(t, app, stuck.w)
-				}
-				time.Sleep(300 * time.Millisecond)
-				from := time.Now()
-				_, _, _ = postMessage.Call(stuck.w.hwnd, wmClose, 0, 0)
-				closed := func() bool { is, _, _ := user32.NewProc("IsWindow").Call(stuck.w.hwnd); return is == 0 }
-				for !closed() && time.Since(from) < letsGo+3*time.Second {
-					time.Sleep(10 * time.Millisecond)
-				}
-				if closed() {
-					t.Logf("%s was stuck, and the window closed after %d ms", how, time.Since(from).Milliseconds())
-				} else {
-					t.Errorf("%s is stuck, and the window stays", how)
-				}
-				move()
-				h.until("one window without the stuck one", func() bool { return len(app.Local()) == 1 })
-			}
+			// A window closes though its page is stuck.
+			h.press("#site")
+			h.until("the site once more", func() bool { return len(app.Local()) == 2 })
+			stuck := hand{t, app.Local()[1]}
+			stuck.sees(`document.title === "The site"`)
+			stuck.w.Script(`setTimeout(() => { for (const end = Date.now() + 15000; Date.now() < end;); }, 0)`, func(string, error) {})
+			time.Sleep(300 * time.Millisecond)
+			closes(t, "a stuck page", stuck.w, letsGo)
 
 			// Files.
 			h.press("#file")
@@ -537,6 +517,23 @@ func TestPagesOfAServer(t *testing.T) {
 				t.Errorf("the other window: %s", s)
 			}
 
+			// The web view itself is stuck, which holds up every window. The
+			// one that is closed closes, and the others come back.
+			if err := w.Lead(a+"/", a, b); err != nil {
+				t.Error(err)
+			}
+			h.press("#site")
+			h.until("the site beside a page", func() bool { return len(app.Local()) == 2 })
+			also := hand{t, app.Local()[1]}
+			also.sees(`document.title === "The site"`)
+			stands(t, app, also.w)
+			closes(t, "a stuck web view", also.w, 2*letsGo)
+			if at := hears("the end of a stuck web view", backs); at != a+"/" {
+				t.Errorf("the way back was asked for from %s", at)
+			}
+			h.sees(`location.search === "?again"`)
+			h.until("one window after the stuck one", func() bool { return len(app.Local()) == 1 })
+
 			// A page that ends again and again: its window says so, stays,
 			// and can be tried again. The other goes on.
 			for range most + 1 {
@@ -592,24 +589,35 @@ func TestPagesOfAServer(t *testing.T) {
 	}
 }
 
-// stands has the web view of a window stand still, until it is let move.
-func stands(t *testing.T, app *App, w *Window) (move func()) {
+// closes presses a window's own button for closing it, and sees it close.
+func closes(t *testing.T, what string, w *Window, within time.Duration) {
+	t.Helper()
+	from := time.Now()
+	_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
+	for there := uintptr(1); there != 0; there, _, _ = user32.NewProc("IsWindow").Call(w.hwnd) {
+		if time.Since(from) > within+5*time.Second {
+			t.Errorf("with %s the window stays", what)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Logf("with %s the window closed after %d ms", what, time.Since(from).Milliseconds())
+}
+
+// stands has the web view of a window stand still for good.
+func stands(t *testing.T, app *App, w *Window) {
 	t.Helper()
 	var pid uint32
 	c := make(chan struct{})
 	app.do(func() { _ = w.view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))); close(c) })
 	<-c
-	h, err := syscall.OpenProcess(0x0800, false, pid) // to stand still and to move
+	h, err := syscall.OpenProcess(0x0800, false, pid) // PROCESS_SUSPEND_RESUME
 	if err != nil {
 		t.Errorf("the web view is not reached: %v", err)
-		return func() {}
+		return
 	}
-	ntdll := syscall.NewLazyDLL("ntdll.dll")
-	_, _, _ = ntdll.NewProc("NtSuspendProcess").Call(uintptr(h))
-	return func() {
-		_, _, _ = ntdll.NewProc("NtResumeProcess").Call(uintptr(h))
-		_ = syscall.CloseHandle(h)
-	}
+	defer syscall.CloseHandle(h)
+	_, _, _ = syscall.NewLazyDLL("ntdll.dll").NewProc("NtSuspendProcess").Call(uintptr(h))
 }
 
 // TestLettersAsLargeAsWindowsHasThem is somebody who has Windows' letters
@@ -642,8 +650,8 @@ func TestLettersAsLargeAsWindowsHasThem(t *testing.T) {
 		go func() {
 			defer w.Close()
 			h := hand{t, w}
-			// Twice as large, and not four times: the web view adds nothing of
-			// its own to it, or this would have to stop.
+			// Twice as large, and with as much room as ever. This tells too when
+			// a web view comes that no longer does its part.
 			h.sees(`document.title === "Letters" && devicePixelRatio === 2 && document.querySelector("p").offsetHeight === 20`)
 			if wide := h.js("innerWidth"); wide < "470" || wide > "500" {
 				t.Errorf("the page has room for %s, and it is to have 500 less the frame, larger", wide)
@@ -651,7 +659,11 @@ func TestLettersAsLargeAsWindowsHasThem(t *testing.T) {
 			screen(t, "large-letters")
 			has("100")
 			_, _, _ = postMessage.Call(w.hwnd, wmSettings, 0, 0)
-			h.sees("devicePixelRatio === 1")
+			h.until("they are as they were", func() bool {
+				c := make(chan bool, 1)
+				app.do(func() { c <- app.letters == 100 })
+				return <-c
+			})
 		}()
 		return nil
 	})

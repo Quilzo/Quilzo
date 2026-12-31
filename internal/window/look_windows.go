@@ -4,9 +4,7 @@
 package window
 
 import (
-	"math"
 	"os"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -69,24 +67,14 @@ func Number(root syscall.Handle, path, name string) (uint32, bool) {
 
 // letters is how large the person has Windows' letters, in per cent. It is a
 // slider of its own under Accessibility, beside the one that makes everything
-// larger, and the web view does not look at it: somebody who cannot read small
-// letters had them small here and nowhere else.
+// larger. The web view shows its pages by it, so the window has to be as much
+// larger to have room for them, and so have the words this program draws.
 func letters() uint32 {
 	n, ok := Number(syscall.HKEY_CURRENT_USER, `Software\Microsoft\Accessibility`, "TextScaleFactor")
 	if !ok || n < 100 || n > 225 {
 		return 100
 	}
 	return n
-}
-
-// enlarge shows the page as much larger as Windows' letters are. The number
-// goes to the web view as one with a point in it, and Go gives such a one on
-// only where the processor is of this kind.
-func (w *Window) enlarge() {
-	if w.ctl != nil && runtime.GOARCH == "amd64" {
-		_ = w.ctl.Call(ctlPutZoom, uintptr(math.Float64bits(float64(w.app.letters)/100)))
-	}
-	_, _, _ = redraw.Call(w.hwnd, 0, 1)
 }
 
 // back is the colour behind the page, as 0xRRGGBB.

@@ -11,7 +11,6 @@ const (
 
 	ctlPutVisible   = 4
 	ctlPutBounds    = 6
-	ctlPutZoom      = 8
 	ctlMoveFocus    = 12
 	ctlMoved        = 23
 	ctlClose        = 24

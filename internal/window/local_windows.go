@@ -106,25 +106,40 @@ func (w *Window) leave() bool {
 	if w.view == nil || w.halted || !w.came || !among(w.site, w.at) {
 		return false
 	}
+	w.leaving = true // until it goes anywhere else
+	return w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(blank)))) == nil
+}
+
+// letsGo is how long a page has to let go of its window, and after that how
+// long the web view has.
+const letsGo = 5 * time.Second
+
+// surely has a window that is being closed close in the end. A page that is
+// stuck lets go of nothing. A web view that is stuck holds up every window of
+// this program, for Windows waits for it; it is ended, and comes back where
+// another window needs it.
+func (w *Window) surely() {
 	if !w.leaving {
 		w.leaves++
 	}
-	w.leaving = true // until it goes anywhere else
-	// A page that is stuck lets go of nothing, and its window has to close
-	// all the same.
-	which := w.leaves
+	which, cut := w.leaves, w.eng.cut
 	time.AfterFunc(letsGo, func() {
+		done := make(chan struct{})
 		w.app.do(func() {
 			if w.ctx.Err() == nil && w.leaving && w.leaves == which && !w.asking {
 				_, _, _ = destroyWindow.Call(w.hwnd)
 			}
+			close(done)
 		})
+		select {
+		case <-done:
+		case <-time.After(letsGo):
+			if cut != nil {
+				cut()
+			}
+		}
 	})
-	return w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(blank)))) == nil
 }
-
-// letsGo is how long a page has to let go of its window.
-const letsGo = 5 * time.Second
 
 // dialog asks what a page asks in a box, in one of Windows' own over its
 // window. The web view would do it in words of its own, and could not be told
