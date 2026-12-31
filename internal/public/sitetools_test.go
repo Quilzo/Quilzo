@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -165,6 +166,17 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 	// what the listing keeps to itself is kept here too.
 	if strings.Index(got, "Indigo") > strings.Index(got, "Cotton") || strings.Contains(got, "SECRET") {
 		t.Errorf("%s", got)
+	}
+	// The site's own question box has the price as well, and where it is.
+	facts := st.facts(nil)
+	if says, from := facts.Answer(assistant.Assistant{}, "How much is the indigo ink?"); says != "Indigo ink & pen: £12.00." || len(from) != 1 || from[0].Link() != "/product/indigo-ink" {
+		t.Errorf("asked of a product's price: %q %+v", says, from)
+	}
+	if says, _ := facts.Answer(assistant.Assistant{}, "how much are cotton notebooks"); !strings.HasSuffix(says, " It is sold out just now.") {
+		t.Errorf("asked of what is sold out: %q", says)
+	}
+	if says, _ := facts.Answer(assistant.Assistant{Pages: []string{"about"}}, "How much is the indigo ink?"); says != "" {
+		t.Errorf("one kept to a page it is not on was told: %q", says)
 	}
 	if got := said(t, st, "products", map[string]any{"query": "club"}); !strings.Contains(got, "£9.00 a month") || strings.Contains(got, "in_stock") {
 		t.Errorf("by the month: %s", got)

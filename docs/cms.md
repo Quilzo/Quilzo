@@ -953,6 +953,11 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Every sentence names the page it came from.** With no model, a chatbot
   quotes your pages. With one, each sentence it writes is checked against the
   page it cites and left out if the page does not say it.
+- **It answers the plain questions in a line:** where you are, whether you are
+  open now, on Saturday or on New Year's Day, and what a thing costs. The answers
+  are your details under [Get found](#being-found-by-customers), your services
+  and prices under Bookings, and your products' prices, where a page shows them.
+  This is in English; in another language it finds the page that says so.
 - **It keeps nothing visitors ask,** unless you turn on `chatbot.gaps`. Then the
   questions it could not answer are kept, with personal details masked, so
   somebody can write the page that answers them (`quilzo assistant gaps NAME`).

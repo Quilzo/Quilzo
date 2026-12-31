@@ -512,10 +512,10 @@ type Ranked struct {
 
 // Summary is several days added up for a screen.
 type Summary struct {
-	Days      []Day
-	Views     int
-	Visitors  int
-	Prefetch  int
+	Days     []Day
+	Views    int
+	Visitors int
+	Prefetch int
 	// Did is the visitors who booked, wrote or went to pay, each once a day
 	// however much they did. Goals cannot be added up to it: one visitor who
 	// booked and wrote is in two of them.
