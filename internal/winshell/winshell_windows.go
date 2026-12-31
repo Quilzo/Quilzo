@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -373,12 +374,13 @@ func Tell(id string, n Notice) error {
 }
 
 var (
-	advapi32  = syscall.NewLazyDLL("advapi32.dll")
-	setKey    = advapi32.NewProc("RegSetKeyValueW")
-	deleteKey = advapi32.NewProc("RegDeleteTreeW")
-	createKey = advapi32.NewProc("RegCreateKeyExW")
-	imageName = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
-	ownFolder = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
+	advapi32     = syscall.NewLazyDLL("advapi32.dll")
+	setKey       = advapi32.NewProc("RegSetKeyValueW")
+	deleteKey    = advapi32.NewProc("RegDeleteTreeW")
+	createKey    = advapi32.NewProc("RegCreateKeyExW")
+	imageName    = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
+	systemFolder = syscall.NewLazyDLL("kernel32.dll").NewProc("GetSystemDirectoryW")
+	ownFolder    = com(0x5CD7AEE2, 0x2219, 0x4A67, 0xB8, 0x5D, 0x6C, 0x9C, 0xE1, 0x56, 0x60, 0xCB)
 )
 
 // Programs is the folder for a person's own programs.
@@ -489,9 +491,13 @@ func Sweep(dir string) {
 	}
 }
 
-// Last runs a copy of this program that Windows removes once it has ended.
-// A program cannot remove itself while it runs, and the last step of taking
-// one away is to remove it.
+// holds is what the copy started by Last is told in its surroundings: the
+// number of the handle that takes its file away.
+const holds = "QUILZO_HOLDS"
+
+// Last runs a copy of this program, which calls Gone as the last thing it
+// does and is no longer there soon after. A program cannot remove itself while
+// it runs, and the last step of taking one away is to remove it.
 func Last(args ...string) error {
 	self, err := os.Executable()
 	if err != nil {
@@ -511,8 +517,9 @@ func Last(args ...string) error {
 		_ = os.Remove(at)
 		return err
 	}
-	// The file goes when the last hold on it that says so is let go. That
-	// hold is given to the copy itself, which keeps it until it ends.
+	// The file goes when the last hold on it that says so is let go, but not
+	// while the program in it runs. So the copy is given that hold, and hands
+	// it on at its end to a program that ends a little after.
 	const goes, remove = 0x04000000, 0x00010000
 	inherited := &syscall.SecurityAttributes{InheritHandle: 1}
 	inherited.Length = uint32(unsafe.Sizeof(*inherited))
@@ -524,10 +531,29 @@ func Last(args ...string) error {
 	defer syscall.CloseHandle(h)
 	cmd := exec.Command(at, args...) // #nosec G204 -- this program itself
 	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", holds, h))
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// Gone hands the hold on this copy's file to a small program of Windows' own
+// that does nothing for two seconds. This program ends right after.
+func Gone() {
+	n, err := strconv.ParseUint(os.Getenv(holds), 10, 32)
+	if err != nil || n == 0 {
+		return
+	}
+	buf := make([]uint16, 300)
+	if n, _, _ := systemFolder.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n == 0 || int(n) >= len(buf) {
+		return
+	}
+	dir := syscall.UTF16ToString(buf)
+	cmd := exec.Command(filepath.Join(dir, "PING.EXE"), "-n", "3", "127.0.0.1") // #nosec G204 -- waits, and sends nothing out of this PC
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(n)}}
+	_ = cmd.Start()
 }
 
 // Running are the programs that were started out of a folder, by the numbers

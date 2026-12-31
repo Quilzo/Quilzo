@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/wincom"
@@ -42,17 +43,7 @@ func (w *Window) Lead(to string, sites ...string) error {
 // when the server is no longer there to save it.
 func (w *Window) Own(path string) {
 	w.app.do(func() {
-		asks := w.view != nil && among(w.site, w.at)
-		w.at = w.own(path)
-		if asks {
-			hush := `addEventListener("beforeunload", e => e.stopImmediatePropagation(), true)`
-			var h *wincom.Handler
-			h = wincom.On(func(uintptr, uintptr) uintptr { h.Done(); w.app.later(w.arrive); return 0 })
-			if w.view.Call(viewScript, uintptr(unsafe.Pointer(wincom.Wide(hush))), h.Ptr()) == nil {
-				return
-			}
-			h.Done()
-		}
+		w.at, w.goes = w.own(path), true
 		w.arrive()
 	})
 }
@@ -117,6 +108,68 @@ func (w *Window) leave() bool {
 	}
 	w.leaving = true // until it goes anywhere else
 	return w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(blank)))) == nil
+}
+
+// dialog asks what a page asks in a box, in one of Windows' own over its
+// window. The web view would do it in words of its own, and could not be told
+// to go on where there is nobody to ask.
+func (w *Window) dialog(args *wincom.Object) {
+	const alert, confirm, leaves = 0, 1, 3
+	var kind int32
+	_ = args.Call(4, uintptr(unsafe.Pointer(&kind)))
+	if kind == leaves && w.goes {
+		_ = args.Call(6)
+		return
+	}
+	text, wait := args.Text(5), args.Get(10)
+	if wait == nil {
+		return
+	}
+	_ = args.Call(1) // kept until there is an answer
+	w.app.later(func() {
+		defer args.Release()
+		defer wait.Release()
+		const yesNo, warns, second = 0x4, 0x30, 0x100
+		yes := false
+		// A page that asks without end is not let have its way.
+		if w.asked = lately(w.asked); w.ctx.Err() == nil && len(w.asked) <= 20 {
+			switch kind {
+			case alert:
+				box(w.hwnd, "Quilzo", text, 0)
+			case confirm:
+				yes = box(w.hwnd, "Quilzo", text, yesNo|0x20) == 6
+			case leaves:
+				then := "Leave this page anyway?"
+				if w.leaving {
+					then = "Close it anyway?"
+				}
+				yes = box(w.hwnd, "Quilzo", "What you typed here is not saved yet.\n\n"+then, yesNo|warns|second) == 6
+				w.leaving = w.leaving && yes
+			}
+		}
+		if yes {
+			_ = args.Call(6)
+		}
+		_ = wait.Call(3)
+	})
+}
+
+// closes is a page's own wish to close its window. One that was opened for a
+// file alone is closed by the web view as soon as the file begins to come, and
+// stays, unseen, until it is there.
+func (w *Window) closes() {
+	if !w.extra || w.came {
+		w.Close()
+		return
+	}
+	_, _, _ = showWindow.Call(w.hwnd, 0)
+	time.AfterFunc(10*time.Second, func() {
+		w.app.do(func() {
+			if w.ctx.Err() == nil && w.saving == 0 {
+				_, _, _ = destroyWindow.Call(w.hwnd)
+			}
+		})
+	})
 }
 
 // unwanted closes a window a page opened for an address it may not have: it
@@ -233,12 +286,14 @@ func (w *Window) downloads() {
 			_, _, _ = showWindow.Call(w.hwnd, 0)
 		}
 		over := false
+		w.saving++
 		look := func() {
 			var state int32
 			if over || op.Call(16, uintptr(unsafe.Pointer(&state))) != nil || state == 0 {
 				return
 			}
 			over = true
+			w.saving--
 			var err error
 			if state != 2 {
 				err = errors.New("it was cut off")

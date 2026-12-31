@@ -134,9 +134,12 @@ type Window struct {
 	extra   bool     // a page opened it, and not this program
 	came    bool     // a page of the server has come
 	leaving bool     // it is closed once the page has let go
-	anew    bool     // the web view was started anew, and knows nobody
-	next    string   // where it is on the way to
-	base    string   // the ID of the window whose page opened it
+	goes    bool     // it goes on whatever the page has to say to that
+	saving  int      // files that are still coming
+	asked   []time.Time
+	anew    bool   // the web view was started anew, and knows nobody
+	next    string // where it is on the way to
+	base    string // the ID of the window whose page opened it
 	adopt   func(view *wincom.Object)
 
 	tries int // how often an inside was asked for, to know the last from one before
@@ -230,11 +233,15 @@ func (a *App) later(fn func()) {
 }
 
 func (a *App) work() {
-	a.mu.Lock()
-	jobs := a.jobs
-	a.jobs = nil
-	a.mu.Unlock()
-	for _, fn := range jobs {
+	for { // one at a time: one that shows a box has the others done meanwhile
+		a.mu.Lock()
+		if len(a.jobs) == 0 {
+			a.mu.Unlock()
+			return
+		}
+		fn := a.jobs[0]
+		a.jobs = a.jobs[1:]
+		a.mu.Unlock()
 		fn()
 	}
 }
@@ -721,6 +728,7 @@ func (w *Window) settings() {
 	}
 	if w.o.Local {
 		_ = s.Call(6, 0) // this program has nothing to hear from a server's pages
+		_ = s.Call(8, 0) // what a page asks in a box is asked by this program
 	}
 	// What somebody types into an app is the app's to keep, and the web view
 	// keeps nothing of it: no passwords, no forms filled in from last time.
@@ -775,7 +783,7 @@ func (w *Window) listen() {
 			_ = args.Call(8, 1)
 			w.app.later(func() { _, _, _ = destroyWindow.Call(w.hwnd) })
 		case w.allowed(u):
-			w.next, w.leaving = u, false
+			w.next, w.leaving, w.goes = u, false, false
 		case w.extra && u == blank: // a page that opens an empty window fills it next
 		default:
 			_ = args.Call(8, 1)
@@ -819,13 +827,16 @@ func (w *Window) listen() {
 			go w.o.Lost(w.next)
 		}
 	})
+	if w.o.Local {
+		add(viewOnDialog, w.dialog)
+	}
 	add(viewOnAsk, func(args *wincom.Object) { _ = args.Call(7, 2) }) // camera, place and the like: no
 	add(viewOnTitle, func(*wincom.Object) {
 		if t := w.view.Text(viewGetTitle); t != "" && t != blank {
 			_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(t))))
 		}
 	})
-	add(viewOnClose, func(*wincom.Object) { w.Close() })
+	add(viewOnClose, func(*wincom.Object) { w.closes() })
 	add(viewOnFailed, func(args *wincom.Object) {
 		var kind int32
 		_ = args.Call(3, uintptr(unsafe.Pointer(&kind)))

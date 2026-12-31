@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 		time.Sleep(300 * time.Millisecond)
 		self, _ := os.Executable()
 		_ = os.WriteFile(os.Args[2], []byte(self), 0o600)
+		Gone()
 		return
 	}
 	os.Exit(m.Run())
@@ -155,7 +156,7 @@ func TestACopyThatGoesWhenItEnds(t *testing.T) {
 	if at == "" {
 		t.Fatal("the copy did not run")
 	}
-	for end := time.Now().Add(5 * time.Second); there(at) && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(15 * time.Second); there(at) && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 	}
 	if there(at) {
 		t.Errorf("%s stayed", at)

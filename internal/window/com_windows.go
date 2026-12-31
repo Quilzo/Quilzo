@@ -22,6 +22,7 @@ const (
 	viewOnSource    = 11
 	viewOnCompleted = 15
 	viewOnFrame     = 17
+	viewOnDialog    = 21
 	viewOnAsk       = 23
 	viewOnFailed    = 25
 	viewScript      = 29

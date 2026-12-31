@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 // hand is somebody at the mouse and the keyboard of this computer: what a
@@ -110,6 +112,26 @@ func (h hand) keys(vk ...uintptr) {
 		_, _, _ = keyEvent.Call(vk[len(vk)-1-i], 0, 2, 0)
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// answer presses a button of the box that says something, and says whether
+// there was one.
+func answer(says string, button uintptr) bool {
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		b, _, _ := findWindow.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide("#32770"))), uintptr(unsafe.Pointer(wincom.Wide("Quilzo"))))
+		if b == 0 {
+			continue
+		}
+		var text [500]uint16
+		item, _, _ := user32.NewProc("GetDlgItem").Call(b, 0xffff)
+		_, _, _ = user32.NewProc("SendMessageW").Call(item, 0x000D, 500, uintptr(unsafe.Pointer(&text[0])))
+		if syscall.UTF16ToString(text[:]) != says {
+			continue
+		}
+		_, _, _ = postMessage.Call(b, 0x0111, button, 0)
+		return true
+	}
+	return false
 }
 
 const served = `<!doctype html><meta charset=utf-8><title>Made here</title>
@@ -377,7 +399,9 @@ func TestPagesOfAServer(t *testing.T) {
 			}
 			h.press("#filenew")
 			if s := hears("a file in a new window", saved); s != "My list (1).csv <nil>" {
-				t.Error(s)
+				es, _ := os.ReadDir(folder)
+				t.Errorf("%q; in the folder are %v", s, es)
+				screen(t, "a-file")
 			}
 			h.until("no window left of a file", func() bool { return len(app.Local()) == 1 })
 			if f, err := os.ReadFile(filepath.Join(folder, "My list (1).csv")); string(f) != "a,b\n1,2\n" {
@@ -417,7 +441,10 @@ func TestPagesOfAServer(t *testing.T) {
 				t.Error("a window with something unsaved closed without a word")
 				return
 			}
-			h.keys(0x1B) // Escape: stay
+			if !answer("What you typed here is not saved yet.\n\nClose it anyway?", 7) {
+				t.Error("it does not ask in words of its own")
+				return
+			}
 			h.sees(`document.getElementById("words").value !== ""`)
 
 			// The server is gone, and this program's own page comes at once.
@@ -474,8 +501,18 @@ func TestPagesOfAServer(t *testing.T) {
 				h.sees(`document.title === "Next page"`)
 			}
 
-			// Nothing unsaved closes at once, and takes its web view along.
+			// What a page asks is asked, and a yes is one.
+			h.js(`setTimeout(() => { document.title = confirm("Shall I?") + "" }, 0)`)
+			if !answer("Shall I?", 6) {
+				t.Error("a page cannot ask")
+			}
+			h.sees(`document.title === "true"`)
+			h.js(`addEventListener("beforeunload", e => e.preventDefault())`)
+			h.press("h1")
 			_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
+			if !answer("What you typed here is not saved yet.\n\nClose it anyway?", 6) {
+				t.Error("it does not ask a second time")
+			}
 			h.until("the window closed", func() bool { return len(app.Local()) == 0 })
 			none := make(chan bool, 1)
 			app.do(func() { none <- app.local.env == nil && app.made.env != nil })

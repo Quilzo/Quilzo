@@ -29,7 +29,7 @@ const page = `<!doctype html><meta charset=utf-8><title>A page of its own</title
 <style>body{font:20px "Segoe UI";margin:3rem;background:#f6f2ea;color:#222}</style>
 <h1>Good evening</h1><p id=said>…</p>
 <iframe hidden src="https://quilzo-other.invalid/in-a-frame"></iframe>
-<iframe hidden sandbox=allow-scripts srcdoc="<script>for (const u of ['https://quilzo-first.invalid/framed', 'https://example.org/framed']) fetch(u).catch(() => {})</script>"></iframe>
+<iframe hidden sandbox=allow-scripts srcdoc="<script>const go = () => { for (const u of ['https://quilzo-first.invalid/framed', 'https://example.org/framed']) fetch(u).catch(() => {}) }; go(); setInterval(go, 300)</script>"></iframe>
 <script>
 const out = {};
 const tries = async (name, fn) => { try { out[name] = String(await fn()) } catch (e) { out[name] = "no: " + e.name } };
@@ -91,7 +91,12 @@ func TestAWindow(t *testing.T) {
 		fmt.Fprintf(rw, "%s %s %s", r.FormValue("name"), h.Filename, b)
 	})
 	framed := make(chan bool, 9)
-	mux.HandleFunc("/framed", func(http.ResponseWriter, *http.Request) { framed <- true })
+	mux.HandleFunc("/framed", func(http.ResponseWriter, *http.Request) {
+		select {
+		case framed <- true:
+		default:
+		}
+	})
 	mux.HandleFunc("/tell", func(http.ResponseWriter, *http.Request) { w.Tell(`{"said":"something new"}`) })
 	mux.HandleFunc("/report", func(rw http.ResponseWriter, r *http.Request) {
 		var got map[string]string

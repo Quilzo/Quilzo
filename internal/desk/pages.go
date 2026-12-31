@@ -410,7 +410,7 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 			if err := d.home(Home.Keep); err != nil {
 				return err
 			}
-			d.add(turn{Say: "Quilzo is on this PC now. You find it in the Start menu, under Q. The file you downloaded is not needed any more."})
+			d.add(turn{Say: "Quilzo is on this PC now. You find it in the Start menu, under Q. The file you downloaded is not needed any more.", Card: "jobs"})
 			return nil
 		},
 		"gone": func(url.Values) error { return d.home(Home.Leave) },

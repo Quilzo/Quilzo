@@ -292,7 +292,8 @@ func wide(s string) []byte {
 }
 
 // programManifest asks for the rights of whoever opens the program and no
-// more, and says it knows the Windows it is on and paths past 260 letters.
+// more, and says it knows the Windows it is on, paths past 260 letters and
+// screens of any sharpness, and that its boxes look as today's do.
 const programManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
@@ -303,7 +304,11 @@ const programManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   </application></compatibility>
   <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
     <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
   </windowsSettings></application>
+  <dependency><dependentAssembly>
+    <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+  </dependentAssembly></dependency>
 </assembly>
 `
 
