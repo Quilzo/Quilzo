@@ -3639,6 +3639,9 @@ func typedFields(t schema.Type, body any, pages []string) []field {
 				e.Help = strings.TrimSpace(e.Help + " One per line.")
 			}
 		}
+		if e.Checkbox && f.Name == site.MembersOnlyField {
+			e.Checked = site.MembersOnly(body)
+		}
 		if len(e.Choices) > 0 {
 			e.Selected = map[string]bool{e.Value: true}
 		}
@@ -3670,6 +3673,13 @@ func typedFields(t schema.Type, body any, pages []string) []field {
 		if k == seo.NoIndexField {
 			continue
 		}
+		if f, ok := yesNoField(k, m[k]); ok {
+			if k != site.MembersOnlyField {
+				f.Label, f.Help = k, "Not declared by "+t.Name+". Not set removes it."
+			}
+			out = append(out, f)
+			continue
+		}
 		v, shown := undeclaredText(m[k], schema.Reserved(k))
 		if !shown {
 			continue
@@ -3685,8 +3695,9 @@ func typedFields(t schema.Type, body any, pages []string) []field {
 // undeclaredText is what the editor's box holds for a value the page's type
 // does not declare, and whether it is given a box at all.
 //
-// Text, a number and a boolean are shown as a page with no type shows them
-// (flatten), and keepType reads them back as what they were. A list or an
+// Text and a number are shown as a page with no type shows them (flatten),
+// and keepType reads them back as what they were. A yes or no is a choice of
+// the two (yesNoField), and is not asked about here. A list or an
 // object has no box to be edited in, so it is shown as its JSON where the
 // type refuses the field, for the refusal to name something visible and the
 // box to be cleared; under a name every page may carry (reserved) it is not
@@ -3696,7 +3707,7 @@ func undeclaredText(v any, reserved bool) (string, bool) {
 	switch t := v.(type) {
 	case string:
 		return t, true
-	case float64, bool:
+	case float64:
 		return fmt.Sprintf("%v", t), true
 	}
 	if reserved {
@@ -3759,6 +3770,10 @@ func flatten(body any) []field {
 		if k == seo.NoIndexField || k == seo.CanonicalField {
 			continue
 		}
+		if f, ok := yesNoField(k, m[k]); ok {
+			out = append(out, f)
+			continue
+		}
 		switch v := m[k].(type) {
 		case string:
 			// A body is a box to write in however short it is so far: a new
@@ -3770,12 +3785,38 @@ func flatten(body any) []field {
 		case float64:
 			out = append(out, field{Key: k, Label: keyLabel(k), Value: fmt.Sprintf("%v", v),
 				Input: "text"})
-		case bool:
-			out = append(out, field{Key: k, Label: keyLabel(k), Value: fmt.Sprintf("%v", v),
-				Input: "text"})
 		}
 	}
 	return out
+}
+
+// chooseYes and chooseNo are how a choice between the two is drawn and sent.
+const (
+	chooseYes = "Yes"
+	chooseNo  = "No"
+)
+
+// yesNoField is the choice drawn for a value that is a yes or a no, and
+// whether this one is. It was a text box holding "true": "True" and "yes",
+// typed into the one that keeps a page for members, made that page public.
+// That field is drawn from what it does and not from what it holds, so a
+// page closed by a word that is not a clear no says so.
+func yesNoField(k string, v any) (field, bool) {
+	on, ok := v.(bool)
+	f := field{Key: k, Label: keyLabel(k), Input: "text", Choices: []string{chooseYes, chooseNo}}
+	if k == site.MembersOnlyField {
+		on, ok = site.MembersOnly(map[string]any{k: v}), true
+		f.Help = "Yes: only people who are signed in to your site can read this page. No, or not set: everybody can."
+	}
+	if !ok {
+		return field{}, false
+	}
+	f.Value = chooseNo
+	if on {
+		f.Value = chooseYes
+	}
+	f.Selected = map[string]bool{f.Value: true}
+	return f, true
 }
 
 // keyLabel is a field's key written as a label: "hero_alt" becomes
@@ -3855,7 +3896,7 @@ func coerceForm(t schema.Type, form url.Values, body map[string]any) {
 		}
 		// As what it was, when the box still says what it was drawn holding:
 		// a number, a boolean, a list. See typedFields and keepType.
-		body[key] = keepType(body[key], formText(values[0]))
+		keepField(body, key, formText(values[0]))
 	}
 }
 
@@ -5697,7 +5738,7 @@ func (s *Server) pageFromForm(pages map[string]any, name string, form url.Values
 			if strings.HasPrefix(key, "__") || len(values) == 0 {
 				continue
 			}
-			body[key] = keepType(body[key], formText(values[0]))
+			keepField(body, key, formText(values[0]))
 		}
 	}
 	// What it tells search engines, from the editor's own fieldset: an
@@ -5744,12 +5785,27 @@ func formText(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }
 
+// keepField puts a submitted value for a field no type describes into a
+// page. "Not set" takes a yes or no off it, and what keeps a page for
+// members is stored as the yes or no it is read as, whatever was sent.
+func keepField(body map[string]any, key, raw string) {
+	_, choice := yesNoField(key, body[key])
+	switch {
+	case choice && strings.TrimSpace(raw) == "":
+		delete(body, key)
+	case key == site.MembersOnlyField:
+		body[key] = site.MembersOnly(map[string]any{key: raw})
+	default:
+		body[key] = keepType(body[key], raw)
+	}
+}
+
 // keepType is a value submitted for a field no type describes, in the type
 // the value it replaces had: every field of a page with no type, and the
 // fields of a typed page that its type does not declare.
 //
 // Such a page may carry numbers and booleans, written by `quilzo add`, the
-// content API or an import, and the editor offers them as text boxes. Saving
+// content API or an import, and a form submits text and nothing else. Saving
 // stored the strings the boxes submitted, so an edit of the title turned
 // featured false into "false", which a layout reads as true: a page
 // explicitly not featured was shown as featured. A value that still reads as
@@ -5769,10 +5825,10 @@ func keepType(old any, raw string) any {
 			return n
 		}
 	case bool:
-		switch strings.TrimSpace(raw) {
-		case "true":
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "true", "yes":
 			return true
-		case "false":
+		case "false", "no":
 			return false
 		}
 	default:

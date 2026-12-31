@@ -142,7 +142,7 @@ func (st *Site) decoded(commit string) (*pageSet, error) {
 		}
 		set.bodies[name] = body
 		set.oids[name] = oid
-		if membersOnly(body) {
+		if site.MembersOnly(body) {
 			set.members[name] = true
 		}
 		if wnd, werr := site.WindowOf(body); werr != nil {
@@ -230,7 +230,7 @@ func (s *pageSet) visibleAt(now time.Time) (map[string]any, map[string]string) {
 func VisibleAt(pages map[string]any, now time.Time) map[string]any {
 	out := make(map[string]any, len(pages))
 	for name, body := range pages {
-		if site.Unlisted(body) || membersOnly(body) {
+		if site.Unlisted(body) || site.MembersOnly(body) {
 			continue
 		}
 		if wnd, err := site.WindowOf(body); err != nil || !wnd.Public(now) {
@@ -255,14 +255,4 @@ func (s *pageSet) membersAt(now time.Time) (map[string]any, map[string]string) {
 		visible[name] = s.oids[name]
 	}
 	return out, visible
-}
-
-// membersOnly reports whether a page is for members.
-func membersOnly(body any) bool {
-	m, ok := body.(map[string]any)
-	if !ok {
-		return false
-	}
-	v, _ := m[MembersOnlyField].(bool)
-	return v
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
 	"github.com/quilzo/quilzo/internal/sameorigin"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
@@ -109,7 +110,7 @@ type ceremony struct {
 const MemberCookie = "__Host-qz_member"
 
 // MembersOnlyField marks a page as for members.
-const MembersOnlyField = "members_only"
+const MembersOnlyField = site.MembersOnlyField
 
 //go:embed account.js
 var accountJS string

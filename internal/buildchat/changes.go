@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // What changed, from the two versions.
@@ -337,11 +338,6 @@ func eachText(v any, path string, depth int, visit func(path, text string)) {
 	})
 }
 
-// membersOnly is the field that keeps a page for members
-// (public.MembersOnlyField, which this package does not import: it would
-// bring the whole public server with it).
-const membersOnly = "members_only"
-
 // Hold is why a change waits for a person to look before it is written,
 // nothing when it need not. agreed says it carries out a plan the person
 // agreed to, which is the looking.
@@ -353,7 +349,7 @@ func Hold(before, after map[string]any, agreed bool) []string {
 		if c.What == Removed {
 			why = append(why, "it takes the page "+c.Page+" away")
 		}
-		if c.What == Changed && forMembers(before[c.Page]) && !forMembers(after[c.Page]) {
+		if c.What == Changed && site.MembersOnly(before[c.Page]) && !site.MembersOnly(after[c.Page]) {
 			// Said whatever was agreed: a plan that says "open the page" and
 			// one that says nothing about it look alike once it is done.
 			why = append(why, "the page "+c.Page+" is for members only now, and anybody could read it after")
@@ -363,12 +359,6 @@ func Hold(before, after map[string]any, agreed bool) []string {
 		why = append(why, fmt.Sprintf("it changes %d pages at once", changed))
 	}
 	return why
-}
-
-func forMembers(body any) bool {
-	m, _ := body.(map[string]any)
-	v, _ := m[membersOnly].(bool)
-	return v
 }
 
 // NewHosts is the addresses off the site that the change brings in, each

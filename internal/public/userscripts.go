@@ -111,7 +111,7 @@ func pageScriptsFor(page string, body any, run map[string]site.Script, c consent
 // site sells while its payment links have a tag: Buy is wired whether or
 // not payments are on, and answers nothing while they are off.
 func (st *Site) guarded(body any) bool {
-	if membersOnly(body) {
+	if site.MembersOnly(body) {
 		return true
 	}
 	return st.Buy != nil && st.BuyTag != nil && len(listing.On(body)) > 0 && st.BuyTag() != ""

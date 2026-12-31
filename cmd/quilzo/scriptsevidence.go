@@ -154,7 +154,7 @@ func scriptsEvidenceFor(root, tplDir string, now time.Time) (*scriptsEvidence, e
 					p.Features = append(p.Features, ps)
 				}
 			}
-		case membersPage(body):
+		case site.MembersOnly(body):
 			// Its scripts are still the ones it names, and are listed.
 			p.Note = fmt.Sprintf("for members: a visitor who is not signed in gets %d, not the page, so the "+
 				"scripts the site's own features put on it are not listed here", rec.Code)
@@ -216,13 +216,6 @@ func buyPages(pages map[string]any) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// membersPage says a page is for signed-in members only.
-func membersPage(body any) bool {
-	m, _ := body.(map[string]any)
-	v, _ := m[public.MembersOnlyField].(bool)
-	return v
 }
 
 // renderedAt is what the site's own handler answers for path to a GET

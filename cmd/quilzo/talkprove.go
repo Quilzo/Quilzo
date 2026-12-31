@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/browser"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -45,7 +46,7 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 	if err != nil {
 		return out, err
 	}
-	site, why, err := siteToProve(root, tplDir, commit)
+	served, why, err := siteToProve(root, tplDir, commit)
 	if err != nil {
 		return out, err
 	}
@@ -58,18 +59,18 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 	}
 	for _, name := range open {
 		page, _ := pages[name].(map[string]any)
-		if only, _ := page[public.MembersOnlyField].(bool); !only {
+		if !site.MembersOnly(page) {
 			continue
 		}
 		locked = true
 		bare := map[string]any{}
 		for k, v := range page {
-			if k != public.MembersOnlyField {
+			if k != site.MembersOnlyField {
 				bare[k] = v
 			}
 		}
 		unlocked[name] = bare
-		switch code := askSite(site.Handler(), addressOf(name)).Code; {
+		switch code := askSite(served.Handler(), addressOf(name)).Code; {
 		case code/100 == 2:
 			add(name, "is for people with an account, and shows without one", true)
 		case code == http.StatusNotFound:
@@ -88,12 +89,12 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 		if commit, err = asCommit(s, unlocked); err != nil {
 			return out, err
 		}
-		if site, why, err = siteToProve(root, tplDir, commit); err != nil {
+		if served, why, err = siteToProve(root, tplDir, commit); err != nil {
 			return out, err
 		}
 	}
 
-	visit := tryDoor(site.Handler())
+	visit := tryDoor(served.Handler())
 	var drawn []string
 	for _, name := range open {
 		if err := ctx.Err(); err != nil {
@@ -138,7 +139,7 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 	if len(drawn) == 0 || !canSee(root) {
 		return out, nil
 	}
-	flaws, err := measureDrawn(ctx, root, site, commit, drawn)
+	flaws, err := measureDrawn(ctx, root, served, commit, drawn)
 	for _, f := range flaws {
 		add(f.Page, f.Detail, true)
 	}

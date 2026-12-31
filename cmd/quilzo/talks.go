@@ -232,7 +232,7 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		page, _ := pages[name].(map[string]any)
 		// A members' page answers a visitor with the way to sign in, which
 		// is that page working.
-		if members, _ := page["members_only"].(bool); members {
+		if site.MembersOnly(page) {
 			continue
 		}
 		if v.Status/100 != 2 && v.Status/100 != 3 {

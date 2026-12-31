@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // What a chatbot may read of the site's records.
@@ -365,7 +366,7 @@ func (st *Site) memberNames() map[string]bool {
 func MemberNames(published map[string]any) map[string]bool {
 	out := map[string]bool{}
 	for name, body := range published {
-		if membersOnly(body) {
+		if site.MembersOnly(body) {
 			out[name] = true
 		}
 	}

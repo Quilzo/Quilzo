@@ -130,7 +130,7 @@ func issuePage(root, name string) (map[string]any, string, error) {
 	if !ok {
 		return nil, "", fmt.Errorf("%q is not a page anybody can read now; an issue is a published page", name)
 	}
-	if mo, _ := body["members_only"].(bool); mo {
+	if site.MembersOnly(body) {
 		return nil, "", fmt.Errorf("%q is for members only, and an issue links to the page it is", name)
 	}
 	path := "/" + name
@@ -901,10 +901,8 @@ func newsletterHooks(root string, signedIn func(admin.Actor) *Caller) *admin.New
 			}
 			var out []string
 			for name, body := range site.Visible(pages, time.Now()) {
-				if m, ok := body.(map[string]any); ok {
-					if mo, _ := m["members_only"].(bool); !mo {
-						out = append(out, name)
-					}
+				if _, ok := body.(map[string]any); ok && !site.MembersOnly(body) {
+					out = append(out, name)
 				}
 			}
 			return out, nil

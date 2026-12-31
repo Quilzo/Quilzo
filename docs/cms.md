@@ -1727,6 +1727,10 @@ quilzo member disable ID           # stop one signing in
 quilzo member remove ID --yes      # take one out, with what it kept
 ```
 
+A page is for them alone when its `members_only` says yes: the page's own screen
+asks it as a yes or a no. Anything written there that is not a clear no keeps
+the page closed, so a slip of the keyboard never opens one.
+
 ### Personal data: find, export, erase a person
 
 Somebody asking what a site keeps about them, or asking to be forgotten,

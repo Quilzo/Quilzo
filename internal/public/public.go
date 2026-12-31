@@ -1671,7 +1671,7 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 	// refuses a publish was judging a page with no navigation and no listings
 	// in it, which is not the page anybody is served.
 	from := st.sourcesFor(r)
-	if membersOnly(body) {
+	if site.MembersOnly(body) {
 		// The menu names the pages for members to the member it is drawn
 		// for; a page for everybody names none.
 		from.Theirs, _ = st.membersOnlyPages()

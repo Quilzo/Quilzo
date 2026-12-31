@@ -525,7 +525,7 @@ func watchPaymentPages(root, tplDir string, now time.Time, all bool) ([]pageFoun
 func watchedPages(pages map[string]any) []string {
 	var out []string
 	for _, name := range buyPages(pages) {
-		if !membersPage(pages[name]) {
+		if !site.MembersOnly(pages[name]) {
 			out = append(out, name)
 		}
 	}

@@ -33,10 +33,6 @@ const BlockField = "block"
 // sectionID is where a section's id is, beside its kind (internal/section).
 const sectionID = "id"
 
-// membersField is the public site's members-only flag (internal/public);
-// a block carrying it is never shown on a page.
-const membersField = "members_only"
-
 // IsBlock reports whether a page is a reusable block.
 func IsBlock(body any) bool {
 	m, ok := body.(map[string]any)
@@ -122,13 +118,14 @@ func ExpandBlocks(body any, pages map[string]any) (any, []string) {
 	return page, used
 }
 
-// blockSections are a block's sections, when it is one a page may show.
+// blockSections are a block's sections, when it is one a page may show: a
+// block for members is never put on a page.
 func blockSections(body any) ([]any, bool) {
 	if !IsBlock(body) {
 		return nil, false
 	}
 	m := body.(map[string]any)
-	if v, _ := m[membersField].(bool); v {
+	if MembersOnly(m) {
 		return nil, false
 	}
 	s, _ := m["sections"].([]any)

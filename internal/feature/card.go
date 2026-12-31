@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // The permission card: what a package can do, worked out from the package
@@ -196,7 +197,7 @@ func (p *Package) MakeCard() Card {
 	for _, pg := range p.Pages {
 		where := "on the public site, once published"
 		flag := "public"
-		if mo, _ := pg.Body["members_only"].(bool); mo {
+		if site.MembersOnly(pg.Body) {
 			where = "to signed-in members, once published"
 			flag = ""
 		}

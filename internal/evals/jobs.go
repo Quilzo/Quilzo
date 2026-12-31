@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Building jobs: what an owner types to the assistant, and how to tell
@@ -246,8 +247,7 @@ func checks() map[string]func(Must, Outcome) string {
 			return ""
 		},
 		"members": func(c Must, o Outcome) string {
-			page, _ := o.After[c.Page].(map[string]any)
-			if only, _ := page["members_only"].(bool); !only {
+			if !site.MembersOnly(o.After[c.Page]) {
 				return c.Page + " can be read without an account"
 			}
 			return ""

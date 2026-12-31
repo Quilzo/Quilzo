@@ -357,12 +357,15 @@ func TestWhatWaitsForAPerson(t *testing.T) {
 	for _, e := range []Edit{
 		{Do: SetField, Page: "team", Field: "members_only", Value: false},
 		{Do: SetField, Page: "team", Field: "members_only"},
-		{Do: SetField, Page: "team", Field: "members_only", Value: "yes"},
+		{Do: SetField, Page: "team", Field: "members_only", Value: "no"},
 		{Do: WritePage, Page: "team", Body: map[string]any{"title": "The rota"}},
 	} {
 		if why := try(true, e); len(why) != 1 || !strings.Contains(why[0], "members") {
 			t.Errorf("opening a members' page with %+v: %q", e, why)
 		}
+	}
+	if why := try(false, Edit{Do: SetField, Page: "team", Field: "members_only", Value: "yes"}); len(why) != 0 {
+		t.Errorf("a members' page said to be one in another word waits: %q", why)
 	}
 	var many []Edit
 	for _, n := range strings.Fields("a1 b1 c1 d1 e1 f1 g1 h1 i1") {
