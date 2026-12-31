@@ -1344,10 +1344,24 @@ of yours. `quilzo demo remove` takes it out again and leaves what you changed.
 
 Quilzo sells without holding card numbers, orders or addresses. The provider's hosted checkout takes the card and the
 address; Quilzo makes a payment link for each published price and shows a Buy
-button only where the link charges exactly what the page says:
+button only where the link charges exactly what the page says.
+
+**The key.** Stripe takes the cards and pays you, so you need an account there.
+Under **Payments**, press **Get the key from Stripe**, make a restricted key, and
+paste it in the box. The screen lists what the key has to be allowed. Quilzo
+tries it once, keeps it sealed as it keeps a model's key, and never shows it
+again. A key with `test` in it takes no real money, so you can buy from yourself
+first. Under **Change or remove the key** a new key of the same Stripe account
+takes over at once. One of another account, or for real money where the last was
+for trying, decides who is paid, so where there are two administrators the second
+one has to agree: turn payments off, paste it, and ask again. Removing the key
+turns payments off. This works in the same way on an online Quilzo. Quilzo needs
+no signing secret from Stripe, because it takes no messages from there: it asks.
+
+On the machine:
 
 ```bash
-quilzo secret set stripe < key.txt          # a restricted key is enough
+quilzo secret set stripe          # a restricted key is enough
 quilzo pay enable stripe --ship-to GB,IE    # a second administrator approves
 quilzo pay                                  # products for sale, links selling
 quilzo pay orders                           # read from Stripe, not kept here

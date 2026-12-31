@@ -102,7 +102,7 @@ func payProvider(root, name string) (pay.Provider, error) {
 	if !pay.ValidStripeKey(key) {
 		return nil, errors.New("the stripe credential is not a Stripe secret or restricted key (sk_… or rk_…)")
 	}
-	return &pay.Stripe{Key: key}, nil
+	return stripeWith(key), nil
 }
 
 // payKeyMode is the mode of the provider's key, ModeLive or ModeTest, or
@@ -568,17 +568,13 @@ func payPending(root string) bool {
 	return false
 }
 
-// payDisable turns payments off at once, and retires every link it can.
+// payDisable is `quilzo pay disable`.
 func payDisable(root string, caller *Caller) error {
-	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-		return err
-	}
-	unlock, err := holdPay(root)
+	st, err := loadPayState(root)
 	if err != nil {
 		return err
 	}
-	defer unlock()
-	st, err := loadPayState(root)
+	retired, problem, err := turnPayOff(root, caller)
 	if err != nil {
 		return err
 	}
@@ -586,17 +582,38 @@ func payDisable(root string, caller *Caller) error {
 		w.Human("payments are already off\n")
 		return nil
 	}
+	w.Human("payments are off; %d payment link(s) retired at %s\n", retired, st.Provider)
+	if problem != "" {
+		w.Human("  %ssome links could not be retired, so retire them in the provider's dashboard: %s%s\n", yellow, problem, reset)
+	}
+	return nil
+}
+
+// turnPayOff turns payments off at once, and retires every link it can: how
+// many, and what stopped the rest.
+func turnPayOff(root string, caller *Caller) (retired int, problem string, err error) {
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+		return 0, "", err
+	}
+	unlock, err := holdPay(root)
+	if err != nil {
+		return 0, "", err
+	}
+	defer unlock()
+	st, err := loadPayState(root)
+	if err != nil || st.Provider == "" {
+		return 0, "", err
+	}
 	provider := st.Provider
 	st.Provider, st.Problem, st.Unseen = "", "", ""
 	if err := savePayState(root, st); err != nil {
-		return err
+		return 0, "", err
 	}
 	// The buttons are gone now; the links at the provider go next, so a link
 	// somebody copied stops selling too.
-	retired, problem := 0, ""
 	book, err := loadPayBook(root)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	if _, stale := book.Plan(nil); len(stale) > 0 {
 		if prov, perr := payProvider(root, provider); perr == nil {
@@ -608,21 +625,14 @@ func payDisable(root string, caller *Caller) error {
 				problem = serr.Error()
 			}
 			if err := saveJSON(payBookPath(root), book); err != nil {
-				return err
+				return retired, problem, err
 			}
 		} else {
 			problem = perr.Error()
 		}
 	}
-	if err := recordE(root, caller.auditRecord("pay.disabled", "/", audit.Success, map[string]string{
-		"provider": provider, "retired": strconv.Itoa(retired)})); err != nil {
-		return err
-	}
-	w.Human("payments are off; %d payment link(s) retired at %s\n", retired, provider)
-	if problem != "" {
-		w.Human("  %ssome links could not be retired, so retire them in the provider's dashboard: %s%s\n", yellow, problem, reset)
-	}
-	return nil
+	return retired, problem, recordE(root, caller.auditRecord("pay.disabled", "/", audit.Success, map[string]string{
+		"provider": provider, "retired": strconv.Itoa(retired)}))
 }
 
 // payOrders is `quilzo pay orders [--limit N]`: the latest completed
@@ -708,9 +718,7 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			}
 			out := admin.PayStatus{Writes: buyersAreWrittenTo(root), Provider: st.Provider, Options: st.Options, By: st.By, At: st.At,
 				Synced: st.Synced, Problem: st.Problem, Waiting: payPending(root)}
-			if key, kerr := readSecret(root, paySecret); kerr == nil && pay.ValidStripeKey(key) {
-				out.Key, out.LiveKey = true, (&pay.Stripe{Key: key}).Live()
-			}
+			payKeyState(root, &out)
 			book, err := loadPayBook(root)
 			if err != nil {
 				return out, err
@@ -741,7 +749,17 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			}
 			return on, err
 		},
-		Disable:     func(by admin.Actor) error { return payDisable(root, signedIn(by)) },
+		Disable: func(by admin.Actor) error {
+			_, problem, err := turnPayOff(root, signedIn(by))
+			if err == nil && problem != "" {
+				err = fmt.Errorf("payments are off, and Stripe did not take back every link, so turn those off there: %s", problem)
+			}
+			return err
+		},
+		KeepKey: func(ctx context.Context, key string, by admin.Actor) (admin.PayKeyKept, error) {
+			return keepPayKey(ctx, root, key, signedIn(by))
+		},
+		DropKey:     func(by admin.Actor) (string, error) { return dropPayKey(root, signedIn(by)) },
 		Vouchers:    func(by admin.Actor) ([]admin.VoucherNow, error) { return vouchersNow(root, signedIn(by)) },
 		AddVoucher:  func(v pay.Voucher, by admin.Actor) (pay.Voucher, error) { return addVoucher(root, v, signedIn(by)) },
 		StopVoucher: func(code string, by admin.Actor) error { return stopVoucher(root, code, signedIn(by)) },

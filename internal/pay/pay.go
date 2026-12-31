@@ -189,6 +189,17 @@ func (b *Book) Live(o Offer) (Link, bool) {
 	return Link{}, false
 }
 
+// SellsAny says that a link of this book, made in a mode, is among those a
+// key sees selling: the key is of the account the book was made in.
+func (b *Book) SellsAny(selling map[string]bool, mode string) bool {
+	for _, l := range b.Links {
+		if l.Live() && l.InMode() == mode && selling[l.Ref] {
+			return true
+		}
+	}
+	return false
+}
+
 // right says that a link charges what its offer says.
 func (l Link) right() bool {
 	n, err := charged(l.Amount, l.Currency)

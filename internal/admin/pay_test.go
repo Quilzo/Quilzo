@@ -4,6 +4,8 @@
 package admin
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -40,7 +42,7 @@ func TestThePaymentsScreen(t *testing.T) {
 	}
 
 	page := get(t, srv, "/pay", token).Body.String()
-	if !strings.Contains(page, "restricted key") || strings.Contains(page, `value="enable"`) {
+	if !strings.Contains(page, "secret set stripe") || strings.Contains(page, `value="enable"`) {
 		t.Fatal("with no key the screen offers to turn payments on, or does not say how to set one")
 	}
 	whole(t, page)
@@ -96,6 +98,79 @@ func TestThePaymentsScreen(t *testing.T) {
 	}
 	if code, _ := postFormLoc(t, srv, rae, "/pay/act", url.Values{"do": {"disable"}}); code != http.StatusForbidden || disabled != 1 {
 		t.Errorf("an author turned payments off: %d", code)
+	}
+}
+
+// The key is given in a password box, tried, kept and never shown back; one
+// that is kept can be changed or removed, and one that is given where Quilzo
+// is started is not offered to be. The only administrator is not told to
+// wait for another.
+func TestTheStripeKeyIsGivenInABox(t *testing.T) {
+	srv, token := setup(t)
+	status, given, removed, wrong := PayStatus{Offers: 2}, "", 0, error(nil)
+	srv.Pay = &PayHooks{
+		Status: func() (PayStatus, error) { return status, nil },
+		Enable: func([]string, string, Actor) (bool, error) { return true, nil },
+		KeepKey: func(_ context.Context, key string, by Actor) (PayKeyKept, error) {
+			given = key
+			return PayKeyKept{Live: true, On: status.Provider != ""}, wrong
+		},
+		DropKey: func(Actor) (string, error) { removed++; return "", nil },
+	}
+	const key = "rk_live_0123456789abcdef"
+	page := get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, `name="key" type="password"`) || strings.Contains(page, "A second administrator") || strings.Contains(page, `value="enable"`) {
+		t.Fatal("no box for the key, or the only administrator is told to wait for another")
+	}
+	code, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key"}, "key": {key}})
+	if code != http.StatusSeeOther || given != key || !strings.Contains(loc, "real+money") || strings.Contains(loc, key) {
+		t.Fatalf("giving the key: %d %s", code, loc)
+	}
+	wrong = errors.New("Stripe did not take that key")
+	if _, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key"}, "key": {key}}); !strings.Contains(loc, "e=") || strings.Contains(loc, key) {
+		t.Errorf("a key that was refused: %s", loc)
+	}
+
+	status.Key, status.LiveKey = true, true
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	for _, want := range []string{"Change or remove the key", `value="enable"`, ">Turn payments on<", "it takes real money"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("with a key the screen does not say %q", want)
+		}
+	}
+	if _, loc := postFormLoc(t, srv, token, "/pay/act", url.Values{"do": {"key-remove"}}); removed != 1 || !strings.Contains(loc, "gone") {
+		t.Errorf("removing it: %s", loc)
+	}
+
+	status.Provider, status.At = "stripe", time.Now()
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if !strings.Contains(page, "Remove the key and turn payments off") {
+		t.Error("with payments on the key cannot be removed")
+	}
+	status.KeyOutside = true
+	page = get(t, srv, "/pay", token).Body.String()
+	whole(t, page)
+	if strings.Contains(page, `type="password"`) || !strings.Contains(page, "QUILZO_SECRET_STRIPE") {
+		t.Error("a key given where Quilzo is started is offered to be changed here")
+	}
+	status = PayStatus{KeyProblem: "It cannot be used any more."}
+	if page = get(t, srv, "/pay", token).Body.String(); !strings.Contains(page, "cannot be used any more") {
+		t.Error("a key of no use is not said to be one")
+	}
+
+	if err := srv.Policy.Grant(auth.Binding{Principal: "rae", Role: auth.RoleAuthor, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	rae, _, err := srv.Tokens.IssueSession("rae", "rae", auth.RoleAuthor, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given = ""
+	if code, _ := postFormLoc(t, srv, rae, "/pay/act", url.Values{"do": {"key"}, "key": {key}}); code != http.StatusForbidden || given != "" {
+		t.Errorf("an author gave the key: %d", code)
 	}
 }
 

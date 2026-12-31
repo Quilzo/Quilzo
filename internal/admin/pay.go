@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,8 +33,11 @@ type PayStatus struct {
 	By       []string
 	At       time.Time
 	// Key says the provider's key is set, and LiveKey that it takes real
-	// money rather than test payments.
-	Key, LiveKey bool
+	// money rather than test payments. KeyOutside is one given where Quilzo
+	// is started, which no screen changes, and KeyProblem why the one that is
+	// kept is of no use.
+	Key, LiveKey, KeyOutside bool
+	KeyProblem               string
 	// Catalogue is why nothing can be sold, when that is so.
 	Catalogue string
 	// Offers are the products for sale; Live the links selling them; ToMake
@@ -57,6 +61,10 @@ type PayHooks struct {
 	// on now, or wait for a second administrator.
 	Enable  func(shipTo []string, done string, by Actor) (on bool, err error)
 	Disable func(by Actor) error
+	// KeepKey tries the provider's key and keeps it; DropKey forgets it,
+	// with payments off, and says what was left at the provider.
+	KeepKey func(ctx context.Context, key string, by Actor) (PayKeyKept, error)
+	DropKey func(by Actor) (problem string, err error)
 	Sync    func(by Actor) (made, retired int, err error)
 	Orders  func(limit int, by Actor) ([]pay.Order, error)
 	// Vouchers are the codes a buyer can type now; AddVoucher makes one and
@@ -65,6 +73,13 @@ type PayHooks struct {
 	AddVoucher  func(v pay.Voucher, by Actor) (pay.Voucher, error)
 	StopVoucher func(code string, by Actor) error
 	LastDay     func(day string) (time.Time, error)
+}
+
+// PayKeyKept is what came of a key: whether it takes real money, whether
+// payments are on with it, and which links of the last one were left.
+type PayKeyKept struct {
+	Live, On bool
+	Problem  string
 }
 
 // VoucherNow is a code as it stands: Used is how often it was, below zero
@@ -103,7 +118,8 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		data["Error"] = err.Error()
 	}
-	data["Status"] = st
+	data["Status"], data["CanKey"], data["Alone"] = st, s.Pay.KeepKey != nil && !st.KeyOutside, s.onlyAdministrator(p.Name)
+	data["Here"] = s.Online == nil || s.Online.Used == nil
 	if st.Provider != "" && s.Pay.Vouchers != nil {
 		vs, verr := s.Pay.Vouchers(p.actor())
 		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0 || verr != nil, st.Currency
@@ -162,6 +178,31 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 		default:
 			back("Turning payments on waits for a second administrator, in Approvals.", nil)
 		}
+	case "key", "key-remove":
+		if s.Pay.KeepKey == nil || s.Pay.DropKey == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if r.FormValue("do") == "key-remove" {
+			problem, err := s.Pay.DropKey(p.actor())
+			if err == nil && problem != "" {
+				err = fmt.Errorf("the key is gone and payments are off, but Stripe did not take back every link. Turn those off there: %s", problem)
+			}
+			back("The key is gone, and payments are off.", err)
+			return
+		}
+		kept, err := s.Pay.KeepKey(r.Context(), r.FormValue("key"), p.actor())
+		if err == nil && kept.Problem != "" {
+			err = fmt.Errorf("the key is kept, but Stripe did not take back every link of the last one. Turn those off there: %s", kept.Problem)
+		}
+		said := "Stripe took the key, and it is kept. It is for trying: no real money is taken."
+		if kept.Live {
+			said = "Stripe took the key, and it is kept. It takes real money."
+		}
+		if kept.On {
+			said += " Your Buy buttons use it from now."
+		}
+		back(said, err)
 	case "disable":
 		if err := s.Pay.Disable(p.actor()); err != nil {
 			back("", err)
