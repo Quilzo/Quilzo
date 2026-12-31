@@ -62,6 +62,12 @@
     frame.className = "qz-panel-frame";
     frame.title = title;
     frame.src = src;
+    // What is pressed inside the frame is not heard out here, so Escape
+    // closed the box for everybody but those in it. Each page in it is a new
+    // one to listen to.
+    frame.addEventListener("load", function () {
+      try { frame.contentDocument.addEventListener("keydown", escape); } catch (e) {}
+    });
     panel.appendChild(head);
     panel.appendChild(frame);
     document.body.appendChild(panel);
@@ -98,9 +104,10 @@
     e.preventDefault();
     if (panel && !panel.hidden) hide(false); else show(true);
   });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && panel && !panel.hidden) hide(true);
-  });
+  function escape(e) {
+    if (e.key === "Escape" && !e.defaultPrevented && panel && !panel.hidden) hide(true);
+  }
+  document.addEventListener("keydown", escape);
 
   // Open on this page if it was open on the last: the conversation follows
   // the visitor around the site rather than closing on every link.

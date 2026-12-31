@@ -10,7 +10,6 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
 	"maps"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -328,6 +327,11 @@ func (s Sources) WithRecord(ctx map[string]any, row map[string]any) {
 		s.deriveBuy(m)
 	}
 	ctx["record"] = rec
+	// The record's name is this page's main heading, not the title of the
+	// page that shows every record.
+	if page, _ := ctx["page"].(map[string]any); page != nil && page[titleIsHead] == true {
+		delete(page, "head_title")
+	}
 }
 
 // buyOn puts Buy links on every row of resolved listings.
@@ -381,11 +385,11 @@ func decoratePage(body any, ask asks) any {
 	if hero, isMap := m["hero"].(map[string]any); isMap && title != "" {
 		setIfAbsent(hero, "title", title)
 	}
-	// A page of an app opens with what it is called. It has no hero as a
-	// rule, being somewhere people work, and without this it began at its
-	// first section and had no main heading for anybody to land on.
-	if m["hero"] == nil && m["head_title"] == nil && title != "" && shows(m["sections"], "app_data") {
-		m["head_title"] = title
+	// A page with no opening of its own opens with what it is called.
+	// Without this it began at its first part and had no main heading, which
+	// is what somebody who hears a page lands on to know where they are.
+	if m["hero"] == nil && m["head_title"] == nil && title != "" && hasParts(m) {
+		m["head_title"], m[titleIsHead] = title, true
 	}
 	headOnce(m)
 	// The hero is drawn over its backdrop without being asked twice: a hero
@@ -397,9 +401,21 @@ func decoratePage(body any, ask asks) any {
 	return out
 }
 
-// headOnce marks a part of an app right under the page's title and headed the
-// same, which is then headed for a screen reader only. One further down keeps
-// its heading in sight: it is what sets it apart from the part above it.
+// titleIsHead marks a page whose main heading is its title because it had no
+// other. A record's own page has one, the record's name (WithRecord).
+const titleIsHead = "title_is_head"
+
+// hasParts reports whether a page has anything under its heading.
+func hasParts(m map[string]any) bool {
+	list, _ := m["sections"].([]any)
+	return len(list) > 0 || hasText(m, "body") || m["body_paragraphs"] != nil || m["form"] != nil || m["listings"] != nil
+}
+
+// headOnce keeps the same words from being read twice, one above the other: a
+// part of an app right under the page's title and headed the same is headed
+// for a screen reader only, and above any other part headed the same it is
+// the page's title that is. A part further down keeps its heading in sight:
+// it is what sets it apart from the part above it.
 func headOnce(m map[string]any) {
 	list, _ := m["sections"].([]any)
 	if len(list) == 0 {
@@ -408,6 +424,14 @@ func headOnce(m map[string]any) {
 	first, _ := list[0].(map[string]any)
 	app, _ := first["app_data"].(map[string]any)
 	if app == nil {
+		title, _ := m["head_title"].(string)
+		for _, part := range first {
+			p, _ := part.(map[string]any)
+			says, _ := p["title"].(string)
+			if m[titleIsHead] == true && strings.EqualFold(strings.TrimSpace(says), strings.TrimSpace(title)) {
+				m["head_unseen"] = true
+			}
+		}
 		return
 	}
 	says, _ := app["title"].(string)
@@ -418,15 +442,6 @@ func headOnce(m map[string]any) {
 	if says = strings.TrimSpace(says); says != "" && strings.EqualFold(says, strings.TrimSpace(above)) {
 		app["titled"] = true
 	}
-}
-
-// shows reports whether any of a page's sections is of a kind.
-func shows(sections any, kind string) bool {
-	list, _ := sections.([]any)
-	return slices.ContainsFunc(list, func(s any) bool {
-		m, _ := s.(map[string]any)
-		return m[kind] != nil
-	})
 }
 
 // feeds arranges a page's listings as an ordered list.

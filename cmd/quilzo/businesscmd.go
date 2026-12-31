@@ -302,10 +302,11 @@ func keepProof(root, word string, caller *Caller) error {
 }
 
 // layoutDraws says whether the site's page layout has a place for a kind of
-// section. Layouts are the site's own files, and a newer program changes none.
+// section. A layout somebody changed is the site's own, and a newer program
+// leaves it as it is.
 func layoutDraws(kind string) bool {
-	b, err := atomicfile.Read(filepath.Join(newsletterDesignDir, "page.html"))
-	return err != nil || strings.Contains(string(b), "s."+kind)
+	src, err := readLayout(newsletterDesignDir, render.DefaultLayout)
+	return err != nil || strings.Contains(src, "s."+kind)
 }
 
 func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHooks {

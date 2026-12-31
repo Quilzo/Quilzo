@@ -79,7 +79,7 @@
 {% end %}
 
 {% if page.head_title %}
-<div class="wrap">
+<div class="wrap{% if page.head_unseen %} visually-hidden{% end %}">
   <div class="section-head">
     {% if page.eyebrow %}<p class="eyebrow">{{ page.eyebrow }}</p>{% end %}
     <h1>{{ page.head_title }}</h1>
@@ -662,18 +662,18 @@
     <div class="business">
       <div class="business-reach">
         <p class="business-name">{{ s.business.name }}</p>
-        {% if s.business.address %}<address>{% for a in s.business.address %}<span>{{ a }}</span>{% end %}</address>{% end %}
+        {% if s.business.address %}<address>{% for a in s.business.address %}<span><bdi>{{ a }}</bdi></span>{% end %}</address>{% end %}
         {% if s.business.area %}<p>We come to you: {{ s.business.area }}</p>{% end %}
-        {% if s.business.phone %}<p><a href="{{ s.business.call }}">{{ s.business.phone }}</a></p>{% end %}
+        {% if s.business.phone %}<p><a href="{{ s.business.call }}"><bdi>{{ s.business.phone }}</bdi></a></p>{% end %}
         {% if s.business.email %}<p><a href="mailto:{{ s.business.email }}">{{ s.business.email }}</a></p>{% end %}
         {% if s.business.map %}<p><a class="btn" href="{{ s.business.map }}" rel="noopener">Show it on a map</a></p>{% end %}
         {% if s.business.links %}<ul class="business-links">{% for l in s.business.links %}<li><a href="{{ l.href }}" rel="me noopener">{{ l.label }}</a></li>{% end %}</ul>{% end %}
       </div>
       {% if s.business.week %}<div class="business-hours">
         <h3>When we are open</h3>
-        <dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>
+        <dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>
         {% if s.business.special %}<h4>Different on these days</h4>
-        <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>{% end %}
+        <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>{% end %}
       </div>{% end %}
     </div>
   </div>
@@ -774,7 +774,7 @@
         {% for d in s.booking.days %}
         <div class="slot-day">
           <p class="slot-date">{{ d.label }}</p>
-          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}{{ s.booking.nth }}" value="{{ t.value }}"{% if t.chosen %} checked{% end %} required><label class="slot" for="slot-{{ t.id }}{{ s.booking.nth }}">{{ t.label }}</label>{% end %}</div>
+          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}{{ s.booking.nth }}" value="{{ t.value }}"{% if t.chosen %} checked{% end %} required><label class="slot" for="slot-{{ t.id }}{{ s.booking.nth }}"><span class="visually-hidden">{{ d.label }}, </span>{{ t.label }}</label>{% end %}</div>
         </div>
         {% end %}
       </fieldset>
@@ -913,14 +913,14 @@
     <form class="stacked" method="post" action="/form/{{ form.name }}"{% if form.multipart %} enctype="multipart/form-data"{% end %}>
       {% for f in form.fields %}
       <p class="field" id="f-{{ f.name }}-field">
-        <label for="f-{{ f.name }}">{{ f.label }}</label>
-        {% if f.textarea %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.required %} required{% end %}></textarea>{% end %}
-        {% if f.choices %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.required %} required{% end %}>{% for c in f.choices %}<option value="{{ c }}">{{ c }}</option>{% end %}</select>{% end %}
-        {% if f.checkbox %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="checkbox" value="true"{% if f.required %} required{% end %}>{% end %}
-        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.step %} step="{{ f.step }}"{% end %}{% if f.required %} required{% end %}>{% end %}
-        {% if f.file %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="file" accept="{{ f.accept }}"{% if f.required %} required{% end %}>{% end %}
-        {% if f.help %}<span class="hint">{{ f.help }}</span>{% end %}
-        {% if f.when %}<span class="hint">{{ f.when }}</span>{% end %}
+        <label for="f-{{ f.name }}">{{ f.label }}{% if f.optional %} <span class="hint">(optional)</span>{% end %}</label>
+        {% if f.textarea %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.autocomplete %} autocomplete="{{ f.autocomplete }}"{% end %}{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}></textarea>{% end %}
+        {% if f.choices %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% for c in f.choices %}<option value="{{ c }}">{{ c }}</option>{% end %}</select>{% end %}
+        {% if f.checkbox %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="checkbox" value="true"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.step %} step="{{ f.step }}"{% end %}{% if f.autocomplete %} autocomplete="{{ f.autocomplete }}"{% end %}{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.file %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="file" accept="{{ f.accept }}"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.help %}<span class="hint" id="f-{{ f.name }}-hint">{{ f.help }}</span>{% end %}
+        {% if f.when %}<span class="hint" id="f-{{ f.name }}-when">{{ f.when }}</span>{% end %}
       </p>
       {% end %}
       <p class="hp"><label for="f-website-url">Leave this empty</label>

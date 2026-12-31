@@ -61,7 +61,7 @@ func mediaTranscribe(root string, args []string) error {
 			"captions a model drafted, and that is never the tool")}
 	}
 	tag := strings.ToLower(strings.TrimSpace(*lang))
-	if tag != "" && !reLang.MatchString(tag) {
+	if tag != "" && !media.ValidTrackLang(tag) {
 		return fmt.Errorf("%q is not a language code, like en or fr", tag)
 	}
 	caller := resolveCaller(root, flagToken)

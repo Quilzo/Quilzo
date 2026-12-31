@@ -175,6 +175,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanWrite":  s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"MaxUpload": humanSize(MaxUpload),
+		"Spoken":    s.spokenLanguages(), "CaptionFiles": captionFiles(files),
 	})
 }
 

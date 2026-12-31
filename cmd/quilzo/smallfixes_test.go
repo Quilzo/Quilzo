@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -81,6 +82,19 @@ func TestTheAccessibilityCheckAnswersInJSON(t *testing.T) {
 	}
 	if got.Pages == 0 || len(got.Reports) != got.Pages || len(got.Reports[0].Checked) == 0 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// The check at a terminal says what is wrong as the Review screen does, with
+// the rule's name after it for whoever looks it up.
+func TestTheAccessibilityCheckSaysItInPlainWords(t *testing.T) {
+	old := w
+	t.Cleanup(func() { w = old })
+	w = out.New(false)
+	_, said := captureStdout(t)
+	printA11y([]*a11y.Report{a11y.Check("about", `<!doctype html><html lang="en"><head><title>About</title></head><body><h1>About</h1><p><a href="/x"></a></p></body></html>`)})
+	if got := said(); !strings.Contains(got, "A link has no words: link-has-no-text (WCAG 2.4.4)") {
+		t.Errorf("it says %q", got)
 	}
 }
 

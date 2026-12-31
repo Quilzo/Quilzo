@@ -3093,8 +3093,8 @@ func printA11y(reports []*a11y.Report) {
 			if f.Severity == a11y.Blocking {
 				colour = red
 			}
-			fmt.Printf("    %s%s%s  %s (%s)\n      %s\n",
-				colour, f.Severity, reset, onOneLine(f.Rule), onOneLine(f.Criterion),
+			fmt.Printf("    %s%s%s  %s: %s (%s)\n      %s\n",
+				colour, f.Severity, reset, onOneLine(f.Plain().Title), onOneLine(f.Rule), onOneLine(f.Criterion),
 				onOneLine(f.Detail))
 			if f.Excerpt != "" {
 				fmt.Printf("      %s%s%s\n", dim, onOneLine(f.Excerpt), reset)

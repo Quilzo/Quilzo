@@ -119,7 +119,7 @@ func (st *Site) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	html = st.injectHead(html, searchPageName, hashes[searchPageName], body)
 	html = st.native(r, html, r.URL.Path, st.ownTabs(w, r))
-	html = st.annotateTools(html)
+	html = st.annotateTools(InItsWords(st.languageOf(searchPageName, searchPageName, nil).in(html)))
 
 	h := w.Header()
 	st.originTrial(h)

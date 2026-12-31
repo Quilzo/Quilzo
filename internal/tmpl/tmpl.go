@@ -51,6 +51,7 @@ import (
 	"sync"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/markup"
 )
 
 const (
@@ -786,7 +787,9 @@ func RenderMarked(src string, data map[string]any, mark Marker) (string, error) 
 	if err := walk(nodes, data, &out, &budget{mark: mark}, 0); err != nil {
 		return "", err
 	}
-	return out.String(), nil
+	// Here, where every page is drawn, so that what is checked, previewed,
+	// shared and served are one page.
+	return markup.Distinct(out.String()), nil
 }
 
 // RawSites lists every place a template opts out of escaping, so extending trust

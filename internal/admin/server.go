@@ -835,6 +835,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		// plural is a count with its noun: "1 advisory", "8 advisories".
 		"plural":   countOf,
+		"mendAt":   mendAt,
 		"paidFrom": public.PaidFrom,
 		// fixparts splits a fix into the command to run and the words
 		// after its shell comment, so the words are read as words.
@@ -2101,6 +2102,7 @@ func (s *Server) Handler() http.Handler {
 	// record one in.
 	mux.HandleFunc("/media/rights", s.handleMediaRights)
 	mux.HandleFunc("/media/focus", s.handleMediaFocus)
+	mux.HandleFunc("/media/captions", s.handleMediaCaptions)
 	mux.HandleFunc("/media/pick", s.handleMediaPick)
 	mux.HandleFunc("/media/edit", s.handleMediaEdit)
 	mux.HandleFunc("/media/edit/preview", s.handleMediaEditPreview)
@@ -5048,9 +5050,9 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 			"Blocking":   blocking,
 			"CanPublish": true,
 			"Error": fmt.Sprintf(
-				"%d blocking accessibility failure%s. Fix them, or give a reason "+
-					"to publish anyway — it will be recorded.",
-				blocking, plural(blocking)),
+				"Not published. %s: mend what is listed under Accessibility, or "+
+					"say why it goes live anyway, which is recorded.",
+				countOf(blocking, "thing on the pages shuts somebody out", "things on the pages shut somebody out")),
 		}}
 	}
 
@@ -5640,6 +5642,11 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		if locales, lerr := s.Languages.Load(); lerr == nil {
 			out = public.InLanguage(out, locales, name)
 		}
+	}
+	// Not where the words are changed by touching them: what is touched is
+	// what is stored.
+	if !touch {
+		out = public.InItsWords(out)
 	}
 	out = public.WithApp(out, body)
 

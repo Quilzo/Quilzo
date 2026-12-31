@@ -924,15 +924,15 @@ func TestEveryRemovalFlagIsReachableFromTheInterface(t *testing.T) {
 			// captions off the published page at once); otherwise the refusal
 			// at the next publish is what tells them so.
 			//
-			// A screen for attaching captions belongs in the admin and is
-			// worth building. A button for removing them, beside a video, with
+			// Attaching captions is on the Media screen, on the video's card.
+			// A button for removing them, beside a video, with
 			// no indication that pressing it stops the site going out, is the
 			// version of this feature that should not exist.
 			GUI: "",
 			Why: "removing the last captions track makes every page showing " +
 				"the video unpublishable, so it is a deliberate act at the " +
 				"command line rather than a button in a list. Attaching them " +
-				"is the operation a screen should carry",
+				"is on the Media screen",
 			MCP: nil,
 			NoMCP: "as media, whose whole surface is off the agent interface " +
 				"— and whether a caption file describes a recording is a " +

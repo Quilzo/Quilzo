@@ -630,6 +630,11 @@ There is no `else`: for the common cases an object also has `unlinked`,
 `no_image` and `no_slug`, which are there when the link, picture or address is
 not.
 
+A layout you have not changed since a release of Quilzo gave it to you is drawn
+as the newest release has it, so what is mended in it reaches your site when you
+update. One you have changed is yours and is drawn as it is, as is every layout
+of a site with a stylesheet of its own (`site.css`).
+
 ### Records, types and listings
 
 Things you have many of, such as products, events or staff, are records. A type
@@ -660,6 +665,8 @@ Add them on the Media screen or with `quilzo media`.
 - A file is taken by what its bytes are and not by its name.
 - A picture needs a description before a page with it publishes, for people who
   cannot see it. A video needs captions, or a description if it has no sound.
+  Captions are a file whose name ends in `.vtt`: add it on the video's card, or
+  with `quilzo media captions`.
 - A photograph is turned the right way up, and what the camera wrote into it
   (where, when, which phone) is taken out.
 - A crop is a new picture and leaves the original as it was. A focal point says
@@ -690,6 +697,13 @@ kept, and the program deletes them when that time is over.
   topic is Returns. Write `"when": {"field": "topic", "is": "Returns"}`, or
   choose *Asked only when* on the screen. The server decides, so an answer to a
   question that was not asked is not kept.
+- **An answer that is missing or wrong** brings the form back on the page it
+  was on, a product's own page too, with everything written still in it, and
+  says beside each box what to do. A file has to be chosen again, which no page
+  can do for somebody, and an answer marked sensitive is asked for again and
+  never shown. This works for a form pasted into a page as well.
+- A box says "(optional)" when it is, and a browser is told which boxes are a
+  name, an address or a telephone number, so that it can fill them in.
 - **Spam** is held off with a hidden field and a check of how fast the form was
   filled in. There is no puzzle to solve.
 - **Export** as a spreadsheet, with nothing in it that a spreadsheet would run.
@@ -2064,6 +2078,10 @@ removes passkeys, makes new recovery codes and deletes the account. For those
 last four they show their passkey again, unless they signed in within the last
 fifteen minutes, so a browser left open, or a copy of its session, cannot take
 the account over. Removing a passkey signs them out everywhere else.
+
+Recovery codes are shown once, on a page about nothing else, where they can be
+copied, printed and saved as a file. The file is made in the page itself: the
+codes are not sent anywhere to become one, and are never shown again.
 
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
@@ -5036,6 +5054,13 @@ fingerprint of its own bytes (SHA-256), so nothing is ever written over, and
 | Marking | a page marked above what this installation may show |
 | A model's pages | one that neither says so to readers nor was reviewed by a person, with `compliance.ai_act` on |
 
+The Review screen says each thing accessibility found in plain words: what is
+wrong, who is shut out by it, the heading it is under and a link to mend it.
+What only makes a page worse is listed as worth mending and stops nothing: a
+description that is a file's name or no word at all, a table heading with
+nothing in it, a link that says "click here". The rule's name and its number in
+WCAG are under Details, and `quilzo publish` prints them.
+
 The first two can be passed with a written reason, which is recorded. The
 assistant and other agents cannot pass them. The rest cannot be passed: each has
 a fix.
@@ -5284,6 +5309,21 @@ passkey, and the glossary and the reviewers are set there. An agent drafts with
 `translate_page` and finds what needs it with `check_translations`. The
 `translator` archetype is one that does those two things and cannot write a page
 any other way.
+
+**The words Quilzo says itself** are the few on every site that nobody there
+wrote: "Skip to main content", "Choose a time", "(optional)", the days of the
+week, what a form says when an answer is missing. On a page in Spanish, French,
+German, Italian, Portuguese, Dutch, Polish, Arabic, Hindi, Nepali, Chinese (in
+its simplified writing) or Japanese they are in that language. They are part of
+the program and were not written by a translator, so have somebody who speaks
+the language read a page through once. A sentence there are no certain words
+for stays English and is marked as English in the page, as all of them are in
+any other language, so a screen reader reads it by English rules. The time of a
+place keeps the place's English name.
+
+To say one of them your own way, write it in the page: a part's heading and
+the words on its button are fields of the part, a form's questions and thanks
+are the form's, and what you write stays as you wrote it.
 
 ### Backups
 

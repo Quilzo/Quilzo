@@ -1,0 +1,71 @@
+
+/* -- for everybody who reads another way ------------------------------------ */
+
+/* By keyboard, with large letters, on a small telephone, in their own colours,
+   from right to left, on paper. After every style and not among the
+   components, so that no style, and none written later, can take it away. */
+
+/* A header that stays at the top covers what a keyboard moves to (WCAG
+   2.4.11). It stays only where it is one row on a tall window, and what is
+   moved to stops clear of it, with room for a second row of the menu. */
+@media (max-width: 59.99rem), (max-height: 29.99rem) { .site-header, .site-header.is-sticky { position: relative; } }
+@media (min-width: 60rem) and (min-height: 30rem) {
+  html:has(.site-header.is-sticky) { scroll-padding-top: 7rem; }
+  .is-sticky ~ main .side { top: 6rem; }
+}
+
+/* A menu takes the rows it needs. Slid along instead, its last entries were
+   past the edge of a telephone with nothing to say so. */
+.site-header .nav ul { flex-wrap: wrap; }
+.nav a { overflow-wrap: anywhere; }
+
+/* A word wider than its place, in large letters or in German, goes on in the
+   next line. It went past the edge, and took the page with it. */
+body { overflow-wrap: break-word; }
+:is(.hero-split, .split, .with-side, .detail-grid, .grid, .quotes, .posts, .blog-item, .event-item, .steps > li, .tab-panel, .gallery, .people, .plan li, .spec, .booking-form, .newsletter-form, .post-form, .field) > * { min-width: 0; }
+main .btn { max-width: 100%; white-space: normal; text-align: center; }
+:where(.section-head, .hero, .stack) > * { max-width: 100%; }
+.tab-list, .tab, .tab span, .period, .donut-figure { min-width: 0; max-width: 100%; }
+.price { flex-wrap: wrap; }
+.faq summary, .tab span, .section-head > *, :is(p, .actions, .plan) > .btn, .donut-figure { overflow-wrap: anywhere; }
+
+/* A telephone number and a change run their own way whatever way the page
+   runs: +44 113 read 113 44+ in an Arabic one, and +18% read 18%+. */
+a[href^="tel:"], .state { unicode-bidi: plaintext; }
+/* The hidden field as an earlier release printed it for a template. */
+[style*="left:-9999px"] { left: auto !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* What was wrong with an answer, beside the box it was written in. */
+.field-problem { color: var(--critical); font-weight: 700; font-size: var(--text-sm); }
+[aria-invalid="true"] { border-color: var(--critical); border-width: 2px; }
+
+@media (prefers-contrast: more) {
+  :root:root:root { --outline: var(--on-surface); --outline-variant: var(--on-surface); --on-surface-variant: var(--on-surface); }
+  .site-header { background: var(--surface); border-bottom: 1px solid; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .btn-outlined { border-color: currentColor; }
+}
+
+@media (forced-colors: active) {
+  .slot-input:checked + .slot { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; }
+  .slot-input:focus-visible + .slot { outline-color: CanvasText; }
+  .nav a[aria-current="page"] { text-decoration: underline; }
+}
+
+@media print {
+  /* Black on white in every style: paper is mostly printed without the
+     colours behind the words, and pale words on nothing are no words. */
+  *, *::before, *::after { animation: none !important; transition: none !important; color: #000 !important; text-shadow: none !important; box-shadow: none !important; }
+  *:not(.bar, .bar *, .donut, .qz-fig *) { background: none !important; }
+  .bar, .donut { --on-surface: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* What a screen shows a part of at a time is printed whole. */
+  .faq details::details-content { content-visibility: visible; block-size: auto; }
+  .tabs .tab-panel.tab-panel { display: grid; }
+  .carousel { display: flex; flex-wrap: wrap; overflow: visible; }
+  .carousel > * { flex: 1 1 14rem; }
+  .table-wrap, pre { overflow: visible; }
+  pre { white-space: pre-wrap; }
+  .tab-list, .carousel-hint, .faq summary::after, .business .btn, .qz-consent, .qz-launch { display: none; }
+  .card, .plan, .metric, .review, figure, img, tr, .steps > li { break-inside: avoid; }
+  h1, h2, h3, summary { break-after: avoid; }
+  a:is([href^="tel:"], [href^="mailto:"], [href^="#"], [href^="?"])::after { content: none; }
+}

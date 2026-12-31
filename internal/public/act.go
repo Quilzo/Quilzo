@@ -225,12 +225,12 @@ func (st *Site) actWait(w http.ResponseWriter, r *http.Request, a assistant.Assi
 	}
 	st.writeNative(w, http.StatusOK, at, false, actTemplate, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
 		"Embedded": embedded, "Panel": panel, "Person": res.State == chatact.Person, "Failed": res.State == chatact.Failed,
-		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(),
+		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(), "Dir": st.siteDir(),
 		"Conversation": conversation, "Days": a.Keep(), "Stalled": stalled, "Stopped": stopped})
 }
 
 var actTemplate = template.Must(template.New("act").Parse(`<!doctype html>
-<html lang="{{.Lang}}"><head><meta charset="utf-8">
+<html lang="{{.Lang}}"{{with .Dir}} dir="{{.}}"{{end}}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.A.Title}}</title>
@@ -239,16 +239,16 @@ var actTemplate = template.Must(template.New("act").Parse(`<!doctype html>
 </head>
 <body class="qz-ask{{if .Embedded}} qz-embed{{end}}"><main>
 {{if .Embedded}}<p class="qz-embed-title">{{.A.Title}}</p>{{else}}<h1>{{.A.Title}}</h1>{{end}}
-{{if .Stalled}}<p class="qz-problem" role="alert">This cannot be done just now: nothing is taking requests at the moment. If that changes in the next few minutes, the answer is shown on this page; if not, it will not be done, and you could try again later, or ask a person.</p>
-{{else if .Stopped}}<p class="qz-problem" role="alert">This could not be finished: what was doing it stopped. You could try again later, or ask a person.</p>
+{{if .Stalled}}<p class="qz-problem" role="alert" tabindex="-1" autofocus>This cannot be done just now: nothing is taking requests at the moment. If that changes in the next few minutes, the answer is shown on this page; if not, it will not be done, and you could try again later, or ask a person.</p>
+{{else if .Stopped}}<p class="qz-problem" role="alert" tabindex="-1" autofocus>This could not be finished: what was doing it stopped. You could try again later, or ask a person.</p>
 {{else if not .Answered}}<p class="qz-waiting" role="status" aria-live="polite">Working on it. This page shows the answer when it is ready.</p>
 {{else if .Waiting}}<p class="qz-greeting" role="status" aria-live="polite">A person needs to look at this, and will. You do not need to ask again: once they have, the answer is shown on this page.</p>
 <p class="qz-actions"><a class="qz-button-quiet" href="{{.Again}}">Check again</a></p>
 {{else if .Person}}{{if .Conversation}}<p class="qz-greeting" role="status">A person needs to look at this, and will. You do not need to ask again: they answer you in a conversation of your own.</p>
 <p class="qz-actions"><a class="qz-button" href="{{.Conversation}}" rel="noreferrer">Go to your conversation</a></p>
 <p class="qz-small"><strong>Keep that conversation's address</strong> to come back to it; it is the only way back. It is kept for {{.Days}} days after it last moves, then deleted.</p>
-{{else}}<p class="qz-problem" role="alert">This could not be answered here, and nobody has been asked to look at it. You could try again later, or contact the business another way.</p>{{end}}
-{{else if .Failed}}<p class="qz-problem" role="alert">This could not be done just now. You could try again later, or ask a person.</p>
-{{else}}<section class="qz-answer" aria-label="Answer"><p>{{.R.Answer}}</p></section>{{end}}
+{{else}}<p class="qz-problem" role="alert" tabindex="-1" autofocus>This could not be answered here, and nobody has been asked to look at it. You could try again later, or contact the business another way.</p>{{end}}
+{{else if .Failed}}<p class="qz-problem" role="alert" tabindex="-1" autofocus>This could not be done just now. You could try again later, or ask a person.</p>
+{{else}}<section class="qz-answer" aria-label="Answer" tabindex="-1" autofocus><p>{{.R.Answer}}</p></section>{{end}}
 <p class="qz-actions"><a class="qz-button-quiet" href="/ask/{{.A.Name}}{{if .Embedded}}?embed={{if .Panel}}panel{{else}}1{{end}}{{end}}">Ask something else</a></p>
 </main></body></html>`))
