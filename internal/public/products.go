@@ -56,16 +56,6 @@ func (st *Site) productList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the catalogue could not be read", http.StatusInternalServerError)
 		return
 	}
-	goodsTag, _ := st.goodsTag()
-	sum := sha256.Sum256([]byte(goodsTag + "\x00" + r.URL.Path + "\x00" + strings.Join(to, " ")))
-	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
-	h := w.Header()
-	h.Set("ETag", tag)
-	h.Set("Cache-Control", "public, max-age=0, must-revalidate")
-	if etag.Matches(r.Header.Get("If-None-Match"), tag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	if _, _, err := listing.Every(l, idx, nil, 1); err != nil {
 		// A listing that needs to be told something, which nobody can here.
 		http.Error(w, "the catalogue's listing cannot be read whole", http.StatusInternalServerError)
@@ -87,6 +77,17 @@ func (st *Site) productList(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		http.Error(w, "the list could not be written", http.StatusInternalServerError)
+		return
+	}
+	// Named by what it says: a product's page may be up until a day, and
+	// nothing is published when it goes.
+	sum := sha256.Sum256(out)
+	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	h := w.Header()
+	h.Set("ETag", tag)
+	h.Set("Cache-Control", "public, max-age=0, must-revalidate")
+	if etag.Matches(r.Header.Get("If-None-Match"), tag) {
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	h.Set("Content-Type", kind)

@@ -26,7 +26,7 @@
 <ul class="found-list">{{range .Rows}}<li class="card" id="letter-{{.Key}}">
 <h3>{{.Title}}{{if .Off}} <span class="tag">not sent</span>{{end}}{{if .Changed}} <span class="tag tag-changed">your words</span>{{end}}</h3>
 <p class="hint">{{.When}}{{if .Went}} {{.Went}} in the last 30 days.{{end}}</p>
-{{if .Failed}}<p class="notice bad">{{.Failed}} could not be sent in the last 30 days, though each was tried for most of a day. <a href="/bookings">Bookings</a> marks whose has not gone, so you can ring them.</p>{{end}}
+{{if .Failed}}<p class="notice bad">{{.Failed}} could not be sent in the last 30 days, though each was tried for most of a day.{{if not .Order}} <a href="/bookings">Bookings</a> marks whose has not gone while the visit is still to come, so you can ring them.{{end}}</p>{{end}}
 <details><summary>See it<span class="chev">{{icon "expand_more"}}</span></summary>
 <iframe class="letter-look" src="/letters/look?kind={{.Key}}" title="{{.Title}}: the letter as it arrives" loading="lazy" sandbox></iframe></details>
 {{if $.CanChange}}<details{{if .Problem}} open{{end}}><summary>Change it<span class="chev">{{icon "expand_more"}}</span></summary>

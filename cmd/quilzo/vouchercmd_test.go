@@ -78,6 +78,24 @@ func TestAVoucherCodeFromMakingToItsLastDay(t *testing.T) {
 		t.Errorf("%+v %v", now, err)
 	}
 	prov.fail = nil
+	// The catalogue gone: a code that can still be typed is still shown, to be
+	// stopped.
+	c, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := c.Raw("site.catalogue")
+	for _, name := range []string{"not-there", was} {
+		if err := c.Set("site.catalogue", name, "", "dana"); err != nil {
+			t.Fatal(err)
+		}
+		if err := saveConfig(root, c); err != nil {
+			t.Fatal(err)
+		}
+		if now, err := vouchersNow(root, dana); len(now) != 1 || (err == nil) != (name == was) {
+			t.Errorf("with the catalogue %q: %+v %v", name, now, err)
+		}
+	}
 
 	if err := stopVoucher(root, "welcome10", dana); err != nil {
 		t.Fatal(err)
@@ -182,9 +200,15 @@ func TestTheThankYouLetterOffersAPageToPassOn(t *testing.T) {
 	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend.", "friend_opens": "/book", "friend_code": "hello5"}); err != nil {
 		t.Fatal(err)
 	}
-	// One thing changed leaves the others as they were.
-	if _, err := callTool(t, srv, "quilzo_publish", "letters_set", map[string]any{"friend": "on", "words": "Tell a friend."}); err != nil {
-		t.Fatal(err)
+	// One thing changed leaves the others as they were, left out or null.
+	for _, more := range []map[string]any{{}, {"friend_opens": nil, "friend_code": nil}, {"friend_opens": ""}} {
+		more["friend"], more["words"] = "on", "Tell a friend."
+		if _, err := callTool(t, srv, "quilzo_publish", "letters_set", more); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := loadGoLinks(root); err != nil || len(l.Links) != 1 || l.Links[0].To != "/book" {
+			t.Errorf("%v repoints the link in customers' letters: %+v %v", more, l, err)
+		}
 	}
 	if got := look(); !strings.Contains(got, "Tell a friend.\nhttps://harts.example/go/bring-a-friend\nThe code HELLO5 takes 5% off for them.") {
 		t.Errorf("the letter:\n%s", got)

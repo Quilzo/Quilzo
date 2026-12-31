@@ -126,7 +126,16 @@ func TestACustomerSaysHowItWas(t *testing.T) {
 	if res := ask("POST", link, url.Values{"do": {"back"}}); res.Code != 200 || strings.Contains(thePage(), "out of 5") {
 		t.Errorf("taken back: %d", res.Code)
 	}
-	// A mail program's own button stops the asking, for whatever they book.
+	// Written down as not having come, they say nothing of it, and a mail
+	// program's own button still stops the asking.
+	if err := saidStore(root).Shut(about.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range []*httptest.ResponseRecorder{ask("GET", link, nil), ask("POST", link, url.Values{"stars": {"1"}})} {
+		if res.Code != 200 || !strings.Contains(res.Body.String(), "This visit is not asked about") || strings.Contains(thePage(), "out of 5") {
+			t.Errorf("somebody who did not come: %d", res.Code)
+		}
+	}
 	if res := ask("POST", link+"?stop", url.Values{"List-Unsubscribe": {"One-Click"}}); res.Code != 200 || !p.stopped("ann@example.com") || p.stopped("ben@example.com") {
 		t.Errorf("stopped: %d", res.Code)
 	}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,12 +95,16 @@ func seeDeposits(root string, now time.Time) (int, error) {
 		return 0, err
 	}
 	waiting, err := book.Awaiting(now)
-	if err != nil || len(waiting) == 0 {
+	if err != nil {
 		return 0, err
 	}
 	st, err := loadPayState(root)
 	if err != nil {
 		return 0, err
+	}
+	if len(waiting) == 0 {
+		// Nothing is waited for, so nothing is kept for want of an answer.
+		return 0, keepUnseen(root, st, nil)
 	}
 	if st.Provider == "" {
 		// Payments were turned off with somebody at the checkout. Nobody can
@@ -107,7 +112,11 @@ func seeDeposits(root string, now time.Time) (int, error) {
 		return 0, nil
 	}
 	n, paid, err := askDeposits(root, st, book, waiting, now)
-	if serr := keepUnseen(root, st, err); serr != nil {
+	why := err
+	if !slices.ContainsFunc(waiting, booking.Busy.NeverPaid) {
+		why = nil // no time is kept for want of an answer
+	}
+	if serr := keepUnseen(root, st, why); serr != nil {
 		err = errors.Join(err, serr)
 	}
 	if paid > 0 {
@@ -185,6 +194,9 @@ func askDeposits(root string, st payState, book *booking.Book, waiting []booking
 			}
 		}
 		for _, x := range held {
+			if more := !slow[x.ID].IsZero() || unsure[x.ID] && x.Coming; more != x.Coming && (x.Paid != nil || times[x.ID] > 0) {
+				bad = errors.Join(bad, book.More(x.ID, more))
+			}
 			switch {
 			case times[x.ID] > 0:
 				got, first, err := book.PaidFor(x.ID, times[x.ID], now)
@@ -241,6 +253,8 @@ func depositSeen(root string, x booking.Busy, first bool) {
 	switch {
 	case x.Unkept():
 		what = "to give back"
+	case x.ByHand():
+		what = "kept, and paid by the link after it was said to be paid another way"
 	case x.Extra > 0:
 		what = "kept, and paid for more than once"
 	}
@@ -267,11 +281,18 @@ func markPaid(root, id string, caller *Caller) error {
 	if !was.Held() {
 		return fmt.Errorf("booking %s does not wait for a deposit", id)
 	}
-	x, first, err := book.PaidFor(id, 0, time.Now())
+	// It may have come by the link a moment ago, and is not two payments then.
+	// Where nobody can be asked, what comes after is asked about (ByHand).
+	now := time.Now()
+	_, _ = seeDeposits(root, now)
+	if was, err = book.Find(id); err != nil || was.Paid != nil {
+		return err
+	}
+	x, first, err := book.PaidFor(id, 0, now)
 	if err != nil {
 		return err
 	}
-	if first {
+	if first && x.Live() {
 		tellOfBooking(root, "booked", x.Service, x.ID)
 	}
 	return recordE(root, caller.auditRecord("booking.paid", "/book/"+x.Service, audit.Success, map[string]string{"booking": "kept", "how": "said by a person"}))
@@ -348,7 +369,16 @@ func sameDeposits(a, b *booking.Setup) bool {
 }
 
 func depositsJob(root string) upkeep.Job {
-	return upkeep.Job{Name: "deposits", Do: func(now time.Time) (int, error) { return seeDeposits(root, now) }}
+	var last time.Time
+	return upkeep.Job{Name: "deposits", Do: func(now time.Time) (int, error) {
+		// As often as nextDeposit says: every round while somebody is paying,
+		// and seldom for one paid days ago.
+		if at, ok := nextDeposit(root, now); ok && last.Before(now) && now.Sub(last)+10*time.Second < at.Sub(now) {
+			return 0, nil
+		}
+		last = now
+		return seeDeposits(root, now)
+	}}
 }
 
 // DepositsEvery is how often a deposit somebody is paying is looked for.
@@ -370,6 +400,8 @@ func nextDeposit(root string, now time.Time) (time.Time, bool) {
 		case x.Paid == nil && now.Before(x.Hold.Add(2*depositGrace)):
 			// Held, or given up with somebody perhaps at the checkout still.
 			return now.Add(DepositsEvery), true
+		case x.Coming:
+			// A bank's payment, which takes days.
 		case x.Live() || now.Sub(*x.Hold) < 48*time.Hour:
 			next = time.Hour
 		}

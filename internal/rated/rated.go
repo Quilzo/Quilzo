@@ -60,6 +60,9 @@ type Entry struct {
 	Token string `json:"token"`
 	Who   string `json:"who,omitempty"`
 	Said  *Said  `json:"said,omitempty"`
+	// Shut says that nothing is said by the link, which goes on asking for no
+	// more letters: whoever has it did not come.
+	Shut bool `json:"shut,omitempty"`
 }
 
 // Said is what somebody said.
@@ -177,15 +180,58 @@ func (s Store) Has(about string) bool {
 	return err == nil && e.Said != nil
 }
 
-// Unask stops the link sent about one, unless they have said how it was.
-func (s Store) Unask(about string) error {
-	if e, err := s.read(ID(about)); errors.Is(err, ErrNoEntry) || err == nil && e.Said != nil {
+// Shut stops the link sent about one, unless they have said how it was, or
+// has it work again.
+func (s Store) Shut(about string, shut bool) error {
+	if _, err := s.read(ID(about)); errors.Is(err, ErrNoEntry) {
 		return nil
 	}
-	if err := s.Forget(ID(about)); err != nil && !errors.Is(err, ErrNoEntry) {
-		return err
+	return s.change(ID(about), func(e *Entry, had bool) error {
+		e.Shut = shut && e.Said == nil
+		return nil
+	})
+}
+
+// AskedSince is what each was asked about since a time, by who they are: the
+// entries' ids.
+func (s Store) AskedSince(at time.Time) (map[string][]string, error) {
+	out := map[string][]string{}
+	return out, s.each(func(e Entry) {
+		if e.Who != "" && !e.Shut && e.Asked.After(at) {
+			out[e.Who] = append(out[e.Who], e.ID)
+		}
+	})
+}
+
+// Gone says that there is nothing under an id, and not that it cannot be read.
+func (s Store) Gone(id string) bool {
+	_, err := os.Stat(s.path(id))
+	return reID.MatchString(id) && errors.Is(err, os.ErrNotExist)
+}
+
+// Unread are the entries that are there and cannot be read: whose they are
+// nobody can say.
+func (s Store) Unread() ([]string, error) {
+	files, err := os.ReadDir(s.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	return nil
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".json")
+		if !ok || f.IsDir() {
+			continue
+		}
+		if _, err := s.read(id); err != nil {
+			if !s.Gone(id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (e Entry) opens(token string, now time.Time) bool {
@@ -219,7 +265,7 @@ func (s Store) Say(id, token string, said Said, now time.Time) (e Entry, first b
 		said.Name = plaintext.Clip(said.Name, MaxName, "…")
 	}
 	err = s.change(id, func(was *Entry, had bool) error {
-		if !had || !was.opens(token, now) {
+		if !had || was.Shut || !was.opens(token, now) {
 			return ErrNoEntry
 		}
 		said.At, said.Changed = now.UTC(), time.Time{}

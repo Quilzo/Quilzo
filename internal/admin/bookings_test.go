@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -37,10 +38,19 @@ func TestBookingsScreen(t *testing.T) {
 			saved = s
 			return nil
 		},
-		Feed: func(off bool, _ Actor) (string, error) { return "https://site.example/book/feed/SECRET.ics", nil },
+		Feed:  func(off bool, _ Actor) (string, error) { return "https://site.example/book/feed/SECRET.ics", nil },
+		Clock: func() *time.Location { l, _ := time.LoadLocation("America/New_York"); return l },
 	}
 
 	page := get(t, srv, "/bookings", token).Body.String()
+	// Those made stand when no more are taken, by the business's own clock.
+	if !strings.Contains(page, "takes no more bookings. Those made stand, by the clock of America/New_York.") || !strings.Contains(page, "Ann Example") {
+		t.Error("the bookings of a site that takes no more are not shown")
+	}
+	list := srv.Bookings.List
+	srv.Bookings.List = func(int, int) ([]booking.Booking, error) { return nil, nil }
+	page = get(t, srv, "/bookings", token).Body.String()
+	srv.Bookings.List = list
 	if !strings.Contains(page, "takes no bookings yet") || !strings.Contains(page, `name="week_mon"`) {
 		t.Fatal("a site with no bookings is not offered the setup")
 	}
@@ -156,7 +166,11 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 			// One of last spring, which the list does not reach.
 			return []booking.Booking{one("9", func(b *booking.Busy) {
 				b.Start = b.Start.AddDate(0, -7, 0)
-				b.Hold, b.Paid, b.Cancelled, b.By = &before, &before, &before, "site"
+				b.Hold, b.Paid, b.Cancelled, b.By, b.Payments, b.Extra = &before, &before, &before, "site", 3, 2
+			}), one("b", func(b *booking.Busy) {
+				b.Hold, b.Paid, b.Cancelled, b.By, b.Payments, b.Extra = &before, &before, &before, "visitor", 2, 1
+			}), one("c", func(b *booking.Busy) { b.Hold, b.Paid, b.Payments, b.Extra = &before, &before, 1, 1 }), one("d", func(b *booking.Busy) {
+				b.Hold, b.Paid, b.Payments, b.Extra = &before, &before, 3, 2
 			})}, nil
 		},
 		Missed: func(id string, back bool, _ Actor) error {
@@ -171,7 +185,9 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 	}
 	page := get(t, srv, "/bookings", token).Body.String()
 	whole(t, page)
-	for _, w := range []string{"waits for its deposit until", "deposit paid", "deposit to give back", "Give the deposit back if your terms say so", `value="10.50"`, "Deposits: payments are off", "They paid another way", "Ann 9", "did not come", "a letter to them has not gone"} {
+	for _, w := range []string{"waits for its deposit until", "deposit paid", "deposit to give back", "Give the deposit back if your terms say so", `value="10.50"`, "Deposits: payments are off", "They paid another way", "Ann 9", "did not come", "a letter to them has not gone",
+		"does not stand: every payment goes back", "had paid for it more than once. Give back one payment now", "Give back 2 payments; the booking stands",
+		"paid another way, and a payment has come for it at your payment company. If that is the money you meant, nothing goes back", "That is settled"} {
 		if !strings.Contains(page, w) {
 			t.Errorf("the screen does not say %q", w)
 		}
@@ -179,7 +195,7 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 	if strings.Contains(page, "Ann 5") {
 		t.Error("a time that was never paid for is listed as a booking")
 	}
-	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "Deposit to give back") {
+	if today := get(t, srv, "/today", token).Body.String(); !strings.Contains(today, "Deposits to give back") || !regexp.MustCompile(`(?s)\b7\b.{0,80}Deposits to give back|Deposits to give back.{0,80}\b7\b`).MatchString(today) {
 		t.Error("Today does not say that money is owed")
 	}
 	if n := strings.Count(page, `value="missed"`); n != 1 || strings.Count(page, `value="came"`) != 1 {

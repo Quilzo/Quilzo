@@ -87,6 +87,13 @@ func (s Sent) Later(kind, id string) (at time.Time, ok bool) {
 	return n.again(), true
 }
 
+// Tried is when a letter was last sent or tried, and the zero time when it
+// never was.
+func (s Sent) Tried(kind, id string) time.Time {
+	n, _, _ := s.read(kind, id)
+	return n.At
+}
+
 // Stuck says that a letter should have gone and could not, so far or for good.
 func (s Sent) Stuck(kind, id string) bool {
 	n, had, err := s.read(kind, id)

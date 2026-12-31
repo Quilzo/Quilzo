@@ -85,4 +85,21 @@ func TestTheProductListsAreWhatIsForSale(t *testing.T) {
 	if string(files["products.xml"]) != body {
 		t.Error("a copy of the site has another list")
 	}
+
+	// A page that has ended takes its products off the list, though nothing
+	// was published, and a list asked for again is the list as it is.
+	at := time.Now()
+	ends := at.Add(2 * time.Second)
+	st.Federation = &Federation{Now: func() time.Time { return at }}
+	republish(t, st.Store, map[string]any{"index": map[string]any{"title": "Marginalia"},
+		"product": map[string]any{"detail": "catalogue", "detail_key": "slug", "expires": ends.Format(time.RFC3339)}})
+	res = get(st, ProductsPath, nil)
+	if tag = res.Header().Get("ETag"); !strings.Contains(res.Body.String(), "indigo-ink") {
+		t.Fatalf("before it ends: %d %s", res.Code, res.Body)
+	}
+	time.Sleep(time.Until(ends) + 10*time.Millisecond)
+	at = at.Add(time.Minute)
+	if res = get(st, ProductsPath, map[string]string{"If-None-Match": tag}); res.Code != 200 || strings.Contains(res.Body.String(), "indigo-ink") {
+		t.Errorf("after it ended: %d %s", res.Code, res.Body)
+	}
 }

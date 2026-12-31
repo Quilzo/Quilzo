@@ -22,7 +22,7 @@ func lettersOver(s *letters.Setup) *LetterHooks {
 		},
 		Turn: func(on bool, _ Actor) error { s.On = on; return nil },
 		Set: func(kind string, o letters.Own, _ Actor) error {
-			next, err := s.With(kind, o)
+			next, err := s.With(kind, o, time.Now())
 			if err == nil {
 				*s = next
 			}

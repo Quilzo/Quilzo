@@ -545,6 +545,7 @@ func applyPay(root string, ch dual.PayChange, by []string, caller *Caller) error
 	if err != nil {
 		return err
 	}
+	st.Unseen = ""
 	st.Provider, st.Options, st.By, st.At = ch.Provider, pay.Options{ShipTo: ch.ShipTo, Done: ch.Done}, by, time.Now().UTC()
 	if err := savePayState(root, st); err != nil {
 		return err
@@ -586,7 +587,7 @@ func payDisable(root string, caller *Caller) error {
 		return nil
 	}
 	provider := st.Provider
-	st.Provider, st.Problem = "", ""
+	st.Provider, st.Problem, st.Unseen = "", "", ""
 	if err := savePayState(root, st); err != nil {
 		return err
 	}

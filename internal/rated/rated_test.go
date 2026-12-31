@@ -6,6 +6,8 @@ package rated
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +195,74 @@ func TestTheAverage(t *testing.T) {
 	}
 	if Stars(3) != "★★★☆☆" || Stars(9) != "★★★★★" {
 		t.Error(Stars(3))
+	}
+}
+
+// Whoever did not come says nothing of it by their link, may still ask for no
+// more letters, and says it once it is put right.
+func TestALinkIsShutAndOpened(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id, token := ask(t, s, "a", "")
+	if err := s.Shut("a", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Shut("nothing", true); err != nil {
+		t.Errorf("one never asked about: %v", err)
+	}
+	if e, err := s.Open(id, token, now); err != nil || !e.Shut {
+		t.Errorf("%+v %v", e, err)
+	}
+	if _, _, err := s.Say(id, token, Said{Stars: 1}, now); !errors.Is(err, ErrNoEntry) {
+		t.Errorf("said by somebody who was not there: %v", err)
+	}
+	if err := s.Shut("a", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Say(id, token, Said{Stars: 5}, now); err != nil {
+		t.Errorf("put right, and still shut: %v", err)
+	}
+	// What was said is not shut away.
+	if err := s.Shut("a", true); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := s.All(); len(all) != 1 || all[0].Shut {
+		t.Errorf("%+v", all)
+	}
+}
+
+// One that cannot be read is said to be there, and one that is gone is gone.
+func TestADamagedReviewIsNamed(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id := say(t, s, "a", "", Said{Stars: 4})
+	say(t, s, "b", "", Said{Stars: 4})
+	if err := os.WriteFile(filepath.Join(s.Dir, id+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := s.Unread(); err != nil || len(bad) != 1 || bad[0] != id {
+		t.Errorf("%v %v", bad, err)
+	}
+	if s.Gone(id) || !s.Gone(ID("never")) {
+		t.Error("damaged is taken for gone, or gone for damaged")
+	}
+}
+
+// Taken back and said again is another review: what the owner answered was
+// about the first.
+func TestAnAnswerToWhatWasTakenBack(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id, token := ask(t, s, "a", "")
+	if _, _, err := s.Say(id, token, Said{Stars: 5, Words: "Lovely."}, now); err != nil {
+		t.Fatal(err)
+	}
+	answers := Answers{id: {Words: "So glad!", At: now.Add(time.Hour)}}
+	if _, err := s.TakeBack(id, token, now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Say(id, token, Said{Stars: 1, Words: "They burned my ear."}, now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := s.All()
+	if got := Shown(all, answers, "", 6, "Hair", time.UTC)["plain"].(string); !strings.Contains(got, "Before this was changed, Hair answered") {
+		t.Errorf("the old answer stands under new words: %s", got)
 	}
 }

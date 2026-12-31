@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/rated"
 )
 
 // lettersStore is a store with mail, an address, services to book and the
@@ -315,5 +316,41 @@ func TestWhoTurnsLettersOn(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(auditPath(root)); err != nil || strings.Count(string(raw), `"action":"letters.set"`) != 1 {
 		t.Errorf("changing one is not on the record once: %v", err)
+	}
+}
+
+// What an owner answered goes with what it answers, and never because a
+// review has yet to arrive.
+func TestAnAnswerGoesWithItsReview(t *testing.T) {
+	root, _ := siteStore(t)
+	now := time.Now()
+	s := saidStore(root)
+	id := rated.ID("20261213-000000000001")
+	if _, err := s.Ask("20261213-000000000001", "Haircut", "", "", now, now); err != nil {
+		t.Fatal(err)
+	}
+	old, young, there := rated.ID("gone long ago"), rated.ID("not here yet"), id
+	for id, at := range map[string]time.Time{old: now.Add(-rated.Keep - time.Hour), young: now.Add(-time.Hour), there: now.Add(-rated.Keep - time.Hour)} {
+		if err := changeReviewAnswer(root, id, func(a *rated.Answer) error { a.Words, a.At = "Thank you.", at; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := dropAnswers(root, now); err != nil {
+		t.Fatal(err)
+	}
+	all, err := loadReviewAnswers(root)
+	if _, gone := all[old]; err != nil || gone || len(all) != 2 {
+		t.Errorf("left are %+v %v", all, err)
+	}
+	// With letters off, links nobody used still end, where the site forgets.
+	job, ok := retentionJob(root)
+	if !ok {
+		t.Fatal("nothing is ever forgotten")
+	}
+	if _, err := job.Do(now.Add(rated.Keep + time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Gone(id) {
+		t.Error("a link nobody used is kept for good")
 	}
 }

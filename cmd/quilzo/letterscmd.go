@@ -26,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/rated"
 	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/upkeep"
 )
@@ -116,7 +117,7 @@ func turnLetters(root string, on bool, caller *Caller) error {
 
 func setLetter(root, kind string, o letters.Own, caller *Caller) error {
 	return changeLetters(root, "letters.set", map[string]string{"letter": kind, "sent": strconv.FormatBool(!o.Off)}, caller,
-		func(s letters.Setup) (letters.Setup, error) { return s.With(kind, o) })
+		func(s letters.Setup) (letters.Setup, error) { return s.With(kind, o, time.Now()) })
 }
 
 // postman is what sending takes: the mail server, and who writes.
@@ -276,7 +277,7 @@ func (p *postman) bought(now time.Time) ([]letters.About, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	orders, err := prov.OrdersSince(ctx, now.AddDate(0, 0, -letters.PaidWithin))
+	orders, err := prov.OrdersSince(ctx, now.AddDate(0, 0, -letters.OrdersBack))
 	if err != nil {
 		return nil, err
 	}
@@ -324,9 +325,6 @@ func sendLetters(root string, now time.Time) (int, error) {
 		return 0, fmt.Errorf("letters to customers: %w", err)
 	}
 	p.sent.Expire(now)
-	if _, err := saidStore(root).Expire(now); err != nil {
-		return 0, err
-	}
 	all, err := p.booked(now)
 	if err != nil {
 		return 0, err
@@ -336,7 +334,7 @@ func sendLetters(root string, now time.Time) (int, error) {
 	orders, problem := p.bought(now)
 	all = append(all, orders...)
 	went, failed := map[string]int{}, 0
-	due := p.setup.Due(all, p.from.Zone, now, letters.Known{Sent: func(kind, id string) bool { return p.sent.Has(kind, id, now) }, Stopped: p.stopped})
+	due := p.setup.Due(all, p.from.Zone, now, p.known(now, func(kind, id string) bool { return p.sent.Has(kind, id, now) }))
 	for _, d := range due[:min(len(due), lettersAtOnce)] {
 		err := p.send(d.Kind, d.About, now)
 		if err == nil {
@@ -379,7 +377,10 @@ func (p *postman) send(kind string, a letters.About, now time.Time) error {
 }
 
 func lettersJob(root string) upkeep.Job {
-	return upkeep.Job{Name: "letters", Do: func(now time.Time) (int, error) { return sendLetters(root, now) }}
+	return upkeep.Job{Name: "letters", Do: func(now time.Time) (int, error) {
+		n, err := sendLetters(root, now)
+		return n, errors.Join(err, dropAnswers(root, now))
+	}}
 }
 
 // lettersSoon sends what is due each time it is told something happened,
@@ -432,23 +433,41 @@ func nextLetter(root string, now time.Time) (time.Time, bool) {
 // leftOver is when to try again what is due and did not go: more than one pass
 // sends, or a mail server that was away.
 func (p *postman) leftOver(all []letters.About, now time.Time) (at time.Time, ok bool) {
-	if m, err := loadMailer(p.root); err != nil || m == nil {
-		// Waking up mends neither.
+	if _, err := newPostman(p.root); err != nil || movedAway(p.root) {
+		// Nothing is sent as it stands, and waking up mends none of that.
 		return at, false
 	}
-	due := p.setup.Due(all, p.from.Zone, now, letters.Known{Stopped: p.stopped, Sent: func(kind, id string) bool {
+	due := p.setup.Due(all, p.from.Zone, now, p.known(now, func(kind, id string) bool {
 		_, later := p.sent.Later(kind, id)
 		return !later
-	}})
+	}))
 	for _, d := range due {
-		if t, _ := p.sent.Later(d.Kind, d.About.ID); !t.IsZero() && (!ok || t.Before(at)) {
+		t, _ := p.sent.Later(d.Kind, d.About.ID)
+		if soon := now.Add(time.Minute); t.Before(soon) {
+			// Not tried yet, or due again already: nobody wakes for a time
+			// that has gone.
+			t = soon
+		}
+		if !ok || t.Before(at) {
 			at, ok = t, true
 		}
 	}
-	if !ok && len(due) > 0 {
-		at, ok = now.Add(time.Minute), true
-	}
 	return at, ok
+}
+
+// known is what is known of who was written to, with what counts as sent.
+func (p *postman) known(now time.Time, sent func(kind, id string) bool) letters.Known {
+	var before map[string][]string
+	return letters.Known{Sent: sent, Stopped: p.stopped, Tried: p.sent.Tried, Asked: func(a letters.About) bool {
+		if before == nil {
+			var err error
+			if before, err = saidStore(p.root).AskedSince(now.AddDate(0, 0, -lettersBack)); err != nil {
+				return true
+			}
+		}
+		who, err := reviewWho(p.root, a.Email)
+		return err != nil || slices.ContainsFunc(before[who], func(id string) bool { return id != rated.ID(a.ID) })
+	}}
 }
 
 // sayCancelled writes to whoever booked that it is cancelled, before who
@@ -643,7 +662,7 @@ func cmdLetters(root string, args []string) error {
 			w.Human("No letter goes out until they are on again.\n")
 			return nil
 		}
-		w.Human("Letters go out from now on, for what is booked and bought from now on. The admin server sends them; without one, run quilzo letters send from a timer.\n")
+		w.Human("Letters go out from now on, for what is booked and bought from now on and for visits still to come. The admin server sends them; without one, run quilzo letters send from a timer.\n")
 		return nil
 	case "friend":
 		return friendCmd(root, args[1:], caller)

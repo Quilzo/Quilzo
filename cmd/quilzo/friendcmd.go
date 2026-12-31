@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -207,7 +208,11 @@ func onlyBooks(root, path string) bool {
 	if err != nil {
 		return false
 	}
+	u, uerr := url.Parse(path)
 	pages, err := site.PagesAt(s, site.RefLive)
-	body := pages[cmp.Or(strings.Trim(path, "/"), "home")]
-	return err == nil && len(public.BookedOn(body)) > 0 && len(listing.On(body)) == 0
+	if err != nil || uerr != nil {
+		return false
+	}
+	body, _ := site.ExpandBlocks(pages[cmp.Or(strings.Trim(u.Path, "/"), "index")], pages)
+	return len(public.BookedOn(body)) > 0 && len(listing.On(body)) == 0
 }

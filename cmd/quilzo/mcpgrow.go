@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/mcp"
@@ -19,10 +21,10 @@ import (
 func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
 		Name: "buyers_read", NeedsRole: "reader",
-		Summary: "where visitors and buyers came from: for each kind of place, how many came and how many booked, wrote or went to pay; and the owner's own links",
+		Summary: "where visitors and buyers came from: for each kind of place, how many came and how many booked, wrote or went to pay; and the owner's own links, for whoever may write",
 		Detail: "Counted without cookies and joined on the day alone, so somebody who looks on Monday and books on Tuesday counts for Tuesday's place. " +
 			"says is one sentence when there is enough to say one; when it is empty there is too little to judge by, so say that and draw no conclusion. " +
-			"voucher_codes, given to whoever may publish, are the words a buyer can type at the checkout: write about one as it stands and never make one up. A person makes them, on the Payments screen.",
+			"links is there for whoever may write, and is not proof that there are none when it is missing. voucher_codes, given to whoever may publish, are the words a buyer can type at the checkout: write about one as it stands and never make one up. A person makes them, on the Payments screen.",
 		Args:     map[string]string{"days": "how many days, ending today; 90 when left out"},
 		Keywords: []string{"buyers", "customers", "came from", "sources", "referrer", "maps", "search", "poster", "links", "qr", "channel", "marketing", "advert"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
@@ -40,19 +42,23 @@ func registerLinkOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, err
 		}
 		from := []map[string]any{}
+		writes := authorise(root, caller, auth.ActEditDraft, "/") == nil
 		for _, r := range now.Sources {
+			if !writes && strings.HasPrefix(r.Source, analytics.LinkSource) {
+				r.Title = "one of the owner's links"
+			}
 			from = append(from, map[string]any{"from": r.Title, "visitors": r.Visitors, "booked": r.Booked, "wrote": r.Wrote, "went_to_pay": r.Paying, "joined_newsletter": r.Joined})
 		}
 		links := []map[string]any{}
-		writes := authorise(root, caller, auth.ActEditDraft, "/") == nil
 		for _, l := range now.Links {
-			if !writes {
-				// As the Links screen asks.
-				break
-			}
 			links = append(links, map[string]any{"name": l.Name, "for": l.Title, "address": l.Address, "opens": l.To, "visitors": l.Came, "booked_wrote_or_went_to_pay": l.Did})
 		}
-		say := map[string]any{"days": days, "says": now.Says, "from": from, "links": links}
+		say := map[string]any{"days": days, "says": now.Says, "from": from}
+		// As the Links screen asks. Left out and not empty: empty says that
+		// there are none.
+		if writes {
+			say["links"] = links
+		}
 		// A code may have been made for a few people and told to nobody else.
 		may := authorise(root, caller, auth.ActPublish, "/") == nil
 		if codes, err := codesNow(root); may && err == nil && len(codes) > 0 {

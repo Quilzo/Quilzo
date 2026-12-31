@@ -93,6 +93,9 @@ type Own struct {
 	Off     bool   `json:"off,omitempty"`
 	Subject string `json:"subject,omitempty"`
 	Words   string `json:"words,omitempty"`
+	// From is when it was sent again after it was not: what came before is
+	// not written about, as with Setup.Since.
+	From time.Time `json:"from,omitzero"`
 }
 
 // Bounds on what an owner writes.
@@ -176,7 +179,7 @@ func (s Setup) says(kind string) (subject, words string) {
 
 // With is the setup with one letter changed. What is said the usual way is
 // not kept, so a better usual way reaches everybody who never changed it.
-func (s Setup) With(kind string, o Own) (Setup, error) {
+func (s Setup) With(kind string, o Own, now time.Time) (Setup, error) {
 	k, ok := kindOf(kind)
 	if !ok {
 		return s, fmt.Errorf("there is no letter called %q", kind)
@@ -188,6 +191,9 @@ func (s Setup) With(kind string, o Own) (Setup, error) {
 	}
 	if o.Words == k.Words {
 		o.Words = ""
+	}
+	if o.From = s.Own[kind].From; s.Own[kind].Off && !o.Off {
+		o.From = now.UTC()
 	}
 	own := map[string]Own{}
 	for key, was := range s.Own {
@@ -262,19 +268,25 @@ const morning = 10
 const PerAddress = 3
 
 // PaidWithin is how many days after somebody went to pay it may still be
-// said that they did. No letter is about an older order.
-const PaidWithin = 14
+// said that they did, and OrdersBack how many days back an order may be that a
+// letter is about: they are asked how it was a week after they were told that
+// their payment came.
+const (
+	PaidWithin = 14
+	OrdersBack = PaidWithin + 14
+)
 
 // window is when a letter about something goes: from, and until when it
 // still makes sense to send it.
 func (s Setup) window(kind string, a About, zone *time.Location) (from, until time.Time, ok bool) {
-	if a.Made.Before(s.Since) && (kind == Booked || kind == Paid) {
+	since := s.Since
+	if own := s.Own[kind].From; own.After(since) {
+		since = own
+	}
+	if a.Made.Before(since) && (kind == Booked || kind == Paid) {
 		return from, until, false
 	}
-	at := func(t time.Time, days int) time.Time {
-		t = t.In(zone)
-		return time.Date(t.Year(), t.Month(), t.Day()+days, morning, 0, 0, 0, zone)
-	}
+	at := func(t time.Time, days int) time.Time { return mornings(t, days, zone) }
 	stands := a.Cancelled.IsZero()
 	switch kind {
 	case Booked:
@@ -290,7 +302,7 @@ func (s Setup) window(kind string, a About, zone *time.Location) (from, until ti
 		}
 		return from, until, !a.Order && stands && a.Made.Before(from)
 	case Cancelled:
-		if a.Cancelled.Before(s.Since) || !a.Cancelled.Before(a.Start) {
+		if a.Cancelled.Before(since) || !a.Cancelled.Before(a.Start) {
 			return from, until, false
 		}
 		return a.Cancelled, a.Cancelled.Add(24 * time.Hour), !a.Order && !stands
@@ -302,10 +314,12 @@ func (s Setup) window(kind string, a About, zone *time.Location) (from, until ti
 		came := a.End
 		from = at(came, 1)
 		if a.Order {
+			// Until later than after a visit: a bank may have taken two weeks
+			// (Known.told).
 			came = a.Made
-			from = at(came, 7)
+			return at(came, 7), at(came, OrdersBack-1), stands && !came.Before(since)
 		}
-		return from, from.Add(5 * 24 * time.Hour), stands && !a.Missed && !came.Before(s.Since)
+		return from, from.Add(5 * 24 * time.Hour), stands && !a.Missed && !came.Before(since)
 	}
 	return from, until, false
 }
@@ -315,6 +329,34 @@ type Known struct {
 	Sent func(kind, id string) bool
 	// Stopped says whether an address asked not to be asked how it was.
 	Stopped func(email string) bool
+	// Asked says whether whoever it is about was asked lately how something
+	// else was.
+	Asked func(a About) bool
+	// Tried is when a letter was last sent or tried, and the zero time when
+	// it never was.
+	Tried func(kind, id string) time.Time
+}
+
+// told says whether enough time has gone since somebody was told that their
+// payment came. A bank may take a week, and what they bought is posted after.
+func (k Known) told(a About, out []Due, zone *time.Location, now time.Time) bool {
+	if !a.Order {
+		return true
+	}
+	if slices.ContainsFunc(out, func(d Due) bool { return d.Kind == Paid && d.About.ID == a.ID }) {
+		return false
+	}
+	if k.Tried == nil {
+		return true
+	}
+	at := k.Tried(Paid, a.ID)
+	return at.IsZero() || !now.Before(mornings(at, 7, zone))
+}
+
+// mornings is the morning some days after a time.
+func mornings(t time.Time, days int, zone *time.Location) time.Time {
+	t = t.In(zone)
+	return time.Date(t.Year(), t.Month(), t.Day()+days, morning, 0, 0, 0, zone)
 }
 
 // Due is what to send now, of everything there is.
@@ -349,7 +391,7 @@ func (s Setup) Due(all []About, zone *time.Location, now time.Time, k Known) []D
 					continue
 				}
 			case Thanks:
-				if asked[who] || k.Stopped != nil && k.Stopped(a.Email) || askedBefore(all, a, k.Sent) {
+				if asked[who] || k.Stopped != nil && k.Stopped(a.Email) || askedBefore(all, a, k.Sent) || k.Asked != nil && k.Asked(a) || !k.told(a, out, zone, now) {
 					continue
 				}
 				asked[who] = true

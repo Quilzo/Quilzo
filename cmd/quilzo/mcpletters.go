@@ -68,13 +68,17 @@ func registerLetterOps(srv *mcp.Server, root string, caller *Caller) {
 				return nil, &mcp.Refusal{Reason: "change one thing at a time: friend, turn, or a letter"}
 			}
 			given := func(k string) *string {
-				if _, ok := a[k]; !ok {
-					return nil
+				if a[k] == nil {
+					return nil // left out, or null, which says the same
 				}
 				v := text(k)
 				return &v
 			}
-			err = setFriend(root, friend == "on", friendSet{given("words"), given("friend_opens"), given("friend_code")}, caller)
+			opens := given("friend_opens")
+			if text("friend_opens") == "" {
+				opens = nil // the front page is "/"
+			}
+			err = setFriend(root, friend == "on", friendSet{given("words"), opens, given("friend_code")}, caller)
 		case friend != "":
 			return nil, &mcp.Refusal{Reason: "friend is on or off"}
 		case turn != "" && kind != "" || turn == "" && kind == "":

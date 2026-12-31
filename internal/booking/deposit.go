@@ -100,7 +100,8 @@ func (b *Book) update(id string, do func(x *Busy) bool) (Busy, error) {
 //
 // A page says "Pay" until the payment has been seen, so somebody who comes
 // back to it may pay twice. All but one of the payments is owed back, and all
-// of them where it had come another way.
+// of them where it had come another way, unless one is what was meant
+// (ByHand).
 func (b *Book) PaidFor(id string, payments int, now time.Time) (x Busy, first bool, err error) {
 	x, err = b.update(id, func(x *Busy) bool {
 		if x.Paid != nil {
@@ -138,14 +139,16 @@ func (b *Book) LetGo(id string, now time.Time) (x Busy, gone bool, err error) {
 }
 
 // GaveBack writes down that what was owed for a booking was given back, which
-// was done where it was paid.
+// was done where it was paid. What was paid too much goes first, where the
+// deposit itself may stay with the owner.
 func (b *Book) GaveBack(id string, now time.Time) (Busy, error) {
 	did := false
 	x, err := b.update(id, func(x *Busy) bool {
-		if x.Extra > 0 {
+		more := x.Extra > 0
+		if more {
 			x.Extra, did = 0, true
 		}
-		if x.Unkept() && x.Back == nil {
+		if x.Unkept() && x.Back == nil && (x.GoesBack() || !more) {
 			at := now.UTC()
 			x.Back, did = &at, true
 		}
@@ -165,33 +168,60 @@ const (
 	// for: a payment from a bank account can take many days to arrive.
 	asked = 14 * 24 * time.Hour
 	// again is how long after a deposit was paid it is looked at whether it
-	// was paid once more.
+	// was paid once more, where no other payment is known to be on its way.
 	again = 24 * time.Hour
 )
 
-// Awaiting are the bookings whose payments are still looked for: those held;
-// those that ended before their deposit was seen, whoever ended them, since
-// somebody may have been paying meanwhile; and those just paid for. As far
-// ahead as bookings can ever be taken: how far they are now may have been
+// Awaited says that money for a booking is still looked for: for one that is
+// held; for one that ended before its deposit was seen, whoever ended it,
+// since somebody may have been paying meanwhile; and for one just paid for,
+// or paid for with another payment on its way.
+func (b Busy) Awaited(now time.Time) bool {
+	switch {
+	case b.Hold == nil:
+		return false
+	case b.Paid != nil && b.Coming:
+		return now.Sub(*b.Paid) < asked
+	case b.Paid != nil:
+		return now.Sub(*b.Paid) < again
+	case b.Live():
+		return now.Sub(b.Start) < asked
+	}
+	return now.Sub(*b.Cancelled) < asked
+}
+
+// More writes down whether somebody who paid finished another payment that
+// has not arrived, as a bank's may not for days.
+func (b *Book) More(id string, coming bool) error {
+	_, err := b.update(id, func(x *Busy) bool {
+		was := x.Coming
+		x.Coming = coming
+		return was != coming
+	})
+	return err
+}
+
+// ByHand is one that somebody wrote down as paid another way, and that was
+// paid for by the link as well: which may be the same money.
+func (b Busy) ByHand() bool { return b.Extra > 0 && b.Extra == b.Payments }
+
+// ToGiveBack is how many payments of a booking are owed back.
+func (b Busy) ToGiveBack() int {
+	if b.GoesBack() && b.Back == nil {
+		return b.Extra + 1
+	}
+	return b.Extra
+}
+
+// Awaiting are the bookings whose payments are still looked for (Awaited). As
+// far ahead as bookings can ever be taken: how far they are now may have been
 // further when one was made.
 func (b *Book) Awaiting(now time.Time) ([]Busy, error) {
 	all, err := b.Busy(now.Add(-asked), now.AddDate(0, 0, MaxAhead+1))
 	if err != nil {
 		return nil, err
 	}
-	var out []Busy
-	for _, x := range all {
-		switch {
-		case x.Hold == nil:
-		case x.Paid != nil:
-			if now.Sub(*x.Paid) < again {
-				out = append(out, x)
-			}
-		case x.Live() || now.Sub(*x.Cancelled) < asked:
-			out = append(out, x)
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(all, func(x Busy) bool { return !x.Awaited(now) }), nil
 }
 
 // owedFor is how long after its appointment a booking is kept for the money

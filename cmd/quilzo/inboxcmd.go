@@ -282,6 +282,12 @@ func cmdInbox(root string, args []string) error {
 			return err
 		}
 		rest := fs.Args()
+		// Where the refusal below says to add it, which is past the words.
+		// Those may begin with a dash of their own, so nothing else is read
+		// as a flag there.
+		if n := len(rest); args[0] == "reply" && n == 3 && (rest[2] == "--again" || rest[2] == "-again") {
+			*again, rest = true, rest[:2]
+		}
 		if (args[0] == "reply" && len(rest) != 2) || (args[0] == "close" && len(rest) != 1) {
 			return inboxUsage()
 		}

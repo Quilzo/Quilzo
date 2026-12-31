@@ -85,9 +85,9 @@ func blogSetup(root string, caller *Caller) error {
 	if err := printOutcome(p, o, err, caller); err != nil {
 		return err
 	}
-	// A layout written before the blog existed has nowhere to show it.
+	// A layout written before the blog existed, or by somebody else, has nowhere to show it.
 	if !layoutDraws("posts") {
-		w.Human("%syour layout was made before the blog: choose your starter again under Design, or run "+
+		w.Human("%syour layout has no place for a blog: choose your starter again under Design, or run "+
 			"quilzo template use sections --force, for the list of posts and each post's page%s\n", yellow, reset)
 	}
 	if o.Waiting == nil {

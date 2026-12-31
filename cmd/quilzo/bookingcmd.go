@@ -232,7 +232,7 @@ func bookingList(root string, args []string, caller *Caller) error {
 		w.Human("nothing booked in the next %d days\n", *days)
 		return nil
 	}
-	loc := time.Local
+	loc := shopZone(root)()
 	if setup != nil {
 		if l, err := setup.Location(); err == nil {
 			loc = l
@@ -254,7 +254,19 @@ func bookingList(root string, args []string, caller *Caller) error {
 
 // depositState is how a booking stands, when that is not simply kept.
 func depositState(x booking.Busy, loc *time.Location) string {
+	also := ""
+	if x.Back == nil {
+		also = ", and the deposit too if your terms say so"
+	}
 	switch {
+	case x.ByHand() && !(x.GoesBack() && x.Back == nil):
+		return "said to be paid another way, and " + count(x.Extra, "payment") + " CAME AT YOUR PAYMENT COMPANY: nothing goes back if that is the one you meant"
+	case x.Extra > 0 && x.Live():
+		return "DEPOSIT PAID MORE THAN ONCE: give " + count(x.Extra, "payment") + " back at your payment company"
+	case x.Extra > 0 && x.GoesBack() && x.Back == nil:
+		return "cancelled, PAID MORE THAN ONCE: every payment goes back, at your payment company"
+	case x.Extra > 0:
+		return "cancelled, PAID MORE THAN ONCE: give " + count(x.Extra, "payment") + " back at your payment company" + also
 	case x.Held():
 		return "waits for its deposit until " + x.Hold.In(loc).Format("15:04")
 	case x.By == booking.Unpaid && x.Paid == nil:
@@ -267,8 +279,6 @@ func depositState(x booking.Busy, loc *time.Location) string {
 		return "cancelled by the visitor, deposit paid: give it back if your terms say so"
 	case !x.Live():
 		return "cancelled by the " + x.By
-	case x.Extra > 0:
-		return "DEPOSIT PAID MORE THAN ONCE: give " + count(x.Extra, "payment") + " back at your payment company"
 	case x.Paid != nil:
 		return "deposit paid" + didNotCome(x)
 	}
@@ -551,6 +561,7 @@ func bookingHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Bookin
 			now := time.Now()
 			return book.List(now.AddDate(0, 0, -back), now.AddDate(0, 0, ahead))
 		},
+		Clock: shopZone(root),
 		Unsettled: func() ([]booking.Booking, error) {
 			book, err := openBookings(root)
 			if err != nil {
@@ -625,10 +636,8 @@ func missedBooking(root, id string, back bool, caller *Caller) error {
 	if err != nil {
 		return err
 	}
-	if !back {
-		if err := saidStore(root).Unask(id); err != nil {
-			return err
-		}
+	if err := saidStore(root).Shut(id, !back); err != nil {
+		return err
 	}
 	return recordE(root, caller.auditRecord("booking.missed", "/book/"+x.Service, audit.Success, map[string]string{"booking": id, "missed": strconv.FormatBool(!back)}))
 }
@@ -716,6 +725,17 @@ func releaseBookings(root, pkg string, caller *Caller) error {
 	prior, err := loadBookingSetup(root)
 	if err != nil {
 		return err
+	}
+	if prior != nil {
+		// Those made stand, on the same clock.
+		if c, err := loadConfig(root); err == nil && c != nil && strings.TrimSpace(c.Raw("site.timezone")) == "" {
+			if err := c.Set("site.timezone", prior.Zone, "", caller.accepter()); err != nil {
+				return err
+			}
+			if err := saveConfig(root, c); err != nil {
+				return err
+			}
+		}
 	}
 	if err := os.Remove(bookingSetupPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

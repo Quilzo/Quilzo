@@ -300,6 +300,8 @@ func personNotes() []string {
 			"every entry is part of a hash chain that still verifies after an erasure.",
 		"An address that left the newsletter, or was removed from it, is kept as a keyed hash so an older list " +
 			"imported again cannot put it back; the hash is not the address.",
+		"An address that asked not to be asked how it was is kept as a keyed hash, so that it is not asked again; " +
+			"the hash is not the address.",
 		"A meeting keeps the name its transcript gave a speaker beside the words taken out; it finds the person " +
 			"by the account they were said to be.",
 	}

@@ -96,7 +96,8 @@ func Shown(all []Entry, answers Answers, of string, most int, business string, z
 		}
 		if a.Words != "" {
 			by := business
-			if e.Said.Changed.After(a.At) {
+			// Taken back and said again is another review as well.
+			if e.Said.Changed.After(a.At) || e.Said.At.After(a.At) {
 				by = "Before this was changed, " + business
 			}
 			row["answer"], row["by"] = paragraphs(a.Words), by

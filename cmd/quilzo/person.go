@@ -284,6 +284,14 @@ func personReviews(q *personQuery) (personKept, error) {
 		}
 		k.held = append(k.held, h)
 	}
+	damaged, err := st.Unread()
+	if err != nil {
+		return k, err
+	}
+	for _, id := range damaged {
+		k.held = append(k.held, personHeld{What: "a review that cannot be read, which may be theirs", Ref: id,
+			Kept: "until somebody mends it or takes it away", Why: "damaged on the disk; look at it by hand", Unread: true})
+	}
 	if len(ids) > 0 {
 		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
 			n, err := forgetReviews(q.root, ids, c)

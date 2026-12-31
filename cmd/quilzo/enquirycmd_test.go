@@ -120,6 +120,12 @@ func TestAnEnquiryIsAnsweredFromTheInbox(t *testing.T) {
 	if err := cmdInbox(root, []string{"reply", "enquiry/contact/" + id("a"), "Once more."}); err == nil || !strings.Contains(err.Error(), "--again") || len(got) != 1 {
 		t.Errorf("answered already, from the command line: %v", err)
 	}
+	// Written once more, with the flag where the refusal says to add it, and
+	// words that begin with a dash.
+	if err := cmdInbox(root, []string{"reply", "enquiry/contact/" + id("a"), "- yes, and on Sunday", "--again"}); err != nil || len(got) != 2 || !strings.HasPrefix(got[1].Body, "- yes, and on Sunday") {
+		t.Errorf("once more: %v, %d sent", err, len(got))
+	}
+	got = got[:1]
 	if len(got) != 1 || got[0].To != "ann@example.com" || got[0].ReplyTo != "hello@harts.example" || got[0].Subject != "Re: Contact us" || got[0].FromName != "Hart's" {
 		t.Errorf("sent %+v", got)
 	}

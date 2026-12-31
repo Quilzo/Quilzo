@@ -106,7 +106,7 @@ func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	data["Status"] = st
 	if st.Provider != "" && s.Pay.Vouchers != nil {
 		vs, verr := s.Pay.Vouchers(p.actor())
-		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0, st.Currency
+		data["Vouchers"], data["CanVoucher"], data["Currency"] = vs, st.Products > 0 || len(vs) > 0 || verr != nil, st.Currency
 		if verr != nil {
 			data["VouchersError"] = verr.Error()
 		}

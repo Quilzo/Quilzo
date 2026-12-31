@@ -334,6 +334,8 @@ type Busy struct {
 	// and Extra how many of those are owed back though the booking stands.
 	Payments int `json:"payments,omitempty"`
 	Extra    int `json:"extra,omitempty"`
+	// Coming says that one more was finished and has not arrived.
+	Coming bool `json:"coming,omitempty"`
 	// Back is when somebody said its deposit was given back.
 	Back *time.Time `json:"back,omitempty"`
 }

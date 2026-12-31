@@ -254,3 +254,128 @@ func TestNobodyCame(t *testing.T) {
 		t.Errorf("cancelled, and missed: %v", err)
 	}
 }
+
+// Said to be paid another way and then paid by the link: that may be the same
+// money, which is asked, and a second one is too much.
+func TestSaidToBePaidAndThenSeen(t *testing.T) {
+	s := depositSetup()
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	x, _, err := b.ReserveHeld(s, s.Services[0], time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC), now, Details{Name: "Ann", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if y, first, err := b.PaidFor(x.ID, 0, now); err != nil || !first || !y.Kept() || y.Extra != 0 || y.ByHand() {
+		t.Fatalf("%+v %v %v", y, first, err)
+	}
+	for range 2 {
+		if y, _, _ := b.PaidFor(x.ID, 1, now.Add(time.Minute)); !y.ByHand() || !y.Owed() || y.ToGiveBack() != 1 {
+			t.Errorf("one seen since: %+v", y)
+		}
+	}
+	if y, err := b.GaveBack(x.ID, now.Add(2*time.Minute)); err != nil || y.Owed() || y.ByHand() {
+		t.Errorf("settled: %+v %v", y, err)
+	}
+	if y, _, _ := b.PaidFor(x.ID, 2, now.Add(time.Hour)); !y.Owed() || y.ByHand() || y.Extra != 1 {
+		t.Errorf("and one more: %+v", y)
+	}
+}
+
+// Another payment on its way from a bank is waited for as long as banks take,
+// and one that is not is not.
+func TestASecondPaymentByASlowBank(t *testing.T) {
+	s := depositSetup()
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	x, _, err := b.ReserveHeld(s, s.Services[0], time.Date(2027, 1, 18, 10, 0, 0, 0, time.UTC), now, Details{Name: "Ann", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.PaidFor(x.ID, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(6 * 24 * time.Hour)
+	for _, coming := range []bool{false, true, false} {
+		if err := b.More(x.ID, coming); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := b.Awaiting(later); err != nil || (len(all) == 1) != coming {
+			t.Errorf("one on its way is %v, and looked for are %+v %v", coming, all, err)
+		}
+	}
+}
+
+// Paid twice and then cancelled by them: what was too much goes back, and the
+// deposit itself only as the owner's terms have it.
+func TestPaidTwiceAndCancelled(t *testing.T) {
+	s := depositSetup()
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	x, token, err := b.ReserveHeld(s, s.Services[0], time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC), now, Details{Name: "Ann", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.PaidFor(x.ID, 2, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Cancel(x.ID, token, "visitor", now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if y, err := b.GaveBack(x.ID, now.Add(2*time.Hour)); err != nil || y.Extra != 0 || y.Back != nil || y.Owed() {
+		t.Errorf("one given back: %+v %v", y, err)
+	}
+	if y, err := b.GaveBack(x.ID, now.Add(3*time.Hour)); err != nil || y.Back == nil {
+		t.Errorf("and the deposit: %+v %v", y, err)
+	}
+	// A third that comes after that is owed too.
+	if y, _, err := b.PaidFor(x.ID, 3, now.Add(4*time.Hour)); err != nil || !y.Owed() || y.Extra != 1 {
+		t.Errorf("paid again after it went back: %+v %v", y, err)
+	}
+}
+
+// Who booked is forgotten when the owner says, and the time is kept while its
+// deposit may still come.
+func TestALateDepositFindsItsBooking(t *testing.T) {
+	s := depositSetup()
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	x, _, err := b.ReserveHeld(s, s.Services[0], start, now, Details{Name: "Ann", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	let := start.Add(-24 * time.Hour)
+	if _, gone, err := b.LetGo(x.ID, let); !gone || err != nil {
+		t.Fatal(gone, err)
+	}
+	if _, err := b.Expire(3*24*time.Hour, start.AddDate(0, 0, 5)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ReadDetails(x.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("who booked is kept longer than the owner said: %v", err)
+	}
+	if y, _, err := b.PaidFor(x.ID, 1, start.AddDate(0, 0, 6)); err != nil || !y.Owed() {
+		t.Errorf("a deposit nobody is told of: %+v %v", y, err)
+	}
+	if _, err := b.GaveBack(x.ID, start.AddDate(0, 0, 7)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Expire(3*24*time.Hour, start.AddDate(0, 0, 16)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Find(x.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("kept for good: %v", err)
+	}
+}

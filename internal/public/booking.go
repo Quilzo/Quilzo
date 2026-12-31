@@ -339,10 +339,10 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 		st.Bookings.Audit("booking.made", svc.Name, source, true)
 	}
 	if held {
-		// Going to pay, and booked once it is (bookingDeposit). A test of
-		// two pages is over here: neither has a part in what comes after.
+		// Booked and going to pay, counted here: they pay on the payment
+		// company's page, and few come back to this one.
 		st.convert(r, analytics.PayGoal+pay.DepositPrefix+svc.Name)
-		st.credit(r, "booking:"+svc.Name)
+		st.convert(r, "booking:"+svc.Name)
 		// Whoever takes bookings is told of it once it is paid for.
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		http.Redirect(w, r, depositAt(x.ID, token, r.PostFormValue("page")), http.StatusSeeOther)

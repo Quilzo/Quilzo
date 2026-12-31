@@ -4,7 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-{{if .OldLayout}}<p class="notice" role="status">Your site was made before there was a <strong>business</strong> section, and its layout draws none. Choose your starter again under <a href="/design">Design</a>: your words stay, a layout you changed by hand does not. After that, one on a page shows your details.</p>{{end}}
+{{if .NoPlace}}<p class="notice" role="status">The layout of your site has no place for a <strong>business</strong> section, so none on a page would show. Every starter’s has: choosing yours again under <a href="/design">Design</a> brings it and keeps your words. It replaces a layout of your own; there, ask the assistant to add the section instead.</p>{{end}}
 <section aria-labelledby="found-todo">
 <h2 id="found-todo">{{if .Todo}}To do{{else}}Nothing left to do{{end}}</h2>
 {{if .Todo}}<ol class="found-list">{{range .Todo}}<li class="card" id="found-{{.ID}}">

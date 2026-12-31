@@ -27,6 +27,8 @@ type BookingHooks struct {
 	// List is the bookings from days back to days ahead, with who made
 	// each.
 	List func(back, ahead int) ([]booking.Booking, error)
+	// Clock is the business's own, for when no setup says one.
+	Clock func() *time.Location
 	// Unsettled is those with a deposit to give back, or that may be, however
 	// long ago they were.
 	Unsettled func() ([]booking.Booking, error)
@@ -63,8 +65,10 @@ type bookingRow struct {
 	// its deposit goes back, and that the owner's own terms say.
 	Held                                 string
 	DepositPaid, GiveBack, MayBack, Back bool
-	// Twice is how many payments more than one came for it.
-	Twice int
+	// Twice is how many payments more than one came for it, and ByHand that
+	// one may be what somebody wrote down as paid another way.
+	Twice  int
+	ByHand bool
 	// Missed says that nobody came, and CanMiss that it can be said.
 	Missed, CanMiss bool
 	// Unsent says that a letter to them has not gone.
@@ -163,13 +167,14 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	{
 		loc, lerr := shown.Location()
-		if lerr != nil {
+		if setup == nil && s.Bookings.Clock != nil {
+			// Bookings are no longer taken, and those made stand.
+			loc = s.Bookings.Clock()
+			data["Clock"] = strings.Replace(loc.String(), "Local", "the computer this runs on", 1)
+		} else if lerr != nil {
 			loc = time.UTC
 		}
-		var list []booking.Booking
-		if setup != nil {
-			list, lerr = s.Bookings.List(1, 60)
-		}
+		list, lerr := s.Bookings.List(1, 60)
 		if lerr == nil {
 			list, lerr = s.Bookings.withUnsettled(list)
 		}
@@ -192,7 +197,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				Day: b.When.Start.In(loc).Format("Monday 2 January"), Service: title, Name: b.Who.Name,
 				Email: b.Who.Email, Phone: b.Who.Phone, Note: b.Who.Note, Cancelled: !b.When.Live(),
 				CancelledBy: b.When.By, Past: b.When.End().Before(now), DepositPaid: b.When.Paid != nil && b.When.Live(),
-				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra}
+				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra, ByHand: b.When.ByHand()}
 			row.Unsent = !row.Past && b.Who.Email != "" && s.Bookings.Unsent != nil && s.Bookings.Unsent(b.When.ID)
 			row.Missed = b.When.Missed != nil
 			row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)

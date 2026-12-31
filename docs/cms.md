@@ -1037,7 +1037,9 @@ them.
 - Paid late, it is theirs all the same if the time is still free. If somebody
   else has it by then, or you or they had called it off, the deposit goes back.
   It is looked for up to two weeks after.
-- Paid twice, both screens say how many payments go back.
+- Paid twice, both screens say how many payments go back. If you had written
+  down that it was paid another way, Bookings asks whether that is the same
+  money before anything goes back.
 - Quilzo never moves money. A deposit you owe is on Today and on Bookings,
   however long ago the appointment was, until you give it back at Stripe and
   press **I have given it back**.
@@ -1165,7 +1167,8 @@ be in any language.
   always told of.
 - A mail server that is away is tried again, after a quarter of an hour and then
   less and less often, for most of a day. The screen says how many could not be
-  sent, and Bookings marks whose letter has not gone, so you can ring them.
+  sent, and Bookings marks whose letter has not gone while the visit is still to
+  come, so you can ring them.
 - A payment is thanked for when it was made with one of the site's own payment
   links. A bank may take days: it is thanked for when it has gone through.
 - To write to a buyer, Quilzo reads their name and address from Stripe and keeps
@@ -1218,10 +1221,11 @@ quilzo reviews answer 3f9a1c22 "Thank you. We have a second fitter now."
 quilzo reviews hide 3f9a1c22 --because private
 ```
 
-A site made before there were reviews has a layout with no place for a `reviews`
-or a `business` section, and both screens say so. Choose your starter again under **Design**, or run
-`quilzo template use sections --force`; either replaces a layout you changed by
-hand, and keeps your words.
+A site made before there were reviews, or with a layout of your own, may have no
+place for a `reviews` or a `business` section, and both screens say so. Choose
+your starter again under **Design**, or run `quilzo template use sections
+--force`: either keeps your words and replaces a layout of your own. To keep
+that one, ask the assistant to add the section to it.
 
 No stars are put in the data for search engines about the business itself:
 Google shows none that a business gathered about itself. What somebody said is
@@ -1365,7 +1369,7 @@ links and the test-mode ones stop being offered, and a link deleted in Stripe's
 dashboard comes back. A live link a test key cannot see is taken off the site
 and named, to be retired in Stripe's dashboard.
 
-With [Letters](#writing-to-customers) on, Quilzo reads the orders of the last two
+With [Letters](#writing-to-customers) on, Quilzo reads the orders of the last four
 weeks by itself, to thank whoever paid. It keeps what was bought and when, with
 the link that asks how it was, and never a name, an address or a card.
 

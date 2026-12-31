@@ -22,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/letters"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/prodlist"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/site"
@@ -63,7 +64,7 @@ func nextFacts(root string, now time.Time) (whatnext.Facts, error) {
 	if all, err := handoffStore(root).List(); err == nil {
 		for _, c := range all {
 			if c.Waiting() {
-				waited(c.Last)
+				waited(c.Since())
 			}
 		}
 	}
@@ -199,13 +200,15 @@ func leaveOutMended(root string, days []analytics.Day, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	pages := map[string]any{}
+	// findable is what a visitor's search reads: with the blocks pages reuse,
+	// and without what only members see.
+	pages, findable := map[string]any{}, map[string]any{}
 	if live := s.GetRef(site.RefLive); live != "" {
 		all, err := site.PagesAt(s, live)
 		if err != nil {
 			return err
 		}
-		pages = site.Visible(all, now)
+		pages, findable = site.Visible(all, now), public.VisibleAt(all, now)
 	}
 	redirects, err := servedRedirects(root, "")
 	if err != nil {
@@ -257,7 +260,7 @@ func leaveOutMended(root string, days []analytics.Day, now time.Time) error {
 		}
 		for q := range d.NoResults {
 			if words == nil {
-				words = search.Build("", pages)
+				words = search.Build("", findable)
 			}
 			if len(words.Search(q, 1)) > 0 {
 				delete(d.NoResults, q)

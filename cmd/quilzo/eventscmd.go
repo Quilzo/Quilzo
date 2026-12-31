@@ -189,9 +189,9 @@ func eventsSetup(root string, caller *Caller) error {
 	if err := printOutcome(p, o, err, caller); err != nil {
 		return err
 	}
-	// A layout written before events existed has nowhere to show them.
+	// A layout written before events existed, or by somebody else, has nowhere to show them.
 	if !layoutDraws("events") {
-		w.Human("%syour layout was made before events: choose your starter again under Design, or run "+
+		w.Human("%syour layout has no place for events: choose your starter again under Design, or run "+
 			"quilzo template use sections --force, for the events section and each event's page%s\n", yellow, reset)
 	}
 	if o.Waiting == nil {

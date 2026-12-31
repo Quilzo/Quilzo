@@ -52,13 +52,7 @@ func (st *Site) convert(r *http.Request, goal string) {
 		return
 	}
 	st.Analytics.Convert(r, goal)
-	st.credit(r, goal)
-}
-
-// credit is the second half of convert, for a goal that is as good as reached
-// and is counted when it is.
-func (st *Site) credit(r *http.Request, goal string) {
-	if st.Analytics == nil || st.Experiments == nil {
+	if st.Experiments == nil {
 		return
 	}
 	set, err := st.Experiments()

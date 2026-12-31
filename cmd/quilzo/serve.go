@@ -1642,6 +1642,12 @@ func retentionJob(root string) (upkeep.Job, bool) {
 					return gone, err
 				}
 			}
+			// Links that ask how it was, whether or not letters still go.
+			links, rerr := saidStore(root).Expire(now)
+			gone += links
+			if rerr != nil {
+				return gone, rerr
+			}
 			set, lerr := loadForms(root)
 			if lerr != nil || set == nil || len(set.Forms) == 0 {
 				return gone, nil

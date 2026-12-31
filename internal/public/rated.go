@@ -130,6 +130,14 @@ func (st *Site) howWasIt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := st.saidView(e, token)
+	shut := func() {
+		v.Title, v.Problem = "This visit is not asked about", "It was written down that nobody came. If that is wrong, tell whoever you booked with, and this link works again."
+		st.howWasItOut(w, http.StatusOK, v)
+	}
+	if e.Shut && r.Method != http.MethodPost && !r.URL.Query().Has("stop") {
+		shut()
+		return
+	}
 	if r.Method != http.MethodPost {
 		v.Form = !r.URL.Query().Has("stop")
 		if v.Stop = !v.Form; v.Stop {
@@ -165,6 +173,10 @@ func (st *Site) howWasIt(w http.ResponseWriter, r *http.Request) {
 		audit("review.stopped", true)
 		v.Title, v.Done = "No more letters asking how it was", "You are not asked again. Letters about what you book still come."
 		st.howWasItOut(w, http.StatusOK, v)
+		return
+	}
+	if e.Shut {
+		shut()
 		return
 	}
 	if r.PostFormValue("do") == "back" {

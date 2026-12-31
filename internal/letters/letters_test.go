@@ -56,8 +56,8 @@ func TestWhenEachLetterGoes(t *testing.T) {
 		{at(19, 9), a, ""}, {at(19, 10), a, "thanks a"}, {at(24, 9), a, "thanks a"}, {at(24, 11), a, ""},
 		{noon, off, ""}, {noon.Add(time.Hour), off, "cancelled c"}, {at(17, 10), off, ""}, {at(19, 10), off, ""},
 		// A bank may take days to pay.
-		{noon, order, "paid o"}, {noon.Add(49 * time.Hour), order, "paid o"}, {at(21, 10), order, "paid o, thanks o"}, {at(27, 10), order, "paid o"},
-		{at(28, 13), order, ""},
+		{noon, order, "paid o"}, {noon.Add(49 * time.Hour), order, "paid o"}, {at(21, 10), order, "paid o"}, {at(27, 10), order, "paid o"},
+		{at(28, 13), order, "thanks o"}, {at(31, 13), order, "thanks o"}, {at(31, 13).AddDate(0, 0, 11), order, ""},
 	} {
 		if got := kinds(on.Due([]About{c.what}, london, c.now, never)); got != c.want {
 			t.Errorf("at %s: %q, not %q", c.now.In(london).Format("2 Jan 15:04"), got, c.want)
@@ -84,7 +84,7 @@ func TestWhenEachLetterGoes(t *testing.T) {
 	if got := (Setup{}).Due([]About{a}, london, noon, never); got != nil {
 		t.Errorf("off, and sends %v", got)
 	}
-	quiet, err := on.With(Booked, Own{Off: true})
+	quiet, err := on.With(Booked, Own{Off: true}, noon)
 	if err != nil || kinds(quiet.Due([]About{a}, london, noon, never)) != "" {
 		t.Errorf("one that is off is sent: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestWhatALetterSays(t *testing.T) {
 }
 
 func TestALetterInItsOwnersWords(t *testing.T) {
-	s, err := on.With(Booked, Own{Subject: " See  you, {what} ", Words: "Lovely.\r\n\r\n{where}"})
+	s, err := on.With(Booked, Own{Subject: " See  you, {what} ", Words: "Lovely.\r\n\r\n{where}"}, noon)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,15 +211,15 @@ func TestALetterInItsOwnersWords(t *testing.T) {
 	}
 	// The usual words are not kept as somebody's own.
 	usual, _ := kindOf(Booked)
-	if s, err = s.With(Booked, Own{Subject: usual.Subject, Words: usual.Words}); err != nil || s.Own != nil {
+	if s, err = s.With(Booked, Own{Subject: usual.Subject, Words: usual.Words}, noon); err != nil || s.Own != nil {
 		t.Errorf("%+v %v", s, err)
 	}
 	for kind, o := range map[string]Own{"nothing": {}, Booked: {Words: "It cost {price}"}, Paid: {Words: "at {when}"}, Thanks: {Words: "on {when}"}, Before: {Subject: strings.Repeat("x", MaxSubject+1)}, Cancelled: {Words: "{whta}"}} {
-		if _, err := on.With(kind, o); err == nil {
+		if _, err := on.With(kind, o, noon); err == nil {
 			t.Errorf("%s: %+v was taken", kind, o)
 		}
 	}
-	if _, err := on.With(Booked, Own{Words: "a { b } {} {not a mark}"}); err != nil {
+	if _, err := on.With(Booked, Own{Words: "a { b } {} {not a mark}"}, noon); err != nil {
 		t.Errorf("braces that are no mark: %v", err)
 	}
 	for _, k := range Kinds {
@@ -337,5 +337,60 @@ func TestWhoIsNotWrittenTo(t *testing.T) {
 		if got := kinds(on.Due(many, london, at(17, 10).AddDate(0, 0, i), sent(Thanks))); !strings.Contains(got, "before "+many[i].ID) {
 			t.Errorf("not reminded of visit %d: %q", i, got)
 		}
+	}
+}
+
+// A bank may take a week to pay, and what they bought is posted after that:
+// they are asked a week after they were told, and never in the same breath.
+func TestASlowPaymentIsAskedAboutLater(t *testing.T) {
+	order := About{ID: "o", Order: true, What: "Mug", Price: "£12.00", Made: noon, Email: "o@example.com"}
+	for _, c := range []struct{ told, asked time.Duration }{{time.Hour, 7}, {8 * 24 * time.Hour, 15}} {
+		k := sent(Paid, "o")
+		k.Tried = func(kind, id string) time.Time {
+			if kind == Paid && id == "o" {
+				return noon.Add(c.told)
+			}
+			return time.Time{}
+		}
+		day := time.Date(2026, 12, 14+int(c.asked), 9, 0, 0, 0, london)
+		if got := kinds(on.Due([]About{order}, london, day, k)); got != "" {
+			t.Errorf("told after %s, and asked too soon: %q", c.told, got)
+		}
+		if got := kinds(on.Due([]About{order}, london, day.Add(time.Hour), k)); got != "thanks o" {
+			t.Errorf("told after %s, and never asked: %q", c.told, got)
+		}
+	}
+	// Asked about something else lately, whatever is known of what that was.
+	k := sent(Paid, "o")
+	k.Asked = func(a About) bool { return a.ID == "o" }
+	if got := kinds(on.Due([]About{order}, london, noon.AddDate(0, 0, 8), k)); got != "" {
+		t.Errorf("a regular is asked every time: %q", got)
+	}
+}
+
+// One letter switched on again is about what comes after, like all of them.
+func TestALetterSwitchedOnAgainStartsThere(t *testing.T) {
+	order := About{ID: "o", Order: true, What: "Mug", Price: "£12.00", Made: noon, Email: "o@example.com"}
+	s, err := on.With(Paid, Own{Off: true}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := noon.AddDate(0, 0, 6)
+	if s, err = s.With(Paid, Own{}, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(s.Due([]About{order}, london, later, never)); strings.Contains(got, "paid") {
+		t.Errorf("everybody of the last weeks is written to: %q", got)
+	}
+	// Its words changed since, it is still so.
+	if s, err = s.With(Paid, Own{Words: "Thank you."}, later.Add(time.Hour)); err != nil || !s.Own[Paid].From.Equal(later) {
+		t.Errorf("%+v %v", s.Own, err)
+	}
+	order.Made = later.Add(time.Minute)
+	if got := kinds(s.Due([]About{order}, london, later.Add(time.Hour), never)); got != "paid o" {
+		t.Errorf("one bought since: %q", got)
+	}
+	if s.Shown()[3].Off {
+		t.Error("still shown as off")
 	}
 }

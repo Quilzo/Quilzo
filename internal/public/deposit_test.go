@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/booking"
 )
 
@@ -45,7 +46,17 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 		}
 		return res.Header().Get("Location")
 	}
+	count, err := analytics.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Analytics = count
 	at := take(0)
+	// Counted when they take the time: they pay on another site, and few come
+	// back to this page.
+	if day := count.Today(); day.Goals["booking:cut"] != 1 {
+		t.Errorf("somebody who booked is counted as %+v", day)
+	}
 	if !strings.HasPrefix(at, "/book/deposit?b=") {
 		t.Fatalf("sent to %s", at)
 	}
@@ -148,5 +159,45 @@ func TestADepositIsPaidBeforeATimeIsTheirs(t *testing.T) {
 	}
 	if at = take(3); !strings.HasPrefix(at, "/book?booking=") || strings.Join(told, ",") != "booking.made" {
 		t.Errorf("sent to %s, told %v", at, told)
+	}
+}
+
+// What whoever booked is told of money that went astray: never that they paid
+// twice where the owner only wrote it down as well, and never that somebody
+// else had a time that had simply gone by.
+func TestWhatIsSaidOfADepositThatWentAstray(t *testing.T) {
+	const twice = "It was paid more than once."
+	for name, c := range map[string]struct {
+		do    func(b *booking.Book, id, token string, at time.Time)
+		says  string
+		never string
+	}{
+		"paid in the shop and by the link": {func(b *booking.Book, id, _ string, at time.Time) {
+			_, _, _ = b.PaidFor(id, 0, at)
+			_, _, _ = b.PaidFor(id, 1, at)
+		}, "the time is yours", twice},
+		"paid twice and then given up": {func(b *booking.Book, id, token string, at time.Time) {
+			_, _, _ = b.PaidFor(id, 2, at)
+			_, _ = b.Cancel(id, token, "visitor", at)
+		}, twice, "has given your deposit back"},
+		"paid after the day itself": {func(b *booking.Book, id, _ string, at time.Time) {
+			_, _, _ = b.LetGo(id, at.Add(time.Hour))
+			_, _, _ = b.PaidFor(id, 1, at.AddDate(0, 0, 9))
+		}, "came after the time it was for", "somebody else"},
+	} {
+		st, book, _, now := bookingSite(t)
+		setup, _ := st.Bookings.Setup()
+		setup.Currency, setup.Services[0].Deposit = "GBP", 1000
+		st.Bookings.Deposit = func(booking.Service, string) (string, bool) { return "https://buy.stripe.com/test_dep", true }
+		loc, _ := setup.Location()
+		x, token, err := book.ReserveHeld(setup, setup.Services[0], time.Date(2026, 11, 3, 9, 0, 0, 0, loc), *now, booking.Details{Name: "Ann", Email: "ann@example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.do(book, x.ID, token, *now)
+		got := getPage(st, depositAt(x.ID, token, "book")).Body.String()
+		if !strings.Contains(got, c.says) || strings.Contains(got, c.never) {
+			t.Errorf("%s:\n%s", name, got)
+		}
 	}
 }

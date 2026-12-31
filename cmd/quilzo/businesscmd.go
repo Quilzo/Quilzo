@@ -141,7 +141,7 @@ func foundSite(root string) (foundpkg.Site, error) {
 	if err != nil {
 		return out, err
 	}
-	visible := site.Visible(pages, time.Now())
+	visible := site.Visible(site.WithBlocks(pages), time.Now())
 	exps, _ := experiment.Load(experimentsPath(root))
 	rules, _ := personalise.Load(personalisePath(root))
 	locales, _ := loadLocales(root)
@@ -322,7 +322,7 @@ func foundHooks(root string, signedIn func(admin.Actor) *Caller) *admin.FoundHoo
 			if s.Business != nil {
 				now.Set, now.Texts = true, s.Business.Texts()
 			}
-			now.Asked, now.OldLayout = siteAsked(root, s), !layoutDraws("business")
+			now.Asked, now.NoPlace = siteAsked(root, s), !layoutDraws("business")
 			return now, err
 		},
 		Save: func(pieces map[string]string, by admin.Actor) error {

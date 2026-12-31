@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/analytics"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/whatnext"
 )
 
@@ -137,6 +139,22 @@ func TestTheWeeksSuggestionIsReadFromTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := n.Step.ID
+	// Somebody asked for a person three days ago, and again an hour ago: they
+	// have waited three days.
+	h := handoffStore(root)
+	conv := handoff.IDFor("a-conversation")
+	if _, err := h.Open("help", conv, "Are you there?", "Are you there?", mon.Add(-72*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Say("help", conv, handoff.Visitor, "", "Hello?", mon.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := nextFacts(root, mon); err != nil || f.Waiting != 2 || f.Longest < 71*time.Hour {
+		t.Errorf("waiting are %d, the longest %s: %v", f.Waiting, f.Longest, err)
+	}
+	if err := h.Close("help", conv, "dana", mon); err != nil {
+		t.Fatal(err)
+	}
 	if n, err = whatNext(root, mon); err != nil || n.Step == nil || n.Step.ID != first {
 		t.Errorf("it changed within the week: %+v %v", n, err)
 	}
@@ -179,6 +197,12 @@ func TestTheAssistantReadsBuyersAndMakesALink(t *testing.T) {
 	text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "30"})
 	if refused != nil || !strings.Contains(text, `"address":"https://harts.example/go/van"`) || strings.Contains(text, "null") {
 		t.Errorf("reading them: %s", text)
+	}
+	seedPolicy(t, root, [2]string{"rae", "reader"})
+	reader := human("rae")
+	reader.Role = auth.RoleReader
+	if text, refused := callTool(t, buildMCP(root, s, reader, tpl), "quilzo_read", "buyers_read", map[string]any{}); refused != nil || strings.Contains(text, `"links":`) {
+		t.Errorf("somebody who may only read is told there are none: %v %s", refused, text)
 	}
 	if text, refused := callTool(t, srv, "quilzo_read", "buyers_read", map[string]any{"days": "9999"}); refused == nil {
 		t.Errorf("too many days: %s", text)

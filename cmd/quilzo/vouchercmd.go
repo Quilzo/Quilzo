@@ -153,9 +153,11 @@ func vouchersNow(root string, caller *Caller) ([]admin.VoucherNow, error) {
 	prov, perr := payProvider(root, st.Provider)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	offers, err := liveOffers(root)
-	if err != nil && !errors.Is(err, errNoCatalogue) {
-		return nil, err
+	// A catalogue that cannot be read hides no code: it can still be typed at
+	// the checkout, and stopped here.
+	offers, oerr := liveOffers(root)
+	if errors.Is(oerr, errNoCatalogue) {
+		oerr = nil
 	}
 	out := make([]admin.VoucherNow, 0, len(codes))
 	for _, v := range codes {
@@ -173,7 +175,7 @@ func vouchersNow(root string, caller *Caller) ([]admin.VoucherNow, error) {
 		}
 		out = append(out, now)
 	}
-	return out, perr
+	return out, errors.Join(perr, oerr)
 }
 
 func payVoucherCmd(root string, args []string, caller *Caller) error {

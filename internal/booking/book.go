@@ -437,7 +437,7 @@ func (b *Book) Erase(id, by string, now time.Time) error {
 
 // Expire forgets bookings whose appointment ended longer ago than keep:
 // who made them, and then the time itself, which stays while money is owed
-// for it. It answers how many.
+// for it, or may still come. It answers how many.
 func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 	unlock, err := b.lock()
 	if err != nil {
@@ -461,7 +461,7 @@ func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 				if err := os.Remove(b.detailsPath(x.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return gone, err
 				}
-				if x.Owed() && now.Sub(x.End()) < owedFor {
+				if x.Owed() && now.Sub(x.End()) < owedFor || x.Awaited(now) {
 					kept = append(kept, x)
 					continue
 				}

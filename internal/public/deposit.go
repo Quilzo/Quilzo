@@ -90,8 +90,9 @@ type depositView struct {
 	// time up themselves, and Done that it has gone back.
 	Kept, Gone, Cancelled, Paid bool
 	Back, Late, Theirs, Done    bool
-	// Twice says that more than one payment came for a booking that stands.
-	Twice bool
+	// Twice says that more than one payment came, where not all of them go
+	// back, and Past that the deposit came once the day itself had passed.
+	Twice, Past bool
 	// See is the booking on its page, Page that page, and Self this one.
 	See, Page, Self string
 	ID, Token, On   string
@@ -124,13 +125,11 @@ func (st *Site) bookingDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case x.Kept():
-		v.Title, v.Kept, v.Twice = "You are booked", true, x.Extra > 0
-		// Once for each visitor in a day, however often they look.
-		if st.Analytics != nil {
-			st.Analytics.Convert(r, "booking:"+x.Service)
-		}
+		v.Title, v.Kept, v.Twice = "You are booked", true, x.Extra > 0 && !x.ByHand()
 	case x.Unkept():
-		v.Title, v.Paid, v.Back, v.Late, v.Done = "This booking is cancelled", true, x.GoesBack(), x.By == booking.Unpaid, x.Back != nil
+		v.Title, v.Paid, v.Back, v.Late, v.Done = "This booking is cancelled", true, x.GoesBack(), x.By == booking.Unpaid && x.Paid.Before(x.Start), x.Back != nil && x.Extra == 0
+		v.Past = x.By == booking.Unpaid && !v.Late
+		v.Twice = x.Extra > 0 && !x.ByHand() && !(v.Back && x.Back == nil)
 		v.Theirs = x.By == "visitor"
 	case x.By == booking.Unpaid:
 		v.Title, v.Gone = "This time was let go", true
@@ -173,6 +172,8 @@ var depositTemplate = template.Must(template.New("deposit").Parse(`<!doctype htm
 {{if .V.Twice}}<p class="qz-problem" role="alert">It was paid more than once. {{.V.Site}} gives back what was paid too much, by hand; ask them if you do not see it within a week.</p>
 {{end}}<p class="qz-actions"><a class="qz-button" href="{{.V.See}}">See, save or cancel your booking</a></p>
 {{else if .V.Paid}}{{if .V.Done}}<p class="qz-notice" role="status">{{.V.Site}} has given your deposit back. A bank can take some days to show it.</p>
+{{else if .V.Twice}}<p class="qz-problem" role="alert">It was paid more than once. {{.V.Site}} gives back what was paid too much, by hand; ask them if you do not see it within a week. {{.V.Terms}}</p>
+{{else if .V.Past}}<p class="qz-problem" role="alert">Your deposit came after the time it was for, which had been let go by then, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
 {{else if .V.Late}}<p class="qz-problem" role="alert">Your deposit came after the time had gone to somebody else, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
 {{else if and .V.Back .V.Theirs}}<p class="qz-problem" role="alert">You gave this time up, and your deposit came after that, so it goes back to you. {{.V.Site}} gives it back by hand; ask them if you do not see it within a week.</p>
 {{else if .V.Back}}<p class="qz-problem" role="alert">{{.V.Site}} cancelled it, so your deposit goes back to you. They give it back by hand; ask them if you do not see it within a week.</p>

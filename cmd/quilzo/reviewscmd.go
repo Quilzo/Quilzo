@@ -227,6 +227,27 @@ func forgetReviews(root string, ids []string, caller *Caller) (int, error) {
 	return n, nil
 }
 
+// dropAnswers takes away the owner's answers to what is no longer there: taken
+// back, and its link let go since. Done where the owner's part runs, which
+// alone may write them. An answer that is younger than a link's life cannot be
+// to one of those, so a review that has yet to arrive from the site's part
+// loses nothing.
+func dropAnswers(root string, now time.Time) error {
+	all, err := loadReviewAnswers(root)
+	if err != nil || len(all) == 0 {
+		return err
+	}
+	if there, err := os.ReadDir(saidStore(root).Dir); err != nil || len(there) == 0 {
+		return nil // nothing to go by
+	}
+	for id, a := range all {
+		if !a.At.IsZero() && now.Sub(a.At) > rated.Keep && saidStore(root).Gone(id) {
+			err = errors.Join(err, changeReviewAnswer(root, id, nil))
+		}
+	}
+	return err
+}
+
 // fullReviewID is the one review an id, or the start of one, names.
 func fullReviewID(all []rated.Entry, id string) (string, error) {
 	found := ""
@@ -252,7 +273,7 @@ func reviewsNow(root string) (admin.ReviewsNow, error) {
 	}
 	now.Answers, err = loadReviewAnswers(root)
 	now.All, now.Sum = all, rated.Sum(all, "")
-	now.OldLayout = !layoutDraws("reviews")
+	now.NoPlace = !layoutDraws("reviews")
 	if s, lerr := loadLetters(root); lerr == nil {
 		now.Asking = s.Sends(letters.Thanks)
 	}

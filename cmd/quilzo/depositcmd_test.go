@@ -245,11 +245,27 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if err := gaveBack(root, third, asAdmin("dana")); err != nil || len(owed()) != 0 {
 		t.Errorf("one of two given back: %v, owed %v", err, owed())
 	}
+	// Paid by the link a moment before a person says so: that is one payment.
+	_, sooner := take(len(slots)-5, "fin@example.com")
+	p.through[ref] = append(p.through[ref], pay.Order{Ref: "cs_7", From: "booking-" + sooner, Paid: true, At: now}, pay.Order{Ref: "cs_8", From: "booking-" + sooner, At: now})
+	if err := markPaid(root, sooner, asAdmin("dana")); err != nil || len(owed()) != 0 {
+		t.Errorf("seen while it was being said: %v, owed %v", err, owed())
+	}
+	x, err := findBooking(root, sooner)
+	if err != nil || x.Payments != 1 || !x.Coming {
+		t.Errorf("with another on its way: %+v %v", x, err)
+	}
+	if err := cancelBooking(root, sooner, false, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if err := gaveBack(root, sooner, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
 	// Finished at the checkout with a transfer that never arrives: the time
 	// is kept for days, and not for good.
 	_, fifth := take(len(slots)-5, "eve@example.com")
 	p.through[ref] = append(p.through[ref], pay.Order{Ref: "cs_6", From: "booking-" + fifth, At: now})
-	x, err := findBooking(root, fifth)
+	x, err = findBooking(root, fifth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,6 +304,16 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 		t.Error("a test payment keeps a time of a shop open for real")
 	}
 	p.live = false
+
+	// Turned off with an old trouble on the screen, it goes with it.
+	if st, err := loadPayState(root); err != nil {
+		t.Fatal(err)
+	} else if err := keepUnseen(root, st, errors.New("away")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := seeDeposits(root, time.Now().Add(100*24*time.Hour)); n != 0 || err != nil || depositsWait(root, s) != "" {
+		t.Errorf("nobody waits, and the screen says %q: %v", depositsWait(root, s), err)
+	}
 
 	// A price that changes makes another link, and takes the old one away.
 	for i := range s.Services {

@@ -188,9 +188,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		if list, err := s.Bookings.Unsettled(); err == nil {
 			n := 0
 			for _, b := range list {
-				if b.When.Owed() {
-					n++
-				}
+				n += b.When.ToGiveBack()
 			}
 			add(n, "Deposit to give back", "Deposits to give back", "/bookings", true)
 		}
