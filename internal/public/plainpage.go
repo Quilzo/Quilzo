@@ -25,6 +25,8 @@ type plainPage struct {
 	// link is where to go from here and what that is called; no words leave
 	// it out, and no address is the one the page is at.
 	link, linkText string
+	// more is markup this program made, under the text.
+	more string
 	// class says which page it is, to a script that looks for it.
 	class string
 	// again has the page look again by itself, after that many seconds.
@@ -68,6 +70,13 @@ func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainP
 	if p.linkText != "" {
 		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(p.linkText))
 	}
+	titled, text := en, ""
+	if p.more != "" {
+		titled = theirs
+	}
+	if p.text != "" {
+		text = "<p" + theirs + ">" + escape(p.text) + "</p>\n"
+	}
 	page := fmt.Sprintf(`<!doctype html>
 <html lang="%s" dir="%s">
 <head>
@@ -86,11 +95,10 @@ body{font-family:system-ui,sans-serif}
 <body>
 <main class="qz-plain%s">
 %s<h1%s>%s</h1>
-<p%s>%s</p>
-%s</main>
+%s%s%s</main>
 </body>
 </html>
-`, escape(lang), escape(dir), escape(p.title), escape(name), head, class, called, en, escape(p.title), theirs, escape(p.text), link)
+`, escape(lang), escape(dir), escape(p.title), escape(name), head, class, called, titled, escape(p.title), text, p.more, link)
 	_, _ = io.WriteString(w, st.native(r, page, r.URL.Path, false))
 }
 

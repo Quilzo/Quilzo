@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	renderpkg "github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/theme"
+	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // forReaders are the shared rules that shut somebody out, as they are now and
@@ -201,6 +203,45 @@ func TestNumbersKeepTheirOwnDirection(t *testing.T) {
 	for _, in := range []string{`<bdi>{{ s.business.phone }}</bdi>`, `<bdi>{{ a }}</bdi>`, `<bdi>{{ d.hours }}</bdi>`} {
 		if !strings.Contains(now["page"], in) {
 			t.Errorf("no %s on a page", in)
+		}
+	}
+}
+
+// A time to book says its day to somebody who hears it: "Friday 1 January,
+// 09:40", where every day's times sounded alike.
+func TestATimeSaysItsDay(t *testing.T) {
+	now, _ := Layouts()
+	out, err := tmpl.Render(now["page"], map[string]any{"page": map[string]any{"title": "Book", "sections": []any{map[string]any{"booking": map[string]any{
+		"open": true, "service": "fit", "days": []any{map[string]any{"label": "Friday 1 January",
+			"slots": []any{map[string]any{"id": "a", "value": "v", "label": "09:40"}}}}}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `for="slot-a"><span class="visually-hidden">Friday 1 January, </span>09:40</label>`) {
+		t.Error("a time does not say its day")
+	}
+}
+
+// A form's boxes are filled in by a browser for who asks it to, and read out
+// with the words that are about them.
+func TestAFormHelpsWhoeverFillsItIn(t *testing.T) {
+	now, _ := Layouts()
+	for _, name := range []string{"page", "catalogue"} {
+		out, err := tmpl.Render(now[name], map[string]any{"page": map[string]any{"title": "Order"}, "form": renderpkg.FormOf("order", "Order", "", "Kept.", "", []renderpkg.FormField{
+			{Name: "phone", Label: "Telephone", Type: "tel", Autocomplete: "tel", Help: "With the code.", Optional: true},
+			{Name: "where", Label: "Address", Textarea: true, Autocomplete: "street-address", When: "Only if we come to you.", Required: true}})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			`<label for="f-phone">Telephone <span class="hint">(optional)</span></label>`,
+			`type="tel" autocomplete="tel" aria-describedby="f-phone-hint">`, `id="f-phone-hint">With the code.<`,
+			`autocomplete="street-address" aria-describedby="f-where-when" required>`, `id="f-where-when">Only if we come to you.<`,
+			`<label for="f-where">Address</label>`,
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("the %s layout has no %s", name, want)
+			}
 		}
 	}
 }

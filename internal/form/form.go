@@ -825,7 +825,11 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 
 	// Only declared fields, checked against their kinds. There is no path here
 	// by which a name from the request becomes a key in anything.
+	//
+	// Every one of them is looked at, wrong or not, so that somebody is told
+	// of everything there is to put right at once (Refused).
 	var uploaded int64
+	refused := &Refused{}
 	for _, fl := range f.Fields {
 		// A field asked only on an answer is neither required nor kept
 		// when the answer was not given, whatever arrived for it.
@@ -836,16 +840,19 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 			u, sent := files[fl.Name]
 			if !sent || len(u.Data) == 0 {
 				if fl.Required {
-					return Submission{}, fmt.Errorf("%s is required", fl.Label)
+					refused.add(fl, fl.missing(), fmt.Errorf("%s is required", fl.Label))
 				}
 				continue
 			}
 			ref, err := CheckUpload(fl, u, now)
 			if err != nil {
-				return Submission{}, fmt.Errorf("%s %w", fl.Label, err)
+				refused.add(fl, notThatFile(err), fmt.Errorf("%s %w", fl.Label, err))
+				continue
 			}
 			if uploaded += ref.Size; uploaded > MaxUploadBytes {
-				return Submission{}, fmt.Errorf("the files are over %d MB together", MaxUploadBytes>>20)
+				err := fmt.Errorf("the files are over %d MB together", MaxUploadBytes>>20)
+				refused.add(fl, Sentence(err.Error())+" Choose a smaller one.", err)
+				break
 			}
 			if out.data == nil {
 				out.data = map[string][]byte{}
@@ -869,20 +876,25 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 		}
 		if raw == "" {
 			if fl.Required {
-				return Submission{}, fmt.Errorf("%s is required", fl.Label)
+				refused.add(fl, fl.missing(), fmt.Errorf("%s is required", fl.Label))
 			}
 			continue
 		}
 		if n := utf8.RuneCountInString(raw); n > MaxValue {
-			return Submission{}, fmt.Errorf(
+			refused.add(fl, tooLong(n), fmt.Errorf(
 				"%s is %d characters; the limit is %d",
-				fl.Label, n, MaxValue)
+				fl.Label, n, MaxValue))
+			continue
 		}
 		v, err := check(fl, raw)
 		if err != nil {
-			return Submission{}, fmt.Errorf("%s %w", fl.Label, err)
+			refused.add(fl, fl.wrong(raw), fmt.Errorf("%s %w", fl.Label, err))
+			continue
 		}
 		out.Values[fl.Name] = v
+	}
+	if len(refused.Problems) > 0 {
+		return Submission{}, refused
 	}
 	if human && len(key) > 0 && values[StampField] != "" {
 		out.ID = sameID(key, out, values[StampField])

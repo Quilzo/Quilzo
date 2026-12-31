@@ -1586,12 +1586,17 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		st.unassembled(w, nil, "this page could not be assembled")
 		return
 	}
+	// A form that was not taken, to be shown again on this page.
+	again, onIt := formBack(r), false
 	draw := func() (string, string, error) {
 		html, stamps, err := st.draw(r, name, body, tree[served], args)
 		if err != nil {
 			return "", "", err
 		}
 		html = lang.in(html)
+		if again != nil {
+			html, onIt = again.into(html)
+		}
 		if live {
 			html = insertBeforeHead(html, liveScript())
 		}
@@ -1646,7 +1651,15 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		st.unassembled(w, err, problem)
 		return
 	}
-	w.Header().Set("ETag", tag)
+	if again != nil {
+		if !onIt {
+			st.formAlone(w, r, again)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("ETag", tag)
+	}
 	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -2350,7 +2363,8 @@ func (st *Site) formData(name string) map[string]any {
 	for _, fl := range f.Fields {
 		out := render.FormField{
 			Name: fl.Name, Label: fl.Label, Help: fl.Help,
-			Required: fl.Required,
+			Required: fl.Required, Autocomplete: fl.Autocomplete(),
+			Optional: fl.When == nil && fl.Optional(),
 		}
 		if fl.When != nil {
 			// Not required in the markup: a hidden control that is
@@ -2365,16 +2379,13 @@ func (st *Site) formData(name string) map[string]any {
 			out.Checkbox = true
 		case form.Choice:
 			out.Choices = fl.Choices
-		case form.Email:
-			out.Type = "email"
-		case form.Number:
-			out.Type, out.Step = "number", "any"
-		case form.Date:
-			out.Type = "date"
 		case form.File:
 			out.File, out.Accept = true, fl.AcceptTypes()
 		default:
-			out.Type = "text"
+			out.Type = fl.Input()
+			if fl.Kind == form.Number {
+				out.Step = "any"
+			}
 		}
 		fields = append(fields, out)
 	}

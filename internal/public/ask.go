@@ -695,6 +695,10 @@ type askField struct {
 	// Accept is a file field's hint; When the words saying when a field
 	// is asked.
 	Accept, When string
+	// Input is a box's input type, Auto what a browser may fill it in with,
+	// and Optional whether it can be left empty.
+	Input, Auto string
+	Optional    bool
 }
 
 // firstCited is the page of the first source an answer cites.
@@ -773,7 +777,8 @@ func (st *Site) offerFor(p assistant.Proposal) *askOffer {
 			o.Fields = append(o.Fields, askField{Name: fl.Name,
 				Label: fl.Label, Kind: string(fl.Kind), Value: v,
 				Required: fl.Required && fl.When == nil, Choices: fl.Choices,
-				Accept: fl.AcceptTypes(), When: f.Words(fl.When)})
+				Accept: fl.AcceptTypes(), When: f.Words(fl.When),
+				Input: fl.Input(), Auto: fl.Autocomplete(), Optional: fl.When == nil && fl.Optional()})
 		}
 		return o
 	}
@@ -891,6 +896,10 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 // askTemplate is the built-in conversation page. html/template, so every
 // value — the question, the answer, a page title, a pre-filled field — is
 // escaped for where it lands.
+//
+// It opens at the answer when there is one, and at the box when there is not:
+// opened at the box, somebody who hears the page was told to ask another
+// question and not that the first had been answered.
 var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -904,7 +913,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 <section class="qz-turn" aria-label="Your question">
   <p class="qz-q">{{.V.Question}}</p>
 </section>
-<section class="qz-turn qz-a{{if .V.Answer.Refused}} qz-refused{{end}}" aria-live="polite" aria-label="Answer">
+<section class="qz-turn qz-a{{if .V.Answer.Refused}} qz-refused{{end}}" aria-label="Answer" tabindex="-1" autofocus>
   {{if .V.Answer.Refused}}<p>{{.V.Answer.Text}}</p>
   {{else}}{{range .V.Answer.Kept}}<p>{{.Text}}{{range .Cites}} <sup><a href="#src-{{.}}">[{{.}}]</a></sup>{{end}}</p>{{else}}<p>{{.V.Answer.Text}}</p>{{end}}{{end}}
   {{if .V.Cards}}
@@ -943,12 +952,12 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
     wrong, and send it yourself — nothing is sent until you do.</p>
   <form method="post" action="/form/{{.Form}}"{{if .Multipart}} enctype="multipart/form-data"{{end}}>
     {{range .Fields}}
-    <p><label for="f-{{.Name}}">{{.Label}}{{if .Required}} (required){{end}}</label><br>
-    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="4"{{if .Required}} required{{end}}>{{.Value}}</textarea>
-    {{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <p><label for="f-{{.Name}}">{{.Label}}{{if .Optional}} (optional){{end}}</label><br>
+    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="4"{{if .Auto}} autocomplete="{{.Auto}}"{{end}}{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{.Value}}</textarea>
+    {{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
     {{else if eq .Kind "agree"}}<input id="f-{{.Name}}" name="{{.Name}}" type="checkbox" value="yes"{{if .Required}} required{{end}}>
     {{else if eq .Kind "file"}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if .Required}} required{{end}}>
-    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number" step="any{{else if eq .Kind "date"}}date{{else}}text{{end}}" value="{{.Value}}"{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small">{{.When}}</span>{{end}}</p>
+    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{.Input}}"{{if eq .Kind "number"}} step="any"{{end}}{{if .Auto}} autocomplete="{{.Auto}}"{{end}} value="{{.Value}}"{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small" id="f-{{.Name}}-when">{{.When}}</span>{{end}}</p>
     {{end}}
     <p class="qz-hidden" aria-hidden="true"><label>Leave this empty <input name="{{$.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
     <input type="hidden" name="{{$.StampField}}" value="{{.Stamp}}">
@@ -971,7 +980,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 </form>{{end}}
 {{if .V.Rated}}<p class="qz-small" role="status">{{.V.Rated}}</p>{{end}}
 {{if and .V.Answer .V.FollowUps}}<ul class="qz-suggest" aria-label="You could also ask">{{range .V.FollowUps}}<li><a href="/ask/{{$.V.Assistant.Name}}?q={{.}}{{if $.V.EmbedValue}}&amp;embed={{$.V.EmbedValue}}{{end}}">{{.}}</a></li>{{end}}</ul>{{end}}
-{{if .V.Problem}}<p class="qz-problem" role="alert">{{.V.Problem}}</p>{{end}}
+{{if .V.Problem}}<p class="qz-problem" role="alert"{{if not .V.Answer}} tabindex="-1" autofocus{{end}}>{{.V.Problem}}</p>{{end}}
 {{if and .V.Answer .V.Handoff}}
 <details class="qz-handoff"{{if .V.Answer.Refused}} open{{end}}>
   <summary>Talk to a person instead</summary>
@@ -993,7 +1002,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
   {{if .V.Visitor}}<input type="hidden" name="v" value="{{.V.Visitor}}">{{end}}
   {{if .V.Embedded}}<input type="hidden" name="embed" value="{{.V.EmbedValue}}">{{end}}
   <label for="q">{{if .V.Answer}}Ask another question{{else}}Your question{{end}}</label>
-  <textarea id="q" name="q" rows="2" maxlength="1000" required{{if not .V.Embedded}} autofocus{{end}}{{if and .Tools (not .V.Embedded)}} toolparamdescription="The question, in plain words."{{end}}></textarea>
+  <textarea id="q" name="q" rows="2" maxlength="1000" required{{if not (or .V.Embedded .V.Answer .V.Problem)}} autofocus{{end}}{{if and .Tools (not .V.Embedded)}} toolparamdescription="The question, in plain words."{{end}}></textarea>
   <button type="submit">Ask</button>
 </form>
 <p class="qz-small">{{.Disclosure}} Answers come from this site's pages, and

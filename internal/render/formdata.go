@@ -79,6 +79,10 @@ type FormField struct {
 	// When says the field is asked only on an earlier answer, in words:
 	// "Only if “Topic” is Returns."
 	When string
+	// Autocomplete is what a browser may fill the box in with for the
+	// person, and Optional says it can be left empty.
+	Autocomplete string
+	Optional     bool
 }
 
 // FormOf assembles the data a layout needs from a declaration's parts.
@@ -95,6 +99,25 @@ func FormOf(name, label, intro, notice, submit string, fields []FormField) formD
 		}
 		if f.When != "" {
 			item["when"] = f.When
+		}
+		if f.Autocomplete != "" {
+			item["autocomplete"] = f.Autocomplete
+		}
+		if f.Optional {
+			item["optional"] = true
+		}
+		// The words beside the box that are about it, by the ids the
+		// layouts give them: read out with its name, where they were
+		// found by going on past it.
+		var about []string
+		if f.Help != "" {
+			about = append(about, "f-"+f.Name+"-hint")
+		}
+		if f.When != "" {
+			about = append(about, "f-"+f.Name+"-when")
+		}
+		if len(about) > 0 {
+			item["described_by"] = strings.Join(about, " ")
 		}
 		switch {
 		case len(f.Choices) > 0:
