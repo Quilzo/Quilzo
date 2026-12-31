@@ -156,12 +156,12 @@ func (s *Server) handleStepApproval(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	proof, code, err := s.yesOf(r, p, approval.ForDecision, body)
 	if err != nil {
 		writeJSONError(w, code, err)
 		return
 	}
-	done, err := s.Agents.Approve(steps, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	done, err := s.Agents.Approve(steps, s.approver(p), proof, p.actor())
 	if done == 0 && err != nil {
 		approvalError(w, err)
 		return

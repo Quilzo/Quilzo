@@ -354,6 +354,10 @@ type Server struct {
 	// PagesOnline puts the finished pages of one person's own computer online,
 	// and takes the screen of Online where it is there.
 	PagesOnline *PagesOnline
+	// Desk makes this the admin of one person at their own computer: they
+	// come in by a link the program hands their window, and are shown what
+	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
+	Desk *Desk
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -768,8 +772,12 @@ func (s *Server) ended(p principal) string {
 // the binary, and never author-supplied — so the stdlib's contextual escaping is
 // exactly right and there is no surface to remove.
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
+	srv := &Server{}
 	t, err := parseScreens(template.New("").Funcs(template.FuncMap{
 		"icon": uiIcon,
+		// Whether one person at their own computer is looking (desk.go), whom
+		// a screen tells nothing of passkeys, colleagues or a command line.
+		"alone": func() bool { return srv.Desk != nil },
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },
@@ -883,9 +891,11 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 	if err != nil {
 		return nil, fmt.Errorf("admin templates: %w", err)
 	}
-	return &Server{Store: s, Policy: p, Tokens: ts, Layouts: layouts, briefs: &briefCache{}, asks: &askCache{},
-		proofs: &dpop.Replays{}, admitted: &federate.Replays{},
-		Records: collection.NewCache(), tpl: t, flashKey: newFlashKey(), trails: ownTrails()}, nil
+	srv.Store, srv.Policy, srv.Tokens, srv.Layouts = s, p, ts, layouts
+	srv.briefs, srv.asks = &briefCache{}, &askCache{}
+	srv.proofs, srv.admitted = &dpop.Replays{}, &federate.Replays{}
+	srv.Records, srv.tpl, srv.flashKey, srv.trails = collection.NewCache(), t, newFlashKey(), ownTrails()
+	return srv, nil
 }
 
 // ownTrails is which screens draw a breadcrumb trail of their own, longer
@@ -1037,6 +1047,9 @@ func (s *Server) mfaEnforced(now time.Time) bool { return !now.Before(s.MFAFrom)
 // cognitive function test, which is what WCAG 2.2 3.3.8 is about.
 func (s *Server) authenticate(r *http.Request) (principal, error) {
 	s.refresh()
+	if s.Desk != nil {
+		return s.Desk.principal(r)
+	}
 	header := r.Header.Get("Authorization")
 	// A bearer token in any case of the scheme; anything else is presented
 	// whole, and refused as before.
@@ -1424,6 +1437,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		data["Nav"] = ""
 	}
 	navKey, _ := data["Nav"].(string)
+	if s.Desk != nil && name == "review.html" {
+		// What stops a publish, and what one lets go live, is drawn from one
+		// set of facts for everybody. One person reads it in other words.
+		name = "deskpublish.html"
+		data["Shown"], data["Site"] = s.Store.GetRef(site.RefDraft), s.siteAddress()
+	}
 
 	theme := themeOf(r)
 	next, nextLabel := nextTheme(theme)
@@ -2254,6 +2273,8 @@ func (s *Server) Handler() http.Handler {
 	// not redirected from this origin, because a redirect would keep the admin
 	// answering for documentation it no longer has and make a dead external
 	// site look like a broken admin.
+	mux.HandleFunc("/build", s.handleBuild)
+	mux.HandleFunc("/build/", s.handleBuild)
 	mux.HandleFunc("/style.css", s.handleCSS)
 	mux.HandleFunc("/brand.css", s.handleBrandCSS)
 	mux.HandleFunc("/admin.js", s.handleJS)
@@ -2262,6 +2283,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/fonts/", s.handleSiteFont)
 	if s.Reports != nil {
 		mux.Handle(public.ReportsPath, s.Reports)
+	}
+	if s.Desk != nil {
+		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskGate(mux)))))))
 	}
 	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
@@ -2876,6 +2900,9 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 	// is one stat per request rather than a parse.
 	if s.ReloadTokens != nil {
 		s.ReloadTokens()
+	}
+	if s.Desk != nil {
+		return s.deskAuth(w, r)
 	}
 
 	sub := throttle.Subject{Source: sourceOf(r)}
@@ -4643,7 +4670,17 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if values := writtenIn(r); len(values) > 0 {
+	// The draft as it is now goes live, and one person's screen says which it
+	// showed them: their press is a yes to that one.
+	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+		return
+	}
+	values := writtenIn(r)
+	if s.Desk != nil {
+		values = deskFills(r)
+	}
+	if len(values) > 0 {
 		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
 			return
 		}
@@ -4664,6 +4701,12 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	if s.Desk != nil {
+		if err := s.deskApproves(p, draft); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
 	// The design as the checks find it, so the publish records that one.
 	checked := s.designDigest()
 	waived, refusal := s.publishChecks(p, draft, reason)
@@ -4694,6 +4737,12 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
+	if s.Desk != nil {
+		s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
+			"Site": s.siteAddress(), "NobodyIn": s.nobodyIn(p), "Same": len(pub.Changes) == 0 && !designChanged,
+			"Online": s.thenOnline(p)})
+		return
+	}
 	verb := "are"
 	if len(pub.Changes) == 1 {
 		verb = "is"
@@ -5540,6 +5589,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+

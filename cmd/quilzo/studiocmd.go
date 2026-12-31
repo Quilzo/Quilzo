@@ -30,6 +30,9 @@ import (
 // which is the combination that belongs behind whatever tunnel the operator
 // already trusts rather than on a hostname.
 func cmdStudio(root string, args []string) error {
+	if forOneDesk(args) {
+		return cmdOneDesk(root, args)
+	}
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8084", "listen address")
 	if err := parseFlags(fs, args, nil, 0); err != nil {

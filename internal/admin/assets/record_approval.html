@@ -81,25 +81,29 @@
       var form = e.target;
       if (!form.matches(".kit-approval form, form[data-ceremony]")) { return; }
       e.preventDefault();
-      if (!window.PublicKeyCredential) {
-        say("This browser cannot use a passkey, so nothing was approved. The console can approve the same hash.");
-        return;
-      }
       var button = form.querySelector("button[type=submit]");
       var outcome = form.querySelector("input[name=outcome]:checked");
       if (button) { button.disabled = true; }
-      say("Waiting for your passkey. It signs the hash shown beside the button.");
       // A form may name its own ceremony, where a page offers several.
       function at(name) { return form.getAttribute(name) || config.getAttribute(name); }
       var challenge = null;
       post(at("data-challenge")).then(function (start) {
         challenge = start.challenge;
+        // One person at their own computer has no passkey here: the press
+        // was the yes, and the challenge holds it to what they were shown.
+        if (start.desk) { return null; }
+        if (!window.PublicKeyCredential) {
+          throw new Error("This browser cannot use a passkey, so nothing was approved. The console can approve the same hash.");
+        }
+        say("Waiting for your passkey. It signs the hash shown beside the button.");
         return navigator.credentials.get({ publicKey: { challenge: toBytes(start.challenge), rpId: start.rpId,
-          userVerification: "required", timeout: 120000 } });
+          userVerification: "required", timeout: 120000 } }).then(function (c) {
+          if (!c) { throw new Error("no passkey was offered"); }
+          return c;
+        });
       }).then(function (c) {
-        if (!c) { throw new Error("no passkey was offered"); }
-        var body = { id: c.id, challenge: challenge, clientDataJSON: toText(c.response.clientDataJSON),
-          authenticatorData: toText(c.response.authenticatorData), signature: toText(c.response.signature) };
+        var body = c ? { id: c.id, challenge: challenge, clientDataJSON: toText(c.response.clientDataJSON),
+          authenticatorData: toText(c.response.authenticatorData), signature: toText(c.response.signature) } : { challenge: challenge };
         if (outcome) { body.outcome = outcome.value; }
         var note = form.querySelector("[name=note]");
         if (note) { body.note = note.value; }

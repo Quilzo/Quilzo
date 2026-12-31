@@ -150,6 +150,9 @@ type Limits struct {
 	// Stop, when it is closed, ends the server as a signal does: what runs
 	// it is another program, and there is a system with no signal to send.
 	Stop <-chan struct{}
+	// Listener, when it is set, is already listening: a program that chose a
+	// free port keeps it, rather than letting it go and asking for it again.
+	Listener net.Listener
 }
 
 // Default is for a server answering ordinary requests with ordinary bodies.

@@ -560,7 +560,7 @@ func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	}
 	last := k.live()
 	if l.seen == last.Seen {
-		return admin.ItGoes, nil // it is there already
+		return admin.ItIsThere, nil
 	}
 	if len(l.Stops) > 0 || l.agreed != last.Agreed {
 		return admin.ItWaits, nil // the screen says why

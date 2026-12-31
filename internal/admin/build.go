@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// The first screen of one person at their own computer, /build: what would
+// you like to make?
+//
+// A ready beginning needs no model and is there in seconds, so somebody who
+// has connected none makes a whole web app all the same. Their own words go to
+// the chat when there is one, and otherwise to the nearest beginning, which
+// says that this is what it is.
+
+// buildNext is what the screen offers somebody who has made something.
+type buildNext struct {
+	Pages   int
+	Blanks  int
+	Changed int
+	Live    bool
+	Site    string
+}
+
+func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
+	if s.Desk == nil {
+		http.NotFound(w, r)
+		return
+	}
+	p, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.Path != "/build" {
+		http.Redirect(w, r, "/build", http.StatusSeeOther)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
+		"Kinds": feature.SiteKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
+		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
+		"Most": feature.MaxBrief}
+	model := s.hasModel(p)
+	data["Model"] = model
+	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
+		data["Error"] = "The ready beginnings are not here. Close Quilzo and open it again."
+		s.render(w, r, "build.html", data)
+		return
+	}
+	made := !s.nothingMade()
+	if r.Method != http.MethodPost {
+		if made {
+			data["Next"] = s.buildNextFor(p)
+		}
+		if k, ok := feature.SiteKindNamed(r.URL.Query().Get("kind")); ok {
+			s.askName(w, r, data, k, made)
+			return
+		}
+		s.render(w, r, "build.html", data)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := r.ParseForm(); err != nil {
+		data["Error"] = "That was too long. Say it in a few sentences."
+		data["Status"] = http.StatusRequestEntityTooLarge
+		s.render(w, r, "build.html", data)
+		return
+	}
+	say := strings.TrimSpace(r.PostFormValue("say"))
+	kind, known := feature.SiteKindNamed(r.PostFormValue("kind"))
+	if !known {
+		if say == "" {
+			data["Error"], data["Status"] = "Say what you would like to make, or choose a picture.", http.StatusUnprocessableEntity
+			s.render(w, r, "build.html", data)
+			return
+		}
+		// The nearest beginning to their own words, and no more is said of it.
+		data["Say"], data["Nearest"] = say, true
+		s.askName(w, r, data, feature.GuessSiteKind(say), made)
+		return
+	}
+	data["Say"], data["Nearest"] = say, say != ""
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	data["Name"] = name
+	problem := ""
+	switch {
+	case name == "":
+		problem = "Give it a name first. You can change it later."
+	case made && r.PostFormValue("replace") != "1":
+		problem = "Tick the box to say that the new one takes the place of what is here."
+	}
+	if problem == "" {
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name}
+		if b.Description == "" {
+			b.Description = name
+		}
+		err := s.startFrom(r, p, b)
+		if err == nil {
+			http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
+			return
+		}
+		problem = err.Error()
+	}
+	data["Error"], data["Status"] = problem, http.StatusUnprocessableEntity
+	s.askName(w, r, data, kind, made)
+}
+
+// askName is the second question: what it is called.
+func (s *Server) askName(w http.ResponseWriter, r *http.Request, data map[string]any, k feature.SiteKind, made bool) {
+	data["Kind"], data["Made"] = k, made
+	s.render(w, r, "build.html", data)
+}
+
+// hasModel is whether there is a model to ask.
+func (s *Server) hasModel(p principal) bool {
+	m, err := s.assistModelFor(p)
+	return err == nil && m != nil
+}
+
+// startFrom builds a ready beginning and puts it in the draft.
+func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) error {
+	built, err := s.Features.Site(r.Context(), b, false, p.actor())
+	if err != nil {
+		return err
+	}
+	waiting, _, err := s.Features.Install(built.Body, "", true, p.actor())
+	if err != nil {
+		return err
+	}
+	if waiting == "" {
+		return nil
+	}
+	// It takes a second yes elsewhere, for what it holds of people. Here the
+	// one person has just said it.
+	if s.Features.Decision == nil || s.Features.Approve == nil {
+		return errors.New("it was not added; try again")
+	}
+	d, _, err := s.Features.Decision(waiting, p.actor())
+	if err != nil {
+		return err
+	}
+	_, err = s.Features.Approve(waiting, s.approver(p), deskProof(d.Digest()), p.actor())
+	return err
+}
+
+// buildNextFor is what is made, and what is left to do with it.
+func (s *Server) buildNextFor(p principal) buildNext {
+	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
+	n := buildNext{Live: live != "", Site: s.siteAddress()}
+	at := draft
+	if at == "" {
+		at = live
+	}
+	if pages, err := site.PageIDsAt(s.Store, at); err == nil {
+		n.Pages = len(pages)
+	}
+	if draft != "" && draft != live {
+		changes, _ := s.changesTo(p, draft)
+		n.Changed = len(changes)
+	}
+	if blanks, err := s.blanksFor(p); err == nil {
+		n.Blanks = len(blanks)
+	}
+	return n
+}
+
+// Publishing, for one person.
+//
+// The screen shows what will be public and asks for what only they know. The
+// press is their yes to all of it, a model's work included: where a team has a
+// second person agree to what a model wrote, there is one person here, and
+// they have it in front of them. What a check finds is still asked about, and
+// what was approved is still written down, over the exact content.
+
+// deskFills is what a form gives for the blanks when the screen says that an
+// empty one is left out.
+func deskFills(r *http.Request) map[string]string {
+	values := writtenIn(r)
+	for i, what := range r.PostForm["what"] {
+		if _, given := values[what]; !given && i < maxFill {
+			values[what] = ""
+		}
+	}
+	return values
+}
+
+// errMovedSince is a draft that is not the one the screen showed.
+var errMovedSince = errors.New("something changed while this page was open, so it was not published. This is how it is now: look, and publish again")
+
+// deskApproves writes down the one person's yes to a draft a model wrote some
+// of, as the approval publishing asks for. It does nothing for a draft that
+// needs none.
+func (s *Server) deskApproves(p principal, draft string) error {
+	st := s.approvalFor(p, draft)
+	if st.Unreadable != "" || !st.Configured || st.Proposed && st.Matches && st.Allowed {
+		return nil
+	}
+	if s.Approvals.Decide == nil || s.Approvals.Save == nil {
+		return errors.New("your yes could not be written down, so it was not published; close Quilzo and open it again")
+	}
+	author, kind, message := p.Name, "human", ""
+	if m := machineChange(s, draft); m != nil {
+		// The part that needs a yes, by whoever wrote it.
+		kind = "ai"
+		if c, err := s.Store.GetCommit(m.Commit); err == nil {
+			author, _ = collab.WrittenFor(c.Message, c.Author)
+			message = c.Message
+		}
+	}
+	prop, err := s.Approvals.Current()
+	if err != nil {
+		return err
+	}
+	if prop == nil {
+		prop = &collab.Proposal{Content: draft, CreatedAt: time.Now().Unix()}
+	} else {
+		prop.Rebase(draft, author, time.Now())
+	}
+	prop.Author, prop.AuthorKind, prop.Message = author, kind, message
+	if err := s.Approvals.Save(prop); err != nil {
+		return err
+	}
+	prop, d, alone, err := s.reviewToApprove(p)
+	if err != nil {
+		return err
+	}
+	decided, err := s.Approvals.Decide(d, s.approver(p), deskProof(d.Digest()), p.actor())
+	if err != nil {
+		return err
+	}
+	return s.keepApproval(p, prop, decided, alone, "")
+}
+
+// keepApproval puts an approval that was given on its proposal, and marks the
+// pages it covers as read by a person.
+func (s *Server) keepApproval(p principal, prop *collab.Proposal, decided *approval.Decided, alone bool, note string) error {
+	if err := prop.Approve(p.Name, note, collab.Signature{
+		Surface: string(decided.Surface), Evidence: string(decided.Evidence)}, time.Now()); err != nil {
+		return errNotTheirs{err}
+	}
+	if err := s.Approvals.Save(prop); err != nil {
+		return err
+	}
+	marked := s.markReviewed(prop.Content, p.Name)
+	// review.approve, as `quilzo review approve` writes it.
+	s.auditPub(p, "review.approve", "/", map[string]string{
+		"commit": shortHash(prop.Content), "alone": strconv.FormatBool(alone), "surface": string(decided.Surface),
+		"reviewed": strconv.Itoa(len(marked))})
+	return nil
+}
+
+// errNotTheirs is an approval that was not this person's to give.
+type errNotTheirs struct{ error }

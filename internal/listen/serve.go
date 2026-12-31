@@ -30,9 +30,11 @@ func (l Limits) Serve(srv *http.Server) error {
 	}
 	srv.RegisterOnShutdown(sync.OnceFunc(func() { close(stopping) }))
 
-	ln, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		return err
+	ln, err := l.Listener, error(nil)
+	if ln == nil {
+		if ln, err = net.Listen("tcp", srv.Addr); err != nil {
+			return err
+		}
 	}
 	if l.MaxConns > 0 {
 		ln = Cap(ln, l.MaxConns)

@@ -73,6 +73,10 @@ type ConsoleProof struct {
 	// credential they used; not, on a store with no access control, where
 	// the person at the console is its owner.
 	Verified bool `json:"verified,omitempty"`
+	// Pressed says they pressed a button in the window of their own computer
+	// instead (admin.Desk): the page sent the hash of what it showed them, and
+	// nobody typed it.
+	Pressed bool `json:"pressed,omitempty"`
 }
 
 // Digest is the evidence's hash, which the record's signer holds.
@@ -187,7 +191,7 @@ func LoadEvidence(root string, d register.Digest) (Evidence, error) {
 	}
 	out := e.Evidence
 	if e.Console != nil {
-		out.Console = &ConsoleProof{Typed: e.Console.Typed, Verified: e.Console.Verified}
+		out.Console = &ConsoleProof{Typed: e.Console.Typed, Verified: e.Console.Verified, Pressed: e.Console.Pressed}
 	}
 	return out, nil
 }
@@ -199,6 +203,7 @@ type legacyEvidence struct {
 	Console *struct {
 		Typed      register.Digest `json:"typed"`
 		Verified   bool            `json:"verified,omitempty"`
+		Pressed    bool            `json:"pressed,omitempty"`
 		Credential string          `json:"credential,omitempty"`
 	} `json:"console,omitempty"`
 }

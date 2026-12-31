@@ -54,12 +54,25 @@ type AfterPublish string
 
 const (
 	// NotOnline is a web app that is on this computer only, ItGoes one whose
-	// change is on its way, and ItWaits one that somebody has to look at and
-	// send.
+	// change is on its way, ItWaits one that somebody has to look at and
+	// send, and ItIsThere one that is online as it was published.
 	NotOnline AfterPublish = ""
 	ItGoes    AfterPublish = "goes"
 	ItWaits   AfterPublish = "waits"
+	ItIsThere AfterPublish = "there"
 )
+
+// thenOnline tells what goes online that something was published just now.
+func (s *Server) thenOnline(p principal) AfterPublish {
+	if s.PagesOnline == nil || s.PagesOnline.Published == nil {
+		return NotOnline
+	}
+	what, err := s.PagesOnline.Published(p.actor())
+	if err != nil {
+		s.audit("pages.online", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": err.Error()})
+	}
+	return what
+}
 
 // PagesNow is how things stand.
 type PagesNow struct {
