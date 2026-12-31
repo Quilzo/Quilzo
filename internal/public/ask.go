@@ -1054,7 +1054,7 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-msg{padding:.7rem 1rem;border-radius:12px;max-width:85%;border:1px solid color-mix(in srgb,currentColor 18%,transparent);white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-msg.qz-visitor{justify-self:end;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-who{display:block;font-size:.8em;font-weight:700;color:var(--on-surface-variant);margin-bottom:.2rem}
-.qz-actions{margin:.8rem 0}
+.qz-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0}
 .qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
 .qz-end{margin-top:1.5rem}
 .qz-home{margin:0 0 .75rem;font-size:.9em}

@@ -640,11 +640,11 @@ kept, and the program deletes them when that time is over.
   topic is Returns. Write `"when": {"field": "topic", "is": "Returns"}`, or
   choose *Asked only when* on the screen. The server decides, so an answer to a
   question that was not asked is not kept.
-- **An answer that is missing or wrong** brings the form back on its own page
-  with everything written still in it, and says beside each box what to do. A
-  file has to be chosen again, which no page can do for somebody, and an answer
-  marked sensitive is asked for again and never shown. This works for a form
-  pasted into a page as well.
+- **An answer that is missing or wrong** brings the form back on the page it
+  was on, a product's own page too, with everything written still in it, and
+  says beside each box what to do. A file has to be chosen again, which no page
+  can do for somebody, and an answer marked sensitive is asked for again and
+  never shown. This works for a form pasted into a page as well.
 - A box says "(optional)" when it is, and a browser is told which boxes are a
   name, an address or a telephone number, so that it can fill them in.
 - **Spam** is held off with a hidden field and a check of how fast the form was

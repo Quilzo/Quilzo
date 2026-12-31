@@ -111,9 +111,9 @@ func TestADescriptionThatSaysNothingIsFound(t *testing.T) {
 			t.Errorf("%q passes for a description", alt)
 		}
 	}
-	for _, alt := range []string{"A brown dog asleep", "犬", "Dog", "Ann", "BBC", "NHS", "مخبز", "रोटी", "Řž", "Sky", "Our shop in 2024", "£5", "Try", "Ein Hund",
-		"Photo by Ann of the sea", "Logo", "Scan of a letter", "Brr"} {
-		if alt != "£5" && alt != "Brr" && saysNothing(alt) {
+	for _, alt := range []string{"A brown dog asleep", "犬", "Dog", "Ann", "BBC", "NHS", "مخبز", "रोटी", "Řž", "Sky", "Our shop in 2024", "Try", "Ein Hund",
+		"Photo by Ann of the sea", "Logo", "Scan of a letter"} {
+		if saysNothing(alt) {
 			t.Errorf("%q is said to say nothing", alt)
 		}
 	}
