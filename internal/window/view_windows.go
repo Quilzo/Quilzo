@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 // The web view's own number in Microsoft's updater, by which it says where
@@ -105,11 +107,6 @@ type options struct{ table *[11]uintptr }
 
 var isOptions = syscall.GUID{Data1: 0x2FDE08A8, Data2: 0x1E9A, Data3: 0x4766, Data4: [8]byte{0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5}}
 
-const (
-	noInterface    = 0x80004002
-	notImplemented = 0x80004001
-)
-
 var theOptions = sync.OnceValue(func() *options {
 	say := func(text string) uintptr {
 		return syscall.NewCallback(func(_ uintptr, out **uint16) uintptr {
@@ -117,25 +114,25 @@ var theOptions = sync.OnceValue(func() *options {
 			return 0
 		})
 	}
-	no := syscall.NewCallback(func(uintptr, uintptr) uintptr { return notImplemented })
+	no := syscall.NewCallback(func(uintptr, uintptr) uintptr { return wincom.NotImplemented })
 	one := syscall.NewCallback(func(uintptr) uintptr { return 1 })
 	return &options{table: &[11]uintptr{
 		syscall.NewCallback(func(this uintptr, iid *syscall.GUID, out *uintptr) uintptr {
-			if *iid == isOptions || *iid == isUnknown {
-				trace("the options are", *iid)
+			if *iid == isOptions || *iid == wincom.IsUnknown {
+				wincom.Trace("the options are", *iid)
 				*out = this
 				return 0
 			}
-			trace("the options are no", *iid)
+			wincom.Trace("the options are no", *iid)
 			*out = 0
-			return noInterface
+			return wincom.NoInterface
 		}), one, one,
 		say(asked), no, say(""), no, say(oldest), no,
 		syscall.NewCallback(func(_ uintptr, out *int32) uintptr { *out = 0; return 0 }), no,
 	}}
 })
 
-var coTaskMemAlloc = ole32.NewProc("CoTaskMemAlloc")
+var coTaskMemAlloc = syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemAlloc")
 
 // handOver copies a text to where Windows can let it go itself.
 func handOver(s string) *uint16 {
@@ -173,22 +170,22 @@ func (a *App) view(then func()) error {
 	if err := os.MkdirAll(a.profile, 0o700); err != nil {
 		return err
 	}
-	var h *handler
-	h = on(func(r, p uintptr) uintptr {
-		h.done()
-		if err := result(r); err != nil {
+	var h *wincom.Handler
+	h = wincom.On(func(r, p uintptr) uintptr {
+		h.Done()
+		if err := wincom.Result(r); err != nil {
 			a.stop(fmt.Errorf("the part of Windows that shows pages does not start: %w", err))
 			return 0
 		}
-		a.env = at(p)
-		_ = a.env.call(1) // it is ours to keep
+		a.env = wincom.At(p)
+		_ = a.env.Call(1) // it is ours to keep
 		then()
 		return 0
 	})
 	const installed = 1
-	r, _, _ := syscall.SyscallN(create, 1, installed, wide(a.profile), uintptr(unsafe.Pointer(theOptions())), h.ptr())
-	if err := result(r); err != nil {
-		h.done()
+	r, _, _ := syscall.SyscallN(create, 1, installed, wincom.Wide(a.profile), uintptr(unsafe.Pointer(theOptions())), h.Ptr())
+	if err := wincom.Result(r); err != nil {
+		h.Done()
 		return fmt.Errorf("the part of Windows that shows pages does not start: %w", err)
 	}
 	return nil

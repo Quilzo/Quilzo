@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 var (
@@ -86,9 +88,9 @@ func (w *Window) paint() {
 	if w.ctl == nil {
 		return
 	}
-	if p := w.ctl.as(syscall.GUID{Data1: 0xC979903E, Data2: 0xD4CA, Data3: 0x4228, Data4: [8]byte{0x92, 0xEB, 0x47, 0xEE, 0x3F, 0xA9, 0x6E, 0xAB}}); p != nil {
-		_ = p.call(27, uintptr(c<<8|0xff)) // how much it covers, red, green, blue
-		p.release()
+	if p := w.ctl.As(syscall.GUID{Data1: 0xC979903E, Data2: 0xD4CA, Data3: 0x4228, Data4: [8]byte{0x92, 0xEB, 0x47, 0xEE, 0x3F, 0xA9, 0x6E, 0xAB}}); p != nil {
+		_ = p.Call(27, uintptr(c<<8|0xff)) // how much it covers, red, green, blue
+		p.Release()
 	}
 }
 
@@ -114,11 +116,11 @@ func (a *App) told(which int, off bool) {
 func Lone(name string) bool {
 	const already = syscall.Errno(183)
 	// The handle is kept open for as long as the program runs.
-	h, _, err := createMutex.Call(0, 0, wide(`Local\Quilzo.`+name))
+	h, _, err := createMutex.Call(0, 0, wincom.Wide(`Local\Quilzo.`+name))
 	if h == 0 || err != already {
 		return true
 	}
-	if in, _, _ := findWindow.Call(messages, 0, wide(inboxName), 0); in != 0 {
+	if in, _, _ := findWindow.Call(messages, 0, wincom.Wide(inboxName), 0); in != 0 {
 		_, _, _ = allowFront.Call(^uintptr(0))
 		_, _, _ = postMessage.Call(in, wmShow, 0, 0)
 	}
@@ -138,4 +140,6 @@ func Alone() {
 
 // Say shows a few words in a box of Windows' own, for when there is no
 // window to say them in.
-func Say(title, text string) { _, _, _ = messageBox.Call(0, wide(text), wide(title), 0x40) }
+func Say(title, text string) {
+	_, _, _ = messageBox.Call(0, wincom.Wide(text), wincom.Wide(title), 0x40)
+}

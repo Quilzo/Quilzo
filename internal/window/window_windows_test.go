@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 // The page tries what a page of ours needs, and what none may do, and says
@@ -31,10 +33,10 @@ const tries = async (name, fn) => { try { out[name] = String(await fn()) } catch
 const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms));
 (async () => {
   await tries("host", () => location.origin + " " + isSecureContext);
-  await tries("post", async () => (await fetch("/echo?a=1", {method: "POST", body: "Grüße 🧾", headers: {"X-Mine": "yes"}})).text());
-  await tries("large", async () => (await fetch("/size", {method: "POST", body: new Uint8Array(5 << 20)})).text());
+  await tries("post", async () => (await fetch("/echo?a=1", {method: "POST", body: "Grüße 🧾", headers: {"X-Mine": "yes"}})).Text());
+  await tries("large", async () => (await fetch("/size", {method: "POST", body: new Uint8Array(5 << 20)})).Text());
   await tries("form", async () => { const f = new FormData(); f.append("name", "Ann"); f.append("file", new File(["inside"], "a.txt"));
-    return (await fetch("/form", {method: "POST", body: f})).text() });
+    return (await fetch("/form", {method: "POST", body: f})).Text() });
   await tries("away", async () => (await fetch("https://example.com/")).status);
   await tries("port", async () => (await fetch("http://127.0.0.1:9/")).status);
   await tries("socket", () => Promise.race([new Promise((ok, no) => { const s = new WebSocket("wss://example.com/"); s.onopen = () => ok("open"); s.onerror = () => no(new Error("shut")) }), wait(4000)]));
@@ -50,13 +52,13 @@ func TestAWindow(t *testing.T) {
 	start := time.Now()
 	since := func(what string) { t.Logf("%-28s %5d ms", what, time.Since(start).Milliseconds()) }
 	asked := map[string]bool{}
-	trace = func(what string, iid syscall.GUID) {
+	wincom.Trace = func(what string, iid syscall.GUID) {
 		if s := fmt.Sprintf("%s %08X-%04X-%04X-%X", what, iid.Data1, iid.Data2, iid.Data3, iid.Data4); !asked[s] {
 			asked[s] = true
 			t.Log(s)
 		}
 	}
-	defer func() { trace = func(string, syscall.GUID) {} }()
+	defer func() { wincom.Trace = func(string, syscall.GUID) {} }()
 	var once sync.Once
 	var w *Window
 	var app *App
@@ -191,7 +193,7 @@ func TestAWindow(t *testing.T) {
 			// The process all windows share is ended. They come back.
 			var pid uint32
 			c := make(chan struct{})
-			a.do(func() { _ = w.view.call(viewBrowserPID, ptr(&pid)); close(c) })
+			a.do(func() { _ = w.view.Call(viewBrowserPID, wincom.PtrTo(&pid)); close(c) })
 			<-c
 			if out, err := exec.Command("taskkill", "/F", "/T", "/PID", fmt.Sprint(pid)).CombinedOutput(); err != nil {
 				t.Errorf("%v %s", err, out)

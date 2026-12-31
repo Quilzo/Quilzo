@@ -17,6 +17,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 // Windows calls a program's windows on the thread that made them, and the
@@ -79,7 +81,7 @@ type App struct {
 	profile string
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
-	env     *object
+	env     *wincom.Object
 	envs    int // how many times the web view was started
 	watched int // which of those is being watched
 	windows map[uintptr]*Window
@@ -98,8 +100,8 @@ type Window struct {
 	app  *App
 	o    Options
 	hwnd uintptr
-	ctl  *object
-	view *object
+	ctl  *wincom.Object
+	view *wincom.Object
 	ctx  context.Context
 	end  context.CancelFunc
 	// at is the page it shows, to come back to when its process has ended.
@@ -119,7 +121,7 @@ func Run(profile string, start func(*App) error) error {
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if r, _, _ := coInitializeEx.Call(0, 2|4); int32(r) < 0 {
+	if !wincom.Start() {
 		return errThreadIsOthers
 	}
 	_, _, _ = setDPIAware.Call(^uintptr(3)) // each window for the screen it is on
@@ -159,7 +161,7 @@ func Run(profile string, start func(*App) error) error {
 		_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
 	}
 	_, _, _ = destroyWindow.Call(a.inbox)
-	a.env.release()
+	a.env.Release()
 	return a.err
 }
 
@@ -221,13 +223,13 @@ func (a *App) classes() error {
 			background             uintptr
 			menu, name             uintptr
 			small                  uintptr
-		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: wide(name)}
+		}{proc: windowProc(), instance: self, icon: icon, small: icon, cursor: cursor, background: 6, name: wincom.Wide(name)}
 		c.size = uint32(unsafe.Sizeof(c))
 		if r, _, err := registerClass.Call(uintptr(unsafe.Pointer(&c))); r == 0 && err != syscall.Errno(1410) { // there already
 			return fmt.Errorf("a window cannot be made: %w", err)
 		}
 	}
-	h, _, err := createWindow.Call(0, wide(inboxName), 0, 0, 0, 0, 0, 0, messages, 0, self, 0)
+	h, _, err := createWindow.Call(0, wincom.Wide(inboxName), 0, 0, 0, 0, 0, 0, messages, 0, self, 0)
 	if h == 0 {
 		return fmt.Errorf("a window cannot be made: %w", err)
 	}
@@ -257,9 +259,9 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 			w.sized(wParam == sizeMinimized)
 			return 0
 		case wmMove:
-			_ = w.ctl.call(ctlMoved)
+			_ = w.ctl.Call(ctlMoved)
 		case wmSetFocus:
-			_ = w.ctl.call(ctlMoveFocus, 0)
+			_ = w.ctl.Call(ctlMoveFocus, 0)
 			return 0
 		case wmDPIChanged:
 			r := (*[4]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
@@ -327,7 +329,7 @@ func (a *App) open(o Options) (*Window, error) {
 	if len(a.windows) == 0 {
 		a.dark = isDark()
 	}
-	h, _, err := createWindow.Call(0, wide(className), wide(o.Title), overlapped, useDefault, useDefault,
+	h, _, err := createWindow.Call(0, wincom.Wide(className), wincom.Wide(o.Title), overlapped, useDefault, useDefault,
 		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
 	if h == 0 {
 		return nil, fmt.Errorf("the window cannot be made: %w", err)
@@ -347,11 +349,11 @@ func (a *App) open(o Options) (*Window, error) {
 // name gives the window its own place in the taskbar.
 func (w *Window) name() {
 	iid := syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
-	var p *object
+	var p *wincom.Object
 	if r, _, _ := propertiesOf.Call(w.hwnd, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))); int32(r) < 0 || p == nil {
 		return
 	}
-	defer p.release()
+	defer p.Release()
 	key := struct {
 		set syscall.GUID
 		id  uint32
@@ -361,9 +363,9 @@ func (w *Window) name() {
 		_     [6]byte
 		text  uintptr
 		other uintptr
-	}{kind: 31, text: wide("Quilzo." + w.o.ID)}
-	_ = p.call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
-	_ = p.call(7)
+	}{kind: 31, text: wincom.Wide("Quilzo." + w.o.ID)}
+	_ = p.Call(6, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))
+	_ = p.Call(7)
 	runtime.KeepAlive(value)
 }
 
@@ -381,9 +383,9 @@ func (w *Window) gone() {
 	w.end()
 	delete(w.app.windows, w.hwnd)
 	if w.ctl != nil {
-		_ = w.ctl.call(ctlClose)
-		w.view.release()
-		w.ctl.release()
+		_ = w.ctl.Call(ctlClose)
+		w.view.Release()
+		w.ctl.Release()
 		w.ctl, w.view = nil, nil
 	}
 	if len(w.app.windows) == 0 {
@@ -406,53 +408,53 @@ func (w *Window) sized(small bool) {
 	_, _, _ = getClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(r)))
 	if runtime.GOARCH == "arm64" {
 		two := (*[2]uintptr)(unsafe.Pointer(r)) // it goes in two registers there
-		_ = w.ctl.call(ctlPutBounds, two[0], two[1])
+		_ = w.ctl.Call(ctlPutBounds, two[0], two[1])
 	} else {
-		_ = w.ctl.call(ctlPutBounds, uintptr(unsafe.Pointer(r)))
+		_ = w.ctl.Call(ctlPutBounds, uintptr(unsafe.Pointer(r)))
 	}
 	runtime.KeepAlive(r)
 }
 
 // third is the view as its third version knows it, or nil.
-func (w *Window) third() *object {
+func (w *Window) third() *wincom.Object {
 	iid := syscall.GUID{Data1: 0xA0D6DF20, Data2: 0x3B92, Data3: 0x416D, Data4: [8]byte{0xAA, 0x0C, 0x43, 0x7A, 0x9C, 0x72, 0x78, 0x57}}
-	return w.view.as(iid)
+	return w.view.As(iid)
 }
 
 // careful tells the page how freely it may use memory: 0 as it likes, 1 as
 // little as it can. An older web view has no such thing.
 func (w *Window) careful(level uintptr) {
 	iid := syscall.GUID{Data1: 0x6921F954, Data2: 0x79B0, Data3: 0x437F, Data4: [8]byte{0xA9, 0x97, 0xC8, 0x58, 0x11, 0x89, 0x7C, 0x68}}
-	if p := w.view.as(iid); p != nil {
-		_ = p.call(120, level)
-		p.release()
+	if p := w.view.As(iid); p != nil {
+		_ = p.Call(120, level)
+		p.Release()
 	}
 }
 
 // rest lets the page of a window nobody sees give its memory back.
 func (w *Window) rest() {
-	_ = w.ctl.call(ctlPutVisible, 0)
+	_ = w.ctl.Call(ctlPutVisible, 0)
 	w.careful(1)
 	if v := w.third(); v != nil {
-		var h *handler
-		h = on(func(a, b uintptr) uintptr { h.done(); return 0 })
-		if v.call(68, h.ptr()) != nil {
-			h.done()
+		var h *wincom.Handler
+		h = wincom.On(func(a, b uintptr) uintptr { h.Done(); return 0 })
+		if v.Call(68, h.Ptr()) != nil {
+			h.Done()
 		}
-		v.release()
+		v.Release()
 	}
 }
 
 func (w *Window) wake() {
 	w.careful(0)
-	_ = w.ctl.call(ctlPutVisible, 1)
+	_ = w.ctl.Call(ctlPutVisible, 1)
 }
 
 // Tell gives the page a message, which its script hears from
 // window.chrome.webview. It is how something new comes to a page that has
 // not asked.
 func (w *Window) Tell(json string) {
-	w.app.do(func() { _ = w.view.call(32, wide(json)) })
+	w.app.do(func() { _ = w.view.Call(32, wincom.Wide(json)) })
 }
 
 // Script runs a script in the page, and gives what it comes to as JSON. It is
@@ -464,14 +466,14 @@ func (w *Window) Script(js string, done func(json string, err error)) {
 			done("", errors.New("the page is not there"))
 			return
 		}
-		var h *handler
-		h = on(func(r, p uintptr) uintptr {
-			h.done()
-			done(fromWide(*(**uint16)(unsafe.Pointer(&p))), result(r))
+		var h *wincom.Handler
+		h = wincom.On(func(r, p uintptr) uintptr {
+			h.Done()
+			done(wincom.FromWide(*(**uint16)(unsafe.Pointer(&p))), wincom.Result(r))
 			return 0
 		})
-		if err := w.view.call(viewScript, wide(js), h.ptr()); err != nil {
-			h.done()
+		if err := w.view.Call(viewScript, wincom.Wide(js), h.Ptr()); err != nil {
+			h.Done()
 			done("", err)
 		}
 	})
@@ -480,27 +482,27 @@ func (w *Window) Script(js string, done func(json string, err error)) {
 // Picture gives the page as it looks, as a PNG.
 func (w *Window) Picture(done func([]byte, error)) {
 	w.app.do(func() {
-		s := stream(nil)
+		s := wincom.Stream(nil)
 		if s == nil || w.view == nil {
 			done(nil, errors.New("there is nothing to take a picture of"))
 			return
 		}
-		var h *handler
-		h = on(func(r, _ uintptr) uintptr {
-			h.done()
-			defer s.release()
-			if err := result(r); err != nil {
+		var h *wincom.Handler
+		h = wincom.On(func(r, _ uintptr) uintptr {
+			h.Done()
+			defer s.Release()
+			if err := wincom.Result(r); err != nil {
 				done(nil, err)
 				return 0
 			}
-			_ = s.call(streamSeek, 0, 0, 0)
-			b, err := s.readAll(64 << 20)
+			_ = s.Rewind()
+			b, err := s.ReadAll(64 << 20)
 			done(b, err)
 			return 0
 		})
-		if err := w.view.call(viewCapture, 0, uintptr(unsafe.Pointer(s)), h.ptr()); err != nil {
-			h.done()
-			s.release()
+		if err := w.view.Call(viewCapture, 0, uintptr(unsafe.Pointer(s)), h.Ptr()); err != nil {
+			h.Done()
+			s.Release()
 			done(nil, err)
 		}
 	})
@@ -508,19 +510,19 @@ func (w *Window) Picture(done func([]byte, error)) {
 
 // attach puts the web view into the window.
 func (w *Window) attach() error {
-	var h *handler
-	h = on(func(r, p uintptr) uintptr {
-		h.done()
+	var h *wincom.Handler
+	h = wincom.On(func(r, p uintptr) uintptr {
+		h.Done()
 		if w.ctx.Err() != nil {
 			return 0
 		}
-		if err := result(r); err != nil {
+		if err := wincom.Result(r); err != nil {
 			w.app.stop(fmt.Errorf("the window's inside cannot be made: %w", err))
 			return 0
 		}
-		w.ctl = at(p)
-		_ = w.ctl.call(1) // it is ours to keep
-		if w.view = w.ctl.get(ctlGetView); w.view == nil {
+		w.ctl = wincom.At(p)
+		_ = w.ctl.Call(1) // it is ours to keep
+		if w.view = w.ctl.Get(ctlGetView); w.view == nil {
 			w.app.stop(errors.New("the window has no inside"))
 			return 0
 		}
@@ -529,11 +531,11 @@ func (w *Window) attach() error {
 		w.listen()
 		w.app.watch(w.view)
 		w.sized(false)
-		_ = w.view.call(viewNavigate, wide(w.at))
+		_ = w.view.Call(viewNavigate, wincom.Wide(w.at))
 		return 0
 	})
-	if err := w.app.env.call(envCreateController, w.hwnd, h.ptr()); err != nil {
-		h.done()
+	if err := w.app.env.Call(envCreateController, w.hwnd, h.Ptr()); err != nil {
+		h.Done()
 		return fmt.Errorf("the window's inside cannot be made: %w", err)
 	}
 	return nil
@@ -542,12 +544,12 @@ func (w *Window) attach() error {
 // watch waits for the process all windows share to end. The web view tells
 // of that itself, but not always: a program that is simply stopped has no
 // last word.
-func (a *App) watch(view *object) {
+func (a *App) watch(view *wincom.Object) {
 	if a.watched == a.envs {
 		return
 	}
 	var pid uint32
-	if view.call(viewBrowserPID, ptr(&pid)) != nil || pid == 0 {
+	if view.Call(viewBrowserPID, wincom.PtrTo(&pid)) != nil || pid == 0 {
 		return
 	}
 	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
@@ -564,13 +566,13 @@ func (a *App) watch(view *object) {
 }
 
 func (w *Window) settings() {
-	s := w.view.get(viewSettings)
+	s := w.view.Get(viewSettings)
 	if s == nil {
 		return
 	}
-	defer s.release()
+	defer s.Release()
 	for _, off := range []int{10, 12, 16, 20} { // status bar, developer tools, host objects, the view's own error pages
-		_ = s.call(off, 0)
+		_ = s.Call(off, 0)
 	}
 	// What somebody types into an app is the app's to keep, and the web view
 	// keeps nothing of it: no passwords, no forms filled in from last time.
@@ -584,17 +586,17 @@ func (w *Window) settings() {
 		{syscall.GUID{Data1: 0x11CB3ACD, Data2: 0x9BC8, Data3: 0x43B8, Data4: [8]byte{0x83, 0xBF, 0xF4, 0x07, 0x53, 0x71, 0x4F, 0x87}}, []int{32}},
 		{syscall.GUID{Data1: 0x9E6B0E8F, Data2: 0x86AD, Data3: 0x4E81, Data4: [8]byte{0x81, 0x47, 0xA9, 0xB5, 0xED, 0xB6, 0x86, 0x50}}, []int{36}},
 	} {
-		p := s.as(more.iid)
+		p := s.As(more.iid)
 		for _, off := range more.off {
 			var is int32 = -1
 			if p != nil {
-				_ = p.call(off, 0)
-				_ = p.call(off-1, uintptr(unsafe.Pointer(&is)))
+				_ = p.Call(off, 0)
+				_ = p.Call(off-1, uintptr(unsafe.Pointer(&is)))
 			}
 			w.app.told(off, is == 0)
 		}
 		if p != nil {
-			p.release()
+			p.Release()
 		}
 	}
 }
@@ -606,43 +608,43 @@ func (w *Window) ours(address string) bool {
 
 func (w *Window) listen() {
 	var token int64
-	add := func(method int, do func(args *object)) {
-		h := on(func(_, args uintptr) uintptr { do(at(args)); return 0 })
-		_ = w.view.call(method, h.ptr(), uintptr(unsafe.Pointer(&token)))
-		context.AfterFunc(w.ctx, func() { w.app.do(h.done) })
+	add := func(method int, do func(args *wincom.Object)) {
+		h := wincom.On(func(_, args uintptr) uintptr { do(wincom.At(args)); return 0 })
+		_ = w.view.Call(method, h.Ptr(), uintptr(unsafe.Pointer(&token)))
+		context.AfterFunc(w.ctx, func() { w.app.do(h.Done) })
 	}
-	outside := func(args *object, pressed int) {
+	outside := func(args *wincom.Object, pressed int) {
 		var by int32
-		_ = args.call(pressed, uintptr(unsafe.Pointer(&by)))
-		if u := args.text(3); by != 0 && w.o.Outside != nil && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) && !w.ours(u) {
+		_ = args.Call(pressed, uintptr(unsafe.Pointer(&by)))
+		if u := args.Text(3); by != 0 && w.o.Outside != nil && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) && !w.ours(u) {
 			go w.o.Outside(u)
 		}
 	}
-	add(viewOnStarting, func(args *object) {
-		if u := args.text(3); w.ours(u) {
+	add(viewOnStarting, func(args *wincom.Object) {
+		if u := args.Text(3); w.ours(u) {
 			w.at = u
 			return
 		}
-		_ = args.call(8, 1)
+		_ = args.Call(8, 1)
 		outside(args, 4)
 	})
-	add(viewOnNew, func(args *object) {
-		_ = args.call(6, 1)
+	add(viewOnNew, func(args *wincom.Object) {
+		_ = args.Call(6, 1)
 		outside(args, 8)
 	})
-	add(viewOnAsk, func(args *object) { _ = args.call(7, 2) }) // camera, place and the like: no
-	add(viewOnTitle, func(*object) {
-		if t := w.view.text(viewGetTitle); t != "" {
-			_, _, _ = setWindowText.Call(w.hwnd, wide(t))
+	add(viewOnAsk, func(args *wincom.Object) { _ = args.Call(7, 2) }) // camera, place and the like: no
+	add(viewOnTitle, func(*wincom.Object) {
+		if t := w.view.Text(viewGetTitle); t != "" {
+			_, _, _ = setWindowText.Call(w.hwnd, wincom.Wide(t))
 		}
 	})
-	add(viewOnClose, func(*object) { w.Close() })
-	add(viewOnFailed, func(args *object) {
+	add(viewOnClose, func(*wincom.Object) { w.Close() })
+	add(viewOnFailed, func(args *wincom.Object) {
 		var kind int32
-		_ = args.call(3, uintptr(unsafe.Pointer(&kind)))
+		_ = args.Call(3, uintptr(unsafe.Pointer(&kind)))
 		w.fell(kind)
 	})
-	_ = w.view.call(viewFilter, wide("*"), 0)
+	_ = w.view.Call(viewFilter, wincom.Wide("*"), 0)
 	add(viewOnRequest, w.request)
 }
 
@@ -661,7 +663,7 @@ func (w *Window) fell(kind int32) {
 	if w.o.Gone != nil {
 		go w.o.Gone(what)
 	}
-	w.app.later(func() { _ = w.view.call(viewReload) })
+	w.app.later(func() { _ = w.view.Call(viewReload) })
 }
 
 // again starts the web view once more after its shared process has ended,
@@ -676,11 +678,11 @@ func (a *App) again(which int) {
 		a.stop(errors.New("the part of Windows that shows pages keeps stopping"))
 		return
 	}
-	a.env.release()
+	a.env.Release()
 	a.env = nil
 	for _, w := range a.windows {
-		w.view.release()
-		w.ctl.release()
+		w.view.Release()
+		w.ctl.Release()
 		w.ctl, w.view = nil, nil
 		if w.o.Gone != nil {
 			go w.o.Gone("every window")
@@ -701,13 +703,13 @@ func (a *App) again(which int) {
 const maxBody = 256 << 20
 
 // request answers one of the page's requests.
-func (w *Window) request(args *object) {
-	ask := args.get(3)
+func (w *Window) request(args *wincom.Object) {
+	ask := args.Get(3)
 	if ask == nil {
 		return
 	}
-	defer ask.release()
-	address := ask.text(3)
+	defer ask.Release()
+	address := ask.Text(3)
 	if !w.ours(address) {
 		if !strings.HasPrefix(address, "data:") && !strings.HasPrefix(address, "blob:") {
 			w.answer(args, &reply{status: http.StatusForbidden})
@@ -715,31 +717,31 @@ func (w *Window) request(args *object) {
 		return
 	}
 	var body []byte
-	if s := ask.get(7); s != nil {
-		b, err := s.readAll(maxBody)
-		s.release()
+	if s := ask.Get(7); s != nil {
+		b, err := s.ReadAll(maxBody)
+		s.Release()
 		if err != nil {
 			w.answer(args, &reply{status: http.StatusRequestEntityTooLarge})
 			return
 		}
 		body = b
 	}
-	r, err := http.NewRequestWithContext(w.ctx, ask.text(5), address, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(w.ctx, ask.Text(5), address, bytes.NewReader(body))
 	if err != nil {
 		w.answer(args, &reply{status: http.StatusBadRequest})
 		return
 	}
-	if h := ask.get(9); h != nil {
+	if h := ask.Get(9); h != nil {
 		headers(h, r.Header)
-		h.release()
+		h.Release()
 	}
 	r.Host, r.RemoteAddr, r.RequestURI = r.URL.Host, "window", r.URL.RequestURI()
 
-	later := args.get(6)
+	later := args.Get(6)
 	if later == nil {
 		return
 	}
-	_ = args.call(1) // kept until it is answered
+	_ = args.Call(1) // kept until it is answered
 	go func() {
 		out := &reply{header: http.Header{}}
 		func() {
@@ -754,35 +756,35 @@ func (w *Window) request(args *object) {
 			if w.view != nil {
 				w.answer(args, out)
 			}
-			_ = later.call(3)
-			later.release()
-			args.release()
+			_ = later.Call(3)
+			later.Release()
+			args.Release()
 		})
 	}()
 }
 
-func headers(from *object, to http.Header) {
-	it := from.get(8)
+func headers(from *wincom.Object, to http.Header) {
+	it := from.Get(8)
 	if it == nil {
 		return
 	}
-	defer it.release()
+	defer it.Release()
 	for range 200 {
 		var has int32
-		if it.call(4, uintptr(unsafe.Pointer(&has))) != nil || has == 0 {
+		if it.Call(4, uintptr(unsafe.Pointer(&has))) != nil || has == 0 {
 			return
 		}
 		var name, value *uint16
-		if it.call(3, uintptr(unsafe.Pointer(&name)), uintptr(unsafe.Pointer(&value))) == nil {
-			to.Add(textproto.CanonicalMIMEHeaderKey(fromWide(name)), fromWide(value))
-			_, _, _ = coTaskMemFree.Call(uintptr(unsafe.Pointer(name)))
-			_, _, _ = coTaskMemFree.Call(uintptr(unsafe.Pointer(value)))
+		if it.Call(3, uintptr(unsafe.Pointer(&name)), uintptr(unsafe.Pointer(&value))) == nil {
+			to.Add(textproto.CanonicalMIMEHeaderKey(wincom.FromWide(name)), wincom.FromWide(value))
+			wincom.Free(unsafe.Pointer(name))
+			wincom.Free(unsafe.Pointer(value))
 		}
-		_ = it.call(5, uintptr(unsafe.Pointer(&has)))
+		_ = it.Call(5, uintptr(unsafe.Pointer(&has)))
 	}
 }
 
-func (w *Window) answer(args *object, out *reply) {
+func (w *Window) answer(args *wincom.Object, out *reply) {
 	if out.status == 0 {
 		out.status = http.StatusOK
 	}
@@ -794,15 +796,15 @@ func (w *Window) answer(args *object, out *reply) {
 			}
 		}
 	}
-	s := stream(out.body.Bytes())
-	defer s.release()
-	var p *object
-	if w.app.env.call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), wide(http.StatusText(out.status)),
-		wide(strings.TrimSuffix(h.String(), "\r\n")), uintptr(unsafe.Pointer(&p))) != nil {
+	s := wincom.Stream(out.body.Bytes())
+	defer s.Release()
+	var p *wincom.Object
+	if w.app.env.Call(envCreateResponse, uintptr(unsafe.Pointer(s)), uintptr(out.status), wincom.Wide(http.StatusText(out.status)),
+		wincom.Wide(strings.TrimSuffix(h.String(), "\r\n")), uintptr(unsafe.Pointer(&p))) != nil {
 		return
 	}
-	_ = args.call(5, uintptr(unsafe.Pointer(p)))
-	p.release()
+	_ = args.Call(5, uintptr(unsafe.Pointer(p)))
+	p.Release()
 }
 
 // reply is an answer being written.
