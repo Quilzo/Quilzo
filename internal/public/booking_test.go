@@ -245,6 +245,14 @@ func TestABookingThatShouldNotGoThroughDoesNot(t *testing.T) {
 	if res.Code != http.StatusSeeOther || !strings.HasPrefix(res.Header().Get("Location"), "/book?booking=") {
 		t.Fatalf("a telephone number with words after it: %d", res.Code)
 	}
+	// Pressed twice, it is one booking, and they are told that they have it.
+	where := res.Header().Get("Location")
+	if res = postTo(st, "/book/cut", sent()); res.Header().Get("Location") != where {
+		t.Errorf("the same form sent twice: %d %s, not %s", res.Code, res.Header().Get("Location"), where)
+	}
+	if busy, _ := book.Busy(*now, now.AddDate(0, 0, 60)); len(busy) != 1 {
+		t.Errorf("%d bookings from one form", len(busy))
+	}
 	// Somebody else was quicker: their words stay, and the time is not offered.
 	page = postTo(st, "/book/cut", sent("name", "Bo")).Body.String()
 	if !strings.Contains(page, "has just been taken") || filled(page, "name") != "Bo" || filled(page, "note") != sent().Get("note") || strings.Contains(page, `value="`+slot+`"`) {

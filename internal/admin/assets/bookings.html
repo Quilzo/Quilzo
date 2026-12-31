@@ -16,6 +16,7 @@
 {{if or .Rows (not .Unset)}}<section aria-labelledby="bookings-ahead">
 <h2 id="bookings-ahead">Booked</h2>
 {{if .Setup.Paused}}<p class="notice" role="status">Paused: no new bookings are taken, and those made stand.</p>{{end}}
+{{with .Beyond}}<p class="notice" role="status">People can book on {{.}} at times when you say under <a href="/found">Get found</a> that you are closed. If that is not what you want, change the hours below, or there.</p>{{end}}
 {{with .DepositsWait}}<p class="notice" role="status">Deposits: {{.}}. <a href="/pay">Payments</a> says what is missing.</p>{{end}}
 <div data-fresh id="now">
 {{if .Rows}}<div class="table-wrap"><table>
@@ -47,7 +48,7 @@
 </div>
 {{if .CanAdd}}{{with .Add}}<details{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
-<input type="hidden" name="do" value="add">
+<input type="hidden" name="do" value="add"><input type="hidden" name="once" value="{{.Once}}">
 <p class="hint">For somebody who rang, or who asked you in person. The time is then taken on the site too.</p>
 {{$service := .Service}}<label for="add-service">What {{template "req"}}</label>{{template "kit-field-error" (.At "add-service")}}
 <select id="add-service" name="service" required{{template "bad-box" (.At "add-service")}}>{{range $.Setup.Services}}<option value="{{.Name}}"{{if eq .Name $service}} selected{{end}}>{{.Title}}, {{.Minutes}} minutes</option>{{end}}</select>

@@ -92,6 +92,7 @@ func TestABookingByHandAndABlockedTime(t *testing.T) {
 	if err := bookingAddCmd(root, []string{"groom", day, "9.30", "--name", "Mrs Hill", "--phone", "07700 900123"}, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
+	liveWith(t, root, map[string]any{"index": map[string]any{"title": "Harts"}, "visit": map[string]any{"title": "Visit", "sections": []any{bookingOf("nails")}}})
 	if err := bookingAddCmd(root, []string{"nails", day, "7pm", "--name", "Bo Lane", "--email", "bo@example.com"}, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +107,8 @@ func TestABookingByHandAndABlockedTime(t *testing.T) {
 	}
 	if n := passes(t, root, time.Now()); n != 1 || got[0].To != "bo@example.com" {
 		t.Errorf("%d letters went: %+v", n, got)
+	} else if !strings.Contains(got[0].Body, "/visit?booking=") {
+		t.Errorf("the letter has no link to see or cancel it:\n%s", got[0].Body)
 	}
 	ics, err := bookingCalendar(root)
 	if err != nil || !strings.Contains(string(ics), "SUMMARY:Blocked: Dentist") || !strings.Contains(string(ics), "SUMMARY:Full groom: Mrs Hill") {
@@ -235,5 +238,12 @@ func TestAPublishSaysThatAServiceIsMissing(t *testing.T) {
 	}
 	if got := said(); strings.Count(got, "booking part") != 1 || !strings.Contains(got, "“nails”") {
 		t.Errorf("said: %s", got)
+	}
+	// Only advice: when it cannot be read, that is said, and nothing is stopped.
+	if err := os.WriteFile(bookingSetupPath(root), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(); !strings.Contains(got, "could not be read") {
+		t.Errorf("said of bookings that cannot be read: %s", got)
 	}
 }

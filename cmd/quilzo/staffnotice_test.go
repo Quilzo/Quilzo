@@ -13,7 +13,9 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/mail"
 )
 
 func setStaff(t *testing.T, root, staff string) {
@@ -240,8 +242,8 @@ func TestToldByMailOfWhatVisitorsDo(t *testing.T) {
 	if err := saveBookingSetup(root, everyDay(), asAdmin("dana"), "setup"); err != nil {
 		t.Fatal(err)
 	}
-	if noticeTypes(root) != nil || len(toldNow(root, "bookings").To) != 0 {
-		t.Fatal("somebody is told before anybody asked to be")
+	if len(staffTargets(root)) != 0 || len(toldNow(root, "bookings").To) != 0 {
+		t.Fatal("somebody is told before any address is given")
 	}
 	if err := tellByMail(root, "bookings", "me at home", false, asAdmin("dana")); err == nil {
 		t.Error("what is no address was kept")
@@ -308,5 +310,67 @@ func TestToldByMailOfWhatVisitorsDo(t *testing.T) {
 				t.Errorf("%s holds the address", e.Action)
 			}
 		}
+	}
+}
+
+// A baker who has given her address and set mail up is told of a booking with
+// nothing more to find or press, until she says not to be.
+func TestTheBusinessIsToldByDefault(t *testing.T) {
+	root := mailStore(t)
+	if err := saveBookingSetup(root, everyDay(), asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	var got []mail.Message
+	old := deliverMail
+	deliverMail = func(_ *mail.Mailer, m mail.Message) error { got = append(got, m); return nil }
+	t.Cleanup(func() { deliverMail = old })
+	tell := func() int {
+		t.Helper()
+		got = nil
+		if _, err := siteEvents(root).Append(event.Event{Type: event.BookingMade, Subject: "groom", Kind: "visitor"}); err != nil {
+			t.Fatal(err)
+		}
+		w, err := dueWork(root, time.Now(), idle, nil, noticeTypes(root))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sendStaffNotice(root, w.notices, w.held); err != nil {
+			t.Fatal(err)
+		}
+		return len(got)
+	}
+	if _, err := changeBusiness(root, map[string]string{"reach": "online", "email": "hello@harts.example"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if n := tell(); n != 0 || len(toldNow(root, "bookings").To) != 0 {
+		t.Errorf("%d letters with no mail set up", n)
+	}
+	if err := setMail(root, goodMail, mailOwner); err != nil {
+		t.Fatal(err)
+	}
+	if n := tell(); n != 1 || got[0].To != "hello@harts.example" || got[0].Subject != "New booking: Full groom" {
+		t.Errorf("told: %+v", got)
+	}
+	if to := toldNow(root, "bookings").To; len(to) != 1 || to[0] != "hello@harts.example" {
+		t.Errorf("the screen says %v are told", to)
+	}
+	// Another beside it, and the same one typed again is told once.
+	for _, a := range []string{"sam@harts.example", "Hello@harts.example"} {
+		if err := tellByMail(root, "bookings", a, false, asAdmin("dana")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := tell(); n != 2 {
+		t.Errorf("%d letters to two people", n)
+	}
+	setStaff(t, root, config.StaffBusiness)
+	if err := tellByMail(root, "bookings", "hello@harts.example", true, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if n := tell(); n != 0 || noticeTypes(root) != nil {
+		t.Errorf("%d letters after stopping them", n)
+	}
+	if now := toldNow(root, "bookings"); len(now.To) != 0 || now.Suggest != "hello@harts.example" {
+		t.Errorf("the screen says %+v", now)
 	}
 }

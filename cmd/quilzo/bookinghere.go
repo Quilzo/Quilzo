@@ -7,6 +7,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +16,8 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // What somebody here writes in the calendar (internal/booking, here.go), and
@@ -54,7 +58,13 @@ func addBooking(root string, a booking.ByHand, caller *Caller) (booking.Busy, bo
 	if !ok {
 		return booking.Busy{}, false, fmt.Errorf("there is no service called %q; there is %s", a.Service, strings.Join(serviceNames(s), ", "))
 	}
+	if a.Who.Email != "" {
+		a.Who.Page = bookedOn(root, svc.Name)
+	}
 	x, outside, err := book.Add(s, svc, a.Start, time.Now(), a.Who)
+	if errors.Is(err, booking.ErrAlready) {
+		return x, outside, nil
+	}
 	if err != nil {
 		return x, false, err
 	}
@@ -64,6 +74,31 @@ func addBooking(root string, a booking.ByHand, caller *Caller) (booking.Busy, bo
 	}
 	bookedHere(root, "booked", svc.Name, x.ID, caller)
 	return x, outside, nil
+}
+
+// bookedOn is where on the live site a service is booked, "" when nowhere: the
+// letter to somebody who rang then has the link to see and cancel it, as the
+// letter to somebody who booked there has.
+func bookedOn(root, service string) string {
+	s, err := openEncrypted(root)
+	if err != nil {
+		return ""
+	}
+	pages, err := site.PagesAt(s, site.RefLive)
+	if err != nil {
+		return ""
+	}
+	pages = site.Visible(site.WithBlocks(pages), time.Now())
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		if !slices.Contains(public.BookedOn(pages[name]), service) {
+			continue
+		}
+		if name == "index" {
+			return "/"
+		}
+		return "/" + name
+	}
+	return ""
 }
 
 func serviceNames(s *booking.Setup) []string {

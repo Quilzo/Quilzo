@@ -178,6 +178,9 @@ func (s *Server) handleFoundDo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		said = "Kept. Every page that shows your details has them now."
+		if days := s.beyondHours(); days != "" {
+			said += " People can still book on " + days + " at times when you are closed now: Bookings has its own hours each week, so change them there too."
+		}
 	case "off":
 		if err = s.Found.Off(p.actor()); err == nil {
 			said = "Your details are forgotten, and no page shows them."

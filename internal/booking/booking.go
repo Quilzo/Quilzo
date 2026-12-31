@@ -581,6 +581,23 @@ func WeekOf(d *business.Details) map[string][]Span {
 	return week
 }
 
+// Beyond is the days of the week that can be booked at a time when the business
+// says that it is closed, by the week it gives.
+func (s *Setup) Beyond(open map[string][]Span) []string {
+	var out []string
+	for _, day := range Days {
+		for _, sp := range s.Week[day] {
+			if !slices.ContainsFunc(open[day], func(o Span) bool {
+				return minutesOf(o.From) <= minutesOf(sp.From) && minutesOf(sp.To) <= minutesOf(o.To)
+			}) {
+				out = append(out, day)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // Hours is when bookings are taken on a date: what the business says of that
 // day where it says anything, and its week's otherwise.
 func (s *Setup) Hours(day time.Time) []Span {

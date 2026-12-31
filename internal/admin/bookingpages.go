@@ -6,6 +6,7 @@ package admin
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
@@ -31,6 +32,27 @@ func (s *Server) withoutService(p principal, draft string) []string {
 		out = append(out, n.Say())
 	}
 	return out
+}
+
+// beyondHours is the days that can be booked at a time when the business says,
+// under Get found, that it is closed: "Monday and Saturday", or "".
+func (s *Server) beyondHours() string {
+	setup := s.bookable()
+	if setup == nil || setup.Paused || s.Bookings.First == nil {
+		return ""
+	}
+	said := s.Bookings.First()
+	if said == nil || len(said.Week) == 0 {
+		return ""
+	}
+	var days []string
+	for _, d := range setup.Beyond(said.Week) {
+		days = append(days, dayLabels[d])
+	}
+	if n := len(days); n > 1 {
+		return strings.Join(days[:n-1], ", ") + " and " + days[n-1]
+	}
+	return strings.Join(days, "")
 }
 
 // toPlace is a service that no page offers yet, and the pages to put it on.

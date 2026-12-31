@@ -1017,7 +1017,9 @@ out when the page is asked for: within the hours, in the site's own time zone
 and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
 after it. A day that is different under **Get found**, a holiday or a short day
-before one, is the same day here, and is not written twice. Times follow one
+before one, is the same day here, and is not written twice. The hours each week
+are kept apart, since some people work only by appointment on a day the shop is
+shut; both screens say when somebody can book while you are closed. Times follow one
 another from the end of the booking before, so a quarter of an hour at nine
 does not take the morning with it. They are radio buttons drawn as chips, so there is no script. A
 visitor books one and is shown it on the same page, from an address only they
@@ -3812,15 +3814,16 @@ another program, which the model never sees, scores them.
 
 A visitor who asks a chatbot for a person and is never answered is the
 commonest way a chatbot fails, and a booking nobody saw is a customer at a
-locked door. Bookings, Inbox and Reviews each have a box, **Tell me by mail**:
-write an address in it, and a short letter goes there whenever a visitor books,
-cancels, writes or says how it was. It needs [mail set up](#the-mail-your-site-sends) first, and
-**Stop** beside the address ends it. The setting under it is `notify.staff`,
-which also takes a team channel:
+locked door. Once [mail is set up](#the-mail-your-site-sends), a short letter
+goes to the email address you gave under **Get found** whenever a visitor books,
+cancels, writes or says how it was. Bookings, Inbox and Reviews each have a box,
+**Tell me by mail**, that says who is told: write another address in it, or
+press **Stop** beside one. The setting under it is `notify.staff`, which is
+`business` until somebody changes it, and also takes a team channel:
 
 ```
 quilzo secret set team-hook < slack-incoming-webhook.txt
-quilzo config set notify.staff mailto:team@example.com,secret:team-hook
+quilzo config set notify.staff business,mailto:team@example.com,secret:team-hook
 ```
 
 A channel's incoming-webhook address (Slack, Teams or Discord) is a credential,

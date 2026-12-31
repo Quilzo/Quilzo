@@ -77,6 +77,22 @@ func TestBookingsScreen(t *testing.T) {
 	}
 	whole(t, page)
 
+	// The hours each week are kept apart from those the business gives, so what
+	// can be booked while it is closed is said, here and where those are kept.
+	open := map[string][]booking.Span{"tue": {{From: "08:00", To: "17:00"}}}
+	srv.Bookings.First = func() *booking.Setup { return &booking.Setup{Week: open} }
+	srv.Found = &FoundHooks{Look: func() (FoundNow, error) { return FoundNow{}, nil }, Save: func(map[string]string, Actor) error { return nil }}
+	if strings.Contains(get(t, srv, "/bookings", token).Body.String(), "People can book on") {
+		t.Error("hours within the business's own are said to be outside them")
+	}
+	open["tue"] = []booking.Span{{From: "08:00", To: "12:00"}}
+	if !strings.Contains(get(t, srv, "/bookings", token).Body.String(), "People can book on Tuesday at times when") {
+		t.Error("it is not said that people can book while the business is closed")
+	}
+	if _, loc := postFormLoc(t, srv, token, "/found/do", url.Values{"do": {"save"}}); !strings.Contains(loc, "still+book+on+Tuesday") {
+		t.Errorf("nor where the hours are given: %s", loc)
+	}
+
 	if code, _ := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"cancel"},
 		"id": {"20261103-0123456789ab"}, "erase": {"1"}}); code != http.StatusSeeOther || cancelled != "20261103-0123456789ab" || !erased {
 		t.Fatalf("cancelling: %d %q %v", code, cancelled, erased)
@@ -358,7 +374,9 @@ func TestABookingIsWrittenDownAndATimeBlockedHere(t *testing.T) {
 		t.Error("a time that is taken is not said beside the time")
 	}
 	full, outside = false, true
-	if _, loc := postFormLoc(t, srv, token, "/bookings/act", sent); added.Service != "wash" || added.Who.Name != "Ann" || added.Start.Format("2006-01-02 15:04 MST")[:16] != day+" 13:30" || !strings.Contains(loc, "outside+your+hours") {
+	page = get(t, srv, "/bookings", token).Body.String()
+	sent.Set("once", regexp.MustCompile(`name="once" value="([^"]+)"`).FindStringSubmatch(page)[1])
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", sent); added.Who.Token != sent.Get("once") || added.Service != "wash" || added.Who.Name != "Ann" || added.Start.Format("2006-01-02 15:04 MST")[:16] != day+" 13:30" || !strings.Contains(loc, "outside+your+hours") {
 		t.Errorf("%s: %+v", loc, added)
 	}
 	if page = postForm(t, srv, "/bookings/act", token, url.Values{"do": {"block"}, "date": {day}, "from": {"13:00"}, "to": {""}, "why": {"Van"}}.Encode()).Body.String(); !strings.Contains(page, `id="block-to-error"`) || !strings.Contains(page, `value="Van"`) {

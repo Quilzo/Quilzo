@@ -84,7 +84,7 @@ func (b *Book) Add(s *Setup, svc Service, start, now time.Time, d Details) (x Bu
 		}
 		return nil
 	})
-	return x, err == nil && !s.open(svc, start.In(loc)), err
+	return x, (err == nil || errors.Is(err, ErrAlready)) && !s.open(svc, start.In(loc)), err
 }
 
 // Block keeps a time, of a day at the most, that nobody can book, and why, for

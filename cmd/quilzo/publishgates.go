@@ -447,7 +447,9 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 				// bookings are taken.
 				setup, serr := loadBookingSetup(root)
 				if serr != nil {
-					return blocking, advisory, serr
+					// Only advice, so it stops no publish that it could not see to.
+					advisory = append(advisory, gate.Finding{Detail: "what can be booked could not be read: " + serr.Error()})
+					return blocking, advisory, nil
 				}
 				for _, n := range public.WithoutService(setup, pages) {
 					advisory = append(advisory, gate.Finding{Page: n.Page, Detail: n.Say()})

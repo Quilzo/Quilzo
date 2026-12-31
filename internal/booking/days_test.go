@@ -185,7 +185,18 @@ func TestABookingWrittenDownHere(t *testing.T) {
 	if d, err := b.ReadDetails(x.ID); err != nil || d.Name != "Mrs Hill" || d.Source != Here || d.Email != "" {
 		t.Fatalf("kept %+v %v", d, err)
 	}
-	s.Paused = false
+	// The very same form twice is one booking, and another like it is not.
+	s.AtOnce = 3
+	once := Details{Name: "Flo", Token: "THISFORMSOWNWORD"}
+	first, _, err := b.Add(s, cut, at("2026-11-06", "09:30"), monday, once)
+	if second, _, again := b.Add(s, cut, at("2026-11-06", "09:30"), monday, once); err != nil || !errors.Is(again, ErrAlready) || second.ID != first.ID {
+		t.Errorf("pressed twice: %v, then %v, %s and %s", err, again, first.ID, second.ID)
+	}
+	once.Token = ""
+	if other, _, err := b.Add(s, cut, at("2026-11-06", "09:30"), monday, once); err != nil || other.ID == first.ID {
+		t.Errorf("one more at the same time: %v", err)
+	}
+	s.AtOnce, s.Paused = 0, false
 	if _, _, err := b.Reserve(s, cut, at("2026-11-03", "10:00"), monday, Details{Name: "Ann", Email: "ann@example.com"}); !errors.Is(err, ErrTaken) {
 		t.Fatalf("a visitor got the time of somebody who rang: %v", err)
 	}

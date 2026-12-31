@@ -74,6 +74,9 @@ func (s Setup) Write(kind string, a About, f From, l Links) Letter {
 	case Booked, Before:
 		if a.Look != "" {
 			buttons = append(buttons, link{"See it, or cancel it", a.Look})
+		} else {
+			// One written down by the business is on no page of theirs.
+			paras = append(paras, "To cancel it, answer this letter.")
 		}
 	case Thanks:
 		// Everybody is offered the same, however it went: asking only those

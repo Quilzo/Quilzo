@@ -76,6 +76,9 @@ var (
 	ErrNotFound = errors.New("there is no such booking")
 	ErrPast     = errors.New("that booking has already started")
 	ErrPaused   = errors.New("bookings are not being taken just now")
+	// ErrAlready comes with the booking that the very same form made a moment
+	// ago: a button pressed twice.
+	ErrAlready = errors.New("that is booked already")
 	// ErrDetails is what a visitor sent that is not enough to book with;
 	// the error wrapping it says what.
 	ErrDetails = errors.New("not enough to book with")
@@ -228,7 +231,9 @@ func (b *Book) Window(s *Setup, now time.Time) ([]Busy, error) {
 
 // Reserve books a service at a time, if that time is still offered, and
 // keeps who booked it apart from the calendar. It answers the booking and
-// the token the visitor holds to see and cancel it.
+// the token the visitor holds to see and cancel it: d.Token when that is given,
+// made from what they sent, so that the same form sent twice is one booking
+// (ErrAlready).
 func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (Busy, string, error) {
 	return b.reserve(s, svc, start, now, d, nil)
 }
@@ -266,6 +271,14 @@ func (b *Book) put(s *Setup, x Busy, d Details, now time.Time, may func(busy []B
 	if err != nil {
 		return Busy{}, "", err
 	}
+	token := d.Token
+	if token != "" {
+		for _, b := range busy {
+			if b.Live() && b.Start.Equal(x.Start) && b.Service == x.Service && b.Matches(token) {
+				return b, token, ErrAlready
+			}
+		}
+	}
 	if err := may(busy); err != nil {
 		return Busy{}, "", err
 	}
@@ -277,7 +290,9 @@ func (b *Book) put(s *Setup, x Busy, d Details, now time.Time, may func(busy []B
 	if _, err := rand.Read(tok); err != nil {
 		return Busy{}, "", err
 	}
-	token := base64.RawURLEncoding.EncodeToString(tok)
+	if token == "" {
+		token = base64.RawURLEncoding.EncodeToString(tok)
+	}
 	x.Start, x.Until = x.Start.UTC(), x.Until.UTC()
 	x.ID, x.Token = x.Start.Format("20060102")+"-"+hex.EncodeToString(raw), tokenHash(token)
 	d.ID, d.Service, d.Start, d.At, d.Token = x.ID, x.Service, x.Start, now.UTC(), token

@@ -5,7 +5,10 @@ package public
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -377,6 +380,16 @@ func back(w http.ResponseWriter, r *http.Request, path string, q url.Values) {
 	http.Redirect(w, r, path+"?"+q.Encode()+"#book", http.StatusSeeOther)
 }
 
+// bookToken is what whoever sent this form holds to see and cancel what they
+// booked with it. The same form from the same place has the same one: a button
+// pressed twice made two bookings, or told somebody who was booked that the time
+// had just been taken.
+func (st *Site) bookToken(source, service string, sent url.Values) string {
+	m := hmac.New(sha256.New, st.stampKey())
+	m.Write([]byte("quilzo booking token\x00" + url.Values{"from": {source}, "service": {service}, "sent": {sent.Encode()}}.Encode()))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:16])
+}
+
 // bookingMake books a time: POST /book/SERVICE with the page, the time,
 // who, and the form's honeypot and stamp.
 func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service string) {
@@ -470,6 +483,7 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 		again(notBooked, faults...)
 		return
 	}
+	who.Token = st.bookToken(source, svc.Name, r.PostForm)
 	reserve, held := st.Bookings.Book.Reserve, false
 	if href, _ := st.depositFor(setup, svc); href != "" {
 		reserve, held = st.Bookings.Book.ReserveHeld, true
@@ -477,6 +491,13 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	x, token, err := reserve(setup, svc, time.Unix(at, 0), now, who)
 	var wrong booking.Wrong
 	switch {
+	case errors.Is(err, booking.ErrAlready) && x.Held():
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		http.Redirect(w, r, depositAt(x.ID, token, r.PostFormValue("page")), http.StatusSeeOther)
+		return
+	case errors.Is(err, booking.ErrAlready):
+		back(w, r, path, url.Values{"booking": {x.ID + "." + token}})
+		return
 	case errors.Is(err, booking.ErrTaken):
 		again(bookingErrors["taken"])
 		return

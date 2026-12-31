@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,9 +21,15 @@ import (
 
 type addForm struct {
 	Service, Date, Time, Name, Phone, Email, Note string
+	// Once is this form's own word, so that a button pressed twice adds one.
+	Once string
 
 	Faults []seckit.Problem
 }
+
+func newAdd(today string) *addForm { return &addForm{Date: today, Once: rand.Text()} }
+
+var reOnce = lazyre.New(`^[A-Z2-7]{26}$`)
 
 type blockForm struct {
 	Date, From, To, Why string
@@ -46,8 +53,12 @@ func faultAt(faults []seckit.Problem, field string) seckit.Problem {
 
 func readAdd(v url.Values) *addForm {
 	text := func(name string) string { return strings.TrimSpace(v.Get(name)) }
-	return &addForm{Service: text("service"), Date: text("date"), Time: text("time"), Name: text("name"), Phone: text("phone"),
-		Email: text("email"), Note: strings.TrimSpace(strings.ReplaceAll(v.Get("note"), "\r\n", "\n"))}
+	f := &addForm{Service: text("service"), Date: text("date"), Time: text("time"), Name: text("name"), Phone: text("phone"),
+		Email: text("email"), Note: strings.TrimSpace(strings.ReplaceAll(v.Get("note"), "\r\n", "\n")), Once: text("once")}
+	if !reOnce.MatchString(f.Once) {
+		f.Once = rand.Text()
+	}
+	return f
 }
 
 func readBlock(v url.Values) *blockForm {
@@ -73,7 +84,7 @@ func (f *addForm) keep(setup *booking.Setup, add func(booking.ByHand) (bool, err
 	if err != nil {
 		bad("time", err.Error())
 	}
-	who := booking.Details{Name: f.Name, Phone: f.Phone, Email: f.Email, Note: f.Note}
+	who := booking.Details{Name: f.Name, Phone: f.Phone, Email: f.Email, Note: f.Note, Token: f.Once}
 	var wrong booking.Wrong
 	if errors.As(who.CleanHere(), &wrong) {
 		for _, w := range wrong {

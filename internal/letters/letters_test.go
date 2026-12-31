@@ -394,3 +394,18 @@ func TestALetterSwitchedOnAgainStartsThere(t *testing.T) {
 		t.Error("still shown as off")
 	}
 }
+
+// Somebody written down by the business may have no page to cancel on, and the
+// words say to cancel it below.
+func TestALetterWithNoLinkSaysHowToCancel(t *testing.T) {
+	a := visit("a", noon, noon.AddDate(0, 0, 3))
+	for _, kind := range []string{Booked, Before} {
+		for look, says := range map[string]bool{"": true, a.Look: false} {
+			b := a
+			b.Look = look
+			if l := on.Write(kind, b, From{Name: "Hair"}, Links{}); strings.Contains(l.Text, "answer this letter") != says || strings.Contains(l.HTML, "answer this letter") != says {
+				t.Errorf("%s with the link %q:\n%s", kind, look, l.Text)
+			}
+		}
+	}
+}

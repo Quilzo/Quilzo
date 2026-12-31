@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>Mail</h1>
-<p class="lead">The mail server your letters go out by: sign-up links, codes, newsletters and alerts. Any mail service that gives you SMTP settings will do, and it is where the four things below are written.</p>
+<p class="lead">The mail server your letters go out by: sign-up links, codes, newsletters and alerts, and a note to you when somebody books or writes. Any mail service that gives you SMTP settings will do, and it is where the four things below are written.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{with .Now.Problem}}<p class="notice bad">{{.}}</p>{{end}}

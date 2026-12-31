@@ -216,7 +216,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 		data["CanAdd"] = setup != nil && s.Bookings.Add != nil && s.Bookings.Block != nil
 		today := now.In(loc).Format(time.DateOnly)
 		if data["Today"] = today; data["Add"] == nil {
-			data["Add"] = &addForm{Date: today}
+			data["Add"] = newAdd(today)
 		}
 		if data["Block"] == nil {
 			data["Block"] = &blockForm{Date: today}
@@ -224,7 +224,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	data["Told"] = s.Bookings.Told != nil && s.Bookings.Told()
 	if setup != nil {
-		data["ToPlace"] = s.notPlaced(p, setup)
+		data["ToPlace"], data["Beyond"] = s.notPlaced(p, setup), s.beyondHours()
 		s.tellMe(data, r, p, "bookings")
 	}
 	s.render(w, r, "bookings.html", data)

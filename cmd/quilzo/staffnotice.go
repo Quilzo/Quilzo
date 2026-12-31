@@ -17,8 +17,10 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
+	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
@@ -87,8 +89,10 @@ func tellByMail(root, about, address string, stop bool, c *Caller) error {
 	if err != nil {
 		return err
 	}
-	staff := staffTargets(root)
-	kept := slices.DeleteFunc(slices.Clone(staff), func(t string) bool { return strings.EqualFold(t, "mailto:"+address) })
+	staff, ours := splitList(cfg.Raw("notify.staff")), ourMail(root)
+	kept := slices.DeleteFunc(slices.Clone(staff), func(t string) bool {
+		return strings.EqualFold(t, "mailto:"+address) || t == config.StaffBusiness && ours != "" && strings.EqualFold(ours, address)
+	})
 	if !stop {
 		kept = append(kept, "mailto:"+address)
 	}
@@ -131,18 +135,44 @@ func tellHooks(root string, signedIn func(admin.Actor) *Caller) *admin.TellHooks
 	}
 }
 
-// staffTargets is notify.staff.
+// ourMail is the address the business gives as its own, "" while it has
+// given none or no mail can go from here.
+func ourMail(root string) string {
+	d, _ := loadBusiness(root)
+	if d == nil || d.Email == "" {
+		return ""
+	}
+	if m, err := loadMailer(root); m == nil && err == nil {
+		return ""
+	}
+	return d.Email
+}
+
+// staffTargets is who notify.staff says is told, each once.
 func staffTargets(root string) []string {
 	cfg, err := loadConfig(root)
 	if err != nil || cfg == nil {
 		return nil
 	}
-	return splitList(cfg.Raw("notify.staff"))
+	var out []string
+	for _, t := range splitList(cfg.Raw("notify.staff")) {
+		if t == config.StaffBusiness {
+			if t = ourMail(root); t == "" {
+				continue
+			}
+			t = "mailto:" + t
+		}
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, t) }) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
-// noticeTypes is notify.events, when there is anybody to tell.
+// noticeTypes is notify.events, unless nobody is to be told. It is asked every
+// second, so whose address "business" is waits until there is something to say.
 func noticeTypes(root string) map[event.Type]bool {
-	if len(staffTargets(root)) == 0 {
+	if len(mustConfig(root).Strings("notify.staff")) == 0 {
 		return nil
 	}
 	out := map[event.Type]bool{}
@@ -407,7 +437,7 @@ func mailNotice(root, to, subject, body string) error {
 	if m == nil {
 		return errNoMail
 	}
-	return m.Send(to, subject, body)
+	return deliverMail(m, mail.Message{To: to, Subject: subject, Body: body})
 }
 
 // hookNotice posts a notice to the incoming webhook a sealed credential
