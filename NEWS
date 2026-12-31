@@ -75,6 +75,10 @@ paid, being written to and being believed.
    newsletters and alerts.  Until now none left it.
 ** Settings has Mail: name your mail server and send yourself a test.
    `quilzo mail` does the same.  It was a file written by hand.
+** An update of a Quilzo online takes over at once.  Cloudflare let the old one
+   go on for up to five minutes, and it was the one asked whether the update
+   works; a new sign-in link was not known until then.  And one that had
+   published nothing yet could not be updated at all.
 
 
 0.4.1 (2026-12-28)
