@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package feature
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/section"
+)
+
+// A site with nothing behind it promises nothing that needs an answer, in any
+// kind of beginning, and says how to get in touch where a form would be.
+func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
+	promises := regexp.MustCompile(`(?i)send a message|question box|box below|\bform\b|straight away|registering|counted on the server`)
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		p, err := BuildSite(SiteBrief{Name: "Sample", Kind: k.Name, Description: "A small place by the lake", PagesOnly: true}, "dana", time.Now())
+		if err != nil {
+			t.Fatal(k.Name, err)
+		}
+		if len(p.Forms)+len(p.Chatbots) > 0 {
+			t.Errorf("%s: it still has %d forms and %d question boxes", k.Name, len(p.Forms), len(p.Chatbots))
+		}
+		asked := map[string]int{}
+		for _, pg := range p.Pages {
+			b, _ := json.Marshal(pg.Body)
+			if at := promises.FindIndex(b); at != nil {
+				t.Errorf("%s: /%s says %q", k.Name, pg.Name, b[max(0, at[0]-60):min(len(b), at[1]+40)])
+			}
+			if _, has := pg.Body["form"]; has {
+				t.Errorf("%s: /%s shows a form", k.Name, pg.Name)
+			}
+			for _, bl := range section.Blanks(pg.Body) {
+				asked[bl.What]++
+			}
+			if pg.Name == "contact" && (!strings.Contains(string(b), `"tel:[[`+askPhone+`]]"`) || !strings.Contains(string(b), `"mailto:[[`+askEmail+`]]"`)) {
+				t.Errorf("%s: the contact page has nothing to press: %s", k.Name, b)
+			}
+		}
+		if asked[askEmail] < 2 {
+			t.Errorf("%s: the privacy page and the contact page ask for another address each: %v", k.Name, asked)
+		}
+	}
+}
+
+// What a model adds that needs an answer is not kept, whatever it was told.
+func TestAModelsSiteOfPagesHasNoFormEither(t *testing.T) {
+	b := SiteBrief{Name: "Momo House", Kind: "restaurant", Description: "A momo restaurant", PagesOnly: true}
+	start, err := BuildSite(b, "dana", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, err := SiteRequest(b, start)
+	if err != nil || !strings.Contains(ask, "nothing behind them") {
+		t.Fatalf("the model is not told: %v", err)
+	}
+	p, _, err := ReadSiteDraft(`{"format":1,"name":"momo-house","version":"1.0.0","title":"Momo House","purpose":"A site",
+		"site":{"name":"Momo House","starter":"sections"},
+		"forms":[{"name":"table","label":"Book a table","fields":[{"name":"email","label":"Your email","kind":"email","required":true}],
+			"purpose":"to keep a table","basis":"contract","retention_days":30}],
+		"chatbots":[{"name":"help","title":"Ask","public":true}],
+		"pages":[{"name":"index","body":{"title":"Momo House","hero":{"title":"Momo House","lead":"Dumplings"},"form":"table","sections":[
+			{"ask":{"title":"Ask","assistant":"help"}},{"newsletter":{"title":"News"}},{"prose":{"title":"Hello","paragraphs":["Come in."]}}]}}]}`,
+		b, start, "dana", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Forms)+len(p.Chatbots)+len(p.AppData) > 0 {
+		t.Errorf("kept: %+v %+v %+v", p.Forms, p.Chatbots, p.AppData)
+	}
+	for _, pg := range p.Pages {
+		body, _ := json.Marshal(pg.Body)
+		if regexp.MustCompile(`"form"|"ask"|"newsletter"|question box|on the server`).Match(body) {
+			t.Errorf("/%s: %s", pg.Name, body)
+		}
+		if (pg.Name == "index" || pg.Name == "contact") && !reachable(pg.Body) {
+			t.Errorf("/%s had a form, and nothing says how to get in touch: %s", pg.Name, body)
+		}
+	}
+}

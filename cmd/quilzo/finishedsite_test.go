@@ -160,7 +160,7 @@ func TestEveryReadyBeginningGoesOnline(t *testing.T) {
 		}
 		t.Run(k.Name, func(t *testing.T) {
 			root, tpl := siteStore(t)
-			builtAndInstalled(t, root, feature.SiteBrief{Kind: k.Name, Name: "Sample", Description: "A small place by the lake"}, false)
+			builtAndInstalled(t, root, feature.SiteBrief{Kind: k.Name, Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
 			if err := assistant.Save(assistantsPath(root), &assistant.Set{Assistants: []assistant.Assistant{{Name: "help", Title: "Help",
 				Greeting: "Hello", Public: true, Launcher: &assistant.Launcher{Label: "Talk to Quill"}}}}); err != nil {
 				t.Fatal(err)
@@ -177,6 +177,14 @@ func TestEveryReadyBeginningGoesOnline(t *testing.T) {
 				if strings.Contains(l.What, "nothing there") || strings.Contains(l.What, "form is left out") {
 					t.Errorf("%s: %s", l.At, l.What)
 				}
+			}
+			for _, l := range fin.Left {
+				if l.Page != "contact" || l.What != "the chatbot" { // the one put in above
+					t.Errorf("it is made with something that stays behind: %+v", l)
+				}
+			}
+			if page := string(fin.Files["contact/index.html"]); !strings.Contains(page, `href="tel:`) || !strings.Contains(page, `href="mailto:`) {
+				t.Errorf("nothing on the contact page is pressed to call or write: %s", page)
 			}
 			for name, body := range fin.Files {
 				if strings.HasSuffix(name, ".html") && regexp.MustCompile(`(?i)<form|/ask/|Talk to Quill`).Match(body) {

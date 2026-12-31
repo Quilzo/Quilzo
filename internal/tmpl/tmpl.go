@@ -519,6 +519,10 @@ func safeURL(v string) (string, bool) {
 	if err != nil || !safeSchemes[strings.ToLower(u.Scheme)] {
 		return "", false
 	}
+	if strings.EqualFold(u.Scheme, "tel") {
+		// A number is written with spaces to be read, and dialled without.
+		s = strings.Join(strings.Fields(s), "")
+	}
 	return s, true
 }
 

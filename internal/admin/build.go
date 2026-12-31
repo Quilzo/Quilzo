@@ -120,7 +120,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		problem = "Tick the box to say that the new one takes the place of what is here."
 	}
 	if problem == "" {
-		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name}
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil}
 		if b.Description == "" {
 			b.Description = name
 		}
