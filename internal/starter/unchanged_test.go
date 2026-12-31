@@ -211,6 +211,8 @@ const (
 	whenBefore = `{% if t.date %}<time datetime="{{ t.date }}">{{ t.date | date }}</time>{% end %}`
 )
 
+const stubLeads, stubLed = `href="/contact"`, `href="/start"`
+
 func asTheyWere(t *testing.T, name, src string) string {
 	t.Helper()
 	if strings.Count(src, titleNow) != 1 {
@@ -263,6 +265,14 @@ func TestExistingPagesRenderAsTheyDid(t *testing.T) {
 		out, err := tmpl.Render(layout, map[string]any{"page": decorated(body), "site": siteContext()})
 		if err != nil {
 			t.Fatal(err)
+		}
+		// What a new one says is not what anybody has published: its button leads
+		// to a page most sites have, where it led to one hardly any has.
+		if k.Name == "cta" || k.Name == "pricing" {
+			if !strings.Contains(out, stubLeads) {
+				t.Errorf("the button of a new %s does not lead to the page to reach somebody", k.Name)
+			}
+			out = strings.ReplaceAll(out, stubLeads, stubLed)
 		}
 		got["stub "+k.Name] = sum(out)
 	}

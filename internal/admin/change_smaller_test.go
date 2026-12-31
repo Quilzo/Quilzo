@@ -220,7 +220,7 @@ func TestWhatOnlyTheOwnerKnowsIsAskedOnce(t *testing.T) {
 	srv, token := draftWith(t, wanted)
 	pages := draftPages(t, srv)
 	delete(pages["index"].(map[string]any), "hero")
-	pages["foot"] = map[string]any{"title": "Foot", "kind": "block", "sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"© [[the owner's name]]"}}}}}
+	pages["foot"] = map[string]any{"title": "Foot", "block": true, "sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"© [[the owner's name]]"}}}}}
 	if _, err := site.SaveDraft(srv.Store, pages, "with a foot", "somebody"); err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +268,25 @@ func TestWhatOnlyTheOwnerKnowsIsAskedOnce(t *testing.T) {
 	}
 }
 
-// TestUndoNamesWhatGoesAndShowsWhere, and is not offered for the beginning of
-// the page, which it would refuse.
+// TestUndoIsNotOfferedForTheBeginningOfAPage, which it would refuse.
+func TestUndoIsNotOfferedForTheBeginningOfAPage(t *testing.T) {
+	srv, token := changeSite(t)
+	pages := draftPages(t, srv)
+	pages["prices"] = map[string]any{"title": "Prices", "body": "What it costs."}
+	if _, err := site.SaveDraft(srv.Store, pages, "a page of prices", "editor"); err != nil {
+		t.Fatal(err)
+	}
+	_, a := touch(t, srv, token, url.Values{"page": {"prices"}, "do": {"words"}, "path": {"title"}, "value": {"Our prices"}})
+	if a.Undo != "change “Our prices”" {
+		t.Fatalf("a change to it can be taken back as %q", a.Undo)
+	}
+	if _, a = touch(t, srv, token, url.Values{"page": {"prices"}, "do": {"undo"}}); a.Error != "" || a.Undo != "" {
+		t.Errorf("after that Undo offers %q (%s)", a.Undo, a.Error)
+	}
+}
+
+// TestUndoNamesWhatGoesAndShowsWhere: somebody who presses it knows what goes,
+// and sees the place.
 func TestUndoNamesWhatGoesAndShowsWhere(t *testing.T) {
 	srv, token := changeSite(t)
 	_, _ = touch(t, srv, token, say("sections.0.features.items.0.title", "Oak doors, made to measure in Vale"))
@@ -281,7 +298,7 @@ func TestUndoNamesWhatGoesAndShowsWhere(t *testing.T) {
 	if a.Say != "Taken back: move “Cards” down." || a.At != 0 && a.At != 1 || a.Undo != "change “Oak doors, made to measure i…”" || a.Redo != "move “Cards” down" {
 		t.Errorf("undo answered %+v", a)
 	}
-	if _, a = touch(t, srv, token, url.Values{"do": {"undo"}}); a.At != 0 || a.Undo != "" {
+	if _, a = touch(t, srv, token, url.Values{"do": {"undo"}}); a.At != 0 || a.Undo != "arrange it" {
 		t.Errorf("the second undo answered %+v", a)
 	}
 }

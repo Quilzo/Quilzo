@@ -1375,10 +1375,14 @@ const (
 	putBack   = "put back: "
 )
 
-// backWords is what Undo says it would take back: the change, without the name
-// of the page it is on when that is the page being looked at.
+// backWords is what Undo says it would take back: the change, without where it
+// was when that is the page being looked at, alone or with parts it shows.
 func backWords(message, page string) string {
-	return strings.TrimSuffix(plainMessage(message), " on "+page)
+	said := plainMessage(message)
+	if at := strings.LastIndex(said, " on "); at > 0 && slices.Contains(strings.Split(said[at+len(" on "):], ", "), page) {
+		return said[:at]
+	}
+	return said
 }
 
 // plainMessage is what a change was called before it was taken back.
