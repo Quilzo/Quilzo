@@ -1025,6 +1025,7 @@ were given (with a deposit, on a page to pay it first), with a calendar file to 
 checked again under a lock as it is booked, so two visitors cannot both get it.
 If it was just taken, or a box is not right, the page is shown again with what
 they typed and says what to change. A telephone number is whatever they write.
+On a page for members, whoever is signed in can book and nobody else.
 
 A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
 by the site to offer free times; and who booked, which the site writes once and

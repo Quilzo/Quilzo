@@ -356,7 +356,10 @@ func (st *Site) bookingPage(name, service string) (string, bool) {
 	}
 	body, ok := pages[name]
 	if !ok {
-		return "", false
+		// One for members, which offers its times to whoever is signed in.
+		if body, _, ok = st.memberPage(name); !ok {
+			return "", false
+		}
 	}
 	for _, s := range bookingsOnPage(body) {
 		if s == service || service == "" {
@@ -412,6 +415,12 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	if _, _, theirs := st.memberPage(r.PostFormValue("page")); theirs {
+		if _, in := st.signedIn(r); !in {
+			st.membersOnlyGate(w, path)
+			return
+		}
 	}
 	// Every attempt counts, as a form's does: a script that read the page
 	// once and books in a loop is what this bounds.

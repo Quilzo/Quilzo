@@ -391,3 +391,48 @@ func TestABookingFormIsAToolForAVisitorsAgent(t *testing.T) {
 		t.Fatal("a paused site offers a booking tool")
 	}
 }
+
+// A page for members takes bookings from whoever is signed in, and from
+// nobody else. It showed the times, and answered the booking with "not found".
+func TestAMembersPageTakesTheirBookings(t *testing.T) {
+	st, book, _, now := bookingSite(t)
+	theirs := published(t, map[string]any{
+		"index": map[string]any{"title": "Hart's Salon"},
+		"club": map[string]any{"title": "Club", MembersOnlyField: true, "sections": []any{
+			map[string]any{"booking": map[string]any{"title": "Book a cut", "service": "cut"}}}},
+	})
+	theirs.Layouts, theirs.Name, theirs.Index, theirs.Bookings = st.Layouts, st.Name, "index", st.Bookings
+	other, _ := memberSite(t, "open")
+	theirs.Members = other.Members
+	st = theirs
+
+	stranger, v := &visitor{t: t, st: st, site: "same-origin"}, &visitor{t: t, st: st, site: "same-origin"}
+	signUp(t, v, newDevice(t), "Ada", "")
+	page := v.do(http.MethodGet, "/club", nil, "").Body.String()
+	slot := reSlot.FindStringSubmatch(page)
+	if slot == nil {
+		t.Fatal("a member is shown no times")
+	}
+	read := signed(*now)
+	*now = now.Add(time.Minute)
+	send := url.Values{"page": {"club"}, "slot": {slot[1]}, "form_started": {read}, "name": {"Ada"}, "email": {"ada"}}
+	if w := v.form("/book/cut", send); !strings.Contains(w.Body.String(), `value="ada"`) {
+		t.Errorf("a mistake is not shown on their page: %d", w.Code)
+	}
+	send.Set("email", "ada@example.org")
+	if w := stranger.form("/book/cut", send); w.Code == http.StatusSeeOther {
+		t.Error("somebody not signed in booked on a page for members")
+	}
+	w := v.form("/book/cut", send)
+	made := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(made, "/club?booking=") {
+		t.Fatalf("a member's booking: %d %s", w.Code, made)
+	}
+	if all, err := book.List(*now, now.AddDate(0, 1, 0)); err != nil || len(all) != 1 {
+		t.Fatalf("%v %v", all, err)
+	}
+	made, _, _ = strings.Cut(made, "#")
+	if page := v.do(http.MethodGet, made, nil, "").Body.String(); !strings.Contains(page, "You are booked") {
+		t.Error("they are not shown what they booked")
+	}
+}
