@@ -489,3 +489,34 @@ func TestMessagesSentTogetherDoNotPassWhatCanBeRead(t *testing.T) {
 		}
 	}
 }
+
+// One conversation is deleted on its own, a visitor still writing in it finds
+// it gone, and one that does not read is named.
+func TestOneConversationIsDeleted(t *testing.T) {
+	s, _, id := opened(t)
+	_, other, _ := NewSecret()
+	if _, err := s.Open("help", other, "", "hello", day0); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := s.Unread(); err != nil || len(bad) != 0 {
+		t.Errorf("unread: %v %v", bad, err)
+	}
+	if err := s.Delete("help", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("help", id); err != ErrNotFound {
+		t.Errorf("deleted twice: %v", err)
+	}
+	if err := s.Delete("../help", id); err != ErrNotFound {
+		t.Errorf("a name that is not one: %v", err)
+	}
+	if _, err := s.Say("help", id, Visitor, "", "are you there?", day0); err != ErrNotFound {
+		t.Errorf("a message brought it back: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "help", other+".jsonl"), []byte("not a line"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := s.Unread(); err != nil || len(bad) != 1 || bad[0] != "help/"+other {
+		t.Errorf("unread: %v %v", bad, err)
+	}
+}

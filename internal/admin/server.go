@@ -261,6 +261,8 @@ type Server struct {
 	// MemberRecords is the records the site keeps for its members. See
 	// memberrecords.go.
 	MemberRecords *MemberRecordsAdmin
+	// OnePerson is what every store keeps about one person. See oneperson.go.
+	OnePerson *OnePerson
 	// SCIM is provisioning from an identity provider. See scimadmin.go.
 	SCIM *SCIMAdmin
 	// AccessReview is the review of who has access, on Team. See

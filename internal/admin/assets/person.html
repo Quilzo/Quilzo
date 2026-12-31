@@ -1,0 +1,83 @@
+{{template "head" .}}
+<h1>One person</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+{{if .Gone}}{{with .Gone}}<section class="card" aria-labelledby="gone-h">
+<h2 id="gone-h">{{if .Whole}}{{if .Erased}}{{if .Waits}}Almost all of it is erased{{else}}It is erased{{end}}{{else}}Nothing is kept about them{{end}}{{else}}Not all of it could be erased{{end}}</h2>
+{{if .Erased}}<ul>{{range .Erased}}<li>{{.Title}}: {{.N}} erased</li>{{end}}</ul>{{end}}
+{{if .Waits}}<p class="notice warn"><strong>One thing waits for a decision:</strong> the security records still know who they are. {{if .Alone}}You may decide it, because nobody else here can.{{else}}Somebody else who works here has to agree to it.{{end}} <a href="{{.Waits}}">Decide it</a></p>{{end}}
+{{range .Failed}}<p class="notice bad">{{.}}: this could not be erased. Look for them again and press Erase once more. If it says the same, somebody who looks after this computer has to see to it.</p>{{end}}
+{{range .Unread}}<p class="notice bad"><strong>{{sentence .What}}.</strong> It is damaged, so it was left as it is.</p>{{end}}
+{{if .Whole}}<p>That this was done, when, by whom and why is in the <a href="/logs">Audit log</a>. Their address is not.</p>
+<p>Letters already in your own mailbox, and what they paid through a payment service, are not kept here. Look there too.</p>{{end}}
+</section>{{end}}
+<p><a class="btn tonal" href="/person">Look for somebody else</a></p>
+
+{{else if .Kept}}{{$who := .Kept.Address}}{{if .Ask}}
+<section class="card" aria-labelledby="ask-h">
+<h2 id="ask-h">Erase everything about {{$who}}?</h2>
+<p>This goes for good. Nobody can bring it back, and neither can you:</p>
+<ul>{{range .Kept.Stores}}<li>{{.Title}}: {{len .Things}}</li>{{end}}</ul>
+<p>A visit that is still to come is called off, and a review of theirs leaves your site.</p>
+<form method="post" action="/person">
+<input type="hidden" name="who" value="{{$who}}">
+<fieldset><legend>Why does it have to go? {{template "req"}}</legend>
+{{range .Reasons}}<p><label><input type="radio" name="basis" value="{{.Key}}" required> {{.Words}}</label></p>{{end}}</fieldset>
+<div class="auto-controls"><button type="submit" name="do" value="erase" class="danger">Yes, erase it all</button> <button type="submit" name="do" value="look" class="btn-tonal" formnovalidate>No, keep it</button></div>
+</form></section>
+{{else}}
+<h2>{{$who}}</h2>
+{{if .Kept.All}}<p>{{plural .Kept.All "thing is" "things are"}} kept about this person.</p>
+<div class="auto-controls">
+<form method="post" action="/person"><input type="hidden" name="who" value="{{$who}}"><button type="submit" name="do" value="take">Download it all</button></form>
+<form method="post" action="/person"><input type="hidden" name="who" value="{{$who}}"><button type="submit" name="do" value="ask" class="danger">Erase it all</button></form></div>
+<p class="hint">The download is one page that opens in any browser. Send it to them, and only to {{$who}}: anybody can say they are somebody else.</p>
+{{range .Kept.Stores}}<section aria-labelledby="st-{{.Key}}">
+<h3 id="st-{{.Key}}">{{.Title}}</h3>
+{{range .Things}}<div class="card">
+<h4>{{sentence .What}}</h4>
+{{if .Unread}}<p class="notice warn">{{sentence .Why}}. It is not erased with the rest.</p>
+{{else}}{{if .Says}}<dl class="kv">{{range .Says}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl>{{end}}
+{{if .Files}}<p>Files with it: {{range $i, $f := .Files}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
+<p class="hint">{{if not .At.IsZero}}Since {{.At.Format "2 January 2006"}}. {{end}}Kept {{.Kept}}{{if not .Until.IsZero}}, so until {{.Until.Format "2 January 2006"}}{{end}}.{{with .Why}} Why: {{.}}.{{end}}</p>{{end}}
+</div>{{end}}
+</section>{{end}}
+{{else}}<p class="notice ok" role="status">Nothing is kept about {{$who}}. You can tell them so.</p>{{end}}
+
+{{if .Kept.Accounts}}<details><summary>They also have an account on the site<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>An account holds a name and no mail address, so nobody but you can say whose it is. Say it once, and it is shown and erased with the rest.</p>
+<form method="post" action="/person" class="param-form"><input type="hidden" name="who" value="{{$who}}">
+<label for="person-account">Which account is theirs {{template "req"}}</label>
+<select id="person-account" name="account" required><option value="">Choose one</option>
+{{range .Kept.Accounts}}<option value="{{.ID}}">{{.Name}}, joined {{.Joined}}{{if .Same}} (the same name){{end}}</option>{{end}}</select>
+<p class="hint">Be sure of it: an account that was said to be one person’s cannot be given to another.</p>
+<div class="auto-controls"><button type="submit" name="do" value="link" class="btn-tonal">This one is theirs</button></div></form></details>{{end}}
+{{if .Kept.All}}<details><summary>What stays, and the same as data<span class="chev">{{icon "expand_more"}}</span></summary>
+<ul>{{range .Kept.Notes}}<li>{{.}}</li>{{end}}<li>Somebody who works here signs in under a name of their own, which is on <a href="/people">Team</a> and is taken away there.</li></ul>
+<form method="post" action="/person"><input type="hidden" name="who" value="{{$who}}"><button type="submit" name="do" value="take-data" class="btn-text">Download it as data (JSON), for another program</button></form></details>{{end}}
+<p><a href="/person">Look for somebody else</a></p>
+{{end}}
+
+{{else}}
+<p class="lead">Everything about one person, in one place: what they sent, booked, said and signed up for. Somebody may ask what you keep about them, or ask you to forget them, and in many countries they have a right to both.</p>
+<form method="post" action="/person" class="card">
+<div class="field"><label for="person-who">Their mail address, or their name {{template "req"}}</label>
+<input id="person-who" name="who" value="{{.Who}}" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="person-help">
+<p id="person-help" class="help">The mail address finds everything. A name or a telephone number shows you which addresses go with it.</p></div>
+<div class="auto-controls"><button type="submit" name="do" value="look">Look</button></div>
+</form>
+{{with .Named}}
+{{if or .People .Nameless}}{{if .People}}<h2>Who is it?</h2>
+<ul class="found-list">{{range .People}}<li class="card">
+<form method="post" action="/person"><input type="hidden" name="who" value="{{.Address}}">
+<p><strong>{{.Address}}</strong>{{if .Names}}, {{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}} <span class="hint">{{plural .Things "thing" "things"}}</span></p>
+<div class="auto-controls"><button type="submit" name="do" value="look" class="btn-tonal">See everything<span class="visually-hidden"> about {{.Address}}</span></button></div></form></li>{{end}}</ul>
+{{if .More}}<p class="hint">And {{.More}} more. Type more of the name to find the right one.</p>{{end}}{{end}}
+{{if .Nameless}}<h2>{{if .People}}Also under that name{{else}}Under that name{{end}}, with no mail address</h2>
+<p>Look at each and see whether it is theirs. It is erased where it is kept.</p>
+<ul>{{range .Nameless}}<li>{{sentence .What}}{{if not .At.IsZero}}, {{.At.Format "2 January 2006"}}{{end}}{{if .Href}}: <a href="{{.Href}}">{{.On}}</a>{{end}}</li>{{end}}</ul>{{end}}
+{{else}}<p class="notice" role="status">Nobody was found. Ask them for the mail address they used, and type that.</p>{{end}}
+{{end}}
+{{end}}
+{{template "foot" .}}

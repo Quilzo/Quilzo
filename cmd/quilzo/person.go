@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/meeting"
 	"github.com/quilzo/quilzo/internal/memberdata"
@@ -33,7 +34,8 @@ import (
 // Each finder reads its store as the store's own command reads it, and
 // each erasure is that command's own: eraseSubmissions, cancelBooking,
 // removeSubscriber, eraseFromMeeting, eraseMemberRecords, removeMember and
-// raiseErasure.
+// raiseErasure. A conversation had none, since each goes by itself after a
+// while, so it is deleted here.
 
 // exportFileLimit is the largest file an export carries the bytes of. A
 // raw evidence file beside the register can be 64 MB; past this the
@@ -64,11 +66,8 @@ func personForms(q *personQuery) (personKept, error) {
 	if err != nil {
 		return k, err
 	}
-	entries, err := os.ReadDir(submissionDir(q.root))
-	if errors.Is(err, os.ErrNotExist) {
-		return k, nil
-	}
-	if err != nil {
+	names, err := formsHeld(q.root)
+	if err != nil || len(names) == 0 {
 		return k, err
 	}
 	st, err := openSubmissions(q.root)
@@ -76,11 +75,8 @@ func personForms(q *personQuery) (personKept, error) {
 		return k, err
 	}
 	var found []form.Submission
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		subs, err := st.List(e.Name())
+	for _, name := range names {
+		subs, err := st.List(name)
 		if disk := (*fs.PathError)(nil); errors.As(err, &disk) {
 			return k, err
 		} else if err != nil {
@@ -88,14 +84,14 @@ func personForms(q *personQuery) (personKept, error) {
 		}
 		// What could not be read is said, not left out: whose it is is not
 		// known, and it goes at the form's time.
-		if ids, err := st.Unread(e.Name()); err != nil {
+		if ids, err := st.Unread(name); err != nil {
 			return k, err
 		} else if len(ids) > 0 {
-			k.held = append(k.held, personHeld{What: count(len(ids), "form submission") + " to " + e.Name() +
+			k.held = append(k.held, personHeld{What: count(len(ids), "form submission") + " to " + name +
 				" that could not be read, so nobody can say whose", Ref: strings.Join(ids, ", "),
 				Kept: "until the form's time for them is up", Why: "damaged on the disk; look at them by hand", Unread: true})
 		}
-		f, declared := set.Get(e.Name())
+		f, declared := set.Get(name)
 		for _, s := range subs {
 			if !submissionNames(s, q.addr) {
 				continue
@@ -130,6 +126,44 @@ func personForms(q *personQuery) (personKept, error) {
 		}
 	}
 	return k, nil
+}
+
+// formsHeld is every form something is kept for, declared or not.
+func formsHeld(root string) ([]string, error) {
+	entries, err := os.ReadDir(submissionDir(root))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+// eachSubmission is everything sent through every form that can be read.
+func eachSubmission(root string) ([]form.Submission, error) {
+	names, err := formsHeld(root)
+	if err != nil || len(names) == 0 {
+		return nil, err
+	}
+	st, err := openSubmissions(root)
+	if err != nil {
+		return nil, err
+	}
+	var out []form.Submission
+	for _, name := range names {
+		subs, err := st.List(name)
+		if disk := (*fs.PathError)(nil); errors.As(err, &disk) {
+			return nil, err
+		} else if err != nil {
+			continue // not a form's directory
+		}
+		out = append(out, subs...)
+	}
+	return out, nil
 }
 
 // submissionNames reports whether a submission holds the address: as the
@@ -352,6 +386,80 @@ func personNewsletter(q *personQuery) (personKept, error) {
 	return k, nil
 }
 
+// personTalks is every conversation a chatbot handed to a person in which the
+// address was written, by the visitor or in an answer. A visitor is not asked
+// who they are, so what they typed is the only thing that says.
+func personTalks(q *personQuery) (personKept, error) {
+	var k personKept
+	st := handoffStore(q.root)
+	all, err := st.List()
+	if err != nil {
+		return k, err
+	}
+	keep := handoffKeep(q.root)
+	var found []handoff.Conversation
+	for _, c := range all {
+		if !talkNames(c, func(s string) bool { return mailaddr.In(s, q.addr) }) {
+			continue
+		}
+		found = append(found, c)
+		d := keep(c.Assistant)
+		if d <= 0 {
+			d = handoff.DefaultDays * 24 * time.Hour
+		}
+		h := personHeld{What: "a conversation with you, " + count(len(c.Messages), "message"), Ref: c.Assistant + "/" + c.ID,
+			At: c.Opened.UTC(), Kept: inDays(d) + " after the last message", Until: keptUntil(c.Last.Add(d)),
+			Why: "they asked to talk to a person"}
+		if q.values {
+			var said []map[string]any
+			for _, m := range c.Messages {
+				by := "them"
+				if m.From == handoff.Person {
+					by = m.By
+				}
+				said = append(said, map[string]any{"at": m.At, "by": by, "text": m.Text})
+			}
+			h.Values = map[string]any{"messages": said}
+			if c.Question != "" {
+				h.Values["asked"] = c.Question
+			}
+		}
+		k.held = append(k.held, h)
+	}
+	damaged, err := st.Unread()
+	if err != nil {
+		return k, err
+	}
+	if len(damaged) > 0 {
+		k.held = append(k.held, personHeld{What: count(len(damaged), "conversation") + " that could not be read, so nobody can say whose",
+			Ref: strings.Join(damaged, ", "), Kept: "until the time conversations are kept is up",
+			Why: "damaged on the disk; look at it by hand", Unread: true})
+	}
+	if len(found) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n := 0
+			for _, one := range found {
+				if err := st.Delete(one.Assistant, one.ID); err != nil && !errors.Is(err, handoff.ErrNotFound) {
+					return personErased{Erased: n}, err
+				}
+				n++
+				if err := recordE(q.root, c.auditRecord("handoff.erase", "/ask/"+one.Assistant, audit.Success,
+					map[string]string{"conversation": one.ID})); err != nil {
+					return personErased{Erased: n}, err
+				}
+			}
+			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// talkNames is whether anything said in a conversation holds what is looked
+// for.
+func talkNames(c handoff.Conversation, has func(string) bool) bool {
+	return has(c.Question) || slices.ContainsFunc(c.Messages, func(m handoff.Message) bool { return has(m.Text) })
+}
+
 // personMeetings is every meeting somebody was said to be the address in
 // (quilzo meeting who): the account a commitment waits for.
 func personMeetings(q *personQuery) (personKept, error) {
@@ -514,7 +622,7 @@ func personMemberData(q *personQuery) (personKept, error) {
 		k.held = append(k.held, personHeld{What: fmt.Sprintf("%s kept for other accounts that could not be read, "+
 			"so whether they name this person is not known", count(others, "record")),
 			Ref: "memberdata", Kept: "until it is erased",
-			Why:    "quilzo memberdata records names them, for somebody to read the files and erase what is theirs",
+			Why:    "App data lists them, for somebody to look at and erase what is theirs",
 			Unread: true})
 	}
 	if len(found) > 0 || len(theirs) > 0 {
@@ -565,7 +673,7 @@ func personMembers(q *personQuery) (personKept, error) {
 	if len(damaged) > 0 {
 		k.held = append(k.held, personHeld{What: count(len(damaged), "post") + " that could not be read, so nobody can say whose",
 			Ref: strings.Join(damaged, ", "), Kept: "until somebody deletes it",
-			Why: "damaged on the disk; look at it by hand, and quilzo board delete ID takes it away", Unread: true})
+			Why: "damaged on the disk; look at it by hand, and take it away under Boards", Unread: true})
 	}
 	var ids []string
 	for _, m := range ms {
@@ -648,9 +756,9 @@ func personRegister(q *personQuery) (personKept, error) {
 		if err != nil {
 			continue // erased, or never there: nothing of them is kept under it
 		}
-		h := personHeld{What: "who a pseudonym is, in the subject map", Ref: id, At: mapped.Created.UTC(),
+		h := personHeld{What: "whose a code in the security records is (the subject map)", Ref: id, At: mapped.Created.UTC(),
 			Kept: "until the person is erased, which a second person decides",
-			Why:  "the register's records name people by pseudonym, and the map says whom each stands for"}
+			Why:  "the security records name people by a code, and this says whose it is"}
 		if waiting[register.ErasureID(register.ID(id))] {
 			h.What += ", its erasure asked for and waiting for a decision"
 		}

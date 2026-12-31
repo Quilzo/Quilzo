@@ -100,7 +100,7 @@ You see only the screens you may use.
 |---|---|
 | **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
 | **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
-| **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
+| **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards; One person |
 | **Activity** | Today, Approvals; Analytics, Get found, Links, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
@@ -1729,13 +1729,30 @@ quilzo member remove ID --yes      # take one out, with what it kept
 
 ### Personal data: find, export, erase a person
 
-Somebody asking what a site keeps about them, or asking to be forgotten,
-gives an address. What a site keeps about one person is in several places. `quilzo person`
-takes the address as the person, in every store at once:
+Somebody may ask what you keep about them, or ask to be forgotten. Open **One
+person**, under People, and type their mail address:
+
+1. You see everything the site keeps about them, in one place: what they sent
+   through a form, their conversations with you, bookings, reviews, the
+   newsletter, their account and what they keep in your app. Each says since when,
+   for how long and why.
+2. **Download it all** makes one page to send them. It opens in any browser.
+3. **Erase it all** asks you first, and asks why it has to go. After that it is
+   gone for good.
+
+If you only know a name or a telephone number, type that. You are shown which
+addresses go with it. An account on the site holds no address, so say once
+which account is theirs (*They also have an account on the site*).
+
+Only an administrator sees this screen, signed in with a passkey. The log says that
+you looked, downloaded or erased, when and why, and never whom: it has a code in
+place of the address. The screen is there for a Quilzo that is online too, where
+there is no command line. Where there is one, `quilzo person` does the same:
 
 ```bash
 quilzo person find ana@example.com              # what is kept, where, since when, how long and why
-quilzo person export ana@example.com -o ana.json  # all of it, what it holds included, for her
+quilzo person find "Ana Pereira"                # whose address goes with a name
+quilzo person export ana@example.com -o ana.html  # one page for her to read; .json for a program
 quilzo person erase ana@example.com --basis request --yes
 quilzo person link ana@example.com --member ID    # an account she says is hers
 ```
@@ -1744,14 +1761,20 @@ The address is trimmed and put in lower case, the one form the newsletter
 already keeps addresses in, so `Ana@Example.COM` finds `ana@example.com`.
 It is found as an address of its own: `joana@example.com` is somebody else.
 `find` shows references and counts, and what each thing holds only with
-`--values`; `export` writes one JSON file, readable by its owner alone, and
-never over a file that is there. Each answers for every store:
+`--values`; `export` writes one file, readable by its owner alone, and
+never over a file that is there. What somebody bought is kept by the payment
+service and not here, and letters already in your own mailbox are yours to look
+through. Each answers for every store:
 
 - **Form submissions**, in `submissions/FORM/ID.json` with their files
   beside them: every answer, and the address the form was sent from. Found
   where the address is an answer or a word in what was typed. Kept for the
   form's retention period after it was sent; a form taken off the site
   keeps what it collected until it is erased, and `find` says so.
+- **Conversations** a chatbot handed to you, in `handoff/CHATBOT/ID.jsonl`: found
+  where the address was written in one, since a visitor is not asked who they
+  are. Kept as long as the chatbot says after the last message, 30 days by
+  default.
 - **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
   note. The calendar holds no name. Kept `keep_days` after the appointment,
   30 by default.
@@ -1787,7 +1810,7 @@ who made it, a review with your answer to it, the address as `newsletter remove`
 records as `memberdata erase` deletes them, an account as `member remove`
 deletes it with its passkeys, recovery codes, sessions, posts, records and
 the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
-link to their address. It says what it erased in each store, and asks
+link to their address, and a conversation is deleted, both sides of it. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
 failed is named in the answer and in the log (`failed` on `person.erase`),
@@ -5828,7 +5851,7 @@ says so, who reviewed it, and whether it would publish. With the setting off,
 nothing is refused, and `quilzo posture scan` reports such pages.
 
 **Personal data.** What people send is kept where it can be erased, and
-[one command](#personal-data-find-export-erase-a-person) finds, exports and
+[one screen](#personal-data-find-export-erase-a-person) finds, downloads and
 erases one person everywhere.
 
 **Reporting a flaw.** `security.contact` publishes `/.well-known/security.txt`,
@@ -6772,7 +6795,7 @@ none: `quilzo help` lists every command with its options.
 | encrypt what is stored, and keep keys | - | `quilzo vault`, `quilzo secret` |
 | read everything back and check it | Security | `quilzo verify` |
 | back up, and restore | - | `quilzo backup` |
-| find, export or erase one person | - | `quilzo person` |
+| find, export or erase one person | One person | `quilzo person` |
 | gather evidence for an assessor | Security | `quilzo compliance`, `quilzo policy` |
 | run without the internet, and with marked information | - | `quilzo network`, `quilzo marking`, `quilzo transfer` |
 | change a setting | All settings | `quilzo config` |

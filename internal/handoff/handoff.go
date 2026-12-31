@@ -492,6 +492,40 @@ func (s Store) Expire(keep func(assistant string) time.Duration, now time.Time) 
 	return n, err
 }
 
+// Delete removes one conversation, both sides of it. A visitor writing at that
+// moment finds it gone: a message is appended to a file that is there, and
+// never makes one.
+func (s Store) Delete(assistant, id string) error {
+	p, err := s.path(assistant, id)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); os.IsNotExist(err) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
+// Unread is every conversation that is there and does not read, as
+// ASSISTANT/ID: whose it is, nobody can say.
+func (s Store) Unread() ([]string, error) {
+	var out []string
+	err := s.walk(func(assistant, id string, _ os.DirEntry) error {
+		if _, err := s.Get(assistant, id); err != nil {
+			// Gone since the directory was read is not damaged.
+			if p, perr := s.path(assistant, id); perr == nil {
+				if _, serr := os.Stat(p); serr == nil {
+					out = append(out, assistant+"/"+id)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // walk calls fn for every file that can be a conversation.
 func (s Store) walk(fn func(assistant, id string, f os.DirEntry) error) error {
 	assistants, err := os.ReadDir(s.Dir)

@@ -15,6 +15,7 @@ func init() {
 	declareEvidencescreen()
 	declareMeetings()
 	declareMemberrecords()
+	declareOneperson()
 	declareProgrammescreen()
 	declarePublicinstance()
 	declareRegisterscreen()

@@ -249,6 +249,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Members = membersHooks(root)
 	srv.Boards = boardsHooks(root)
 	srv.MemberRecords = memberRecordsHooks(root)
+	srv.OnePerson = onePersonHooks(root, signedIn)
 	srv.SCIM = scimHooks(root)
 	srv.AccessReview = accessReviewHooks(root)
 	srv.Signals = signalsHooks(root)

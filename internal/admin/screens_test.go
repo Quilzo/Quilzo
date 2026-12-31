@@ -308,6 +308,7 @@ func fullyWired(t *testing.T) (*Server, string) {
 	// answering "this build cannot keep any".
 	srv.Passkeys = &Passkeys{Save: func(*Passkeys) error { return nil }}
 	wireMemberRecords(srv)
+	wireOnePerson(srv)
 	(&onlineFake{}).wire(srv)
 	withSkills(t, srv)
 	srv.Types = &Types{
