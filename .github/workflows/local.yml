@@ -58,6 +58,24 @@ jobs:
           go run ./scripts/desktop resource v0.5.0
           go build -trimpath -ldflags "-s -w -H windowsgui" -o "$PICTURES/Quilzo.exe" ./cmd/quilzo-pc
           ls -l "$PICTURES"
+      - name: An evening with nobody there
+        if: always()
+        env:
+          PICTURES: ${{ runner.temp }}\pictures
+        run: |
+          set -eo pipefail
+          at="$(cygpath -u "$RUNNER_TEMP")/evening"
+          mkdir -p "$at/Downloads" "$at/state"
+          for i in 1 2 3; do echo "bill $i" > "$at/Downloads/Invoice $i.txt"; done
+          export QUILZO_PC_FOLDER="$(cygpath -w "$at/Downloads")" QUILZO_PC_STATE="$(cygpath -w "$at/state")"
+          powershell -NoProfile -Command 'Get-ChildItem $env:QUILZO_PC_FOLDER | ForEach-Object { $_.CreationTime = $_.LastWriteTime = (Get-Date).AddDays(-90) }'
+          # Asked first, nothing moves. Then the person has said not to be asked.
+          "$PICTURES/Quilzo.exe" evening
+          test "$(ls "$at/Downloads" | wc -l)" = 3
+          echo '{"auto":true}' > "$at/state/settings.json"
+          time "$PICTURES/Quilzo.exe" evening
+          find "$at/Downloads" -type f
+          test "$(find "$at/Downloads/Bills and receipts" -type f | wc -l)" = 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

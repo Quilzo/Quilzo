@@ -404,11 +404,11 @@ func Alike(a, b string) bool {
 	if Same(a, b) {
 		return true
 	}
-	x, err := os.ReadFile(a)
+	x, err := atomicfile.Read(a)
 	if err != nil {
 		return false
 	}
-	y, err := os.ReadFile(b)
+	y, err := atomicfile.Read(b)
 	return err == nil && bytes.Equal(x, y)
 }
 
@@ -420,7 +420,7 @@ func Install(from, to string) error {
 	if Same(from, to) {
 		return nil
 	}
-	b, err := os.ReadFile(from)
+	b, err := atomicfile.Read(from)
 	if err != nil {
 		return err
 	}

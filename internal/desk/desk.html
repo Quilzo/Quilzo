@@ -127,7 +127,7 @@
   <div class="scroll" id="scroll"><div class="paper" id="paper">
     <h1>{{.Name}}</h1>
     <p class="lead">This agent keeps your {{.Name}} in order. Quilzo holds it to what is written on this page.</p>
-    <section class="set"><div><h2>{{if .Off}}On hold{{else}}On{{end}}</h2><p>{{if .Off}}It does nothing until you switch it on.{{else}}It works when you ask it to.{{end}}</p></div>
+    <section class="set"><div><h2>{{if .Off}}On hold{{else}}On{{end}}</h2><p>{{if .Off}}It does nothing until you switch it on.{{else}}It works when you ask it to{{with .Home}}{{if .Evenings}}, and each evening at 7{{end}}{{end}}.{{end}}</p></div>
       <form method="post" action="/hold">{{template "keys" .}}{{if not .Off}}<input type="hidden" name="on" value="1">{{end}}<button id="sw-on" class="switch" role="switch" aria-checked="{{not .Off}}" aria-label="This agent is on"><i></i></button></form></section>
     <section class="set"><div><h2>Ask me first</h2><p>{{if .Auto}}It puts files away at once. You can always put them back.{{else}}It shows you the list, and moves nothing until you say yes.{{end}}</p></div>
       <form method="post" action="/auto">{{template "keys" .}}{{if not .Auto}}<input type="hidden" name="on" value="1">{{end}}<button id="sw-ask" class="switch" role="switch" aria-checked="{{not .Auto}}" aria-label="Ask me before files are moved"><i></i></button></form></section>

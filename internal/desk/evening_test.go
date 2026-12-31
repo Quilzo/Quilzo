@@ -109,6 +109,7 @@ func TestQuilzoIsKeptWhereItIsAskedTo(t *testing.T) {
 	if !h.eve {
 		t.Fatal("the switch did nothing")
 	}
+	p.sees("It works when you ask it to, and each evening at 7.")
 	p.press("Take it out").sees("So you find Quilzo under Q")
 	if h.eve || h.kept {
 		t.Error("something stayed")

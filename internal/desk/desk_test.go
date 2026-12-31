@@ -546,7 +546,7 @@ func TestServe(t *testing.T) {
 		n := i % len(names)
 		put(t, dir, fmt.Sprintf("%s %d%s", names[n], i, ext[n]), fmt.Sprint("made up ", i), now.Add(-time.Duration(i+2)*24*time.Hour))
 	}
-	d, err := New(Options{State: t.TempDir(), Folder: dir, Now: time.Now, Shell: &person{t: t}})
+	d, err := New(Options{State: t.TempDir(), Folder: dir, Now: time.Now, Shell: &person{t: t}, Home: &house{}})
 	if err != nil {
 		t.Fatal(err)
 	}
