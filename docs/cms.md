@@ -207,6 +207,12 @@ quilzo site fill "your address=4 Mill Lane, Leeds"
 quilzo publish
 ```
 
+What a sentence asks for and a page cannot hold is named, not left out in
+silence: taking bookings, a deposit, things to buy, and the hours you are open.
+Each needs something only you know, so once the site is installed **Make** and
+**Fill in** have a button to the screen each is made on, until it is. Services
+you name in the sentence are on the pages by those names.
+
 The kind of site (business, product, restaurant, portfolio, community, event,
 or app: something people sign in to and work in)
 picks the pages and sections; a model, when one is allowed, rewrites the words

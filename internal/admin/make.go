@@ -102,6 +102,9 @@ type FeatureHooks struct {
 	// Fill writes values in for blanks across the draft's pages; an empty
 	// value leaves its blank out.
 	Fill func(values map[string]string, by Actor) (filled int, pages []string, err error)
+	// NotBuilt is what the site installed here was asked for and still does
+	// not have: bookings, things to buy, opening hours (feature.NotBuilt).
+	NotBuilt func() []feature.Wanted
 	// OnlyAdmin reports whether a person is the only administrator, who
 	// approves alone what two would otherwise approve.
 	OnlyAdmin func(name string) bool
@@ -200,6 +203,9 @@ func (s *Server) renderMake(w http.ResponseWriter, r *http.Request, p principal,
 			ready[i].Installed = installed[ready[i].Name]
 		}
 		data["Ready"] = ready
+	}
+	if s.Features.NotBuilt != nil {
+		data["NotBuilt"] = s.Features.NotBuilt()
 	}
 	if s.Features.Blanks != nil {
 		if whats, _, err := s.Features.Blanks(); err == nil {
@@ -483,7 +489,12 @@ func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "Error": err.Error()})
 		return
 	}
-	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p,
+	// The screens it leads to are for whoever may set the site up.
+	var wanted []feature.Wanted
+	if s.Features.NotBuilt != nil && s.allows(p, auth.ActInstall, "/") {
+		wanted = s.Features.NotBuilt()
+	}
+	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "NotBuilt": wanted,
 		"Blanks": list, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")})
 }
 
@@ -629,6 +640,9 @@ func (s *Server) renderCheck(w http.ResponseWriter, r *http.Request, p principal
 			data["Title"] = "Check " + pkg.Title
 			data["TakeSite"] = takeSite
 			data["Fill"] = pkg.BlankWhats()
+			if pkg.Site != nil && pkg.Made != nil {
+				data["NotBuilt"] = feature.NotBuilt(pkg.Made.From, pkg)
+			}
 			data["Reader"], data["Whole"] = s.readerFor(pkg)
 			data["MayGrant"] = s.allows(p, auth.ActGrant, "/")
 			data["Alone"] = card.Approvers >= 2 && s.Features.OnlyAdmin != nil && s.Features.OnlyAdmin(p.Name)

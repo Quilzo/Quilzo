@@ -154,6 +154,8 @@ type siteBuilt struct {
 	Model string `json:"model,omitempty"`
 	// Fill is what its pages still need from the person, in their words.
 	Fill []string `json:"fill,omitempty"`
+	// NotBuilt is what they asked for that is set up on a screen of its own.
+	NotBuilt []feature.Wanted `json:"not_built,omitempty"`
 	// asked is the model that was asked, whether or not its answer was
 	// used, and used what that took.
 	asked string
@@ -300,6 +302,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 	}
 	out.Package = pkg
 	out.Fill = pkg.BlankWhats()
+	out.NotBuilt = feature.NotBuilt(b.Description, pkg)
 	out.Body, err = json.MarshalIndent(pkg, "", "  ")
 	if err != nil {
 		return out, err
@@ -410,6 +413,9 @@ func printBuiltSite(b siteBuilt) {
 	for _, n := range b.Notes {
 		w.Human("  %s%s%s\n", dim, n, reset)
 	}
+	for _, wanted := range b.NotBuilt {
+		w.Human("  %s\n", feature.NotBuiltNote(wanted))
+	}
 	if len(b.Fill) > 0 {
 		w.Human("\n%d things only you know, which the pages leave blank until you fill them in:\n", len(b.Fill))
 		for _, f := range b.Fill {
@@ -418,6 +424,49 @@ func printBuiltSite(b siteBuilt) {
 		w.Human("%safter installing: quilzo site fill \"%s=…\"; a page with a blank in it is not published%s\n",
 			dim, b.Fill[0], reset)
 	}
+}
+
+// notBuilt is what the site here was asked for and still does not have. It
+// stops being said once it is made, or a month on: by then a sentence that was
+// read wrongly has been said often enough.
+func notBuilt(root string, now time.Time) []feature.Wanted {
+	installed, err := loadInstalledFeatures(root)
+	if err != nil {
+		return nil
+	}
+	var out []feature.Wanted
+	for name, in := range installed {
+		p, _, err := loadFeaturePackage(root, name, in.Digest)
+		if err != nil || p.Site == nil || p.Made == nil || now.Sub(p.Made.At) > 31*24*time.Hour {
+			continue
+		}
+		for _, wanted := range feature.NotBuilt(p.Made.From, p) {
+			if !madeSince(root, wanted.Name) {
+				out = append(out, wanted)
+			}
+		}
+	}
+	return out
+}
+
+// madeSince says that the owner has set it up, or that whether they have
+// cannot be read, which its own screen says.
+func madeSince(root, want string) bool {
+	switch want {
+	case feature.WantBookings:
+		setup, err := loadBookingSetup(root)
+		return err != nil || setup != nil
+	case feature.WantDeposit:
+		st, err := loadPayState(root)
+		return err != nil || st.Provider != ""
+	case feature.WantShop:
+		sold, could, err := shelves(root)
+		return err != nil || sold != nil || len(could) > 0
+	case feature.WantHours:
+		d, err := loadBusiness(root)
+		return err != nil || d != nil && d.Hours != nil
+	}
+	return true
 }
 
 // siteKindsCmd is `quilzo site kinds`.

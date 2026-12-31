@@ -14,6 +14,7 @@
 <div class="auto-controls"><a class="btn" href="/make/proposal?id={{.ID}}">Read it</a>
 <form method="post" action="/make/proposal"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do" value="dismiss"><button type="submit" class="btn-text">Set aside</button></form></div></li>{{end}}</ul>
 </section>{{end}}
+{{template "notbuilt" .NotBuilt}}
 {{if .Blanks}}<div class="notice" role="status"><p><strong>{{.Blanks}} {{if eq .Blanks 1}}thing{{else}}things{{end}} to fill in</strong> before the pages they are on can be published: facts only you know, which the site builder left blank rather than make up. <a href="/make/fill">Fill them in</a></p></div>{{end}}
 {{if .CanSite}}<section aria-labelledby="make-site">
 <h2 id="make-site">Build a whole site</h2>
