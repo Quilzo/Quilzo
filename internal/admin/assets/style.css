@@ -3655,3 +3655,138 @@ td.job-notes { background: var(--surface-container-low); }
 .next-card p { margin: .35rem 0 0; max-width: 62ch; }
 .next-card .next-title { font: var(--headline-sm); }
 .next-card .auto-controls { margin-top: 1rem; }
+
+/* -- change your page --------------------------------------------------------
+ *
+ * The page, and beside it one panel that never moves: under the page on a
+ * telephone, at its side on a wide screen, and the same in both. The page and
+ * the panel each scroll by themselves, so what was touched and what is being
+ * done to it are both in sight.
+ *
+ * Everything pressed here is at least 44 pixels high and says what it does in
+ * words; a symbol is beside the words and never instead of them. */
+.change { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.change-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.change-top > * { margin: 0; }
+.change-top h1 { font: var(--title-lg); margin: 0; flex: 1 1 auto; }
+.change-top form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.change-pick label { font: var(--label-lg); }
+.change-pick select { margin: 0; width: auto; max-width: 14rem; min-height: 44px; }
+.change button, .change .btn, .change-dialog button { min-height: 44px; }
+.change-back button { flex-wrap: wrap; justify-content: center; }
+.change-back button:disabled { background: var(--surface-container-high); color: var(--on-surface-variant); }
+.change-what:not(:empty) { font: var(--body-sm); font-weight: 400; margin-inline-start: 6px; max-width: 14rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-second { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.change-second > * { margin: 0; }
+.change-said { flex: 1 1 20rem; max-width: none; margin: 0; padding: 10px 16px; border-radius: var(--shape-md); background: var(--surface-container-high); min-height: 44px;
+  overflow-wrap: anywhere; }
+.change-said.bad { background: var(--error-container); color: var(--on-error-container); }
+.change-both { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 36%, 25rem); gap: 16px; flex: 1; min-height: 0; }
+.change-frame { position: relative; min-height: 0; display: flex; justify-content: center; overflow: auto;
+  border-radius: var(--shape-md); background: var(--surface-container); }
+.change-frame iframe { width: 100%; height: 100%; border: 1px solid var(--outline-variant); border-radius: var(--shape-md); background: #fff; }
+.change-frame iframe.coming { position: absolute; inset-block: 0; visibility: hidden; }
+.change-frame[data-at="phone"] iframe { width: 390px; }
+.change-panel { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
+  border-radius: var(--shape-lg); background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); scrollbar-gutter: stable; }
+.change-panel h2 { font: var(--title-lg); margin: 0 0 8px; overflow-wrap: anywhere; }
+/* Where focus goes when something is chosen: a mark beside the words, since
+   it is a place to read from and nothing to press. */
+.change-panel h2:focus { outline: none; box-shadow: -10px 0 0 -6px var(--primary); }
+.change-fill { padding: 4px 16px 8px; margin: 12px 0; border-radius: var(--shape-lg); background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.change-fill h3 { margin-top: 12px; }
+.change-fill .hint { color: inherit; }
+.change-panel h3 { font: var(--title-sm); margin: 20px 0 8px; }
+.change-panel .actions, .change-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.change-panel[aria-busy="true"] .change-acts, .change-panel[aria-busy="true"] .actions { opacity: .6; }
+.change-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.change-go { width: 100%; justify-content: flex-start; text-align: start; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 16px;
+  border-radius: var(--shape-md); background: var(--surface-container); color: var(--on-surface); height: auto; white-space: normal; }
+.change-go:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.change-go strong { font: var(--label-lg); }
+.change-go span { font: var(--body-sm); color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.change-go span:empty { display: none; }
+.change-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.change-acts h3 { grid-column: 1 / -1; margin: 0; }
+.change-acts button { margin: 0; padding-inline: 12px; height: auto; white-space: normal; }
+.change-field { margin: 0 0 16px; }
+.change-field label, .change-label { display: block; font: var(--label-lg); margin: 0 0 6px; }
+.change-field input:not([type="file"]), .change-field textarea, .change-field select { width: 100%; max-width: none; margin: 0; min-height: 44px; }
+.change-field textarea { field-sizing: content; min-height: 5.5rem; max-height: 40dvh; }
+.change-field > div { margin-top: 8px; }
+.change .hint.bad, .change-dialog .hint.bad { color: var(--error); }
+.change-pic { display: block; max-width: 100%; max-height: 12rem; border-radius: var(--shape-md); margin: 0 0 8px; }
+.change-dialog { width: min(56rem, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 0; border: 0;
+  border-radius: var(--shape-xl); background: var(--surface-container-high); color: var(--on-surface); box-shadow: var(--elevation-3); }
+.change-dialog[open] { display: flex; flex-direction: column; }
+.change-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.change-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 8px 24px; }
+.change-dialog h2 { font: var(--headline-sm); margin: 0; }
+.change-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 24px; }
+.kinds { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); margin: 8px 0 16px; }
+.kind { display: grid; grid-template-columns: 100%; gap: 4px; justify-items: start; align-content: start; text-align: start; padding: 12px; height: auto; white-space: normal; margin: 0;
+  border-radius: var(--shape-lg); background: var(--surface-container-lowest); color: var(--on-surface); border: 1px solid var(--outline-variant); }
+.kind:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.kind strong { font: var(--title-sm); }
+.kind span { font: var(--body-sm); }
+.kind svg { width: 96px; height: 64px; border-radius: var(--shape-sm); }
+.pics { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
+.pic { width: 100%; height: auto; display: grid; gap: 6px; padding: 8px; margin: 0; white-space: normal; font: var(--body-sm); text-align: start;
+  background: var(--surface-container-lowest); color: var(--on-surface); border-radius: var(--shape-md); }
+.pic:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--shape-sm); background: var(--surface-container); }
+.change-new { padding: 16px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
+.change-new[hidden] { display: none; }
+/* A part, drawn small: lines for words, a hill for a picture. */
+.sketch { background: var(--surface-container); }
+.sketch .ink { fill: var(--on-surface-variant); } .sketch .faint { fill: var(--outline-variant); }
+.sketch .press { fill: var(--primary); } .sketch .card { fill: var(--surface-container-lowest); stroke: var(--outline-variant); }
+.sketch .pic { fill: var(--tertiary-container); } .sketch .hill { fill: var(--on-tertiary-container); }
+.sketch .ring { fill: none; stroke: var(--primary); } .sketch .part { fill: var(--secondary); }
+/* As a list: nothing but forms, one part under another. */
+.change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); max-width: 52rem; }
+.change-part h2 { font: var(--title-lg); margin-top: 0; }
+.change-aslist .change-acts { display: flex; flex-wrap: wrap; align-items: center; }
+.change-aslist .change-acts label { font: var(--label-lg); }
+.change-aslist .change-acts select { width: auto; margin: 0; min-height: 44px; }
+.change-add > summary, .change-part details > summary, .change-panel details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: var(--label-lg); color: var(--primary); }
+@media (min-width: 60rem) {
+  body:has([data-live-page]) { height: 100dvh; min-height: 34rem; grid-template-rows: auto minmax(0, 1fr) auto; }
+  body:has([data-live-page]) > .sidenav { overflow-y: auto; }
+  main.shell:has([data-live-page]) { display: flex; flex-direction: column; min-height: 0; max-width: none; padding-block: 0 8px; }
+  main.shell:has([data-live-page]) > .crumbs { margin-block: 0; }
+  main.shell > [data-live-page] { flex: 1; min-height: 0; }
+  body:has([data-live-page]) > footer { margin-top: 0; padding-block: 6px 8px; font: var(--body-sm); }
+}
+/* On a telephone the page is above and the panel under it, and neither is over
+   the other: the panel is as tall as what is in it needs, up to half, and the
+   page has the rest. */
+@media (max-width: 59.99rem) {
+  .change-both { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(60dvh, 1fr) auto; gap: 8px; }
+  .change-top { gap: 8px; }
+  .change-top h1 { font: var(--title-md); }
+  .change-pick label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .change-pick select { max-width: 9rem; }
+  .change-what:not(:empty) { display: none; }
+  .change [data-widths] { display: none; }
+  .change-said { padding: 6px 12px; min-height: 0; font: var(--body-sm); flex-basis: 12rem; }
+}
+/* Tall enough for both, so the screen itself stays still. Enlarged, or on its
+   side, there is no room for two that scroll: then it is one long page. */
+@media (max-width: 59.99rem) and (min-height: 34rem) {
+  html:has([data-live-page]) { scroll-padding: 0; }
+  /* What is at the foot of every screen is under this one too, past its end. */
+  body:has([data-live-page]) { height: var(--change-room, 100dvh); min-height: 0; display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "foot" 0 / minmax(0, 1fr); }
+  body:has([data-live-page]) > .bar { grid-area: bar; }
+  body:has([data-live-page]) > main { grid-area: main; }
+  body:has([data-live-page]) > footer { grid-area: foot; }
+  main.shell:has([data-live-page]) { display: flex; flex-direction: column; min-height: 0; padding-block: 4px 0; }
+  main.shell > [data-live-page] { flex: 1; min-height: 0; }
+  .change-both { grid-template-rows: minmax(0, 1fr) fit-content(50%); }
+  .change-panel { max-height: calc(var(--change-room, 100dvh) * .5); margin-inline: calc(-1 * var(--change-side, 12px)); border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+    border-width: 1px 0 0; box-shadow: var(--elevation-2); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+@media (forced-colors: active) {
+  .change-frame iframe, .change-panel, .kind, .pic, .change-go { border: 1px solid CanvasText; }
+}

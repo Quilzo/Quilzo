@@ -32,7 +32,11 @@
   var state = null, items = [], coming = null;
   // What is chosen: a part (n, -1 above the parts) and a value on it, or
   // nothing. go is where to be after the page is drawn again.
+  var small = window.matchMedia("(max-width: 59.99rem) and (min-height: 34rem)"), listed = false;
   var chosen = null, go = null, typing = null;
+  // Whether a mouse is in use, by what last touched the page: a computer with
+  // a screen to touch has both.
+  var mouse = fine.matches;
 
   // ---- Small things ------------------------------------------------------
 
@@ -47,6 +51,10 @@
     });
     [].concat(inner || []).forEach(function (i) { if (i) e.append(i); });
     return e;
+  }
+  // show fills the panel. What there is nothing of is left out.
+  function show() {
+    inside.replaceChildren.apply(inside, Array.prototype.filter.call(arguments, Boolean));
   }
   function icon(name) {
     var from = document.querySelector("[data-icon=" + name + "] svg");
@@ -105,7 +113,10 @@
     return r;
   }
   function rects(it) {
-    return Array.prototype.filter.call(it.attr ? it.host.getClientRects() : range(it).getClientRects(), function (r) { return r.width && r.height; });
+    // While it is typed over, the marks round it may be deleted with it.
+    var own = it.attr ? it.host : typing && typing.it === it ? typing.host : null;
+    if (!own && !it.from.isConnected) return [];
+    return Array.prototype.filter.call(own ? own.getClientRects() : range(it).getClientRects(), function (r) { return r.width && r.height; });
   }
 
   // partAt is the part a node was drawn in, -1 for none.
@@ -166,16 +177,30 @@
     var m = /^sections\.(\d+)\./.exec(path), n = m ? Number(m[1]) : -1;
     var f = fieldsOf(n).filter(function (f) { return f.path === path; })[0];
     if (f) return f;
+    if (/_(label|href)$/.test(path) && fieldsOf(n).length === 0) return null;
     // Words the layout wrote where the page has none: to be filled.
     var it = items.filter(function (i) { return i.path === path && !i.attr; })[0];
     return it ? { path: path, label: "Words", kind: "words", value: "", now: wordsAt(it) } : null;
+  }
+  // blank is what a place left to be filled in asks for: "[[your address]]".
+  // Only the owner knows it, so it is asked for and never guessed.
+  function blank(f) {
+    var m = /^\s*\[\[([^\]]+)\]\]\s*$/.exec(f.value || "");
+    return m ? m[1] : "";
+  }
+  function blanks() {
+    var out = [];
+    for (var n = -1; n < count(); n++) fieldsOf(n).forEach(function (f) {
+      if (!f.look && /\[\[[^\]]+\]\]/.test(f.value)) out.push({ n: n, path: f.path, asks: (/\[\[([^\]]+)\]\]/.exec(f.value))[1] });
+    });
+    return out;
   }
   function count() { return state.parts.length; }
   function nameOf(n) { return n < 0 ? "The top of the page" : part(n).name; }
   // sample is the first words of a part, to tell two of a kind apart.
   function sample(n) {
     var f = fieldsOf(n).filter(function (f) { return !f.look && f.value && (f.kind === "words" || f.kind === "long"); })[0];
-    return f ? short(f.value, 34) : "";
+    return f ? short(blank(f) ? "To fill in: " + blank(f) : f.value, 40) : "";
   }
 
   // ---- Sending ------------------------------------------------------------
@@ -267,7 +292,7 @@
     var next = document.createElement("iframe"), old = frame;
     next.className = "coming";
     next.tabIndex = -1;
-    next.title = old.title;
+    next.setAttribute("aria-label", old.getAttribute("aria-label"));
     next.src = "/preview/" + page.split("/").map(encodeURIComponent).join("/") + "?plain=1&touch=1";
     if (coming) coming.remove();
     coming = next;
@@ -289,7 +314,7 @@
     if (!d || !meta) {
       // Somebody signed out, or a page that cannot be drawn as it stands.
       heading.textContent = "This page cannot be shown";
-      inside.replaceChildren(el("p", { text: "Its words are all on the list. Something there is not as the page needs it." }),
+      show(el("p", { text: "Its words are all on the list. Something there is not as the page needs it." }),
         el("p", {}, el("a", { "class": "btn", href: "/change?view=list&page=" + encodeURIComponent(page), text: "Show as a list" })));
       return;
     }
@@ -309,10 +334,12 @@
   function listen(d) {
     if (d.documentElement.classList.contains("qz-touch")) return;
     d.documentElement.classList.add("qz-touch");
+    dress(d);
     // What is on the page is looked at here and not used: a link does not
     // leave, a form does not send. What opens and closes still does, so the
     // answer under a question can be reached.
     d.addEventListener("submit", function (e) { e.preventDefault(); }, true);
+    d.addEventListener("pointerdown", function (e) { mouse = e.pointerType === "mouse"; }, true);
     d.addEventListener("mousedown", function (e) {
       if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) e.preventDefault();
     }, true);
@@ -326,7 +353,7 @@
       if (tab && tab.control && tab.control.type === "radio") tab.control.checked = true;
       var it = touched(e.clientX, e.clientY, e.target);
       if (it) {
-        choose({ n: partAt(it.from || it.host), path: it.path, it: it }, { touch: true, x: e.clientX, y: e.clientY, mouse: fine.matches && e.detail > 0 });
+        choose({ n: partAt(it.from || it.host), path: it.path, it: it }, { touch: true, x: e.clientX, y: e.clientY, mouse: mouse && e.detail > 0 });
         return;
       }
       var n = partAt(e.target);
@@ -334,7 +361,7 @@
       elsewhere(e.target);
     }, true);
     d.addEventListener("mouseover", function (e) {
-      if (!fine.matches || typing) return;
+      if (!mouse || typing) return;
       var it = e.target.closest && !e.target.closest(".qz-grip,.qz-ring") && touched(e.clientX, e.clientY, e.target);
       ring("hover", it ? rects(it) : [], it ? it.path : "");
     });
@@ -352,7 +379,7 @@
     place();
     var bar = target.closest("header,nav,footer");
     heading.textContent = bar ? "This is on every page" : "This is the page itself";
-    inside.replaceChildren(
+    show(
       el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page." : "Touch words or a picture to change them." }),
       wholeSite(), overview());
     heading.focus({ preventScroll: true });
@@ -360,28 +387,51 @@
 
   // ---- Rings: what is chosen, drawn over the page -------------------------
 
+  // The look of what is drawn over the page. It is put in from here, so the
+  // page itself holds nothing of it and is what a visitor gets.
+  // What moves by itself is still while it is being changed, and a bar that
+  // stays in sight does not lie over what was chosen.
+  var LOOK = "html.qz-touch *{animation:none!important}html.qz-touch header{position:static!important}html.qz-touch{cursor:default}html.qz-touch a,html.qz-touch button,html.qz-touch summary,html.qz-touch label,html.qz-touch input{cursor:pointer}" +
+    ".qz-ring{position:absolute;z-index:2147483000;pointer-events:none;box-sizing:border-box;border-radius:8px;outline:3px solid #0b57d0;box-shadow:0 0 0 5px #fff}" +
+    ".qz-hover{outline:2px dashed #0b57d0;box-shadow:none;background:rgb(11 87 208/.08)}" +
+    ".qz-part{outline:2px solid #7b4dff;outline-offset:-2px;box-shadow:inset 0 0 0 4px #fff;border-radius:0}" +
+    ".qz-glow{outline:4px solid #7b4dff;outline-offset:-4px;box-shadow:none;background:rgb(123 77 255/.14)}" +
+    ".qz-typing{outline:none;cursor:text!important;min-width:1ch}" +
+    ".qz-grip{position:absolute;z-index:2147483001;inset-inline-start:8px;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#7b4dff;color:#fff;font:700 24px/1 system-ui;cursor:grab;touch-action:none;user-select:none;box-shadow:0 0 0 2px #fff,0 2px 8px rgb(0 0 0/.35)}" +
+    ".qz-held{cursor:grabbing}" +
+    ".qz-land{position:absolute;z-index:2147483001;inset-inline:0;height:6px;border-radius:3px;background:#7b4dff;box-shadow:0 0 0 2px #fff;pointer-events:none}" +
+    "@media (prefers-reduced-motion:no-preference){.qz-hover,.qz-on,.qz-land{transition:left .16s ease-out,top .16s ease-out,width .16s ease-out,height .16s ease-out}}" +
+    "@media (forced-colors:active){.qz-ring{outline-color:Highlight}.qz-grip{border:2px solid ButtonText}.qz-land{background:Highlight;forced-color-adjust:none}}";
+  function dress(d) {
+    try {
+      var sheet = new d.defaultView.CSSStyleSheet();
+      sheet.replaceSync(LOOK);
+      d.adoptedStyleSheets = d.adoptedStyleSheets.concat(sheet);
+    } catch (e) { /* An old browser shows no rings; the panel says what is chosen. */ }
+  }
+
   var rings = {};
   function ring(kind, boxes, path) {
-    var d = doc();
-    (rings[kind] || []).forEach(function (r) { r.remove(); });
-    rings[kind] = [];
-    if (!d || !d.documentElement) return;
-    var w = d.defaultView;
-    boxes = Array.prototype.slice.call(boxes);
-    if (boxes.length > 1) {
-      // Lines of one text are one thing.
-      boxes = [boxes.reduce(function (a, r) { return { left: Math.min(a.left, r.left), top: Math.min(a.top, r.top), right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) }; })];
-    }
-    boxes.forEach(function (r) {
-      var gap = kind === "part" ? 0 : 5, box = d.createElement("div");
+    var d = doc(), box = rings[kind];
+    if (box && (box.ownerDocument !== d || !boxes.length)) { box.remove(); box = rings[kind] = null; }
+    if (!d || !d.documentElement || !boxes.length) return;
+    var w = d.defaultView, gap = kind === "on" || kind === "hover" ? 5 : 0;
+    // Lines of one text are one thing.
+    var r = Array.prototype.reduce.call(boxes, function (a, r) {
+      return { left: Math.min(a.left, r.left), top: Math.min(a.top, r.top), right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) };
+    });
+    // One ring for each kind, which goes from one thing to the next and is
+    // seen to go.
+    if (!box) {
+      box = rings[kind] = d.createElement("div");
       box.className = "qz-ring qz-" + kind;
       box.setAttribute("aria-hidden", "true");
-      Object.assign(box.style, { left: Math.max(0, r.left - gap) + w.scrollX + "px", top: r.top - gap + w.scrollY + "px",
-        width: Math.min(r.right + gap, d.documentElement.clientWidth) - Math.max(0, r.left - gap) + "px", height: r.bottom - r.top + 2 * gap + "px" });
       d.documentElement.append(box);
-      rings[kind].push(box);
-    });
-    rings[kind].path = path;
+    }
+    var left = Math.max(0, r.left - gap);
+    Object.assign(box.style, { left: left + w.scrollX + "px", top: r.top - gap + w.scrollY + "px",
+      width: Math.min(r.right + gap, d.documentElement.clientWidth) - left + "px", height: r.bottom - r.top + 2 * gap + "px" });
+    return box;
   }
   var placing = 0;
   function place() {
@@ -406,10 +456,9 @@
     if (!box) return;
     ring("glow", [box]);
     var mine = rings.glow;
-    mine.forEach(function (g) {
-      if (!calm.matches && g.animate) g.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.01)" }], { duration: 1400, easing: "ease-out", fill: "forwards" });
-    });
-    setTimeout(function () { mine.forEach(function (g) { g.remove(); }); }, 1600);
+    rings.glow = null;
+    if (!calm.matches && mine.animate) mine.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], { duration: 1400, easing: "ease-out", fill: "forwards" });
+    setTimeout(function () { mine.remove(); }, 1500);
   }
 
   // ---- Dragging a part: one more way, never the only one -------------------
@@ -419,7 +468,7 @@
     var d = doc(), was = d && d.querySelector(".qz-grip");
     if (held) return;
     if (was) was.remove();
-    if (!box || state.readonly || count() < 2 || !fine.matches) return;
+    if (!box || state.readonly || count() < 2 || !mouse) return;
     var g = d.createElement("div");
     g.className = "qz-grip";
     g.setAttribute("aria-hidden", "true");
@@ -477,7 +526,11 @@
     chosen = what;
     if (!what) {
       heading.textContent = "Touch what you want to change";
-      inside.replaceChildren(el("p", { "class": "hint", text: "Touch any words or picture on the page. Or choose a part here." }), overview(), wholeSite());
+      var hint = el("p", { "class": "hint", text: "Touch any words or picture on the page. Or choose a part here." });
+      // On a telephone the page has the room until the list is asked for.
+      if (small.matches && !state.readonly) show(el("details", { "class": "change-more", open: listed, on: { toggle: function () { listed = this.open; } } },
+        [el("summary", { text: "All parts of the page" }), toFill(), overview(), wholeSite()]));
+      else show(hint, toFill(), overview(), wholeSite());
       place();
       if (how.focus) heading.focus({ preventScroll: true });
       return;
@@ -494,7 +547,7 @@
     if (how.mouse && f && what.it && !what.it.attr && plainWords(what.it) && !state.readonly) { typeOn(what.it, f, how); return; }
     // A finger that touched words may only have meant to move them, and a
     // keyboard coming up would hide half the page: the box is there to touch.
-    if (box && (how.focus === "box" || how.touch && fine.matches)) box.focus({ preventScroll: true });
+    if (box && (how.focus === "box" || how.touch && mouse)) box.focus({ preventScroll: true });
     else heading.focus({ preventScroll: true });
   }
 
@@ -511,7 +564,7 @@
     var over = !f.look && what.it && what.it.host.closest("a") && items.filter(function (i) { return i.attr === "href" && i.host === what.it.host.closest("a"); })[0];
     if (over && !with_.some(function (o) { return o.path === over.path; }) && field(over.path)) with_.push(field(over.path));
     heading.textContent = f.label;
-    inside.replaceChildren(
+    show(
       el("p", { "class": "hint", text: where(what.n) }),
       shared(p),
       el("div", { "class": "change-fields" }, with_.map(box)),
@@ -539,7 +592,7 @@
       }
       out.push(box(f));
     });
-    inside.replaceChildren(
+    show(
       el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "All parts", on: { click: function () { choose(null, { focus: true }); } } })),
       el("p", { "class": "hint", text: where(n) }),
       shared(p),
@@ -548,6 +601,20 @@
       p && p.from ? el("p", {}, ["What it shows is kept elsewhere. ", el("a", { href: p.from, text: "Open that" }), "."]) : null,
       el("div", { "class": "change-fields" }, out),
       looks.length ? el("details", {}, [el("summary", { text: "How it looks" }), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
+  }
+
+  // toFill is what only the owner knows and the page still waits for.
+  function toFill() {
+    var all = blanks();
+    if (!all.length || state.readonly) return null;
+    return el("div", { "class": "change-fill" }, [
+      el("h3", { text: all.length === 1 ? "One thing only you know" : all.length + " things only you know" }),
+      el("p", { "class": "hint", text: "The page can be published once they are filled in or taken away." }),
+      el("ul", { "class": "change-list" }, all.slice(0, 4).map(function (b) {
+        return el("li", {}, el("button", { type: "button", "class": "change-go", on: { click: function () { choose({ n: b.n, path: b.path }, { focus: "box" }); } } },
+          el("strong", { text: b.asks.charAt(0).toUpperCase() + b.asks.slice(1) })));
+      })),
+      all.length > 4 ? el("p", { "class": "hint", text: "And " + (all.length - 4) + " more after these." }) : null]);
   }
 
   // overview is every part of the page, to go to without touching it.
@@ -610,8 +677,10 @@
     if (f.kind === "file") return el("div", { "class": "change-field" }, [el("p", { "class": "change-label", text: f.label }), el("p", {}, el("a", { href: "/change?view=list&page=" + encodeURIComponent(page), text: "Choose it on the list" }))]);
     if (f.kind === "long") input = el("textarea", { id: id, rows: 3 });
     else input = el("input", { id: id, type: f.kind === "day" ? "date" : "text", inputmode: f.kind === "number" ? "decimal" : false });
-    input.value = f.value;
-    if (f.now) input.placeholder = f.now;
+    // What the page shows is what the box holds, whoever wrote it; a blank is
+    // an empty box that says what goes in it.
+    input.value = said0(f);
+    if (blank(f)) input.placeholder = blank(f).charAt(0).toUpperCase() + blank(f).slice(1);
     input.readOnly = !!state.readonly;
     input.setAttribute("aria-describedby", id + "-e");
     var late = 0;
@@ -628,21 +697,25 @@
         e.stopPropagation();
         clearTimeout(late);
         delete waiting[f.path];
-        input.value = f.value;
-        mirror(f, f.value);
+        input.value = said0(f);
+        mirror(f, f.value || f.now || "");
         tell("The words are as they were.");
       }
     });
     input.addEventListener("focus", function () { if (chosen && !chosen.it) lead(f); });
-    return el("div", { "class": "change-field" }, [el("label", { "for": id, text: f.label }), input, el("p", { id: id + "-e", "class": "hint bad", hidden: true })]);
+    return el("div", { "class": "change-field" }, [el("label", { "for": id, text: f.label }), input, el("p", { id: id + "-e", "class": "hint bad", hidden: true }),
+      blank(f) && !state.readonly ? el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "Leave this out", on: { click: function () {
+        act({ "do": "words", path: f.path, value: "" }, function (a) { return { n: chosen ? chosen.n : a.at, show: true }; });
+      } } })) : null]);
   }
   // lead shows on the page what the box being filled in is about.
   function lead(f) {
     var it = items.filter(function (i) { return i.path === f.path && !i.attr; })[0];
     ring("on", it ? rects(it) : []);
   }
+  function said0(f) { return blank(f) ? "" : f.value || f.now || ""; }
   function wait(f, value) {
-    if (value === f.value) delete waiting[f.path];
+    if (value === said0(f)) delete waiting[f.path];
     else waiting[f.path] = value;
   }
   // mirror puts the words on the page as they are typed.
@@ -726,13 +799,14 @@
     if (host.contentEditable !== "plaintext-only") host.setAttribute("contenteditable", "true");
     host.setAttribute("role", "textbox");
     host.setAttribute("aria-label", f.label);
-    typing = { it: it, host: host, f: f, span: !only, before: f.value };
+    typing = { it: it, host: host, f: f, span: !only, before: host.textContent };
     host.classList.add("qz-typing");
     host.focus({ preventScroll: true });
-    var at = d.caretPositionFromPoint ? d.caretPositionFromPoint(how.x, how.y) : null, r = null;
+    var s, at = d.caretPositionFromPoint ? d.caretPositionFromPoint(how.x, how.y) : null, r = null;
     if (at && host.contains(at.offsetNode)) { r = d.createRange(); r.setStart(at.offsetNode, at.offset); }
     else if (d.caretRangeFromPoint && (r = d.caretRangeFromPoint(how.x, how.y)) && !host.contains(r.startContainer)) r = null;
-    if (r) { r.collapse(true); var s = d.getSelection(); s.removeAllRanges(); s.addRange(r); }
+    if (blank(f)) { r = d.createRange(); r.selectNodeContents(host); s = d.getSelection(); s.removeAllRanges(); s.addRange(r); r = null; }
+    if (r) { r.collapse(true); s = d.getSelection(); s.removeAllRanges(); s.addRange(r); }
     host.addEventListener("input", typed);
     host.addEventListener("paste", pasted);
     host.addEventListener("keydown", typedKey);
@@ -765,7 +839,7 @@
       delete waiting[t.f.path];
       t.host.textContent = t.before;
       var input = document.getElementById(idOf(t.f));
-      if (input) input.value = t.before;
+      if (input) input.value = said0(t.f);
       settle();
       tell("The words are as they were.");
       heading.focus({ preventScroll: true });

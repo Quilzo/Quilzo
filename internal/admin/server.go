@@ -761,7 +761,7 @@ func (s *Server) ended(p principal) string {
 // exactly right and there is no surface to remove.
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
 	t, err := template.New("").Funcs(template.FuncMap{
-		"icon":      uiIcon,
+		"icon": uiIcon,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },

@@ -86,6 +86,7 @@ var destinations = []destination{
 	{"decisions", "Decisions", "/decisions", "Build", "assist", "assistant", auth.ActEditDraft},
 	{"make", "Make", "/make", "Build", "assist", "make", auth.ActInstall},
 
+	{"change", "Change your page", "/change", "Build", "", "pages", auth.ActEditDraft},
 	{"pages", "Pages", "/", "Build", "", "pages", auth.ActView},
 	{"sections", "Sections", "/sections", "Build", "pages", "pages", auth.ActEditDraft},
 	{"structure", "Structure", "/structure", "Build", "pages", "structure", auth.ActView},
@@ -640,6 +641,8 @@ func (s *Server) clearCookie(w http.ResponseWriter, r *http.Request, name string
 // under the word everybody uses for it.
 func Screens() []find.Destination {
 	also := map[string][]string{
+		"change": {"edit", "undo", "heading", "words", "picture", "photo", "move", "button", "add a part", "text",
+			"phone number", "opening hours", "touch", "drag"},
 		"pages":         {"content", "article", "post", "page"},
 		"records":       {"data", "row", "collection", "record"},
 		"types":         {"schema", "field", "validation", "type"},

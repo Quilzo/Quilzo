@@ -22,6 +22,13 @@
     <button type="submit" name="do" value="undo" class="btn-tonal" data-undo{{if not $st.Undo}} disabled{{end}}>{{icon "undo"}}Undo<span class="change-what" data-undo-what>{{$st.Undo}}</span></button>
     <button type="submit" name="do" value="redo" class="btn-text" data-redo{{if not $st.Redo}} hidden{{end}}>{{icon "redo"}}Put back<span class="change-what" data-redo-what>{{$st.Redo}}</span></button>
   </form>
+  {{if .PublishNow}}<form method="post" action="/publish">
+    <input type="hidden" name="back" value="/change?page={{.Page}}">
+    <button type="submit">Publish</button>
+  </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}
+</header>
+<div class="change-second">
+<p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{if .Error}}{{.Error}}{{else if .Message}}{{.Message}}{{else}}Visitors see none of this until you press {{if .PublishNow}}Publish{{else}}publish it{{end}}.{{end}}</p>
   <div class="widths" role="group" aria-label="Show the page as on" data-widths hidden>
     <button type="button" class="btn-text" data-width="phone" aria-pressed="false">Telephone</button>
     <button type="button" class="btn-text" data-width="full" aria-pressed="true">Computer</button>
@@ -30,12 +37,7 @@
     {{if .List}}<a class="btn btn-text" href="/change?page={{.Page}}&amp;view=page">{{icon "description"}}Show the page</a>
     {{else}}<a class="btn btn-text" href="/change?page={{.Page}}&amp;view=list">{{icon "menu"}}Show as a list</a>{{end}}
   </p>
-  {{if .PublishNow}}<form method="post" action="/publish">
-    <input type="hidden" name="back" value="/change?page={{.Page}}">
-    <button type="submit">Publish</button>
-  </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}
-</header>
-<p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{if .Error}}{{.Error}}{{else if .Message}}{{.Message}}{{else}}Visitors see none of this until you press {{if .PublishNow}}Publish{{else}}publish it{{end}}.{{end}}</p>
+</div>
 {{if $st.ReadOnly}}<p class="notice">You may look at this page and not change it.</p>{{end}}
 
 {{if .List}}
@@ -44,7 +46,7 @@
 <noscript><p class="notice">Touching the page needs scripts, which are off in this browser. <a href="/change?page={{.Page}}&amp;view=list">Show it as a list</a>: everything can be changed there.</p></noscript>
 <div class="change-both">
   <div class="change-frame" data-frame>
-    <iframe tabindex="-1" src="/preview/{{.Page}}?plain=1&amp;touch=1" title="The page {{.Page}}, to look at. What is on it is changed beside it."></iframe>
+    <iframe tabindex="-1" src="/preview/{{.Page}}?plain=1&amp;touch=1" aria-label="The page {{.Page}}, to look at. What is on it is changed beside it."></iframe>
   </div>
   <section class="change-panel" aria-labelledby="c-now" data-panel>
     <h2 id="c-now" tabindex="-1" data-now>Touch what you want to change</h2>

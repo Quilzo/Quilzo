@@ -74,6 +74,9 @@ type changeField struct {
 	// number.
 	Kind  string `json:"kind"`
 	Value string `json:"value"`
+	// Now is what the page shows while it is empty: a headline nobody wrote
+	// is the page's name.
+	Now string `json:"now,omitempty"`
 	// Look is one about how the part looks.
 	Look bool `json:"look,omitempty"`
 	// Card is which entry it is in, counted from 1, 0 for the part itself.
@@ -128,10 +131,11 @@ func kindOf(f section.Editable) string {
 func (s *Server) changeStateOf(p principal, name, base string, pages map[string]any) changeState {
 	st := changeState{Page: name, Base: base, ReadOnly: s.mayEdit(p, name, pages[name]) != "", Parts: []changePart{}, Top: []changeField{}}
 	body, _ := pages[name].(map[string]any)
-	if title, ok := body["title"].(string); ok {
-		st.Top = append(st.Top, changeField{Path: "title", Label: "Name of the page", Kind: "words", Value: title})
-	}
+	title, named := body["title"].(string)
 	if hero, ok := body["hero"].(map[string]any); ok {
+		if own, _ := hero["title"].(string); own == "" {
+			st.Top = append(st.Top, changeField{Path: "hero.title", Label: "Headline", Kind: "words", Now: title})
+		}
 		var fields []section.Editable
 		for k, v := range hero {
 			if text, ok := v.(string); ok {
@@ -143,10 +147,15 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 		for _, f := range fields {
 			label := section.FieldWords("hero", f.Path)
 			if f.Path == "title" {
-				label = "Headline"
+				if label = "Headline"; f.Value == "" {
+					continue
+				}
 			}
 			st.Top = append(st.Top, changeField{Path: "hero." + f.Path, Label: label, Kind: kindOf(f), Value: f.Value, Look: section.IsLook(f.Path)})
 		}
+	}
+	if named {
+		st.Top = append(st.Top, changeField{Path: "title", Label: "Name of the page, in its tab and in searches", Kind: "words", Value: title})
 	}
 	for _, k := range []string{"lead", "description"} {
 		if v, ok := body[k].(string); ok {
@@ -186,10 +195,10 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 		st.Parts = append(st.Parts, part)
 	}
 	if last, ok, err := site.LastChange(s.Store, p.Name, name); err == nil && ok {
-		st.Undo = last.Message
+		st.Undo = backWords(last.Message, name)
 	}
 	if last, ok, err := site.LastUndone(s.Store, p.Name, name); err == nil && ok {
-		st.Redo = strings.TrimPrefix(last.Message, "take back: ")
+		st.Redo = backWords(last.Message, name)
 	}
 	return st
 }
@@ -645,7 +654,7 @@ func (s *Server) saveChange(p principal, name, target, read, do string, pages ma
 		}
 	}
 	pages[target] = next
-	message := fmt.Sprintf("%s on %s", changeWords[do], target)
+	message, was := fmt.Sprintf("%s on %s", changeWords[do], target), s.Store.GetRef(site.RefDraft)
 	cid, joined, err := site.SaveDraftOver(s.Store, pages, plaintext.Clip(message, 200, "…"), p.Name, read)
 	var clash *site.MergeConflict
 	switch {
@@ -654,6 +663,7 @@ func (s *Server) saveChange(p principal, name, target, read, do string, pages ma
 	case err != nil:
 		return out, err
 	}
+	s.byHand(p, was, cid)
 	s.auditPub(p, "section.edit", "/"+target, map[string]string{"did": do})
 	out.Base = cid
 	if len(joined.TookTheirs) > 0 {
@@ -666,12 +676,18 @@ func (s *Server) saveChange(p principal, name, target, read, do string, pages ma
 var changeWords = map[string]string{"words": "change words", "fields": "change words", "picture": "change a picture", "up": "move up", "down": "move down", "to": "move",
 	"copy": "copy", "remove": "take away", "add": "add a part"}
 
+// backWords is what Undo says it would take back: the change, without the name
+// of the page it is on when that is the page being looked at.
+func backWords(message, page string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(message, "take back: "), " on "+page)
+}
+
 func (s *Server) whatCanGoBack(p principal, name string, out changed) changed {
 	if last, ok, err := site.LastChange(s.Store, p.Name, name); err == nil && ok {
-		out.Undo = last.Message
+		out.Undo = backWords(last.Message, name)
 	}
 	if last, ok, err := site.LastUndone(s.Store, p.Name, name); err == nil && ok {
-		out.Redo = strings.TrimPrefix(last.Message, "take back: ")
+		out.Redo = backWords(last.Message, name)
 	}
 	return out
 }
@@ -705,7 +721,7 @@ func (s *Server) changeBack(p principal, name string, again bool) (changed, erro
 			return out, fmt.Errorf("that change was also to “%s”, and %s", changed, why)
 		}
 	}
-	what := strings.TrimPrefix(step.Message, "take back: ")
+	what, before := strings.TrimPrefix(step.Message, "take back: "), s.Store.GetRef(site.RefDraft)
 	cid, err := site.TakeBack(s.Store, step, plaintext.Clip(prefix+what, 200, "…"), p.Name)
 	if errors.Is(err, site.ErrChangedSince) {
 		return out, errors.New("that cannot be taken back by itself: the same words were changed again since. The history has every version")
@@ -713,10 +729,11 @@ func (s *Server) changeBack(p principal, name string, again bool) (changed, erro
 	if err != nil {
 		return out, err
 	}
+	s.byHand(p, before, cid)
 	did := "undo"
-	out.Say = "Taken back: " + what + "."
+	out.Say = "Taken back: " + backWords(what, name) + "."
 	if again {
-		did, out.Say = "redo", "Put back: "+what+"."
+		did, out.Say = "redo", "Put back: "+backWords(what, name)+"."
 	}
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{"did": did})
 	out.Base = cid
