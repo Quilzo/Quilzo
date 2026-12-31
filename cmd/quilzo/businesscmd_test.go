@@ -130,7 +130,7 @@ func TestTheBusinessIsSaidOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := servedPage(t, root, "/contact")
-	for _, w := range []string{"Come and see us", "Hart &amp; Sons", "<span>4 Mill Lane</span>", `href="tel:+441134960000"`, "Tuesday to Friday", "07:00 to 15:30", `"@type":"Bakery"`, `"openingHoursSpecification"`} {
+	for _, w := range []string{"Come and see us", "Hart &amp; Sons", "<span><bdi>4 Mill Lane</bdi></span>", `href="tel:+441134960000"`, "Tuesday to Friday", "07:00 to 15:30", `"@type":"Bakery"`, `"openingHoursSpecification"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("%s is not on the page", w)
 		}

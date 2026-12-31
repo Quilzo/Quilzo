@@ -81,7 +81,8 @@ const (
 type App struct {
 	// Again is called when the person started the program once more while it
 	// runs (see Lone). It is set by start, given to Run.
-	Again func()
+	// What it was started for is a number of the caller's own.
+	Again func(what int)
 
 	profile string
 	thread  uintptr
@@ -255,7 +256,7 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 	}
 	if hwnd == a.inbox && msg == wmShow {
 		if a.Again != nil {
-			a.Again()
+			a.Again(int(wParam))
 		}
 		return 0
 	}

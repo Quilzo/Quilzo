@@ -64,6 +64,7 @@ type Options struct {
 	// Folder is the one kept in order, and Name what the person calls it.
 	Folder, Name string
 	Shell        Shell
+	Home         Home // nil where the computer has no such thing
 	Now          func() time.Time
 }
 

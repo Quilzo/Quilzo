@@ -661,7 +661,7 @@ func TestATimeTakenOnTheSiteIsTakenInATry(t *testing.T) {
 			rest, _, _ = strings.Cut(rest, days[1].Label)
 		}
 		zone, _ := time.LoadLocation(setup.Zone)
-		return strings.Contains(rest, `radio "`+slot.Start.In(zone).Format("15:04")+`"`)
+		return strings.Contains(rest, `radio "`+day.Label+", "+slot.Start.In(zone).Format("15:04")+`"`)
 	}
 	if !offered() {
 		t.Fatalf("the first free time, %s %s, is not offered to begin with", day.Label, slot.Label)

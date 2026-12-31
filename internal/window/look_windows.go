@@ -114,7 +114,7 @@ func (a *App) told(which int, off bool) {
 // Lone says whether this is the only program with that name running for this
 // person. When it is not, the other is asked to come to the front, and there
 // is nothing left to do here.
-func Lone(name string) bool {
+func Lone(name string, what int) bool {
 	const already = syscall.Errno(183)
 	// The handle is kept open for as long as the program runs.
 	h, _, err := createMutex.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide(`Local\Quilzo.`+name))))
@@ -126,7 +126,7 @@ func Lone(name string) bool {
 	for range 60 {
 		if in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0); in != 0 {
 			_, _, _ = allowFront.Call(^uintptr(0))
-			_, _, _ = postMessage.Call(in, wmShow, 0, 0)
+			_, _, _ = postMessage.Call(in, wmShow, uintptr(what), 0)
 			return false
 		}
 		_ = syscall.CloseHandle(syscall.Handle(h))
@@ -136,6 +136,17 @@ func Lone(name string) bool {
 		}
 	}
 	return false
+}
+
+// Ask tells the one that runs already what is wanted, without bringing it to
+// the front, and says whether there is one.
+func Ask(what int) bool {
+	in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0)
+	if in == 0 {
+		return false
+	}
+	r, _, _ := postMessage.Call(in, wmShow, uintptr(what), 0)
+	return r != 0
 }
 
 // Alone takes from this program's surroundings what would change how the

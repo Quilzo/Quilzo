@@ -113,8 +113,12 @@ type view struct {
 	Unread            bool
 	Rules             []ruleView
 	Talking           bool
+	Home              *homeView
 	Note              string // what came of the last press, on a page without the talk
 }
+
+// homeView is how the computer keeps Quilzo.
+type homeView struct{ Kept, Evenings bool }
 
 type turnView struct {
 	turn
@@ -381,8 +385,22 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 			}
 			return d.o.Shell.CleanSetting()
 		},
+		"keep": func(url.Values) error { return d.home(Home.Keep) },
+		"gone": func(url.Values) error { return d.home(Home.Leave) },
+		"evening": func(f url.Values) error {
+			return d.home(func(h Home) error { return h.SetEvenings(f.Get("on") != "") })
+		},
 		"rule": func(f url.Values) error { return d.rule(f.Get("name"), f.Get("on") != "") },
 	}
+}
+
+// home asks the computer to keep Quilzo in another way. The lock is held.
+func (d *Desk) home(do func(Home) error) error {
+	if d.o.Home == nil {
+		return errors.New("only an installed Quilzo on Windows can do this")
+	}
+	defer d.touch()
+	return do(d.o.Home)
 }
 
 // flip switches a group, or one file, between going and staying.
@@ -584,6 +602,10 @@ func (d *Desk) see(at string) *view {
 	}
 	v.Word = v.Mood
 	v.Cleans = d.o.Shell != nil && d.o.Shell.Cleans()
+	// Windows' planner is slow to ask, so it is asked only where it is shown.
+	if last := len(d.talk.Turns) - 1; d.o.Home != nil && (at == "/sorter" || at == "/" && d.set.Auto && last >= 0 && d.talk.Turns[last].Card == "done") {
+		v.Home = &homeView{d.o.Home.Kept(), d.o.Home.Evenings()}
+	}
 	if at != "/" {
 		v.Note = d.told()
 	}
@@ -779,7 +801,11 @@ func (d *Desk) whys(m map[string][]string, of string) []whyView {
 }
 
 func (d *Desk) run(r *tidy.Run, one int) *runView {
-	v := &runView{ID: r.ID, When: day(r.At, d.o.Now()), Put: r.Count(tidy.Moved), Back: r.Count(tidy.Back),
+	when := day(r.At, d.o.Now())
+	if r.By == byItself {
+		when += ", by myself"
+	}
+	v := &runView{ID: r.ID, When: when, Put: r.Count(tidy.Moved), Back: r.Count(tidy.Back),
 		Stay: r.Count(tidy.Stayed), Lost: r.Count(tidy.Lost), Total: len(r.Moves), Name: d.o.Name}
 	at := map[string]int{}
 	why := map[string][]string{}
