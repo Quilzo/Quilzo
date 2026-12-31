@@ -439,8 +439,20 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 						blocking = append(blocking, gate.Finding{Detail: p.String()})
 					}
 				}
-				advisory, err = linksToNoPage(root, pages)
-				return blocking, advisory, err
+				if advisory, err = linksToNoPage(root, pages); err != nil {
+					return blocking, advisory, err
+				}
+				// And a booking part whose service is not there leads nowhere
+				// too: it went out in silence, and told every visitor that no
+				// bookings are taken.
+				setup, serr := loadBookingSetup(root)
+				if serr != nil {
+					return blocking, advisory, serr
+				}
+				for _, n := range public.WithoutService(setup, pages) {
+					advisory = append(advisory, gate.Finding{Page: n.Page, Detail: n.Say()})
+				}
+				return blocking, advisory, nil
 			},
 		},
 

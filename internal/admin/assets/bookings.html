@@ -12,7 +12,7 @@
 <p class="hint">It shows when each booking is and for what, never who: that stays here.</p>
 </section>{{end}}
 
-{{if .Unset}}<p class="notice" role="status">{{if .Rows}}This site takes no more bookings. Those made stand, by the clock of {{.Clock}}. To take them again, set{{else}}This site takes no bookings yet. Set{{end}} the hours and services below{{if not .CanSetup}}, which whoever may publish does{{end}}, then add a booking section to a page.</p>{{end}}
+{{if .Unset}}<p class="notice" role="status">{{if .Rows}}This site takes no more bookings. Those made stand, by the clock of {{.Clock}}. To take them again, set{{else}}This site takes no bookings yet. Set{{end}} the hours and services below{{if not .CanSetup}}, which whoever may publish does{{end}}, then choose the page people book on.</p>{{end}}
 {{if or .Rows (not .Unset)}}<section aria-labelledby="bookings-ahead">
 <h2 id="bookings-ahead">Booked</h2>
 {{if .Setup.Paused}}<p class="notice" role="status">Paused: no new bookings are taken, and those made stand.</p>{{end}}
@@ -89,6 +89,19 @@
 </section>
 {{end}}
 
+{{with .ToPlace}}<section aria-labelledby="bookings-place" class="card">
+<h2 id="bookings-place">Put it on a page</h2>
+<p>{{if eq (len .Services) 1}}{{(index .Services 0).Title}} is on no page yet, so nobody can book it.{{else}}{{len .Services}} services are on no page yet, so nobody can book them.{{end}}</p>
+<form method="post" action="/sections/edit" class="param-form">
+<input type="hidden" name="do" value="add"><input type="hidden" name="kind" value="booking"><input type="hidden" name="at" value="-1"><input type="hidden" name="then" value="change">
+{{if eq (len .Services) 1}}<input type="hidden" name="service" value="{{(index .Services 0).Name}}">{{else}}<label for="place-service">What</label>
+<select id="place-service" name="service">{{range .Services}}<option value="{{.Name}}">{{.Title}}</option>{{end}}</select>{{end}}
+<label for="place-page">On which page</label>
+<select id="place-page" name="page">{{range .Pages}}<option value="{{.}}">{{if eq . "index"}}The front page{{else}}{{.}}{{end}}</option>{{end}}</select>
+<div class="auto-controls"><button type="submit">Put it there</button></div>
+</form>
+<p class="hint">The free times go at the end of that page. You see it first, and visitors do once you publish.</p>
+</section>{{end}}
 {{template "tell-me" .Tell}}
 
 {{if .CanSetup}}<section aria-labelledby="bookings-setup">

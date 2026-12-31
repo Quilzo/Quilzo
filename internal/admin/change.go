@@ -82,6 +82,8 @@ type changeField struct {
 	Look bool `json:"look,omitempty"`
 	// Card is which entry it is in, counted from 1, 0 for the part itself.
 	Card int `json:"card,omitempty"`
+	// Choices are all that it can say, for one that is chosen.
+	Choices []fieldChoice `json:"choices,omitempty"`
 	// Alt is the words this page has for a picture, and AltPath where they are.
 	AltPath string `json:"alt,omitempty"`
 }
@@ -191,6 +193,7 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			if c.Kind == "picture" {
 				c.AltPath = c.Path[:strings.LastIndexByte(c.Path, '.')+1] + "alt"
 			}
+			c.Choices = s.choicesFor(kind, f.Path, f.Value)
 			part.Fields = append(part.Fields, c)
 		}
 		st.Parts = append(st.Parts, part)
@@ -454,6 +457,9 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 				return out, err
 			}
 		}
+		if value, err = s.oneOfOurs(at.where, value); err != nil {
+			return out, err
+		}
 		if !leadsSomewhere(at.path, value) {
 			return out, errNoSuchLink
 		}
@@ -558,7 +564,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			if len(site.PartsOf(name, pages[name], pages)) >= section.MaxSections {
 				return out, fmt.Errorf("this page has %d parts, which is as many as fit. Make another page for the rest", section.MaxSections)
 			}
-			next, err = section.Insert(pages[name], kind, place)
+			next, err = section.InsertWith(pages[name], kind, place, s.siteOwn(pages[name], kind, ""))
 			out.Say = fmt.Sprintf("“%s” is on the page. Change its words to yours.", section.PlainOf(kind).Name)
 		}
 		out.At = at.n + 1
@@ -602,6 +608,9 @@ func (s *Server) setFields(name, target string, pages map[string]any, form url.V
 				return nil, 0, err
 			}
 		}
+		if value, err = s.oneOfOurs(at.where, value); err != nil {
+			return nil, 0, err
+		}
 		if !leadsSomewhere(at.path, value) {
 			return nil, 0, errNoSuchLink
 		}
@@ -611,6 +620,23 @@ func (s *Server) setFields(name, target string, pages map[string]any, form url.V
 		set++
 	}
 	return next, set, nil
+}
+
+// oneOfOurs is a value that names something of the site's own, a service to
+// book, by the name it is kept under, or what there is to choose from instead.
+func (s *Server) oneOfOurs(at section.Spot, value string) (string, error) {
+	there := s.choicesFor(at.Kind, at.Field, "")
+	if len(there) == 0 || value == "" {
+		return value, nil
+	}
+	if svc, ok := s.bookable().Called(value); ok {
+		return svc.Name, nil
+	}
+	var names []string
+	for _, c := range there[1:] {
+		names = append(names, c.Label)
+	}
+	return "", fmt.Errorf("that is none of the services people can book. There is: %s. Others are added under Bookings", strings.Join(names, ", "))
 }
 
 var errNoSuchLink = errors.New("that address cannot be linked to. A link goes to a page of yours, like /contact, to a website, like https://example.com, or to tel: or mailto:")

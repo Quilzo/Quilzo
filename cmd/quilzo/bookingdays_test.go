@@ -190,3 +190,50 @@ func TestAFirstSetupStartsFromTheHoursGiven(t *testing.T) {
 		t.Errorf("starts from %+v", first)
 	}
 }
+
+// A booking part names a service there is when it is added, and a publish says
+// of one whose service is gone that it leads nowhere.
+func TestAPublishSaysThatAServiceIsMissing(t *testing.T) {
+	root, _ := siteStore(t)
+	t.Cleanup(func(old *out.Writer) func() { return func() { w = old } }(w))
+	w = &out.Writer{Mode: out.Human, Out: io.Discard, Err: io.Discard}
+	if err := saveBookingSetup(root, everyDay(), asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	liveWith(t, root, map[string]any{"visit": map[string]any{"title": "Visit"}})
+	for range 2 {
+		if err := cmdSection(root, []string{"add", "visit", "booking"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := openEncrypted(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := func() (all string) {
+		for _, c := range contentGates(root, s, "", "templates") {
+			if c.Name != "navigation" {
+				continue
+			}
+			blocking, advice, err := c.Run()
+			if err != nil || len(blocking) > 0 {
+				t.Fatalf("%v %v", blocking, err)
+			}
+			for _, f := range advice {
+				all += f.String() + "\n"
+			}
+		}
+		return all
+	}
+	if got := said(); strings.Contains(got, "booking part") {
+		t.Errorf("said of services that are there: %s", got)
+	}
+	less := everyDay()
+	less.Services = less.Services[:1]
+	if err := saveBookingSetup(root, less, asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(); strings.Count(got, "booking part") != 1 || !strings.Contains(got, "“nails”") {
+		t.Errorf("said: %s", got)
+	}
+}

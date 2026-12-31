@@ -183,7 +183,9 @@
 {{define "editfield"}}
 <p class="field">
   <label for="f-{{.Path}}">{{.Label}}</label>
-  {{if .Long}}
+  {{if .Choices}}{{$now := .Value}}
+  <select id="f-{{.Path}}" name="v.{{.Path}}">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $now}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+  {{else if .Long}}
   {{/* The line break after the start tag is the one a browser drops, so the value keeps its own. */}}
   <textarea id="f-{{.Path}}" name="v.{{.Path}}" rows="4" spellcheck="true">
 {{.Value}}</textarea>
@@ -193,6 +195,7 @@
     {{if .Suggest}}list="listing-names"{{end}}{{if .Icon}}list="icon-names" aria-describedby="h-{{.Path}}"{{end}}
     spellcheck="false">
   {{end}}
+  {{if .NoService}}<span class="hint">Nothing can be booked yet. Say what can under <a href="/bookings">Bookings</a>, then choose it here.</span>{{end}}
   {{if .Icon}}<span class="hint" id="h-{{.Path}}">A name from the site's icon set, such as bolt, shield or schedule; drawn in the theme's icon style. Empty for none.</span>{{end}}
   {{if .Media}}
   <span class="filefield">

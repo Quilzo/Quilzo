@@ -231,6 +231,34 @@ func (s *Setup) Service(name string) (Service, bool) {
 	return Service{}, false
 }
 
+// Called finds a service by its name, or by its title as people say it.
+func (s *Setup) Called(v string) (Service, bool) {
+	v = strings.TrimSpace(v)
+	if sv, ok := s.Service(v); ok {
+		return sv, true
+	}
+	for _, sv := range s.Services {
+		if strings.EqualFold(sv.Title, v) {
+			return sv, true
+		}
+	}
+	return Service{}, false
+}
+
+// NextFor is the service for one more booking section on a page that books some
+// already: the first it has none of yet.
+func (s *Setup) NextFor(booked []string) (Service, bool) {
+	for _, sv := range s.Services {
+		if !slices.Contains(booked, sv.Name) {
+			return sv, true
+		}
+	}
+	if len(s.Services) == 0 {
+		return Service{}, false
+	}
+	return s.Services[0], true
+}
+
 // Fault is one thing wrong with a setup: where, and what to do about it. One
 // list of them is said on the command line and beside the boxes of the form.
 type Fault struct {

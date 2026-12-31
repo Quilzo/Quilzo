@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -257,6 +258,12 @@ func zoneLabel(zone string) string {
 
 // bookingsOnPage names the services a page takes bookings for.
 func bookingsOnPage(body any) []string {
+	return slices.DeleteFunc(bookingParts(body), func(service string) bool { return service == "" })
+}
+
+// bookingParts is the service each booking section of a page names, "" where
+// one names none.
+func bookingParts(body any) []string {
 	m, ok := body.(map[string]any)
 	if !ok {
 		return nil
@@ -266,9 +273,38 @@ func bookingsOnPage(body any) []string {
 	for _, s := range sections {
 		sec, _ := s.(map[string]any)
 		if b, ok := sec["booking"].(map[string]any); ok {
-			if name, _ := b["service"].(string); name != "" {
-				out = append(out, name)
+			name, _ := b["service"].(string)
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// NotOffered is a part of a page with times for a service there is none of:
+// people who open the page read that no bookings are taken.
+type NotOffered struct{ Page, Service string }
+
+// Say is that in words, with what to do about it.
+func (n NotOffered) Say() string {
+	service := "no service"
+	if n.Service != "" {
+		service = "“" + n.Service + "”"
+	}
+	return "The booking part on " + n.Page + " names " + service + ", which is none that can be booked, so people read there that " +
+		"bookings are not taken. Choose a service in the part, or add it under Bookings."
+}
+
+// WithoutService is every such part of these pages.
+func WithoutService(setup *booking.Setup, pages map[string]any) []NotOffered {
+	var out []NotOffered
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		for _, service := range bookingParts(pages[name]) {
+			if setup != nil {
+				if _, ok := setup.Service(service); ok {
+					continue
+				}
 			}
+			out = append(out, NotOffered{name, service})
 		}
 	}
 	return out

@@ -146,6 +146,12 @@
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul>
 </div>
 {{end}}
+{{if .NoService}}
+<div class="card warn">
+  {{range .NoService}}<p>{{.}}</p>{{end}}
+  <p class="hint">Nothing stops you from publishing. The services are under <a href="/bookings">Bookings</a>.</p>
+</div>
+{{end}}
 <h1>Review</h1>
 
 {{if .Saved}}<p class="notice ok" role="status">Saved <strong>{{.Saved}}</strong> to the draft.</p>{{end}}

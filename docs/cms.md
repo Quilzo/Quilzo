@@ -1000,14 +1000,19 @@ found**. Hours are read as people write them, `9-5` or `9:00-12:30,
 13:30-17:00`, and money too, `£10`; a service needs a title and the minutes it
 takes, and its short name is made from the title. If something cannot be kept,
 the form comes back with everything you typed and says beside each box what to
-change. From the command line it is a file:
+change. Then **Put it on a page** asks which page, and puts the free times at
+its end for you to look at and publish. From the command line it is a file:
 
 ```bash
 quilzo booking example > bookings.json    # hours, closed dates, services
 quilzo booking setup bookings.json
+quilzo section add contact booking        # the free times, on a page
 ```
 
-and a `booking` section naming a service on any page. The free times are worked
+A booking section names a service: a new one takes the first the page has no
+times for yet, and another is chosen from a list. If a section names a service
+that is not there, people read on that page that no bookings are taken, so
+Review and `quilzo publish` say so before it goes out. The free times are worked
 out when the page is asked for: within the hours, in the site's own time zone
 and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
