@@ -2131,3 +2131,752 @@ hi यह ईमेल पता नहीं है। ऐसा लिखे�
 ne यो इमेल ठेगाना होइन। यसरी लेख्नुहोस्: you@example.com।
 zh 这不是电子邮箱地址。请按此格式填写：you@example.com。
 ja メールアドレスではありません。you@example.com のように入力してください。
+
+# What an app's part of a page says, and what a page says after a sign-up. The
+# long ones with no language under them are marked as English for now.
+
+a: Sign in to take part
+es Inicie sesión para participar
+fr Connectez-vous pour participer
+de Melden Sie sich an, um mitzumachen
+it Accedi per partecipare
+pt Inicie sessão para participar
+nl Log in om mee te doen
+pl Zaloguj się, aby wziąć udział
+ar سجّل الدخول للمشاركة
+hi भाग लेने के लिए साइन इन करें
+ne सहभागी हुन साइन इन गर्नुहोस्
+zh 登录后即可参与
+ja 参加するにはサインインしてください
+
+a: Sign in to see this
+es Inicie sesión para ver esto
+fr Connectez-vous pour voir ceci
+de Melden Sie sich an, um das zu sehen
+it Accedi per vederlo
+pt Inicie sessão para ver isto
+nl Log in om dit te zien
+pl Zaloguj się, aby to zobaczyć
+ar سجّل الدخول لرؤية هذا
+hi इसे देखने के लिए साइन इन करें
+ne यो हेर्न साइन इन गर्नुहोस्
+zh 登录后即可查看
+ja 見るにはサインインしてください
+
+label: Find
+es Buscar
+fr Rechercher
+de Suchen
+it Cerca
+pt Pesquisar
+nl Zoeken
+pl Szukaj
+ar بحث
+hi खोजें
+ne खोज्नुहोस्
+zh 查找
+ja 検索
+
+label: Order
+es Orden
+fr Ordre
+de Reihenfolge
+it Ordine
+pt Ordem
+nl Volgorde
+pl Kolejność
+ar الترتيب
+hi क्रम
+ne क्रम
+zh 排序
+ja 並び順
+
+option: Newest first
+es Más recientes primero
+fr Les plus récents d’abord
+de Neueste zuerst
+it Prima i più recenti
+pt Mais recentes primeiro
+nl Nieuwste eerst
+pl Od najnowszych
+ar الأحدث أولاً
+hi नए पहले
+ne नयाँ पहिले
+zh 最新在前
+ja 新しい順
+
+option: Oldest first
+es Más antiguos primero
+fr Les plus anciens d’abord
+de Älteste zuerst
+it Prima i più vecchi
+pt Mais antigos primeiro
+nl Oudste eerst
+pl Od najstarszych
+ar الأقدم أولاً
+hi पुराने पहले
+ne पुराना पहिले
+zh 最早在前
+ja 古い順
+
+option: Any
+es Cualquiera
+fr Indifférent
+de Beliebig
+it Qualsiasi
+pt Qualquer
+nl Alle
+pl Dowolne
+ar الكل
+hi कोई भी
+ne जुनसुकै
+zh 不限
+ja すべて
+
+option: Choose one
+es Elija una opción
+fr Choisissez une option
+de Bitte wählen
+it Scegli un’opzione
+pt Escolha uma opção
+nl Kies er een
+pl Wybierz jedną opcję
+ar اختر واحداً
+hi एक चुनें
+ne एउटा छान्नुहोस्
+zh 请选择一项
+ja 1つ選んでください
+
+option: Not set
+es Sin definir
+fr Non défini
+de Nicht festgelegt
+it Non impostato
+pt Não definido
+nl Niet ingesteld
+pl Nie ustawiono
+ar غير محدد
+hi सेट नहीं है
+ne सेट गरिएको छैन
+zh 未设置
+ja 未設定
+
+button: Show
+es Mostrar
+fr Afficher
+de Anzeigen
+it Mostra
+pt Mostrar
+nl Tonen
+pl Pokaż
+ar عرض
+hi दिखाएँ
+ne देखाउनुहोस्
+zh 显示
+ja 表示
+
+button: Set
+es Definir
+fr Définir
+de Festlegen
+it Imposta
+pt Definir
+nl Instellen
+pl Ustaw
+ar تعيين
+hi सेट करें
+ne सेट गर्नुहोस्
+zh 设置
+ja 設定
+
+a: Show all
+es Mostrar todo
+fr Tout afficher
+de Alle anzeigen
+it Mostra tutto
+pt Mostrar tudo
+nl Alles tonen
+pl Pokaż wszystko
+ar عرض الكل
+hi सभी दिखाएँ
+ne सबै देखाउनुहोस्
+zh 显示全部
+ja すべて表示
+
+a: Show all {n1}
+es Mostrar todo ({1})
+fr Tout afficher ({1})
+de Alle anzeigen ({1})
+it Mostra tutto ({1})
+pt Mostrar tudo ({1})
+nl Alles tonen ({1})
+pl Pokaż wszystko ({1})
+ar عرض الكل ({1})
+hi सभी दिखाएँ ({1})
+ne सबै देखाउनुहोस् ({1})
+zh 显示全部（{1}）
+ja すべて表示（{1}）
+
+a: Show more
+es Mostrar más
+fr Afficher plus
+de Mehr anzeigen
+it Mostra altro
+pt Mostrar mais
+nl Meer tonen
+pl Pokaż więcej
+ar عرض المزيد
+hi और दिखाएँ
+ne थप देखाउनुहोस्
+zh 显示更多
+ja もっと見る
+
+a: Back to all of them
+es Volver a la lista
+fr Retour à la liste
+de Zurück zur Liste
+it Torna all’elenco
+pt Voltar à lista
+nl Terug naar de lijst
+pl Wróć do listy
+ar العودة إلى القائمة
+hi सूची पर वापस जाएँ
+ne सूचीमा फर्कनुहोस्
+zh 返回列表
+ja 一覧に戻る
+
+Nothing here fits what you asked for.
+es No hay nada que coincida con su búsqueda.
+fr Rien ne correspond à votre recherche.
+de Nichts passt zu Ihrer Suche.
+it Niente corrisponde alla tua ricerca.
+pt Nada corresponde à sua pesquisa.
+nl Niets komt overeen met uw zoekopdracht.
+pl Nic nie pasuje do wyszukiwania.
+ar لا شيء يطابق بحثك.
+hi आपकी खोज से कुछ मेल नहीं खाता।
+ne तपाईंको खोजसँग केही मेल खाएन।
+zh 没有符合条件的内容。
+ja 条件に合うものはありません。
+
+span: You
+es Usted
+fr Vous
+de Sie
+it Tu
+pt Você
+nl U
+pl Ty
+ar أنت
+hi आप
+ne तपाईं
+zh 您
+ja あなた
+
+span: Waits to be seen
+es Pendiente de revisión
+fr En attente de vérification
+de Wartet auf Prüfung
+it In attesa di controllo
+pt À espera de revisão
+nl Wacht op controle
+pl Czeka na sprawdzenie
+ar بانتظار المراجعة
+hi समीक्षा की प्रतीक्षा में
+ne समीक्षाको प्रतीक्षामा
+zh 等待审核
+ja 確認待ち
+
+span: Waits for you
+
+span: Not given
+es Sin indicar
+fr Non renseigné
+de Keine Angabe
+it Non indicato
+pt Não indicado
+nl Niet opgegeven
+pl Nie podano
+ar غير مذكور
+hi नहीं दिया गया
+ne दिइएको छैन
+zh 未填写
+ja 未入力
+
+span: taken away
+es eliminado
+fr supprimé
+de entfernt
+it rimosso
+pt removido
+nl verwijderd
+pl usunięto
+ar أُزيل
+hi हटाया गया
+ne हटाइयो
+zh 已移除
+ja 削除済み
+
+span: on a map, in a new tab
+es en un mapa, en una pestaña nueva
+fr sur une carte, dans un nouvel onglet
+de auf einer Karte, in einem neuen Tab
+it su una mappa, in una nuova scheda
+pt num mapa, num novo separador
+nl op een kaart, in een nieuw tabblad
+pl na mapie, w nowej karcie
+ar على خريطة، في علامة تبويب جديدة
+hi नक्शे पर, नए टैब में
+ne नक्सामा, नयाँ ट्याबमा
+zh 在地图上查看（新标签页）
+ja 地図で見る（新しいタブ）
+
+summary: The numbers
+es Los números
+fr Les chiffres
+de Die Zahlen
+it I numeri
+pt Os números
+nl De cijfers
+pl Liczby
+ar الأرقام
+hi संख्याएँ
+ne संख्याहरू
+zh 数据
+ja 数値
+
+summary: Change it
+es Cambiar
+fr Modifier
+de Ändern
+it Modifica
+pt Alterar
+nl Wijzigen
+pl Zmień
+ar تعديل
+hi बदलें
+ne परिवर्तन गर्नुहोस्
+zh 修改
+ja 変更する
+
+summary: Decide
+es Decidir
+fr Décider
+de Entscheiden
+it Decidi
+pt Decidir
+nl Beslissen
+pl Zdecyduj
+ar اتخاذ القرار
+hi निर्णय लें
+ne निर्णय गर्नुहोस्
+zh 作出决定
+ja 判断する
+
+summary: Delete it
+es Eliminar
+fr Supprimer
+de Löschen
+it Elimina
+pt Eliminar
+nl Verwijderen
+pl Usuń
+ar حذف
+hi हटाएँ
+ne मेटाउनुहोस्
+zh 删除
+ja 削除する
+
+button: Delete it
+es Eliminar
+fr Supprimer
+de Löschen
+it Elimina
+pt Eliminar
+nl Verwijderen
+pl Usuń
+ar حذف
+hi हटाएँ
+ne मेटाउनुहोस्
+zh 删除
+ja 削除する
+
+It is deleted for everybody, and cannot be brought back.
+es Se elimina para todos y no se puede recuperar.
+fr Ce sera supprimé pour tout le monde, sans retour possible.
+de Es wird für alle gelöscht und kann nicht wiederhergestellt werden.
+it Viene eliminato per tutti e non si può recuperare.
+pt É eliminado para todos e não pode ser recuperado.
+nl Het wordt voor iedereen verwijderd en kan niet worden teruggehaald.
+pl Zostanie usunięte dla wszystkich i nie da się tego przywrócić.
+ar سيُحذف لدى الجميع ولا يمكن استرجاعه.
+hi यह सभी के लिए हटा दिया जाएगा और वापस नहीं लाया जा सकता।
+ne यो सबैका लागि मेटिन्छ र फिर्ता ल्याउन सकिँदैन।
+zh 将为所有人删除，且无法恢复。
+ja 全員に対して削除され、元に戻せません。
+
+summary: How this is kept
+es Cómo se guarda
+fr Comment c’est conservé
+de Wie das aufbewahrt wird
+it Come viene conservato
+pt Como isto é guardado
+nl Hoe dit wordt bewaard
+pl Jak to jest przechowywane
+ar كيف يُحفظ هذا
+hi इसे कैसे रखा जाता है
+ne यो कसरी राखिन्छ
+zh 如何保存
+ja 保存のしかた
+
+summary: What it said before
+es Versiones anteriores
+fr Versions précédentes
+de Frühere Fassungen
+it Versioni precedenti
+pt Versões anteriores
+nl Eerdere versies
+pl Poprzednie wersje
+ar النسخ السابقة
+hi पिछले संस्करण
+ne अघिल्ला संस्करणहरू
+zh 以前的版本
+ja 以前の内容
+
+button: Print or save as PDF
+es Imprimir o guardar como PDF
+fr Imprimer ou enregistrer en PDF
+de Drucken oder als PDF speichern
+it Stampa o salva come PDF
+pt Imprimir ou guardar como PDF
+nl Afdrukken of opslaan als pdf
+pl Drukuj lub zapisz jako PDF
+ar طباعة أو حفظ بصيغة PDF
+hi प्रिंट करें या PDF के रूप में सहेजें
+ne प्रिन्ट गर्नुहोस् वा PDF मा सुरक्षित गर्नुहोस्
+zh 打印或另存为 PDF
+ja 印刷または PDF で保存
+
+a: Print them, or save as PDF
+es Imprimir o guardar como PDF
+fr Imprimer ou enregistrer en PDF
+de Drucken oder als PDF speichern
+it Stampa o salva come PDF
+pt Imprimir ou guardar como PDF
+nl Afdrukken of opslaan als pdf
+pl Drukuj lub zapisz jako PDF
+ar طباعة أو حفظ بصيغة PDF
+hi प्रिंट करें या PDF के रूप में सहेजें
+ne प्रिन्ट गर्नुहोस् वा PDF मा सुरक्षित गर्नुहोस्
+zh 打印或另存为 PDF
+ja 印刷または PDF で保存
+
+button: Remind me on this device
+es Recordármelo en este dispositivo
+fr Me le rappeler sur cet appareil
+de Auf diesem Gerät erinnern
+it Ricordamelo su questo dispositivo
+pt Lembrar-me neste dispositivo
+nl Herinner mij op dit apparaat
+pl Przypomnij mi na tym urządzeniu
+ar ذكّرني على هذا الجهاز
+hi मुझे इस डिवाइस पर याद दिलाएँ
+ne मलाई यो उपकरणमा सम्झाउनुहोस्
+zh 在此设备上提醒我
+ja この端末で知らせる
+
+button: Clear
+es Borrar
+fr Effacer
+de Leeren
+it Cancella
+pt Limpar
+nl Wissen
+pl Wyczyść
+ar مسح
+hi साफ़ करें
+ne खाली गर्नुहोस्
+zh 清除
+ja 消去
+
+button: Scan
+es Escanear
+fr Scanner
+de Scannen
+it Scansiona
+pt Digitalizar
+nl Scannen
+pl Skanuj
+ar مسح ضوئي
+hi स्कैन करें
+ne स्क्यान गर्नुहोस्
+zh 扫描
+ja スキャン
+
+button: Use where I am
+es Usar mi ubicación
+fr Utiliser ma position
+de Meinen Standort verwenden
+it Usa la mia posizione
+pt Usar a minha localização
+nl Mijn locatie gebruiken
+pl Użyj mojej lokalizacji
+ar استخدام موقعي
+hi मेरा स्थान उपयोग करें
+ne मेरो स्थान प्रयोग गर्नुहोस्
+zh 使用我的位置
+ja 現在地を使う
+
+label: Or type your name
+es O escriba su nombre
+fr Ou écrivez votre nom
+de Oder schreiben Sie Ihren Namen
+it Oppure scrivi il tuo nome
+pt Ou escreva o seu nome
+nl Of typ uw naam
+pl Albo wpisz swoje imię i nazwisko
+ar أو اكتب اسمك
+hi या अपना नाम लिखें
+ne वा आफ्नो नाम लेख्नुहोस्
+zh 或输入您的姓名
+ja または名前を入力
+
+label: Take it away
+es Quitar
+fr Retirer
+de Entfernen
+it Rimuovi
+pt Remover
+nl Weghalen
+pl Usuń
+ar إزالة
+hi हटाएँ
+ne हटाउनुहोस्
+zh 移除
+ja 削除する
+
+Added.
+es Añadido.
+fr Ajouté.
+de Hinzugefügt.
+it Aggiunto.
+pt Adicionado.
+nl Toegevoegd.
+pl Dodano.
+ar تمت الإضافة.
+hi जोड़ा गया।
+ne थपियो।
+zh 已添加。
+ja 追加しました。
+
+Saved.
+es Guardado.
+fr Enregistré.
+de Gespeichert.
+it Salvato.
+pt Guardado.
+nl Opgeslagen.
+pl Zapisano.
+ar تم الحفظ.
+hi सहेजा गया।
+ne सुरक्षित गरियो।
+zh 已保存。
+ja 保存しました。
+
+Deleted.
+es Eliminado.
+fr Supprimé.
+de Gelöscht.
+it Eliminato.
+pt Eliminado.
+nl Verwijderd.
+pl Usunięto.
+ar تم الحذف.
+hi हटाया गया।
+ne मेटाइयो।
+zh 已删除。
+ja 削除しました。
+
+Added. A person looks at it before others see it.
+es Añadido. Una persona lo revisa antes de que lo vean los demás.
+fr Ajouté. Une personne le vérifie avant que les autres le voient.
+de Hinzugefügt. Jemand sieht es sich an, bevor andere es sehen.
+it Aggiunto. Una persona lo controlla prima che gli altri lo vedano.
+pt Adicionado. Uma pessoa verifica-o antes de os outros o verem.
+nl Toegevoegd. Iemand bekijkt het voordat anderen het zien.
+pl Dodano. Ktoś to sprawdzi, zanim zobaczą to inni.
+ar تمت الإضافة. سيراجعها شخص قبل أن يراها الآخرون.
+ne थपियो। अरूले देख्नुअघि एक जनाले यसलाई हेर्नेछ।
+zh 已添加。经人工查看后，其他人才能看到。
+ja 追加しました。ほかの人に表示される前に担当者が確認します。
+
+The list changed just now.
+es La lista acaba de cambiar.
+fr La liste vient de changer.
+de Die Liste hat sich gerade geändert.
+it L’elenco è appena cambiato.
+pt A lista acabou de mudar.
+nl De lijst is net gewijzigd.
+pl Lista właśnie się zmieniła.
+ar تغيّرت القائمة للتو.
+hi सूची अभी बदली है।
+ne सूची भर्खरै परिवर्तन भयो।
+zh 列表刚刚更新。
+ja 一覧が更新されました。
+
+The numbers changed just now.
+es Los números acaban de cambiar.
+fr Les chiffres viennent de changer.
+de Die Zahlen haben sich gerade geändert.
+it I numeri sono appena cambiati.
+pt Os números acabaram de mudar.
+nl De cijfers zijn net gewijzigd.
+pl Liczby właśnie się zmieniły.
+ar تغيّرت الأرقام للتو.
+hi संख्याएँ अभी बदली हैं।
+ne संख्याहरू भर्खरै परिवर्तन भए।
+zh 数据刚刚更新。
+ja 数値が更新されました。
+
+This changed just now.
+es Esto acaba de cambiar.
+fr Ceci vient de changer.
+de Das hat sich gerade geändert.
+it Questo è appena cambiato.
+pt Isto acabou de mudar.
+nl Dit is net gewijzigd.
+pl To właśnie się zmieniło.
+ar تغيّر هذا للتو.
+hi यह अभी बदला है।
+ne यो भर्खरै परिवर्तन भयो।
+zh 此内容刚刚更新。
+ja 更新されました。
+
+This could not be read just now. Please try again soon.
+es No se ha podido leer en este momento. Vuelva a intentarlo en breve.
+fr Impossible de lire ceci pour le moment. Réessayez bientôt.
+de Das konnte gerade nicht gelesen werden. Bitte versuchen Sie es bald noch einmal.
+it Non è stato possibile leggerlo adesso. Riprova tra poco.
+pt Não foi possível ler isto agora. Tente novamente em breve.
+nl Dit kon nu niet worden gelezen. Probeer het straks opnieuw.
+pl Nie udało się tego teraz odczytać. Spróbuj ponownie za chwilę.
+ar تعذّرت قراءة هذا الآن. حاول مرة أخرى بعد قليل.
+zh 暂时无法读取。请稍后再试。
+ja 今は読み込めませんでした。しばらくしてからもう一度お試しください。
+
+The newest are here. To choose an older one, open it and add this from there.
+
+~Choosing one puts it in place of this one.
+
+Made-up numbers, to show how it looks. What people keep is counted here once this is published.
+
+Made-up rows, to show how it looks. What people add is here once this is published.
+
+There is no connection, so what is here cannot be shown. You can still add: it waits on this device and is sent when there is one.
+
+a: {n1} wait for you to decide
+es {1} pendientes de su decisión
+fr {1} en attente de votre décision
+de {1} warten auf Ihre Entscheidung
+it {1} in attesa della tua decisione
+pt {1} à espera da sua decisão
+nl {1} wachten op uw beslissing
+pl Do Twojej decyzji: {1}
+ar بانتظار قرارك: {1}
+hi आपके निर्णय की प्रतीक्षा में: {1}
+ne तपाईंको निर्णयको प्रतीक्षामा: {1}
+zh {1} 项等待您决定
+ja 判断待ち：{1}件
+
+a: {n1} waits for you to decide
+es {1} pendiente de su decisión
+fr {1} en attente de votre décision
+de {1} wartet auf Ihre Entscheidung
+it {1} in attesa della tua decisione
+pt {1} à espera da sua decisão
+nl {1} wacht op uw beslissing
+pl Do Twojej decyzji: {1}
+ar بانتظار قرارك: {1}
+hi आपके निर्णय की प्रतीक्षा में: {1}
+ne तपाईंको निर्णयको प्रतीक्षामा: {1}
+zh {1} 项等待您决定
+ja 判断待ち：{1}件
+
+Those that wait for you to decide.
+
+th: Whose
+
+th: Change
+
+~could not be read, so what is shown here is not everything.
+
+That is not here any more, or is not shown to you.
+
+This part works on the site itself, and not in a copy of it.
+
+Nothing is kept here yet.
+
+What people keep here is shown once it is published.
+
+~This cannot be shown:
+
+What is here is shown when there is a connection.
+
+This could not be drawn just now.
+
+This could not be worked out just now.
+
+There are too few people to show this yet.
+
+Sign here with a finger or a mouse
+
+~We keep it until you delete it, or your account.
+
+~Your name is shown with it.
+
+That does not look like an email address. Check it and try again.
+es Eso no parece una dirección de correo electrónico. Revísela y vuelva a intentarlo.
+fr Cela ne ressemble pas à une adresse e-mail. Vérifiez-la et réessayez.
+de Das sieht nicht nach einer E-Mail-Adresse aus. Bitte prüfen Sie sie und versuchen Sie es noch einmal.
+it Non sembra un indirizzo email. Controllalo e riprova.
+pt Isso não parece um endereço de email. Verifique-o e tente novamente.
+nl Dat lijkt niet op een e-mailadres. Kijk het na en probeer het opnieuw.
+pl To nie wygląda na adres e-mail. Sprawdź go i spróbuj ponownie.
+ar لا يبدو هذا عنوان بريد إلكتروني. تحقق منه وحاول مرة أخرى.
+hi यह ईमेल पता नहीं लगता। इसे जाँचें और फिर कोशिश करें।
+ne यो इमेल ठेगाना जस्तो देखिँदैन। जाँच्नुहोस् र फेरि प्रयास गर्नुहोस्।
+zh 这看起来不是电子邮件地址。请检查后重试。
+ja メールアドレスの形ではないようです。確認して、もう一度お試しください。
+
+Sign-ups are not being taken just now. Please try again later.
+es Ahora mismo no se admiten suscripciones. Vuelva a intentarlo más tarde.
+fr Les inscriptions sont fermées pour le moment. Réessayez plus tard.
+de Anmeldungen sind gerade nicht möglich. Bitte versuchen Sie es später noch einmal.
+it Le iscrizioni non sono aperte in questo momento. Riprova più tardi.
+pt De momento não são aceites inscrições. Tente novamente mais tarde.
+nl Aanmelden kan nu niet. Probeer het later opnieuw.
+pl Zapisy są teraz niedostępne. Spróbuj ponownie później.
+ar الاشتراك غير متاح حالياً. حاول مرة أخرى لاحقاً.
+zh 目前无法订阅。请稍后再试。
+ja 現在、登録を受け付けていません。あとでもう一度お試しください。
+
+That sign-up was not accepted.
+es No se ha aceptado la suscripción.
+fr Cette inscription n’a pas été acceptée.
+de Diese Anmeldung wurde nicht angenommen.
+it L’iscrizione non è stata accettata.
+pt A inscrição não foi aceite.
+nl Deze aanmelding is niet aangenomen.
+pl Zapis nie został przyjęty.
+ar لم يُقبل الاشتراك.
+zh 订阅未被接受。
+ja 登録は受け付けられませんでした。
+
+Thank you. If that address is not subscribed yet, a link to confirm it is on its way: nothing is sent until you press the button on the page it opens.
+es Gracias. Si esa dirección aún no está suscrita, le llegará un enlace para confirmarla: no se envía nada hasta que pulse el botón de la página que se abre.
+fr Merci. Si cette adresse n’est pas encore inscrite, un lien de confirmation est en route : rien n’est envoyé tant que vous n’avez pas appuyé sur le bouton de la page qu’il ouvre.
+de Danke. Wenn diese Adresse noch nicht angemeldet ist, ist ein Link zur Bestätigung unterwegs: Es wird nichts verschickt, bis Sie auf der Seite, die sich öffnet, auf den Knopf drücken.
+it Grazie. Se quell’indirizzo non è ancora iscritto, sta arrivando un link per confermarlo: non viene inviato nulla finché non premi il pulsante nella pagina che si apre.
+pt Obrigado. Se esse endereço ainda não estiver inscrito, vai receber uma ligação para o confirmar: nada é enviado até carregar no botão da página que se abre.
+nl Bedankt. Als dat adres nog niet is aangemeld, is er een link onderweg om het te bevestigen: er wordt niets verstuurd totdat u op de knop drukt op de pagina die opent.
+pl Dziękujemy. Jeśli ten adres nie jest jeszcze zapisany, wysłaliśmy link do potwierdzenia: nic nie zostanie wysłane, dopóki nie naciśniesz przycisku na stronie, którą otwiera.

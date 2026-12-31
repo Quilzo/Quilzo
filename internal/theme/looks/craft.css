@@ -69,7 +69,8 @@ blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
 }
 /* The last thing said. */
 .section:has(> .wrap > .section-head.center > .actions) { background: var(--on-primary-container); color: var(--primary-container); margin: 0 clamp(.5rem, 1.2vw, 1.25rem) clamp(.5rem, 1.2vw, 1.25rem); border-radius: calc(var(--radius-xl) * 1.4); padding-block: clamp(5rem, 11vw, 11rem); }
-.section-head.center { max-width: 58rem; margin-bottom: 0; }
+.section-head.center { max-width: 58rem; }
+.section-head.center:has(> .actions) { margin-bottom: 0; }
 .section:has(> .wrap > .section-head.center > .actions) .lead { color: inherit; }
 .section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--primary-container); color: var(--on-primary-container); }
 .site-footer { background: transparent; border: 0; padding-block: 2.5rem 3rem; }

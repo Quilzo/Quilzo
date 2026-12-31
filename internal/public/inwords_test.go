@@ -6,11 +6,14 @@ package public
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/markup"
+	"github.com/quilzo/quilzo/internal/phrase"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/starter"
@@ -67,6 +70,67 @@ func TestAPageInAnotherLanguageSpeaksIt(t *testing.T) {
 	st.Layouts = render.OneLayout(strings.Replace(now["page"], `lang="{{ page.lang | default:en }}"`, `lang="es"`, 1))
 	if body := get(st, "/order", nil).Body.String(); !strings.Contains(body, ">Saltar al contenido principal</a>") {
 		t.Error("a site in one language is not spoken in it")
+	}
+}
+
+// What the program itself draws into a page has its words in the table too:
+// the part of an app, what it says when something is done or is not, and what
+// a page says after a sign-up. The test of the layouts does not see them, and
+// "Sign in to take part" was read out by the rules of every language.
+func TestEveryWordDrawnIntoAPageIsInTheTable(t *testing.T) {
+	src, err := os.ReadFile("appdata.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, word := regexp.MustCompile(`\{\{.*?\}\}`), regexp.MustCompile(`[A-Za-z]{2}`)
+	// A sentence with a number in it is looked for with one.
+	page := strings.ReplaceAll(string(src), "{{.Waiting}} wait", "3 wait")
+	page = strings.ReplaceAll(page, "Show all {{.Total}}", "Show all 3")
+	page = action.ReplaceAllString(page, "\x01")
+	in := ""
+	for p := range markup.Pieces(page) {
+		raw := page[p.From:p.To]
+		switch p.Kind {
+		case markup.Open:
+			if !markup.Empty(p.Name) {
+				in = p.Name
+			}
+		case markup.Close:
+			in = ""
+		case markup.Text:
+			for _, text := range strings.Split(raw, "\x01") {
+				text = strings.TrimSpace(strings.TrimPrefix(text, "."))
+				// "No" may be what somebody wrote, and ", for" stands
+				// between two of the owner's own names.
+				if word.MatchString(text) && text != "No" && text != ", for" && !phrase.Has(in, text) {
+					t.Errorf("an app says %q in <%s>, which internal/phrase/words.txt does not have", text, in)
+				}
+			}
+		}
+	}
+	var says []string
+	for _, all := range []map[string]string{appDone, newsletterMessages, newsletterProblems} {
+		for _, text := range all {
+			says = append(says, text)
+		}
+	}
+	said := regexp.MustCompile(`(?:appSays\(|\.Problem = |\.Empty = |SignInSays = .*?, |data-live-says=)"([A-Z][^"%]+)"`)
+	for _, name := range []string{"appdata.go", "appchart.go", "appaway.go", "appdata.html"} {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range said.FindAllStringSubmatch(string(src), -1) {
+			says = append(says, m[1])
+		}
+	}
+	if len(says) < 20 {
+		t.Fatalf("only %d sentences were found", len(says))
+	}
+	for _, text := range says {
+		if text = strings.TrimSpace(text); !phrase.Has("a", text) && !phrase.Has("p", text) {
+			t.Errorf("a page says %q, which internal/phrase/words.txt does not have", text)
+		}
 	}
 }
 

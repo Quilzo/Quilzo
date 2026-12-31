@@ -26,6 +26,7 @@ import (
 	"sync"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/markup"
 )
@@ -104,7 +105,8 @@ var all = sync.OnceValue(func() table {
 
 // inElement are the elements a phrase may be kept to.
 var inElement = map[string]bool{"a": true, "button": true, "legend": true, "label": true, "h2": true,
-	"dt": true, "dd": true, "strong": true, "nav": true, "title": true, "summary": true, "section": true, "span": true, "p": true}
+	"dt": true, "dd": true, "strong": true, "nav": true, "title": true, "summary": true, "section": true, "span": true, "p": true,
+	"option": true, "th": true}
 
 // language is the column of the table for a language, and "" for English.
 // Chinese is written in two ways, and the table has the one.
@@ -216,6 +218,7 @@ func In(page, lang string) string {
 	b.Grow(len(page) + len(page)/16)
 	done, skip, depth := 0, "", 0
 	var open []string
+	var last markup.Piece
 	for p := range markup.Pieces(page) {
 		raw := page[p.From:p.To]
 		if p.Name == "bdi" {
@@ -226,6 +229,7 @@ func In(page, lang string) string {
 			if !markup.Empty(p.Name) {
 				open = append(open, p.Name)
 			}
+			last = p
 			if skip != "" {
 				if p.Name == skip {
 					depth++
@@ -237,14 +241,12 @@ func In(page, lang string) string {
 				skip, depth = p.Name, 1
 				continue
 			}
-			// A part's name is all of a label or nothing here: an attribute
-			// cannot be marked as another language.
-			if p.Name == "nav" || p.Name == "section" {
-				if m := labelled.Std().FindStringSubmatchIndex(raw); m != nil {
-					if is, _, ok := say(lang, p.Name, html.UnescapeString(raw[m[2]:m[3]])); ok {
-						b.WriteString(page[done:p.From+m[2]] + html.EscapeString(is))
-						done = p.From + m[3]
-					}
+			// A name in an attribute is put in the language or left: an
+			// attribute cannot be marked as another one.
+			for _, m := range labelled.Std().FindAllStringSubmatchIndex(raw, -1) {
+				if is, _, ok := say(lang, p.Name, html.UnescapeString(raw[m[2]:m[3]])); ok {
+					b.WriteString(page[done:p.From+m[2]] + html.EscapeString(is))
+					done = p.From + m[3]
 				}
 			}
 		case markup.Close:
@@ -267,6 +269,14 @@ func In(page, lang string) string {
 			if len(open) > 0 {
 				in = open[len(open)-1]
 			}
+			if in == "option" && last.To == p.From && done < last.To {
+				// Nothing can stand round the words of a choice, so the
+				// choice itself says which language they are in.
+				if _, ours, have := say(lang, in, html.UnescapeString(strings.TrimSpace(raw))); ours && !have {
+					b.WriteString(page[done:last.To-1] + ` lang="en">`)
+					done = last.To
+				}
+			}
 			is, changed := spoken(lang, in, raw)
 			if changed {
 				b.WriteString(page[done:p.From] + is)
@@ -283,7 +293,7 @@ func In(page, lang string) string {
 var (
 	hasLang  = lazyre.New(`(?i)\slang\s*=`)
 	pageLang = lazyre.New(`(?i)\slang\s*=\s*["']?([A-Za-z0-9-]+)`)
-	labelled = lazyre.New(`(?i)\saria-label="([^"]*)"`)
+	labelled = lazyre.New(`(?i)\s(?:aria-label|data-live-says)="([^"]*)"`)
 )
 
 // spoken is the markup of a text with its phrase put into the language.
@@ -308,7 +318,9 @@ func spoken(lang, in, raw string) (string, bool) {
 		return lead + english(trimmed) + tail, true
 	}
 	// What stands in a row, a date and a place and a price, is each on its own.
+	// In a line that runs from right to left £60 would come out as 60£.
 	parts, any := strings.Split(text, " · "), false
+	apart := len(parts) > 1 && i18n.Locale(lang).Dir() == "rtl"
 	for i, part := range parts {
 		is, ours, have := say(lang, in, part)
 		switch {
@@ -318,6 +330,9 @@ func spoken(lang, in, raw string) (string, bool) {
 			is = html.EscapeString(is)
 		default:
 			is = english(html.EscapeString(part))
+		}
+		if apart && !ours {
+			is = "<bdi>" + is + "</bdi>"
 		}
 		parts[i], any = is, any || ours
 	}

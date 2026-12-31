@@ -5,6 +5,7 @@ package starter
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -244,4 +245,79 @@ func TestAFormHelpsWhoeverFillsItIn(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Nothing that stays at the top of the window is drawn over the link that
+// skips it, nor over what a keyboard moves to: in every style, and in the
+// layout for documentation, which has such a header too.
+func TestNoHeaderCoversWhatAKeyboardReaches(t *testing.T) {
+	level := regexp.MustCompile(`z-index:\s*(\d+)`)
+	for style, css := range everyStyle(t) {
+		skip, over := 0, 0
+		for _, rule := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(cssComment.ReplaceAllString(css, ""), -1) {
+			m := level.FindStringSubmatch(rule[2])
+			if m == nil {
+				continue
+			}
+			n, _ := strconv.Atoi(m[1])
+			if sel := strings.TrimSpace(rule[1]); sel == ".skip" {
+				skip = n
+			} else if n > over {
+				over = n
+			}
+		}
+		if skip <= over {
+			t.Errorf("the %s style draws something at %d over the skip link at %d", style, over, skip)
+		}
+		if strings.Contains(cssComment.ReplaceAllString(strings.TrimSuffix(css, Readers()), ""), "position: sticky; top: 0") && !strings.Contains(css, "scroll-padding-top: 7rem") {
+			t.Errorf("in the %s style the header covers what is moved to", style)
+		}
+	}
+	if now, _ := Layouts(); !strings.Contains(now["docs"], "site-header is-sticky") {
+		t.Error("the documentation's header is not the one these rules are for")
+	}
+	needs(t, `@media (max-width: 59.99rem), (max-height: 29.99rem) { .site-header, .site-header.is-sticky { position: relative; } }`,
+		`html:has(.site-header.is-sticky) { scroll-padding-top: 7rem; }`)
+}
+
+// needs reports rules that are gone from what no style may take away.
+func needs(t *testing.T, rules ...string) {
+	t.Helper()
+	for _, rule := range rules {
+		if !strings.Contains(Readers(), rule) {
+			t.Errorf("gone: %s", rule)
+		}
+	}
+}
+
+// On paper a page is whole: what comes in as somebody scrolls, the answers of
+// closed questions, every tab and all of a row that slides.
+func TestAPageIsPrintedWhole(t *testing.T) {
+	_, paper, ok := strings.Cut(Readers(), "@media print {")
+	if !ok {
+		t.Fatal("nothing is said about paper")
+	}
+	for _, rule := range []string{"animation: none !important", "color: #000 !important", ".faq details::details-content { content-visibility: visible; block-size: auto; }",
+		".tabs .tab-panel.tab-panel { display: grid; }", ".carousel { display: flex; flex-wrap: wrap; overflow: visible; }", ".table-wrap, pre { overflow: visible; }"} {
+		if !strings.Contains(paper, rule) {
+			t.Errorf("on paper there is no %s", rule)
+		}
+	}
+	if strings.Contains(cssComment.ReplaceAllString(Components(), ""), ".reveal { opacity: 0") {
+		t.Error("a part that comes in is hidden by more than its animation, which is all that paper takes away")
+	}
+}
+
+// The menu takes the rows it needs in every style, a word wider than its
+// place goes on in the next line, and somebody who asks for more contrast is
+// given it.
+func TestNothingRunsPastTheEdge(t *testing.T) {
+	slides := regexp.MustCompile(`\.nav[^{}]*\{[^{}]*(flex-wrap:\s*nowrap|overflow-x:\s*(auto|scroll))`)
+	for style, css := range everyStyle(t) {
+		if m := slides.FindString(cssComment.ReplaceAllString(css, "")); m != "" {
+			t.Errorf("in the %s style the menu slides off the edge: %s", style, m)
+		}
+	}
+	needs(t, ".site-header .nav ul { flex-wrap: wrap; }", "body { overflow-wrap: break-word; }", ".hero-split > *, .grid > *, .field > * { min-width: 0; }",
+		"@media (prefers-contrast: more) {", "--outline-variant: var(--on-surface); --on-surface-variant: var(--on-surface);", `a[href^="tel:"], .state { unicode-bidi: plaintext; }`)
 }

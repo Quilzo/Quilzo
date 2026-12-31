@@ -19,9 +19,14 @@
 .site-header .nav ul { flex-wrap: wrap; }
 .nav a { overflow-wrap: anywhere; }
 
-/* A telephone number runs its own way whatever way the page runs:
-   +44 113 read 113 44+ in an Arabic one. */
-a[href^="tel:"] { unicode-bidi: plaintext; }
+/* A word wider than its place, in large letters or in German, goes on in the
+   next line. It went past the edge, and took the page with it. */
+body { overflow-wrap: break-word; }
+.hero-split > *, .grid > *, .field > * { min-width: 0; }
+
+/* A telephone number and a change run their own way whatever way the page
+   runs: +44 113 read 113 44+ in an Arabic one, and +18% read 18%+. */
+a[href^="tel:"], .state { unicode-bidi: plaintext; }
 /* The hidden field as an earlier release printed it for a template. */
 [style*="left:-9999px"] { left: auto !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -54,8 +59,8 @@ a[href^="tel:"] { unicode-bidi: plaintext; }
   .carousel > * { flex: 1 1 14rem; }
   .table-wrap, pre { overflow: visible; }
   pre { white-space: pre-wrap; }
-  .tab-list, .carousel-hint, .faq summary::after, .qz-consent { display: none; }
+  .tab-list, .carousel-hint, .faq summary::after, .business .btn, .qz-consent, .qz-launch { display: none; }
   .card, .plan, .metric, .review, figure, img, tr, .steps > li { break-inside: avoid; }
   h1, h2, h3, summary { break-after: avoid; }
-  a:is([href^="tel:"], [href^="mailto:"], [href^="#"])::after { content: none; }
+  a:is([href^="tel:"], [href^="mailto:"], [href^="#"], [href^="?"])::after { content: none; }
 }
