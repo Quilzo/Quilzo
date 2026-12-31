@@ -4,28 +4,71 @@
 package collab
 
 import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 )
 
-// partsField is the field a page's parts are listed under. Each part has an id
-// of its own, so two versions of the list are two versions of the same parts
-// and not two values of one field: somebody writing the opening hours and
-// somebody changing the headline have not disagreed.
-const partsField = "sections"
+// partsField is the field a page's parts are listed under, openingField what
+// stands above them, and idField the name a part has of its own once somebody
+// arranged the page. Two versions of
+// the list are two versions of the same parts and not two values of one field:
+// somebody writing the opening hours and somebody changing the headline have
+// not disagreed.
+const (
+	partsField   = "sections"
+	openingField = "hero"
+	idField      = "id"
+)
 
-// mergeParts joins two changed lists of parts, or says it cannot: a list whose
-// parts have no names, one part removed by one and written by the other, the
-// same words changed to different ones, or both putting the parts in another
-// order.
+// mergeParts joins two changed lists, or says it cannot: an entry removed by
+// one and written by the other, the same words changed to different ones, both
+// putting the entries in another order, or an entry nobody can say the place of.
+//
+// A page's parts mostly have names. The cards in a part have none, and neither
+// have the parts of a page nobody arranged yet, so what became of each is read
+// from what it says (follow). They were joined place by place before, and a
+// card moved by one while another wrote in it got the words of its neighbour.
 func mergeParts(base, mine, theirs any) ([]any, bool) {
-	b, bo, ok1 := named(base)
-	m, mo, ok2 := named(mine)
-	t, to, ok3 := named(theirs)
+	bl, ok1 := base.([]any)
+	ml, ok2 := mine.([]any)
+	tl, ok3 := theirs.([]any)
 	if !ok1 || !ok2 || !ok3 {
 		return nil, false
 	}
-	order, ok := mergeOrder(bo, mo, to)
+	mo, ok1 := follow(bl, ml)
+	to, ok2 := follow(bl, tl)
+	if !ok1 || !ok2 {
+		return nil, false
+	}
+	// Each entry is known by its place in the base. One that was added is known
+	// by its own list and its place there, unless both have the same named one.
+	b, m, t := map[string]any{}, map[string]any{}, map[string]any{}
+	name := func(list []any, from []int, side string, into map[string]any) []string {
+		order := make([]string, len(list))
+		for i, e := range list {
+			key := "b" + strconv.Itoa(from[i])
+			if from[i] < 0 {
+				if key = side + strconv.Itoa(i); idOf(e) != "" {
+					key = "n" + idOf(e)
+				}
+			}
+			if _, twice := into[key]; twice {
+				key = side + strconv.Itoa(i)
+			}
+			order[i], into[key] = key, e
+		}
+		return order
+	}
+	at := make([]int, len(bl))
+	for i := range at {
+		at[i] = i
+	}
+	order, ok := mergeOrder(name(bl, at, "b", b), name(ml, mo, "m", m), name(tl, to, "t", t))
 	if !ok {
 		return nil, false
 	}
@@ -34,7 +77,7 @@ func mergeParts(base, mine, theirs any) ([]any, bool) {
 	for id, was := range b {
 		now, inMine := m[id]
 		then, inTheirs := t[id]
-		if !inMine && inTheirs && !reflect.DeepEqual(was, then) || inMine && !inTheirs && !reflect.DeepEqual(was, now) {
+		if !inMine && inTheirs && !same(was, then) || inMine && !inTheirs && !same(was, now) {
 			return nil, false
 		}
 	}
@@ -48,7 +91,7 @@ func mergeParts(base, mine, theirs any) ([]any, bool) {
 		case !inMine:
 			out = append(out, tv)
 		default:
-			v, ok := mergeValue(b[id], mv, tv)
+			v, ok := mergeEntry(b[id], mv, tv)
 			if !ok {
 				return nil, false
 			}
@@ -58,22 +101,246 @@ func mergeParts(base, mine, theirs any) ([]any, bool) {
 	return out, true
 }
 
-// named is a list's parts by id, and the ids in order.
-func named(v any) (map[string]any, []string, bool) {
-	list, ok := v.([]any)
-	if !ok {
-		return nil, nil, false
+// mergeEntry is mergeValue for an entry of a list, whose name is nobody's
+// words: where both gave it one, the one already in the draft stands.
+func mergeEntry(b, m, t any) (any, bool) {
+	mine, theirs := idOf(m), idOf(t)
+	if mine == theirs {
+		return mergeValue(b, m, t)
 	}
-	by, order := make(map[string]any, len(list)), make([]string, 0, len(list))
-	for _, e := range list {
-		m, _ := e.(map[string]any)
-		id, _ := m["id"].(string)
-		if _, twice := by[id]; id == "" || twice {
-			return nil, nil, false
+	v, ok := mergeValue(nameless(b), nameless(m), nameless(t))
+	if e, is := v.(map[string]any); ok && is {
+		e = maps.Clone(e)
+		e[idField] = cmp.Or(theirs, mine)
+		v = e
+	}
+	return v, ok
+}
+
+func idOf(v any) string {
+	m, _ := v.(map[string]any)
+	id, _ := m[idField].(string)
+	return id
+}
+
+// nameless is an entry without its name.
+func nameless(v any) any {
+	if idOf(v) == "" {
+		return v
+	}
+	m := maps.Clone(v.(map[string]any))
+	delete(m, idField)
+	return m
+}
+
+// same is whether two versions of an entry say the same. One that was given a
+// name says what it said before.
+func same(a, b any) bool {
+	if reflect.DeepEqual(a, b) {
+		return true
+	}
+	return idOf(a) != idOf(b) && (idOf(a) == "" || idOf(b) == "") && reflect.DeepEqual(nameless(a), nameless(b))
+}
+
+// follow says where each entry of a list was in an earlier version of it, -1
+// for one that is new, and false when there are too many to tell.
+//
+// By its name first, then as the one that says exactly the same, then as the
+// one it still says most of. An entry that says nothing of what any did is the
+// one in its place while nothing was moved, added or taken away, and otherwise
+// it is new and the one before it gone: whoever wrote in that one is asked.
+func follow(was, now []any) ([]int, bool) {
+	from, taken := make([]int, len(now)), make([]bool, len(was))
+	for i := range from {
+		from[i] = -1
+	}
+	take := func(i, j int) { from[i], taken[j] = j, true }
+	names := map[string]int{}
+	for j, e := range was {
+		if id := idOf(e); id != "" {
+			if _, twice := names[id]; !twice {
+				names[id] = j
+			}
 		}
-		by[id], order = e, append(order, id)
 	}
-	return by, order, true
+	for i, e := range now {
+		if j, ok := names[idOf(e)]; ok && !taken[j] {
+			take(i, j)
+		}
+	}
+	// One with a name of its own is not another that has one.
+	may := func(i, j int) bool {
+		return from[i] < 0 && !taken[j] && (idOf(now[i]) == "" || idOf(was[j]) == "")
+	}
+	for i := range min(len(now), len(was)) {
+		if may(i, i) && same(was[i], now[i]) {
+			take(i, i)
+		}
+	}
+	says := map[string][]int{}
+	for j, e := range was {
+		if !taken[j] {
+			k := words(e)
+			says[k] = append(says[k], j)
+		}
+	}
+	for i, e := range now {
+		if from[i] >= 0 {
+			continue
+		}
+		for _, j := range says[words(e)] {
+			if may(i, j) {
+				take(i, j)
+				break
+			}
+		}
+	}
+	moved := len(was) != len(now)
+	var left, gone []int // the ones of each with no place yet
+	for i, j := range from {
+		if moved = moved || j >= 0 && j != i; j < 0 {
+			left = append(left, i)
+		}
+	}
+	for j := range was {
+		if !taken[j] {
+			gone = append(gone, j)
+		}
+	}
+	// Reading each against each is for the few that were written in. Hundreds
+	// changed at once are a list nobody touched up on a screen.
+	if len(left)*len(gone) > 40000 {
+		return nil, false
+	}
+	// What is left was written in. The one it still says the most of, when each
+	// is the other's best and nothing else says as much.
+	best := func(among []int, score func(int) int) int {
+		at, most, twice := -1, 0, false
+		for _, k := range among {
+			switch s := score(k); {
+			case s > most:
+				at, most, twice = k, s, false
+			case s == most:
+				twice = true
+			}
+		}
+		if twice {
+			return -1
+		}
+		return at
+	}
+	alike, before := make(map[[2]int]int, len(left)*len(gone)), make([]map[string]int, len(was))
+	for _, j := range gone {
+		before[j] = said(was[j])
+	}
+	for _, i := range left {
+		says := said(now[i])
+		for _, j := range gone {
+			if may(i, j) {
+				alike[[2]int{i, j}] = shared(before[j], says)
+			}
+		}
+	}
+	var pairs [][2]int
+	for _, i := range left {
+		j := best(gone, func(j int) int { return alike[[2]int{i, j}] })
+		if j >= 0 && best(left, func(k int) int { return alike[[2]int{k, j}] }) == i {
+			pairs = append(pairs, [2]int{i, j})
+			moved = moved || i != j
+		}
+	}
+	for _, p := range pairs {
+		take(p[0], p[1])
+	}
+	for _, i := range left {
+		if !moved && may(i, i) {
+			take(i, i)
+		}
+	}
+	return from, true
+}
+
+// words is all an entry says, without its name, to find the same one by.
+func words(v any) string {
+	b, err := json.Marshal(nameless(v))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// said are the values an entry has, each under the keys that lead to it: what
+// it says, wherever in its lists it says so.
+func said(v any) map[string]int {
+	out := map[string]int{}
+	var walk func(v any, under string)
+	walk = func(v any, under string) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, e := range v {
+				walk(e, under+"."+k)
+			}
+		case []any:
+			for _, e := range v {
+				walk(e, under+".")
+			}
+		case nil:
+		default:
+			if v != "" {
+				out[under+"="+fmt.Sprint(v)]++
+			}
+		}
+	}
+	walk(nameless(v), "")
+	return out
+}
+
+// shared is how much of what an entry said another says too, and 0 when that is
+// less than half of it: two that have a colour in common are not one.
+func shared(was, now map[string]int) int {
+	n, all := 0, 0
+	for k, c := range was {
+		all += c
+		n += min(c, now[k])
+	}
+	if 2*n < all {
+		return 0
+	}
+	return n
+}
+
+// Where is a place in one version of a value, as map keys and places in lists,
+// in a later version of it: the card somebody saw third is still that card
+// after another moved it. False when it is gone, or cannot be told from others.
+func Where(from, to any, path []string) ([]string, bool) {
+	out := slices.Clone(path)
+	for n, key := range path {
+		switch was := from.(type) {
+		case map[string]any:
+			now, ok := to.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			from, to = was[key], now[key]
+		case []any:
+			now, _ := to.([]any)
+			i, err := strconv.Atoi(key)
+			at, ok := follow(was, now)
+			if err != nil || !ok {
+				return nil, false
+			}
+			j := slices.Index(at, i)
+			if i < 0 || i >= len(was) || j < 0 {
+				return nil, false
+			}
+			out[n] = strconv.Itoa(j)
+			from, to = was[i], now[j]
+		default:
+			// A value there was not, in a place that is: a headline nobody wrote.
+			return out, true
+		}
+	}
+	return out, true
 }
 
 // mergeOrder is the order both lists of parts agree on.
@@ -168,22 +435,13 @@ func mergeValue(b, m, t any) (any, bool) {
 		}
 		return out, true
 	}
-	// A list whose entries have no names is joined only where neither added to
-	// it or took from it: otherwise entry two of one is not entry two of the
-	// other.
-	ml, ok1 := m.([]any)
-	tl, ok2 := t.([]any)
-	bl, ok3 := b.([]any)
-	if !ok1 || !ok2 || !ok3 || len(ml) != len(bl) || len(tl) != len(bl) {
+	return listOr(mergeParts(b, m, t))
+}
+
+// listOr is a joined list as a value.
+func listOr(list []any, ok bool) (any, bool) {
+	if !ok {
 		return nil, false
 	}
-	out := make([]any, len(bl))
-	for i := range bl {
-		v, ok := mergeValue(bl[i], ml[i], tl[i])
-		if !ok {
-			return nil, false
-		}
-		out[i] = v
-	}
-	return out, true
+	return list, true
 }

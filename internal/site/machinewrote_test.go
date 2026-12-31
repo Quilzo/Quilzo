@@ -213,3 +213,47 @@ func TestEverybodyAMachineWroteForIsNamed(t *testing.T) {
 		t.Errorf("after a publish, the answer is %+v (%v), want lee alone", got, err)
 	}
 }
+
+// A person writes over a model's words, publishes, and presses Undo. What comes
+// back is the model's, and nobody has approved it: the person's Undo does not
+// make it theirs. An undo of one's own words over one's own asks nobody.
+func TestWhatAnUndoBringsBackKeepsItsWriter(t *testing.T) {
+	u := undoing(t)
+	u.save("ann", "index", `{"title":"one"}`)
+	u.save("ann", "about", `{"title":"us"}`)
+	pages, _ := PagesAt(u.s, RefDraft)
+	pages["index"] = map[string]any{"title": "the model's"}
+	if _, err := SaveDraft(u.s, pages, "agent: tidy wrote index for lee", "agent/tidy"); err != nil {
+		t.Fatal(err)
+	}
+	u.save("ann", "about", `{"title":"all of us"}`)
+	u.save("ann", "index", `{"title":"ann's"}`)
+	wrote := func() string {
+		t.Helper()
+		m, err := MachineWroteSince(u.s, u.s.GetRef(RefDraft))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m == nil {
+			return ""
+		}
+		return m.Message + "|" + strings.Join(m.People, " ")
+	}
+	if _, err := Publish(u.s, u.s.GetRef(RefDraft)); err != nil {
+		t.Fatal(err)
+	}
+	u.back("ann", "about")
+	u.is("about", `{"title":"us"}`)
+	if got := wrote(); got != "" {
+		t.Errorf("an undo of a person's own words on another page is taken for %q", got)
+	}
+	u.back("ann", "index")
+	u.is("index", `{"title":"the model's"}`)
+	if got := wrote(); got != "agent: tidy wrote index for lee|lee" {
+		t.Errorf("the model's words came back as a person's: %q", got)
+	}
+	// And put in again, they are the person's own once more, on top of an undo
+	// that still brought the model's: asking is the safe answer.
+	u.again("ann", "index")
+	u.is("index", `{"title":"ann's"}`)
+}

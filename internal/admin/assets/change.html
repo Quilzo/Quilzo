@@ -10,17 +10,19 @@
 <div class="change{{if .List}} change-aslist{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}>
 <header class="change-top">
   <h1>Change a page</h1>
+  {{/* On the list these belong to its one form: what was typed is saved by
+       whatever is pressed. */}}
   <form method="get" action="/change" class="change-pick">
     <label for="c-page">Page</label>
-    <select id="c-page" name="page" data-pick>
+    <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
       {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{.}}</option>{{end}}
     </select>
-    <button type="submit" class="btn-tonal" data-go>Show</button>
+    <button type="submit" class="btn-tonal"{{if .List}} form="c-list" name="do" value="go"{{end}} data-go>Show</button>
   </form>
   <form method="post" action="/change" class="change-back" data-act>
-    <input type="hidden" name="page" value="{{.Page}}">
-    <button type="submit" name="do" value="undo" class="btn-tonal" data-undo{{if not $st.Undo}} disabled{{end}}>{{icon "undo"}}Undo<span class="change-what" data-undo-what>{{$st.Undo}}</span></button>
-    <button type="submit" name="do" value="redo" class="btn-text" data-redo{{if not $st.Redo}} hidden{{end}}>{{icon "redo"}}Put back<span class="change-what" data-redo-what>{{$st.Redo}}</span></button>
+    <input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="press" value="{{.Press}}">
+    <button type="submit" name="do" value="undo" class="btn-tonal"{{if .List}} form="c-list"{{end}} data-undo{{if not (or $st.Undo .List)}} disabled{{end}}>{{icon "undo"}}Undo<span class="change-what" data-undo-what>{{$st.Undo}}</span></button>
+    <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} hidden{{end}}>{{icon "redo"}}Put back<span class="change-what" data-redo-what>{{$st.Redo}}</span></button>
   </form>
   {{if .PublishNow}}<form method="post" action="/publish">
     <input type="hidden" name="back" value="/change?page={{.Page}}">
@@ -50,6 +52,7 @@
   </div>
   <section class="change-panel" aria-labelledby="c-now" data-panel>
     <h2 id="c-now" tabindex="-1" data-now>Touch what you want to change</h2>
+    <div data-trouble></div>
     <div data-in><p class="hint">Touch any words or picture on the page. Or choose a part here.</p></div>
   </section>
 </div>
@@ -75,74 +78,77 @@
 {{template "foot" .}}
 
 {{define "changelist"}}{{$page := .Page}}{{$st := .State}}{{$all := .}}
+{{if .Left}}<section class="notice change-left" aria-labelledby="c-left">
+  <h2 id="c-left">What you wrote in a part that is gone</h2>
+  <p>Somebody took the part away while you had it open. Your words are here to copy.</p>
+  {{range $i, $l := .Left}}<div class="change-field"><label for="c-left-{{$i}}">{{$l.Label}}</label><textarea id="c-left-{{$i}}" rows="3" dir="auto" readonly>
+{{$l.Value}}</textarea></div>{{end}}
+</section>{{end}}
 <p class="change-jump">On this page:
   <a href="#part-0">The top</a>{{range $st.Parts}}, <a href="#part-{{add .N 1}}">{{add .N 1}} {{.Name}}</a>{{end}}</p>
-<section class="change-part" id="part-0" aria-labelledby="part-0-h">
+{{/* One form for the page: whichever button is pressed, everything typed is
+     saved with it, and each button says what it is about (pressed, change.go).
+     The first button is the one Enter presses. */}}
+<form method="post" action="/change" id="c-list" data-unsaved="{{if .Error}}yes{{end}}">
+<button type="submit" name="do" value="fields@" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
+<input type="hidden" name="page" value="{{$page}}"><input type="hidden" name="base" value="{{$st.Base}}"><input type="hidden" name="press" value="{{.Press}}">
+<section class="change-part change-fields" id="part-0" aria-labelledby="part-0-h">
   <h2 id="part-0-h">The top of the page</h2>
-  <form method="post" action="/change" class="change-fields">
-    <input type="hidden" name="page" value="{{$page}}"><input type="hidden" name="base" value="{{$st.Base}}"><input type="hidden" name="do" value="fields">
-    {{range $st.Top}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}
-    <p class="actions"><button type="submit">Save the top of the page</button></p>
-  </form>
-  {{template "changeadd" (dict "Page" $page "Base" $st.Base "Path" "" "All" $all "Where" "at the top")}}
+  {{range $st.Top}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}
+  <p class="actions"><button type="submit" name="do" value="fields@">Save<span class="visually-hidden"> what you changed, from the top of the page</span></button></p>
+  {{template "changeadd" (dict "Path" "" "All" $all "Where" "at the top")}}
 </section>
-{{range $st.Parts}}{{$part := .}}{{$n := add .N 1}}
-<section class="change-part" id="part-{{$n}}" aria-labelledby="part-{{$n}}-h">
+{{range $st.Parts}}{{$part := .}}{{$n := add .N 1}}{{$at := printf "sections.%d" .N}}
+<section class="change-part change-fields" id="part-{{$n}}" aria-labelledby="part-{{$n}}-h">
   <h2 id="part-{{$n}}-h">{{$n}}. {{.Name}}</h2>
   {{if .Shared}}<p class="hint">This part is shown on {{.Uses}} {{if eq .Uses 1}}page{{else}}pages{{end}}. Change its words here and they change on all of them.</p>{{end}}
   {{if .From}}<p class="hint">What it shows is kept elsewhere: <a href="{{.From}}">open that</a>.</p>{{end}}
-  {{/* One form for the part: whichever button is pressed, what was typed in
-       its boxes is saved with it. The first button is the one Enter presses. */}}
-  <form method="post" action="/change" class="change-fields">
-    <button type="submit" name="do" value="fields" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
-    <input type="hidden" name="page" value="{{$page}}"><input type="hidden" name="base" value="{{$st.Base}}">
-    <input type="hidden" name="path" value="sections.{{.N}}"><input type="hidden" name="whole" value="1">
-    <div class="change-acts">
-    <button type="submit" class="btn-tonal" name="do" value="up"{{if .First}} disabled{{end}}>Move up<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
-    <button type="submit" class="btn-tonal" name="do" value="down"{{if .Last}} disabled{{end}}>Move down<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
-    <button type="submit" class="btn-tonal" name="do" value="copy">Another like it<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
-    <button type="submit" class="btn-text danger" name="do" value="remove">Take it away<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
-    </div>
-    {{$card := 0}}{{range .Fields}}{{if not .Look}}{{if ne .Card $card}}{{$card = .Card}}{{if .Card}}<h3>{{$part.Entry}} {{.Card}}</h3>{{end}}{{end}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}
-    {{$looks := false}}{{range .Fields}}{{if .Look}}{{$looks = true}}{{end}}{{end}}
-    {{if $looks}}<details><summary>How it looks<span class="chev">{{icon "expand_more"}}</span></summary>{{range .Fields}}{{if .Look}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}</details>{{end}}
-    {{if .Fields}}<p class="actions"><button type="submit" name="do" value="fields">Save part {{$n}}<span class="visually-hidden">, {{.Name}}</span></button></p>{{end}}
-    {{if .Cards}}<div class="change-acts">
-    <label for="card-{{$n}}">{{.Entry}}</label>
-    <select id="card-{{$n}}" name="card">{{range $i := count .Cards}}<option value="sections.{{$part.N}}.{{$part.Kind}}.{{$part.List}}.{{$i}}.title">{{$part.Entry}} {{add $i 1}}</option>{{end}}</select>
-    <button type="submit" class="btn-tonal" name="do" value="card-up">Move it up<span class="visually-hidden"> in part {{$n}}</span></button>
-    <button type="submit" class="btn-tonal" name="do" value="card-down">Move it down<span class="visually-hidden"> in part {{$n}}</span></button>
-    <button type="submit" class="btn-tonal" name="do" value="card-copy">Another like it<span class="visually-hidden"> in part {{$n}}</span></button>
-    <button type="submit" class="btn-text danger" name="do" value="card-remove">Take it away<span class="visually-hidden"> from part {{$n}}</span></button>
-    </div>{{end}}
-  </form>
-  {{template "changeadd" (dict "Page" $page "Base" $st.Base "Path" (printf "sections.%d" .N) "All" $all "Where" (printf "below part %d" $n))}}
+  <div class="change-acts">
+  <button type="submit" class="btn-tonal" name="do" value="up@{{$at}}"{{if .First}} disabled{{end}}>Move up<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="down@{{$at}}"{{if .Last}} disabled{{end}}>Move down<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="copy@{{$at}}">Another like it<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
+  <button type="submit" class="btn-text danger" name="do" value="remove@{{$at}}">Take it away<span class="visually-hidden">: part {{$n}}, {{.Name}}</span></button>
+  </div>
+  {{$card := 0}}{{range .Fields}}{{if not .Look}}{{if ne .Card $card}}{{$card = .Card}}{{if .Card}}<h3>{{$part.Entry}} {{.Card}}</h3>{{end}}{{end}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}
+  {{$looks := false}}{{range .Fields}}{{if .Look}}{{$looks = true}}{{end}}{{end}}
+  {{if $looks}}<details><summary>How it looks<span class="chev">{{icon "expand_more"}}</span></summary>{{range .Fields}}{{if .Look}}{{template "changefield" (dict "F" . "All" $all)}}{{end}}{{end}}</details>{{end}}
+  {{if .Fields}}<p class="actions"><button type="submit" name="do" value="fields@{{$at}}">Save<span class="visually-hidden"> what you changed, from part {{$n}}, {{.Name}}</span></button></p>{{end}}
+  {{if .Cards}}<div class="change-acts">
+  <label for="card-{{$n}}">{{.Entry}}</label>
+  <select id="card-{{$n}}" name="card.{{.N}}">{{range $i := count .Cards}}<option value="{{$at}}.{{$part.Kind}}.{{$part.List}}.{{$i}}.title">{{$part.Entry}} {{add $i 1}}</option>{{end}}</select>
+  <button type="submit" class="btn-tonal" name="do" value="card-up@{{$at}}">Move it up<span class="visually-hidden"> in part {{$n}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="card-down@{{$at}}">Move it down<span class="visually-hidden"> in part {{$n}}</span></button>
+  <button type="submit" class="btn-tonal" name="do" value="card-copy@{{$at}}">Another like it<span class="visually-hidden"> in part {{$n}}</span></button>
+  <button type="submit" class="btn-text danger" name="do" value="card-remove@{{$at}}">Take it away<span class="visually-hidden"> from part {{$n}}</span></button>
+  </div>{{end}}
+  {{template "changeadd" (dict "Path" $at "All" $all "Where" (printf "below part %d" $n))}}
 </section>
 {{end}}
+</form>
 {{end}}
 
 {{/* One value and its box. The words of a site are in whatever language its
      owner writes, so the box takes its direction from them. */}}
 {{define "changefield"}}{{$f := .F}}{{$all := .All}}<div class="change-field">
   <label for="{{$f.ID}}">{{$f.Label}}</label>
-  {{if eq $f.Kind "long"}}<textarea id="{{$f.ID}}" name="v.{{$f.Path}}" rows="3" dir="auto"{{with $f.Blank}} placeholder="{{.}}"{{end}}>{{if not $f.Blank}}{{$f.Value}}{{end}}</textarea>
+  {{if eq $f.Kind "long"}}<textarea id="{{$f.ID}}" name="v.{{$f.Path}}" rows="3" dir="auto"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}}{{with $f.Blank}} placeholder="{{.}}"{{end}}>{{/* A browser leaves out the first end of a line. */}}
+{{if not $f.Blank}}{{$f.Value}}{{end}}</textarea>
   {{else if $f.Takes}}{{if and $f.Asset (eq $f.Kind "picture")}}<img class="change-pic" src="/media/file/{{$f.Asset}}" alt="" loading="lazy">{{end}}{{$files := index $all.Files $f.Takes}}
-  <select id="{{$f.ID}}" name="v.{{$f.Path}}" aria-describedby="{{$f.ID}}-h">
+  <select id="{{$f.ID}}" name="v.{{$f.Path}}" aria-describedby="{{$f.ID}}-h{{if $f.Changed}} {{$f.ID}}-t{{end}}">
     <option value="">{{if eq $f.Kind "picture"}}No picture{{else}}None{{end}}</option>
     {{$has := not $f.Value}}{{range $files}}{{if eq .ID $f.Asset}}{{$has = true}}{{end}}{{end}}
     {{if not $has}}<option value="{{$f.Value}}" selected>What is there now</option>{{end}}
     {{range $files}}<option value="{{if eq .ID $f.Asset}}{{$f.Value}}{{else}}/media/{{.ID}}{{end}}"{{if eq .ID $f.Asset}} selected{{end}}>{{if .Alt}}{{.Alt}}{{else}}{{.Name}}{{end}}</option>{{end}}
   </select>
   <p class="hint" id="{{$f.ID}}-h">{{if index $all.More $f.Takes}}These are your 200 newest. {{end}}<a href="/media">Bring in another</a>, and it is on this list.</p>
-  {{else}}<input id="{{$f.ID}}" name="v.{{$f.Path}}" value="{{if not $f.Blank}}{{$f.Value}}{{end}}"{{if eq $f.Kind "number"}} inputmode="decimal"{{else if eq $f.Kind "day"}} type="date"{{else if eq $f.Kind "link"}} spellcheck="false" autocapitalize="off"{{else}} dir="auto"{{end}}{{if $f.Blank}} placeholder="{{$f.Blank}}"{{else if $f.Now}} placeholder="{{$f.Now}}"{{end}}>{{end}}
+  {{else}}<input id="{{$f.ID}}" name="v.{{$f.Path}}"{{if $f.Changed}} aria-describedby="{{$f.ID}}-t"{{end}} value="{{if not $f.Blank}}{{$f.Value}}{{end}}"{{if eq $f.Kind "number"}} inputmode="decimal"{{else if eq $f.Kind "day"}} type="date"{{else if eq $f.Kind "link"}} spellcheck="false" autocapitalize="off"{{else}} dir="auto"{{end}}{{if $f.Blank}} placeholder="{{$f.Blank}}"{{else if $f.Now}} placeholder="{{$f.Now}}"{{end}}>{{end}}
   {{if $f.Blank}}<p class="hint">Only you know this: {{$f.Blank}}.</p>{{end}}
+  {{if $f.Changed}}<p class="hint bad" id="{{$f.ID}}-t">Somebody changed this while you had it open. {{if $f.Theirs}}The page says now: “<bdi>{{$f.Theirs}}</bdi>”.{{else}}The page has nothing here now.{{end}} Save keeps what is in this box.</p>{{end}}
 </div>{{end}}
 
 {{define "changeadd"}}<details class="change-add"><summary>Add something {{.Where}}<span class="chev">{{icon "expand_more"}}</span></summary>
-  <form method="post" action="/change" class="kinds">
-    <input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="base" value="{{.Base}}">
-    <input type="hidden" name="do" value="add">{{if .Path}}<input type="hidden" name="path" value="{{.Path}}">{{end}}
-    {{$where := .Where}}{{range .All.Kinds}}<button type="submit" class="kind" name="kind" value="{{.Kind}}">{{sketch .}}<strong>{{.Name}}</strong><span>{{.For}}<span class="visually-hidden">, {{$where}}</span></span></button>{{end}}
-    {{range .All.Blocks}}<button type="submit" class="kind" name="block" value="{{.}}"><strong>{{.}}</strong><span>A part you keep to use again</span></button>{{end}}
-  </form>
+  <div class="kinds">
+    {{$where := .Where}}{{$path := .Path}}{{range .All.Kinds}}<button type="submit" class="kind" name="do" value="add@{{$path}}@{{.Kind}}">{{sketch .}}<strong>{{.Name}}</strong><span>{{.For}}<span class="visually-hidden">, {{$where}}</span></span></button>{{end}}
+    {{range .All.Blocks}}<button type="submit" class="kind" name="do" value="add@{{$path}}@={{.}}"><strong>{{.}}</strong><span>A part you keep to use again<span class="visually-hidden">, {{$where}}</span></span></button>{{end}}
+  </div>
 </details>{{end}}

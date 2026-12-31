@@ -77,6 +77,13 @@ func SaveDraftOver(s *store.Store, pages map[string]any, message, author,
 	return mergeDraft(s, pages, message, author, read, false, nil)
 }
 
+// SaveDraftOnce is SaveDraftOver for a press with a mark of its own. Asked a
+// second time by the same press it saves nothing and answers *PressedBefore.
+func SaveDraftOnce(s *store.Store, pages map[string]any, message, author,
+	read, once string) (string, collab.Merged, error) {
+	return mergeDraft(s, pages, message, author, read, false, map[string]string{press: once})
+}
+
 // mergeDraft is the merging write, with unsaid set when the caller named no
 // base and an empty base therefore means no check rather than an empty store.
 func mergeDraft(s *store.Store, pages map[string]any, message, author,
@@ -84,7 +91,15 @@ func mergeDraft(s *store.Store, pages map[string]any, message, author,
 
 	var cid string
 	var merged collab.Merged
+	if meta[press] == "" {
+		delete(meta, press)
+	}
 	err := s.WithRefLock(func() error {
+		// Asked under the lock, so that of two that arrive together one is
+		// the second.
+		if done := Pressed(s, author, meta[press]); done != "" {
+			return &PressedBefore{Commit: done}
+		}
 		current := s.GetRef(RefDraft)
 		if current == "" {
 			current = s.GetRef(RefLive)

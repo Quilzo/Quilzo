@@ -4,8 +4,10 @@
 package site
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/store"
@@ -71,44 +73,81 @@ func MachineWroteSince(s *store.Store, commit string) (*collab.MachineChange, er
 	}
 
 	var found *collab.MachineChange
-	seen := map[string]bool{commit: true}
-	queue := []string{commit}
-	for read := 0; len(queue) > 0; read++ {
-		id := queue[0]
-		queue = queue[1:]
-		if read >= machineWalkLimit {
-			if found != nil {
-				return found, nil
+	// What an undo brought back was written before it, and may have been in
+	// no version anybody approved: a model's words a person had written over,
+	// published with the person's in their place. So what stood before the
+	// change it took back is asked too, for the pages it was taken back on.
+	type walk struct {
+		from string
+		on   []string // the pages asked about, every one when nil
+	}
+	walks, walked := []walk{{from: commit}}, map[string]bool{}
+	read := 0
+	for len(walks) > 0 {
+		on := walks[0].on
+		seen, queue := map[string]bool{walks[0].from: true}, []string{walks[0].from}
+		walks = walks[1:]
+		for ; len(queue) > 0; read++ {
+			id := queue[0]
+			queue = queue[1:]
+			if read >= machineWalkLimit {
+				if found != nil {
+					return found, nil
+				}
+				return &collab.MachineChange{Commit: id, Unread: fmt.Sprintf(
+					"more than %d commits since the last publish", machineWalkLimit)}, nil
 			}
-			return &collab.MachineChange{Commit: id, Unread: fmt.Sprintf(
-				"more than %d commits since the last publish", machineWalkLimit)}, nil
-		}
-		c, err := s.GetCommit(id)
-		if err != nil {
-			if found != nil {
-				return found, nil
+			c, err := s.GetCommit(id)
+			if err != nil {
+				if found != nil {
+					return found, nil
+				}
+				return &collab.MachineChange{Commit: id, Unread: fmt.Sprintf(
+					"commit %s cannot be read: %v", shortID(id), err)}, nil
 			}
-			return &collab.MachineChange{Commit: id, Unread: fmt.Sprintf(
-				"commit %s cannot be read: %v", shortID(id), err)}, nil
-		}
-		if collab.MachineWrote(c.Message) {
-			if found == nil {
-				found = &collab.MachineChange{Commit: id, Author: c.Author, Message: c.Message}
+			if collab.MachineWrote(c.Message) && wroteOn(s, id, c, on) {
+				if found == nil {
+					found = &collab.MachineChange{Commit: id, Author: c.Author, Message: c.Message}
+				}
+				if _, person := collab.WrittenFor(c.Message, c.Author); person != "" &&
+					!slices.Contains(found.People, person) {
+					found.People = append(found.People, person)
+				}
 			}
-			if _, person := collab.WrittenFor(c.Message, c.Author); person != "" &&
-				!slices.Contains(found.People, person) {
-				found.People = append(found.People, person)
+			if back := cmp.Or(c.Meta[undoes], c.Meta[redoes]); back != "" && !walked[id] {
+				walked[id] = true
+				if step, err := s.GetCommit(back); err == nil && len(step.Parents) > 0 && !reviewed[step.Parents[0]] {
+					pages := strings.Split(c.Meta[onPages], "\n")
+					if c.Meta[onPages] == "" {
+						pages = nil
+					}
+					walks = append(walks, walk{step.Parents[0], pages})
+				}
 			}
-		}
-		// Every parent, not the first alone: a merge brings in the other
-		// side's commits too, and whoever wrote them is asked as well.
-		for _, p := range c.Parents {
-			if p == "" || seen[p] || reviewed[p] {
-				continue
+			// Every parent, not the first alone: a merge brings in the other
+			// side's commits too, and whoever wrote them is asked as well.
+			for _, p := range c.Parents {
+				if p == "" || seen[p] || reviewed[p] {
+					continue
+				}
+				seen[p] = true
+				queue = append(queue, p)
 			}
-			seen[p] = true
-			queue = append(queue, p)
 		}
 	}
 	return found, nil
+}
+
+// wroteOn is whether a commit changed any of the pages, or true when none is
+// named. One that cannot be compared is taken to have.
+func wroteOn(s *store.Store, id string, c store.Commit, pages []string) bool {
+	if pages == nil {
+		return true
+	}
+	before := ""
+	if len(c.Parents) > 0 {
+		before = c.Parents[0]
+	}
+	changed, err := changedPages(s, before, id)
+	return err != nil || slices.ContainsFunc(changed, func(p string) bool { return slices.Contains(pages, p) })
 }

@@ -706,6 +706,18 @@
     });
   });
 
+  // A long form whose every button saves what was typed: leaving it by any
+  // other way asks first.
+  document.querySelectorAll("form[data-unsaved]").forEach(function (form) {
+    // One that was refused comes back with what was typed in it.
+    var dirty = form.getAttribute("data-unsaved") === "yes";
+    form.addEventListener("input", function () { dirty = true; });
+    form.addEventListener("submit", function () { dirty = false; });
+    window.addEventListener("beforeunload", function (e) {
+      if (dirty) { e.preventDefault(); e.returnValue = ""; }
+    });
+  });
+
   // Connecting a model: once there is a key, the provider's own list of
   // what it may use fills the choice. With this off the server takes the
   // first of that list.

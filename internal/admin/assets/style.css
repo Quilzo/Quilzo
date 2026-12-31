@@ -3698,6 +3698,10 @@ td.job-notes { background: var(--surface-container-low); }
 .change-fill h3 { margin-top: 12px; }
 .change-fill .hint { color: inherit; }
 .change-fields { margin: 0; }
+.change-clash { margin: 0 0 16px; }
+.change-clash h3, .change-clash h4 { margin: 0 0 4px; }
+.change-clash h4 { font: var(--label-lg); margin-top: 12px; }
+.change-clash blockquote { margin: 0; padding: 8px 12px; border-inline-start: 4px solid var(--primary); max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .change-ways { margin: 0; }
 .change-jump { line-height: 2; }
 .change-panel h3 { font: var(--title-sm); margin: 20px 0 8px; }
@@ -3748,7 +3752,8 @@ td.job-notes { background: var(--surface-container-low); }
 .sketch .pic { fill: var(--tertiary-container); } .sketch .hill { fill: var(--on-tertiary-container); }
 .sketch .ring { fill: none; stroke: var(--primary); } .sketch .part { fill: var(--secondary); }
 /* As a list: nothing but forms, one part under another. */
-.change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); max-width: 52rem; }
+.change-part, .change-left { max-width: 52rem; }
+.change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
 .change-part h2 { font: var(--title-lg); margin-top: 0; }
 .change-aslist .change-acts { display: flex; flex-wrap: wrap; align-items: center; }
 .change-aslist .change-acts label { font: var(--label-lg); }

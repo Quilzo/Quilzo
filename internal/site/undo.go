@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/store"
@@ -26,15 +28,26 @@ import (
 // further, and how redo knows what to put in again. Nothing is removed from
 // the history.
 
+// A change to several pages is taken back on the page somebody is looking at
+// and not on the others: what they did not see go is not what they meant.
+// Which pages it was is in the commit too, so the others can still be taken
+// back where they are seen.
+
 // The names under which such a commit says what it did.
 const (
-	undoes = "undoes"
-	redoes = "redoes"
+	undoes  = "undoes"
+	redoes  = "redoes"
+	onPages = "on" // the pages it was taken back on, one to a line
+	press   = "press"
 )
 
 // undoReach is how many saves back an undo looks. Beyond it there is the
 // history, which shows them all.
 const undoReach = 500
+
+// pressReach is how many saves back a press is looked for. One is sent again
+// within moments, not after a day's work.
+const pressReach = 60
 
 // Step is one change somebody can take back, or put in again.
 type Step struct {
@@ -42,25 +55,37 @@ type Step struct {
 	Commit, Before string
 	Message        string
 	At             int64
-	// Pages are the pages it changed.
+	// Pages are the pages it changed, of those asked about.
 	Pages []string
 	again bool
 }
 
 // LastChange is the change an undo by author would take back next: their last
-// one to the page, or to any page when page is "". False when there is none.
-func LastChange(s *store.Store, author, page string) (Step, bool, error) {
-	return findStep(s, author, page, false)
+// one to any of the pages, or to any page at all when none is named. The first
+// is the page looked at and the others are the parts it shows from elsewhere,
+// which a change may have begun: that is not taken back from here, since they
+// are pages of their own. False when there is none.
+func LastChange(s *store.Store, author string, pages ...string) (Step, bool, error) {
+	return findStep(s, author, pages, false)
 }
 
 // LastUndone is what a redo by author would put back next. False when they
-// have changed the page since they last took something back.
-func LastUndone(s *store.Store, author, page string) (Step, bool, error) {
-	return findStep(s, author, page, true)
+// have changed one of the pages since they last took something back.
+func LastUndone(s *store.Store, author string, pages ...string) (Step, bool, error) {
+	return findStep(s, author, pages, true)
 }
 
-func findStep(s *store.Store, author, page string, again bool) (Step, bool, error) {
-	done := map[string]bool{} // taken back, or put in again
+func findStep(s *store.Store, author string, asked []string, again bool) (Step, bool, error) {
+	// What was taken back or put in again, and on which pages.
+	done := map[string]map[string]bool{}
+	mark := func(id string, pages []string) {
+		if done[id] == nil {
+			done[id] = map[string]bool{}
+		}
+		for _, p := range pages {
+			done[id][p] = true
+		}
+	}
 	at := draftHead(s)
 	for n := 0; at != "" && n < undoReach; n++ {
 		c, err := s.GetCommit(at)
@@ -76,31 +101,46 @@ func findStep(s *store.Store, author, page string, again bool) (Step, bool, erro
 		}
 		id := at
 		at = before
-		if was := c.Meta[redoes]; was != "" {
-			if !done[id] {
-				done[was] = true
-			}
-			continue
-		}
-		was := c.Meta[undoes]
-		if was != "" && !done[id] {
-			done[was] = true
-		}
-		if done[id] || c.Author != author || (was != "") != again {
-			if again && was == "" && c.Author == author {
-				if pages, err := changedPages(s, before, id); err != nil {
-					return Step{}, false, err
-				} else if len(pages) > 0 && (page == "" || slices.Contains(pages, page)) {
-					return Step{}, false, nil
-				}
-			}
+		was, back := c.Meta[undoes], c.Meta[redoes]
+		mine := c.Author == author
+		if was == "" && back == "" && !mine {
 			continue
 		}
 		pages, err := changedPages(s, before, id)
 		if err != nil {
 			return Step{}, false, err
 		}
-		if len(pages) == 0 || page != "" && !slices.Contains(pages, page) {
+		on := pages
+		if c.Meta[onPages] != "" {
+			on = strings.Split(c.Meta[onPages], "\n")
+		}
+		on = slices.DeleteFunc(slices.Clone(on), func(p string) bool { return done[id][p] })
+		if back != "" {
+			mark(back, on)
+			continue
+		}
+		if was != "" {
+			mark(was, on)
+		}
+		pages = slices.DeleteFunc(pages, func(p string) bool {
+			return done[id][p] || len(asked) > 0 && !slices.Contains(asked, p)
+		})
+		if len(asked) > 1 && len(pages) > 0 && mine {
+			had := map[string]string{}
+			if before != "" {
+				if had, err = PageIDsAt(s, before); err != nil {
+					return Step{}, false, err
+				}
+			}
+			pages = slices.DeleteFunc(pages, func(p string) bool { return p != asked[0] && had[p] == "" })
+		}
+		if len(pages) == 0 || !mine {
+			continue
+		}
+		if (was != "") != again {
+			if again {
+				return Step{}, false, nil
+			}
 			continue
 		}
 		return Step{Commit: id, Before: before, Message: c.Message, At: c.At, Pages: pages, again: again}, true, nil
@@ -142,8 +182,8 @@ var ErrChangedSince = errors.New("the same words were changed again after this")
 
 // TakeBack writes the draft as it was before a step, keeping everything saved
 // since that has nothing to do with it. For a step from LastUndone it puts the
-// change in again.
-func TakeBack(s *store.Store, st Step, message, author string) (string, error) {
+// change in again. once is the mark of the press that asked for it (Pressed).
+func TakeBack(s *store.Store, st Step, message, author, once string) (string, error) {
 	was := map[string]any{}
 	if st.Before != "" {
 		var err error
@@ -167,7 +207,8 @@ func TakeBack(s *store.Store, st Step, message, author string) (string, error) {
 	if st.again {
 		key = redoes
 	}
-	cid, _, err := mergeDraft(s, want, message, author, st.Commit, false, map[string]string{key: st.Commit})
+	cid, _, err := mergeDraft(s, want, message, author, st.Commit, false,
+		map[string]string{key: st.Commit, onPages: strings.Join(st.Pages, "\n"), press: once})
 	var clash *MergeConflict
 	if errors.As(err, &clash) {
 		return "", fmt.Errorf("%w: %s", ErrChangedSince, clashAt(clash.Result))
@@ -187,4 +228,33 @@ func draftHead(s *store.Store) string {
 		return at
 	}
 	return s.GetRef(RefLive)
+}
+
+// PressedBefore is a change asked for again by the press that made it: an
+// answer was lost on its way, and whoever asked did not hear it was done.
+type PressedBefore struct{ Commit string }
+
+func (e *PressedBefore) Error() string { return "this was done already" }
+
+// Pressed is the change a press of author's made, "" when it made none. A
+// press carries a mark of its own, and the change it made keeps it, so a
+// request that is sent twice is done once.
+func Pressed(s *store.Store, author, once string) string {
+	if once == "" {
+		return ""
+	}
+	at, since := draftHead(s), time.Now().Add(-24*time.Hour).Unix()
+	for n := 0; at != "" && n < pressReach; n++ {
+		c, err := s.GetCommit(at)
+		if err != nil || c.At < since {
+			return ""
+		}
+		if c.Author == author && c.Meta[press] == once {
+			return at
+		}
+		if at = ""; len(c.Parents) > 0 {
+			at = c.Parents[0]
+		}
+	}
+	return ""
 }

@@ -23,6 +23,7 @@
   var panel = root.querySelector("[data-panel]");
   var heading = root.querySelector("[data-now]");
   var inside = root.querySelector("[data-in]");
+  var clashes = root.querySelector("[data-trouble]");
   var said = root.querySelector("[data-said]");
   var kinds = root.querySelector("[data-kinds]");
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -34,6 +35,9 @@
   // nothing. go is where to be after the page is drawn again.
   var small = window.matchMedia("(max-width: 59.99rem) and (min-height: 34rem)"), listed = false;
   var chosen = null, go = null, typing = null;
+  // later is a drawing put off while somebody types on the page, moves counts
+  // what was chosen by hand, and shownAt is the version the panel was made of.
+  var later = null, moves = 0, shownAt = "";
   // Whether a mouse is in use, by what last touched the page: a computer with
   // a screen to touch has both.
   var mouse = fine.matches;
@@ -54,6 +58,7 @@
   }
   // show fills the panel. What there is nothing of is left out.
   function show() {
+    shownAt = state ? state.drawn : "";
     inside.replaceChildren.apply(inside, Array.prototype.filter.call(arguments, Boolean));
   }
   function icon(name) {
@@ -101,6 +106,13 @@
   function plainWords(it) {
     for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) if (n.nodeType !== 3) return false;
     return true;
+  }
+  // asDrawn is whether what is drawn is what is kept, to the letter, so that
+  // typing on it changes what was typed and nothing else. Lines, and spaces
+  // that hold words together, are kept only in a box.
+  function asDrawn(it, f) {
+    var says = blank(f) && !(keyOf(f) in waiting) ? f.value : showing(f);
+    return plainWords(it) && wordsAt(it) === says && !/[\n\u00a0]/.test(says);
   }
   function wordsAt(it) {
     var out = "";
@@ -172,6 +184,35 @@
 
   // ---- What the page's state says -----------------------------------------
 
+  // The page is drawn from one version and saved over later ones, so each value
+  // knows which drawing its place is of, and what it is called on any of them:
+  // by the name of its part where that has one.
+  function settleState(meta) {
+    state = JSON.parse(meta);
+    state.drawn = state.base;
+    every(function (f, n) {
+      f.at = state.drawn;
+      f.n = n;
+      f.id = n >= 0 && state.parts[n].id || "";
+    });
+  }
+  function every(does) {
+    state.top.forEach(function (f) { does(f, -1); });
+    state.parts.forEach(function (p, n) { p.fields.forEach(function (f) { does(f, n); }); });
+  }
+  function keyOf(f) { return f.id ? f.id + "/" + f.path.replace(/^sections\.\d+\./, "") : f.path; }
+  function byKey(key) {
+    var found = null;
+    every(function (f) { if (!found && keyOf(f) === key) found = f; });
+    return found;
+  }
+  // here is where a value is on the page as it is drawn now, "" for nowhere.
+  function here(f) {
+    if (f.at === state.drawn) return f.path;
+    var now = byKey(keyOf(f));
+    return now ? now.path : "";
+  }
+
   function part(n) { return n >= 0 && state ? state.parts[n] : null; }
   function fieldsOf(n) { return n < 0 ? state.top : (part(n) || { fields: [] }).fields; }
   function field(path) {
@@ -181,7 +222,7 @@
     if (/_(label|href)$/.test(path) && fieldsOf(n).length === 0) return null;
     // Words the layout wrote where the page has none: to be filled.
     var it = items.filter(function (i) { return i.path === path && !i.attr; })[0];
-    return it ? { path: path, label: "Words", kind: "words", value: "", now: wordsAt(it) } : null;
+    return it ? { path: path, label: "Words", kind: "words", value: "", now: wordsAt(it), at: state.drawn, n: n, id: n >= 0 && part(n) ? part(n).id || "" : "" } : null;
   }
   // blank is what a place left to be filled in asks for: "[[your address]]".
   // Only the owner knows it, so it is asked for and never guessed.
@@ -206,34 +247,58 @@
 
   // ---- Sending ------------------------------------------------------------
 
-  var line = Promise.resolve(), waiting = {}, away = false;
+  // waiting is what was typed and is not on the page yet, by the value's name:
+  // what it is to be (value), what the page was last known to say (was), what
+  // it said and showed when the typing began (first, shown), what is on its way
+  // (sent), and why it stays here (clash, refused). since is what was saved
+  // while the page was being drawn, which that drawing may not have.
+  var line = Promise.resolve(), waiting = {}, since = {}, sending = 0;
 
-  function post(what) {
-    var body = new URLSearchParams(what);
+  function mark() {
+    return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (n) { return (n + 256).toString(16).slice(1); }).join("");
+  }
+  function pause(ms) {
+    return new Promise(function (done) {
+      var t = setTimeout(end, ms);
+      function end() { clearTimeout(t); window.removeEventListener("online", end); done(); }
+      window.addEventListener("online", end);
+    });
+  }
+  // send asks for one change. It carries a mark of its own and is sent again,
+  // the same to the letter, until it is answered: whether it was the question
+  // or the answer that got lost, it is done once.
+  function send(what) {
+    var body = new URLSearchParams();
+    Object.keys(what).forEach(function (k) { if (what[k] != null) body.set(k, what[k]); });
     body.set("page", page);
     body.set("base", state.base);
-    return fetch("/change", { method: "POST", body: body, credentials: "same-origin", cache: "no-store", redirect: "manual",
-      headers: { "X-Quilzo-Change": "1" } }).then(function (r) {
-      if (r.type === "opaqueredirect" || r.status === 401) { away = true; throw { signed: true }; }
-      if (r.status === 403) throw { said: "You may look at this page and not change it." };
-      return r.json().catch(function () { throw { said: "Quilzo could not save that. Nothing was changed. Try once more." }; });
-    }, function () { throw { lost: true }; });
+    body.set("press", mark());
+    sending++;
+    function once(tries) {
+      return fetch("/change", { method: "POST", body: body, credentials: "same-origin", cache: "no-store", redirect: "manual",
+        headers: { "X-Quilzo-Change": "1" } }).then(function (r) {
+        if (r.type === "opaqueredirect" || r.status === 401) throw { signed: true };
+        if (r.status === 403) throw { said: "You may look at this page and not change it." };
+        if (r.status === 429 || r.status > 501) throw { lost: "Quilzo does not answer just now." };
+        return r.json().catch(function () { throw { said: "Quilzo could not save that. What you wrote is still here. Try once more." }; });
+      }, function () { throw { lost: "There is no connection." }; }).catch(function (e) {
+        if (!e || !e.lost) throw e;
+        tell("Not saved yet. " + e.lost + " It is tried again by itself: leave this open.", true);
+        return pause(Math.min(20000, 1500 * Math.pow(2, tries))).then(function () { return once(tries + 1); });
+      });
+    }
+    return once(0).then(function (a) { sending--; return a; }, function (e) { sending--; throw e; });
   }
   function took(answer) {
+    if (answer.error) throw answer;
     if (answer.base) state.base = answer.base;
-    if (answer.base || answer.undo !== undefined && !answer.error) back(answer.undo, answer.redo);
-    if (answer.error) { tell(answer.error, true); throw answer; }
+    back(answer.undo, answer.redo);
     tell(answer.say || "Saved.");
     return answer;
   }
   function failed(e) {
-    if (e && e.signed) {
-      tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
-    } else if (e && e.lost) {
-      tell("Not saved yet: there is no connection. It is tried again by itself.", true);
-    } else if (e && e.said) {
-      tell(e.said, true);
-    }
+    if (e && e.signed) tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
+    else if (e && (e.said || e.error)) tell(e.said || e.error, true);
   }
   function back(undo, redo) {
     var u = root.querySelector("[data-undo]"), r = root.querySelector("[data-redo]");
@@ -243,33 +308,115 @@
     root.querySelector("[data-redo-what]").textContent = redo || "";
   }
 
-  // keep sends the words of one box, once, in the order things were done.
-  function keep(f) {
-    if (!(f.path in waiting)) return line;
-    function again(tries) {
-      if (!(f.path in waiting)) return;
-      var value = waiting[f.path];
-      return post({ "do": "words", path: f.path, value: value, redraw: f.redraw ? "1" : "" }).then(function (a) {
-        if (waiting[f.path] === value) delete waiting[f.path];
-        f.value = value;
-        took(a);
-        wrong(f, "");
-        if (a.redraw) redraw({ n: chosen ? chosen.n : -1, path: f.path, quiet: true });
-      }).catch(function (e) {
-        failed(e);
-        if (e && e.lost) {
-          return new Promise(function (done) { setTimeout(done, Math.min(20000, 1500 * Math.pow(2, tries))); }).then(function () { return again(tries + 1); });
-        }
-        if (e && e.error) { delete waiting[f.path]; wrong(f, e.error); }
-      });
+  // wait notes what a box holds now. Words typed back to what they were are
+  // nothing to save, unless others are on their way already.
+  function wait(f, shows) {
+    var k = keyOf(f), w = waiting[k];
+    if (!w) {
+      if (shows === said0(f)) return;
+      w = waiting[k] = { was: f.value || "", first: f.value || "", shown: said0(f), sent: null };
     }
-    line = line.then(function () { return again(0); });
+    w.f = f;
+    w.value = shows === w.shown ? w.first : shows;
+    if (w.clash) trouble();
+    else if (w.sent === null && w.value === w.was) delete waiting[k];
+  }
+  function showing(f) {
+    var w = waiting[keyOf(f)];
+    return !w ? said0(f) : w.value === w.first ? w.shown : w.value;
+  }
+  // cancel puts the words back that were there before the typing.
+  function cancel(f) {
+    var k = keyOf(f), w = waiting[k];
+    if (!w) return said0(f);
+    if (w.clash) { theirs(k); return said0(f); }
+    w.value = w.first;
+    if (w.sent === null && w.value === w.was) delete waiting[k]; else keep(f);
+    return w.shown;
+  }
+
+  // keep sends the words of one box, in the order things were done.
+  function keep(f) {
+    var k = keyOf(f);
+    if (k in waiting) line = line.then(function () { return put(k); });
     return line;
+  }
+  function put(k) {
+    var w = waiting[k];
+    if (!w || w.clash || w.sent !== null || w.refused === w.value) return;
+    w.sent = w.value;
+    return send({ "do": "words", path: w.f.path, drawn: w.f.at, was: w.was, value: w.sent, redraw: w.f.redraw ? "1" : "" }).then(took).then(function (a) {
+      var saved = a.now === undefined ? w.sent : a.now, more = w.value !== w.sent;
+      w.was = w.f.value = since[k] = saved;
+      every(function (f) { if (keyOf(f) === k) f.value = saved; });
+      w.sent = null;
+      if (!more) delete waiting[k];
+      wrong(w.f, "");
+      if (a.redraw) redraw({ key: k, quiet: true });
+      if (more) return put(k);
+    }).catch(function (e) {
+      w.sent = null;
+      failed(e);
+      if (!e || !e.error) return;
+      if (e.base) state.base = e.base;
+      if (e.clash) {
+        w.clash = e.clash;
+        w.theirs = e.theirs || "";
+        wrong(w.f, e.clash === "gone" ? "This part is gone. What you wrote is kept above." : "Somebody changed this too. Choose above which stays.");
+        trouble();
+      } else {
+        w.refused = w.value;
+        wrong(w.f, e.error);
+      }
+      if (e.redraw) redraw({ key: k, quiet: true });
+    });
   }
   function keepAll() {
-    Object.keys(waiting).forEach(function (path) { var f = field(path); if (f) keep(f); });
+    Object.keys(waiting).forEach(function (k) { keep(waiting[k].f); });
     return line;
   }
+
+  // trouble shows what two people wrote in one place, or somebody in a place
+  // that is gone. Neither is thrown away until the person here has said so.
+  function trouble() {
+    clashes.replaceChildren.apply(clashes, Object.keys(waiting).filter(function (k) { return waiting[k].clash; }).map(function (k) {
+      var w = waiting[k], gone = w.clash === "gone";
+      function words(title, text) {
+        return [el("h4", { text: title }), text ? el("blockquote", { dir: "auto", text: text }) : el("p", { "class": "hint", text: "Nothing." })];
+      }
+      return el("section", { "class": "notice change-clash", "aria-label": w.f.label + ": which stays?" }, [el("h3", { text: w.f.label })].concat(
+        gone ? [el("p", { text: "Somebody took this part away while you were writing in it. Your words are here to copy." })]
+          : [el("p", { text: "Somebody changed this while you were writing. Which stays?" })].concat(words("Theirs, on the page now", w.theirs)),
+        words("Yours", showing(w.f)),
+        el("p", { "class": "actions" }, [
+          gone ? null : el("button", { type: "button", text: "Keep mine", on: { click: function () { mine(k); } } }),
+          el("button", { type: "button", "class": "btn-tonal", text: gone ? "Let them go" : "Keep theirs", on: { click: function () { theirs(k); heading.focus({ preventScroll: true }); } } })])));
+    }));
+  }
+  function mine(k) {
+    var w = waiting[k];
+    w.was = w.f.value = w.theirs;
+    w.clash = null;
+    w.f.redraw = true;
+    wrong(w.f, "");
+    trouble();
+    heading.focus({ preventScroll: true });
+    if (w.value === w.was) delete waiting[k]; else keep(w.f);
+  }
+  function theirs(k) {
+    var w = waiting[k], f = w.f, input = document.getElementById(idOf(f));
+    delete waiting[k];
+    if (w.clash !== "gone") {
+      f.value = w.theirs;
+      every(function (g) { if (keyOf(g) === k) g.value = w.theirs; });
+      if (input && "value" in input) input.value = said0(f);
+      mirror(f, f.value);
+      tell("Theirs stays.");
+    } else tell("The words are let go.");
+    wrong(f, "");
+    trouble();
+  }
+
   // act does something to a card or a part. What was typed goes first.
   // One press does one thing: a second while the first is on its way, or in the
   // half second after the page came back, is a hand that shook or did not see
@@ -278,23 +425,39 @@
   function act(what, then) {
     if (panel.getAttribute("aria-busy") === "true" || performance.now() < steady) return line;
     keepAll();
+    if (what.path && !what.drawn) what.drawn = shownAt;
     panel.setAttribute("aria-busy", "true");
-    line = line.then(function () { return post(what); }).then(took).then(function (a) {
+    line = line.then(function () { return send(what); }).then(took).then(function (a) {
       redraw(then ? then(a) : { n: a.at, show: a.at >= 0 });
-    }).catch(function (e) { panel.removeAttribute("aria-busy"); failed(e); });
+    }).catch(function (e) {
+      panel.removeAttribute("aria-busy");
+      failed(e);
+      // The page is not what it was taken for: it is shown as it is.
+      if (e && e.base) state.base = e.base;
+      if (e && e.redraw) redraw({ n: chosen ? chosen.n : undefined });
+    });
     return line;
   }
   window.addEventListener("beforeunload", function (e) {
-    if (Object.keys(waiting).length) { keepAll(); e.preventDefault(); }
+    if (Object.keys(waiting).length || sending) { keepAll(); e.preventDefault(); }
   });
-  window.addEventListener("online", keepAll);
 
   // ---- Showing the page ----------------------------------------------------
 
   // The page is drawn out of sight and takes the old one's place at the same
   // height, so a change is seen to happen and nothing goes blank.
+  function putOff() {
+    if (!(later && !later.quiet && go && go.quiet)) later = go;
+    go = null;
+  }
   function redraw(to) {
-    go = to || null;
+    to = to || {};
+    to.moves = moves;
+    // Where to be after something was done is not forgotten for words saved
+    // meanwhile.
+    if (!(to.quiet && go && !go.quiet)) go = to;
+    if (typing) { putOff(); return; }
+    since = {};
     var next = document.createElement("iframe"), old = frame;
     next.className = "coming";
     next.tabIndex = -1;
@@ -305,6 +468,13 @@
     next.addEventListener("load", function () {
       if (coming !== next) return;
       coming = null;
+      // Somebody began to type on the page that would go: it waits for them.
+      if (typing) {
+        putOff();
+        next.remove();
+        panel.removeAttribute("aria-busy");
+        return;
+      }
       try { next.contentWindow.scrollTo({ top: old.contentWindow.scrollY, behavior: "instant" }); } catch (e) { /* nothing was drawn */ }
       old.remove();
       next.className = "";
@@ -328,20 +498,57 @@
         el("p", {}, el("a", { "class": "btn", href: "/change?view=list&page=" + encodeURIComponent(page), text: "Show as a list" })));
       return;
     }
-    state = JSON.parse(meta.content);
-    back(state.undo, state.redo);
+    var was = state, to = go, saved = since;
+    go = null;
+    since = {};
+    settleState(meta.content);
+    if (was && Object.keys(saved).length) {
+      state.base = was.base;
+      every(function (f) { if (keyOf(f) in saved) f.value = saved[keyOf(f)]; });
+    } else back(state.undo, state.redo);
     read(d);
     listen(d);
-    var to = go;
-    go = null;
-    if (!to || to.n === undefined || to.n >= count() || to.n < 0 && !to.path) { choose(null); return; }
-    choose({ n: to.n, path: to.path && field(to.path) ? to.path : "" }, { quiet: to.quiet, focus: !to.quiet && "heading" });
+    if (to && to.key) {
+      var one = byKey(to.key);
+      to.n = one ? one.n : to.n;
+      to.path = one ? one.path : "";
+    }
+    Object.keys(waiting).forEach(function (k) { if (!waiting[k].clash) mirror(waiting[k].f, showing(waiting[k].f)); });
+    // Nothing is taken from under somebody's hands: while they are at a box or
+    // a button, have written what is not saved, or chose something else since,
+    // the page is new and the panel stays. Its boxes know which drawing they
+    // are of, so what is typed in them goes where it was meant.
+    if (was && to && (to.moves !== moves || document.querySelector("dialog[open]") || hands(to.quiet))) {
+      stay(was);
+      return;
+    }
+    if (!to || to.n === undefined || to.n >= count() || to.n < 0 && !to.path) { choose(null, { drawn: true }); return; }
+    choose({ n: to.n, path: to.path && field(to.path) ? to.path : "" }, { drawn: true, quiet: to.quiet, focus: !to.quiet && "heading" });
     // Back on the button that was pressed, so that moving something three
     // places is three presses.
     var again = to.does && inside.querySelector(".change-acts [data-does=" + to.does + "]");
     if (again) again.focus({ preventScroll: true });
     if (to.show) { see(to.n); glow(to.n); }
   }
+
+  function hands(quiet) {
+    var at = document.activeElement, in_ = inside.contains(at) || clashes.contains(at);
+    return quiet ? in_ || Object.keys(waiting).length > 0 : in_ && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && Object.keys(waiting).length > 0;
+  }
+  // stay keeps the panel as it is over a page drawn again: what is chosen is
+  // found on the new one.
+  function stay(was) {
+    if (chosen && chosen.n >= 0) {
+      var id = was.parts[chosen.n] && was.parts[chosen.n].id, n = -1;
+      state.parts.forEach(function (p, i) { if (id && p.id === id && n < 0) n = i; });
+      if (n < 0 && !id && part(chosen.n) && part(chosen.n).kind === was.parts[chosen.n].kind) n = chosen.n;
+      if (chosen.path) chosen.path = n < 0 ? "" : chosen.path.replace(/^sections\.\d+/, "sections." + n);
+      chosen.n = n;
+    }
+    if (chosen) chosen.it = chosen.path ? itemOf(chosen.path) : null;
+    place();
+  }
+  function itemOf(path) { return items.filter(function (i) { return i.path === path && (!i.attr || i.attr === "src"); })[0]; }
 
   // ---- Touching ------------------------------------------------------------
 
@@ -389,6 +596,7 @@
   // elsewhere is what stands on every page and is changed once for all.
   function elsewhere(target) {
     settle();
+    moves++;
     chosen = null;
     place();
     var bar = target.closest("header,nav,footer");
@@ -493,7 +701,7 @@
     g.addEventListener("pointerdown", function (e) {
       e.preventDefault();
       g.setPointerCapture(e.pointerId);
-      held = { n: chosen.n, y: e.clientY, to: chosen.n, line: d.createElement("div"), at: 0 };
+      held = { n: chosen.n, y: e.clientY, to: chosen.n, line: d.createElement("div"), at: 0, drawn: state.drawn };
       held.line.className = "qz-land";
       g.classList.add("qz-held");
       glide();
@@ -526,7 +734,7 @@
     var was = held;
     held = null;
     was.line.remove();
-    if (put && was.to !== was.n) act({ "do": "to", path: "sections." + was.n, to: was.to });
+    if (put && was.to !== was.n) act({ "do": "to", path: "sections." + was.n, to: was.to, drawn: was.drawn });
     else place();
   }
 
@@ -537,6 +745,7 @@
     how = how || {};
     settle();
     keepAll();
+    if (!how.drawn) moves++;
     chosen = what;
     if (!what) {
       heading.textContent = "Touch what you want to change";
@@ -549,7 +758,7 @@
       if (how.focus) heading.focus({ preventScroll: true });
       return;
     }
-    if (what.path && !what.it) what.it = items.filter(function (i) { return i.path === what.path && (!i.attr || i.attr === "src"); })[0];
+    if (what.path && !what.it) what.it = itemOf(what.path);
     var f = what.path && field(what.path);
     if (f) showValue(what, f); else showPart(what.n);
     place();
@@ -558,7 +767,7 @@
     if (how.quiet) return;
     if (!how.touch && what.it) what.it.host.scrollIntoView({ block: "center", behavior: calm.matches ? "instant" : "smooth" });
     var box = f && inside.querySelector("input,textarea,select,button");
-    if (how.mouse && f && what.it && !what.it.attr && plainWords(what.it) && !state.readonly) { typeOn(what.it, f, how); return; }
+    if (how.mouse && f && what.it && !what.it.attr && asDrawn(what.it, f) && !state.readonly) { typeOn(what.it, f, how); return; }
     // A finger that touched words may only have meant to move them, and a
     // keyboard coming up would hide half the page: the box is there to touch.
     if (box && (how.focus === "box" || how.touch && mouse)) box.focus({ preventScroll: true });
@@ -698,7 +907,9 @@
     else input = el("input", { id: id, type: f.kind === "day" ? "date" : "text", inputmode: f.kind === "number" ? "decimal" : false });
     // What the page shows is what the box holds, whoever wrote it; a blank is
     // an empty box that says what goes in it.
-    input.value = said0(f);
+    var w = waiting[keyOf(f)], out = null;
+    if (w) w.f = f;
+    input.value = showing(f);
     if (blank(f)) input.placeholder = blank(f).charAt(0).toUpperCase() + blank(f).slice(1);
     input.readOnly = !!state.readonly;
     // Whatever language it is written in, it is written from its own side.
@@ -706,6 +917,7 @@
     input.setAttribute("aria-describedby", id + "-e");
     var late = 0;
     input.addEventListener("input", function () {
+      if (out) out.hidden = !!input.value;
       wait(f, input.value);
       mirror(f, input.value);
       clearTimeout(late);
@@ -713,43 +925,41 @@
     });
     input.addEventListener("change", function () { clearTimeout(late); wait(f, input.value); keep(f); });
     input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.isComposing && input.tagName === "INPUT") { e.preventDefault(); wait(f, input.value); keep(f); }
-      if (e.key === "Escape" && f.path in waiting) {
+      if (e.key === "Enter" && !e.isComposing && input.tagName === "INPUT") { e.preventDefault(); clearTimeout(late); wait(f, input.value); keep(f); }
+      if (e.key === "Escape" && keyOf(f) in waiting) {
         e.stopPropagation();
         clearTimeout(late);
-        delete waiting[f.path];
-        input.value = said0(f);
-        mirror(f, f.value || f.now || "");
+        input.value = cancel(f);
+        mirror(f, input.value || f.value);
         tell("The words are as they were.");
       }
     });
     input.addEventListener("focus", function () { if (chosen && !chosen.it) lead(f); });
-    return el("div", { "class": "change-field" }, [el("label", { "for": id, text: f.label }), input, el("p", { id: id + "-e", "class": "hint bad", hidden: true }),
-      blank(f) && !state.readonly ? el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "Leave this out", on: { click: function () {
-        act({ "do": "words", path: f.path, value: "" }, function (a) { return { n: chosen ? chosen.n : a.at, show: true }; });
-      } } })) : null]);
+    // Said again in a box that was made again.
+    var why = w && w.refused !== undefined && w.refused === w.value ? "This could not be saved as it is." : w && w.clash ? "Somebody changed this too. Choose above which stays." : "";
+    if (why) input.setAttribute("aria-invalid", "true");
+    if (blank(f) && !state.readonly) out = el("p", { "class": "actions", hidden: !!input.value }, el("button", { type: "button", "class": "btn-text", text: "Leave this out", on: { click: function () {
+      act({ "do": "words", path: f.path, drawn: f.at, was: f.value, value: "" }, function (a) { return { n: chosen ? chosen.n : a.at, show: true }; });
+    } } }));
+    return el("div", { "class": "change-field" }, [el("label", { "for": id, text: f.label }), input, el("p", { id: id + "-e", "class": "hint bad", hidden: !why, text: why }), out]);
   }
   // lead shows on the page what the box being filled in is about.
   function lead(f) {
-    var it = items.filter(function (i) { return i.path === f.path && !i.attr; })[0];
+    var at = here(f), it = items.filter(function (i) { return i.path === at && !i.attr; })[0];
     ring("on", it ? rects(it) : []);
   }
   function said0(f) { return blank(f) ? "" : f.value || f.now || ""; }
-  function wait(f, value) {
-    if (value === said0(f)) delete waiting[f.path];
-    else waiting[f.path] = value;
-  }
   // mirror puts the words on the page as they are typed.
   function mirror(f, value) {
-    var plain = true;
+    var plain = true, at = here(f);
     items.forEach(function (it) {
-      if (it.path !== f.path || it.attr) return;
+      if (it.path !== at || it.attr) return;
       if (!plainWords(it)) { plain = false; return; }
       if (typing && typing.it === it) return;
       while (it.from.nextSibling && it.from.nextSibling !== it.to) it.from.nextSibling.remove();
       it.to.before(it.host.ownerDocument.createTextNode(value));
     });
-    var on = items.some(function (it) { return it.path === f.path; });
+    var on = items.some(function (it) { return it.path === at; });
     // Words that were not on the page, or are drawn with headings and links,
     // are seen when the page is drawn again.
     f.redraw = !plain || !on || !value || !f.value;
@@ -759,15 +969,17 @@
   // Where a button goes: a page here, a telephone, a mail address or an
   // address elsewhere, each asked for by name.
   function linkBox(f, id) {
-    var kind = /^tel:/i.test(f.value) ? "tel" : /^mailto:/i.test(f.value) ? "mailto" : "", v = f.value.replace(/^\//, "");
+    var w = waiting[keyOf(f)], to_ = w ? w.value : f.value;
+    if (w) w.f = f;
+    var kind = /^tel:/i.test(to_) ? "tel" : /^mailto:/i.test(to_) ? "mailto" : "", v = to_.replace(/^\//, "");
     var pages = Array.prototype.map.call(root.querySelector("[data-pick]").options, function (o) { return o.value; });
-    var here = pages.filter(function (n) { return f.value === "/" + n || n === "index" && f.value === "/"; })[0];
+    var own = pages.filter(function (n) { return to_ === "/" + n || n === "index" && to_ === "/"; })[0];
     var pick = el("select", { id: id, "aria-describedby": id + "-e", disabled: state.readonly }, [
       el("option", { value: "", text: "Nowhere yet" }),
       el("optgroup", { label: "A page of yours" }, pages.map(function (n) { return el("option", { value: n === "index" ? "/" : "/" + n, text: n === "index" ? "The first page" : n }); })),
       el("optgroup", { label: "Somewhere else" }, [el("option", { value: "tel", text: "Call a telephone number" }), el("option", { value: "mailto", text: "Write to a mail address" }), el("option", { value: "https", text: "Another website" })])
     ]);
-    pick.value = here ? (here === "index" ? "/" : "/" + here) : kind || (v ? "https" : "");
+    pick.value = own ? (own === "index" ? "/" : "/" + own) : kind || (v ? "https" : "");
     var more = el("input", { id: id + "-to", type: "text", autocapitalize: "off", spellcheck: "false" });
     var label = el("label", { "for": id + "-to" });
     var rest = el("div", {}, [label, more]);
@@ -777,7 +989,7 @@
       label.textContent = k === "tel" ? "Telephone number" : k === "mailto" ? "Mail address" : "Address of the website";
       more.inputMode = k === "tel" ? "tel" : k === "mailto" ? "email" : "url";
     }
-    more.value = kind ? f.value.replace(/^[a-z]+:/i, "") : here ? "" : f.value;
+    more.value = kind ? to_.replace(/^[a-z]+:/i, "") : own ? "" : to_;
     function set() {
       var k = pick.value, to = more.value.trim(), value = k;
       if (k === "tel") value = to ? "tel:" + to.replace(/[^\d+*#]/g, "") : "";
@@ -808,7 +1020,7 @@
       has ? el("img", { "class": "change-pic", src: "/media/file/" + has[1], alt: "" }) : el("p", { "class": "hint", text: f.value ? "The picture is at an address of its own." : "There is no picture here yet." }),
       state.readonly ? null : el("p", { "class": "actions" }, [
         el("button", { type: "button", id: id, "aria-describedby": id + "-l", on: { click: function () { picturing(f); } } }, [icon("image"), f.value ? "Change the picture" : "Choose a picture"]),
-        f.value ? el("button", { type: "button", "class": "btn-text danger", text: "Take the picture away", on: { click: function () { act({ "do": "picture", path: f.path, value: "" }, function (a) { return { n: chosen ? chosen.n : a.at, path: f.path }; }); } } }) : null
+        f.value ? el("button", { type: "button", "class": "btn-text danger", text: "Take the picture away", on: { click: function () { act({ "do": "picture", path: f.path, drawn: f.at, was: f.value || "", value: "" }, function (a) { return { n: a.at, key: keyOf(f) }; }); } } }) : null
       ])
     ]);
   }
@@ -863,11 +1075,9 @@
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); typing.host.blur(); heading.focus({ preventScroll: true }); }
     if (e.key === "Escape") {
       e.preventDefault(); e.stopPropagation();
-      var t = typing;
-      delete waiting[t.f.path];
-      t.host.textContent = t.before;
-      var input = document.getElementById(idOf(t.f));
-      if (input) input.value = said0(t.f);
+      var t = typing, words = cancel(t.f), input = document.getElementById(idOf(t.f));
+      t.host.textContent = words || (blank(t.f) ? t.f.value : t.before);
+      if (input) input.value = words;
       settle();
       tell("The words are as they were.");
       heading.focus({ preventScroll: true });
@@ -890,6 +1100,7 @@
       t.host.replaceChildren(t.it.from, t.host.textContent, t.it.to);
     }
     place();
+    if (later) { var to = later; later = null; redraw(to); }
   }
 
   // ---- Adding a part, and choosing a picture --------------------------------
@@ -905,12 +1116,13 @@
   }
 
   function adding(n) {
+    var at = shownAt;
     var own = el("div", { "class": "kinds" }), far = el("div", { "class": "kinds" }), mine = el("div", { "class": "kinds" });
     Array.prototype.forEach.call(kinds.children, function (k) {
       var b = k.cloneNode(true), block = k.getAttribute("data-block");
       b.addEventListener("click", function () {
         shown.close();
-        act({ "do": "add", path: n >= 0 ? "sections." + n : "", kind: k.getAttribute("data-kind") || "", block: block || "" });
+        act({ "do": "add", path: n >= 0 ? "sections." + n : "", drawn: at, kind: k.getAttribute("data-kind") || "", block: block || "" });
       });
       (block ? mine : k.getAttribute("data-from") ? far : own).append(b);
     });
@@ -932,7 +1144,7 @@
     var asked = 0, address = "";
     function use(id) {
       shown.close();
-      act({ "do": "picture", path: f.path, value: "/media/" + id }, function (a) { return { n: chosen ? chosen.n : a.at, path: f.path }; });
+      act({ "do": "picture", path: f.path, drawn: f.at, was: f.value || "", value: "/media/" + id }, function (a) { return { n: a.at, key: keyOf(f) }; });
     }
     function look() {
       var mine = ++asked;

@@ -242,9 +242,9 @@ func mergePage(name string, b, m, th any, out *Merged) {
 				}
 				continue
 			}
-			if k == partsField && inMine && inTheirs {
-				if parts, ok := mergeParts(bv, mv, tv); ok {
-					merged[k] = parts
+			if (k == partsField || k == openingField) && inMine && inTheirs {
+				if joined, ok := mergeValue(bv, mv, tv); ok {
+					merged[k] = joined
 					out.TookMine = append(out.TookMine, name+"."+k)
 					out.TookTheirs = append(out.TookTheirs, name+"."+k)
 					continue
