@@ -66,6 +66,9 @@ func (s *Server) notPlaced(p principal, setup *booking.Setup) *toPlace {
 			out.Pages = append(out.Pages, name)
 		}
 	}
+	if i := slices.Index(out.Pages, "index"); i > 0 {
+		out.Pages = slices.Insert(slices.Delete(out.Pages, i, i+1), 0, "index") // the one most people open
+	}
 	if len(out.Services) == 0 || len(out.Pages) == 0 {
 		return nil
 	}

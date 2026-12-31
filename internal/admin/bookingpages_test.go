@@ -94,7 +94,7 @@ func TestAServiceOnNoPageIsOfferedOne(t *testing.T) {
 	srv, token := groomer(t)
 	page := get(t, srv, "/bookings", token).Body.String()
 	whole(t, page)
-	if !strings.Contains(page, "2 services are on no page yet") || !strings.Contains(page, `<option value="index">The front page</option>`) {
+	if !strings.Contains(page, "2 services are on no page yet") || !strings.Contains(page, `<select id="place-page" name="page"><option value="index">The front page</option>`) {
 		t.Fatal("nothing says that the services are on no page")
 	}
 	place := url.Values{}

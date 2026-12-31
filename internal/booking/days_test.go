@@ -265,6 +265,9 @@ func TestHoursAreReadAsPeopleWriteThem(t *testing.T) {
 			t.Errorf("%q is taken for hours", in)
 		}
 	}
+	if _, err := ParseDay("Nine to five"); err == nil || !strings.Contains(err.Error(), `"Nine to five"`) {
+		t.Errorf("a refusal does not say what was written: %v", err)
+	}
 	var s Setup
 	if err := json.Unmarshal([]byte(`{"week":{"mon":["9:00-17:30","20:00-24:00"]}}`), &s); err != nil || s.Week["mon"][0].String() != "09:00-17:30" {
 		t.Errorf("a file: %v %v", s.Week, err)

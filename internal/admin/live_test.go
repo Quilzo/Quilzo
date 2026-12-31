@@ -357,8 +357,8 @@ func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 
 // The address below another is that screen's, and one like it is not.
 func TestWhichScreensAreAboutSomething(t *testing.T) {
-	for path, want := range map[string]string{"/today": "waiting runs draft events", "/agents/run/run-1": "runs",
-		"/inbox": "chats", "/inbox/help/c1": "chats", "/inboxes": "", "/": "", "/agents/runs/x": "", "/settings": ""} {
+	for path, want := range map[string]string{"/today": "waiting runs draft events messages bookings", "/agents/run/run-1": "runs",
+		"/inbox": "chats messages", "/inbox/help/c1": "chats", "/inboxes": "", "/": "", "/agents/runs/x": "", "/settings": ""} {
 		if got := strings.Join(liveTopics(path), " "); got != want {
 			t.Errorf("%s is about %q, not %q", path, got, want)
 		}

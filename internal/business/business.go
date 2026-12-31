@@ -287,7 +287,8 @@ func TimeOfDay(s string) (minutes int, ok bool) { return clock(strings.ToLower(s
 // hours is a day's opening in one form: "9-12.30, 1pm-5" is what people
 // write, and 09:00-12:30, 13:00-17:00 is what is kept.
 func hours(s string) (string, error) {
-	s = strings.ToLower(strings.TrimSpace(s))
+	typed := strings.TrimSpace(s) // a refusal says what they wrote, not what was made of it
+	s = strings.ToLower(typed)
 	if s == "" || s == "closed" || s == "-" {
 		return "", nil
 	}
@@ -307,7 +308,7 @@ func hours(s string) (string, error) {
 		raw := from
 		to, ok2 := clock(b, true)
 		if !ok || !ok1 || !ok2 {
-			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", strings.TrimSpace(p))
+			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", typed)
 		}
 		// "9-5" is a day's work: a closing time written as a bare number
 		// before the opening one is the afternoon's or evening's, when that
@@ -321,8 +322,11 @@ func hours(s string) (string, error) {
 		if to < from && to+12*60 > from && !reWhole.MatchString(strings.TrimSpace(b)) {
 			to += 12 * 60
 		}
-		if from == to || from < end || to < from && i < len(parts)-1 {
-			return "", fmt.Errorf("%q does not follow from what is before it", strings.TrimSpace(p))
+		if from == to {
+			return "", fmt.Errorf("%q opens and closes at the same time; write such as 09:00-21:00", typed)
+		}
+		if from < end || to < from && i < len(parts)-1 {
+			return "", fmt.Errorf("%q has an opening that does not follow from the one before it", typed)
 		}
 		// Past midnight is how a bar closes: 18:00-02:00.
 		if end = to; to < from {

@@ -35,7 +35,7 @@ func TestASetupSaysWhatIsWrongAtOnce(t *testing.T) {
 		Services: []Service{{Name: "Cut!", Title: "", Minutes: 7}, {Name: "a", Title: "A", Minutes: 30, Buffer: 3}}}
 	err := bad.Validate()
 	for _, want := range []string{"not a time zone", "not a day", "overlaps", "not a date", "not a service name",
-		"needs a title", "takes 7 minutes", "leaves 3 minutes"} {
+		"say what it is called", "takes 7 minutes", "leaves 3 minutes"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("not said: %s\n%v", want, err)
 		}
