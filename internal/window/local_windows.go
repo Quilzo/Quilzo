@@ -259,11 +259,38 @@ func (w *Window) adopted(view *wincom.Object) {
 	}
 }
 
+var isView9 = syscall.GUID{Data1: 0x4D7B2EAB, Data2: 0x9FDC, Data3: 0x468D, Data4: [8]byte{0xB9, 0x98, 0xA9, 0x26, 0x0B, 0x5E, 0xD6, 0x51}}
+
+// listed says whether the web view shows its own list of files.
+func (w *Window) listed() bool {
+	var open int32
+	if v := w.view.As(isView9); v != nil {
+		_ = v.Call(90, uintptr(unsafe.Pointer(&open)))
+		v.Release()
+	}
+	return open != 0
+}
+
 // downloads puts what a page gives into the person's folder, without the
 // web view's own list of them, and tells of it when it is there.
 func (w *Window) downloads() {
 	if w.o.Saved == nil {
 		return
+	}
+	// The web view opens a list of its own at a file all the same, with
+	// nothing in it, for this program looks after them.
+	if v := w.view.As(isView9); v != nil {
+		w.hear(v, 88, func(*wincom.Object) {
+			if w.listed() {
+				w.app.later(func() {
+					if v := w.view.As(isView9); v != nil {
+						_ = v.Call(92)
+						v.Release()
+					}
+				})
+			}
+		})
+		v.Release()
 	}
 	v := w.view.As(syscall.GUID{Data1: 0x20D02D59, Data2: 0x6DF2, Data3: 0x42DC, Data4: [8]byte{0xBD, 0x06, 0xF9, 0x8A, 0x69, 0x4B, 0x13, 0x02}})
 	if v == nil {

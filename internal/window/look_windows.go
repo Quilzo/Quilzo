@@ -230,6 +230,9 @@ func Say(title, text string) { box(0, title, text, 0x40) }
 func Agree(title, text string) bool { return box(0, title, text, 0x4|0x20) == 6 }
 
 func box(over uintptr, title, text string, kind uintptr) uintptr {
+	if over == 0 { // Windows may put it behind what a person last touched, where nobody finds it
+		kind |= 0x40000
+	}
 	r, _, _ := messageBox.Call(over, uintptr(unsafe.Pointer(wincom.Wide(text))), uintptr(unsafe.Pointer(wincom.Wide(title))), kind|0x10000) // before other windows
 	return r
 }

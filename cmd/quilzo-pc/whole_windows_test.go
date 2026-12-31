@@ -99,6 +99,16 @@ func (t *whole) no(title string) {
 	})
 }
 
+// onTop says whether somebody who looks at the middle of a window sees it.
+func onTop(hwnd uintptr) bool {
+	var r struct{ left, top, right, bottom int32 }
+	_, _, _ = user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	x, y := (r.left+r.right)/2, (r.top+r.bottom)/2
+	h, _, _ := user32.NewProc("WindowFromPoint").Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32)
+	root, _, _ := user32.NewProc("GetAncestor").Call(h, 2)
+	return root == hwnd
+}
+
 // box answers a question of Windows' own and gives its words.
 func (t *whole) box(has string, answer uintptr) string {
 	t.Helper()
@@ -112,6 +122,7 @@ func (t *whole) box(has string, answer uintptr) string {
 			var b [2048]uint16
 			_, _, _ = user32.NewProc("SendMessageW").Call(item, 0x000D, 2048, uintptr(unsafe.Pointer(&b[0])))
 			if words = syscall.UTF16ToString(b[:]); strings.Contains(words, has) {
+				t.until("and it lies over the others", 5*time.Second, func() bool { return onTop(o.hwnd) })
 				t.picture("box-" + regexp.MustCompile(`\W+`).ReplaceAllString(strings.ToLower(has), "-"))
 				_, _, _ = postTo.Call(o.hwnd, 0x0111, answer, 0)
 				return true
