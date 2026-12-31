@@ -263,7 +263,7 @@ func (o *pagesOnline) settled(in *cloudput.SignIn, at cloudput.Connection, err e
 			o.several = append(o.several, admin.OnlineAccount{ID: a.ID, Name: a.Name})
 		}
 	case err != nil:
-		o.why = plainSentence(err)
+		o.why = plainly(err)
 	default:
 		o.note("cloudflare.connected", audit.Success, map[string]string{"account": at.Account, "how": at.How}, by)
 	}
@@ -381,14 +381,14 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		switch {
 		case err == nil:
 		case errors.Is(err, cloudput.ErrAgain):
-			o.why = plainSentence(err)
+			o.why = plainly(err)
 			o.run = nil
 		case errors.Is(err, context.Canceled):
 			run.Problem = "You stopped it. What was online before is online still."
 		case errors.As(err, &problem) && (problem.Status == http.StatusUnauthorized || problem.Status == http.StatusForbidden):
 			run.Problem = "Cloudflare did not let Quilzo do this. Disconnect Cloudflare below, and connect it again."
 		default:
-			run.Problem = plainSentence(err)
+			run.Problem = plainly(err)
 		}
 	}()
 	return nil
@@ -404,18 +404,6 @@ func (o *pagesOnline) say(what string, done, of int64) {
 	if of > 0 {
 		o.run.Percent = int(min(done, of) * 100 / of)
 	}
-}
-
-func plainSentence(err error) string {
-	s := strings.TrimSpace(err.Error())
-	if s == "" {
-		return "Something went wrong."
-	}
-	s = strings.ToUpper(s[:1]) + s[1:]
-	if !strings.ContainsAny(s[len(s)-1:], ".!?") {
-		s += "."
-	}
-	return s
 }
 
 var (
