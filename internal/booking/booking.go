@@ -334,7 +334,7 @@ func (s *Setup) Faults() []Fault {
 		}
 		seen[sv.Name] = true
 		if t := strings.TrimSpace(sv.Title); t == "" || utf8.RuneCountInString(t) > 80 {
-			bad("title", "it needs a title of at most 80 characters")
+			bad("title", "say what it is called, in at most 80 characters")
 		}
 		switch {
 		case sv.Minutes == 0:
@@ -393,7 +393,7 @@ func (s *Setup) NameServices() {
 		if s.Services[i].Name != "" {
 			continue
 		}
-		base := nameFrom(s.Services[i].Title)
+		base := NameOf(s.Services[i].Title)
 		name := base
 		for n := 2; taken[name]; n++ {
 			tail := "-" + strconv.Itoa(n)
@@ -406,9 +406,9 @@ func (s *Setup) NameServices() {
 // maxName is how long a service's name may be (reName).
 const maxName = 40
 
-// nameFrom is a title as a name: "Café & cake" is cafe-cake, and one with no
+// NameOf is a title as a name: "Café & cake" is cafe-cake, and one with no
 // letter there is a spelling for is "service".
-func nameFrom(title string) string {
+func NameOf(title string) string {
 	var b strings.Builder
 	gap := false
 	for _, r := range strings.ToLower(title) {
@@ -515,21 +515,42 @@ func (s *Setup) Follow(d *business.Details) {
 		if err != nil {
 			continue
 		}
-		var spans []Span
-		for _, p := range strings.Split(sp.Hours, ", ") {
-			from, to, ok := strings.Cut(p, "-")
-			if !ok {
-				continue
-			}
-			if minutesOf(to) <= minutesOf(from) {
-				to = "24:00" // a bar's evening, of which this day has its part
-			}
-			spans = append(spans, Span{From: from, To: to})
-		}
+		spans := spansOf(sp.Hours)
 		for last := max(sp.From, sp.To); day.Format(time.DateOnly) <= last; day = day.AddDate(0, 0, 1) {
 			s.special[day.Format(time.DateOnly)] = spans
 		}
 	}
+}
+
+// spansOf is a day's hours as the business keeps them.
+func spansOf(hours string) []Span {
+	var out []Span
+	for _, p := range strings.Split(hours, ", ") {
+		from, to, ok := strings.Cut(p, "-")
+		if !ok {
+			continue
+		}
+		if minutesOf(to) <= minutesOf(from) {
+			to = "24:00" // a bar's evening, of which this day has its part
+		}
+		out = append(out, Span{From: from, To: to})
+	}
+	return out
+}
+
+// WeekOf is the week the business says it is open, to start from; nil when it
+// has not said.
+func WeekOf(d *business.Details) map[string][]Span {
+	if d == nil || d.Hours == nil {
+		return nil
+	}
+	week := map[string][]Span{}
+	for i, hours := range d.Hours {
+		if spans := spansOf(hours); len(spans) > 0 {
+			week[Days[i]] = spans
+		}
+	}
+	return week
 }
 
 // Hours is when bookings are taken on a date: what the business says of that

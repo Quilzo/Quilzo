@@ -4,11 +4,16 @@
 package main
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/mail"
+	"github.com/quilzo/quilzo/internal/out"
 )
 
 // everyDay is a groomer who takes bookings all week.
@@ -65,5 +70,123 @@ func TestADayTheBusinessClosesCannotBeBooked(t *testing.T) {
 	}
 	if page := servedPage(t, root, "/visit"); !strings.Contains(page, "slot-"+day(1)+"-0900") {
 		t.Error("a day that is closed no more stays closed")
+	}
+}
+
+// Somebody rings, and is written down; a time is blocked, and opened again.
+// Whoever gave an address hears of it, a blocked time is told to nobody, and
+// neither the record nor the calendar's address says who or why.
+func TestABookingByHandAndABlockedTime(t *testing.T) {
+	root, _ := lettersStore(t)
+	if err := saveBookingSetup(root, everyDay(), asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	var got []mail.Message
+	old := deliverMail
+	deliverMail = func(_ *mail.Mailer, m mail.Message) error { got = append(got, m); return nil }
+	defer func() { deliverMail = old }()
+	t.Cleanup(func(old *out.Writer) func() { return func() { w = old } }(w))
+	w = &out.Writer{Mode: out.Human, Out: io.Discard, Err: io.Discard}
+
+	day := time.Now().UTC().AddDate(0, 0, 3).Format(time.DateOnly)
+	if err := bookingAddCmd(root, []string{"groom", day, "9.30", "--name", "Mrs Hill", "--phone", "07700 900123"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if err := bookingAddCmd(root, []string{"nails", day, "7pm", "--name", "Bo Lane", "--email", "bo@example.com"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	if err := bookingBlockCmd(root, []string{day, "13:00-14:30", "--why", "Dentist"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"groom", day, "10:00", "--name", "Cy"}, {"groom", day, "13:30", "--name", "Cy"}, {"groom", day, "10:45"}, {"cut", day, "10:45", "--name", "Cy"},
+		{"groom", "tuesday", "10:45", "--name", "Cy"}, {"groom", day, "noonish", "--name", "Cy"}} {
+		if err := bookingAddCmd(root, bad, asAdmin("dana")); err == nil {
+			t.Errorf("%v was written down", bad)
+		}
+	}
+	if n := passes(t, root, time.Now()); n != 1 || got[0].To != "bo@example.com" {
+		t.Errorf("%d letters went: %+v", n, got)
+	}
+	ics, err := bookingCalendar(root)
+	if err != nil || !strings.Contains(string(ics), "SUMMARY:Blocked: Dentist") || !strings.Contains(string(ics), "SUMMARY:Full groom: Mrs Hill") {
+		t.Errorf("the calendar file: %v\n%s", err, ics)
+	}
+
+	list, err := mustBook(t, root).List(time.Now(), time.Now().AddDate(0, 0, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range list {
+		if !b.When.Blocked {
+			continue
+		}
+		if err := cancelBooking(root, b.When.ID, false, asAdmin("dana")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := bookingAddCmd(root, []string{"groom", day, "13:30", "--name", "Cy"}, asAdmin("dana")); err != nil {
+		t.Errorf("a time opened again: %v", err)
+	}
+	events, _, err := adminEvents(root).Read(0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Type == event.BookingCancelled {
+			t.Error("opening a blocked time is told of as a booking cancelled")
+		}
+	}
+	raw, err := os.ReadFile(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"Mrs Hill", "bo@example.com", "900123", "Dentist"} {
+		if strings.Contains(string(raw), w) {
+			t.Errorf("the record holds %q", w)
+		}
+	}
+	for _, w := range []string{"booking.added", "booking.block", "booking.unblock"} {
+		if !strings.Contains(string(raw), w) {
+			t.Errorf("the record has no %s", w)
+		}
+	}
+}
+
+// Who may not read who booked may not write in the calendar.
+func TestAReaderWritesNoBookings(t *testing.T) {
+	root, _ := siteStore(t)
+	if err := saveBookingSetup(root, everyDay(), asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().AddDate(0, 0, 3).Format(time.DateOnly)
+	reader := human("rae")
+	reader.Role = "reader"
+	if bookingAddCmd(root, []string{"groom", day, "15:00", "--name", "Cy"}, reader) == nil || bookingBlockCmd(root, []string{day, "all-day"}, reader) == nil {
+		t.Error("a reader wrote in the calendar")
+	}
+}
+
+// A first setup starts from the hours and the clock the business has given.
+func TestAFirstSetupStartsFromTheHoursGiven(t *testing.T) {
+	root, _ := siteStore(t)
+	if first := firstBookingSetup(root); first == nil || len(first.Week) != 0 {
+		t.Errorf("with nothing said: %+v", first)
+	}
+	if _, err := changeBusiness(root, map[string]string{"reach": "visit", "hours": "Tuesday: 10-6\nSaturday: 9:00-12:30"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Set("site.timezone", "America/New_York", "", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveConfig(root, c); err != nil {
+		t.Fatal(err)
+	}
+	first := firstBookingSetup(root)
+	if first.Zone != "America/New_York" || len(first.Week) != 2 || first.Week["tue"][0].String() != "10:00-18:00" || first.Week["sat"][0].String() != "09:00-12:30" {
+		t.Errorf("starts from %+v", first)
 	}
 }

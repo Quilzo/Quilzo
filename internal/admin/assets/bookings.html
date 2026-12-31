@@ -3,6 +3,7 @@
 <p class="lead">Appointments taken on the site: one calendar, its hours each week, the days it is closed, and the services it offers. A page offers the free times with a booking section naming a service. Who booked is read here and nowhere else.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Problems}}{{template "kit-errors" .Problems}}<p class="notice">Nothing was kept yet. What you wrote is still in the boxes.</p>{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 {{if .FeedURL}}<section aria-labelledby="bookings-feed-new" class="card">
 <h2 id="bookings-feed-new">Your calendar address</h2>
@@ -21,9 +22,11 @@
 <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Rows}}<tr{{if or .Cancelled .Past}} class="hint"{{end}}>
 <td><strong>{{.Day}}</strong><br>{{.When}}</td>
-<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}{{if .Missed}}<br><span class="tag">did not come</span>{{end}}{{if .Unsent}}<br><span class="tag tag-warn">a letter to them has not gone</span>{{end}}
+{{if .Blocked}}<td><span class="tag">blocked</span></td><td colspan="2">{{if .Note}}{{.Note}}{{else}}Nobody can book this.{{end}}</td>
+<td>{{if not .Past}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="blocked" value="1"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">Open this time again<span class="visually-hidden">: {{.Day}}, {{.When}}</span></button></form>{{end}}</td>
+{{else}}<td>{{.Service}}{{if .Cancelled}}<br><span class="tag">cancelled by the {{.CancelledBy}}</span>{{end}}{{if .Missed}}<br><span class="tag">did not come</span>{{end}}{{if .Unsent}}<br><span class="tag tag-warn">a letter to them has not gone</span>{{end}}
 {{if .Held}}<br><span class="tag">waits for its deposit until {{.Held}}</span>{{else if .Twice}}<br><span class="tag tag-warn">{{if .ByHand}}deposit paid at the payment company too{{else}}deposit paid more than once{{end}}</span>{{else if .DepositPaid}}<br><span class="tag">deposit paid</span>{{else if .GiveBack}}<br><span class="tag tag-warn">deposit to give back</span>{{else if .MayBack}}<br><span class="tag">deposit paid</span>{{else if .Back}}<br><span class="tag">deposit given back</span>{{end}}</td>
-<td>{{if .Name}}{{.Name}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{else}}<span class="hint">forgotten</span>{{end}}{{if .Phone}}<br><a href="tel:{{.Phone}}">{{.Phone}}</a>{{end}}</td>
+<td>{{if .Name}}{{.Name}}{{if .Email}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{else}}<span class="hint">forgotten</span>{{end}}{{if .Phone}}<br>{{if .Dial}}<a href="tel:{{.Dial}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}{{end}}{{if .Here}}<br><span class="hint">written down here</span>{{end}}</td>
 <td>{{.Note}}</td>
 <td>{{if or .GiveBack .MayBack .Twice}}<details><summary>The deposit<span class="chev">{{icon "expand_more"}}</span></summary>
 <p class="hint">{{if and .Twice .GiveBack}}This was paid for more than once, and does not stand: every payment goes back.{{else if .ByHand}}You wrote down that this was paid another way, and {{if eq .Twice 1}}a payment has{{else}}{{.Twice}} payments have{{end}} come for it at your payment company. If {{if eq .Twice 1}}that is{{else}}one of them is{{end}} the money you meant, {{if eq .Twice 1}}nothing goes{{else}}only the rest goes{{end}} back; if not, {{if eq .Twice 1}}it goes{{else}}all of them go{{end}} back.{{else if and .Twice .MayBack}}They cancelled this, and had paid for it more than once. Give back {{if eq .Twice 1}}one payment{{else}}{{.Twice}} payments{{end}} now; the deposit itself is asked about after that.{{else if and .Twice .Cancelled}}Another payment came for this after you had given the deposit back. Give back {{if eq .Twice 1}}that one{{else}}those {{.Twice}}{{end}} too.{{else if .Twice}}This was paid for more than once. Give back {{if eq .Twice 1}}one payment{{else}}{{.Twice}} payments{{end}}; the booking stands.{{else if .GiveBack}}Their deposit goes back to them, whatever your terms say: you cancelled this, or it was paid when the time was gone or given up.{{else}}They cancelled this. Give the deposit back if your terms say so.{{end}} Do it at your payment company, on the payment itself: Quilzo never moves money. There it has the reference <code>booking-{{.ID}}</code>.</p>
@@ -37,11 +40,46 @@
 <p><label><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
 <button type="submit" class="btn-danger">Cancel this booking</button></form>
 {{if .DepositPaid}}<p class="hint">Their deposit is paid. Cancelled by you, it goes back to them: do that at your payment company.</p>{{end}}
-<p class="hint">{{if $.Told}}{{.Name}} is told by letter, if they gave an address.{{else}}Tell {{.Name}} yourself: nothing is sent to the person who booked. <a href="/letters">Letters</a> can do it for you.{{end}}</p></details>{{end}}{{end}}</td>
+<p class="hint">{{if not .Email}}Tell {{or .Name "them"}} yourself: there is no email address to write to.{{else if $.Told}}{{.Name}} is told by letter.{{else}}Tell {{.Name}} yourself: nothing is sent to the person who booked. <a href="/letters">Letters</a> can do it for you.{{end}}</p></details>{{end}}{{end}}</td>{{end}}
 </tr>{{end}}</tbody></table></div>
 <p class="hint">{{.Upcoming}} to come in the next 60 days. Who booked is forgotten {{.Keep}} days after the appointment. <a href="/bookings/calendar.ics">Download them as a calendar file</a>.</p>
 {{else}}<p>Nothing booked in the next 60 days.</p>{{end}}
 </div>
+{{if .CanAdd}}{{with .Add}}<details{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/bookings/act" class="param-form">
+<input type="hidden" name="do" value="add">
+<p class="hint">For somebody who rang, or who asked you in person. The time is then taken on the site too.</p>
+{{$service := .Service}}<label for="add-service">What {{template "req"}}</label>{{template "kit-field-error" (.At "add-service")}}
+<select id="add-service" name="service" required{{template "bad-box" (.At "add-service")}}>{{range $.Setup.Services}}<option value="{{.Name}}"{{if eq .Name $service}} selected{{end}}>{{.Title}}, {{.Minutes}} minutes</option>{{end}}</select>
+<label for="add-date">Day {{template "req"}}</label>{{template "kit-field-error" (.At "add-date")}}
+<input id="add-date" name="date" type="date" min="{{$.Today}}" value="{{.Date}}" required{{template "bad-box" (.At "add-date")}}>
+<label for="add-time">Time {{template "req"}}</label>{{template "kit-field-error" (.At "add-time")}}
+<input id="add-time" name="time" type="time" value="{{.Time}}" required{{template "bad-box" (.At "add-time")}}>
+<label for="add-name">Name {{template "req"}}</label>{{template "kit-field-error" (.At "add-name")}}
+<input id="add-name" name="name" value="{{.Name}}" maxlength="100" required autocomplete="off"{{template "bad-box" (.At "add-name")}}>
+<label for="add-phone">Telephone</label>{{template "kit-field-error" (.At "add-phone")}}
+<input id="add-phone" name="phone" type="tel" value="{{.Phone}}" maxlength="60" autocomplete="off"{{template "bad-box" (.At "add-phone")}}>
+<label for="add-email">Email, if they gave one</label>{{template "kit-field-error" (.At "add-email")}}
+<input id="add-email" name="email" type="email" value="{{.Email}}" maxlength="200" autocomplete="off"{{template "bad-box" (.At "add-email")}}>
+<label for="add-note">Note</label>{{template "kit-field-error" (.At "add-note")}}
+<textarea id="add-note" name="note" rows="2" maxlength="1000"{{template "bad-box" (.At "add-note")}}>{{.Note}}</textarea>
+<div class="auto-controls"><button type="submit">Add the booking</button></div>
+</form></details>{{end}}
+{{with .Block}}<details{{if .Faults}} open{{end}}><summary>Block a time<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/bookings/act" class="param-form">
+<input type="hidden" name="do" value="block">
+<p class="hint">For the dentist, or a job away from the shop. Nobody can book it, and nobody sees why. For a holiday of several days, write them once under <a href="/found">Get found</a>: your page then says that you are closed, too.</p>
+<label for="block-date">Day {{template "req"}}</label>{{template "kit-field-error" (.At "block-date")}}
+<input id="block-date" name="date" type="date" min="{{$.Today}}" value="{{.Date}}" required{{template "bad-box" (.At "block-date")}}>
+<label for="block-from">From</label>{{template "kit-field-error" (.At "block-from")}}
+<input id="block-from" name="from" type="time" value="{{.From}}"{{template "bad-box" (.At "block-from")}}>
+<label for="block-to">To</label>{{template "kit-field-error" (.At "block-to")}}
+<input id="block-to" name="to" type="time" value="{{.To}}"{{template "bad-box" (.At "block-to")}}>
+<p><label><input type="checkbox" name="all" value="1"{{if .All}} checked{{end}}> The whole day</label></p>
+<label for="block-why">Why, for you to remember</label>{{template "kit-field-error" (.At "block-why")}}
+<input id="block-why" name="why" value="{{.Why}}" maxlength="200" autocomplete="off"{{template "bad-box" (.At "block-why")}}>
+<div class="auto-controls"><button type="submit">Block it</button></div>
+</form></details>{{end}}{{end}}
 {{if and .CanSetup (not .Unset)}}<div class="confirmactions">
 {{if .Setup.Paused}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="resume"><button type="submit" class="btn-tonal">Take bookings again</button></form>
 {{else}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="pause"><button type="submit" class="btn-tonal">Pause new bookings</button></form>{{end}}
@@ -53,42 +91,46 @@
 
 {{if .CanSetup}}<section aria-labelledby="bookings-setup">
 <h2 id="bookings-setup">How the site takes bookings</h2>
-<form method="post" action="/bookings/act" class="param-form">
+{{with .Form}}<form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="setup">
-<label for="bk-zone">Time zone {{template "req"}}</label>
-<input id="bk-zone" name="zone" value="{{.Setup.Zone}}" required maxlength="64" placeholder="Europe/London">
+<label for="bk-zone">Time zone {{template "req"}}</label>{{template "kit-field-error" (.At "bk-zone")}}
+<input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Europe/London"{{template "bad-box" (.At "bk-zone")}}>
 <p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
 <fieldset><legend>Hours each week</legend>
-<p class="hint">Spans such as 09:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
-{{range .Week}}<label for="bk-week-{{.Key}}">{{.Label}}</label><input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80">
+<p class="hint">{{if $.FromFound}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
+{{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<label for="bk-week-{{.Key}}">{{.Label}}</label>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}>
 {{end}}</fieldset>
-<label for="bk-closed">Closed on</label>
-<textarea id="bk-closed" name="closed" rows="3" placeholder="2026-12-25">{{.Closed}}</textarea>
-<p class="hint">One date a line, such as 2026-12-25.</p>
-<label for="bk-notice">Least notice, in hours</label><input id="bk-notice" name="notice" type="number" min="0" max="720" value="{{.Setup.NoticeHours}}">
-<label for="bk-ahead">Taken up to, in days ahead</label><input id="bk-ahead" name="ahead" type="number" min="1" max="365" value="{{.Ahead}}">
-<label for="bk-keep">Who booked is kept, in days after</label><input id="bk-keep" name="keep" type="number" min="1" max="3650" value="{{.Keep}}">
+<label for="bk-closed">Also closed on</label>{{template "kit-field-error" (.At "bk-closed")}}
+<textarea id="bk-closed" name="closed" rows="3" placeholder="2026-12-25"{{template "bad-box" (.At "bk-closed")}}>{{.Closed}}</textarea>
+<p class="hint">One date a line, such as 2026-12-25. The days that are different under <a href="/found">Get found</a> hold here already: a day closed there cannot be booked.</p>
+<label for="bk-at-once">How many at once</label>{{template "kit-field-error" (.At "bk-at-once")}}<input id="bk-at-once" name="at_once" type="number" min="1" max="50" value="{{.AtOnce}}"{{template "bad-box" (.At "bk-at-once")}}>
+<p class="hint">How many people can be booked for the same time: 1 when you work alone, 2 for two of you, or two tables.</p>
+<label for="bk-notice">Least notice, in hours</label>{{template "kit-field-error" (.At "bk-notice")}}<input id="bk-notice" name="notice" type="number" min="0" max="720" value="{{.Notice}}"{{template "bad-box" (.At "bk-notice")}}>
+<label for="bk-ahead">Taken up to, in days ahead</label>{{template "kit-field-error" (.At "bk-ahead")}}<input id="bk-ahead" name="ahead" type="number" min="1" max="365" value="{{.Ahead}}"{{template "bad-box" (.At "bk-ahead")}}>
+<label for="bk-keep">Who booked is kept, in days after</label>{{template "kit-field-error" (.At "bk-keep")}}<input id="bk-keep" name="keep" type="number" min="1" max="3650" value="{{.Keep}}"{{template "bad-box" (.At "bk-keep")}}>
 <h3>Deposits</h3>
 <p class="hint">Fewer people forget an appointment they have paid something towards. Give a service below a deposit and the time is held for half an hour while they pay it on your payment company's own page. With no deposits, leave this as it is.</p>
-<label for="bk-currency">Deposits are in</label><input id="bk-currency" name="currency" value="{{.Currency}}" maxlength="3" pattern="[A-Za-z]{3}" autocapitalize="characters">
-<label for="bk-terms">When a deposit comes back</label><input id="bk-terms" name="deposit_terms" value="{{.Setup.DepositTerms}}" maxlength="200" placeholder="It comes back if you cancel a day before.">
+<label for="bk-currency">Deposits are in</label>{{template "kit-field-error" (.At "bk-currency")}}<input id="bk-currency" name="currency" value="{{.Currency}}" maxlength="3" autocapitalize="characters"{{template "bad-box" (.At "bk-currency")}}>
+<label for="bk-terms">When a deposit comes back</label>{{template "kit-field-error" (.At "bk-terms")}}<input id="bk-terms" name="deposit_terms" value="{{.Terms}}" maxlength="200" placeholder="It comes back if you cancel a day before."{{template "bad-box" (.At "bk-terms")}}>
 <p class="hint">Said to everybody before they pay. The law where you are may give them more than this.</p>
 <h3>Services</h3>
-<p class="hint">The name is how a booking section on a page names it: lower case letters, digits and dashes. Times are in minutes, in fives. A price is shown, and a deposit is asked for when somebody books. A service with no name and no title is ignored.</p>
-{{range $i, $s := .Services}}<fieldset class="service-fields"><legend>{{if $s.Name}}{{$s.Title}}{{else}}A new service{{end}}</legend>
+<p class="hint">What people can book. A title and the minutes it takes are enough, in fives: 45, not 47. A price is shown, and a deposit is asked for when somebody books. A service left empty is ignored.</p>
+{{range $i, $s := .Services}}<fieldset class="service-fields"><legend>{{if $s.Title}}{{$s.Title}}{{else}}A new service{{end}}</legend>
 <div class="service-grid">
-<p><label for="svc-name-{{$i}}">Name</label><input id="svc-name-{{$i}}" name="svc_name" value="{{$s.Name}}" maxlength="40" pattern="[a-z][a-z0-9\-]*" placeholder="haircut"></p>
-<p><label for="svc-title-{{$i}}">Title</label><input id="svc-title-{{$i}}" name="svc_title" value="{{$s.Title}}" maxlength="80" placeholder="Haircut"></p>
-<p><label for="svc-minutes-{{$i}}">Minutes</label><input id="svc-minutes-{{$i}}" name="svc_minutes" type="number" min="5" max="480" step="5" value="{{if $s.Minutes}}{{$s.Minutes}}{{end}}"></p>
-<p><label for="svc-buffer-{{$i}}">Then leave, in minutes</label><input id="svc-buffer-{{$i}}" name="svc_buffer" type="number" min="0" max="240" step="5" value="{{if $s.Buffer}}{{$s.Buffer}}{{end}}"></p>
-<p><label for="svc-price-{{$i}}">Price</label><input id="svc-price-{{$i}}" name="svc_price" value="{{$s.Price}}" maxlength="40" placeholder="£30"></p>
-<p><label for="svc-deposit-{{$i}}">Deposit</label><input id="svc-deposit-{{$i}}" name="svc_deposit" value="{{$s.Amount}}" inputmode="decimal" maxlength="12" placeholder="None"></p>
-<p class="service-about"><label for="svc-about-{{$i}}">About</label><input id="svc-about-{{$i}}" name="svc_about" value="{{$s.About}}" maxlength="300"></p>
+{{$bad := $.Form.OfService "title" $i}}<p><label for="svc-title-{{$i}}">Title</label>{{template "box-says" $bad}}<input id="svc-title-{{$i}}" name="svc_title" value="{{$s.Title}}" maxlength="80" placeholder="Haircut"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "minutes" $i}}<p><label for="svc-minutes-{{$i}}">Minutes</label>{{template "box-says" $bad}}<input id="svc-minutes-{{$i}}" name="svc_minutes" type="number" min="5" max="480" step="5" value="{{$s.Minutes}}"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "buffer" $i}}<p><label for="svc-buffer-{{$i}}">Then leave, in minutes</label>{{template "box-says" $bad}}<input id="svc-buffer-{{$i}}" name="svc_buffer" type="number" min="0" max="240" step="5" value="{{$s.Buffer}}"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "price" $i}}<p><label for="svc-price-{{$i}}">Price</label>{{template "box-says" $bad}}<input id="svc-price-{{$i}}" name="svc_price" value="{{$s.Price}}" maxlength="40" placeholder="£30"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "deposit" $i}}<p><label for="svc-deposit-{{$i}}">Deposit</label>{{template "box-says" $bad}}<input id="svc-deposit-{{$i}}" name="svc_deposit" value="{{$s.Deposit}}" inputmode="decimal" maxlength="16" placeholder="None"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "name" $i}}<p><label for="svc-name-{{$i}}">Short name, for links</label>{{template "box-says" $bad}}<input id="svc-name-{{$i}}" name="svc_name" value="{{$s.Name}}" maxlength="40" placeholder="Made from the title"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "about" $i}}<p class="service-about"><label for="svc-about-{{$i}}">About</label>{{template "box-says" $bad}}<input id="svc-about-{{$i}}" name="svc_about" value="{{$s.About}}" maxlength="300"{{template "bad-box" $bad}}></p>
 </div></fieldset>
 {{end}}
 <div class="auto-controls"><button type="submit">Save</button></div>
-</form>
-<p class="hint">Then add a <strong>booking</strong> section to a page, naming a service, under <a href="/sections">Sections</a> or in the page's editor. One calendar: every service shares the same hours, and one booking at a time.</p>
+</form>{{end}}
+<p class="hint">One calendar: every service shares the same hours, and is booked at the same times.</p>
 </section>{{end}}
 {{end}}
 {{template "foot" .}}
+{{define "bad-box"}}{{if .Message}} aria-invalid="true" aria-describedby="{{.Field}}-error"{{end}}{{end}}
+{{define "box-says"}}{{if .Message}}<span class="kit-field-error" id="{{.Field}}-error"><span class="kit-badge-icon" role="img" aria-label="Error">{{icon "error"}}</span> {{.Message}}</span>{{end}}{{end}}

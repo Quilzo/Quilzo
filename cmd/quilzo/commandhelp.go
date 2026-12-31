@@ -462,7 +462,7 @@ func declareCommandhelp() {
 		"assist", "assistant action", "assistant add", "assurance record",
 		"assurance report", "assurance show", "auditlog consistency", "auditlog head",
 		"auditlog show", "auth deny", "auth explain", "auth grant", "auth revoke",
-		"backup create", "backup restore", "booking cancel", "booking feed",
+		"backup create", "backup restore", "booking add", "booking block", "booking cancel", "booking feed",
 		"booking list", "brand check", "cell warm",
 		"checked due", "checked list", "checked set", "compliance accessibility",
 		"compliance ai-act", "compliance component", "compliance ksi",

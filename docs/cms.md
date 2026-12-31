@@ -994,7 +994,13 @@ form keeps it. No job and no assistant can send an answer: a person does.
 ### Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here
-that is a section, like any other:
+that is a section, like any other. Say the hours and the services on the
+**Bookings** screen: the first time, its week is the one you gave under **Get
+found**. Hours are read as people write them, `9-5` or `9:00-12:30,
+13:30-17:00`, and money too, `£10`; a service needs a title and the minutes it
+takes, and its short name is made from the title. If something cannot be kept,
+the form comes back with everything you typed and says beside each box what to
+change. From the command line it is a file:
 
 ```bash
 quilzo booking example > bookings.json    # hours, closed dates, services
@@ -1005,19 +1011,39 @@ and a `booking` section naming a service on any page. The free times are worked
 out when the page is asked for: within the hours, in the site's own time zone
 and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
-after it. They are radio buttons drawn as chips, so there is no script. A
+after it. A day that is different under **Get found**, a holiday or a short day
+before one, is the same day here, and is not written twice. Times follow one
+another from the end of the booking before, so a quarter of an hour at nine
+does not take the morning with it. They are radio buttons drawn as chips, so there is no script. A
 visitor books one and is shown it on the same page, from an address only they
 were given (with a deposit, on a page to pay it first), with a calendar file to add and a button to cancel. The time is
 checked again under a lock as it is booked, so two visitors cannot both get it.
+If it was just taken, or a box is not right, the page is shown again with what
+they typed and says what to change. A telephone number is whatever they write.
 
 A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
 by the site to offer free times; and who booked, which the site writes once and
 never reads. Names, addresses and telephone numbers are read on the Bookings
 screen and in `quilzo booking list`, and forgotten a set number of days after
 the appointment. `quilzo booking feed` makes a calendar address for the owner's
-phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own and recurring
-appointments are not here.
+phone that shows times and services, never names. It is one calendar. **How
+many at once** (`at_once` in the file) says how many can be booked for the same
+time, for two groomers or three tables, whatever each is booked for; staff with
+calendars of their own and recurring appointments are not here.
+
+**Somebody rings, or you are away.** On Bookings, **Add a booking yourself**
+writes down who rang and takes the time on the site too. It asks for a name;
+an email address is only needed if they want the letters. It may be outside
+your hours, which is then said. **Block a time** keeps one that nobody can
+book, with a reason only you see, and says how many bookings were in it before.
+**Open this time again** takes it off. For several days, write them under Get
+found, so that the site says you are closed.
+
+```bash
+quilzo booking add haircut 2026-12-22 14:00 --name "Mrs Hill" --phone "01234 567890"
+quilzo booking block 2026-12-23 13:00-14:30 --why dentist
+quilzo booking block 2026-12-24 all-day
+```
 
 **A deposit.** Fewer people forget an appointment they have paid something
 towards. Give a service a deposit under **How the site takes bookings**, say in

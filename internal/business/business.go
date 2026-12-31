@@ -280,6 +280,10 @@ func link(s string) (string, error) {
 // hours: closed is "".
 func Hours(s string) (string, error) { return hours(s) }
 
+// TimeOfDay reads "9", "9.30" or "1pm" as minutes after midnight, 24:00 being
+// the end of a day.
+func TimeOfDay(s string) (minutes int, ok bool) { return clock(strings.ToLower(s), true) }
+
 // hours is a day's opening in one form: "9-12.30, 1pm-5" is what people
 // write, and 09:00-12:30, 13:00-17:00 is what is kept.
 func hours(s string) (string, error) {

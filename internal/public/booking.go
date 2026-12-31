@@ -566,8 +566,12 @@ func (st *Site) bookingFeed(w http.ResponseWriter, r *http.Request, token string
 		if x.Held() {
 			stands = "Held, not paid yet: "
 		}
+		about := "Who booked it is in the admin, under Bookings."
+		if x.Blocked {
+			stands, title, about = "Blocked", "", ""
+		}
 		events = append(events, booking.Event{UID: x.ID + "@quilzo", Start: x.Start, End: x.End(),
-			Summary: stands + title, Description: "Who booked it is in the admin, under Bookings.",
+			Summary: stands + title, Description: about,
 			Cancelled: !x.Live()})
 	}
 	st.calendarFile(w, "bookings.ics", booking.ICS(st.siteLabel()+" bookings", events, now))

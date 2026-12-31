@@ -64,9 +64,10 @@ func TestBookingsScreen(t *testing.T) {
 		saved.Services[0].Buffer != 15 || saved.Closed[0] != "2026-12-25" {
 		t.Fatalf("saving the setup: %d %s %+v", code, loc, saved)
 	}
-	if _, loc := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"setup"}, "zone": {"Nowhere/Here"},
-		"week_tue": {"17:00-09:00"}}); !strings.Contains(loc, "e=") {
-		t.Fatalf("a setup that is not usable was saved: %s", loc)
+	was := saved
+	if code, _ := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"setup"}, "zone": {"Nowhere/Here"},
+		"week_tue": {"17:00-09:00"}}); code != http.StatusUnprocessableEntity || saved != was {
+		t.Fatalf("a setup that is not usable was saved: %d", code)
 	}
 
 	page = get(t, srv, "/bookings", token).Body.String()
@@ -217,11 +218,156 @@ func TestDepositsOnTheBookingsScreen(t *testing.T) {
 		t.Errorf("saved %s %+v", loc, saved)
 	}
 	form.Set("deposit_terms", "")
-	if _, loc := postFormLoc(t, srv, token, "/bookings/act", form); !strings.Contains(loc, "e=") {
+	if sent := postForm(t, srv, "/bookings/act", token, form.Encode()); sent.Code != http.StatusUnprocessableEntity || !strings.Contains(sent.Body.String(), `id="bk-terms-error"`) {
 		t.Error("a deposit whose terms nobody is told")
 	}
 	form["svc_deposit"] = []string{"ten", ""}
-	if _, loc := postFormLoc(t, srv, token, "/bookings/act", form); !strings.Contains(loc, "The+deposit+for+Haircut") {
-		t.Errorf("an amount that is none: %s", loc)
+	if sent := postForm(t, srv, "/bookings/act", token, form.Encode()); sent.Code != http.StatusUnprocessableEntity || !strings.Contains(sent.Body.String(), `id="svc-deposit-0-error"`) {
+		t.Errorf("an amount that is none: %d", sent.Code)
+	}
+}
+
+// The form takes hours and money the way people write them, and one that
+// cannot be kept comes back with everything that was typed and each fault
+// beside its box: it was empty again, with one line above it.
+func TestTheBookingsFormKeepsWhatWasTyped(t *testing.T) {
+	srv, token := setup(t)
+	var saved *booking.Setup
+	srv.Bookings = &BookingHooks{
+		Setup: func() (*booking.Setup, error) { return saved, nil },
+		List:  func(int, int) ([]booking.Booking, error) { return nil, nil },
+		First: func() *booking.Setup {
+			return &booking.Setup{Zone: "Asia/Kathmandu", Week: map[string][]booking.Span{"sun": {{From: "10:00", To: "16:00"}}}}
+		},
+		Save: func(s *booking.Setup, _ string, _ Actor) error {
+			if err := s.Validate(); err != nil {
+				return err
+			}
+			saved = s
+			return nil
+		},
+	}
+	box := func(page, id string) string {
+		return regexp.MustCompile(`<(?:input|textarea|select) id="` + id + `"[^>]*>`).FindString(page)
+	}
+	page := get(t, srv, "/bookings", token).Body.String()
+	if !strings.Contains(box(page, "bk-week-sun"), `value="10:00-16:00"`) || !strings.Contains(box(page, "bk-week-mon"), `value=""`) ||
+		!strings.Contains(box(page, "bk-zone"), "Asia/Kathmandu") || !strings.Contains(page, "the hours you gave under") {
+		t.Error("the first setup does not start from the hours the business has given")
+	}
+
+	sent := url.Values{"do": {"setup"}, "zone": {"Europe/Londn"}, "week_mon": {"9-5"}, "week_tue": {"mornings"}, "closed": {"Christmas"}, "at_once": {"70"},
+		"notice": {"2"}, "ahead": {"60"}, "keep": {"30"}, "currency": {"GBP"}, "deposit_terms": {""},
+		"svc_name": {"", ""}, "svc_title": {"Wash & cut", "Très long"}, "svc_minutes": {"45", "47"}, "svc_buffer": {"", ""}, "svc_price": {"£30", ""},
+		"svc_deposit": {"£40", ""}, "svc_about": {"With a <b>dryer</b>", ""}}
+	res := postForm(t, srv, "/bookings/act", token, sent.Encode())
+	page = res.Body.String()
+	if res.Code != http.StatusUnprocessableEntity || saved != nil {
+		t.Fatalf("%d, saved %+v", res.Code, saved)
+	}
+	whole(t, page)
+	for id, has := range map[string]string{"bk-zone": "Europe/Londn", "bk-week-mon": "9-5", "bk-week-tue": "mornings", "bk-at-once": "70", "svc-title-0": "Wash &amp; cut",
+		"svc-minutes-0": "45", "svc-minutes-1": "47", "svc-price-0": "£30", "svc-deposit-0": "£40", "svc-about-0": "&lt;b&gt;dryer"} {
+		if !strings.Contains(box(page, id), `value="`+has) && !strings.Contains(box(page, id), has) {
+			t.Errorf("%s was lost: %s", id, box(page, id))
+		}
+	}
+	if !strings.Contains(page, ">Christmas</textarea>") {
+		t.Error("the closed days were lost")
+	}
+	for _, id := range []string{"bk-zone", "bk-week-tue", "bk-closed", "bk-at-once", "bk-terms", "svc-deposit-0", "svc-minutes-1"} {
+		if !strings.Contains(page, `id="`+id+`-error"`) || !strings.Contains(box(page, id), `aria-describedby="`+id+`-error"`) || !strings.Contains(page, `href="#`+id+`"`) {
+			t.Errorf("what is wrong with %s is not said beside it and above", id)
+		}
+	}
+	for _, id := range []string{"bk-week-mon", "bk-notice", "svc-price-0", "svc-title-0", "svc-name-0"} {
+		if strings.Contains(page, `id="`+id+`-error"`) {
+			t.Errorf("%s is said to be wrong", id)
+		}
+	}
+
+	sent.Set("zone", "Europe/London")
+	sent.Set("week_tue", "9:00-17:30")
+	sent.Set("closed", "2026-12-25: closed\r\n")
+	sent.Set("at_once", "2")
+	sent["svc_minutes"], sent["svc_deposit"] = []string{"45", "50"}, []string{"£10", ""}
+	sent.Set("deposit_terms", "It comes back if you cancel a day before.")
+	if res = postForm(t, srv, "/bookings/act", token, sent.Encode()); res.Code != http.StatusSeeOther || saved == nil {
+		t.Fatalf("%d %s", res.Code, regexp.MustCompile(`(?s)<ul>.*?</ul>`).FindString(res.Body.String()))
+	}
+	if saved.Week["mon"][0].String() != "09:00-17:00" || saved.Week["tue"][0].String() != "09:00-17:30" || saved.AtOnce != 2 || saved.Services[0].Name != "wash-cut" ||
+		saved.Services[1].Name != "tres-long" || saved.Services[0].Deposit != 1000 || saved.Closed[0] != "2026-12-25" {
+		t.Errorf("kept as %+v", saved)
+	}
+}
+
+// Somebody who rang is written into the calendar here, and a time is blocked,
+// each from a short form that keeps what was typed when it cannot be done.
+func TestABookingIsWrittenDownAndATimeBlockedHere(t *testing.T) {
+	srv, token := setup(t)
+	set := &booking.Setup{Zone: "Europe/London", Services: []booking.Service{{Name: "cut", Title: "Haircut", Minutes: 45}, {Name: "wash", Title: "Wash", Minutes: 30}}}
+	var added booking.ByHand
+	var from, to time.Time
+	var unblocked string
+	full, outside := true, false
+	at := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Minute)
+	srv.Bookings = &BookingHooks{
+		Setup: func() (*booking.Setup, error) { return set, nil },
+		List: func(int, int) ([]booking.Booking, error) {
+			return []booking.Booking{
+				{When: booking.Busy{ID: "20261103-0123456789a1", Start: at, Minutes: 90, Until: at.Add(90 * time.Minute), Blocked: true}, Who: booking.Details{Note: "Dentist", Source: booking.Here}},
+				{When: booking.Busy{ID: "20261103-0123456789a2", Start: at, Minutes: 60, Until: at.Add(time.Hour), Blocked: true, Cancelled: &at, By: "site"}, Who: booking.Details{Note: "Not after all"}},
+				{When: booking.Busy{ID: "20261103-0123456789a3", Service: "cut", Start: at.Add(3 * time.Hour), Minutes: 45, Until: at.Add(4 * time.Hour)},
+					Who: booking.Details{Name: "Ann", Phone: "07700 900123 after 5pm", Source: booking.Here}},
+			}, nil
+		},
+		Add: func(a booking.ByHand, _ Actor) (bool, error) {
+			if full {
+				return false, booking.ErrFull
+			}
+			added = a
+			return outside, nil
+		},
+		Block:  func(f, u time.Time, _ string, _ Actor) (int, error) { from, to = f, u; return 1, nil },
+		Cancel: func(id string, _ bool, _ Actor) error { unblocked = id; return nil },
+	}
+	page := get(t, srv, "/bookings", token).Body.String()
+	whole(t, page)
+	for _, w := range []string{"Dentist", "Open this time again", `href="tel:07700900123"`, "written down here", "1 to come in the next 60 days", "there is no email address to write to"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the screen does not say %q", w)
+		}
+	}
+	for _, w := range []string{"Not after all", `href="mailto:"`} {
+		if strings.Contains(page, w) {
+			t.Errorf("the screen says %q", w)
+		}
+	}
+	day := time.Now().AddDate(0, 0, 3).Format(time.DateOnly)
+	sent := url.Values{"do": {"add"}, "service": {"wash"}, "date": {day}, "time": {"13:30"}, "name": {""}, "email": {"ann at home"}, "phone": {"next door's"}}
+	res := postForm(t, srv, "/bookings/act", token, sent.Encode())
+	page = res.Body.String()
+	for _, w := range []string{`id="add-name-error"`, `id="add-email-error"`, `value="next door&#39;s"`, `value="ann at home"`, `value="13:30"`, `value="wash" selected`, "<details open><summary>Add a booking"} {
+		if res.Code != http.StatusUnprocessableEntity || !strings.Contains(page, w) {
+			t.Errorf("%d, without %q", res.Code, w)
+		}
+	}
+	sent.Set("name", "Ann")
+	sent.Set("email", "")
+	if page = postForm(t, srv, "/bookings/act", token, sent.Encode()).Body.String(); !strings.Contains(page, `id="add-time-error"`) || !strings.Contains(page, `value="Ann"`) {
+		t.Error("a time that is taken is not said beside the time")
+	}
+	full, outside = false, true
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", sent); added.Service != "wash" || added.Who.Name != "Ann" || added.Start.Format("2006-01-02 15:04 MST")[:16] != day+" 13:30" || !strings.Contains(loc, "outside+your+hours") {
+		t.Errorf("%s: %+v", loc, added)
+	}
+	if page = postForm(t, srv, "/bookings/act", token, url.Values{"do": {"block"}, "date": {day}, "from": {"13:00"}, "to": {""}, "why": {"Van"}}.Encode()).Body.String(); !strings.Contains(page, `id="block-to-error"`) || !strings.Contains(page, `value="Van"`) {
+		t.Error("a block with no end is not said beside its box")
+	}
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"block"}, "date": {day}, "all": {"1"}}); to.Sub(from) < 23*time.Hour || !strings.Contains(loc, "1+booking+made+before+stands") {
+		t.Errorf("%s: %s to %s", loc, from, to)
+	}
+	if _, loc := postFormLoc(t, srv, token, "/bookings/act", url.Values{"do": {"cancel"}, "blocked": {"1"}, "id": {"20261103-0123456789a1"}}); unblocked == "" || !strings.Contains(loc, "can+be+booked+again") {
+		t.Errorf("%s: %q", loc, unblocked)
 	}
 }

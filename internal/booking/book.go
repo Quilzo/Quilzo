@@ -104,6 +104,10 @@ func (w Wrong) Error() string {
 // Clean tidies what a visitor sent, and says everything that is wrong with it.
 func (d *Details) Clean() error { return d.clean(true) }
 
+// CleanHere is Clean for what somebody here writes down for a person, who may
+// have given no address.
+func (d *Details) CleanHere() error { return d.clean(false) }
+
 func (d *Details) clean(mustReach bool) error {
 	d.Name = strings.TrimSpace(oneLine(d.Name))
 	d.Email = strings.TrimSpace(oneLine(d.Email))
@@ -391,7 +395,7 @@ var ErrNotMissed = errors.New("that booking is cancelled, or not over yet")
 func (b *Book) Missed(id string, back bool, now time.Time) (Busy, error) {
 	may := false
 	x, err := b.update(id, func(x *Busy) bool {
-		if may = x.Live() && !now.Before(x.Start); !may || back == (x.Missed == nil) {
+		if may = x.Live() && !x.Blocked && !now.Before(x.Start); !may || back == (x.Missed == nil) {
 			return false
 		}
 		at := now.UTC()

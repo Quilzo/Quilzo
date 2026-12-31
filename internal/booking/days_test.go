@@ -206,6 +206,18 @@ func TestABookingWrittenDownHere(t *testing.T) {
 		t.Errorf("an hour ago: %v", err)
 	}
 
+	if _, err := b.Missed(x.ID, false, monday); !errors.Is(err, ErrNotMissed) {
+		t.Errorf("missed before it began: %v", err)
+	}
+	// On the night the clocks go forward there is no half past one.
+	london, _ := s.Day("2027-03-28")
+	if _, err := OnDay(london, "1.30am"); err == nil {
+		t.Error("a time that does not exist was taken")
+	}
+	if end, err := OnDay(london, "24:00"); err != nil || end.Sub(london) != 23*time.Hour {
+		t.Errorf("that day ends %s %v", end, err)
+	}
+
 	block, stands, err := b.Block(s, at("2026-11-03", "09:00"), at("2026-11-03", "12:00"), monday, " a dentist\n")
 	if err != nil || stands != 1 || !block.Blocked || block.Service != "" {
 		t.Fatalf("blocked over a booking: %+v %d %v", block, stands, err)
