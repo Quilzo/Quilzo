@@ -24,8 +24,8 @@ const (
 )
 
 // reach is how somebody gets in touch, with no form.
-func reach() obj {
-	link := func(icon, title, scheme, what string) obj {
+func reach() any {
+	link := func(icon, title, scheme, what string) any {
 		c := card(icon, title, mark(what))
 		if scheme != "" {
 			c["href"] = scheme + mark(what)

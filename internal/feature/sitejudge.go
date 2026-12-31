@@ -231,7 +231,10 @@ func (p *Package) Again(answer string, names []string, b SiteBrief, start *Packa
 		return nil, errors.New("it wrote none of the pages it was asked for")
 	}
 	RepairSite(next, b, start)
-	finishSite(next)
+	if b.PagesOnly {
+		pagesOnly(next)
+	}
+	finishSite(next, b.PagesOnly)
 	if len(next.Judge()) >= len(p.Judge()) {
 		return nil, errors.New("they are no better")
 	}

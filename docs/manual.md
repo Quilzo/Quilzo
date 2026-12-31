@@ -1,4 +1,4 @@
-# The Quilzo guide
+# The Quilzo manual
 
 How to use Quilzo on your own computer, one task at a time. You do not have to
 read it from the top.
@@ -39,13 +39,14 @@ It asks for no administrator and no password, and there is no account to make.
 To keep it in the taskbar, press its picture there with the right button while it is
 open, and choose **Pin to taskbar**.
 
-[INSTALL](../INSTALL) says how to install it from the zip instead, what Windows may
-say about that, and where everything is kept.
+[Installing it from the zip](../INSTALL) is the other way. That page also says what Windows may
+say about it, and where everything is kept.
 
 ## The window and the chat
 
-In the middle is a box to write in. Above it are a few cards with what Quilzo can do.
-Press a card, or write what you want in your own words, for example:
+The first screen says how many files are in your Downloads, with a button, **Show me**, and
+offers to **Make a web app**. Under that is a box to write in. Press a button, or write what
+you want in your own words, for example:
 
 - *sort my downloads*
 - *where is my ticket?*
@@ -59,7 +60,8 @@ not understand you, it says so and does nothing.
 
 At the side:
 
-- **Your web app** opens what you are making, or begins one.
+- Under **Your web app** is the name of what you are making. Press it to open it. When there is
+  none yet, press **Make one**.
 - **New talk** begins again with an empty page. Your earlier talks are listed under it.
 - **Your agents** are the jobs Quilzo can do by itself, such as Downloads. Press one to
   see what it may do and what it never does.
@@ -69,17 +71,18 @@ An *agent* is a job that Quilzo does for you by rules you can see and change.
 
 ## Sort my downloads
 
-Write *sort my downloads*, or press the card.
+Write *sort my downloads*, or press **Show me** on the first screen.
 
 1. **It looks, and moves nothing.** You see how many files it would put away, and into
    which folders: bills and receipts, tickets and travel, pictures, and so on. The
    folders are made inside your Downloads folder.
 2. **You choose.** Turn a folder off to leave its files where they are, or press
    **Leave it here** beside one file. **Go through them with me** shows the ones it is
-   not sure about, one by one.
+   not sure about, one by one. When there is only one, it says **Look at it with me**.
 3. **You say yes.** Press the button that says how many files it will put away. Or press
    **Not now**, and nothing happens.
-4. **You can take it back.** Press **Put these back**, today or later.
+4. **You can take it back.** Press the button that says how many it puts back, such as
+   **Put these 23 back**, today or later.
 
 What it never does: delete a file, write over a file, touch anything outside your
 Downloads folder, open a program, or send anything anywhere. When you have the same file
@@ -212,8 +215,8 @@ change by itself, and nothing on your computer can be reached through it.
 
 ## Put an earlier one back
 
-If the new version online is not right, open **Put it online**, choose an earlier version and
-put it back. Nothing has to be sent again.
+If the new version online is not right, open **Put it online** and press **Go back to an earlier
+one**. Choose it by its date and put it back. Nothing has to be sent again.
 
 What is on your computer does not change by that. Mend it there before you put the next
 version online.
@@ -285,7 +288,7 @@ it. Delete them yourself if you want them gone too. The files it sorted stay in 
 ## When something goes wrong
 
 **Windows says it protected your PC.** Windows does not know who made Quilzo yet.
-[INSTALL](../INSTALL) says what that means and what to press.
+[Installing it](../INSTALL) says what that means and what to press.
 
 **It asks for WebView2.** That is the part of Windows that shows pages. It comes with
 Microsoft Edge, and nearly every computer has it. Get *WebView2 Runtime* from microsoft.com,
@@ -309,10 +312,10 @@ and nothing is there twice.
 what you expected and what happened. Everybody can read it, so leave out anything private.
 
 **You found a way to break in.** Please do not write that in public.
-[SECURITY.md](../SECURITY.md) says how to tell us.
+[How to tell us](../SECURITY.md) is on a page of its own.
 
 ---
 
 People who work on the program itself will want
 [the engine's reference](cms.md), with every command and setting, and
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[how to take part](../CONTRIBUTING.md).

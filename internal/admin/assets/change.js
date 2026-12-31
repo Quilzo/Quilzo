@@ -1075,8 +1075,8 @@
     filling = null;
     resting = !what;
     if (!what) {
-      heading.textContent = "Touch what you want to change";
-      var hint = el("p", { "class": "hint", text: "Touch any words or picture on the page. Or choose a part here." });
+      heading.textContent = "Press what you want to change";
+      var hint = el("p", { "class": "hint", text: "Press any words or picture on the page. Or choose a part here." });
       // On a telephone the page has the room until the list is asked for.
       if (small.matches && !state.readonly) show(el("details", { "class": "change-more", open: listed, on: { toggle: function () { if (listed !== this.open) turn(); listed = this.open; } } },
         [el("summary", { text: "All parts of the page" }), toFill(), overview(), wholeSite()]));

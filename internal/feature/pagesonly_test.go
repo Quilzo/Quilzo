@@ -37,7 +37,7 @@ func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
 			if _, has := pg.Body["form"]; has {
 				t.Errorf("%s: /%s shows a form", k.Name, pg.Name)
 			}
-			for _, bl := range section.Blanks(pg.Body) {
+			for _, bl := range section.Unfilled(pg.Body) {
 				asked[bl.What]++
 			}
 			if pg.Name == "contact" && (!strings.Contains(string(b), `"tel:[[`+askPhone+`]]"`) || !strings.Contains(string(b), `"mailto:[[`+askEmail+`]]"`)) {
@@ -66,7 +66,7 @@ func TestAModelsSiteOfPagesHasNoFormEither(t *testing.T) {
 		"forms":[{"name":"table","label":"Book a table","fields":[{"name":"email","label":"Your email","kind":"email","required":true}],
 			"purpose":"to keep a table","basis":"contract","retention_days":30}],
 		"chatbots":[{"name":"help","title":"Ask","public":true}],
-		"pages":[{"name":"index","body":{"title":"Momo House","hero":{"title":"Momo House","lead":"Dumplings"},"form":"table","sections":[
+		"pages":[{"name":"index","body":{"title":"Momo House","hero":{"title":"Momo House","lead":"Dumplings"},"form":"contact","sections":[
 			{"ask":{"title":"Ask","assistant":"help"}},{"newsletter":{"title":"News"}},{"prose":{"title":"Hello","paragraphs":["Come in."]}}]}}]}`,
 		b, start, "dana", "m", time.Now(), Around{})
 	if err != nil {

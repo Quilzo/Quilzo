@@ -49,6 +49,8 @@ func TestNothingReachesTheNetworkOutsideThisPackage(t *testing.T) {
 			"listener, which this process opened on 127.0.0.1",
 		"cmd/quilzo/onedesk.go": "asks ::1, this computer, whether another " +
 			"program answers at the port it is about to use",
+		"internal/window/window_windows.go": "asks this PC, at an address of " +
+			"127.0.0.1 or localhost, whether the studio answers there yet",
 		"scripts/genicons/main.go": "a maintainer runs it by hand to " +
 			"refresh the icon set from Google's Material Symbols; the " +
 			"program never fetches an icon",
