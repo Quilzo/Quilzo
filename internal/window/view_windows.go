@@ -94,12 +94,17 @@ func registry(root syscall.Handle, path, name string) string {
 // request and never gets to this program: none, or this PC alone. An address
 // in figures counts as a name there. There is no proxy either, which such a
 // rule does not reach; looking for one also took its time.
+//
+// This PC is 127.0.0.1 and never ::1, where a browser asks for localhost
+// first. The server listens on the one alone, and any other account of the PC
+// may listen on the other, with the same number: it would be shown in its
+// place, and be handed the address that signs in to it.
 const (
 	asked = `--disable-background-networking --disable-component-update --no-proxy-server ` +
 		`--disable-domain-reliability --no-pings --force-webrtc-ip-handling-policy=disable_non_proxied_udp ` +
 		`--disable-features=msSmartScreenProtection,OptimizationHints,Translate `
 	nowhere  = `--host-resolver-rules="MAP * ^NOTFOUND"`
-	hereOnly = `--host-resolver-rules="MAP * ^NOTFOUND , EXCLUDE localhost"`
+	hereOnly = `--host-resolver-rules="MAP localhost 127.0.0.1 , MAP * ^NOTFOUND"`
 )
 
 // oldest is the first web view that has all this program asks of one.

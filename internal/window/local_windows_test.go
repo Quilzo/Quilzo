@@ -235,6 +235,28 @@ func TestPagesOfAServer(t *testing.T) {
 		defer s.Close()
 	}
 
+	// Somebody else on this PC, at the same numbers of its other address, which
+	// is the one a browser asks for localhost first.
+	var others atomic.Int32
+	for _, port := range []string{pa, pb} {
+		l, err := net.Listen("tcp", net.JoinHostPort("::1", port))
+		if err != nil {
+			t.Errorf("nobody else can be at %s: %v", port, err)
+			continue
+		}
+		s := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			others.Add(1)
+			_, _ = io.WriteString(rw, "somebody else")
+		})}
+		go func() { _ = s.Serve(l) }()
+		defer s.Close()
+	}
+	defer func() {
+		if n := others.Load(); n != 0 {
+			t.Errorf("another account's server was asked %d times", n)
+		}
+	}()
+
 	folder := t.TempDir()
 	outside := make(chan string, 20)
 	saved := make(chan string, 20)
@@ -393,6 +415,35 @@ func TestPagesOfAServer(t *testing.T) {
 			small.js("close()") // as its page can
 			h.until("one window once more", func() bool { return len(app.Local()) == 1 })
 
+			// A window closes though its page is stuck, and though the web view
+			// itself does not move.
+			for _, how := range []string{"its page", "the web view"} {
+				h.press("#site")
+				h.until("the site once more", func() bool { return len(app.Local()) == 2 })
+				stuck := hand{t, app.Local()[1]}
+				stuck.sees(`document.title === "The site"`)
+				move := func() {}
+				if how == "its page" {
+					stuck.w.Script(`setTimeout(() => { for (const end = Date.now() + 15000; Date.now() < end;); }, 0)`, func(string, error) {})
+				} else {
+					move = stands(t, app, stuck.w)
+				}
+				time.Sleep(300 * time.Millisecond)
+				from := time.Now()
+				_, _, _ = postMessage.Call(stuck.w.hwnd, wmClose, 0, 0)
+				closed := func() bool { is, _, _ := user32.NewProc("IsWindow").Call(stuck.w.hwnd); return is == 0 }
+				for !closed() && time.Since(from) < letsGo+3*time.Second {
+					time.Sleep(10 * time.Millisecond)
+				}
+				if closed() {
+					t.Logf("%s was stuck, and the window closed after %d ms", how, time.Since(from).Milliseconds())
+				} else {
+					t.Errorf("%s is stuck, and the window stays", how)
+				}
+				move()
+				h.until("one window without the stuck one", func() bool { return len(app.Local()) == 1 })
+			}
+
 			// Files.
 			h.press("#file")
 			if s := hears("a file", saved); s != "My list.csv <nil>" {
@@ -536,6 +587,74 @@ func TestPagesOfAServer(t *testing.T) {
 	if errors.Is(err, ErrNoView) {
 		t.Fatal(err)
 	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stands has the web view of a window stand still, until it is let move.
+func stands(t *testing.T, app *App, w *Window) (move func()) {
+	t.Helper()
+	var pid uint32
+	c := make(chan struct{})
+	app.do(func() { _ = w.view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))); close(c) })
+	<-c
+	h, err := syscall.OpenProcess(0x0800, false, pid) // to stand still and to move
+	if err != nil {
+		t.Errorf("the web view is not reached: %v", err)
+		return func() {}
+	}
+	ntdll := syscall.NewLazyDLL("ntdll.dll")
+	_, _, _ = ntdll.NewProc("NtSuspendProcess").Call(uintptr(h))
+	return func() {
+		_, _, _ = ntdll.NewProc("NtResumeProcess").Call(uintptr(h))
+		_ = syscall.CloseHandle(h)
+	}
+}
+
+// TestLettersAsLargeAsWindowsHasThem is somebody who has Windows' letters
+// larger, for all that is on the screen.
+func TestLettersAsLargeAsWindowsHasThem(t *testing.T) {
+	if os.Getenv("NEED_VIEW") == "" {
+		t.Skip("NEED_VIEW is not set")
+	}
+	const key = `HKCU\Software\Microsoft\Accessibility`
+	has := func(n string) {
+		if out, err := exec.Command("reg", "add", key, "/v", "TextScaleFactor", "/t", "REG_DWORD", "/d", n, "/f").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	defer func() { _ = exec.Command("reg", "delete", key, "/v", "TextScaleFactor", "/f").Run() }()
+	has("200")
+	profile, err := os.MkdirTemp("", "letters")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(profile)
+	err = Run(profile, func(app *App) error {
+		w, err := app.Open(Options{ID: "desk", Title: "Desk", Width: 500, Height: 300, Wait: "One moment", Handler: http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+			rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(rw, `<!doctype html><title>Letters</title><p style="font:16px/20px 'Segoe UI';width:max-content">Large enough</p>`)
+		})})
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer w.Close()
+			h := hand{t, w}
+			// Twice as large, and not four times: the web view adds nothing of
+			// its own to it, or this would have to stop.
+			h.sees(`document.title === "Letters" && devicePixelRatio === 2 && document.querySelector("p").offsetHeight === 20`)
+			if wide := h.js("innerWidth"); wide < "470" || wide > "500" {
+				t.Errorf("the page has room for %s, and it is to have 500 less the frame, larger", wide)
+			}
+			screen(t, "large-letters")
+			has("100")
+			_, _, _ = postMessage.Call(w.hwnd, wmSettings, 0, 0)
+			h.sees("devicePixelRatio === 1")
+		}()
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,13 +75,13 @@ func (d *Desk) Evening(ctx context.Context) (title, text string) {
 		}
 		text = "Every one can be put back."
 		if err != nil {
-			text = "I stopped in the middle: " + plain(err) + ". " + text
+			text = "I stopped in the middle: " + Plain(err) + ". " + text
 		}
 		return files(n) + are(n) + "put away", text
 	case errors.Is(err, context.Canceled), errors.Is(err, tidy.ErrBusy), err == nil && len(p.Moves) == 0:
 		return "", ""
 	case err != nil:
-		return "Your " + d.o.Name + " could not be put in order", "The reason: " + plain(err) + "."
+		return "Your " + d.o.Name + " could not be put in order", "The reason: " + Plain(err) + "."
 	}
 	return files(len(p.Moves)) + " could be put away", "Nothing has moved. Open Quilzo to see which."
 }

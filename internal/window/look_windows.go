@@ -4,7 +4,9 @@
 package window
 
 import (
+	"math"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -63,6 +65,28 @@ func Number(root syscall.Handle, path, name string) (uint32, bool) {
 		return 0, false
 	}
 	return v, true
+}
+
+// letters is how large the person has Windows' letters, in per cent. It is a
+// slider of its own under Accessibility, beside the one that makes everything
+// larger, and the web view does not look at it: somebody who cannot read small
+// letters had them small here and nowhere else.
+func letters() uint32 {
+	n, ok := Number(syscall.HKEY_CURRENT_USER, `Software\Microsoft\Accessibility`, "TextScaleFactor")
+	if !ok || n < 100 || n > 225 {
+		return 100
+	}
+	return n
+}
+
+// enlarge shows the page as much larger as Windows' letters are. The number
+// goes to the web view as one with a point in it, and Go gives such a one on
+// only where the processor is of this kind.
+func (w *Window) enlarge() {
+	if w.ctl != nil && runtime.GOARCH == "amd64" {
+		_ = w.ctl.Call(ctlPutZoom, uintptr(math.Float64bits(float64(w.app.letters)/100)))
+	}
+	_, _, _ = redraw.Call(w.hwnd, 0, 1)
 }
 
 // back is the colour behind the page, as 0xRRGGBB.
@@ -124,7 +148,7 @@ func (w *Window) draw() {
 	if dpi == 0 {
 		dpi = 96
 	}
-	px := func(n int32) int32 { return n * int32(dpi) / 96 }
+	px := func(n int32) int32 { return n * int32(dpi) / 96 * int32(w.app.letters) / 100 }
 	r := new(rect)
 	_, _, _ = getClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(r)))
 	size := px(72)
@@ -186,6 +210,18 @@ func Lone(name string, what int) bool {
 		}
 	}
 	return false
+}
+
+// First says whether nobody else of this person's programs is at what goes by
+// this name, and keeps the name for as long as this one runs. Somebody who
+// presses twice is asked once.
+func First(name string) bool {
+	h, _, err := createMutex.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide(`Local\Quilzo.first.`+name))))
+	if h != 0 && err == syscall.Errno(183) {
+		_ = syscall.CloseHandle(syscall.Handle(h))
+		return false
+	}
+	return true
 }
 
 // Runs says whether one with windows runs for this person.

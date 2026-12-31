@@ -57,7 +57,7 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		// Another screen's suggestion, for the person to read, change and
 		// send: nothing is asked by opening the address.
-		"Asked": clip(r.URL.Query().Get("asked"), 600),
+		"Asked": clip(r.URL.Query().Get("asked"), buildchat.MaxAsked),
 	}
 	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
 	data["MayMake"] = s.Features != nil && s.Features.Site != nil && s.allows(p, auth.ActInstall, "/")

@@ -94,12 +94,20 @@ type App struct {
 	// What it was started for is a number of the caller's own.
 	Again func(what int)
 
+	// Stays is asked when the last window is closed, and a second after each
+	// yes: until it says no, the program goes on where nobody sees it, for
+	// something that has to come to its end. Started once more meanwhile, it
+	// opens a window as ever. It is called on the windows' thread, and only
+	// looks.
+	Stays func() bool
+
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
 	made    *engine // shows what this program answers itself
 	local   *engine // shows the pages of a server on this PC
 	windows map[uintptr]*Window
 	dark    bool
+	letters uint32            // how large Windows' letters are, in per cent
 	does    map[int]bool      // what the web view was told, and whether it does so
 	refused func(url string)  // hears of what no page may have, in a test
 	stage   func(what string) // hears how far each part has come, in a test
@@ -137,6 +145,8 @@ type Window struct {
 	extra   bool     // a page opened it, and not this program
 	came    bool     // a page of the server has come
 	leaving bool     // it is closed once the page has let go
+	leaves  int      // which time that is
+	asking  bool     // a box of its page is open
 	goes    bool     // it goes on whatever the page has to say to that
 	saving  int      // files that are still coming
 	asked   []time.Time
@@ -339,6 +349,12 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 					w.paint()
 				}
 			}
+			if n := letters(); n != a.letters {
+				a.letters = n
+				for _, w := range a.windows {
+					w.enlarge()
+				}
+			}
 		case wmDestroy:
 			w.gone()
 			return 0
@@ -402,11 +418,11 @@ func (a *App) frame(o Options) (*Window, error) {
 		if n <= 0 {
 			n = usual
 		}
-		return uintptr(n) * dpi / 96
+		return uintptr(n) * dpi / 96 * uintptr(a.letters) / 100
 	}
 	self, _, _ := moduleHandle.Call(0)
 	if len(a.windows) == 0 {
-		a.dark = isDark()
+		a.dark, a.letters = isDark(), letters()
 	}
 	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wincom.Wide(className))), uintptr(unsafe.Pointer(wincom.Wide(o.Title))), overlapped, useDefault, useDefault,
 		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
@@ -492,8 +508,24 @@ func (w *Window) gone() {
 		go w.o.Closed()
 	}
 	if len(w.app.windows) == 0 {
-		w.app.stop(nil)
+		w.app.last()
 	}
+}
+
+// last ends the program after its last window, once nothing has to come to
+// its end any more.
+func (a *App) last() {
+	if a.Stays == nil || !a.Stays() {
+		a.stop(nil)
+		return
+	}
+	time.AfterFunc(time.Second, func() {
+		a.do(func() {
+			if !a.over && len(a.windows) == 0 {
+				a.last()
+			}
+		})
+	})
 }
 
 // empty takes the web view out of the window.
@@ -694,6 +726,9 @@ func (w *Window) inside() {
 			return 0
 		}
 		w.paint()
+		if w.app.letters != 100 {
+			w.enlarge()
+		}
 		w.settings()
 		w.listen()
 		w.eng.watch(w.view)
@@ -908,13 +943,14 @@ func answered(args *wincom.Object) (code int32) {
 	return code
 }
 
-// listens says whether anybody answers at an address on this PC.
+// listens says whether anybody answers at an address on this PC, where the
+// web view asks for it (hereOnly).
 func listens(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil {
 		return false
 	}
-	c, err := net.DialTimeout("tcp", u.Host, 2*time.Second)
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", u.Port()), 2*time.Second)
 	if err != nil {
 		return false
 	}

@@ -5,6 +5,7 @@ package beside
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -52,6 +53,12 @@ func (k *Keeper) Door(path string) (door string, sites []string, err error) {
 		}
 		if door, err = r.Open(path); err == nil {
 			return door, r.sites(), nil
+		}
+		if errors.Is(err, errSilent) && !r.Busy() {
+			// It runs, and would not answer the next time either. It is ended,
+			// which is told as a fall, and the next door is a new one's.
+			r.Stop()
+			return "", nil, err
 		}
 		select {
 		case <-r.Done(): // it fell just now: once more, with a new one

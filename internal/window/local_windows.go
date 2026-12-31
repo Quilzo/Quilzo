@@ -106,9 +106,25 @@ func (w *Window) leave() bool {
 	if w.view == nil || w.halted || !w.came || !among(w.site, w.at) {
 		return false
 	}
+	if !w.leaving {
+		w.leaves++
+	}
 	w.leaving = true // until it goes anywhere else
+	// A page that is stuck lets go of nothing, and its window has to close
+	// all the same.
+	which := w.leaves
+	time.AfterFunc(letsGo, func() {
+		w.app.do(func() {
+			if w.ctx.Err() == nil && w.leaving && w.leaves == which && !w.asking {
+				_, _, _ = destroyWindow.Call(w.hwnd)
+			}
+		})
+	})
 	return w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(blank)))) == nil
 }
+
+// letsGo is how long a page has to let go of its window.
+const letsGo = 5 * time.Second
 
 // dialog asks what a page asks in a box, in one of Windows' own over its
 // window. The web view would do it in words of its own, and could not be told
@@ -121,7 +137,7 @@ func (w *Window) dialog(args *wincom.Object) {
 		_ = args.Call(6)
 		return
 	}
-	text, wait := args.Text(5), args.Get(10)
+	text, wait := brief(args.Text(5)), args.Get(10)
 	if wait == nil {
 		return
 	}
@@ -131,6 +147,8 @@ func (w *Window) dialog(args *wincom.Object) {
 		defer wait.Release()
 		const yesNo, warns, second = 0x4, 0x30, 0x100
 		yes := false
+		w.asking = true
+		defer func() { w.asking = false }()
 		// A page that asks without end is not let have its way.
 		if w.asked = lately(w.asked); w.ctx.Err() == nil && len(w.asked) <= 20 {
 			switch kind {
