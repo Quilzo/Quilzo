@@ -1078,6 +1078,8 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-said fieldset input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none}
 .qz-said textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit}
 .qz-hint{display:block;font-size:.9em;color:var(--on-surface-variant)}
+.qz-button-quiet[hidden]{display:none}
+@media print{.qz-account :is(.qz-actions,button,noscript,.qz-status){display:none}.qz-home a::after{content:none}}
 .qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-inline-start:1.6rem}
 .qz-keys{list-style:none;padding:0}.qz-keys li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.4rem 0}
 .qz-keys form{margin-inline-start:auto}

@@ -1949,6 +1949,10 @@ last four they show their passkey again, unless they signed in within the last
 fifteen minutes, so a browser left open, or a copy of its session, cannot take
 the account over. Removing a passkey signs them out everywhere else.
 
+Recovery codes are shown once, on a page about nothing else, where they can be
+copied, printed and saved as a file. The file is made in the page itself: the
+codes are not sent anywhere to become one, and are never shown again.
+
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
 names. Each record is a file of its own,

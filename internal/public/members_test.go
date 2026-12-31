@@ -528,7 +528,7 @@ func TestARecoveryCodeOpensTheAccountOnlyToAddAPasskey(t *testing.T) {
 	if w := v.do(http.MethodGet, "/lounge", nil, ""); w.Code == 200 || strings.Contains(w.Body.String(), "The lounge") {
 		t.Errorf("a recovery code's session read a members' page: %d", w.Code)
 	}
-	if w := v.form("/account/codes", nil); strings.Contains(w.Body.String(), "Your new recovery codes") {
+	if w := v.form("/account/codes", nil); strings.Contains(w.Body.String(), `tabindex="-1">Save your recovery codes`) {
 		t.Error("a recovery code's session made new recovery codes")
 	}
 	v.form("/account/delete", url.Values{"confirm": {"delete"}})

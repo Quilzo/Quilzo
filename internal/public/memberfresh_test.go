@@ -50,7 +50,7 @@ func TestAnOldSessionCannotTakeTheAccountOver(t *testing.T) {
 	} {
 		w := thief.form(path, values)
 		if body := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(body, "Use your passkey once more") ||
-			!strings.Contains(body, `id="signin-button"`) || strings.Contains(body, "Your new recovery codes") {
+			!strings.Contains(body, `id="signin-button"`) || strings.Contains(body, `tabindex="-1">Save your recovery codes`) {
 			t.Errorf("%s from a session of an hour ago: %d", path, w.Code)
 		}
 	}

@@ -140,7 +140,35 @@
     });
   }
 
-  function showCodes(codes) {
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  // The codes as the file has them, with what they are for.
+  function codesText() {
+    var href = byId("codes-file").getAttribute("href");
+    return decodeURIComponent(href.slice(href.indexOf(",") + 1));
+  }
+  var copy = byId("codes-copy");
+  if (copy) {
+    copy.hidden = !(navigator.clipboard && navigator.clipboard.writeText);
+    copy.addEventListener("click", function () {
+      navigator.clipboard.writeText(codesText()).then(function () {
+        byId("codes-msg").textContent = "Copied. Paste them somewhere safe.";
+      }, function () {
+        byId("codes-msg").textContent = "Your browser did not copy them. Save them as a file instead.";
+      });
+    });
+  }
+  var print = byId("codes-print");
+  if (print) {
+    print.hidden = false;
+    print.addEventListener("click", function () {
+      window.print();
+    });
+  }
+
+  function showCodes(codes, file) {
     var box = document.getElementById("account-codes");
     var list = document.getElementById("account-code-list");
     if (!box || !list) {
@@ -152,9 +180,16 @@
       li.textContent = c;
       list.appendChild(li);
     });
+    byId("codes-file").setAttribute("href", file);
     box.hidden = false;
-    box.querySelector("a").href = next();
-    box.querySelector("h2").focus();
+    box.querySelector("a.qz-button").href = next();
+    // The page is about them now, and is called so.
+    var h = byId("account-h");
+    if (h) {
+      h.textContent = "Save your recovery codes";
+      document.title = h.textContent + document.title.slice(document.title.indexOf(" — "));
+      h.focus();
+    }
   }
 
   var signup = document.getElementById("signup-form");
@@ -208,12 +243,8 @@
         Array.prototype.forEach.call(document.querySelectorAll("main > section"), function (sec) {
           sec.hidden = sec.id !== "account-codes";
         });
-        var h = document.getElementById("account-h");
-        if (h) {
-          h.textContent = "Your account is ready";
-        }
-        say("");
-        showCodes(done.codes || []);
+        say("Your account is ready.");
+        showCodes(done.codes || [], done.file || "");
       }).catch(function (err) {
         button.disabled = false;
         if (inviteField && err.name !== "NotAllowedError") {
