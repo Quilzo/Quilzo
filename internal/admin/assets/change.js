@@ -179,7 +179,10 @@
     var pic = items.filter(function (it) { return (it.attr === "src" || it.attr === "poster") && (it.host === target || it.host.contains(target) || target.contains(it.host) && target.children.length < 3); })[0];
     if (pic) return pic;
     if (near && partAt(near.from) === partAt(target)) return near;
-    return items.filter(function (it) { return it.attr === "href" && it.host.contains(target); })[0] || null;
+    // Beside the words, on their own line: a short headline in the middle of a
+    // wide one.
+    return items.filter(function (it) { return !it.attr && it.host === target; })[0]
+      || items.filter(function (it) { return it.attr === "href" && it.host.contains(target); })[0] || null;
   }
 
   // ---- What the page's state says -----------------------------------------
@@ -480,7 +483,8 @@
       next.className = "";
       frame = next;
       panel.removeAttribute("aria-busy");
-      steady = performance.now() + 500;
+      // Drawn again for words saved meanwhile, nobody's press is over.
+      if (!go || !go.quiet) steady = performance.now() + 500;
       next.addEventListener("load", framed);
       framed();
     }, { once: true });

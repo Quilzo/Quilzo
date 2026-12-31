@@ -470,7 +470,7 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 	}
 	out, err := s.change(p, name, r.PostForm)
 	if err != nil {
-		out = changed{Error: err.Error(), At: -1}
+		out = changed{Error: sentenceCase(err.Error()) + ".", At: -1}
 		// The page is not as it was drawn, or the change would have been made:
 		// it is drawn again, from the version that says so.
 		if head := s.Store.GetRef(site.RefDraft); head != "" && head != r.PostForm.Get("base") {
@@ -489,7 +489,7 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 	}
 	if !asked && err != nil {
 		if base, pages, mine, derr := s.draftFor(p); derr == nil && mine[name] != nil {
-			s.renderChange(w, r, p, name, base, slices.Sorted(maps.Keys(mine)), pages, true, r.PostForm, err.Error())
+			s.renderChange(w, r, p, name, base, slices.Sorted(maps.Keys(mine)), pages, true, r.PostForm, out.Error)
 			return
 		}
 	}
