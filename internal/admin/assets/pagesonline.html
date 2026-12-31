@@ -1,0 +1,141 @@
+{{template "head" .}}
+<h1>Put it online</h1>
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+{{define "pages-when"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2 January, 15:04"}}</time>{{end}}
+{{define "pages-says"}}<ul>{{range .}}<li>{{if .At}}<strong>{{.At}}</strong> {{end}}{{.What}}</li>{{end}}</ul>{{end}}
+
+{{define "pages-look"}}
+{{if .Stops}}<div class="card bad" role="alert"><p><strong>This has to be mended first</strong></p>{{template "pages-says" .Stops}}</div>{{end}}
+{{if .Looks}}<div class="card warn"><p><strong>Look at this first</strong></p>{{template "pages-says" .Looks}}</div>{{end}}
+{{if .Left}}<div class="card"><p><strong>This stays on your computer</strong></p>
+  <p class="hint">It needs a program that answers, and online there are only finished pages.</p>{{template "pages-says" .Left}}</div>{{end}}
+<details><summary>{{if eq (len .Pages) 1}}The one page{{else}}The {{len .Pages}} pages{{end}} everybody will see<span class="chev">{{icon "expand_more"}}</span></summary>
+  <ul class="plain-list">{{range .Pages}}<li>{{.Title}} <span class="hint">{{.At}}</span></li>{{end}}</ul>
+  <p class="hint">With their pictures, {{.Files}} files, {{.Size}}. Nothing else leaves this computer.</p></details>
+{{end}}
+
+{{with .Now}}
+{{if and .Run (not .Run.Over)}}
+<div class="card" role="status" aria-live="polite">
+  <h2>{{.Run.Doing}}</h2>
+  {{if ge .Run.Percent 0}}<p><progress max="100" value="{{.Run.Percent}}" aria-label="{{.Run.Doing}}"></progress> {{.Run.Percent}}%</p>
+  {{else}}<p><progress aria-label="{{.Run.Doing}}"></progress></p>{{end}}
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="stop"><button type="submit" class="btn-text">Stop</button></form>
+</div>
+
+{{else if and .Run .Run.Problem}}
+<div class="card bad" role="alert">
+  <h2>It did not work</h2>
+  <p>{{.Run.Problem}}</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit">All right</button></form>
+</div>
+
+{{else if .Run}}
+<div class="card ok" role="status">
+  <h2>{{.Run.Done}}</h2>
+  {{with .Site}}<p><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}{{template "newtab"}}</a></p>
+  <p class="actions"><a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit" class="btn-text">All right</button></form>
+</div>
+
+{{else if .Waiting}}
+<div class="card" role="status" aria-live="polite">
+  <h2>Cloudflare is open in your browser</h2>
+  <p>Sign in there, or make a free account, and press <strong>Allow</strong>. This page goes on by itself.</p>
+  <p><progress aria-label="Waiting for your answer in the browser"></progress></p>
+  <p class="actions"><a class="btn tonal" href="{{.Waiting}}" target="_blank" rel="noopener noreferrer">It did not open{{template "newtab"}}</a></p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="cancel"><button type="submit" class="btn-text">Not now</button></form>
+</div>
+
+{{else if .Several}}
+<form method="post" action="/online/do" class="card">
+  <h2>Which account?</h2>
+  <p>You have more than one at Cloudflare. Your web app goes to the one you choose.</p>
+  <input type="hidden" name="do" value="choose">
+  {{range $i, $a := .Several}}<p class="check"><input id="acc-{{$i}}" type="radio" name="account" value="{{$a.ID}}" required> <label for="acc-{{$i}}">{{$a.Name}}</label></p>{{end}}
+  <button type="submit">Use this one</button>
+</form>
+
+{{else if not .Connected}}
+<p class="lead">Your web app gets an address of its own that anybody can open, also when this computer is off. It is free.</p>
+{{with .Again}}<p class="notice">{{.}}</p>{{end}}
+{{with .Site}}<p>It is online at <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}{{template "newtab"}}</a>. Connect again to change it.</p>{{end}}
+<div class="card">
+  <h2>First, connect Cloudflare</h2>
+  <p>Cloudflare is the company that keeps your pages and gives them to whoever opens the address. The account is yours. You do this once.</p>
+  {{if .CanSignIn}}
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="connect"><button type="submit" class="btn-lg">Connect Cloudflare</button></form>
+  <p class="hint">Your browser opens. Sign in there, or make a free account, and press Allow.</p>
+  <details><summary>Another way<span class="chev">{{icon "expand_more"}}</span></summary>{{template "pages-token" .}}</details>
+  {{else}}{{template "pages-token" .}}{{end}}
+</div>
+<p class="hint">Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer. The key to the account is locked on this computer, and you can take it away at any time.</p>
+
+{{else if .Site}}
+<div class="card ok">
+  <h2>It is online</h2>
+  <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
+  {{if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
+  {{else}}<p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>{{end}}
+  {{if not .Changed}}<p class="actions"><a class="btn" href="{{.Site}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
+</div>
+{{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+{{with $.Look}}{{if $.Now.Changed}}
+<h2>What is sent</h2>
+{{template "pages-look" .}}
+{{if not .Stops}}<form method="post" action="/online/do">
+  <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
+  <p class="actions"><button type="submit">Send the changes</button></p>
+</form>{{end}}{{end}}{{end}}
+<form method="post" action="/online/do">
+  <input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="{{if .Auto}}0{{else}}1{{end}}">
+  <p>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}
+  <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
+</form>
+{{if gt (len .Earlier) 1}}<details><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
+  <ul class="plain-list">{{range .Earlier}}<li>{{template "pages-when" .When}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}
+    {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
+    <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
+    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04"}}</span></button></form>{{end}}</li>{{end}}</ul></details>{{end}}
+<details><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made stays on this computer, and you can put it online again.</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit" class="btn-danger">Take it down</button></form></details>
+{{template "pages-disconnect" .}}
+
+{{else}}
+<p class="lead">Cloudflare is connected. One press, and anybody can open your web app.</p>
+{{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>
+<p class="actions"><a class="btn" href="/publish">Go to Publish</a></p>{{end}}
+{{with $.Look}}{{if .Stops}}{{template "pages-look" .}}{{else}}
+<form method="post" action="/online/do">
+  <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
+  <div class="field"><label for="o-name">Its name in the address</label>
+    <input id="o-name" name="name" value="{{$.Name}}" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" maxlength="40" spellcheck="false" autocapitalize="none" autocomplete="off" aria-describedby="o-name-help">
+    <p class="hint" id="o-name-help">Small letters, digits and dashes, like <strong>my-bakery</strong>. The address then begins with it and ends in workers.dev.</p></div>
+  {{template "pages-look" .}}
+  <p class="actions"><button type="submit" class="btn-lg">Put it online</button></p>
+</form>
+{{end}}{{end}}
+{{template "pages-disconnect" .}}
+{{end}}
+{{end}}
+{{template "foot" .}}
+
+{{define "pages-token"}}
+<ol>
+  <li><a href="{{.TokenLink}}" target="_blank" rel="noopener noreferrer">Open Cloudflare{{template "newtab"}}</a> and sign in, or make a free account.</li>
+  <li>Press <strong>Continue to summary</strong>, then <strong>Create Token</strong>.</li>
+  <li>Copy what it shows, and put it here.</li>
+</ol>
+<form method="post" action="/online/do">
+  <input type="hidden" name="do" value="token">
+  <div class="field"><label for="o-token">The key from Cloudflare</label>
+    <input id="o-token" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="512"></div>
+  <button type="submit">Connect</button>
+</form>
+{{end}}
+
+{{define "pages-disconnect"}}<details><summary>Disconnect Cloudflare<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>Connected to <strong>{{.Account}}</strong>. This computer forgets the key.{{if .Site}} What is online stays there, and cannot be changed from here until you connect again.{{end}}</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="disconnect"><button type="submit" class="btn-outlined">Disconnect</button></form></details>{{end}}

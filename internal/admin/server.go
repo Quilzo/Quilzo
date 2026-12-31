@@ -351,6 +351,9 @@ type Server struct {
 	Copy *Copy
 	// Online puts this store on its owner's own account elsewhere.
 	Online *Online
+	// PagesOnline puts the finished pages of one person's own computer online,
+	// and takes the screen of Online where it is there.
+	PagesOnline *PagesOnline
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised

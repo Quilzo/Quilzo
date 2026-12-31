@@ -87,6 +87,10 @@ type OnlineRun struct {
 // handleOnline is the screen. How it ended is shown to whoever began it, and
 // the link that signs them in to nobody else.
 func (s *Server) handleOnline(w http.ResponseWriter, r *http.Request) {
+	if s.PagesOnline != nil {
+		s.handlePagesOnline(w, r)
+		return
+	}
 	p, ok := s.requireAuth(w, r)
 	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
 		return
@@ -132,6 +136,10 @@ func (s *Server) showOnline(w http.ResponseWriter, r *http.Request, p principal,
 
 // handleOnlineDo is what the forms on it ask for.
 func (s *Server) handleOnlineDo(w http.ResponseWriter, r *http.Request) {
+	if s.PagesOnline != nil {
+		s.handlePagesOnlineDo(w, r)
+		return
+	}
 	p, ok := s.postFrom(w, r, auth.ActGrant)
 	if !ok {
 		return

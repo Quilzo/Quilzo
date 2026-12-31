@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/auth"
+)
+
+// Put it online, for one person at their own computer: the finished pages go
+// to their own account at Cloudflare, and nothing else does. This program and
+// all it keeps stay where they are.
+//
+// Before the press the screen says what everybody will see, what stays
+// behind, and what was found that somebody might not want to show.
+
+// PagesOnline puts the finished pages online.
+type PagesOnline struct {
+	Now func() (PagesNow, error)
+	// Look is what would go now, made for it.
+	Look func() (PagesLook, error)
+
+	// Connect opens Cloudflare in the person's own browser and answers with
+	// the address, for when none opened. Token is the other way: a key they
+	// made there. Choose is which of several accounts.
+	Connect    func() (string, error)
+	Token      func(ctx context.Context, token string) error
+	Choose     func(ctx context.Context, account string) error
+	Cancel     func()
+	Disconnect func(ctx context.Context, by Actor) error
+
+	// Put begins sending what Look showed, which seen names. Back has an
+	// earlier one answer again, and Down takes it off the internet.
+	Put  func(name, seen string, by Actor) error
+	Back func(build string, by Actor) error
+	Down func(by Actor) error
+	// Auto has each publishing go online by itself.
+	Auto func(on bool, by Actor) error
+	Stop func()
+	Seen func()
+}
+
+// PagesNow is how things stand.
+type PagesNow struct {
+	// Connected is a key to an account kept here, called Account. Again is
+	// why it has to be done once more.
+	Connected      bool
+	Account, Again string
+	// CanSignIn is that a press is enough; TokenLink is where a key is made.
+	CanSignIn bool
+	TokenLink string
+	// Waiting is where the browser was sent, while its answer is waited for.
+	Waiting string
+	Several []OnlineAccount
+
+	// Site is where it is, "" while it is not. Name is its name there, or
+	// would be.
+	Site, Name string
+	Since      time.Time
+	Auto       bool
+	// Changed is that something was published since.
+	Changed bool
+	Earlier []PagesSet
+	Run     *PagesRun
+}
+
+// PagesSet is one set that was put there.
+type PagesSet struct {
+	Build string
+	When  time.Time
+	Pages int
+	Live  bool
+}
+
+// PagesLook is what would go.
+type PagesLook struct {
+	// Seen names it, so that what goes is what was looked at.
+	Seen  string
+	Pages []PagesPage
+	Files int
+	Size  string
+	Left  []PagesSay
+	Looks []PagesSay
+	Stops []PagesSay
+}
+
+// PagesPage is one address everybody can open.
+type PagesPage struct{ At, Title string }
+
+// PagesSay is something about one page.
+type PagesSay struct{ At, What string }
+
+// PagesRun is one piece of work while it goes on, and until its end was read.
+type PagesRun struct {
+	Doing string
+	// Percent is of this step, -1 where nobody can say.
+	Percent int
+	Over    bool
+	// Done is what came of it, Problem why nothing did.
+	Done, Problem string
+}
+
+func (s *Server) handlePagesOnline(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireAuth(w, r)
+	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	s.showPagesOnline(w, r, p, "", "")
+}
+
+func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p principal, problem, name string) {
+	now, err := s.PagesOnline.Now()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	data := map[string]any{"Nav": "online", "Title": "Put it online", "Principal": p, "Now": now, "Error": problem, "Name": now.Name}
+	if problem == "" {
+		data["Error"] = r.URL.Query().Get("e")
+	}
+	if name != "" {
+		data["Name"] = name
+	}
+	working := now.Run != nil && !now.Run.Over
+	switch {
+	case working:
+		data["Refresh"] = "1"
+	case now.Waiting != "":
+		data["Refresh"] = "2"
+	case now.Connected && now.Run == nil:
+		look, err := s.PagesOnline.Look()
+		if err != nil {
+			data["NoLook"] = asNotice(err.Error())
+		} else {
+			data["Look"] = look
+		}
+	}
+	s.render(w, r, "pagesonline.html", data)
+}
+
+func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.postFrom(w, r, auth.ActGrant)
+	if !ok {
+		return
+	}
+	on, by := s.PagesOnline, p.actor()
+	v := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
+	var err error
+	switch v("do") {
+	case "connect":
+		var at string
+		if at, err = on.Connect(); err == nil {
+			// Opened by this program: the window it is shown in is no browser,
+			// and holds no sign-in of anybody's.
+			Open(at)
+		}
+	case "token":
+		err = on.Token(r.Context(), v("token"))
+	case "choose":
+		err = on.Choose(r.Context(), v("account"))
+	case "cancel":
+		on.Cancel()
+	case "put":
+		name := strings.ToLower(v("name"))
+		if err = on.Put(name, v("seen"), by); err != nil {
+			s.showPagesOnline(w, r, p, asNotice(err.Error()), name)
+			return
+		}
+	case "back":
+		err = on.Back(v("build"), by)
+	case "down":
+		err = on.Down(by)
+	case "auto":
+		err = on.Auto(v("on") == "1", by)
+	case "stop":
+		on.Stop()
+	case "seen":
+		on.Seen()
+	case "disconnect":
+		err = on.Disconnect(r.Context(), by)
+	default:
+		err = errors.New("that is not something this screen does")
+	}
+	to := "/online"
+	if err != nil {
+		to += "?" + url.Values{"e": {asNotice(err.Error())}}.Encode()
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}

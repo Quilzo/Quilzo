@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Every way things can stand has one thing to press, and says what will be
+// seen before anything goes.
+func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
+	now, look, did := PagesNow{Name: "bakery", TokenLink: "https://dash.example/make"}, PagesLook{}, ""
+	var lookErr, putErr error
+	srv, toks := admins(t, "dana")
+	tok := toks["dana"]
+	srv.PagesOnline = &PagesOnline{
+		Now:  func() (PagesNow, error) { return now, nil },
+		Look: func() (PagesLook, error) { return look, lookErr },
+		Put: func(name, seen string, _ Actor) error {
+			did = "put " + name + " " + seen
+			return putErr
+		},
+		Back:       func(b string, _ Actor) error { did = "back " + b; return nil },
+		Down:       func(Actor) error { did = "down"; return nil },
+		Auto:       func(on bool, _ Actor) error { did = "auto"; return nil },
+		Token:      func(_ context.Context, s string) error { return errors.New("that is not a key") },
+		Choose:     func(_ context.Context, a string) error { did = "choose " + a; return nil },
+		Cancel:     func() { did = "cancel" },
+		Stop:       func() { did = "stop" },
+		Seen:       func() { did = "seen" },
+		Disconnect: func(context.Context, Actor) error { did = "disconnect"; return nil },
+	}
+	page := func(want ...string) string {
+		t.Helper()
+		body := get(t, srv, "/online", tok).Body.String()
+		for _, w := range want {
+			if strings.HasPrefix(w, "!") {
+				if strings.Contains(body, w[1:]) {
+					t.Errorf("the page says %q", w[1:])
+				}
+			} else if !strings.Contains(body, w) {
+				t.Errorf("the page does not say %q", w)
+			}
+		}
+		return body
+	}
+	page("First, connect Cloudflare", "https://dash.example/make", "!Another way", "!Put this one back")
+	now.CanSignIn = true
+	page(`value="connect"`, "Another way")
+	now.Waiting = "https://dash.example/say-yes"
+	page("https://dash.example/say-yes", "Not now", `http-equiv="refresh"`)
+	now.Waiting, now.Several = "", []OnlineAccount{{ID: "one", Name: "Mine <b>"}, {ID: "two", Name: "Ours"}}
+	page(`value="one"`, "Mine &lt;b&gt;", "Which account?")
+	now.Several, now.Connected, now.Account = nil, true, "Mine"
+	lookErr = errors.New("nothing is published yet")
+	page("Nothing is published yet.", "Go to Publish", `!value="put"`)
+	lookErr, look = nil, PagesLook{Seen: "abc", Files: 9, Size: "40 KB", Pages: []PagesPage{{"/", "Home"}, {"/about", "About <us>"}},
+		Left: []PagesSay{{"/contact", "The form"}}, Looks: []PagesSay{{"/", "Everybody will see a telephone number"}}}
+	page(`value="put"`, `value="abc"`, "The 2 pages", "About &lt;us&gt;", "The form", "a telephone number", "Disconnect")
+	look.Stops = []PagesSay{{"/", "There is a secret key"}}
+	page("There is a secret key", `!value="put"`)
+	look.Stops = nil
+	now.Site, now.Since, now.Auto = "https://bakery.x.workers.dev", time.Now(), true
+	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1}}
+	page("It is online", "Everybody sees what you published", `value="b1"`, `!value="b2"`, "Take it down", `!Send the changes`, "1 page")
+	now.Changed = true
+	page("Send the changes", "You published something new")
+	now.Run = &PagesRun{Doing: "Sending your pages", Percent: 40}
+	page("Sending your pages", "40%", `value="stop"`, `!value="put"`)
+	now.Run = &PagesRun{Over: true, Problem: "The line was cut."}
+	page("It did not work", "The line was cut.")
+	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
+	page("The changes are online", now.Site)
+	now.Run = nil
+
+	for do, want := range map[string]string{"back": "back b1", "down": "down", "auto": "auto", "choose": "choose two", "cancel": "cancel", "stop": "stop",
+		"seen": "seen", "disconnect": "disconnect", "put": "put my-shop abc"} {
+		did = ""
+		w := postForm(t, srv, "/online/do", tok, url.Values{"do": {do}, "build": {"b1"}, "account": {"two"}, "name": {" My-Shop "}, "seen": {"abc"}}.Encode())
+		if did != want || w.Code != http.StatusSeeOther {
+			t.Errorf("%s did %q and answered %d", do, did, w.Code)
+		}
+	}
+	w := postForm(t, srv, "/online/do", tok, url.Values{"do": {"token"}, "token": {"s3cr3t-words"}}.Encode())
+	if at := w.Header().Get("Location"); !strings.Contains(at, "not+a+key") || strings.Contains(at, "s3cr3t") {
+		t.Errorf("a key that is not one leads to %s", at)
+	}
+	now.Site, now.Changed, putErr = "", false, errors.New("that name is taken")
+	if body := postForm(t, srv, "/online/do", tok, url.Values{"do": {"put"}, "name": {"theirs"}}.Encode()).Body.String(); !strings.Contains(body, "That name is taken.") || !strings.Contains(body, `value="theirs"`) {
+		t.Error("a name that is taken is not said, or what was typed is lost")
+	}
+}

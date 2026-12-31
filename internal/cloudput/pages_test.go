@@ -293,6 +293,16 @@ func someFiles(n int, word string) map[string][]byte {
 	return out
 }
 
+// put asks for the address and puts a set there.
+func put(ctx context.Context, c *Cloudflare, p Pages, say func(string, int64, int64)) (Online, error) {
+	at, err := c.AddressOf(ctx, p.Account, p.Name, "")
+	if err != nil {
+		return Online{}, err
+	}
+	p.At = at
+	return c.PutPages(ctx, p, say)
+}
+
 func set(files map[string][]byte) Pages {
 	return Pages{Account: acct, Name: "bakery", App: appID, Files: files, Headers: "/*\n  X-Content-Type-Options: nosniff\n"}
 }
@@ -300,7 +310,7 @@ func set(files map[string][]byte) Pages {
 func TestPagesGoOnlineAndOnlyWhatChangedGoesAgain(t *testing.T) {
 	s, c := newSky(t)
 	var told []string
-	on, err := c.PutPages(t.Context(), set(someFiles(7, "one")), func(what string, done, of int64) {
+	on, err := put(t.Context(), c, set(someFiles(7, "one")), func(what string, done, of int64) {
 		told = append(told, fmt.Sprintf("%s %d %d", what, done, of))
 	})
 	if err != nil {
@@ -319,11 +329,11 @@ func TestPagesGoOnlineAndOnlyWhatChangedGoesAgain(t *testing.T) {
 		t.Errorf("the page is given out as %q", k)
 	}
 	// Nothing changed: nothing goes, and the mark is the same.
-	again, err := c.PutPages(t.Context(), set(someFiles(7, "one")), quiet)
+	again, err := put(t.Context(), c, set(someFiles(7, "one")), quiet)
 	if err != nil || s.sent != 9 || again.Build != on.Build {
 		t.Errorf("the same set sent %d more files, build %s then %s: %v", s.sent-9, on.Build, again.Build, err)
 	}
-	two, err := c.PutPages(t.Context(), set(someFiles(7, "two")), quiet)
+	two, err := put(t.Context(), c, set(someFiles(7, "two")), quiet)
 	if err != nil || s.sent != 10 || two.Build == on.Build {
 		t.Errorf("one changed page sent %d files: %v", s.sent-9, err)
 	}
@@ -343,14 +353,14 @@ func TestACutLineLeavesTheOldPagesOrTheNewOnesWhole(t *testing.T) {
 		for at := 1; ; at++ {
 			s, c := newSky(t)
 			s.home = "mine"
-			if _, err := c.PutPages(t.Context(), set(someFiles(5, "old")), quiet); err != nil {
+			if _, err := put(t.Context(), c, set(someFiles(5, "old")), quiet); err != nil {
 				t.Fatal(err)
 			}
 			from := s.calls
 			for i := range 6 { // gone for good: more often than it is asked again
 				cut(s, from+at, i)
 			}
-			_, err := c.PutPages(t.Context(), set(someFiles(5, "new")), quiet)
+			_, err := put(t.Context(), c, set(someFiles(5, "new")), quiet)
 			it := s.scripts["bakery"]
 			page := string(s.files[it.versions[it.live]["/index.html"]])
 			if err == nil && page != "<h1>new</h1>" {
@@ -361,7 +371,7 @@ func TestACutLineLeavesTheOldPagesOrTheNewOnesWhole(t *testing.T) {
 			}
 			clear(s.lostBefore)
 			clear(s.lostNow)
-			if _, err := c.PutPages(t.Context(), set(someFiles(5, "new")), quiet); err != nil {
+			if _, err := put(t.Context(), c, set(someFiles(5, "new")), quiet); err != nil {
 				t.Errorf("cut at %d: trying again: %v", at, err)
 			}
 			if at > s.calls-from || at > 14 {
@@ -377,7 +387,7 @@ func TestACutLineLeavesTheOldPagesOrTheNewOnesWhole(t *testing.T) {
 	for at := 1; at < 10; at++ {
 		s, c := newSky(t)
 		s.lostNow[at], s.lostBefore[at+1] = true, true
-		if _, err := c.PutPages(t.Context(), set(someFiles(5, "x")), quiet); err != nil {
+		if _, err := put(t.Context(), c, set(someFiles(5, "x")), quiet); err != nil {
 			t.Errorf("one lost answer at %d: %v", at, err)
 		}
 	}
@@ -388,7 +398,7 @@ func TestAnotherProgramOfTheNameIsNeverTouched(t *testing.T) {
 	s.home = "mine"
 	theirs := &skyScript{tags: []string{"quilzo", Tag("ffffffffffffffff")}, open: true, versions: []map[string]string{{"/index.html": "x"}}, build: []string{"b"}}
 	s.scripts["bakery"] = theirs
-	if _, err := c.PutPages(t.Context(), set(someFiles(1, "x")), quiet); !errors.Is(err, ErrTaken) {
+	if _, err := put(t.Context(), c, set(someFiles(1, "x")), quiet); !errors.Is(err, ErrTaken) {
 		t.Errorf("a name somebody else has: %v", err)
 	}
 	if err := c.TakeDown(t.Context(), Online{Account: acct, Name: "bakery"}, appID); !errors.Is(err, ErrTaken) {
@@ -403,7 +413,7 @@ func TestAnotherProgramOfTheNameIsNeverTouched(t *testing.T) {
 	for _, bad := range []string{"", "../x", "Bakery", "a b", strings.Repeat("a", 64)} {
 		p := set(someFiles(1, "x"))
 		p.Name = bad
-		if _, err := c.PutPages(t.Context(), p, quiet); err == nil {
+		if _, err := put(t.Context(), c, p, quiet); err == nil {
 			t.Errorf("%q was taken for a name", bad)
 		}
 	}
@@ -411,7 +421,7 @@ func TestAnotherProgramOfTheNameIsNeverTouched(t *testing.T) {
 
 func TestPagesAreTakenDownAndStayDown(t *testing.T) {
 	s, c := newSky(t)
-	on, err := c.PutPages(t.Context(), set(someFiles(1, "x")), quiet)
+	on, err := put(t.Context(), c, set(someFiles(1, "x")), quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,13 +444,13 @@ func TestPagesAreTakenDownAndStayDown(t *testing.T) {
 func TestABusyCloudflareIsAskedAgainAndARefusalIsNot(t *testing.T) {
 	s, c := newSky(t)
 	s.busy, s.expire = 3, 2
-	if _, err := c.PutPages(t.Context(), set(someFiles(6, "x")), quiet); err != nil {
+	if _, err := put(t.Context(), c, set(someFiles(6, "x")), quiet); err != nil {
 		t.Fatal(err)
 	}
 	c.token = "wrong"
 	before := s.calls
 	var p *Problem
-	if _, err := c.PutPages(t.Context(), set(someFiles(6, "x")), quiet); !errors.As(err, &p) || p.Status != 401 || s.calls != before+1 {
+	if _, err := put(t.Context(), c, set(someFiles(6, "x")), quiet); !errors.As(err, &p) || p.Status != 401 || s.calls != before+1 {
 		t.Errorf("a token that is not taken was used %d times: %v", s.calls-before, err)
 	}
 }
@@ -448,7 +458,7 @@ func TestABusyCloudflareIsAskedAgainAndARefusalIsNot(t *testing.T) {
 func TestStoppingStops(t *testing.T) {
 	s, c := newSky(t)
 	ctx, stop := context.WithCancel(t.Context())
-	_, err := c.PutPages(ctx, set(someFiles(30, "x")), func(what string, done, of int64) {
+	_, err := put(ctx, c, set(someFiles(30, "x")), func(what string, done, of int64) {
 		if what == PagesSending && done > 0 {
 			stop()
 		}
@@ -461,14 +471,14 @@ func TestStoppingStops(t *testing.T) {
 func TestWhatCannotBeAnAddressDoesNotGo(t *testing.T) {
 	_, c := newSky(t)
 	for _, bad := range []string{"../up", "/two", "a//b", "a\\b", "a?b", "x/../y", "new\nline", ""} {
-		if _, err := c.PutPages(t.Context(), set(map[string][]byte{bad: nil}), quiet); err == nil {
+		if _, err := put(t.Context(), c, set(map[string][]byte{bad: nil}), quiet); err == nil {
 			t.Errorf("%q went up", bad)
 		}
 	}
-	if _, err := c.PutPages(t.Context(), set(map[string][]byte{"film.mp4": make([]byte, MostBytes+1)}), quiet); err == nil {
+	if _, err := put(t.Context(), c, set(map[string][]byte{"film.mp4": make([]byte, MostBytes+1)}), quiet); err == nil {
 		t.Error("a file larger than Cloudflare takes was sent")
 	}
-	if _, err := c.PutPages(t.Context(), set(nil), quiet); err == nil {
+	if _, err := put(t.Context(), c, set(nil), quiet); err == nil {
 		t.Error("nothing was put online")
 	}
 }

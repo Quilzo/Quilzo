@@ -257,7 +257,7 @@ func oneWord(s string) bool {
 
 // fileRoutes are the addresses files alone need besides (Routes).
 func (st *Site) fileRoutes(pages map[string]any, src render.Sources) ([]route, error) {
-	out := []route{{path: "/events.ics", file: "events.ics"}, {path: "/app.css", file: "app.css"}}
+	out := []route{{path: "/events.ics", file: "events.ics"}}
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		if name == askPageName || name == searchPageName {
 			continue

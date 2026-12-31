@@ -55,9 +55,44 @@ type Pages struct {
 	Files map[string][]byte
 	// Headers and Redirects are Cloudflare's lists of those names.
 	Headers, Redirects string
+	// At is where it will be (Address): the pages name it themselves.
+	At Address
+}
+
+// Address is where a set of pages is to be.
+type Address struct {
+	Site string
 	// Domain is the owner's own, or "".
 	Domain string
+	// Fresh is an address of an account that had none until now.
+	Fresh bool
 }
+
+// AddressOf is the address of a name on an account, which is asked for one
+// of its own when it has none.
+func (c *Cloudflare) AddressOf(ctx context.Context, account, name, domain string) (Address, error) {
+	if !isID(account) || !IsName(name) {
+		return Address{}, errName
+	}
+	at := Address{Domain: domain}
+	home, err := steady(ctx, func() (string, error) {
+		// The account's own word stands in the address of everything it has,
+		// so it is no app's name.
+		word, fresh, err := c.Home(ctx, account, "app-"+random(6))
+		at.Fresh = at.Fresh || fresh
+		return word, err
+	})
+	if err != nil {
+		return Address{}, err
+	}
+	at.Site = "https://" + name + "." + home + ".workers.dev"
+	if domain != "" {
+		at.Site = "https://" + domain
+	}
+	return at, nil
+}
+
+var errName = errors.New("the address is small letters, digits and dashes, like my-shop")
 
 // Online is where a set of pages is.
 type Online struct {
@@ -103,6 +138,9 @@ var kinds = map[string]string{
 
 // KindOf is what a file is given out as.
 func KindOf(name string, body []byte) string {
+	if name == "speculationrules.json" {
+		return "application/speculationrules+json" // a browser takes no other
+	}
 	if k := kinds[strings.ToLower(path.Ext(name))]; k != "" {
 		return k
 	}
@@ -169,7 +207,7 @@ func isApp(app string) bool {
 // that is not this app's.
 func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there bool, err error) {
 	if !isID(account) || !IsName(name) || !isApp(app) {
-		return false, errors.New("the address is small letters, digits and dashes, like my-shop")
+		return false, errName
 	}
 	all, err := steady(ctx, func() ([]Script, error) { return c.Scripts(ctx, account) })
 	if err != nil {
@@ -197,23 +235,10 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 	if _, err := c.ours(ctx, p.Account, p.Name, p.App); err != nil {
 		return Online{}, err
 	}
-	// The account's own word stands in the address of everything it has, so it
-	// is no app's name.
-	type home struct {
-		name  string
-		fresh bool
+	if p.At.Site == "" {
+		return Online{}, errName
 	}
-	h, err := steady(ctx, func() (home, error) {
-		name, fresh, err := c.Home(ctx, p.Account, "app-"+random(6))
-		return home{name, fresh}, err
-	})
-	if err != nil {
-		return Online{}, err
-	}
-	on := Online{Account: p.Account, Name: p.Name, Build: build, Site: "https://" + p.Name + "." + h.name + ".workers.dev"}
-	if p.Domain != "" {
-		on.Site = "https://" + p.Domain
-	}
+	on := Online{Account: p.Account, Name: p.Name, Build: build, Site: p.At.Site}
 	done, err := c.sendFiles(ctx, p.Account, p.Name, all, say)
 	if err != nil {
 		return Online{}, err
@@ -248,9 +273,9 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 	if _, err := steady(ctx, func() (struct{}, error) { return struct{}{}, c.Open(ctx, p.Account, p.Name) }); err != nil {
 		return on, err
 	}
-	if p.Domain != "" {
+	if p.At.Domain != "" {
 		if _, err := steady(ctx, func() (struct{}, error) {
-			return struct{}{}, c.Attach(ctx, p.Account, p.Name, p.Domain)
+			return struct{}{}, c.Attach(ctx, p.Account, p.Name, p.At.Domain)
 		}); err != nil {
 			return on, err
 		}
@@ -260,7 +285,7 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 		on.Version = v
 	}
 	say(PagesLooking, 0, 0)
-	if h.fresh {
+	if p.At.Fresh {
 		// A name server asked too early for a new address remembers for half an
 		// hour that there is none.
 		if err := wait(ctx, freshFor); err != nil {
