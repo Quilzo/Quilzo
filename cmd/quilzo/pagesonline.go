@@ -219,7 +219,7 @@ func (o *pagesOnline) look() (admin.PagesLook, error) {
 
 // connect has Cloudflare ask the person, in their own browser. The answer
 // comes to this computer and is waited for here.
-func (o *pagesOnline) connect() (string, error) {
+func (o *pagesOnline) connect(by admin.Actor) (string, error) {
 	in, err := o.keep.Start(context.Background())
 	if err != nil {
 		return "", err
@@ -229,14 +229,14 @@ func (o *pagesOnline) connect() (string, error) {
 	o.mu.Unlock()
 	go func() {
 		at, err := in.Wait(context.Background())
-		o.settled(in, at, err)
+		o.settled(in, at, err, by)
 	}()
 	return in.Address, nil
 }
 
 // settled is how a sign-in ended. One that somebody gave up, or began again,
 // says nothing.
-func (o *pagesOnline) settled(in *cloudput.SignIn, at cloudput.Connection, err error) {
+func (o *pagesOnline) settled(in *cloudput.SignIn, at cloudput.Connection, err error, by admin.Actor) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if in != nil && o.in != in {
@@ -253,25 +253,25 @@ func (o *pagesOnline) settled(in *cloudput.SignIn, at cloudput.Connection, err e
 	case err != nil:
 		o.why = plainSentence(err)
 	default:
-		o.note("cloudflare.connected", audit.Success, map[string]string{"account": at.Account, "how": at.How}, admin.Actor{})
+		o.note("cloudflare.connected", audit.Success, map[string]string{"account": at.Account, "how": at.How}, by)
 	}
 }
 
-func (o *pagesOnline) token(ctx context.Context, token string) error {
+func (o *pagesOnline) token(ctx context.Context, token string, by admin.Actor) error {
 	at, err := o.keep.UseToken(ctx, token)
 	if several := (*cloudput.Several)(nil); err == nil || errors.As(err, &several) {
-		o.settled(nil, at, err)
+		o.settled(nil, at, err, by)
 		return nil
 	}
 	return err
 }
 
-func (o *pagesOnline) choose(ctx context.Context, account string) error {
+func (o *pagesOnline) choose(ctx context.Context, account string, by admin.Actor) error {
 	at, err := o.keep.Choose(ctx, account)
 	if err != nil {
 		return err
 	}
-	o.settled(nil, at, nil)
+	o.settled(nil, at, nil, by)
 	return nil
 }
 

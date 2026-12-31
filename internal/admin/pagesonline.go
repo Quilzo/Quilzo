@@ -27,12 +27,13 @@ type PagesOnline struct {
 	// Look is what would go now, made for it.
 	Look func() (PagesLook, error)
 
-	// Connect opens Cloudflare in the person's own browser and answers with
-	// the address, for when none opened. Token is the other way: a key they
+	// Connect waits for the person to sign in at Cloudflare and answers with
+	// the address, which Browse opens in their own browser. Token is the other way: a key they
 	// made there. Choose is which of several accounts.
-	Connect    func() (string, error)
-	Token      func(ctx context.Context, token string) error
-	Choose     func(ctx context.Context, account string) error
+	Browse     func(url string)
+	Connect    func(by Actor) (string, error)
+	Token      func(ctx context.Context, token string, by Actor) error
+	Choose     func(ctx context.Context, account string, by Actor) error
 	Cancel     func()
 	Disconnect func(ctx context.Context, by Actor) error
 
@@ -186,15 +187,15 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 	switch v("do") {
 	case "connect":
 		var at string
-		if at, err = on.Connect(); err == nil {
-			// Opened by this program: the window it is shown in is no browser,
-			// and holds no sign-in of anybody's.
-			Open(at)
+		if at, err = on.Connect(by); err == nil && on.Browse != nil {
+			// The window this is shown in is no browser, and holds no sign-in
+			// of anybody's.
+			on.Browse(at)
 		}
 	case "token":
-		err = on.Token(r.Context(), v("token"))
+		err = on.Token(r.Context(), v("token"), by)
 	case "choose":
-		err = on.Choose(r.Context(), v("account"))
+		err = on.Choose(r.Context(), v("account"), by)
 	case "cancel":
 		on.Cancel()
 	case "put":

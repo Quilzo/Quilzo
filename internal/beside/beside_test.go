@@ -256,3 +256,31 @@ func TestOnlyAnAddressOfTheStudioIsOpened(t *testing.T) {
 		}
 	}
 }
+
+// The studio may have one kind of page opened in the browser, and what it
+// says of that is no answer to a question.
+func TestTheStudioMayHaveCloudflareOpenedAndNothingElse(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://dash.cloudflare.com/oauth2/auth?client_id=x": true,
+		"http://dash.cloudflare.com/oauth2/auth":              false,
+		"https://dash.cloudflare.com.evil.example/":           false,
+		"https://dash.cloudflare.com@evil.example/":           false,
+		"https://me@dash.cloudflare.com/":                     false,
+		"https://dash.cloudflare.com:444/":                    false,
+		"file:///C:/Windows/System32/calc.exe":                false,
+		"calc.exe":                                            false,
+	} {
+		if mayBrowse(u) != want {
+			t.Errorf("%s: %v", u, !want)
+		}
+	}
+	opened := make(chan string, 4)
+	r := &Running{lines: make(chan answer, 4), browse: func(u string) { opened <- u }}
+	r.listen(strings.NewReader(`{"browse":"calc.exe"}` + "\n" + `{"browse":"https://dash.cloudflare.com/a"}` + "\n" + `{"open":"x"}` + "\n"))
+	if got := <-opened; got != "https://dash.cloudflare.com/a" {
+		t.Errorf("opened %q", got)
+	}
+	if a := <-r.lines; a.Open != "x" || len(r.lines) != 0 || len(opened) != 0 {
+		t.Errorf("%+v, and %d more lines", a, len(r.lines))
+	}
+}

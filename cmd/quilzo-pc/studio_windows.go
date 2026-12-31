@@ -52,7 +52,7 @@ func newWebs(dir, state, downloads string, exe func() (string, error)) *webs {
 	s := &webs{dir: dir, state: state, downloads: downloads, exe: exe, was: map[*window.Window]string{}}
 	s.keep = beside.Keeper{After: after, Fell: s.fell, Studio: beside.Studio{Dir: dir, Sum: studioSum,
 		Args: []string{"--root", filepath.Join(dir, ".quilzo"), "studio", "--templates", filepath.Join(dir, "templates")},
-		Log:  filepath.Join(state, "studio.txt")}}
+		Log:  filepath.Join(state, "studio.txt"), Browse: func(u string) { _ = desk.Computer{}.Open(u) }}}
 	s.between = desk.Between{Again: func() { go s.again() }, Why: func() string { s.mu.Lock(); defer s.mu.Unlock(); return s.why }}
 	s.pages = s.between.Handler()
 	return s

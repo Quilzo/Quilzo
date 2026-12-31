@@ -774,6 +774,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
 		srv.PagesOnline = newPagesOnline(root, run.templates).hooks()
+		srv.PagesOnline.Browse = run.desk.browse
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach

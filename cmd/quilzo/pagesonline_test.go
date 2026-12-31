@@ -103,10 +103,10 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 	if run := over(t, o); !strings.Contains(run.Problem, "not connected") || len(sky.Scripts) > 0 {
 		t.Errorf("with no key: %+v", run)
 	}
-	if err := o.token(t.Context(), "words that are no key"); err == nil {
+	if err := o.token(t.Context(), "words that are no key", by); err == nil {
 		t.Error("words were taken for a key")
 	}
-	if err := o.token(t.Context(), sky.Key); err != nil {
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
 		t.Fatal(err)
 	}
 	if n := state(); !n.Connected || n.Account != "My account" || n.Again != "" {
@@ -242,7 +242,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 func TestWhatIsNotOursAndWhatIsSecretStays(t *testing.T) {
 	o, sky, root := onDesk(t)
 	by := admin.Actor{Name: "me", Role: "admin"}
-	if err := o.token(t.Context(), sky.Key); err != nil {
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
 		t.Fatal(err)
 	}
 	sky.Scripts["theirs"] = &pretend.Script{Tags: []string{"other"}}

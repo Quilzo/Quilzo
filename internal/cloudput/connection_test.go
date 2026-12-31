@@ -433,7 +433,7 @@ func TestAFileThatDoesNotOpen(t *testing.T) {
 		"cut short":    {kept[:len(kept)/2], "another computer"},
 		"changed":      {flipped, "another computer"},
 		"something":    {[]byte("hello"), "damaged"},
-		"newer":        {[]byte("quilzo cloudflare 2\nwhatever"), "newer Quilzo"},
+		"newer":        {[]byte("quilzo-cloudflare 2\nwhatever"), "newer Quilzo"},
 		"huge":         {append(bytes.Clone(kept), make([]byte, 1<<20)...), "damaged"},
 		"no json":      {sealed("hello"), "damaged"},
 		"no account":   {sealed(`{"how":"token","access":"` + pasted + `"}`), "damaged"},

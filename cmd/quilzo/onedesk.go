@@ -157,7 +157,7 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 		deskAsks(pipe, desk)
 	}()
 	err = serveAdmin(root, adminRun{addr: ln.Addr().String(), templates: *templates, publicAddr: siteLn.Addr().String(),
-		desk: &deskRun{Desk: desk, ln: ln, stop: stop, site: siteAt, ending: func() { go side.stop() }, ready: func() error {
+		desk: &deskRun{Desk: desk, ln: ln, stop: stop, site: siteAt, browse: func(u string) { pipe.say(map[string]string{"browse": u}) }, ending: func() { go side.stop() }, ready: func() error {
 			open, err := desk.Open("/build")
 			if err != nil {
 				return err
@@ -181,6 +181,8 @@ type deskRun struct {
 	stop <-chan struct{}
 	// site is where the made site answers, once anybody asks it.
 	site string
+	// browse has the window open a page in the person's browser.
+	browse func(url string)
 	// ready is told when the admin answers, and ending when it is to end.
 	ready  func() error
 	ending func()

@@ -242,7 +242,7 @@ func isKey(s string) bool {
 // The file begins with what it is and how it is written, which can be read
 // without opening the rest.
 const (
-	fileIs   = "quilzo cloudflare "
+	fileIs   = "quilzo-cloudflare "
 	fileHead = fileIs + "1\n"
 	fileMost = 256 << 10
 )
