@@ -82,6 +82,26 @@ jobs:
           done
           ls -l "$at"/*
           QUILZO_WHOLE="$(cygpath -w "$at")" go test -count=1 -timeout=10m -v -run TheWholeOfIt ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
+      # The real second program. Until it is on this branch it is built from
+      # the one it is made on.
+      - name: With the studio itself
+        if: always()
+        env:
+          PICTURES: ${{ runner.temp }}\pictures
+        run: |
+          set -eo pipefail
+          at="$(cygpath -u "$RUNNER_TEMP")/real" from=.
+          mkdir -p "$at"
+          if ! test -f cmd/quilzo/onedesk.go; then
+            git fetch -q --depth=1 origin r5-studio
+            from="$(cygpath -u "$RUNNER_TEMP")/r5-studio"
+            git worktree add -q "$from" FETCH_HEAD
+          fi
+          (cd "$from" && go build -trimpath -ldflags "-s -w" -o "$at/quilzo-studio.exe" ./cmd/quilzo)
+          sum="$(sha256sum "$at/quilzo-studio.exe" | cut -c1-64)"
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v0.5.0 -X main.studioSum=$sum" -o "$at/Quilzo.exe" ./cmd/quilzo-pc
+          ls -l "$at"
+          QUILZO_REAL="$(cygpath -w "$at")" go test -count=1 -timeout=6m -v -run WithTheStudioItself ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
       - name: An evening with nobody there
         if: always()
         env:
@@ -104,5 +124,5 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: ${{ runner.temp }}\pictures
+          path: ${{ runner.temp }}\pictures\*.png
           if-no-files-found: ignore

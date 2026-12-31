@@ -147,6 +147,12 @@ func (w *Window) draw() {
 	_, _, _ = deleteObject.Call(font)
 }
 
+func (a *App) step(what string) {
+	if a.stage != nil {
+		a.stage(what)
+	}
+}
+
 // told remembers whether the view did as it was told, for a test.
 func (a *App) told(which int, does bool) {
 	if a.does == nil {

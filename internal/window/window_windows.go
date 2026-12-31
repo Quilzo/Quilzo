@@ -99,8 +99,9 @@ type App struct {
 	local   *engine // shows the pages of a server on this PC
 	windows map[uintptr]*Window
 	dark    bool
-	does    map[int]bool     // what the web view was told, and whether it does so
-	refused func(url string) // hears of what no page may have, in a test
+	does    map[int]bool      // what the web view was told, and whether it does so
+	refused func(url string)  // hears of what no page may have, in a test
+	stage   func(what string) // hears how far each part has come, in a test
 
 	mu   sync.Mutex
 	jobs []func()
@@ -119,6 +120,7 @@ type Window struct {
 	view *wincom.Object
 	ends []time.Time // when its page ended, in the last minute
 	slow []time.Time // when it did not answer
+	pics []func()    // pictures asked for before there was anything to see
 	ctx  context.Context
 	end  context.CancelFunc
 	// at is the page it shows, to come back to when its process has ended.
@@ -591,6 +593,10 @@ func (w *Window) uncover() {
 	}
 	w.shown = true
 	_ = w.ctl.Call(ctlPutVisible, 1)
+	for _, again := range w.pics {
+		w.app.later(again)
+	}
+	w.pics = nil
 	if h, _, _ := inFront.Call(); h == w.hwnd { // it had the keyboard before there was a page to have it
 		_ = w.ctl.Call(ctlMoveFocus, 0)
 	}
@@ -628,6 +634,10 @@ func (w *Window) Script(js string, done func(json string, err error)) {
 // Picture gives the page as it looks, as a PNG.
 func (w *Window) Picture(done func([]byte, error)) {
 	w.app.do(func() {
+		if w.view != nil && !w.shown {
+			w.pics = append(w.pics, func() { w.Picture(done) })
+			return
+		}
 		s := wincom.Stream(nil)
 		if s == nil || w.view == nil {
 			done(nil, errors.New("there is nothing to take a picture of"))
@@ -663,6 +673,7 @@ func (w *Window) inside() {
 	}
 	w.tries++
 	mine := w.tries
+	w.app.step("a view is asked for: " + w.o.ID)
 	var h *wincom.Handler
 	h = wincom.On(func(r, p uintptr) uintptr {
 		h.Done()
@@ -673,6 +684,7 @@ func (w *Window) inside() {
 			w.halt("Windows could not show this page.")
 			return 0
 		}
+		w.app.step("a view is there: " + w.o.ID)
 		w.ctl = wincom.At(p)
 		_ = w.ctl.Call(1) // it is ours to keep
 		if w.view = w.ctl.Get(ctlGetView); w.view == nil {
@@ -783,6 +795,7 @@ func (w *Window) listen() {
 			_ = args.Call(8, 1)
 			w.app.later(func() { _, _, _ = destroyWindow.Call(w.hwnd) })
 		case w.allowed(u):
+			w.app.step("on its way: " + u)
 			w.next, w.leaving, w.goes = u, false, false
 		case w.extra && u == blank: // a page that opens an empty window fills it next
 		default:
@@ -818,6 +831,7 @@ func (w *Window) listen() {
 		var fine, why int32
 		_ = args.Call(3, uintptr(unsafe.Pointer(&fine)))
 		_ = args.Call(4, uintptr(unsafe.Pointer(&why)))
+		w.app.step(fmt.Sprintf("has come (%d, %d): %s", fine, why, w.view.Text(viewGetSource)))
 		w.uncover()
 		switch {
 		case !among(w.site, w.next):
