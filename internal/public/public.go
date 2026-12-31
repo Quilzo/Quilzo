@@ -56,6 +56,7 @@ import (
 	"github.com/quilzo/quilzo/internal/crawl"
 	"github.com/quilzo/quilzo/internal/etag"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/marking"
@@ -116,6 +117,17 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Zone is the clock on the business's own wall, which its hours are on.
+	// Nil is the site's (listing.Zone).
+	Zone func() *time.Location
+	// Links are the owner's own short links, read per request.
+	Links func() (*golink.Set, error)
+	// Till is the checkout an address under /buy/ leads to, by the last
+	// part of its own address, and what it sells. See links.go.
+	Till func(end string) (to, offer string, ok bool)
+	// Reviews is what customers say about what they booked or bought; nil
+	// takes and shows none.
+	Reviews *Reviews
 	// Name and Description describe the site to a browser installing it.
 	Name        string
 	Description string
@@ -176,7 +188,10 @@ type Site struct {
 	// (searchIndex). A server started before a page was published could
 	// otherwise never find it.
 	IndexLive bool
-	searchMu  sync.Mutex
+	// shelf is what is for sale, worked out once (sitetools.go).
+	shelf shelf
+
+	searchMu sync.Mutex
 	// visibleIdx is the index a visitor's search is answered from: of the
 	// pages they may read now, and nothing else, kept under visibleKey
 	// until that set changes (visibleSearch).
@@ -267,6 +282,12 @@ type Site struct {
 	// site already writes decisions like that down — including which fields are
 	// public, so a feed cannot show more than a page does.
 	Feed string
+	// SellsTo is the countries the shop sells to, by their two letters, for
+	// the product list that has to say (products.go). Nil says none.
+	SellsTo func() []string
+	// OpenAIProof is the word that shows OpenAI the site is its owner's
+	// (sitetools.go); "" answers nothing.
+	OpenAIProof string
 	// Catalogue names the listing served at /catalogue.json for shopping
 	// agents. Empty means the route 404s, which is right for a site that sells
 	// nothing — and is deliberately not an empty document, because "no
@@ -453,6 +474,7 @@ func (st *Site) Patterns() []Pattern {
 	add(SecurityTxtPath, st.securityTxt)
 	add("/.well-known/tdmrep.json", st.tdmRep)
 	add(AssetLinksPath, st.assetLinks)
+	add(ProofPath, st.proof)
 	add("/.well-known/agent-card.json", st.agentCard)
 	add("/.well-known/webfinger", st.webfinger)
 	add("/@", st.actor)
@@ -465,6 +487,8 @@ func (st *Site) Patterns() []Pattern {
 	// forbids.
 	add("/search", st.searchPage)
 	add("/catalogue.json", st.catalogue)
+	add(ProductsPath, st.productList)
+	add(ProductLinesPath, st.productList)
 	out = append(out, st.ucpRoutes()...)
 	// Both feed formats through one handler, which picks by suffix: the rows
 	// and their order come from the same listing, so a reader and a program
@@ -523,6 +547,10 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
+	add("GET /go/{name}", st.orPage(st.followLink))
+	add("GET /buy/{end}", st.orPage(st.goToPay))
+	add("GET /how-was-it/{id}/{token}", st.howWasIt)
+	add("POST /how-was-it/{id}/{token}", st.howWasIt)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
 	add("POST /newsletter/confirm", st.newsletterConfirm)
 	add("GET /newsletter/leave", st.newsletterLeave)
@@ -1029,7 +1057,7 @@ func (st *Site) searchAPI(w http.ResponseWriter, r *http.Request) {
 
 	visible, oids, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	results := st.searchVisible(q, visible, oids, 20)
@@ -1289,7 +1317,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	pages, tree, err := st.pages()
 	if err != nil {
-		st.notOpenYet(w, r)
+		st.nothingToShow(w, r)
 		return
 	}
 	body, ok := pages[name]
@@ -1377,6 +1405,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	// An experiment on this page serves the variant's content at this
 	// address. See experiments.go.
+	// A booking whose deposit is not simply paid has a page of its own.
+	if r.URL.Query().Get("booking") != "" && len(bookingsOnPage(body)) > 0 && st.toDeposit(w, r, name) {
+		return
+	}
 	served, inExperiment, personal := name, false, false
 	if forMembers {
 		// No experiment and no personalisation on a members' page: both
@@ -2079,7 +2111,7 @@ func (st *Site) robots(w http.ResponseWriter, r *http.Request) {
 func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	pages, _, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	names := make([]string, 0, len(pages))
@@ -2095,7 +2127,7 @@ func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	}
 	if d, ok := st.business(); ok {
 		fmt.Fprintf(w, "## About the business\n\n")
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.now())), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.today())), "\n") {
 			fmt.Fprintf(w, "- %s\n", line)
 		}
 		fmt.Fprintf(w, "\n")
@@ -2412,9 +2444,9 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
-		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
+		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

@@ -467,6 +467,12 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if st.Assistants.MeaningKey != nil {
 		h.Write([]byte("|" + st.Assistants.MeaningKey(a)))
 	}
+	// And what the business says of itself, which no page's hash covers.
+	says := ""
+	if d, ok := st.business(); ok {
+		says = d.Text(st.Name, st.today())
+	}
+	h.Write([]byte("|" + says))
 	key := hex.EncodeToString(h.Sum(nil))
 
 	as := st.Assistants
@@ -497,7 +503,7 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if have, _ := kept(); have != nil {
 		return have, nil
 	}
-	passages := assistant.Chunk(pages, a.Reads)
+	passages := append(assistant.Chunk(pages, a.Reads), assistant.Business(pages, a.Reads, says)...)
 	if len(a.Collections) > 0 {
 		passages = append(passages, st.shownRecords(pages, a.Collections).Passages(a.Collections)...)
 	}
@@ -1053,12 +1059,21 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-account .qz-record-pic{display:block;width:auto;height:auto;max-width:100%;max-height:16rem;border-radius:8px}
 .qz-account .qz-record-form input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0 .4rem 0 0;vertical-align:middle}
 .qz-account input:not([type=hidden]){width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);margin:.25rem 0 .6rem}
+.qz-said fieldset{border:0;margin:0 0 1rem;padding:0;display:grid;gap:.25rem}
+.qz-said legend{padding:0;font-weight:600;margin-bottom:.25rem}
+.qz-said fieldset label{display:flex;gap:.6rem;align-items:center;padding:.45rem .6rem;border-radius:8px;cursor:pointer}
+.qz-said fieldset label:hover,.qz-said fieldset label:has(:checked){background:color-mix(in srgb,currentColor 8%,transparent)}
+.qz-said fieldset input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none}
+.qz-said textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit}
+.qz-hint{display:block;font-size:.9em;opacity:.8}
 .qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-left:1.6rem}
 .qz-keys{list-style:none;padding:0}.qz-keys li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.4rem 0}
 .qz-keys form{margin-left:auto}
 .qz-inline{display:inline-block;margin-right:.5rem}
 .qz-notice{padding:.7rem 1rem;border-radius:8px;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-account .qz-notice{margin:0 0 1rem}
+.qz-deposit main>p,.qz-deposit main>form{margin:0 0 1.1rem}
+.qz-deposit .qz-actions{margin:1.5rem 0}
 .qz-danger{border-color:color-mix(in srgb,#b3261e 45%,transparent)}
 .qz-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qz-ask-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}

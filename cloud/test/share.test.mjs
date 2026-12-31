@@ -220,6 +220,11 @@ test('the office is woken by what a visitor did, and never by itself', () => {
   assert.equal(set.length, 2);
   n.wrote(STORE + 'members/x');
   assert.deepEqual([said, set.length], [1, 2]);
+  // Somebody booking may be paying a deposit, which the office looks for.
+  n.wrote(STORE + 'bookings/calendar/2026-12.json.lock');
+  assert.equal(set.length, 2);
+  n.wrote(STORE + 'bookings/calendar/2026-12.json');
+  assert.equal(set.at(-1), 300_000);
   assert.throws(() => n.own(() => { throw new Error('a disk'); }));
   n.told(); clock += 600_000; n.wrote(D + 'req-2');
   assert.equal(said, 2);

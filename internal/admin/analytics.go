@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,9 @@ import (
 // Analytics is the site's traffic, counted without a script or a cookie.
 type Analytics struct {
 	Read func(days int) ([]analytics.Day, error)
+	// Buyers is where buyers came from in those days, with the owner's own
+	// links by name, and one sentence of it when there is enough to say one.
+	Buyers func(days []analytics.Day) ([]analytics.SourceRow, string)
 	// Redirect adds a redirect from an address nobody found to a page, as
 	// quilzo redirect add does. Nil offers none.
 	Redirect func(r seo.Redirect, by string) error
@@ -135,14 +139,13 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	}
 	data["S"], data["Bars"], data["Days"], data["Peak"] = sum, bars, days, peak
 	data["Conversion"] = conv
+	if s.Analytics.Buyers != nil {
+		data["Buyers"], data["BuyersSay"] = s.Analytics.Buyers(list)
+	}
+	data["Enough"] = analytics.Enough
 	// What people looked for and did not find, and the page each most
 	// likely meant: offered as a redirect for a person to confirm.
-	var live []string
-	if pages, perr := site.PagesAt(s.Store, site.RefLive); perr == nil {
-		for name := range site.Visible(pages, time.Now()) {
-			live = append(live, name)
-		}
-	}
+	live := s.livePages()
 	var missing []missingRow
 	for i, m := range sum.Missing {
 		if i == 20 {
@@ -162,4 +165,16 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	data["CanRedirect"] = s.Analytics.Redirect != nil && s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["Message"], data["Error"] = r.URL.Query().Get("m"), r.URL.Query().Get("e")
 	s.render(w, r, "analytics.html", data)
+}
+
+// livePages are the pages a visitor can read now, by name.
+func (s *Server) livePages() []string {
+	var live []string
+	if pages, err := site.PagesAt(s.Store, site.RefLive); err == nil {
+		for name := range site.Visible(pages, time.Now()) {
+			live = append(live, name)
+		}
+	}
+	sort.Strings(live)
+	return live
 }

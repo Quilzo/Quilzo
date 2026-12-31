@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -14,7 +15,8 @@ import (
 	"github.com/quilzo/quilzo/internal/handoff"
 )
 
-// The inbox: conversations a site's assistant handed to a person.
+// The inbox: conversations a site's assistant handed to a person, and what
+// was sent through a form by somebody who can be answered (enquiry.go).
 //
 // Read and answered here, by whoever may edit the site's content. A reply is
 // signed with the name of the person who sent it in the record, and shown to
@@ -40,6 +42,8 @@ type Inbox struct {
 	// Titles names each assistant, for showing which one a conversation
 	// came through.
 	Titles func() map[string]string
+	// Enquiries are what came through the site's forms. Nil shows none.
+	Enquiries *Enquiries
 }
 
 func (s *Server) inboxReady(w http.ResponseWriter, r *http.Request) (principal, bool) {
@@ -56,8 +60,10 @@ func (s *Server) inboxReady(w http.ResponseWriter, r *http.Request) (principal, 
 }
 
 type inboxRow struct {
-	Assistant, Title, ID, Href, Preview, When, State, Tone string
-	Count                                                  int
+	Who, Title, Href, Preview, When, State, Tone string
+	Count                                        int
+	// At is when somebody began to wait, or when it last moved.
+	At time.Time
 }
 
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
@@ -84,11 +90,13 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		titles = s.Inbox.Titles()
 	}
 	now := time.Now()
-	var rows []inboxRow
-	waiting := 0
+	first, rows, err := s.enquiryRows(p, now)
+	if err != nil {
+		data["Error"] = "What came through the forms could not all be read: " + err.Error()
+	}
 	for _, c := range all {
-		row := inboxRow{Assistant: c.Assistant, Title: titles[c.Assistant],
-			ID: c.ID, Href: "/inbox/" + c.Assistant + "/" + c.ID,
+		row := inboxRow{Who: "A visitor", Title: titles[c.Assistant],
+			Href: "/inbox/" + c.Assistant + "/" + c.ID, At: c.Last,
 			When: agoText(now.Sub(c.Last)), Count: len(c.Messages)}
 		if row.Title == "" {
 			row.Title = c.Assistant
@@ -99,7 +107,10 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case c.Waiting():
 			row.State, row.Tone = "waiting for you", "warning"
-			waiting++
+			row.At = c.Since()
+			row.When = agoText(now.Sub(row.At))
+			first = append(first, row)
+			continue
 		case c.Closed:
 			row.State, row.Tone = "ended", "unknown"
 		default:
@@ -107,7 +118,10 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
-	data["Rows"], data["Waiting"] = rows, waiting
+	// Whoever has waited longest is answered next; then what moved last.
+	sort.SliceStable(first, func(i, j int) bool { return first[i].At.Before(first[j].At) })
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].At.After(rows[j].At) })
+	data["Rows"], data["Waiting"] = append(first, rows...), len(first)
 	s.render(w, r, "inbox.html", data)
 }
 
@@ -118,6 +132,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := strings.TrimPrefix(r.URL.Path, "/inbox/")
 	name, id, _ := strings.Cut(rest, "/")
+	if form, sent, ok := strings.Cut(id, "/"); ok && name == "enquiry" {
+		s.enquiry(w, r, p, form, sent)
+		return
+	}
 	if s.Inbox == nil || s.Inbox.Get == nil || !handoff.ValidID(id) {
 		http.NotFound(w, r)
 		return

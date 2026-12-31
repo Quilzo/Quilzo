@@ -233,6 +233,40 @@ func Chunk(pages map[string]any, allow func(page string) bool) []Passage {
 	return out
 }
 
+// Business is what a business says of itself, as a passage of the first page
+// an assistant may read that shows it. A page holds only that it is shown
+// there, and the hours are kept once elsewhere: without this a visitor who
+// asked when it is open was told the site does not say.
+func Business(pages map[string]any, allow func(page string) bool, says string) []Passage {
+	if strings.TrimSpace(says) == "" {
+		return nil
+	}
+	at, title := "", ""
+	for name, body := range pages {
+		if m, ok := body.(map[string]any); ok && (at == "" || name < at) && (allow == nil || allow(name)) && showsBusiness(m) {
+			at = name
+			t, _ := m["title"].(string)
+			title = oneLine(t)
+		}
+	}
+	if at == "" {
+		return nil
+	}
+	// Each line a sentence, so an answer can quote the one that matters.
+	return []Passage{{ID: at + "#business", Page: at, Title: title, Heading: "Opening hours, address and how to reach us",
+		Text: oneLine(strings.ReplaceAll(strings.TrimSpace(says), "\n", ". ") + ".")}}
+}
+
+func showsBusiness(page map[string]any) bool {
+	sections, _ := page["sections"].([]any)
+	for _, s := range sections {
+		if m, ok := s.(map[string]any); ok && m["business"] != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // headingKeys are the fields that name what an object inside a page is
 // about, in the order they are looked for.
 var headingKeys = []string{"q", "question", "title", "name", "heading"}

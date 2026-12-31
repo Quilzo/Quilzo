@@ -403,7 +403,7 @@ func TestTryingAChatbotIsChargedToWhoeverTriesIt(t *testing.T) {
 	if _, err := assistant.Respond(context.Background(), a, idx, m, "can I return opened ink"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := inboxHooks(root).Suggest("help", "can I return opened ink", "sam"); err != nil {
+	if _, _, err := inboxHooks(root, sessionCaller).Suggest("help", "can I return opened ink", "sam"); err != nil {
 		t.Fatal(err)
 	}
 	keepGaps(t, root)

@@ -44,7 +44,7 @@ func TestBothSpellingsOfAnEventAreTheSameEvent(t *testing.T) {
 // and changed after them, and a scheduled publish, an event now, is not among them.
 func TestTheEventsAnAgentCanStartFromAreUnchanged(t *testing.T) {
 	want := []Type{PagePublished, PageRolledBack, DraftProposed, RecordChanged, FormSubmitted,
-		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft,
+		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, ReviewLeft, SubscriberJoined, SubscriberLeft,
 		MemberRecordAdded, MemberRecordChanged}
 	if !slices.Equal(Types(), want) {
 		t.Errorf("Types() = %v", Types())

@@ -20,6 +20,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/seo"
 )
@@ -36,6 +37,25 @@ type Site struct {
 	Broken   string
 	// Told says that search engines are told when a page changes.
 	Told bool
+	// Listed is how many products are in the lists shopping searches read,
+	// and Unlisted those that are not.
+	Listed   int
+	Unlisted []Product
+	// Priced says that a page shows what something costs from elsewhere than
+	// its own words: a service that can be booked on it, or a product.
+	Priced bool
+	// Sold is the listing whose rows have a Buy button, "" for none.
+	Sold string
+	// Unseen are fields the products say and the listing of them leaves out,
+	// so that no list has them.
+	Unseen []string
+}
+
+// Product is one that is left out of the lists, and what it lacks.
+type Product struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Lacks []string `json:"lacks"`
 }
 
 // Point is one thing looked at.
@@ -58,7 +78,7 @@ type Point struct {
 // Look is every point, those to do first and each part in the order they
 // are worth doing.
 func Look(s Site) []Point {
-	all := []Point{s.open(), s.listed(), s.details(), s.act(), s.described(), s.priced(), s.mapped(), s.alike(), s.shown(), s.told(), s.own()}
+	all := []Point{s.open(), s.listed(), s.details(), s.act(), s.described(), s.priced(), s.products(), s.mapped(), s.alike(), s.shown(), s.told(), s.own()}
 	out := make([]Point, 0, len(all))
 	for _, done := range []bool{false, true} {
 		for _, p := range all {
@@ -122,33 +142,57 @@ func (s Site) act() Point {
 	p := Point{ID: "act", Title: "Give people one thing to do", Good: "Your first page leads to something people can do", Where: "/sections",
 		Why: "Somebody who likes what they see looks for the next step: book, buy, ask, call. When your first page has none, most leave.",
 		Ask: "Add one clear next step to the first page, so that a visitor can book, buy or ask"}
-	home := s.Pages[s.Index]
-	if p.Done = acts(home); p.Done {
-		return p
+	p.Done = s.Leads(s.Pages[s.Index])
+	return p
+}
+
+// Leads says whether a page leads to something to do: there is something on
+// it, or on a page it links to.
+func (s Site) Leads(body any) bool {
+	if s.acts(body) {
+		return true
 	}
-	links(home, func(href string) {
+	yes := false
+	links(body, func(href string) {
 		u, err := url.Parse(href)
-		if err != nil || u.Host != "" {
+		if err != nil || u.Host != "" && !strings.EqualFold(u.Hostname(), s.host()) {
 			return
 		}
 		name := strings.Trim(u.Path, "/")
 		if name == "" {
 			return
 		}
-		p.Done = p.Done || acts(s.Pages[name])
+		for _, way := range []string{"ask/", "go/", "buy/", "form/"} {
+			// A chatbot of the site's, or a link of the owner's own.
+			yes = yes || strings.HasPrefix(name, way)
+		}
+		yes = yes || s.acts(s.Pages[name])
+		// A product's own page is under the page that shows them all.
+		if i := strings.LastIndex(name, "/"); i > 0 {
+			yes = yes || s.sells(s.Pages[name[:i]])
+		}
 	})
-	return p
+	return yes
+}
+
+// sells says whether a page shows what is for sale, each with its button.
+func (s Site) sells(body any) bool {
+	return s.Sold != "" && slices.Contains(listing.On(body), s.Sold)
 }
 
 // acts says whether a page has something to do on it: a form, a booking, an
 // app, a way to pay, to call or to write.
-func acts(body any) bool {
+func (s Site) acts(body any) bool {
 	page, _ := body.(map[string]any)
-	if f, _ := page["form"].(string); f != "" {
+	if f, _ := page["form"].(string); f != "" || s.sells(body) {
 		return true
 	}
-	for _, s := range section.On(body) {
-		if slices.Contains([]string{"booking", "app_data", "ask"}, s.Kind) {
+	for _, on := range section.On(body) {
+		if slices.Contains([]string{"booking", "app_data", "ask"}, on.Kind) {
+			return true
+		}
+		// It is drawn with the telephone number and the address to press.
+		if on.Kind == "business" && s.Business != nil && (s.Business.Phone != "" || s.Business.Email != "") {
 			return true
 		}
 	}
@@ -221,10 +265,40 @@ func (s Site) described() Point {
 
 var rePrice = lazyre.New(`(?i)[£$€¥₹₩₦₪₱฿₫₴₺]\s?\d|\d\s?[£€₹₺₫₴]|\b(?:usd|eur|gbp|npr|inr|aud|cad|chf|nzd|zar|rs\.?|kr\.?|zł|kč)\s?\d|\d\s?(?:usd|eur|gbp|npr|inr|aud|cad|chf|nzd|zar|kr|zł|kč)\b`)
 
+// products is whether what is for sale can be shown by a shopping search,
+// where there is anything for sale.
+func (s Site) products() Point {
+	if s.Listed+len(s.Unlisted) == 0 || s.host() == "" {
+		return Point{}
+	}
+	p := Point{ID: "products", Title: "Give your products what shopping searches ask for", Done: len(s.Unlisted) == 0, Where: "#products",
+		Good: "Every product has what shopping searches ask for",
+		Why:  "Google and others show products free of charge to people who are looking to buy, and take only one that has a picture, a description, a price and its stock."}
+	if !p.Done {
+		var lack []string
+		for i, u := range s.Unlisted {
+			if i == 3 {
+				lack = append(lack, fmt.Sprintf("and %d more", len(s.Unlisted)-3))
+				break
+			}
+			lack = append(lack, u.Name+" lacks "+list(u.Lacks))
+		}
+		p.Detail = strings.Join(lack, "; ") + "."
+	}
+	if len(s.Unseen) > 0 {
+		// Said to be what it is not is worse than left out: a jar of another
+		// maker's goes out as the shop's own, and a used one as new.
+		p.Done = false
+		p.Detail = strings.TrimSpace(p.Detail + " Your products say " + list(s.Unseen) + ", and the listing they are taken from does not show it, so no search is told. Add it to that listing’s fields.")
+	}
+	return p
+}
+
 func (s Site) priced() Point {
 	p := Point{ID: "priced", Title: "Show a price, or what it starts from", Good: "People can see what it costs", Where: "/",
 		Why: "People who see no price suspect a high one and look at the next in line, and an assistant that is asked for “under £50” leaves you out. “From £35” is enough where each job differs.",
 		Ask: "Where on the site should a price stand? Ask me what things cost and add it"}
+	p.Done = s.Priced
 	for _, body := range s.Pages {
 		if has(body, func(t string) bool { return rePrice.MatchString(t) }) {
 			p.Done = true

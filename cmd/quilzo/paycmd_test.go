@@ -37,6 +37,12 @@ type shopProvider struct {
 	fail    error
 	live    bool
 	modes   map[string]string
+	// through is what each link sold, and unread why that cannot be read.
+	through map[string][]pay.Order
+	unread  error
+	// used is how often each code was, and took what links were told of codes.
+	used map[string]int
+	took []string
 }
 
 func (p *shopProvider) Name() string { return pay.ProviderStripe }
@@ -85,6 +91,30 @@ func (p *shopProvider) Selling(context.Context) (map[string]bool, error) {
 }
 
 func (p *shopProvider) Orders(context.Context, int) ([]pay.Order, error) { return p.orders, nil }
+func (p *shopProvider) OrdersSince(context.Context, time.Time) ([]pay.Order, error) {
+	return p.orders, nil
+}
+func (p *shopProvider) PaidThrough(_ context.Context, l pay.Link, _ time.Time) ([]pay.Order, error) {
+	return p.through[l.Ref], p.unread
+}
+
+func (p *shopProvider) MakeVoucher(_ context.Context, v pay.Voucher, had int) (pay.Voucher, error) {
+	if p.fail != nil {
+		return pay.Voucher{}, p.fail
+	}
+	v.Ref = fmt.Sprintf("promo_%s_%d", v.Code, had)
+	return v, nil
+}
+func (p *shopProvider) StopVoucher(context.Context, pay.Voucher) error { return p.fail }
+func (p *shopProvider) Used(_ context.Context, v pay.Voucher) (int, bool, error) {
+	return p.used[v.Code], true, p.fail
+}
+func (p *shopProvider) TakeCodes(_ context.Context, l pay.Link, on bool) error {
+	if p.fail == nil {
+		p.took = append(p.took, fmt.Sprintf("%s %v", l.ID, on))
+	}
+	return p.fail
+}
 
 // shopStore is the demonstration shop, published, with a provider in memory.
 func shopStore(t *testing.T) (string, *shopProvider) {

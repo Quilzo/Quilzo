@@ -114,6 +114,8 @@ var destinations = []destination{
 	{"types", "Types", "/types", "Data", "records", "types", auth.ActView},
 	{"forms", "Forms", "/forms", "Data", "", "forms", auth.ActEditDraft},
 	{"bookings", "Bookings", "/bookings", "Data", "forms", "bookings", auth.ActEditDraft},
+	{"letters", "Letters", "/letters", "Data", "forms", "customers", auth.ActEditDraft},
+	{"reviews", "Reviews", "/reviews", "Data", "forms", "customers", auth.ActView},
 	{"newsletter", "Newsletter", "/newsletter", "Data", "forms", "newsletter", auth.ActEditDraft},
 	{"pay", "Payments", "/pay", "Data", "", "selling", auth.ActGrant},
 
@@ -121,7 +123,7 @@ var destinations = []destination{
 	{"access", "Access", "/access", "People", "people", "people", auth.ActGrant},
 	{"sso", "Single sign-on", "/sso", "People", "people", "sso", auth.ActGrant},
 	{"provisioning", "Provisioning", "/provisioning", "People", "people", "provisioning", auth.ActGrant},
-	{"inbox", "Inbox", "/inbox", "People", "", "chatbots", auth.ActEditDraft},
+	{"inbox", "Inbox", "/inbox", "People", "", "customers", auth.ActEditDraft},
 	{"members", "Members", "/members", "People", "", "members", auth.ActGrant},
 	{"boards", "Boards", "/boards", "People", "members", "members", auth.ActEditDraft},
 
@@ -132,7 +134,8 @@ var destinations = []destination{
 	// nothing waits unseen because it waited somewhere nobody opened.
 	{"approvals", "Approvals", "/approvals", "Activity", "today", "agents", auth.ActView},
 	{"analytics", "Analytics", "/analytics", "Activity", "", "growth", auth.ActEditDraft},
-	{"found", "Get found", "/found", "Activity", "analytics", "growth", auth.ActView},
+	{"found", "Get found", "/found", "Activity", "analytics", "found", auth.ActView},
+	{"links", "Links", "/links", "Activity", "analytics", "found", auth.ActEditDraft},
 	{"experiments", "Experiments", "/experiments", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"personalise", "Personalisation", "/personalise", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"logs", "Audit log", "/logs", "Activity", "", "logging", auth.ActView},
@@ -145,7 +148,7 @@ var destinations = []destination{
 	{"signins", "Sign-ins", "/security/signins", "Activity", "security", "signins", auth.ActGrant},
 
 	{"settings", "All settings", "/settings", "Settings", "", "settings", auth.ActEditDraft},
-	{"mail", "Mail", "/mail", "Settings", "settings", "settings", auth.ActGrant},
+	{"mail", "Mail", "/mail", "Settings", "settings", "customers", auth.ActGrant},
 	// Edit, because an author's agents are what act with what they
 	// connect: their own accounts elsewhere, for agents acting for them.
 	{"accounts", "Connections", "/connections", "Settings", "", "integrations", auth.ActEditDraft},
@@ -198,7 +201,7 @@ const DocsBase = "https://quilzo.github.io/"
 var docSections = map[string]bool{
 	// One page per screen, named by the destination table above.
 	"agent-interface": true, "agents": true, "api": true, "assistant": true,
-	"chatbots": true, "design": true, "forms": true,
+	"chatbots": true, "customers": true, "design": true, "forms": true, "found": true,
 	"growth": true, "integrations": true, "languages": true, "logging": true, "make": true, "media": true, "members": true,
 	"memory": true, "models": true, "pages": true, "passkeys": true, "people": true, "provenance": true,
 	"provisioning": true, "publishing": true, "research": true, "security": true, "settings": true, "shield": true, "signins": true, "sso": true,

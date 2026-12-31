@@ -330,6 +330,9 @@ payments (the catalogue sold through the provider's own checkout; no card or ord
                                            the key: quilzo secret set stripe < key.txt (a restricted key)
   quilzo pay sync                          a payment link for each published price; runs after every publish
   quilzo pay orders [--limit N]            the latest paid checkouts, read from the provider and not kept
+  quilzo pay voucher                       the voucher codes buyers can type at the checkout, and how often each was used
+  quilzo pay voucher add CODE --off 10% [--until 2027-01-31] [--most N]   --off 5.00 --in GBP takes an amount off
+  quilzo pay voucher stop CODE             nobody can use it any more
   quilzo pay disable                       off at once, and every link retired
 
 business (who and where you are, said once for every page and for search engines; and what to do to be found)
@@ -339,12 +342,39 @@ business (who and where you are, said once for every page and for search engines
   quilzo business check                    what stands between the site and its customers, the most useful first
   quilzo business off                      forget the details; no page shows them
 
+letters (what customers get by themselves after they book or buy: booked, the day before, cancelled, paid, thank you)
+  quilzo letters show                      what each says, whether it goes, and how many went
+  quilzo letters on | off                  send them, for what is booked and bought from then on and visits to come, or stop
+  quilzo letters set KIND [--subject TEXT] [--words TEXT] [--stop | --send] [--usual]   change one
+  quilzo letters friend on [--to /PAGE] [--code CODE] [--words TEXT] | off   a page to pass on, in the thank-you letter
+  quilzo letters test ADDRESS              send yourself all of them
+  quilzo letters send                      send what is due now; the admin server does this by itself
+
+next (the one thing most worth doing this week, with its reason in your own figures)
+  quilzo next                              this week's; the same until Monday
+  quilzo next skip                         not for you: left out for three months, and the next one instead
+
+go (a link for each poster, card or listing, with its code to print, and what came of each)
+  quilzo go list [--days N]                each, with who came by it and who booked, wrote or went to pay
+  quilzo go add TITLE [--to /page] [--name NAME]   make one, or with --name change what one is called and opens
+  quilzo go code NAME FILE.svg|FILE.png    its code, to print
+  quilzo go remove NAME                    whatever it is printed on leads nowhere then
+
+reviews (what customers say about what they booked or bought, each by a link sent for it)
+  quilzo reviews list                      the average, and each with your answer
+  quilzo reviews answer ID TEXT            answer one, on the site under it; empty text takes your answer away
+  quilzo reviews hide ID --because WHY   private, abuse or advert: its words stay off the page, which says why; its stars count
+  quilzo reviews unhide ID                 show its words again
+
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
                                            a booking section naming a service
   quilzo booking list [--days N] [--past N]   who booked what, when
   quilzo booking cancel ID [--erase] [--yes]   cancel for the site; --erase forgets who booked as well
+  quilzo booking missed ID [--undo]        nobody came, so nobody is asked how it was
+  quilzo booking paid ID                   its deposit came another way, so it is kept
+  quilzo booking returned ID               you gave its deposit back, where it was paid
   quilzo booking pause | resume            stop and start taking new bookings
   quilzo booking feed [--off]              a calendar address for your phone: times and services, never names
 
@@ -491,15 +521,15 @@ the assistant
                                           what it could not answer, grouped, when chatbot.gaps keeps it
   quilzo assistant embed [NAME]             embed the site's passages now, for chatbot.embeddings
   quilzo assistant list | remove NAME
-  quilzo inbox list | show ASSISTANT/ID     visitors who asked a chatbot for a person
-  quilzo inbox reply ASSISTANT/ID "text"    answer one, as yourself; inbox close ends it
+  quilzo inbox list | show WHICH            everybody waiting: form enquiries, and visitors who asked a chatbot for a person
+  quilzo inbox reply WHICH "text"           answer one, an enquiry by mail; inbox close ends it
   quilzo member list | show ID              the site's accounts (site.members turns them on)
   quilzo member disable | enable | remove ID [--yes]   stop one signing in, or erase it
   quilzo member roles ID [ROLE,ROLE]       what somebody is here, such as manager, for the rules of your apps
   quilzo member invite [--people N] [--note T] | invites | revoke-invite HASH   sign-up by invitation
   quilzo board list | add NAME --title T --moderation pre|post | remove NAME   where members may write
   quilzo board held | recent | approve ID | delete ID    moderate what they wrote
-  quilzo analytics [--days N]              views, visitors, referrers, conversions; no cookie
+  quilzo analytics [--days N]              views, visitors, where buyers came from, conversions; no cookie
   quilzo experiment add NAME --page P --variant b=PAGE --goal G   an A/B test, no script or cookie
   quilzo experiment start|stop|remove NAME
   quilzo experiment list                   every test, running or not
@@ -1365,6 +1395,14 @@ func commandLine() {
 		err = cmdPay(root, cmdArgs)
 	case "booking":
 		err = cmdBooking(root, cmdArgs)
+	case "letters":
+		err = cmdLetters(root, cmdArgs)
+	case "next":
+		err = cmdNext(root, cmdArgs)
+	case "go":
+		err = cmdGo(root, cmdArgs)
+	case "reviews":
+		err = cmdReviews(root, cmdArgs)
 	case "business":
 		err = cmdBusiness(root, cmdArgs)
 	case "mail":

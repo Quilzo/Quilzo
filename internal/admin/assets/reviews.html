@@ -1,0 +1,45 @@
+{{template "head" .}}
+<h1>Reviews</h1>
+<p class="lead">What customers say about what they booked or bought. Only somebody who booked or bought here is asked, once for each, and every answer is counted.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+{{if .Now.NoPlace}}<p class="notice" role="status">The layout of your site has no place for a <strong>reviews</strong> section, so none on a page would show. Every starter’s has: choosing yours again under <a href="/design">Design</a> brings it and keeps your words. It replaces a layout of your own: whoever made that one can add the section to it instead.</p>{{end}}
+<section aria-labelledby="reviews-sum" class="card">
+{{if .Now.Sum.Count}}<h2 id="reviews-sum">{{.Now.Sum.Average}} out of 5, from {{if eq .Now.Sum.Count 1}}1 customer{{else}}{{.Now.Sum.Count}} customers{{end}}</h2>
+<ul class="star-bars">{{range .Bars}}<li><span>{{.N}} {{if eq .N 1}}star{{else}}stars{{end}}</span> <meter min="0" max="100" value="{{.Share}}" aria-label="{{.N}} stars"></meter> <span>{{.Count}}</span></li>{{end}}</ul>
+<p>Put a <strong>reviews</strong> section on a page, under <a href="/sections">Sections</a> or in the page’s editor, and it shows these.</p>
+{{else}}<h2 id="reviews-sum">Nobody has said how it was yet</h2>
+<p>The thank-you letter asks every customer, and what they say is here and on any page with a <strong>reviews</strong> section.</p>{{end}}
+{{if not .Now.Asking}}<p class="notice" role="status">Nobody is being asked: the thank-you letter is not going out.</p>
+<p><a class="btn tonal" href="/letters">Open Letters</a></p>{{end}}
+{{if not .Now.Map}}<p class="hint">Most people look on a map first. Give the address of your listing under <a href="/found#business">Get found</a>, and the letter sends everybody there as well.</p>{{end}}
+</section>
+
+{{if .Rows}}<section aria-labelledby="reviews-all">
+<h2 id="reviews-all">What they said</h2>
+{{if .Waiting}}<p>{{if eq .Waiting 1}}One unhappy customer has{{else}}{{.Waiting}} unhappy customers have{{end}} no answer yet. The next customer reads how you answer more closely than what was said.</p>{{end}}
+<ul class="found-list">{{range .Rows}}<li class="card" id="review-{{.ID}}">
+<h3><span class="stars" aria-hidden="true">{{.Stars}}</span><span class="visually-hidden">{{.Told}}</span> {{.Who}}</h3>
+<p class="hint">{{.What}}, {{.When}}{{if not .Said.Changed.IsZero}}, changed since{{end}}</p>
+{{with .Said.Words}}<p class="as-said">{{.}}</p>{{end}}
+{{with .Because}}<p class="notice">The page does not show these words, and says it is because {{.}}.</p>{{end}}
+{{if .Answer.Words}}{{if not .Problem}}<p class="as-said"><strong>You answered:</strong> {{.Answer.Words}}</p>{{end}}{{end}}
+{{if $.CanAnswer}}<details{{if .Problem}} open{{end}}><summary>{{if .Answer.Words}}Change your answer{{else}}Answer{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+{{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/reviews/do" class="param-form"><input type="hidden" name="id" value="{{.ID}}">
+<label for="rv-{{.ID}}">Your answer, on the site under theirs</label>
+<textarea id="rv-{{.ID}}" name="words" rows="4" maxlength="{{$.MaxAnswer}}">{{.Answer.Words}}</textarea>
+<p class="hint">Thank them, say what you did about it, and leave out anything only the two of you know.{{if .Answer.Words}} Empty it to take your answer away.{{end}}</p>
+<div class="auto-controls"><button type="submit" name="do" value="answer">Put it on the site</button></div></form></details>
+{{if .Answer.Hidden}}<form method="post" action="/reviews/do"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="show" class="btn-text">Show the words again</button></form>
+{{else if .Said.Words}}<details><summary>The words cannot stay<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/reviews/do" class="param-form"><input type="hidden" name="id" value="{{.ID}}">
+<fieldset><legend>They are kept off the page because</legend>
+{{range $.Reasons}}<p><label><input type="radio" name="because" value="{{.Key}}" required> {{.Says}}</label></p>{{end}}</fieldset>
+<p class="hint">Their name goes with the words, and the page says why. The stars are counted all the same: a bad review is no reason, here or in the law.</p>
+<div class="auto-controls"><button type="submit" name="do" value="hide" class="btn-tonal">Take the words off</button></div></form></details>{{end}}{{end}}
+</li>{{end}}</ul>
+{{if .More}}<p class="hint">And {{.More}} older ones, which <code>quilzo reviews list</code> shows.</p>{{end}}
+</section>{{end}}
+{{template "foot" .}}

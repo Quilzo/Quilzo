@@ -121,6 +121,9 @@ type Sources struct {
 	// Business is what the business says of itself once, for a business
 	// section. Nil, or nothing in it, draws no such section. See business.go.
 	Business func() map[string]any
+	// Reviews is what customers said, up to most of them, about one service
+	// or product or about all of it. See rated.go.
+	Reviews func(of string, most int) map[string]any
 	// Tracks answers what caption files a video has, in the shape a template
 	// walks. Nil means no captions anywhere, which is what every deployment
 	// had before they could be attached — and is why a video with none is a
@@ -238,6 +241,7 @@ func (s Sources) For(name string, body any, args map[string]string) (map[string]
 	placeNewsletters(ctx["page"], name, args, s.Newsletter)
 	placeEvents(ctx["page"], s.Events)
 	placeBusiness(ctx["page"], s.Business)
+	placeReviews(ctx["page"], s.Reviews)
 	placePosts(ctx["page"], name, args, s.Posts, s.asks())
 	placeComponents(ctx["page"], name, s.Component)
 	return ctx, nil

@@ -95,7 +95,7 @@ type Around struct {
 
 // jobOn is what a job may start from, by the word a model uses.
 var jobOn = map[string]event.Type{
-	"form": event.FormSubmitted, "booking": event.BookingMade, "cancelled booking": event.BookingCancelled,
+	"form": event.FormSubmitted, "booking": event.BookingMade, "cancelled booking": event.BookingCancelled, "review": event.ReviewLeft,
 	"record": event.RecordChanged, "page": event.PagePublished, "unanswered question": event.ChatbotUnanswered,
 	"person wanted": event.HandoffRequested, "subscriber": event.SubscriberJoined,
 	"app data": event.MemberRecordAdded, "app data changed": event.MemberRecordChanged,
@@ -108,6 +108,7 @@ var jobCan = map[string][]string{
 	"translate pages":     {"read_page", "list_pages", "check_translations", "translate_page"},
 	"check the site":      {"read_page", "list_pages", "site_check", "check_accessibility", "check_translations"},
 	"read figures":        {"site_analytics", "newsletter_status"},
+	"read reviews":        {"reviews_read"},
 	"propose newsletter":  {"read_page", "list_pages", "propose_issue"},
 	"propose app message": {"propose_notification"},
 }
@@ -139,10 +140,10 @@ const jobManner = `How to work:
 // JobsPrompt is how a model is told to write jobs.
 const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], reads_app_data: [NAME], sets_app_data: {NAME: [FIELD]}, can: [...], tools: [...], skills: [...]}].
   does is one sentence for the person deciding on it. goal is what each run is to do, step by step, for the one doing it.
-  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, a number of them such as "2 weeks", or a day such as "friday". Leave when out for a job a person starts.
+  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "review"} (a customer says how it was: the job reads it, and a person answers it), {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, a number of them such as "2 weeks", or a day such as "friday". Leave when out for a job a person starts.
   Name only the forms and records it needs. A job that reads a form may also write notes beside each message, such as what it is about, or a drafted reply that somebody then sends with one press. A drafted reply goes there, never in a record.
   A job that starts from one of the app's data reads and fills in that one and no other. It fills in only the fields named in sets_app_data; whoever the app shows them to sees what it wrote.
-  can is any of "read pages", "draft pages", "translate pages", "check the site", "read figures", "propose newsletter" and "propose app message". A person publishes and sends what it drafts or proposes.
+  can is any of "read pages", "draft pages", "translate pages", "check the site", "read figures", "read reviews", "propose newsletter" and "propose app message". A person publishes and sends what it drafts or proposes.
   tools are names from the connected services in the request, and no others. One that changes something there waits for a person each time.
   skills are at most two names from the list of skills in the request, when the job is that kind of work: it is told how that is done here each time. Leave it out when none fits or none are listed.
 `
@@ -289,6 +290,11 @@ func (j Job) agent(p *Package, forms, records []string, around Around) (agent.Ma
 	if err != nil {
 		return none, err
 	}
+	if on := strings.ToLower(strings.TrimSpace(j.When.On)); when != nil && jobOn[on] == event.ReviewLeft {
+		// What was said is on the site for everybody, and the start says only
+		// that there is one.
+		holds("reviews_read")
+	}
 	if when != nil {
 		when.Goal = does
 		if err := when.Validate(); err != nil {
@@ -429,7 +435,7 @@ var jobDoes = map[string]string{
 	"check_translations": "checks the translations", "translate_page": "drafts translations",
 	"site_check": "checks the site for mistakes", "check_accessibility": "checks pages can be used by everybody",
 	"site_analytics": "reads the visitor figures", "newsletter_status": "reads how the newsletter does",
-	"propose_issue": "proposes newsletters", "propose_notification": "proposes messages to people with the app",
+	"reviews_read": "reads what customers said", "propose_issue": "proposes newsletters", "propose_notification": "proposes messages to people with the app",
 }
 
 // jobWords is a declaration in the words of the job it is, and false for

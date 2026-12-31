@@ -104,7 +104,11 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		}
 		all, _ := s.Forms.Store.List(selected)
 		for _, one := range all[:min(len(all), 50)] {
-			subs = append(subs, submissionRow{Submission: one, Reply: replyTo(f, one)})
+			row := submissionRow{Submission: one}
+			if ok && f.From(one) != "" && s.Inbox != nil && s.Inbox.Enquiries != nil {
+				row.Reply = enquiryPath(one.Form, one.ID)
+			}
+			subs = append(subs, row)
 		}
 	}
 
@@ -132,8 +136,8 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 // submissionRow is one message with a way to answer it.
 type submissionRow struct {
 	form.Submission
-	// Reply opens an answer in the reader's own mail program, with what a
-	// job drafted in it when one did. Nothing is sent from here.
+	// Reply is where it is answered, in the inbox, and "" where they gave no
+	// address to answer.
 	Reply string
 }
 
@@ -141,31 +145,10 @@ type submissionRow struct {
 // or a mail program cuts the address off without saying so.
 const maxReplyBody = 1500
 
-// replyTo is a mail link to whoever sent a message, and "" when they gave
-// no address, or one the form holds back from this screen.
-func replyTo(f *form.Form, s form.Submission) string {
-	if f == nil {
-		return ""
-	}
-	to := ""
-	for _, fl := range f.Fields {
-		if fl.Kind == form.Email && !fl.Sensitive && s.Values[fl.Name] != "" {
-			to = s.Values[fl.Name]
-			break
-		}
-	}
+// mailLink opens somebody's own mail program on an answer.
+func mailLink(to, about, body string) string {
 	if to == "" {
 		return ""
-	}
-	body := ""
-	for _, n := range s.Notes {
-		if n.Reply {
-			body = n.Text
-		}
-	}
-	about := f.Label
-	if about == "" {
-		about = f.Name
 	}
 	link := "mailto:" + mailPart(to) + "?subject=" + mailPart("Re: "+about)
 	if body != "" && len(body) <= maxReplyBody {

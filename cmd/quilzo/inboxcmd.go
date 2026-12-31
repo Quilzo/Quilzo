@@ -4,16 +4,19 @@
 package main
 
 import (
-	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/out"
 )
@@ -70,59 +73,11 @@ func suggestReply(root, name, question, by string) (string, []string, error) {
 	if !ok {
 		return "", nil, fmt.Errorf("the chatbot %s no longer exists", name)
 	}
-	idx, _, err := assistantKnowledge(root, a, &Caller{Name: by})
-	if err != nil {
-		return "", nil, err
-	}
-	var m assistant.Model
-	if a.UseModel {
-		m, _ = assistantModelAs(root, a, &Caller{Name: by})
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	// Asked without its actions: a draft is words for a person to send, and
-	// an offer has no place in one. With them, a message no page covers
-	// would come back as an offer and no words (assistant.RespondTo), and
-	// the draft would be empty where it used to say the site does not
-	// answer that.
-	a.Actions = nil
-	ans, err := assistant.RespondTo(ctx, a, idx, m, question, "")
-	if err != nil {
-		return "", nil, err
-	}
-	if ans.Refused {
-		return "", nil, fmt.Errorf("the site does not answer that; it needs " +
-			"a person, which is why they asked for one")
-	}
-	// The sentences without their [n] markers. In the chatbot those point
-	// at a list of sources under the answer; in a reply the visitor reads
-	// they point at nothing. The sources are named to the person instead,
-	// and only the ones the answer actually cites.
-	var text []string
-	var sources []string
-	seen := map[string]bool{}
-	for _, sen := range ans.Kept {
-		text = append(text, sen.Text)
-		for _, n := range sen.Cites {
-			if n < 1 || n > len(ans.Sources) {
-				continue
-			}
-			h := ans.Sources[n-1]
-			title := h.Header()
-			if title == "" {
-				title = h.Page
-			}
-			if title != "" && !seen[title] {
-				seen[title] = true
-				sources = append(sources, title)
-			}
-		}
-	}
-	return strings.Join(text, " "), sources, nil
+	return answerFrom(root, a, question, by)
 }
 
 // inboxHooks is the admin's inbox, over the store.
-func inboxHooks(root string) *admin.Inbox {
+func inboxHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Inbox {
 	st := handoffStore(root)
 	return &admin.Inbox{
 		List: st.List,
@@ -140,6 +95,7 @@ func inboxHooks(root string) *admin.Inbox {
 		Suggest: func(name, question, by string) (string, []string, error) {
 			return suggestReply(root, name, question, by)
 		},
+		Enquiries: enquiryHooks(root, signedIn),
 		Titles: func() map[string]string {
 			out := map[string]string{}
 			if set, err := assistant.Load(assistantsPath(root)); err == nil && set != nil {
@@ -155,17 +111,18 @@ func inboxHooks(root string) *admin.Inbox {
 func inboxUsage() error {
 	return errMisused{fmt.Errorf(`usage: quilzo inbox <command>
 
-  list                        conversations, the ones waiting for a reply first
-  show ASSISTANT/ID           one conversation
-  reply ASSISTANT/ID "text"   answer it, as yourself
-  close ASSISTANT/ID          end it`)}
+  list                        everybody who wrote, the ones waiting for a reply first
+  show WHICH                  one of them: ASSISTANT/ID, or enquiry/FORM/ID
+  reply WHICH "text"          answer it; an enquiry is answered by mail, and
+                              one answered already only with --again
+  close WHICH                 end it; for an enquiry, it was answered another way`)}
 }
 
 func splitConversation(arg string) (string, string, error) {
 	name, id, ok := strings.Cut(arg, "/")
 	if !ok || !handoff.ValidID(id) {
 		return "", "", errMisused{fmt.Errorf("%q is not a conversation; they are named "+
-			"ASSISTANT/ID, as `quilzo inbox list` shows them", arg)}
+			"ASSISTANT/ID or enquiry/FORM/ID, as `quilzo inbox list` shows them", arg)}
 	}
 	return name, id, nil
 }
@@ -184,6 +141,15 @@ func cmdInbox(root string, args []string) error {
 		if err != nil {
 			return err
 		}
+		var enquiries []admin.Enquiry
+		may := mayReadEnquiries(root)
+		if may == nil {
+			if enquiries, err = listEnquiries(root, time.Now()); err != nil {
+				return err
+			}
+		} else {
+			w.Notes().Human("  What came through the forms is left out: %v\n", may)
+		}
 		if w.Mode == out.JSON {
 			rows := make([]map[string]any, 0, len(all))
 			for _, c := range all {
@@ -197,12 +163,35 @@ func cmdInbox(root string, args []string) error {
 				rows = append(rows, map[string]any{"assistant": c.Assistant, "id": c.ID,
 					"state": state, "messages": len(c.Messages)})
 			}
-			w.JSON(map[string]any{"conversations": rows})
+			sent := make([]map[string]any, 0, len(enquiries))
+			for _, e := range enquiries {
+				state := "answered"
+				if e.Waiting() {
+					state = "waiting"
+				}
+				sent = append(sent, map[string]any{"form": e.Form, "id": e.ID, "state": state, "at": e.At})
+			}
+			w.JSON(map[string]any{"conversations": rows, "enquiries": sent})
 			return nil
 		}
-		if len(all) == 0 {
-			fmt.Println("  no conversations")
+		if len(all) == 0 && len(enquiries) == 0 {
+			fmt.Println("  nobody has written")
 			return nil
+		}
+		// Whoever has waited longest first, however they wrote.
+		type line struct {
+			waiting bool
+			at      time.Time
+			text    string
+		}
+		var lines []line
+		for _, e := range enquiries {
+			state := "answered"
+			if e.Waiting() {
+				state = "waiting"
+			}
+			lines = append(lines, line{e.Waiting(), time.Unix(e.At, 0),
+				fmt.Sprintf("  enquiry/%s/%s  %-8s %s", e.Form, e.ID, state, onOneLine(truncate(e.Said, 70)))})
 		}
 		for _, c := range all {
 			state := "answered"
@@ -212,17 +201,41 @@ func cmdInbox(root string, args []string) error {
 			case c.Closed:
 				state = "ended"
 			}
-			last := ""
+			last, at := "", c.Last
 			if n := len(c.Messages); n > 0 {
 				last = c.Messages[n-1].Text
 			}
-			fmt.Printf("  %s/%s  %-8s %s\n", c.Assistant, c.ID, state,
-				onOneLine(truncate(last, 70)))
+			if c.Waiting() {
+				at = c.Since()
+			}
+			lines = append(lines, line{c.Waiting(), at,
+				fmt.Sprintf("  %s/%s  %-8s %s", c.Assistant, c.ID, state, onOneLine(truncate(last, 70)))})
+		}
+		slices.SortStableFunc(lines, func(a, b line) int {
+			switch {
+			case a.waiting != b.waiting:
+				if a.waiting {
+					return -1
+				}
+				return 1
+			case a.waiting:
+				return a.at.Compare(b.at)
+			}
+			return b.at.Compare(a.at)
+		})
+		for _, l := range lines {
+			fmt.Println(l.text)
 		}
 		return nil
 	case "show":
 		if len(args) != 2 {
 			return inboxUsage()
+		}
+		if name, id, ok := enquiryRef(args[1]); ok {
+			if err := mayReadEnquiries(root); err != nil {
+				return err
+			}
+			return showEnquiry(root, name, id)
 		}
 		name, id, err := splitConversation(args[1])
 		if err != nil {
@@ -261,16 +274,33 @@ func cmdInbox(root string, args []string) error {
 		return nil
 	case "reply", "close":
 		fs := flag.NewFlagSet("inbox "+args[0], flag.ContinueOnError)
+		again := new(bool)
+		if args[0] == "reply" {
+			again = fs.Bool("again", false, "write to somebody whose enquiry was answered already")
+		}
 		if err := parseOnce(fs, args[1:]); err != nil {
 			return err
 		}
 		rest := fs.Args()
+		// Where the refusal below says to add it, which is past the words.
+		// Those may begin with a dash of their own, so nothing else is read
+		// as a flag there.
+		if n := len(rest); args[0] == "reply" && n == 3 && (rest[2] == "--again" || rest[2] == "-again") {
+			*again, rest = true, rest[:2]
+		}
 		if (args[0] == "reply" && len(rest) != 2) || (args[0] == "close" && len(rest) != 1) {
 			return inboxUsage()
 		}
 		text := ""
 		if args[0] == "reply" {
 			text = rest[1]
+		}
+		if name, id, ok := enquiryRef(rest[0]); ok && args[0] == "reply" && !*again && mayReadEnquiries(root) == nil {
+			// The screen shows what was answered above the box. Nothing is
+			// shown here.
+			if e, _, err := getEnquiry(root, name, id); err == nil && !e.Waiting() {
+				return errBlocked{errors.New("somebody answered it already: read it with quilzo inbox show " + rest[0] + ", and add --again to write once more")}
+			}
 		}
 		if err := inboxAnswer(root, args[0], rest[0], text,
 			resolveCaller(root, "")); err != nil {
@@ -284,6 +314,12 @@ func cmdInbox(root string, args []string) error {
 		return nil
 	}
 	return inboxUsage()
+}
+
+// mayReadEnquiries says whether whoever asks may read what was sent through a
+// form, as the screens ask.
+func mayReadEnquiries(root string) error {
+	return authorise(root, resolveCaller(root, ""), auth.ActEditDraft, "/")
 }
 
 // visitorCanRead refuses a reply the visitor has no way to read. A
@@ -312,6 +348,12 @@ func visitorCanRead(root, name string) error {
 
 // inboxAnswer replies to or ends a conversation, as caller, and records it.
 func inboxAnswer(root, act, ref, text string, caller *Caller) error {
+	if name, id, ok := enquiryRef(ref); ok {
+		if act == "reply" && strings.TrimSpace(text) == "" {
+			return errMisused{errors.New("the answer is empty")}
+		}
+		return replyEnquiry(root, admin.Enquiry{Submission: form.Submission{Form: name, ID: id}}, text, caller)
+	}
 	name, id, err := splitConversation(ref)
 	if err != nil {
 		return err

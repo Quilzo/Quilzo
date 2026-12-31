@@ -165,6 +165,9 @@ func TestAPackageBringsItsBookings(t *testing.T) {
 	if s, _ = loadBookingSetup(root); s != nil {
 		t.Fatal("removed, the package's setup stays")
 	}
+	if at := shopZone(root)().String(); at != bookingExample().Zone {
+		t.Errorf("those made stand, and are shown by the clock of %s", at)
+	}
 
 	// By hand first: the package does not take it over.
 	if err := saveBookingSetup(root, bookingExample(), asAdmin("dana"), "setup"); err != nil {

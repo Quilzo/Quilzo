@@ -586,3 +586,13 @@ func changedNames(specs []string) []string {
 	}
 	return out
 }
+
+// aJob says whether this is a job of the site at work, or an assistant on
+// somebody's behalf, rather than a person or the assistant they are talking
+// with, whose every change they are asked about.
+//
+// Its run is asked too: a job started by hand acts with the role and the name
+// of whoever started it.
+func (c *Caller) aJob() bool {
+	return c.run != nil && !c.talk || strings.HasPrefix(c.Name, agent.PrincipalPrefix) || strings.HasPrefix(c.Actor, agent.PrincipalPrefix) && !c.talk
+}

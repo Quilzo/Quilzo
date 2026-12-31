@@ -104,7 +104,7 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 			lines = append(lines, fmt.Sprintf("%s asked the chatbot %s for a person. They are waiting in the Inbox.",
 				plural2(n, "A visitor", "visitors"), about))
 		case event.FormSubmitted:
-			lines = append(lines, fmt.Sprintf("%s sent through the form %s. They are under Forms.",
+			lines = append(lines, fmt.Sprintf("%s sent through the form %s. They are in the Inbox when there is an address to answer, and under Forms.",
 				plural2(n, "A form was", "forms were"), about))
 		case event.MemberRecordAdded:
 			lines = append(lines, fmt.Sprintf("%s to %s. They are under App data.",
@@ -118,6 +118,9 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was made", "bookings were made"), about))
 		case event.BookingCancelled:
 			lines = append(lines, fmt.Sprintf("%s for %s.", plural2(n, "A booking was cancelled", "bookings were cancelled"), about))
+		case event.ReviewLeft:
+			lines = append(lines, fmt.Sprintf("%s about %s. Read and answer it under Reviews.",
+				plural2(n, "A customer said how it was", "customers said how it was"), about))
 		case event.ApprovalWaiting:
 			// Which agent, never what it would do: a notice goes to a
 			// channel, and deciding is done signed in, under Approvals.

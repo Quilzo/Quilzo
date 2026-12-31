@@ -191,6 +191,7 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/.well-known/tdmrep.json", file: ".well-known/tdmrep.json"},
 		{path: AssetLinksPath, file: strings.TrimPrefix(AssetLinksPath, "/")},
 		{path: SecurityTxtPath, file: strings.TrimPrefix(SecurityTxtPath, "/")},
+		{path: ProofPath, file: strings.TrimPrefix(ProofPath, "/")},
 		// The speculation rules, which a static host cannot switch on by
 		// itself: the API is reached through a Speculation-Rules header and a
 		// bucket does not send one. Included anyway, because a host that can
@@ -203,6 +204,8 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/offline", file: "offline/index.html"},
 		{path: "/llms.txt", file: "llms.txt"},
 		{path: "/catalogue.json", file: "catalogue.json"},
+		{path: ProductsPath, file: strings.TrimPrefix(ProductsPath, "/")},
+		{path: ProductLinesPath, file: strings.TrimPrefix(ProductLinesPath, "/")},
 		{path: atomPath, file: strings.TrimPrefix(atomPath, "/")},
 		{path: jsonPath, file: strings.TrimPrefix(jsonPath, "/")},
 		{path: "/.well-known/agent-card.json", file: ".well-known/agent-card.json"},

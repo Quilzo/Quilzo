@@ -55,6 +55,11 @@ type Details struct {
 	At      time.Time `json:"at"`
 	// Source is where it was made: "web", or an agent's tool on the page.
 	Source string `json:"source,omitempty"`
+	// Page is where on the site it was made, and Token what whoever booked
+	// holds to see and cancel it: for the link in a letter to them. The
+	// calendar has the token only as a hash.
+	Page  string `json:"page,omitempty"`
+	Token string `json:"token,omitempty"`
 }
 
 // Booking is a booking as the admin sees it: when, and who.
@@ -183,9 +188,12 @@ func (b *Book) Window(s *Setup, now time.Time) ([]Busy, error) {
 
 // Reserve books a service at a time, if that time is still offered, and
 // keeps who booked it apart from the calendar. It answers the booking and
-// the token the visitor holds to see and cancel it, which is kept only as
-// a hash.
+// the token the visitor holds to see and cancel it.
 func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (Busy, string, error) {
+	return b.reserve(s, svc, start, now, d, nil)
+}
+
+func (b *Book) reserve(s *Setup, svc Service, start, now time.Time, d Details, hold *time.Time) (Busy, string, error) {
 	if s.Paused {
 		return Busy{}, "", ErrPaused
 	}
@@ -218,8 +226,8 @@ func (b *Book) Reserve(s *Setup, svc Service, start, now time.Time, d Details) (
 	start = start.UTC()
 	x := Busy{ID: start.Format("20060102") + "-" + hex.EncodeToString(raw), Service: svc.Name, Start: start,
 		Minutes: svc.Minutes, Until: start.Add(time.Duration(svc.Minutes+svc.Buffer) * time.Minute),
-		Token: tokenHash(token)}
-	d.ID, d.Service, d.Start, d.At = x.ID, svc.Name, start, now.UTC()
+		Token: tokenHash(token), Hold: hold}
+	d.ID, d.Service, d.Start, d.At, d.Token = x.ID, svc.Name, start, now.UTC(), token
 	// Who first, then when: a calendar entry with nobody behind it would be
 	// a time nobody can be told about, and details with no entry are swept
 	// up as stale.
@@ -310,6 +318,29 @@ func (b *Book) Cancel(id, token, by string, now time.Time) (Busy, error) {
 		return month[i], b.writeMonth(path, month)
 	}
 	return Busy{}, ErrNotFound
+}
+
+// ErrNotMissed is said when a booking cannot be one nobody came to.
+var ErrNotMissed = errors.New("that booking is cancelled, or not over yet")
+
+// Missed writes down that nobody came to a booking, or, with back, that they
+// did after all.
+func (b *Book) Missed(id string, back bool, now time.Time) (Busy, error) {
+	may := false
+	x, err := b.update(id, func(x *Busy) bool {
+		if may = x.Live() && !now.Before(x.Start); !may || back == (x.Missed == nil) {
+			return false
+		}
+		at := now.UTC()
+		if x.Missed = &at; back {
+			x.Missed = nil
+		}
+		return true
+	})
+	if err == nil && !may {
+		err = ErrNotMissed
+	}
+	return x, err
 }
 
 func (b *Book) detailsPath(id string) string { return filepath.Join(b.dir, "details", id+".json") }
@@ -405,7 +436,8 @@ func (b *Book) Erase(id, by string, now time.Time) error {
 }
 
 // Expire forgets bookings whose appointment ended longer ago than keep:
-// who made them, and then the time itself. It answers how many.
+// who made them, and then the time itself, which stays while money is owed
+// for it, or may still come. It answers how many.
 func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 	unlock, err := b.lock()
 	if err != nil {
@@ -428,6 +460,10 @@ func (b *Book) Expire(keep time.Duration, now time.Time) (int, error) {
 			if x.End().Before(cutoff) {
 				if err := os.Remove(b.detailsPath(x.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return gone, err
+				}
+				if x.Owed() && now.Sub(x.End()) < owedFor || x.Awaited(now) {
+					kept = append(kept, x)
+					continue
 				}
 				gone++
 				continue

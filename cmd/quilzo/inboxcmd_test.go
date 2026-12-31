@@ -218,7 +218,7 @@ func TestTheInboxScreenDoesNotSendAReplyNobodyCanRead(t *testing.T) {
 	if _, err := handoffStore(root).Open("help", id, "q", "hello", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	hooks := inboxHooks(root)
+	hooks := inboxHooks(root, sessionCaller)
 	if err := hooks.Reply("help", id, "Ada", "We will call"); err != nil {
 		t.Fatalf("a reply to a public chatbot's conversation was refused: %v", err)
 	}

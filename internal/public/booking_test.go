@@ -71,6 +71,7 @@ func getPage(st *Site, target string) *httptest.ResponseRecorder {
 func postTo(st *Site, target string, v url.Values) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, target, strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("User-Agent", "Mozilla/5.0")
 	r.RemoteAddr = "203.0.113.9:4000"
 	w := httptest.NewRecorder()
 	st.Handler().ServeHTTP(w, r)

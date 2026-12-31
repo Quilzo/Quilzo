@@ -99,9 +99,9 @@ You see only the screens you may use.
 | Place | What is in it |
 |---|---|
 | **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
-| **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
+| **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
-| **Activity** | Today, Approvals; Analytics, Get found, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
+| **Activity** | Today, Approvals; Analytics, Get found, Links, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
 Programme and Register have screens of their own beside them, for a team that
@@ -806,6 +806,61 @@ quilzo business set hours="Tue-Fri 7:00-15:30; Sat 8:00-13:00" phone="+44 113 49
 quilzo business check
 ```
 
+**What to do next.** Today has one suggestion a week, with its reason in your
+own figures: somebody who has waited two days for an answer, a page read ninety
+times with nothing to do at the end of it, a search nine people made and found
+nothing for. It is chosen by fixed rules and not by a model, it stays the same
+until Monday, and when nothing stands out it says so. **Not for us** leaves one
+out for three months and shows the next. On the machine:
+
+```sh
+quilzo next          # this week's
+quilzo next skip     # not for you, and the next one instead
+```
+
+**Where buyers came from.** Analytics says, for each kind of place, how many
+came and how many of them booked, wrote or went to pay: search, maps, an AI
+assistant, a social network, your newsletter, or nowhere that says so. Below
+ten buyers it draws no conclusion. There is no cookie: where somebody came from
+is held in memory for the day beside a number that is thrown away when it is
+over, and only the totals are kept. On Cloudflare, where the site sleeps between
+visitors, the day's memory is one file that the public side alone can read and
+no backup holds; the next day's first visitor clears it, or the site itself
+within a day. So somebody who looks today and books tomorrow counts for
+tomorrow's place, and one person who books twice and writes counts once.
+
+**A link for each thing you print.** On **Links**, give a poster, a card, a
+van or a partner a link of its own, such as `yours.example/go/window`, with its
+code to scan, as a picture or as a drawing a printer can make any size. It
+opens a page of your site and nothing else, and the page it opens can be
+changed after it is printed. You see how many came by each and what they did.
+
+```sh
+quilzo go add "Poster in the window" --to /book
+quilzo go code poster-in-the-window window.png
+quilzo go list
+```
+
+When somebody who came by a link or from a place that said so goes to pay, the
+order at Stripe carries that one word, and the latest orders on Payments show
+it.
+
+**Your products in shopping searches.** A shop with a catalogue and an `https`
+address has a list at `/products.xml` for Google, Microsoft, Meta and Pinterest,
+made from the live prices and stock each time it is read. A shop that delivers to
+the United States, Canada or Mexico, where ChatGPT's shopping takes products for
+now, has one for it as well, at `/products.jsonl`. Get found says how many products are in it,
+which are left out and what each lacks, such as a picture, and how to hand the
+address in. That is done once, with an account of your own, and a listing at
+Google is free. Say there what delivery and returns cost, as your own pages say
+it. Being listed is not a promise of being shown.
+
+Something another firm made has a number under its barcode. Put it in a field
+called `gtin` and its maker in one called `brand`, and shopping searches can set
+it beside the same thing from other shops. Something you make yourself needs
+neither. A listing passes on only the fields it names, so the one your catalogue
+is made from has to name these two as well; Get found says so when it does not.
+
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
 meant and a **Redirect it** button, and searches that found nothing. Analytics
@@ -822,10 +877,24 @@ A redirect that would make a loop is refused, and none is made without you.
 **A visitor's own assistant** can ask the site. `/ask?query=…` answers with the
 published pages that match, as data (NLWeb); `streaming=false` sends it as one
 document, and `mode=summarize` or `generate` adds the answer the site's question
-box gives, with its sources. The same is offered over MCP at `/mcp`, as one
-read-only tool called `ask`. It answers only from what any visitor may read. On a
+box gives, with its sources. The same is offered over MCP at `/mcp`, as a
+read-only tool called `ask`, with one for each of the things customers ask most
+that the site has: `business_details` for when you are open and where you are,
+`products` for what you sell, and `free_times` for when somebody can come. Each
+answers as your pages would at that minute and gives the page to book or buy on;
+none of them books, buys or gives the address of a checkout. They answer only
+from what any visitor may read. On a
 page, WebMCP marks the forms such an assistant may fill in: search, a question, a
 form, a booking.
+
+**In Claude and ChatGPT.** Anybody can add your site to their own Claude with
+the address `https://yours.example/mcp`, under Connectors. To have it found
+there by people who do not know the address, you hand it in: to Claude's
+directory with a paid plan, and to OpenAI, who check first who you are and take
+shops that sell things, not downloads or digital services. Get found has the
+steps, and a place for the word OpenAI gives you to show that the site is yours
+(`site.openai_proof`). Whether they take it, and when they name you, is theirs to
+say and nobody can promise it.
 
 **What automated readers may do.** You can say whether your pages may be used
 for search, for training a model and for summaries, each by itself, with
@@ -889,6 +958,39 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Test it** with questions and the pages that should answer them:
   `quilzo assistant eval NAME CASES.jsonl`.
 
+### Answering people
+
+The **Inbox**, under People, is everybody waiting for you in one list: what came
+through your forms from somebody who gave an address, and visitors who asked a
+chatbot for a person. Whoever has waited longest is on top, because the customer
+who waits is the one who buys elsewhere.
+
+Open one, write, and press **Send**. An enquiry is answered by mail in the
+business's name, and what they write back goes to the address you gave under
+[Your business](#being-found-by-customers). The answer is kept beside what they
+sent, so nobody answers it twice, and it goes when theirs does. If you rang them
+instead, press **I answered another way**. When somebody else answers while you
+are writing, yours is not sent: you are shown theirs, with your words still in
+the box. Without
+[mail](#the-mail-your-site-sends) the button opens your own mail program.
+
+**Suggest an answer** writes one from your published pages, with a greeting and
+your name around it, for you to finish. Where your pages do not answer, it says
+so and leaves the middle to you: it never makes up a price or a date. What they
+sent is read by a model only if the form tells people that one reads it, which
+it does once a job is let read its answers. Otherwise the pages are searched
+here and nothing is sent anywhere. A job's own draft is in the box already.
+
+```bash
+quilzo inbox
+quilzo inbox show enquiry/contact/3f9a1c22...
+quilzo inbox reply enquiry/contact/3f9a1c22... "Yes, from ten on Saturday."
+quilzo inbox reply enquiry/contact/3f9a1c22... "And on Sunday." --again   # answered once already
+```
+
+An enquiry is in the list for 30 days and stays under Forms for as long as the
+form keeps it. No job and no assistant can send an answer: a person does.
+
 ### Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here
@@ -905,7 +1007,7 @@ and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
 after it. They are radio buttons drawn as chips, so there is no script. A
 visitor books one and is shown it on the same page, from an address only they
-were given, with a calendar file to add and a button to cancel. The time is
+were given (with a deposit, on a page to pay it first), with a calendar file to add and a button to cancel. The time is
 checked again under a lock as it is booked, so two visitors cannot both get it.
 
 A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
@@ -914,8 +1016,44 @@ never reads. Names, addresses and telephone numbers are read on the Bookings
 screen and in `quilzo booking list`, and forgotten a set number of days after
 the appointment. `quilzo booking feed` makes a calendar address for the owner's
 phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own, deposits and
-recurring appointments are not here.
+one booking at a time; staff with calendars of their own and recurring
+appointments are not here.
+
+**A deposit.** Fewer people forget an appointment they have paid something
+towards. Give a service a deposit under **How the site takes bookings**, say in
+one line when it comes back, and [turn payments on](#taking-payments). From then
+on the page says what the deposit is and when it comes back before anybody
+books. Somebody who picks a time has it held for half an hour while they pay on
+Stripe's own page, which is told the booking's number and nothing else about
+them.
+
+- Paid, the time is theirs, and only then are you told of the booking and are
+  they written to. It shows within a few minutes of paying.
+- Not paid, the time is free again. Quilzo asks Stripe first, and holds on while
+  Stripe does not answer: not knowing is not the same as not paid. Bookings says
+  so while it lasts.
+- Paid by a bank that takes its time, the hold goes on for up to three days, and
+  never into the last day before the appointment.
+- Paid late, it is theirs all the same if the time is still free. If somebody
+  else has it by then, or you or they had called it off, the deposit goes back.
+  It is looked for up to two weeks after.
+- Paid twice, both screens say how many payments go back. If you had written
+  down that it was paid another way, Bookings asks whether that is the same
+  money before anything goes back.
+- Quilzo never moves money. A deposit you owe is on Today and on Bookings,
+  however long ago the appointment was, until you give it back at Stripe and
+  press **I have given it back**.
+- With payments off, nobody is asked for a deposit, bookings are taken without
+  one, and the screen says so.
+
+In the file, `"deposit": 1500` on a service is 15.00 in the setup's `currency`,
+and `deposit_terms` is the line about when it comes back. `quilzo booking paid
+ID` keeps a time whose deposit came another way, and `quilzo booking returned
+ID` writes down that you gave one back.
+
+**Somebody did not come.** Press **Did not come** beside a booking that is over,
+or run `quilzo booking missed ID`, and they are not asked how it was. Once they
+have said, what they said stays.
 
 A feature package can carry the setup as a `bookings` block beside its booking
 page, which is how an agent proposes a site that takes bookings: its card says
@@ -1004,6 +1142,96 @@ listing's conditions keep, not among the rows a page shows at once.
 An agent reads the posts through the listing (`run_listing`), writes one as
 a record, and proposes a blog for a site that has none with a package
 carrying a `blog` block.
+
+### Writing to customers
+
+**Letters**, under Data, are what a customer gets by themselves after they book
+or buy: that it is booked, a reminder the morning before, that it was called
+off, that it is paid, and thanks with a way to say how it was, the morning after
+a visit or a week after buying.
+The reminder is the one that fills empty chairs.
+
+They are off until somebody who may publish turns them on, and they need
+[mail](#the-mail-your-site-sends) and the site's own `https` address. Read each one on the screen,
+send yourself all five, change any of the words, or leave one out. `{when}`,
+`{what}`, `{where}` and the others there stand for the booking's own. The
+greeting, the dates and the buttons are in English for now; your own words can
+be in any language.
+
+- Nobody is written to about anything booked or bought before you turned them
+  on, except about a visit still to come: the reminder, that it is called off,
+  and thanks after it.
+- One address is told of at most three bookings it makes in a day, and reminded
+  of three for the same day, because it may be a stranger's. What somebody typed
+  as a note is never in a letter for the same reason. One that you call off is
+  always told of.
+- A mail server that is away is tried again, after a quarter of an hour and then
+  less and less often, for most of a day. The screen says how many could not be
+  sent, and Bookings marks whose letter has not gone while the visit is still to
+  come, so you can ring them.
+- A payment is thanked for when it was made with one of the site's own payment
+  links. A bank may take days: it is thanked for when it has gone through.
+- To write to a buyer, Quilzo reads their name and address from Stripe and keeps
+  neither.
+
+**Bring a friend.** The thank-you letter can end with a page to pass on, by a
+[link of your own](#being-found-by-customers), so you see how many come by it.
+Give a voucher code with it and the friend gets something off what you sell at a
+Buy button; it does nothing on a booking or its deposit. Once the code has ended,
+or has been used as often as it may, the letter leaves it out. Nobody is asked who they told, and nothing is
+given for telling: a list of who knows whom is about people who never agreed to
+be on one, and a prize brings people who want the prize.
+
+```bash
+quilzo letters                      # which are sent, and what each says
+quilzo letters test you@example.com
+quilzo letters on
+quilzo letters set before --subject "Tomorrow: {what}" --words "See you at {when}."
+quilzo letters friend on --to /shop --code WELCOME10
+```
+
+`quilzo serve` sends them. Without it running, put `quilzo letters send` in a
+timer.
+
+### What customers say
+
+The thank-you letter asks how it was, at most once in sixty days of the same
+person, however often they come. The link in it opens a page of your own
+site with five choices, a box for a few words and the name to show. What they
+say is on your site at once, wherever a page has a `reviews` section, with the
+average worked out from everybody's. They can come back to the same page to
+change it or take it back.
+
+Only somebody sent a link can say anything, once for each booking or order: a
+person who booked or bought here, and nobody else. Everybody is asked, and
+everybody is offered your listing on the map as well when you have given it under
+[Your business](#being-found-by-customers).
+
+On the **Reviews** screen you answer them, and your answer stands under theirs.
+The next customer reads how you deal with a complaint more closely than the
+complaint. Words that give somebody's private details away, or are abuse or an
+advert, can be kept off the page, with the name beside them; the page then says
+which, and the stars are still counted. When somebody changes what they said, you
+are told, and your answer is marked as from before it. A review cannot be taken off for being bad, because the law in
+many countries forbids it, and because a page of nothing but praise is not
+believed.
+
+```bash
+quilzo reviews
+quilzo reviews answer 3f9a1c22 "Thank you. We have a second fitter now."
+quilzo reviews hide 3f9a1c22 --because private
+```
+
+A site made before there were reviews, or with a layout of your own, may have no
+place for a `reviews` or a `business` section, and both screens say so. Choose
+your starter again under **Design**, or run `quilzo template use sections
+--force`: either keeps your words and replaces a layout of your own. To keep
+that one, whoever made it copies the parts with `s.reviews` and `s.business` from
+a starter's `page.html` into it.
+
+No stars are put in the data for search engines about the business itself:
+Google shows none that a business gathered about itself. What somebody said is
+kept without their address. Whoever asks to be left alone is not asked again.
 
 ### Keeping a newsletter
 
@@ -1142,6 +1370,29 @@ replaced by the live one, the next `quilzo pay sync` (or publish) makes live
 links and the test-mode ones stop being offered, and a link deleted in Stripe's
 dashboard comes back. A live link a test key cannot see is taken off the site
 and named, to be retired in Stripe's dashboard.
+
+With [Letters](#writing-to-customers) on, Quilzo reads the orders of the last four
+weeks by itself, to thank whoever paid. It keeps what was bought and when, with
+the link that asks how it was, and never a name, an address or a card.
+
+**Voucher codes.** A word a buyer types at the checkout for something off, for
+somebody new or to bring somebody back. Make one under **Payments**: a part of
+the price up to 90%, or an amount less than your cheapest product costs, with a
+last day and a number of uses if you like. Stripe counts it and stops it. The
+checkout shows a box for a code only while there is one to type, because an empty
+box sends people away to look for a code. Nothing on the site announces it: tell
+people, or ask the assistant to put it on a page. The assistant can see which
+codes there are and cannot make one, since a code is money.
+
+```bash
+quilzo pay voucher add WELCOME10 --off 10% --until 2027-01-31 --most 100
+quilzo pay voucher add FIVER --off 5.00 --in GBP
+quilzo pay voucher                        # how often each was used
+quilzo pay voucher stop WELCOME10
+```
+
+A restricted key has to be allowed to write Coupons and Promotion Codes for this,
+beside Prices, Products and Payment Links.
 
 ### Crypto: what Quilzo does and refuses
 
@@ -1504,6 +1755,11 @@ never over a file that is there. Each answers for every store:
 - **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
   note. The calendar holds no name. Kept `keep_days` after the appointment,
   30 by default.
+- **Reviews**, in `reviews/ID.json`: what they said, the name they gave with it,
+  and links they were sent and have not used, found by a keyed hash of the
+  address the question went to. Kept until they take it back or it is erased; a
+  link nobody used, 90 days. That somebody asked not to be asked again is kept as
+  a hash alone, because it is what keeps them from being asked.
 - **The newsletter**, in `newsletter/subscribers/ID.json`, the id a keyed
   hash of the address: the address, a name an import brought, and what they
   agreed to. Kept until they leave or are removed; a week, if they never
@@ -1527,7 +1783,7 @@ never over a file that is there. Each answers for every store:
 `person erase` erases each through the code that store's own command
 erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
-who made it, the address as `newsletter remove` takes it off, a member's
+who made it, a review with your answer to it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
 deletes it with its passkeys, recovery codes, sessions, posts, records and
 the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
@@ -2647,9 +2903,9 @@ the business of the people it concerns:
 
 What the job makes of a message goes beside it on the Forms screen, as a note,
 and goes when the message does. So does a run that was waiting for somebody
-about it. A drafted answer is a note with a Reply button
-that opens it in your own mail program, addressed and written, for you to read
-over and send. Nothing is sent from here.
+about it. A drafted answer is a note with an Answer button
+that opens it in the Inbox, for you to read over and send from there. Nothing is
+sent until you do.
 
 **What people keep in the app.** A job can start when somebody adds or changes
 [app data](#app-data-what-people-keep-in-your-apps), read that one record and
@@ -5973,7 +6229,8 @@ with somebody's connected account only by them.
 
 Callers from outside are kept to the same rule:
 
-- **The agent interface:** `quilzo_write` takes an `idempotency_key`. Sent again
+- **The agent interface:** `quilzo_write` and `quilzo_publish` take an
+  `idempotency_key`. Sent again
   within a day with the same key, operation and arguments, it answers as the
   first time did, and nothing is written twice. The same key with other
   arguments is refused as invalid params. A run's own writes through the
@@ -6427,6 +6684,8 @@ none: `quilzo help` lists every command with its options.
 | record your screen into the library | - | `quilzo studio` |
 | ask people something | Forms | `quilzo form` |
 | take bookings | Bookings | `quilzo booking` |
+| write to whoever booked or bought | Letters | `quilzo letters` |
+| ask how it was, and answer | Reviews | `quilzo reviews` |
 | list what is on | Records | `quilzo events` |
 | keep a blog | Records | `quilzo blog` |
 | send a newsletter | Newsletter | `quilzo newsletter` |
@@ -6440,6 +6699,8 @@ none: `quilzo help` lists every command with its options.
 | answer them yourself | Inbox | `quilzo inbox` |
 | run scripts of your own | Scripts | `quilzo site scripts` |
 | say who and where you are, and be found | Get found | `quilzo business` |
+| know what to do next | Today | `quilzo next` |
+| have a link and a code for each poster and card, and see what each brought | Links | `quilzo go` |
 | see what is read, and test two versions | Analytics, Experiments | `quilzo analytics`, `quilzo experiment` |
 | show a page differently by language or device | Personalisation | `quilzo personalise` |
 | look at an example | - | `quilzo demo` |

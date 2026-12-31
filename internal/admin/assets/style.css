@@ -3055,6 +3055,9 @@ details.files-list .table-wrap { margin-top: 12px; }
 details.files-list th:last-child, details.files-list td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A conversation: the reply is as wide as the thread above it, and ending
    the conversation sits apart from the reply, below a rule, outlined red. */
+.sent-lines { margin: 0; display: grid; gap: 12px; }
+.sent-lines dt { font: var(--label-md); color: var(--on-surface-variant); }
+.sent-lines dd { margin: 0; }
 form.conv-reply { max-width: 46rem; }
 form.conv-reply textarea { width: 100%; max-width: none; }
 form.conv-end { max-width: 46rem; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--outline-variant); }
@@ -3627,3 +3630,28 @@ td.job-notes { background: var(--surface-container-low); }
 .found-form:has([name="reach"]:is([value="visit"], [value="online"]):checked) .only-come { display: none; }
 .found-form .week { display: grid; grid-template-columns: max-content minmax(0, 22rem); gap: 8px 16px; align-items: center; }
 .found-form .week :is(label, input) { margin: 0; }
+
+/* Letters to customers: each as it arrives, in a frame of its own. */
+.letter-look { display: block; width: 100%; max-width: 640px; height: 30rem; border: 1px solid var(--outline-variant); border-radius: 12px; background: #f4f4f2; }
+
+/* Reviews: how many gave how much, and what was said as it was said. */
+.star-bars { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; max-width: 26rem; }
+.star-bars li { display: grid; grid-template-columns: 4.5rem 1fr 3rem; gap: 12px; align-items: center; }
+.star-bars meter { width: 100%; }
+.stars { color: var(--primary); letter-spacing: .08em; margin-inline-end: 8px; }
+.as-said { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Links: the code beside what came of it, black on white in either theme,
+   because a phone reads it off the screen too. */
+.link-card { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.link-card > div:last-child { flex: 1 1 18rem; min-width: 0; }
+.link-code { flex: none; width: 9rem; background: #fff; border-radius: var(--shape-sm); padding: 4px; }
+.link-code svg { display: block; width: 100%; height: auto; }
+.link-card code { overflow-wrap: anywhere; }
+
+/* This week's one suggestion, on Today: what to do, then why. */
+.next-card { background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--shape-lg); padding: 1.25rem 1.5rem; margin: 0 0 1.75rem; }
+.next-card h2 { margin: 0; font: var(--label-lg); }
+.next-card p { margin: .35rem 0 0; max-width: 62ch; }
+.next-card .next-title { font: var(--headline-sm); }
+.next-card .auto-controls { margin-top: 1rem; }

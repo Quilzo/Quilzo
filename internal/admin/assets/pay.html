@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>Payments</h1>
-<p class="lead">Sell what the catalogue lists through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
+<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}{{with .Status}}
@@ -8,9 +8,9 @@
 <h2 id="pay-on">On, through Stripe {{if .LiveKey}}<span class="tag tag-bad">live: real money</span>{{else}}<span class="tag tag-ok">test mode</span>{{end}}</h2>
 <p>Turned on by {{range $i, $b := .By}}{{if $i}} and {{end}}{{$b}}{{end}} on {{.At.Format "2 January 2006"}}.{{if .Options.ShipTo}} The checkout asks for a delivery address in {{range $i, $c := .Options.ShipTo}}{{if $i}}, {{end}}{{$c}}{{end}}.{{else}} The checkout asks for no delivery address.{{end}}</p>
 {{if .Catalogue}}<p class="notice bad">{{.Catalogue}}</p>{{else}}
-<p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}product is{{else}}products are{{end}} for sale, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
+<p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale, products and deposits on bookings together, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
 {{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
-<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice; Quilzo collects none of them.</p>
+<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With <a href="/letters">Letters</a> on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
 <div class="confirmactions">
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="sync"><button type="submit" class="btn-tonal">Bring the links up to date</button></form>
   <a href="/pay?orders=1">Show the latest orders</a>
@@ -24,8 +24,8 @@
 {{else}}<section aria-labelledby="pay-off">
 <h2 id="pay-off">Payments are off</h2>
 <ol>
-  <li>{{if .Key}}A Stripe key is set{{if .LiveKey}}, and it takes real money{{else}}, in test mode{{end}}.{{else}}Set a Stripe key. A <strong>restricted key</strong> is best, allowed only to write Prices, Products and Payment Links and to read Checkout Sessions: on the machine, <code>quilzo secret set stripe &lt; key.txt</code>, or <code>QUILZO_SECRET_STRIPE</code> in the environment.{{end}}</li>
-  <li>{{if .Catalogue}}{{.Catalogue}}{{else}}The catalogue lists {{.Offers}} {{if eq .Offers 1}}product{{else}}products{{end}} with a price.{{end}}</li>
+  <li>{{if .Key}}A Stripe key is set{{if .LiveKey}}, and it takes real money{{else}}, in test mode{{end}}.{{else}}Set a Stripe key. A <strong>restricted key</strong> is best, allowed only to write Prices, Products, Payment Links, Coupons and Promotion Codes and to read Checkout Sessions: on the machine, <code>quilzo secret set stripe &lt; key.txt</code>, or <code>QUILZO_SECRET_STRIPE</code> in the environment.{{end}}</li>
+  <li>{{if .Catalogue}}{{.Catalogue}}{{else}}{{.Offers}} {{if eq .Offers 1}}thing has{{else}}things have{{end}} a price: products in the catalogue, and deposits on bookings.{{end}}</li>
   <li>Ask for payments to be turned on. A second administrator approves it, because from then on a price on a page is a price somebody pays.</li>
 </ol>
 {{if and .Key (not .Catalogue)}}<form method="post" action="/pay/act" class="param-form">
@@ -37,20 +37,44 @@
 </form>{{end}}
 </section>{{end}}
 {{end}}
+{{if .CanVoucher}}<section aria-labelledby="pay-codes" class="card">
+<h2 id="pay-codes">Voucher codes</h2>
+<p>A word a buyer types at the checkout for something off. A good one is for somebody new, or to bring somebody back; one that is always there only lowers your price. The checkout shows a box for a code only while there is one to type.</p>
+{{if .VouchersError}}<p class="notice bad">{{.VouchersError}}</p>{{end}}
+{{if .Vouchers}}<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Code</th><th scope="col">Takes off</th><th scope="col">Last day</th><th scope="col">Used</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>{{range .Vouchers}}<tr>
+    <td><strong>{{.Code}}</strong>{{if .Ended}} <span class="tag tag-warn">ended</span>{{end}}{{with .NotOn}}<br><span class="hint">It would leave too little to pay for {{.}}, so the checkout there takes no code.</span>{{end}}</td>
+    <td>{{.Off}}</td><td>{{if .Until}}{{.Until}}{{else}}<span class="hint">none</span>{{end}}</td>
+    <td>{{if lt .Used 0}}<span class="hint">not known</span>{{else}}{{.Used}}{{if .Most}} of {{.Most}}{{end}}{{end}}</td>
+    <td><form method="post" action="/pay/act"><input type="hidden" name="do" value="voucher-stop"><input type="hidden" name="code" value="{{.Code}}"><button type="submit" class="btn-text">Stop<span class="visually-hidden"> {{.Code}}</span></button></form></td>
+  </tr>{{end}}</tbody></table></div>{{end}}
+<details{{if not .Vouchers}} open{{end}}><summary>Make a code<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/pay/act" class="param-form">
+  <input type="hidden" name="do" value="voucher">
+  <label for="v-code">The word people type {{template "req"}}</label><input id="v-code" name="code" required maxlength="30" pattern="[A-Za-z0-9\-]{3,30}" placeholder="WELCOME10" autocapitalize="characters">
+  <label for="v-off">What it takes off {{template "req"}}</label><input id="v-off" name="off" required maxlength="12" placeholder="10%" aria-describedby="v-off-hint">
+  <span class="hint" id="v-off-hint">10% of the price, at most 90%, or an amount such as 5.00. On something paid every month it comes off the first payment. Deposits take no code.</span>
+  <label for="v-in">An amount is in</label><input id="v-in" name="currency" value="{{.Currency}}" maxlength="3" pattern="[A-Za-z]{3}" autocapitalize="characters">
+  <label for="v-until">Its last day</label><input id="v-until" name="until" type="date">
+  <label for="v-most">How many times it can be used</label><input id="v-most" name="most" type="number" min="1" max="1000000" placeholder="Any number">
+  <div class="auto-controls"><button type="submit">Make this code</button></div>
+</form></details>
+</section>{{end}}
 {{if .ShowOrders}}<section aria-labelledby="pay-orders">
 <h2 id="pay-orders">Latest orders</h2>
 <p class="hint">Read from Stripe just now, and not kept here. Who looked is recorded; what they saw is not.</p>
 {{if .OrdersError}}<p class="notice bad">{{.OrdersError}}</p>{{else if .Orders}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">When</th><th scope="col">Total</th><th scope="col">Product</th><th scope="col">Buyer</th><th scope="col">Deliver to</th></tr></thead>
+  <thead><tr><th scope="col">When</th><th scope="col">Total</th><th scope="col">Product</th><th scope="col">Buyer</th><th scope="col">Deliver to</th><th scope="col">Came from</th></tr></thead>
   <tbody>{{range .Orders}}<tr>
     <td class="when">{{.At.Format "2 Jan 15:04"}}</td>
     <td>{{.Total}}{{if not .Paid}} <span class="tag tag-warn">not paid</span>{{end}}</td>
     <td>{{if .Offer}}<code>{{.Offer}}</code>{{else}}<span class="hint">another link</span>{{end}}</td>
     <td>{{.Name}}{{if .Email}}<div class="hint">{{.Email}}</div>{{end}}</td>
-    <td>{{.Ship}}</td>
+    <td>{{.Ship}}</td><td>{{paidFrom .From}}</td>
   </tr>{{end}}</tbody>
 </table></div>{{else}}<p>No completed checkouts yet.</p>{{end}}
 </section>{{end}}
-<p class="hint">On the machine: <code>quilzo pay</code>, <code>pay enable stripe --ship-to GB</code>, <code>pay sync</code>, <code>pay orders</code>, <code>pay disable</code>.</p>
+<p class="hint">On the machine: <code>quilzo pay</code>, <code>pay enable stripe --ship-to GB</code>, <code>pay sync</code>, <code>pay voucher</code>, <code>pay orders</code>, <code>pay disable</code>.</p>
 {{end}}
 {{template "foot" .}}

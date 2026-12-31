@@ -678,6 +678,26 @@
     </div>
   </div>
 </section>
+{% end %}{% end %}{% if s.reviews %}{% if s.reviews.average %}
+<section class="section {{ s.reviews.tone }}{% if s.reviews.backdrop_on %} surface-media{% end %}" id="{{ s.id | default:reviews }}">{% if s.reviews.backdrop_on %}{% if s.reviews.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.reviews.backdrop_image %}<img src="{{ s.reviews.backdrop_url }}"{% if s.reviews.backdrop_url_srcset %} srcset="{{ s.reviews.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.reviews.backdrop_poster %}<img src="{{ s.reviews.backdrop_poster }}"{% if s.reviews.backdrop_poster_srcset %} srcset="{{ s.reviews.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.reviews.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.reviews.backdrop_poster %} poster="{{ s.reviews.backdrop_poster }}"{% end %}><source src="{{ s.reviews.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.reviews.title | default:What customers say }}</h2>
+      {% if s.reviews.intro %}<p class="lead">{{ s.reviews.intro }}</p>{% end %}
+      <p class="reviews-sum"><span class="reviews-stars" aria-hidden="true">{{ s.reviews.stars }}</span> <strong>{{ s.reviews.average }} out of 5</strong>, from {{ s.reviews.from }}</p>
+    </div>
+    <ul class="reviews">{% for r in s.reviews.rows %}
+      <li class="review">
+        <p><span class="reviews-stars" aria-hidden="true">{{ r.stars }}</span> <span class="reviews-told">{{ r.out_of }}</span></p>
+        {% if r.words %}<blockquote>{% for p in r.words %}<p>{{ p }}</p>{% end %}</blockquote>{% end %}
+        {% if r.hidden %}<p class="muted">{{ r.hidden }}</p>{% end %}
+        <p class="reviews-who"><strong>{{ r.who }}</strong><br>{{ r.what }}, {{ r.when }}</p>
+        {% if r.answer %}<div class="reviews-answer"><p><strong>{{ r.by }} answered</strong></p>{% for p in r.answer %}<p>{{ p }}</p>{% end %}</div>{% end %}
+      </li>{% end %}
+    </ul>
+    <p class="muted">Each is from somebody who booked or bought here. Every one is counted, whatever it says.</p>
+  </div>
+</section>
 {% end %}{% end %}{% if s.newsletter %}
 <section class="section {{ s.newsletter.tone }}{% if s.newsletter.backdrop_on %} surface-media{% end %}" id="newsletter">{% if s.newsletter.backdrop_on %}{% if s.newsletter.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.newsletter.backdrop_image %}<img src="{{ s.newsletter.backdrop_url }}"{% if s.newsletter.backdrop_url_srcset %} srcset="{{ s.newsletter.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_poster %}<img src="{{ s.newsletter.backdrop_poster }}"{% if s.newsletter.backdrop_poster_srcset %} srcset="{{ s.newsletter.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.newsletter.backdrop_poster %} poster="{{ s.newsletter.backdrop_poster }}"{% end %}><source src="{{ s.newsletter.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">

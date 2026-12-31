@@ -133,6 +133,13 @@ type Link struct {
 	// which a link is. Empty on a link made before modes were kept; see
 	// InMode.
 	Mode string `json:"mode,omitempty"`
+	// Charged is the amount the provider was given, where it counts a
+	// currency another way than the world does (charged). A link of such a
+	// currency without it was made before that was known, and sells at a
+	// hundredth or a hundred times its price.
+	Charged int64 `json:"charged,omitempty"`
+	// Codes says that its checkout has a box for a voucher code.
+	Codes bool `json:"codes,omitempty"`
 	// Retired is when it stopped selling; zero while it sells.
 	Retired time.Time `json:"retired,omitempty"`
 }
@@ -175,11 +182,17 @@ func (b *Book) Live(o Offer) (Link, bool) {
 		return Link{}, false
 	}
 	for _, l := range b.Links {
-		if l.Live() && l.Offer == o {
+		if l.Live() && l.Offer == o && l.right() {
 			return l, true
 		}
 	}
 	return Link{}, false
+}
+
+// right says that a link charges what its offer says.
+func (l Link) right() bool {
+	n, err := charged(l.Amount, l.Currency)
+	return err == nil && (n == l.Amount || n == l.Charged)
 }
 
 // had is how many links the book holds for an offer, retired ones too.
@@ -225,7 +238,7 @@ func (b *Book) Plan(offers []Offer) (missing []Offer, retire []Link) {
 	}
 	if b != nil {
 		for _, l := range b.Links {
-			if l.Live() && !want[l.Offer] {
+			if l.Live() && (!want[l.Offer] || !l.right()) {
 				retire = append(retire, l)
 			}
 		}
@@ -353,6 +366,9 @@ type Order struct {
 	// what that link sold, when the book names it.
 	Link  string `json:"link,omitempty"`
 	Offer string `json:"offer,omitempty"`
+	// From is what the site sent with the buyer: the kind of place they came
+	// from, a word and nothing about them, or the booking it is a deposit on.
+	From string `json:"from,omitempty"`
 	// The buyer, and where it goes: the shop's to read, not this program's
 	// to keep.
 	Name  string `json:"name,omitempty"`
@@ -371,8 +387,10 @@ type Options struct {
 	// Done is what the checkout says once somebody has paid.
 	Done string `json:"done,omitempty"`
 
-	// had is how many links the book has held for the offer being made.
-	had int
+	// had is how many links the book has held for the offer being made, and
+	// codes the voucher codes a buyer may have to type (WithCodes).
+	had   int
+	codes []Voucher
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -408,6 +426,17 @@ type Provider interface {
 	// key it holds: active, in its account and in its mode.
 	Selling(ctx context.Context) (map[string]bool, error)
 	Orders(ctx context.Context, limit int) ([]Order, error)
+	// OrdersSince is every completed checkout since a time.
+	OrdersSince(ctx context.Context, since time.Time) ([]Order, error)
+	// PaidThrough is the completed checkouts of one link since a time.
+	PaidThrough(ctx context.Context, l Link, since time.Time) ([]Order, error)
+	// MakeVoucher makes a code, StopVoucher ends one, Used is how often one
+	// was, and TakeCodes gives a link's checkout the box to type one in, or
+	// takes it away (voucher.go).
+	MakeVoucher(ctx context.Context, v Voucher, had int) (Voucher, error)
+	StopVoucher(ctx context.Context, v Voucher) error
+	Used(ctx context.Context, v Voucher) (times int, active bool, err error)
+	TakeCodes(ctx context.Context, l Link, on bool) error
 }
 
 // Sync makes the book match what the catalogue offers: a link for every
@@ -482,6 +511,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		b.Retire(l.Ref, now)
 		retired = append(retired, l)
 	}
+	failed = append(failed, b.takeCodes(ctx, p, opts)...)
 	if len(failed) > 0 {
 		shown := failed
 		if len(shown) > 5 {

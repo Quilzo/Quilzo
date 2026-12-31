@@ -688,6 +688,8 @@ type Submission struct {
 	// Notes are what the site's jobs made of it, kept beside it and gone
 	// with it (note.go).
 	Notes []Note `json:"notes,omitempty"`
+	// Replies are what was answered, kept and gone the same way.
+	Replies []Reply `json:"replies,omitempty"`
 	// data are the files' bytes, from arrival until Put writes them.
 	data map[string][]byte
 }

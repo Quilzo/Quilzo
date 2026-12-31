@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -42,6 +43,9 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		tool := "quilzo_read"
 		if writes {
 			tool = "quilzo_write"
+			if i := slices.IndexFunc(srv.Operations(), func(o mcp.Operation) bool { return o.Name == op && o.Publishes }); i >= 0 {
+				tool = "quilzo_publish"
+			}
 		}
 		call := map[string]any{"operation": op, "arguments": args}
 		// A write is sent with its step's key, so a step asking again for

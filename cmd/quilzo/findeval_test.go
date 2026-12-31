@@ -94,6 +94,7 @@ func TestFindLeadsEverydayTasksToTheirOperation(t *testing.T) {
 		}
 		if len(led) == 0 || led[0] != task.op {
 			wrong++
+			t.Logf("%q led to %v first, not %s", task.ask, led[:min(1, len(led))], task.op)
 			if !slices.Contains(led[:min(3, len(led))], task.op) {
 				t.Errorf("%q led to %v, without %s among the first three", task.ask, led[:min(3, len(led))], task.op)
 			}

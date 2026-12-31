@@ -245,7 +245,7 @@ func serveAdmin(root string, run adminRun) error {
 	// shows what is in it and does not write manifests, because declaring one
 	// is an administrative act better done where a diff is in front of you.
 	signedIn := sessionCaller
-	srv.Inbox = inboxHooks(root)
+	srv.Inbox = inboxHooks(root, signedIn)
 	srv.Members = membersHooks(root)
 	srv.Boards = boardsHooks(root)
 	srv.MemberRecords = memberRecordsHooks(root)
@@ -266,6 +266,10 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Found = foundHooks(root, signedIn)
+	srv.Letters = lettersHooks(root, signedIn)
+	srv.Links = linksHooks(root, signedIn)
+	srv.Next = nextHooks(root, signedIn)
+	srv.Reviews = reviewsHooks(root, signedIn)
 	srv.Mail = mailHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	srv.Push = pushHooks(root, signedIn)
@@ -715,6 +719,14 @@ func serveAdmin(root string, run adminRun) error {
 	// timer; how it is going is kept where status and posture read it, and
 	// a failure is not written to the log it is failing to send.
 	go upkeep.Run(upkeepCtx, StreamEvery, func(upkeep.Job, int, error) {}, streamJob(root))
+	// A deposit somebody is paying shows within minutes of it, so it has a
+	// quicker timer too. With none waited for it reads the calendar and asks
+	// nobody anything.
+	go upkeep.Run(upkeepCtx, DepositsEvery, func(_ upkeep.Job, _ int, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  %sdeposits: %v%s\n", noteDim, err, noteReset)
+		}
+	}, depositsJob(root))
 	go upkeep.Run(upkeepCtx, upkeep.Every, func(j upkeep.Job, n int, err error) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  %s%s: %v%s\n", noteDim, j.Name, err, noteReset)
@@ -750,6 +762,8 @@ func serveAdmin(root string, run adminRun) error {
 	// (agenttriggers.go): each on its sponsor's authority, checked when it
 	// starts.
 	go runTriggers(upkeepCtx, root, dispatcher{
+		// And whoever booked or cancelled written to (letterscmd.go).
+		booked:  lettersSoon(upkeepCtx, root, func(err error) { fmt.Fprintf(os.Stderr, "  %s%v%s\n", noteDim, err, noteReset) }),
 		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
 		runner:  func() *Caller { return resolveCaller(root, flagToken) },
 		workers: mustConfig(root).Int("agents.trigger_runs"),
@@ -1565,6 +1579,13 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// visitor's browser gets it, against the page the site renders, once a
 	// day, while the site takes payments.
 	jobs = append(jobs, pageWatchJob(root, tplDir))
+	// And deposits on bookings, before the letters that wait for them.
+	jobs = append(jobs, depositsJob(root))
+	// And the box for a voucher code, taken off the checkouts when the last
+	// code there is to type in it has ended.
+	jobs = append(jobs, vouchersJob(root))
+	// And letters to customers, those that fall due by the clock.
+	jobs = append(jobs, lettersJob(root))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)
@@ -1620,6 +1641,12 @@ func retentionJob(root string) (upkeep.Job, bool) {
 				if err != nil {
 					return gone, err
 				}
+			}
+			// Links that ask how it was, whether or not letters still go.
+			links, rerr := saidStore(root).Expire(now)
+			gone += links
+			if rerr != nil {
+				return gone, rerr
 			}
 			set, lerr := loadForms(root)
 			if lerr != nil || set == nil || len(set.Forms) == 0 {

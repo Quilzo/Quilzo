@@ -267,7 +267,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Ref": reads, "Commit": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
 		"Security": reads, "Crawl": reads, "Fonts": reads, "ArtColours": reads, "Background": reads, "BackgroundDark": reads, "ThemeColour": reads,
 		"Stylesheet": reads, "BaseURL": reads, "Redirects": reads, "Locales": reads, "Listings": reads,
-		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads,
+		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads, "Zone": reads, "Links": reads, "Till": reads, "SellsTo": reads, "OpenAIProof": reads, "Reviews": reads,
 		"UCP": reads, "AgentCard": reads, "StampKey": reads, "ToolsOff": reads, "ToolsTrial": reads,
 		"IconStyle": reads, "Scheme": reads, "Share": reads, "Offline": reads, "OfflineForms": reads, "Media": reads,
 		"Icon": reads, "IconMaskable": reads, "IconInitial": reads, "Screenshots": reads,
@@ -284,7 +284,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 	// Within what is swapped, what each part is.
 	parts := map[string]map[string]string{
 		"Forms":      {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
-		"Bookings":   {"Setup": reads, "Book": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
+		"Bookings":   {"Setup": reads, "Deposit": reads, "Book": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},

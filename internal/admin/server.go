@@ -380,6 +380,17 @@ type Server struct {
 	Found *FoundHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
+	// Letters are what customers are sent by themselves. Nil shows the
+	// screen saying so.
+	Letters *LetterHooks
+	// Links are the owner's own short links, with their codes. Nil shows
+	// the screen saying so.
+	Links *LinkHooks
+	// Next is this week's one suggestion. Nil shows none.
+	Next *NextHooks
+	// Reviews are what customers say, and the owner's answers. Nil shows
+	// the screen saying so.
+	Reviews *ReviewHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -787,7 +798,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		// plural is a count with its noun: "1 advisory", "8 advisories".
-		"plural": countOf,
+		"plural":   countOf,
+		"paidFrom": public.PaidFrom,
 		// fixparts splits a fix into the command to run and the words
 		// after its shell comment, so the words are read as words.
 		"fixparts": fixParts,
@@ -1902,6 +1914,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/today/start", s.handleTodayStart)
 	mux.HandleFunc("/today/ask", s.handleTodayAsk)
 	mux.HandleFunc("/today/pin", s.handleTodayPin)
+	mux.HandleFunc("/today/not", s.handleTodayNot)
 	mux.HandleFunc("/approvals", s.handleApprovals)
 	mux.HandleFunc("/research", s.handleResearch)
 	mux.HandleFunc("/research/", s.handleResearch)
@@ -1919,6 +1932,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
+	mux.HandleFunc("/reviews", s.handleReviews)
+	mux.HandleFunc("/reviews/do", s.handleReviewsDo)
+	mux.HandleFunc("/links", s.handleLinks)
+	mux.HandleFunc("/links/do", s.handleLinksDo)
+	mux.HandleFunc("/links/code", s.handleLinkCode)
+	mux.HandleFunc("/letters", s.handleLetters)
+	mux.HandleFunc("/letters/do", s.handleLettersDo)
+	mux.HandleFunc("/letters/look", s.handleLettersLook)
 	mux.HandleFunc("/newsletter", s.handleNewsletter)
 	mux.HandleFunc("/newsletter/act", s.handleNewsletterAct)
 	mux.HandleFunc("/newsletter/export.csv", s.handleNewsletterExport)
@@ -1952,6 +1973,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/boards/act", s.handleBoardsAct)
 	mux.HandleFunc("/members/act", s.handleMembersAct)
 	mux.HandleFunc("/inbox/act", s.handleInboxAct)
+	mux.HandleFunc("/inbox/enquiry", s.handleEnquiryAct)
 	mux.HandleFunc("/inbox/", s.handleConversation)
 	mux.HandleFunc("/assistants", s.handleAssistants)
 	mux.HandleFunc("/assistants/", s.handleAssistant)

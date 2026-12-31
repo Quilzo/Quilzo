@@ -23,7 +23,7 @@ export const STORE = '/app/.quilzo/';
 // to what the confined site may write on a computer (siteWritable), and the box
 // its records for the log wait in.
 export const FRONT = ['submissions', 'boards', 'members', 'memberdata', 'handoff', 'analytics', 'shield', 'fediverse',
-  'usage', 'webhook-deliveries', 'tmp', 'bookings', 'newsletter', 'events/site', 'gaps', 'chatact', 'logbox'];
+  'usage', 'webhook-deliveries', 'tmp', 'bookings', 'newsletter', 'reviews', 'events/site', 'gaps', 'chatact', 'logbox'];
 const kept = FRONT.map((d) => STORE + d);
 export const isFronts = (p) => kept.some((d) => p === d || p.startsWith(d + '/'));
 
@@ -33,10 +33,10 @@ export const isFronts = (p) => kept.some((d) => p === d || p.startsWith(d + '/')
 // and the description of each picture and file in the library.
 export const GIVEN = ['agents.json', 'assistants.json', 'audit.key', 'boards.json', 'bookings.json', 'business.json', 'config.json',
   'credentials.key', 'design-published', 'environments.json', 'experiments.json', 'fediverse-key.pem', 'forms.json',
-  'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'listings.json', 'locales.json', 'mail.json',
+  'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'links.json', 'listings.json', 'locales.json', 'mail.json',
   'memberdata.json', 'menus.json', 'newsletter.key', 'parameters.json', 'pay/links.json', 'pay/pay.json',
   'personalise.json', 'profile.json', 'provenance.crt', 'provenance.json', 'provenance.key', 'providers.json',
-  'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'scripts.json', 'secrets.json', 'shares.json',
+  'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'reviews.json', 'scripts.json', 'secrets.json', 'shares.json',
   'webhooks.json'];
 const given = new Set(GIVEN.map((f) => STORE + f));
 const TEMPLATE = /^\/app\/templates\/(?!.*\.tmp)/, SIDECAR = /^\/app\/\.quilzo\/media\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\.json$/;
@@ -249,11 +249,13 @@ export function confined(ops, piece) {
 // How soon the office is told of what a visitor did, by where it was written.
 // An agent somebody is waiting for starts at once; what staff are told of, and
 // agents that start by themselves, within a minute, and then every ten at the
-// most, so that a busy form does not keep the office up all day; the log's box
+// most, so that a busy form does not keep the office up all day; a booking,
+// whose deposit only the office can see paid, in two; the log's box
 // within the hour. While the office is awake it looks by itself.
 const TELL = [
   { dir: STORE + 'chatact/', after: 0, every: 5_000 },
   { dir: STORE + 'events/site/', after: 60_000, every: 600_000 },
+  { dir: STORE + 'bookings/calendar/', after: 120_000, every: 300_000 },
   { dir: STORE + 'logbox/', after: 3_600_000, every: 3_600_000 },
 ];
 

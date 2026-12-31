@@ -158,6 +158,12 @@ func Decimals(currency string) int {
 	return 2
 }
 
+// Major is an amount as somebody types it, without its currency: 12.50.
+func Major(amount int64, currency string) string {
+	s, _, _ := strings.Cut(Format(amount, currency), " ")
+	return s
+}
+
 // ValidCurrency reports whether a currency is one ISO 4217 lists.
 func ValidCurrency(c string) bool { _, ok := currencies[c]; return ok }
 

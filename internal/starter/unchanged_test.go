@@ -188,7 +188,7 @@ func sampleAsItWas(st Template) map[string]any {
 	var kept []any
 	for _, s := range st.Sample["sections"].([]any) {
 		sec := s.(map[string]any)
-		if sec["component"] == nil && sec["app_data"] == nil && sec["business"] == nil {
+		if sec["component"] == nil && sec["app_data"] == nil && sec["business"] == nil && sec["reviews"] == nil {
 			kept = append(kept, s)
 		}
 	}
@@ -199,7 +199,7 @@ func sampleAsItWas(st Template) map[string]any {
 // descriptionBefore is the sections sample's description as it was, which
 // counted the kinds of section and was out of date by four when the
 // component section made it five; and the component section is new to the
-// sample, as the app_data and business sections are after it. Each is put back before its
+// sample, as the app_data, business and reviews sections are after it. Each is put back before its
 // hash is compared.
 const descriptionBefore = "One layout, twenty-four kinds of section, arranged by the content rather than the markup."
 
@@ -546,10 +546,11 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 }
 
 // Every rule the opt-in sheet adds selects a class only a page that asked
-// for a backdrop, a card picture, a component or a business's details carries,
+// for a backdrop, a card picture, a component, a business's details or its
+// reviews carries,
 // so no other page is restyled.
 func TestTheOptInRulesTouchOnlyWhatOptsIn(t *testing.T) {
-	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours)\b`)
+	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer)\b`)
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(Backdrops(), "")
 	for _, sel := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(css, -1) {
 		head := strings.TrimSpace(sel[1])

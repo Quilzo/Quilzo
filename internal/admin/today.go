@@ -183,6 +183,16 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(n, "Visitor waiting for a reply", "Visitors waiting for a reply", "/inbox", false)
 		}
 	}
+	// Money somebody is owed.
+	if visible["bookings"] && s.Bookings != nil && s.Bookings.Unsettled != nil {
+		if list, err := s.Bookings.Unsettled(); err == nil {
+			n := 0
+			for _, b := range list {
+				n += b.When.ToGiveBack()
+			}
+			add(n, "Deposit to give back", "Deposits to give back", "/bookings", true)
+		}
+	}
 	// The person's own connected accounts that stop working within the
 	// week, or have: said here, before a post an agent makes with one
 	// fails, rather than after.
@@ -258,6 +268,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "today.html", map[string]any{
 		"Glance":  s.glance(p, visible, now),
+		"Next":    s.nextFor(p),
 		"Message": r.URL.Query().Get("m"),
 		"CanAsk":  s.askAllowed(p), "Answer": answer, "Views": views, "CanKeep": canKeep,
 		"Title": "Today", "Nav": "today", "Principal": p,

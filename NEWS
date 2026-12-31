@@ -4,8 +4,11 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
-Unreleased
-==========
+0.5.0 (2026-12-31)
+==================
+
+What brings customers, and brings them back: being found, being booked and
+paid, being written to and being believed.
 
 ** Say once who and where you are, when you are open and how to reach you, on
    the new Get found screen, and every page that shows it has it: a holiday's
@@ -14,6 +17,42 @@ Unreleased
    customers never has their street shown.
 ** Get found says what stands between your site and the people who would buy
    from you, the most useful first, each with why and a button to mend it.
+** Whoever books or buys is written to, once you turn Letters on: booked, a
+   reminder the morning before, called off, paid, and thanks.  Each can be read,
+   changed and sent to yourself first.
+** Customers say how it was, by a link in the thank-you letter, and a reviews
+   section shows it with the average.  Only somebody who booked or bought can
+   say so, once for each; a regular is asked once in sixty days.  None can be
+   taken off for being bad, and your answer stands under each.
+** The Inbox has everybody waiting for you in one list, form enquiries too, the
+   longest wait on top.  Answer by mail from there, with a suggestion from your
+   own pages; what was answered is kept, so nobody answers twice.
+** A chatbot can say when you are open and where you are, from Your business.
+** Today says the one thing most worth doing this week, with its reason in your
+   own figures.  It is chosen by fixed rules, stays until Monday, and says so
+   when nothing stands out.
+** See where buyers came from, not only visitors: search, maps, an AI
+   assistant, a social network, or a link of your own.  Still no cookie.
+** Links: one for each poster, card or van, with a code to scan, and what each
+   brought.  What it opens can be changed after it is printed.
+** Ask for a deposit when somebody books.  The time is held for half an hour
+   while they pay on Stripe's own page, is theirs once they have, and is free
+   again if they do not.  When one has to go back, Today says so until you have
+   done it.
+** Voucher codes for the checkout, made on the Payments screen: 10% off, or an
+   amount, until a day or for so many uses.
+** The thank-you letter can offer a page to pass on to a friend, with a code
+   for them if you like, and Links counts who comes by it.
+** Your products are in the lists that Google's free listings, Microsoft, Meta
+   and Pinterest read, and ChatGPT's for a shop that delivers to the United
+   States, Canada or Mexico, always with the price and stock your pages show.
+   Get found says which product is left out and what it lacks.
+** Somebody's own Claude or ChatGPT can ask your site when you are open, what
+   you sell and when you have a free time.  It is given the page to book or buy
+   on, and does neither itself.  Get found says how to put your site forward
+   there.
+** Each product's page tells search engines its picture, maker and barcode
+   number as well as its price.
 ** The assistant knows how a business runs: finding customers, being found by
    search, maps and AI assistants, prices, keeping people, cash and risk.  Ask
    it what you should charge, or why sales are down.
@@ -23,12 +62,23 @@ Unreleased
    is not put in, and it says so.  You can still write any quote yourself.
 ** When a model is not asked because its allowance or credit is used up, or its
    key is not accepted, that is what you are told, with when it is asked again.
+** `quilzo person` finds, exports and erases what somebody said in a review, and
+   an export has what you answered them.
+** A price in Icelandic kronur, Ugandan shillings or Malagasy ariary is charged
+   as it is written.  Stripe counts those three in its own way, and until now a
+   link charged a hundredth of the first two.  Links made before are replaced at
+   the next sync.
+** A job of the site cannot do what a person has to decide, whoever started it.
 ** Whoever the log's writer refuses is told why.  A site under an account that
    may not write to the log was sometimes told of a broken connection.
 ** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,
    newsletters and alerts.  Until now none left it.
 ** Settings has Mail: name your mail server and send yourself a test.
    `quilzo mail` does the same.  It was a file written by hand.
+** An update of a Quilzo online takes over at once.  Cloudflare let the old one
+   go on for up to five minutes, and it was the one asked whether the update
+   works; a new sign-in link was not known until then.  And one that had
+   published nothing yet could not be updated at all.
 
 
 0.4.1 (2026-12-28)

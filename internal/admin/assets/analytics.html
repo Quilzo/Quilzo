@@ -27,12 +27,22 @@
   prefetched page opens without asking the server again — so it is counted as
   prefetched, not as a view. Most prefetched pages are then opened.</p>{{end}}
 
+<section aria-labelledby="buyers"><h2 id="buyers">Where buyers came from</h2>
+{{if .Buyers}}{{if .BuyersSay}}<p class="lead">{{.BuyersSay}}</p>{{else}}<p>Too few have booked, written or gone to pay to say where buyers come from: it takes {{.Enough}}. So far:</p>{{end}}
+<div class="table-wrap"><table><thead><tr><th scope="col">Came from</th><th scope="col">Visitor-days</th><th scope="col">Booked</th><th scope="col">Wrote</th><th scope="col">Went to pay</th></tr></thead><tbody>
+{{range .Buyers}}<tr><th scope="row">{{.Title}}</th><td>{{.Visitors}}</td><td>{{.Booked}}</td><td>{{.Wrote}}</td><td>{{.Paying}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="hint">Each is counted for the first place that said so that day, and forgotten with it, so somebody who looks today and books tomorrow
+  counts for tomorrow’s. Most of “nowhere that says so” is people who typed the address or came from an app or a piece of paper.
+  <a href="/links">A link of its own</a> for each poster, card and map listing tells them apart.</p>
+{{else}}<p class="notice">Nobody has come yet in these days.</p>{{end}}</section>
+
 <div class="grid2">
 <section><h2>Pages</h2>
 {{if .S.Pages}}<div class="table-wrap"><table><thead><tr><th scope="col">Page</th><th scope="col">Views</th><th scope="col">Visitor-days</th></tr></thead><tbody>
 {{range .S.Pages}}<tr><th scope="row"><code>{{.Name}}</code></th><td>{{.Count}}</td><td>{{.Extra}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="notice">No views yet.</p>{{end}}</section>
-<section><h2>Came from</h2>
+<section><h2>Sites that sent them</h2>
 {{if .S.Referrers}}<div class="table-wrap"><table><thead><tr><th scope="col">Source</th><th scope="col">Visits</th></tr></thead><tbody>
 {{range .S.Referrers}}<tr><th scope="row">{{.Name}}</th><td>{{.Count}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="notice">Nothing from other sites yet.</p>{{end}}</section>

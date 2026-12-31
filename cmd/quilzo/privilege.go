@@ -806,14 +806,25 @@ var commandNeeds = map[string]need{
 	// Bookings: how they are taken changes what the site offers at once,
 	// as publishing does; who booked is read and cancelled by whoever reads
 	// what forms collect, which is narrower.
-	"business":        {action: auth.ActPublish},
-	"business show":   {action: auth.ActView},
-	"business check":  {action: auth.ActView},
+	"business":       {action: auth.ActPublish},
+	"business show":  {action: auth.ActView},
+	"business check": {action: auth.ActView},
+	// Letters to customers go out in the business's name; what they say is
+	// read by whoever reads who booked.
+	"letters":         {action: auth.ActPublish},
+	"letters show":    {action: auth.ActEditDraft},
+	"reviews":         {action: auth.ActPublish},
+	"go":              {action: auth.ActPublish},
+	"next":            {action: auth.ActEditDraft},
+	"go list":         {action: auth.ActEditDraft},
+	"go code":         {action: auth.ActEditDraft},
+	"reviews list":    {action: auth.ActView},
 	"booking":         {action: auth.ActPublish},
 	"booking list":    {action: auth.ActEditDraft},
 	"booking setup":   {action: auth.ActView},
 	"booking example": {action: auth.ActView},
 	"booking cancel":  {action: auth.ActEditDraft},
+	"booking missed":  {action: auth.ActEditDraft},
 	"booking pause":   {action: auth.ActPublish},
 	"booking resume":  {action: auth.ActPublish},
 	"booking feed":    {action: auth.ActPublish},
@@ -1839,7 +1850,8 @@ var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"provenance": "check", "prov": "check", "integrations": "list", "integration": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
-	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree"}
+	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree",
+	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list"}
 
 // layoutHint is said after a refusal to write a layout.
 const layoutHint = "a layout is the markup every page that names it renders through, " +

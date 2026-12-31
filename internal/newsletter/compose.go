@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"html"
 	"html/template"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -67,6 +68,26 @@ var (
 	reHeading = lazyre.New(`^#{1,4}\s+(.+)$`)
 )
 
+// marked is a link to a page of the site itself that says it was in the
+// newsletter, so that whoever comes by it is counted as coming from there. It
+// is the same for everybody, and says nothing of who pressed it.
+func marked(href, base string) string {
+	u, err := url.Parse(href)
+	b, berr := url.Parse(base)
+	if err != nil || berr != nil || b.Host == "" || !strings.EqualFold(u.Host, b.Host) || strings.HasPrefix(u.Path, "/media/") || strings.HasPrefix(u.Path, "/go/") {
+		return href
+	}
+	q := u.Query()
+	if q.Has("utm_source") {
+		return href
+	}
+	if u.RawQuery != "" {
+		u.RawQuery += "&"
+	}
+	u.RawQuery += "utm_source=newsletter"
+	return u.String()
+}
+
 // Compose makes the letter for a page.
 func Compose(src Source, subject string) Letter {
 	base := strings.TrimSuffix(src.Base, "/")
@@ -114,6 +135,12 @@ func Compose(src Source, subject string) Letter {
 
 	var t strings.Builder
 	t.WriteString(title + "\n\n")
+	web = marked(web, base)
+	for i := range blocks {
+		if blocks[i].Kind == "button" {
+			blocks[i].Href = marked(blocks[i].Href, base)
+		}
+	}
 	for i, b := range blocks {
 		if i > 0 && blocks[i-1].Kind == "item" && b.Kind != "item" {
 			t.WriteString("\n")

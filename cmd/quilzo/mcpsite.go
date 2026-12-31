@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/theme"
 	"github.com/quilzo/quilzo/internal/webimport"
 )
@@ -234,7 +235,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
 		Name: "booking_times", NeedsRole: "reader",
 		Summary: "the site's bookable services and their free times, as visitors see them",
-		Detail: "What the public booking pages offer: each service with its length and price, and the free times " +
+		Detail: "What the public booking pages offer: each service with its length, price and deposit, and the free times " +
 			"in the site's time zone. Who booked is not here; a person reads that on the Bookings screen. To change " +
 			"the hours or services, propose a package with a bookings block (propose_feature).",
 		Args:     map[string]string{"days": "optional: how many days ahead, at most 31; 7 by default"},
@@ -273,6 +274,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			Title   string `json:"title"`
 			Minutes int    `json:"minutes"`
 			Price   string `json:"price,omitempty"`
+			Deposit string `json:"deposit,omitempty"`
 			Free    []day  `json:"free"`
 		}
 		var out []service
@@ -283,6 +285,9 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 				return refuse(err)
 			}
 			entry := service{Name: sv.Name, Title: sv.Title, Minutes: sv.Minutes, Price: sv.Price}
+			if sv.Deposit > 0 {
+				entry.Deposit = spend.Display(sv.Deposit, setup.Currency, "")
+			}
 			for _, d := range free {
 				if d.Date > horizon {
 					break
@@ -295,8 +300,14 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			}
 			out = append(out, entry)
 		}
-		b, err := mcpJSON(map[string]any{"bookings": true, "zone": setup.Zone, "paused": setup.Paused,
-			"days": days, "services": out})
+		say := map[string]any{"bookings": true, "zone": setup.Zone, "paused": setup.Paused, "days": days, "services": out}
+		if setup.DepositTerms != "" {
+			say["deposit_terms"] = setup.DepositTerms
+		}
+		if why := depositsWait(root, setup); why != "" {
+			say["deposits_not_asked"] = why
+		}
+		b, err := mcpJSON(say)
 		return string(b), err
 	})
 
@@ -333,7 +344,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 
 	srv.Register(mcp.Operation{
 		Name: "newsletter_status", NeedsRole: "reader",
-		Summary: "how many have subscribed to the newsletter, the issues sent and proposed, and what stops sending",
+		Summary: "how many have subscribed to the newsletter, the issues sent and proposed, and what stands in the way of one",
 		Detail: "Counts and issues only: the addresses are not here, and are read by a person on the Newsletter " +
 			"screen. A page takes sign-ups with a newsletter section; to send one, write the issue as a page, " +
 			"publish it, and propose it with propose_issue.",
