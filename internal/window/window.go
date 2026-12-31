@@ -38,6 +38,9 @@ type Options struct {
 	// Outside is called with an address the person pressed that is not of
 	// this window. Without it, nothing happens.
 	Outside func(url string)
+	// Light and Dark are the page's own colours behind everything, as
+	// 0xRRGGBB, for the frame and for the moment before the page is there.
+	Light, Dark uint32
 	// Gone is called when the page's own process has ended. It is loaded
 	// again after.
 	Gone func(what string)

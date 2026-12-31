@@ -59,6 +59,16 @@ func (o *object) call(method int, args ...uintptr) error {
 	return result(r)
 }
 
+// as is the object by another of its interfaces, or nil when it has none
+// such. It is the caller's to release.
+func (o *object) as(iid syscall.GUID) *object {
+	var p *object
+	if o == nil || o.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))) != nil {
+		return nil
+	}
+	return p
+}
+
 func (o *object) release() {
 	if o != nil {
 		_, _, _ = syscall.SyscallN(o.table[release], uintptr(unsafe.Pointer(o)))

@@ -1,0 +1,479 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+// Package desk is the first screen of Quilzo on a person's own computer: a
+// talk in which they say what they want done, see what would happen, and
+// have it done or put back.
+//
+// It needs no model and no internet. What it understands without one is a
+// short list, and it says so rather than guess. What an agent here may do is
+// written on its page and kept by the code it works through (internal/tidy),
+// not by what anybody tells it.
+package desk
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/filewords"
+	"github.com/quilzo/quilzo/internal/tidy"
+)
+
+// Light and Dark are the colours of the paper, as in desk.css, for the
+// window's frame and for the moment before the page is there.
+const (
+	Light uint32 = 0xf4f2ec
+	Dark  uint32 = 0x161514
+)
+
+// Copies is where a second file with the same contents goes.
+const Copies = "Second copies"
+
+// fresh is how long a new file stays where the browser put it.
+const fresh = 24 * time.Hour
+
+// Shell is what the computer does with a file when asked.
+type Shell interface {
+	// Open opens a file with the program the person has for it.
+	Open(path string) error
+	// Show shows a file, or a folder, in its place.
+	Show(path string) error
+	// Cleans says whether the computer is set to delete files of the
+	// folder by itself, and CleanSetting shows where that is set.
+	Cleans() bool
+	CleanSetting() error
+}
+
+// Options says whose files and where things are kept.
+type Options struct {
+	// State is a folder of this program's own.
+	State string
+	// Folder is the one kept in order, and Name what the person calls it.
+	Folder, Name string
+	Shell        Shell
+	Now          func() time.Time
+}
+
+// openFolder is tidy.Open, but for a test, whose folders lie in the system's
+// own.
+var openFolder = tidy.Open
+
+// Desk is the first screen.
+type Desk struct {
+	o      Options
+	folder *tidy.Folder
+	key    string
+
+	mu      sync.Mutex
+	version int           // counts changes, for whoever waits for one
+	changed chan struct{} // closed at the next change
+	set     settings
+	talk    talk
+	last    int // the number given to a turn last; none is given twice
+	runs    map[string]*tidy.Run
+	order   []string // the runs, newest first
+	plan    *plan
+	work    *work
+	idle    sync.WaitGroup
+}
+
+// settings are the person's.
+type settings struct {
+	// Auto has files put away without being asked about first.
+	Auto bool `json:"auto,omitempty"`
+	// Off holds the sorter: it does nothing until it is on again.
+	Off bool `json:"off,omitempty"`
+	// Own are rules learned from the person, before the starting ones.
+	Own []tidy.Rule `json:"own,omitempty"`
+	// Not are the names of starting rules the person turned off.
+	Not []string `json:"not,omitempty"`
+}
+
+// plan is a look at the folder, and what the person has said about it.
+type plan struct {
+	turn  int
+	base  tidy.Plan
+	off   map[string]bool // groups that stay
+	stay  map[string]bool // files that stay
+	asked []string        // files nobody could tell, one after another
+	at    int
+	put   string // the file that was put somewhere last,
+	to    string // and where
+	words []string
+	// learned is the word a rule was made of from that file.
+	learned string
+}
+
+// work is what is being done now.
+type work struct {
+	turn int
+	kind string // "look", "move", "back", "read"
+	n    int
+	stop context.CancelFunc
+}
+
+// New opens the screen. What a run cut off by a power cut left open is
+// finished first, and told of.
+func New(o Options) (*Desk, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Name == "" {
+		o.Name = filepath.Base(o.Folder)
+	}
+	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}}
+	b, err := atomicfile.Read(d.settingsFile())
+	if err == nil {
+		err = json.Unmarshal(b, &d.set)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("the settings cannot be read: %w", err)
+	}
+	if d.folder, err = openFolder(o.Folder, filepath.Join(o.State, "sorted")); err != nil {
+		return nil, err
+	}
+	d.talk = talk{At: o.Now()}
+	cut, err := d.folder.Settle()
+	if err != nil && !errors.Is(err, tidy.ErrBusy) {
+		_ = d.folder.Close()
+		return nil, err
+	}
+	d.reload()
+	for _, r := range cut {
+		d.add(turn{Card: "cut", Run: r.ID})
+	}
+	return d, nil
+}
+
+// Close stops what is being done and lets the folder go.
+func (d *Desk) Close() error {
+	d.mu.Lock()
+	if d.work != nil {
+		d.work.stop()
+	}
+	d.mu.Unlock()
+	d.idle.Wait()
+	return d.folder.Close()
+}
+
+func (d *Desk) settingsFile() string { return filepath.Join(d.o.State, "settings.json") }
+
+// change alters the settings and keeps them. The lock is held.
+func (d *Desk) change(fn func(*settings)) error {
+	next := d.set
+	next.Own, next.Not = slices.Clone(d.set.Own), slices.Clone(d.set.Not)
+	fn(&next)
+	b, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(d.o.State, 0o700); err != nil {
+		return err
+	}
+	if err := atomicfile.Write(d.settingsFile(), append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	d.set = next
+	d.touch()
+	return nil
+}
+
+// touch tells whoever waits that something is different.
+func (d *Desk) touch() {
+	d.version++
+	close(d.changed)
+	d.changed = make(chan struct{})
+}
+
+// reload reads the runs again.
+func (d *Desk) reload() {
+	runs, _ := d.folder.Runs()
+	d.order = d.order[:0]
+	for _, r := range runs {
+		d.runs[r.ID] = r
+		d.order = append(d.order, r.ID)
+	}
+}
+
+// rules are the person's own before the starting ones.
+func (d *Desk) rules() []tidy.Rule {
+	out := slices.Clone(d.set.Own)
+	for _, r := range tidy.Starter() {
+		if !slices.Contains(d.set.Not, r.Name) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// begin starts work beside the pages, one thing at a time. The lock is held.
+func (d *Desk) begin(t turn, kind string, fn func(ctx context.Context, w *work)) bool {
+	if d.work != nil {
+		d.add(turn{Say: "One moment. I am still at the last thing."})
+		return false
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	t.Card = "work"
+	w := &work{turn: d.add(t), kind: kind, stop: stop}
+	d.work = w
+	d.idle.Add(1)
+	go func() {
+		defer d.idle.Done()
+		defer stop()
+		fn(ctx, w)
+	}()
+	return true
+}
+
+// ended puts what came of the work in the place where it was told of.
+func (d *Desk) ended(w *work, t turn) {
+	d.work = nil
+	d.replace(w.turn, t)
+}
+
+// Look looks at the folder and says what it would do, or does it at once
+// where the person said not to be asked. The lock is held.
+func (d *Desk) look(again bool, then func(*plan)) {
+	if d.set.Off {
+		d.add(turn{Card: "off"})
+		return
+	}
+	auto := d.set.Auto && then == nil
+	d.begin(turn{}, "look", func(ctx context.Context, w *work) {
+		p, err := d.folder.Look(ctx, tidy.How{Rules: d.lockedRules(), Now: d.o.Now(), Fresh: fresh, Again: again,
+			Copies: Copies, Inside: d.reading(w)})
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if err != nil {
+			d.ended(w, d.failed(ctx, err))
+			return
+		}
+		d.plan = &plan{turn: w.turn, base: p, off: map[string]bool{}, stay: map[string]bool{}}
+		for _, l := range p.Left {
+			if l.Why == tidy.Unknown {
+				d.plan.asked = append(d.plan.asked, l.Name)
+			}
+		}
+		switch {
+		case auto && len(p.Moves) > 0:
+			d.work.kind = "move"
+			d.touch()
+			d.mu.Unlock()
+			r, err := d.folder.Do(ctx, p, "you", d.o.Now())
+			d.mu.Lock()
+			d.moved(ctx, w, r, err)
+		default:
+			d.ended(w, turn{Card: "plan"})
+			if then != nil {
+				then(d.plan)
+			}
+		}
+	})
+}
+
+func (d *Desk) lockedRules() []tidy.Rule {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rules()
+}
+
+// reading reads inside a file, and counts for whoever watches.
+func (d *Desk) reading(w *work) func(string, io.ReaderAt, int64) string {
+	var told time.Time
+	return func(name string, r io.ReaderAt, size int64) string {
+		s := filewords.Read(name, r, size)
+		d.mu.Lock()
+		w.n++
+		if now := time.Now(); now.Sub(told) > 200*time.Millisecond {
+			told = now
+			d.touch()
+		}
+		d.mu.Unlock()
+		return s
+	}
+}
+
+// do makes the moves the person said yes to. The lock is held.
+func (d *Desk) do() {
+	switch {
+	case d.plan == nil:
+		d.look(false, nil)
+		return
+	case d.set.Off:
+		d.add(turn{Card: "off"})
+		return
+	}
+	p := d.plan.now()
+	if len(p.Moves) == 0 {
+		d.add(turn{Say: "Nothing is left on that list to put away."})
+		return
+	}
+	pl := d.plan
+	if !d.begin(turn{}, "move", func(ctx context.Context, w *work) {
+		r, err := d.folder.Do(ctx, p, "you", d.o.Now())
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.moved(ctx, w, r, err)
+	}) {
+		return
+	}
+	d.replace(pl.turn, turn{Say: pl.said()})
+}
+
+// moved tells what became of a run. The lock is held.
+func (d *Desk) moved(ctx context.Context, w *work, r *tidy.Run, err error) {
+	d.shut()
+	d.reload()
+	switch {
+	case r != nil && err != nil:
+		d.ended(w, turn{Card: "done", Run: r.ID, Say: "I stopped in the middle: " + plain(err) + "."})
+	case err != nil:
+		d.ended(w, d.failed(ctx, err))
+	default:
+		d.ended(w, turn{Card: "done", Run: r.ID})
+	}
+}
+
+// back puts files of a run back. The lock is held.
+func (d *Desk) back(id string, which []int) {
+	r := d.runs[id]
+	if r == nil {
+		d.add(turn{Say: "I do not find that in what I did."})
+		return
+	}
+	d.begin(turn{}, "back", func(ctx context.Context, w *work) {
+		_, err := d.folder.Undo(ctx, id, which...)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.reload()
+		d.shut()
+		if err != nil {
+			d.ended(w, d.failed(ctx, err))
+			return
+		}
+		t := turn{Card: "back", Run: id}
+		if len(which) == 1 {
+			t.One = which[0] + 1
+		}
+		d.ended(w, t)
+	})
+}
+
+// failed says in plain words why something was not done.
+func (d *Desk) failed(ctx context.Context, err error) turn {
+	switch {
+	case ctx.Err() != nil:
+		return turn{Say: "I stopped. Nothing was left half done."}
+	case errors.Is(err, tidy.ErrBusy):
+		return turn{Say: "Another Quilzo is putting this folder in order right now. Try again in a minute."}
+	}
+	return turn{Say: "That did not work: " + plain(err) + "."}
+}
+
+// plain is an error without the file names Go puts before it.
+func plain(err error) string {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return strings.TrimSuffix(pe.Err.Error(), ".")
+	}
+	return strings.TrimSuffix(err.Error(), ".")
+}
+
+// shut closes the list, and with it the question about one file of it.
+func (d *Desk) shut() {
+	d.plan = nil
+	d.asked()
+}
+
+// asked takes the question about a file away: it was about a list.
+func (d *Desk) asked() {
+	d.talk.Turns = slices.DeleteFunc(d.talk.Turns, func(t turn) bool { return t.Card == "unsure" })
+}
+
+// now is the plan with what the person said about it.
+func (p *plan) now() tidy.Plan {
+	var files []string
+	for _, m := range p.base.Moves {
+		if p.stay[m.From] || p.off[group(m)] {
+			files = append(files, m.From)
+		}
+	}
+	return p.base.Without(nil, files)
+}
+
+func (p *plan) said() string {
+	return fmt.Sprintf("I looked at %s.", files(p.base.Seen))
+}
+
+// group is the folder a move goes to, whatever year inside it.
+func group(m tidy.Move) string {
+	g, _, _ := strings.Cut(path.Dir(m.To), "/")
+	return g
+}
+
+// folders are the places somebody could want a file in: those there are, and
+// those the rules make. The lock is held.
+func (d *Desk) folders(when time.Time) []string {
+	var out []string
+	seen := map[string]bool{strings.ToLower(Copies): true}
+	add := func(s string) {
+		if k := strings.ToLower(s); !seen[k] {
+			seen[k] = true
+			out = append(out, s)
+		}
+	}
+	for _, r := range d.rules() {
+		add(r.To)
+	}
+	es, _ := os.ReadDir(d.folder.Dir())
+	var there []string
+	for _, e := range es {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			known := false
+			for _, r := range out {
+				known = known || strings.EqualFold(strings.Split(r, "/")[0], e.Name())
+			}
+			if !known {
+				there = append(there, e.Name())
+			}
+		}
+	}
+	sort.Slice(there, func(i, j int) bool { return strings.ToLower(there[i]) < strings.ToLower(there[j]) })
+	for _, s := range there[:min(len(there), 12)] {
+		add(s)
+	}
+	return out
+}
+
+// loose counts the files lying in the folder itself.
+func (d *Desk) loose() int {
+	es, _ := os.ReadDir(d.folder.Dir())
+	n := 0
+	for _, e := range es {
+		if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && !strings.EqualFold(e.Name(), "desktop.ini") {
+			n++
+		}
+	}
+	return n
+}
+
+// files is a number of files in words.
+func files(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}

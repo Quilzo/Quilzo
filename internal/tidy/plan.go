@@ -58,13 +58,12 @@ func (p Plan) Without(rules, files []string) Plan {
 // Put gives the plan with one file going to a folder the person named,
 // whether it was going elsewhere or staying.
 func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
-	folder, err := place(folder)
-	if err != nil {
-		return p, err
-	}
 	fi, err := f.root.Lstat(name)
 	if err != nil || !fi.Mode().IsRegular() || strings.ContainsAny(name, `/\`) {
 		return p, fmt.Errorf("“%s” is no longer there", name)
+	}
+	if folder, err = (Rule{To: folder}).to(fi.ModTime()); err != nil {
+		return p, err
 	}
 	out := Plan{Dir: p.Dir, At: p.At, Seen: p.Seen}
 	known, taken := false, map[string]bool{}

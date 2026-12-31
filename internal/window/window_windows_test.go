@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -136,6 +137,18 @@ func TestAWindow(t *testing.T) {
 				return
 			}
 			since("everything was tried")
+			habits := make(chan map[int]bool, 1)
+			app.do(func() { habits <- maps.Clone(app.off) })
+			for which, off := range <-habits {
+				if !off {
+					t.Errorf("a habit of the web view (%d) is not off", which)
+				}
+			}
+			answer := make(chan string, 1)
+			w.Script("[1+1, document.title]", func(s string, err error) { answer <- fmt.Sprint(s, err) })
+			if got := <-answer; got != `[2,"A page of its own"]<nil>` {
+				t.Errorf("a script of ours came to %s", got)
+			}
 			for name, want := range map[string]string{
 				"host": "https://quilzo-first.invalid true", "post": "POST a=1 Grüße 🧾 yes", "large": "5242880",
 				"form": "Ann a.txt inside", "away": "403", "port": "403", "socket": "no: Error", "stored": "kept",

@@ -48,7 +48,13 @@ type Folder struct {
 
 // Open opens a folder to keep in order. The log goes into a folder of its
 // own, outside it.
-func Open(dir, log string) (*Folder, error) {
+func Open(dir, log string) (*Folder, error) { return open(dir, log, keptBySystem()) }
+
+// OpenMade is Open for a folder the caller has made itself, wherever that
+// is: a test's own folder lies among the system's. Nothing else asks it.
+func OpenMade(dir, log string) (*Folder, error) { return open(dir, log, nil) }
+
+func open(dir, log string, kept []string) (*Folder, error) {
 	full, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -56,7 +62,7 @@ func Open(dir, log string) (*Folder, error) {
 	if full, err = filepath.EvalSymlinks(full); err != nil {
 		return nil, fmt.Errorf("this folder cannot be opened: %w", err)
 	}
-	if why := refuse(full); why != "" {
+	if why := refuse(full, kept); why != "" {
 		return nil, errors.New(why)
 	}
 	logs, err := real(log)
@@ -123,7 +129,7 @@ var keptBySystem = systemFolders
 
 // refuse says why a folder is not one to put in order: files there are
 // where a program needs them.
-func refuse(dir string) string {
+func refuse(dir string, kept []string) string {
 	if filepath.Dir(dir) == dir {
 		return "this is a whole disk, not a folder to put in order"
 	}
@@ -132,7 +138,7 @@ func refuse(dir string) string {
 			return "this folder holds everything of yours; choose one inside it, such as Downloads"
 		}
 	}
-	for _, name := range keptBySystem() {
+	for _, name := range kept {
 		if name != "" && within(dir, name) {
 			return "Windows or a program keeps its own files here"
 		}

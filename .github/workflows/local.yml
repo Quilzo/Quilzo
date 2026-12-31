@@ -30,7 +30,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Sorting a folder, and reading inside files
-        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords 2>&1 | grep -v '^=== '
+        run: set -o pipefail; go test -count=1 -timeout=10m -v ./internal/tidy ./internal/filewords ./internal/desk 2>&1 | grep -v '^=== '
       - name: A window of its own, with nothing listening
         env:
           PICTURES: ${{ runner.temp }}\pictures
@@ -39,6 +39,14 @@ jobs:
           mkdir -p "$PICTURES"
           ls -d "/c/Program Files (x86)/Microsoft/"*/Application/*.*.*.* || true
           NEED_VIEW=1 go test -count=1 -timeout=5m -v ./internal/window 2>&1 | grep -v '^=== '
+      - name: The program, as somebody uses it
+        env:
+          PICTURES: ${{ runner.temp }}\pictures
+        run: |
+          set -o pipefail
+          NEED_VIEW=1 go test -count=1 -timeout=5m -v ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o "$PICTURES/Quilzo.exe" ./cmd/quilzo-pc
+          ls -l "$PICTURES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

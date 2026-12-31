@@ -55,10 +55,13 @@ var (
 const (
 	wmDestroy    = 0x0002
 	wmMove       = 0x0003
+	wmErase      = 0x0014
+	wmSettings   = 0x001A
 	wmSize       = 0x0005
 	wmSetFocus   = 0x0007
 	wmDPIChanged = 0x02E0
 	wmApp        = 0x8000
+	wmShow       = 0x8001
 
 	sizeMinimized = 1
 
@@ -69,6 +72,10 @@ const (
 
 // App is the program's side of its windows.
 type App struct {
+	// Again is called when the person started the program once more while it
+	// runs (see Lone). It is set by start, given to Run.
+	Again func()
+
 	profile string
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
@@ -76,7 +83,9 @@ type App struct {
 	envs    int // how many times the web view was started
 	watched int // which of those is being watched
 	windows map[uintptr]*Window
+	dark    bool
 	falls   int
+	off     map[int]bool // which of the view's habits are known to be off
 
 	mu   sync.Mutex
 	jobs []func()
@@ -236,6 +245,12 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 		a.work()
 		return 0
 	}
+	if hwnd == a.inbox && msg == wmShow {
+		if a.Again != nil {
+			a.Again()
+		}
+		return 0
+	}
 	if w := a.windows[hwnd]; w != nil {
 		switch msg {
 		case wmSize:
@@ -250,6 +265,16 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 			r := (*[4]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
 			_, _, _ = setWindowPos.Call(hwnd, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0x14)
 			return 0
+		case wmErase:
+			w.fill(wParam)
+			return 1
+		case wmSettings:
+			if d := isDark(); d != a.dark {
+				a.dark = d
+				for _, w := range a.windows {
+					w.paint()
+				}
+			}
 		case wmDestroy:
 			w.gone()
 			return 0
@@ -299,6 +324,9 @@ func (a *App) open(o Options) (*Window, error) {
 		return uintptr(n) * dpi / 96
 	}
 	self, _, _ := moduleHandle.Call(0)
+	if len(a.windows) == 0 {
+		a.dark = isDark()
+	}
 	h, _, err := createWindow.Call(0, wide(className), wide(o.Title), overlapped, useDefault, useDefault,
 		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
 	if h == 0 {
@@ -307,6 +335,7 @@ func (a *App) open(o Options) (*Window, error) {
 	w.hwnd = h
 	a.windows[h] = w
 	w.name()
+	w.paint()
 	_, _, _ = showWindow.Call(h, 1)
 	if err := w.attach(); err != nil {
 		_, _, _ = destroyWindow.Call(h)
@@ -387,19 +416,14 @@ func (w *Window) sized(small bool) {
 // third is the view as its third version knows it, or nil.
 func (w *Window) third() *object {
 	iid := syscall.GUID{Data1: 0xA0D6DF20, Data2: 0x3B92, Data3: 0x416D, Data4: [8]byte{0xAA, 0x0C, 0x43, 0x7A, 0x9C, 0x72, 0x78, 0x57}}
-	var p *object
-	if w.view.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))) != nil {
-		return nil
-	}
-	return p
+	return w.view.as(iid)
 }
 
 // careful tells the page how freely it may use memory: 0 as it likes, 1 as
 // little as it can. An older web view has no such thing.
 func (w *Window) careful(level uintptr) {
 	iid := syscall.GUID{Data1: 0x6921F954, Data2: 0x79B0, Data3: 0x437F, Data4: [8]byte{0xA9, 0x97, 0xC8, 0x58, 0x11, 0x89, 0x7C, 0x68}}
-	var p *object
-	if w.view.call(0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&p))) == nil && p != nil {
+	if p := w.view.as(iid); p != nil {
 		_ = p.call(120, level)
 		p.release()
 	}
@@ -429,6 +453,28 @@ func (w *Window) wake() {
 // not asked.
 func (w *Window) Tell(json string) {
 	w.app.do(func() { _ = w.view.call(32, wide(json)) })
+}
+
+// Script runs a script in the page, and gives what it comes to as JSON. It is
+// how this program looks at its own pages: a page of somebody else's is
+// never in a window.
+func (w *Window) Script(js string, done func(json string, err error)) {
+	w.app.do(func() {
+		if w.view == nil {
+			done("", errors.New("the page is not there"))
+			return
+		}
+		var h *handler
+		h = on(func(r, p uintptr) uintptr {
+			h.done()
+			done(fromWide(*(**uint16)(unsafe.Pointer(&p))), result(r))
+			return 0
+		})
+		if err := w.view.call(viewScript, wide(js), h.ptr()); err != nil {
+			h.done()
+			done("", err)
+		}
+	})
 }
 
 // Picture gives the page as it looks, as a PNG.
@@ -478,6 +524,7 @@ func (w *Window) attach() error {
 			w.app.stop(errors.New("the window has no inside"))
 			return 0
 		}
+		w.paint()
 		w.settings()
 		w.listen()
 		w.app.watch(w.view)
@@ -524,6 +571,31 @@ func (w *Window) settings() {
 	defer s.release()
 	for _, off := range []int{10, 12, 16, 20} { // status bar, developer tools, host objects, the view's own error pages
 		_ = s.call(off, 0)
+	}
+	// What somebody types into an app is the app's to keep, and the web view
+	// keeps nothing of it: no passwords, no forms filled in from last time.
+	// Pages do not go back by a swipe, and no address is sent anywhere to be
+	// judged: every one of them is made up here.
+	for _, more := range []struct {
+		iid syscall.GUID
+		off []int
+	}{
+		{syscall.GUID{Data1: 0xCB56846C, Data2: 0x4168, Data3: 0x4D53, Data4: [8]byte{0xB0, 0x4F, 0x03, 0xB6, 0xD6, 0x79, 0x6F, 0xF2}}, []int{26, 28}},
+		{syscall.GUID{Data1: 0x11CB3ACD, Data2: 0x9BC8, Data3: 0x43B8, Data4: [8]byte{0x83, 0xBF, 0xF4, 0x07, 0x53, 0x71, 0x4F, 0x87}}, []int{32}},
+		{syscall.GUID{Data1: 0x9E6B0E8F, Data2: 0x86AD, Data3: 0x4E81, Data4: [8]byte{0x81, 0x47, 0xA9, 0xB5, 0xED, 0xB6, 0x86, 0x50}}, []int{36}},
+	} {
+		p := s.as(more.iid)
+		for _, off := range more.off {
+			var is int32 = -1
+			if p != nil {
+				_ = p.call(off, 0)
+				_ = p.call(off-1, uintptr(unsafe.Pointer(&is)))
+			}
+			w.app.told(off, is == 0)
+		}
+		if p != nil {
+			p.release()
+		}
 	}
 }
 
