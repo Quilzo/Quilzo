@@ -225,8 +225,9 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 {{end}}
 
 <p class="hint">
-  To use a file on a page, put its address in a page field. Open Details on
-  its card to copy it.
+  {{if alone}}To put a picture on a page, open <a href="/change?page=index">Change it by hand</a> and press the picture that is there.
+  {{else}}To use a file on a page, put its address in a page field. Open Details on
+  its card to copy it.{{end}}
 </p>
 
 {{template "foot" .}}

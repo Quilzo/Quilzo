@@ -779,6 +779,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
 		"pageSaid": wordsOf,
+		"artSmall": art.Small,
 		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
@@ -4734,6 +4735,9 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		if left, err := s.blanksFor(p); refusal.gate == publishgate.Blanks && err == nil && len(left) > 0 {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, stillBlank(len(left)))
 			return
+		}
+		if s.Desk != nil && refusal.page == "review.html" {
+			refusal.data["Error"] = errReadFirst
 		}
 		s.showRefusal(w, r, refusal, nil)
 		return

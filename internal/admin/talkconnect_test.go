@@ -269,3 +269,24 @@ func TestAnAddedChatbotIsSaidToBeUnseen(t *testing.T) {
 		t.Errorf("what is left to do for the chatbots is not said:\n%s", page)
 	}
 }
+
+// What one person puts online is finished pages, so a form a model offers
+// them is refused with what does work, and pages by themselves are not.
+func TestOnePersonIsNotOfferedWhatNobodyAnswers(t *testing.T) {
+	srv, _ := admins(t, "ada")
+	wireFeatures(srv)
+	pages := `{"format":1,"name":"cakes","version":"1.0.0","title":"Cakes","purpose":"Shows the cakes.","pages":[{"name":"cakes","body":{"title":"Cakes"}}]}`
+	bot := `{"format":1,"name":"help","version":"1.0.0","title":"Ask us","purpose":"Answers what people ask.","chatbots":[{"name":"help","title":"Ask us"}]}`
+	p := principal{Name: "ada", Role: auth.RoleAdmin, Scope: "/"}
+	if o := srv.describeOffer(p, []byte(bot)); o.Invalid != "" {
+		t.Fatalf("a team is refused it: %s", o.Invalid)
+	}
+	srv.Desk = &Desk{owner: "ada"}
+	if o := srv.describeOffer(p, []byte(bot)); !strings.Contains(o.Invalid, "takes no answers yet") {
+		t.Errorf("one person is offered a chatbot: %+v", o)
+	}
+	o := srv.describeOffer(p, []byte(pages))
+	if o.Invalid != "" || !slices.Contains(o.Lines, "A page, “Cakes”, for everybody") {
+		t.Errorf("one person is not offered a page: %+v", o)
+	}
+}

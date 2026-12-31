@@ -786,6 +786,9 @@ func serveAdmin(root string, run adminRun) error {
 		srv.PagesOnline = online
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
+	if run.desk != nil {
+		aboutPagesAlone(srv.Assist)
+	}
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
 	// system did not need before and now holds about a person.

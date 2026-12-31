@@ -87,3 +87,15 @@ func (p *Package) PlainLines() []string {
 	add(card.Roles...)
 	return out
 }
+
+// NeedsAnswers is whether some of a package is nothing without somebody at the
+// other end: a form, a booking, an account, a chatbot, or work by itself.
+func (p *Package) NeedsAnswers() bool {
+	signs := false
+	for _, pg := range p.Pages {
+		members, _ := pg.Body["members_only"].(bool)
+		signs = signs || members || signsUp(pg.Body)
+	}
+	return signs || p.Bookings != nil || p.Accounts != "" ||
+		len(p.Forms)+len(p.AppData)+len(p.Chatbots)+len(p.Agents)+len(p.Webhooks)+len(p.Roles) > 0
+}

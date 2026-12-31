@@ -1570,6 +1570,10 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		o.Invalid = err.Error()
 		return o
 	}
+	if s.Desk != nil && pkg.NeedsAnswers() {
+		o.Invalid = "what is put online from here takes no answers yet, so nobody would get what people send. A telephone number or an email address on the page does work"
+		return o
+	}
 	for _, page := range pkg.Pages {
 		if why := s.leftAlone(rules, page.Name); why != "" {
 			o.Invalid = "it writes the page " + page.Name + ", and " + why

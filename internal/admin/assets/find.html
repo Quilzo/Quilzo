@@ -44,7 +44,7 @@
 <p class="notice warn">Nothing matched <strong>{{.Query}}</strong>.</p>
 <p class="help">{{if alone}}This looks through your pages, your pictures and the names of the screens.{{else if .ReadsSite}}This searches the pages in your draft, the screens of this
   interface, your content types and the descriptions on your media.{{else}}This
-  searches the screens of this interface that you may open.{{end}}{{if .OpensForms}}
+  searches the screens of this interface that you may open.{{end}}{{if and (not alone) .OpensForms}}
   To look through what people sent, use <a href="/forms#erasure">Find and erase</a> on
   Forms.{{end}}</p>
 

@@ -452,6 +452,9 @@ func deskFills(r *http.Request) map[string]string {
 // errMovedSince is a draft that is not the one the screen showed.
 var errMovedSince = errors.New("something changed while this page was open, so it was not published. This is how it is now: look, and publish again")
 
+// errReadFirst is a publish that was pressed past something that was found.
+const errReadFirst = "It is not published yet. Read what was found below. Mend it, or tick the box at the end and publish it all the same."
+
 // deskApproves writes down the one person's yes to a draft a model wrote some
 // of, as the approval publishing asks for. It does nothing for a draft that
 // needs none.

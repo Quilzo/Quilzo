@@ -142,7 +142,15 @@ var deskScreens = []deskScreen{
 	{Key: "signoff", Not: "an organisation's"},
 	{Key: "evidence", Not: "an auditor's"},
 	{Key: "sources", Not: "an auditor's"},
-	{Key: "programme", Not: "an organisation's"},
+	{Key: "programme-posture", Not: "an organisation's"},
+	{Key: "programme-risks", Not: "an organisation's"},
+	{Key: "programme-exceptions", Not: "an organisation's"},
+	{Key: "programme-decisions", Not: "an organisation's"},
+	{Key: "programme-metrics", Not: "an organisation's"},
+	{Key: "requirements", Not: "an organisation's"},
+	{Key: "applicability", Not: "an organisation's"},
+	{Key: "control-tests", Not: "an organisation's"},
+	{Key: "populations", Not: "an organisation's"},
 }
 
 // deskOpens is every address one person's admin answers at, as the router

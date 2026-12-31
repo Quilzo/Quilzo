@@ -1,6 +1,6 @@
 {{define "turns"}}
 <div class="turns" data-version="{{.Version}}"{{if .Busy}} data-busy{{end}}>
-{{if .Pages}}<ul hidden data-pages>{{range .Pages}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Pages}}<ul hidden data-pages>{{range .Pages}}<li{{if alone}} title="{{pageSaid .}}"{{end}}>{{.}}</li>{{end}}</ul>{{end}}
 {{range $t := .Turns}}
 <article class="turn" id="turn-{{.N}}"{{if .Show}} data-shows="{{.Show}}"{{end}} data-state="{{.State}}" data-made="{{.Made}}">
   <div class="asked">
@@ -22,7 +22,7 @@
       {{if .Fields}}<dl class="ask-fields">{{range .Fields}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
       {{if and .Exact (not (and .Press .Fields))}}<details class="ask-json"{{if not .Fields}} open{{end}}><summary>Exactly what is sent<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code whole"><code>{{.Exact}}</code></pre></details>{{end}}
       {{if .Other}}<p class="notice">{{sentence .Other}}</p>
-      {{else if not .Mine}}<p class="notice">Somebody who may approve it lets it go ahead, under <a href="/approvals">Approvals</a>.</p>{{end}}
+      {{else if and (not alone) (not .Mine)}}<p class="notice">Somebody who may approve it lets it go ahead, under <a href="/approvals">Approvals</a>.</p>{{end}}
       <div class="actions">
         {{if and .Mine (not .Press)}}<form method="post" action="{{.Approve}}" data-ceremony="step" data-stays data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
           <button type="submit">{{if alone}}Yes, do it{{else}}Let it, with my passkey{{end}}</button>{{if not alone}} <code class="kit-hash" title="{{.Shows}}">{{.Short}}</code>{{end}}</form>{{end}}
@@ -54,7 +54,7 @@
           <input type="hidden" name="op" value="connect"><input type="hidden" name="service" value="{{.Name}}"><input type="hidden" name="address" value="{{.Address}}">
           <input type="hidden" name="back" value="/assist/{{$t.ID}}">
           <button type="submit">Connect<span class="visually-hidden"> {{.Title}}</span></button></form>{{end}}</div>
-      {{if not (or .Done .Press)}}<p class="hint">An administrator connects it to the site first.</p>{{end}}
+      {{if and (not alone) (not (or .Done .Press))}}<p class="hint">An administrator connects it to the site first.</p>{{end}}
     </div>
     {{end}}
     {{if .Carry}}<form method="post" action="/assist/{{.ID}}" class="actions"{{if $.JustConnected}} data-carry{{end}}>
@@ -139,16 +139,16 @@
       {{else if .Taken}}<p class="notice" role="status">Added.{{if not alone}} You can take it out again under <a href="/make">Make</a>.{{end}}</p>
       {{range .Unseen}}<p class="notice">Visitors do not see the chatbot <strong>{{.}}</strong> yet.{{if not alone}} Try it first, then turn it on under “Where it appears”.{{end}}</p>
       {{if not alone}}<p class="actions"><a class="btn tonal" href="/assistants/{{.}}">Try the chatbot</a></p>{{end}}{{end}}
-      {{if .Invites}}<p class="actions"><a class="btn tonal" href="/members">Invite the people who use it</a></p>{{end}}
-      {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
+      {{if and (not alone) .Invites}}<p class="actions"><a class="btn tonal" href="/members">Invite the people who use it</a></p>{{end}}
+      {{else if and (not alone) .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
       {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">
         <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="digest" value="{{.Digest}}">
-        {{if and .Reader (not $.MayGrant)}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>
+        {{if and (not alone) .Reader (not $.MayGrant)}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>
         {{else if .Reader}}<input type="hidden" name="let_read" value="1"><input type="hidden" name="reader" value="{{.Reader}}">
         <p><strong>{{.Reader}}</strong> will read what people send, for its job. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
         <button type="submit" name="do" value="add">Allow that, and {{if $t.Offer.Site}}put it in{{else}}add it{{end}}</button>
         {{else}}<button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>{{end}}
-        {{if .Two}}<span class="hint">A second administrator approves it.</span>{{end}}
+        {{if and (not alone) .Two}}<span class="hint">A second administrator approves it.</span>{{end}}
       </form>
       {{else}}<p class="hint">Somebody who may install features can add this.</p>{{end}}
     </section>

@@ -7,7 +7,7 @@
   Or <a href="/models">connect an assistant</a> first.</p>{{end}}
 <form method="post" action="/build" class="build-name">
   <input type="hidden" name="kind" value="{{.Kind.Name}}"><input type="hidden" name="say" value="{{.Say}}">
-  <div class="build-pick">{{if .Kind.Picture}}<img src="{{.Kind.Picture}}" alt="" width="1600" height="1000">{{end}}
+  <div class="build-pick">{{if .Kind.Picture}}<img src="{{artSmall .Kind.Picture}}" alt="" width="640" height="400">{{end}}
     <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{.Kind.Summary}}</span></p></div>
   <label for="b-name">The name people will see{{template "req"}}</label>
   <input id="b-name" name="name" type="text" maxlength="80" required autofocus autocomplete="off" value="{{.Name}}">
@@ -53,7 +53,7 @@
 </form>
 <h2 id="b-ready">Or choose a ready one</h2>
 <ul class="build-kinds" aria-labelledby="b-ready">
-  {{range .Kinds}}<li><a href="/build?kind={{.Name}}">{{if .Picture}}<img src="{{.Picture}}" alt="" width="1600" height="1000" loading="lazy">{{else}}<span class="build-blank" aria-hidden="true">{{icon "check_circle"}}</span>{{end}}
+  {{range .Kinds}}<li><a href="/build?kind={{.Name}}">{{if .Picture}}<img src="{{artSmall .Picture}}" alt="" width="640" height="400">{{else}}<span class="build-blank" aria-hidden="true">{{icon "check_circle"}}</span>{{end}}
     <strong>{{.Title}}</strong><span class="hint">{{.Summary}}</span></a></li>
   {{end}}
 </ul>

@@ -5,7 +5,7 @@ name: local
 # not there what they are on Linux.
 on:
   push:
-    branches: [release-050, r5-window]
+    branches: [release-050, r5-window, r5-studio]
 
 permissions:
   contents: read
@@ -126,3 +126,32 @@ jobs:
           name: pictures
           path: ${{ runner.temp }}\pictures\*.png
           if-no-files-found: ignore
+
+  # The studio by itself, beside the other so neither waits: from the first
+  # screen to a web app that answers, for every ready beginning, and how soon it
+  # is there and what it holds after ten minutes of use.
+  studio:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The studio, as its window has it
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout=15m -v -run 'TheStudio|OnePerson|TheSiteRuns|TheClockIs|AStoreOfSeveral|AConversationKeeps|OnlyTheStudio' ./cmd/quilzo 2>&1 | grep -v '^=== '
+      - name: Ten minutes of use
+        if: always()
+        env:
+          QUILZO_USED_FOR: 10m
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout=20m -v -run TheStudioIsThereAtOnce ./cmd/quilzo 2>&1 | grep -v '^=== '

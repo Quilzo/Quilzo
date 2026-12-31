@@ -49,9 +49,9 @@ const answerTo = (messages) => {
   if (messages.slice(at).some((m) => m.role === "tool")) return say("It is done. Look at it.");
   if (asked.includes("steamed")) return call("edits", { edits: [{ do: "set", page: "index", field: "hero.lead", value: "Steamed momo, made by hand every morning." }] });
   if (asked.includes("telephone")) return call("use", { do: "business_set", input: { telephone: "01 555 0100" } });
-  if (asked.includes("cakes")) return call("package", { package: { name: "cake-orders", title: "Cake orders", purpose: "People order a cake.",
-    forms: [{ name: "cake_orders", label: "Order a cake", notice: "We use this to make your cake.", retention_days: 90, fields: [{ name: "email", label: "Your email address", kind: "email", required: true }] }],
-    pages: [{ name: "cakes", body: { title: "Cakes", form: "cake_orders", hero: { title: "Cakes", lead: "Order a cake." }, sections: [] } }] } });
+  if (asked.includes("cakes")) return call("package", { package: { name: "our-cakes", title: "Our cakes", purpose: "People see the cakes.",
+    types: [{ name: "cake", label: "Cake", fields: [{ name: "title", label: "Name", kind: "text", required: true }] }], collections: [{ name: "cakes", type: "cake" }],
+    pages: [{ name: "cakes", body: { title: "Cakes", hero: { title: "Cakes", lead: "For birthdays and weddings." }, sections: [] } }] } });
   return say("ready");
 };
 const model = createServer((req, res) => {
@@ -146,7 +146,11 @@ try {
   await size(1180, 800); await look("light");
   // From the first screen to a published web app.
   const t0 = Date.now();
-  where = "the first screen"; await go(ready.open); await shot("01-first"); await check(where);
+  where = "the first screen"; await go(ready.open);
+  const drawn = Date.now();
+  await js("Promise.all([...document.querySelectorAll('main img')].map(i=>i.decode()))");
+  console.log(`its pictures were there ${Date.now() - drawn} ms later`);
+  await shot("01-first"); await check(where);
   await press(title); where = "its name"; await shot("02-name"); await check(where);
   await type("Momo House"); await press("Make it"); where = "made"; await shot("03-made"); await check(where);
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
@@ -189,9 +193,10 @@ try {
     if (!(await (await fetch(ready.site)).text()).includes("Steamed momo")) note(where, "what it wrote is not in the web app");
     await ask("telephone", "Put our telephone number in", "Yes, do it");
     await press("Yes, do it"); await until("document.querySelector('main').innerText.includes('It is done.')"); await shot("11-allowed"); await check(where);
-    await ask("cakes", "I want people to order cakes", "Add it");
+    await ask("cakes", "A page for our cakes", "Add it");
     await press("Add it"); await until("!/Add it/.test(document.querySelector('main').innerText)"); await shot("12-added"); await check(where);
     if (!(await js("fetch('/').then(r=>r.text())")).includes("/cakes")) note(where, "the page was not added");
+    if (!(await js("[...document.querySelectorAll('[data-page-pick] option')].map(o=>o.text)")).includes("Cakes")) note(where, "the new page is not named in words");
   } else console.log("something else answers on 11434, so nothing was asked of a model");
 
   // The same way again with the keyboard alone, over what is there.

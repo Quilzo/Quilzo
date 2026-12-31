@@ -61,3 +61,21 @@ func TestANewSiteTakesThePlaceOfTheOld(t *testing.T) {
 		t.Error("a new site by itself has the old one's name")
 	}
 }
+
+// What needs somebody at the other end is known from what does not.
+func TestWhatNeedsAnswersIsKnown(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"pages":[{"name":"a","body":{"title":"A"}}],"menus":[{"name":"main"}],"types":[{"name":"cake"}],"collections":[{"name":"cakes","type":"cake"}],"listings":[{"name":"all"}]}`: false,
+		`{"forms":[{"name":"ask"}]}`: true, `{"chatbots":[{"name":"help"}]}`: true, `{"accounts":"open"}`: true, `{"bookings":{}}`: true,
+		`{"agents":[{"name":"x"}]}`: true, `{"webhooks":[{"url":"https://example.com"}]}`: true,
+		`{"pages":[{"name":"a","body":{"title":"A","members_only":true}}]}`: true,
+	} {
+		var p Package
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatal(err)
+		}
+		if got := p.NeedsAnswers(); got != want {
+			t.Errorf("%s: %v", body, got)
+		}
+	}
+}
