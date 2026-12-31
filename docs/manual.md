@@ -108,8 +108,7 @@ first time, it asks **What would you like to make?**
   pictures and prices.* This needs [a model](#connect-a-model). Without one you are
   offered the ready beginning that is nearest to what you wrote.
 - **Or choose a ready one:** a business, a product or app, a café or restaurant, a
-  portfolio, a club or charity, an event, or an app that people sign in to. This needs
-  nothing else.
+  portfolio, a club or charity, or an event. This needs nothing else.
 
 Then give it a name and press **Make it**. After a moment you can look at it and change it.
 
@@ -204,8 +203,9 @@ take it down, so do that first if you want it gone.
 picture whose hidden details it could not take out. It says where it is. Mend that, publish,
 and try again.
 
-**When you change something.** Publish it, and press the same button again. Only the files
-that changed are sent.
+**When you change something.** Publish it, and Quilzo sends it by itself. Only the files that
+changed go. If something was found that you have not seen before, it waits for you under **Put it
+online**. Would you rather send each change yourself? Press **Let me send it myself** there.
 
 Your computer can be off afterwards. What is online is a copy that is finished: it does not
 change by itself, and nothing on your computer can be reached through it.
@@ -232,7 +232,8 @@ A *model* is the kind of AI that reads and writes text. You do not need one to s
 use a ready web app or to change it by hand. You need one to say in your own words what to
 make or change.
 
-The choice is yours, and so is the connection. Open **Models**.
+The choice is yours, and so is the connection. Open **Your assistant**, under
+**Settings**.
 
 - **One that runs on your computer,** with a program such as Ollama or LM Studio. It costs
   nothing for each question, and what you write does not leave the computer. It needs a
@@ -296,7 +297,7 @@ install it, and open Quilzo again.
 **I cannot find a file after sorting.** Write *where is*, and a word from its name. Or write
 *put them back*.
 
-**The model does not answer.** Open **Models** and press **Try it**. It tells you what the
+**The model does not answer.** Open **Your assistant** and press **Try it**. It tells you what the
 company answered: often a wrong key, or no money left there. Everything else keeps working.
 
 **It does not go online.** Read what it says. When it found a secret or a card number, it says

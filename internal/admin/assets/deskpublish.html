@@ -8,7 +8,7 @@
 <p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}
   <a class="btn tonal" href="/online">Put it online</a> <a class="btn btn-text" href="/change?page=index">Change it</a></p>
 {{else}}
-<p>This puts your changes into the web app on this computer. Nobody else sees it until you put it online.</p>
+<p>This puts your changes into the web app on this computer. {{if eq .Online "goes"}}Then they go online by themselves, where anybody can see them.{{else if eq .Online "waits"}}Online, people see them after you send them.{{else}}Nobody else sees it until you put it online.{{end}}</p>
 {{if .Changes}}
 <h2>What is new</h2>
 <ul class="desk-changes">

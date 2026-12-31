@@ -63,6 +63,22 @@ const (
 	ItIsThere AfterPublish = "there"
 )
 
+// sentByItself says what publishing does to what is online: ItGoes where it
+// is sent at once, ItWaits where a press sends it, and NotOnline where there
+// is nothing.
+func (s *Server) sentByItself() AfterPublish {
+	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
+		return NotOnline
+	}
+	switch now, err := s.PagesOnline.Now(); {
+	case err != nil || now.Site == "":
+		return NotOnline
+	case now.Auto && now.Connected:
+		return ItGoes
+	}
+	return ItWaits
+}
+
 // sendMyself has what is published next wait for a press before it goes
 // online: another web app is about to take the place of the one there.
 func (s *Server) sendMyself(p principal) {

@@ -39,7 +39,7 @@ type deskScreen struct {
 }
 
 // deskPlaces are the places, in order.
-var deskPlaces = []string{"Make", "Visitors", "Online", "Settings"}
+var deskPlaces = []string{"Make", "Online", "Settings"}
 
 // deskHelp is where help with a screen is, for one person: the guide of the
 // program they have, and not that of the server it can be.
@@ -55,11 +55,14 @@ func deskHelp(screen string) string {
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
-var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings",
+var deskIcons = map[string]string{"Make": "make", "Online": "online", "Settings": "settings",
 	"build": "start"}
 
 // deskBuild is the first screen, which only one person at their computer has.
 var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+
+// noAnswers is why somebody is not shown a list that stays empty.
+const noAnswers = "what visitors send and do, and what is online takes no answers yet"
 
 // deskScreens is the decision for every entry.
 var deskScreens = []deskScreen{
@@ -73,11 +76,13 @@ var deskScreens = []deskScreen{
 	{Key: "media", Place: "Make", Label: "Pictures and files"},
 	{Key: "records", Place: "Make", Label: "Lists"},
 
-	{Key: "forms", Place: "Visitors", Label: "Messages"},
-	{Key: "bookings", Place: "Visitors"},
-	{Key: "pay", Place: "Visitors", Label: "Orders and payments"},
-	{Key: "members", Place: "Visitors", Label: "Accounts"},
-	{Key: "analytics", Place: "Visitors", Label: "How many came"},
+	// What goes online is finished pages, and nothing there takes an answer
+	// or counts a visitor. They come back with the part that does.
+	{Key: "forms", Not: noAnswers},
+	{Key: "bookings", Not: noAnswers},
+	{Key: "pay", Not: noAnswers},
+	{Key: "members", Not: noAnswers},
+	{Key: "analytics", Not: noAnswers},
 
 	{Key: "review", Place: "Online", Label: "Publish"},
 	{Key: "history", Place: "Online", Beside: "review", Label: "Go back"},

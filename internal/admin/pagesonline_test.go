@@ -125,3 +125,23 @@ func TestANewWebAppWaitsBeforeItGoesOnline(t *testing.T) {
 		}
 	}
 }
+
+// Publishing says what it does to what is online, before the press.
+func TestPublishingSaysWhatBecomesOnline(t *testing.T) {
+	srv, _ := admins(t, "dana")
+	if srv.sentByItself() != NotOnline {
+		t.Error("something is online with nothing to send it")
+	}
+	now := PagesNow{Connected: true, Auto: true}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
+	for _, c := range []struct {
+		site       string
+		auto, conn bool
+		want       AfterPublish
+	}{{"", true, true, NotOnline}, {"https://a.b.workers.dev", true, true, ItGoes}, {"https://a.b.workers.dev", false, true, ItWaits}, {"https://a.b.workers.dev", true, false, ItWaits}} {
+		now.Site, now.Auto, now.Connected = c.site, c.auto, c.conn
+		if got := srv.sentByItself(); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}

@@ -39,6 +39,15 @@ type buildNext struct {
 	Site    string
 }
 
+// needsAnswers is the ready beginning that is nothing without somebody to
+// sign people in, whom finished pages do not have (deskmenu.go, noAnswers).
+const needsAnswers = "app"
+
+// deskKinds are the ready beginnings that work as they are once online.
+func deskKinds() []feature.SiteKind {
+	return slices.DeleteFunc(slices.Clone(feature.SiteKinds()), func(k feature.SiteKind) bool { return k.Name == needsAnswers })
+}
+
 func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	if s.Desk == nil {
 		http.NotFound(w, r)
@@ -54,7 +63,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
-		"Kinds": feature.SiteKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
+		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
 	model := s.hasModel(p)
@@ -93,7 +102,11 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		}
 		// The nearest beginning to their own words, and no more is said of it.
 		data["Say"], data["Nearest"] = say, true
-		s.askName(w, r, data, feature.GuessSiteKind(say), made)
+		near := feature.GuessSiteKind(say)
+		if near.Name == needsAnswers {
+			near = deskKinds()[0]
+		}
+		s.askName(w, r, data, near, made)
 		return
 	}
 	data["Say"], data["Nearest"] = say, say != ""

@@ -1441,7 +1441,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	navKey, _ := data["Nav"].(string)
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
-			data["Shown"], data["Site"] = s.Store.GetRef(site.RefDraft), s.siteAddress()
+			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
 		}
 		name = own
 	}
@@ -4747,7 +4747,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
 		s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
-			"Site": s.siteAddress(), "NobodyIn": s.nobodyIn(p), "Same": len(pub.Changes) == 0 && !designChanged,
+			"Site": s.siteAddress(), "Same": len(pub.Changes) == 0 && !designChanged,
 			"Online": s.thenOnline(p)})
 		return
 	}
