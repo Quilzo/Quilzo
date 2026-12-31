@@ -1,0 +1,181 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package beside
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// Keeper has the studio run while somebody uses it: it is started when a
+// page of it is wanted, only one runs at a time, and it ends a while after
+// nobody looks at it any more, so its memory comes back.
+type Keeper struct {
+	Studio Studio
+	// After is how long it stays when nobody looks.
+	After time.Duration
+	// Fell is called when it ended by itself.
+	Fell func()
+
+	do      sync.Mutex // starting and stopping, one after the other
+	mu      sync.Mutex
+	runs    *Running
+	site    string // where the site was last
+	idle    *time.Timer
+	idleAt  int // counts the times it was wanted, so that an old wait ends nothing
+	closing bool
+	stop    context.CancelFunc // ends a start that is under way
+}
+
+// Door gives an address that opens a page of the studio, which is started
+// for it where it does not run, and the places its pages are at.
+func (k *Keeper) Door(path string) (door string, sites []string, err error) {
+	k.wanted()
+	k.do.Lock()
+	defer k.do.Unlock()
+	for try := 0; ; try++ {
+		k.mu.Lock()
+		r, closing := k.runs, k.closing
+		k.mu.Unlock()
+		if closing {
+			return "", nil, context.Canceled
+		}
+		if r == nil {
+			if r, err = k.start(); err != nil {
+				return "", nil, err
+			}
+			if path == "/" {
+				return r.First, r.sites(), nil
+			}
+		}
+		if door, err = r.Open(path); err == nil {
+			return door, r.sites(), nil
+		}
+		select {
+		case <-r.Done(): // it fell just now: once more, with a new one
+			if try == 0 {
+				k.gone(r)
+				continue
+			}
+		default:
+		}
+		return "", nil, err
+	}
+}
+
+func (r *Running) sites() []string { return []string{r.Studio, r.Site} }
+
+// start runs a new one and watches for its end. do is held.
+func (k *Keeper) start() (*Running, error) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	k.mu.Lock()
+	k.stop = stop
+	if k.closing {
+		stop()
+	}
+	k.mu.Unlock()
+	r, err := k.Studio.Start(ctx)
+	if err != nil {
+		return nil, err
+	}
+	k.mu.Lock()
+	k.runs, k.stop, k.site = r, nil, r.Site
+	k.mu.Unlock()
+	go func() {
+		<-r.Done()
+		if k.gone(r) && k.Fell != nil {
+			k.Fell()
+		}
+	}()
+	return r, nil
+}
+
+// gone forgets one that has ended, and says whether that was news.
+func (k *Keeper) gone(r *Running) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.runs != r {
+		return false
+	}
+	k.runs = nil
+	return true
+}
+
+// Use says which program the next start runs.
+func (k *Keeper) Use(exe string) {
+	k.do.Lock()
+	defer k.do.Unlock()
+	k.Studio.Exe = exe
+}
+
+// Site is where the site was the last time one ran.
+func (k *Keeper) Site() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.site
+}
+
+// Runs gives the one that runs, or nothing.
+func (k *Keeper) Runs() *Running {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.runs
+}
+
+// wanted ends the wait for its end.
+func (k *Keeper) wanted() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.idleAt++
+	if k.idle != nil {
+		k.idle.Stop()
+		k.idle = nil
+	}
+}
+
+// Idle says that nobody looks at the studio now.
+func (k *Keeper) Idle() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.idle != nil {
+		k.idle.Stop()
+	}
+	k.idleAt++
+	at := k.idleAt
+	k.idle = time.AfterFunc(k.After, func() {
+		k.do.Lock()
+		defer k.do.Unlock()
+		k.mu.Lock()
+		r, still := k.runs, k.idleAt == at
+		if still {
+			k.runs = nil // what ends now was asked to
+		}
+		k.mu.Unlock()
+		if still && r != nil {
+			r.Stop()
+		}
+	})
+}
+
+// Close ends the studio, and nothing starts one again.
+func (k *Keeper) Close() {
+	k.wanted()
+	k.mu.Lock()
+	k.closing = true
+	if k.stop != nil {
+		k.stop()
+	}
+	k.mu.Unlock()
+	k.do.Lock()
+	defer k.do.Unlock()
+	k.mu.Lock()
+	r := k.runs
+	k.runs = nil
+	k.mu.Unlock()
+	if r != nil {
+		r.Stop()
+	}
+}

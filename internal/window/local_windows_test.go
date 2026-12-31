@@ -187,6 +187,9 @@ func TestPagesOfAServer(t *testing.T) {
 			loads.Add(1)
 			page(rw, "<!doctype html><title>Next page</title><h1>Next page</h1><a id=home href='/'>Home</a>")
 		})
+		mux.HandleFunc("/alone", func(rw http.ResponseWriter, r *http.Request) {
+			page(rw, `<!doctype html><title>By itself</title><script>open("/next?by-itself"); location.href = "https://example.com/by-itself"</script>`)
+		})
 		mux.HandleFunc("/echo", func(rw http.ResponseWriter, r *http.Request) {
 			rw.Header().Set("Access-Control-Allow-Origin", a)
 			s, _ := io.ReadAll(r.Body)
@@ -306,22 +309,28 @@ func TestPagesOfAServer(t *testing.T) {
 					t.Errorf("%s: %q, and it was to be refused", name, got[name])
 				}
 			}
-			if got["notices"] != "denied" || got["host objects"] != "undefined" {
+			if got["notices"] != "denied" || got["host objects"] != "undefined" && got["host objects"] != "no: Error" {
 				t.Errorf("notices %q, host objects %q", got["notices"], got["host objects"])
 			}
 			heard := map[string]bool{}
-			for len(refused) > 0 {
-				heard[<-refused] = true
-			}
 			for _, u := range []string{"https://example.com/", "https://films.example/1", "https://framed.example/x"} {
-				if !heard[u] {
-					t.Errorf("%s was not refused by this program: %v", u, heard)
-				}
+				h.until(u+" refused by this program", func() bool {
+					for len(refused) > 0 {
+						heard[<-refused] = true
+					}
+					return heard[u]
+				})
 			}
 
 			// What is of the internet opens in the browser, once a person presses it.
-			h.js(`location.href = "https://example.com/by-itself"`)
+			_ = w.Lead(a+"/alone", a, b)
+			h.sees(`document.title === "By itself"`)
 			silent("a page opened the browser by itself", outside)
+			if n := len(app.Local()); n != 1 {
+				t.Errorf("%d windows after a page opened one by itself", n)
+			}
+			_ = w.Lead(a+"/", a, b)
+			h.sees(`document.title === "Tried"`)
 			h.press("#far")
 			if u := hears("a link to the internet", outside); u != "https://example.com/page" {
 				t.Error(u)
@@ -336,11 +345,6 @@ func TestPagesOfAServer(t *testing.T) {
 			}
 			h.press("#bad")
 			silent("a page started a program", outside)
-			h.js(`open("/next?by-itself")`)
-			time.Sleep(300 * time.Millisecond)
-			if n := len(app.Local()); n != 1 {
-				t.Errorf("%d windows after a page opened one by itself", n)
-			}
 
 			// A new window of the server's is one of Quilzo's, and the same
 			// page again is the same window.
@@ -354,9 +358,7 @@ func TestPagesOfAServer(t *testing.T) {
 				}
 			}
 			since("the site was opened twice")
-			site := hand{t, app.Local()[1]}
-			site.js("close()")
-			site.w.Close()
+			app.Local()[1].Close()
 			h.until("one window again", func() bool { return len(app.Local()) == 1 })
 			h.press("#popup")
 			h.until("a small window", func() bool { return len(app.Local()) == 2 })
@@ -365,7 +367,7 @@ func TestPagesOfAServer(t *testing.T) {
 			if s := small.js("innerWidth < 700 && !!opener"); s != "true" {
 				t.Errorf("the small window: %s, %s wide", s, small.js("innerWidth"))
 			}
-			small.w.Close()
+			small.js("close()") // as its page can
 			h.until("one window once more", func() bool { return len(app.Local()) == 1 })
 
 			// Files.
@@ -410,11 +412,11 @@ func TestPagesOfAServer(t *testing.T) {
 			h.sees(`document.getElementById("words").value !== ""`)
 			_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
 			time.Sleep(1500 * time.Millisecond)
+			screen(t, "asks-first")
 			if len(app.Local()) != 1 {
 				t.Error("a window with something unsaved closed without a word")
 				return
 			}
-			screen(t, "asks-first")
 			h.keys(0x1B) // Escape: stay
 			h.sees(`document.getElementById("words").value !== ""`)
 

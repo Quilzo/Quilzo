@@ -105,7 +105,8 @@ type App struct {
 	mu   sync.Mutex
 	jobs []func()
 
-	err error
+	err  error
+	over bool
 }
 
 // Window is one window.
@@ -192,6 +193,7 @@ func Run(profile string, start func(*App) error) error {
 		_, _, _ = translateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
 	}
+	a.over = true
 	for h := range a.windows { // it was stopped from within
 		_, _, _ = destroyWindow.Call(h)
 	}
@@ -203,7 +205,10 @@ func (a *App) stop(err error) {
 	if a.err == nil {
 		a.err = err
 	}
-	_, _, _ = postQuit.Call(0)
+	if !a.over { // said once: a second would wait for whoever uses this thread next
+		a.over = true
+		_, _, _ = postQuit.Call(0)
+	}
 }
 
 // do has fn done on the windows' thread: now when this is it, soon when it

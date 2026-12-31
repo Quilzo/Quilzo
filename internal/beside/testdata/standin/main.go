@@ -1,0 +1,227 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+// Command standin keeps the studio's side of what internal/beside says, and
+// nothing more: a program small enough to try the other side with, which can
+// also be told to misbehave. Its site is a process of its own, as the
+// studio's is.
+//
+//	standin --root DIR/.quilzo studio --templates DIR/templates
+//
+// STANDIN says how it misbehaves: "error", "silent", "dies", "deaf", "wrong"
+// or "chatty".
+package main
+
+import (
+	"bufio"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+func main() {
+	if len(os.Args) == 3 && os.Args[1] == "site" {
+		site(os.Args[2])
+		return
+	}
+	if len(os.Args) != 6 || os.Args[1] != "--root" || os.Args[3] != "studio" || os.Args[4] != "--templates" {
+		fmt.Fprintln(os.Stderr, "standin: not started as the studio is:", os.Args[1:])
+		os.Exit(2)
+	}
+	root, how := os.Args[2], os.Getenv("STANDIN")
+	switch how {
+	case "error":
+		say(map[string]any{"error": "Your web work is open in another Quilzo.\nClose that one first."})
+		return
+	case "silent":
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	case "dies":
+		fmt.Fprintln(os.Stderr, "standin: it falls at once")
+		os.Exit(3)
+	case "wrong":
+		say(map[string]any{"ready": true, "studio": "http://example.com:80", "site": "http://localhost:2", "open": "http://example.com:80/desk/" + rand.Text()})
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	case "chatty":
+		fmt.Println("this is no line of ours")
+		fmt.Println(`{"other":1}`)
+	}
+	if err := studio(root, how == "deaf"); err != nil {
+		say(map[string]any{"error": err.Error()})
+		os.Exit(1)
+	}
+}
+
+var out sync.Mutex
+
+func say(v any) {
+	out.Lock()
+	defer out.Unlock()
+	_ = json.NewEncoder(os.Stdout).Encode(v)
+}
+
+// ports are the two it had last time, where they are free.
+func ports(root string) (a, b net.Listener, err error) {
+	at := filepath.Join(root, "ports.json")
+	var had [2]string
+	if s, err := os.ReadFile(at); err == nil {
+		_ = json.Unmarshal(s, &had)
+	}
+	listen := func(addr string) (net.Listener, error) {
+		if addr != "" {
+			if l, err := net.Listen("tcp", addr); err == nil {
+				return l, nil
+			}
+		}
+		return net.Listen("tcp", "127.0.0.1:0")
+	}
+	if a, err = listen(had[0]); err != nil {
+		return nil, nil, err
+	}
+	if b, err = listen(had[1]); err != nil {
+		return nil, nil, err
+	}
+	s, _ := json.Marshal([]string{a.Addr().String(), b.Addr().String()})
+	return a, b, os.WriteFile(at, s, 0o600)
+}
+
+func studio(root string, deaf bool) error {
+	for _, dir := range []string{root, filepath.Join(root, "objects")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+	}
+	a, b, err := ports(root)
+	if err != nil {
+		return err
+	}
+	siteAddr := b.Addr().String()
+	_ = b.Close()
+	child := exec.Command(os.Args[0], "site", siteAddr)
+	hold, err := child.StdinPipe() // it ends when this does
+	if err != nil {
+		return err
+	}
+	if err := child.Start(); err != nil {
+		return err
+	}
+	at := func(addr string) string { _, port, _ := net.SplitHostPort(addr); return "http://localhost:" + port }
+	here, there := at(a.Addr().String()), at(siteAddr)
+
+	session := rand.Text()
+	var mu sync.Mutex
+	doors := map[string]struct {
+		to   string
+		till time.Time
+	}{}
+	door := func(to string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		secret := rand.Text() + rand.Text()
+		doors[secret] = struct {
+			to   string
+			till time.Time
+		}{to, time.Now().Add(time.Minute)}
+		return here + "/desk/" + secret
+	}
+	mux := http.NewServeMux()
+	page := func(w http.ResponseWriter, title, body string) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>%s</title><style>body{font:18px "Segoe UI",sans-serif;margin:3rem;background:#f0f4f9}a,button{display:block;width:max-content;margin:.6rem 0}textarea{width:30rem;height:6rem}</style><h1>%[1]s</h1>%s`, html.EscapeString(title), body)
+	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, "The stand-in studio", `<a id="site" href="`+there+`/" target="_blank">Open the site</a><a id="build" href="/build">Make something</a><a id="file" href="/copy.zip" download>A copy of everything</a><a id="far" href="https://quilzo.io/">Read more</a><button onclick="fetch('/fall')">Fall</button><textarea id="words" aria-label="Some words"></textarea>`)
+	})
+	mux.HandleFunc("GET /build", func(w http.ResponseWriter, r *http.Request) {
+		wish := r.URL.Query().Get("say")
+		if name, ok := strings.CutPrefix(wish, "make a website for "); ok {
+			b, _ := json.Marshal(map[string]any{"values": map[string]string{"site.name": name}})
+			_ = os.WriteFile(filepath.Join(root, "config.json"), b, 0o600)
+			_ = os.MkdirAll(filepath.Join(root, "refs"), 0o700)
+			_ = os.WriteFile(filepath.Join(root, "refs", "draft"), []byte("something\n"), 0o600)
+		}
+		page(w, "What shall it be?", `<textarea id="wish" aria-label="What shall it be?">`+html.EscapeString(wish)+`</textarea>`)
+	})
+	mux.HandleFunc("GET /online", func(w http.ResponseWriter, _ *http.Request) { page(w, "Put it online", "") })
+	mux.HandleFunc("GET /copy.zip", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="copy.zip"`)
+		_, _ = io.WriteString(w, "PK")
+	})
+	mux.HandleFunc("GET /fall", func(w http.ResponseWriter, _ *http.Request) {
+		go func() { time.Sleep(50 * time.Millisecond); os.Exit(3) }()
+	})
+	mux.HandleFunc("GET /pids", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, "[%d,%d]", os.Getpid(), child.Process.Pid)
+	})
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if secret, ok := strings.CutPrefix(r.URL.Path, "/desk/"); ok {
+			mu.Lock()
+			d, known := doors[secret]
+			delete(doors, secret)
+			mu.Unlock()
+			if !known || time.Now().After(d.till) {
+				http.Error(w, "this address was used already", http.StatusForbidden)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "desk", Value: session, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.Redirect(w, r, d.to, http.StatusSeeOther)
+			return
+		}
+		if c, err := r.Cookie("desk"); (err != nil || c.Value != session) && r.URL.Path != "/pids" {
+			http.Error(w, "nobody is signed in", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})}
+	go func() { _ = srv.Serve(a) }()
+	say(map[string]any{"ready": true, "studio": here, "site": there, "open": door("/")})
+
+	in := bufio.NewScanner(os.Stdin)
+	in.Buffer(nil, 1<<20)
+	for in.Scan() {
+		var ask struct {
+			Open string `json:"open"`
+		}
+		if json.Unmarshal(in.Bytes(), &ask) != nil || !strings.HasPrefix(ask.Open, "/") {
+			say(map[string]any{"error": "That is no page here."})
+			continue
+		}
+		if _, err := url.Parse(ask.Open); err != nil {
+			say(map[string]any{"error": "That is no page here."})
+			continue
+		}
+		say(map[string]any{"open": door(ask.Open)})
+	}
+	if deaf {
+		time.Sleep(time.Hour)
+	}
+	_ = os.WriteFile(filepath.Join(root, "saved.txt"), []byte("saved\n"), 0o600)
+	_ = hold.Close()
+	_ = child.Wait()
+	return srv.Close()
+}
+
+func site(addr string) {
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}()
+	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><html lang="en"><title>The finished site</title><h1>The finished site</h1>`)
+	})}
+	_ = srv.ListenAndServe()
+	os.Exit(1)
+}

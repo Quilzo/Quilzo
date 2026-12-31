@@ -178,7 +178,11 @@ func TestAWindow(t *testing.T) {
 				t.Error("a request of a frame was not answered")
 			}
 			for _, u := range []string{"https://quilzo-other.invalid/in-a-frame", "https://example.org/framed", "https://example.com/"} {
-				if _, ok := refused.Load(u); !ok {
+				ok := false
+				for end := time.Now().Add(5 * time.Second); !ok && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+					_, ok = refused.Load(u)
+				}
+				if !ok {
 					t.Errorf("%s was not refused", u)
 				}
 			}

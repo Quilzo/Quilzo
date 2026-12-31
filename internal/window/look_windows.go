@@ -182,6 +182,12 @@ func Lone(name string, what int) bool {
 	return false
 }
 
+// Runs says whether one with windows runs for this person.
+func Runs() bool {
+	in, _, _ := findWindow.Call(messages, 0, uintptr(unsafe.Pointer(wincom.Wide(inboxName))), 0)
+	return in != 0
+}
+
 // Ask tells the one that runs already what is wanted, without bringing it to
 // the front, and says whether there is one.
 func Ask(what int) bool {

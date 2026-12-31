@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package winshell gives a program on this computer what Windows has for
-// one: an entry in the Start menu, from which it can be kept in the taskbar,
-// a notice at the corner of the screen, and a time of the day at which it is
-// started by itself.
+// one: a folder to stay in, a line in the list of what is installed, an entry
+// in the Start menu, from which it can be kept in the taskbar, a notice at
+// the corner of the screen, and a time of the day at which it is started by
+// itself.
 //
 // All of it is the person's own and needs no administrator. All of it is
 // done by asking Windows and not by starting another program, and all of it
@@ -42,6 +43,13 @@ type Daily struct {
 	Name, About  string
 	Exe, Args    string
 	Hour, Minute int
+}
+
+// Listed is a program on Windows' list of what is installed.
+type Listed struct {
+	Name, Version, By string
+	Folder, Exe       string
+	Remove            string // what Exe is told to take it all away
 }
 
 func clean(s string) string {
