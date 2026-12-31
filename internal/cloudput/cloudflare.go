@@ -64,6 +64,8 @@ func With(token string) (*Cloudflare, error) {
 type Problem struct {
 	Status, Code int
 	Said         string
+	// After is how long it asks to be left alone.
+	After time.Duration
 }
 
 func (p *Problem) Error() string {
@@ -109,7 +111,7 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 		Result json.RawMessage
 	}
 	if json.Unmarshal(raw, &said) != nil || !said.Success || resp.StatusCode/100 != 2 {
-		p := &Problem{Status: resp.StatusCode}
+		p := &Problem{Status: resp.StatusCode, After: afterOf(resp.Header)}
 		for i, e := range said.Errors {
 			if i == 0 {
 				p.Code = e.Code
@@ -194,6 +196,8 @@ func (c *Cloudflare) Home(ctx context.Context, account, want string) (home strin
 type Script struct {
 	ID        string
 	Migration string `json:"migration_tag"`
+	// Tags are its marks, among them the one of the app it is (Tag).
+	Tags []string `json:"tags"`
 }
 
 // Scripts are the programs the account has.
