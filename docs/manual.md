@@ -62,10 +62,11 @@ At the side:
 
 - Under **Your web app** is the name of what you are making. Press it to open it. When there is
   none yet, press **Make one**.
-- **New talk** begins again with an empty page. Your earlier talks are listed under it.
+- **New talk** begins again with an empty page. Your earlier talks are at the bottom, under
+  **Earlier**.
 - **Your agents** are the jobs Quilzo can do by itself, such as Downloads. Press one to
   see what it may do and what it never does.
-- **What I did** lists everything it has done, with a way to take it back.
+- **What I did** lists the files it has put away, with a way to put them back.
 
 An *agent* is a job that Quilzo does for you by rules you can see and change.
 
@@ -104,16 +105,20 @@ when it has been told to. Quilzo looks for it, and tells you when it is on.
 
 ## Make a web app
 
-Press **Make a web app** in the window. The part of Quilzo that makes it opens there. The
-first time, it asks **What would you like to make?**
+Press **Make a web app**. A second window opens, called **Your web app**. The first time, it
+asks **What would you like to make?**
 
-- **Say it in your own words.** For example: *My cakes for birthdays and weddings, with
-  pictures and prices.* This needs [a model](#connect-a-model). Without one you are
-  offered the ready beginning that is nearest to what you wrote.
-- **Or choose a ready one:** a business, a product or app, a café or restaurant, a
-  portfolio, a club or charity, or an event. This needs nothing else.
+- **Choose a ready one:** a business, a product or app, a café or restaurant, a portfolio,
+  a club or charity, or an event. Give it a name and press **Make it**. After a moment you
+  can look at it and change it.
+- **Or say it in your own words** and press **Start**. For example: *My cakes for birthdays
+  and weddings, with pictures and prices.* With [an assistant](#connect-a-model) this
+  becomes a talk: it shows you what it would make, and asks you. Without one you are offered
+  the ready beginning that is nearest to what you wrote.
 
-Then give it a name and press **Make it**. After a moment you can look at it and change it.
+Everything for your web app is in the list at the side of that second window: **Make** has
+your pages, the look, the menus and the pictures; **Online** has **Publish**, **Put it
+online** and **Backup**; **Settings** has the rest.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
 Quilzo does not make them up. It asks you for them before you publish, and leaves out the
@@ -122,8 +127,9 @@ ones you leave empty.
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
 **Open my web app**.
 
-Quilzo keeps one web app at a time. **Make something else instead** puts a new one in its place,
-and what you published before stays under [Earlier versions](#earlier-versions).
+Quilzo keeps one web app at a time. **Make something else instead** puts a new one in its
+place. What you published stays under [Earlier versions](#earlier-versions). Changes that you
+have not published are lost, so press **Publish** first if you may want them again.
 
 ## Change it
 
@@ -141,7 +147,7 @@ Open **Change it by hand**.
 **Menus** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
-our prices*. It needs [a model](#connect-a-model). Read what it wrote before you publish. A
+our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A
 model can be wrong about a price, a time or a name.
 
 When it is as you want it, open **Publish**. You see what is new, and Quilzo tells you what
@@ -168,8 +174,9 @@ Every version that you published is kept.
 
 Nothing is lost by that. The version you left stays in the list too.
 
-This is for the copy on your computer. For the one that other people see, read
-[Put an earlier one back](#put-an-earlier-one-back).
+Is your web app online, and does it go there by itself when you publish? Then this changes
+what other people see as well, and the page tells you so before you press. To change only
+what they see, read [Put an earlier one back](#put-an-earlier-one-back).
 
 ## Connect Cloudflare
 
@@ -187,8 +194,8 @@ You do this once:
 The account is yours, and not ours. Quilzo keeps the connection on this computer in a
 locked form, and uses it to put your pages online and for nothing else.
 
-To end it, open **Put it online** and disconnect it. What is online stays online until you
-take it down, so do that first if you want it gone.
+To end it, open **Put it online**, then **Disconnect Cloudflare**. What is online stays online
+until you take it down, so do that first if you want it gone.
 
 ## Put it online
 
@@ -218,12 +225,13 @@ change by itself, and nothing on your computer can be reached through it.
 If the new version online is not right, open **Put it online** and press **Go back to an earlier
 one**. Choose it by its date and put it back. Nothing has to be sent again.
 
-What is on your computer does not change by that. Mend it there before you put the next
-version online.
+What is on your computer does not change by that. Mend it there, publish it, and press **Send
+the changes**. After going back, nothing goes online by itself any more until you say so:
+press **Send it by itself** for that.
 
 ## Take it down
 
-Open **Put it online** and choose to take it down. The address then shows nothing. What you
+Open **Put it online**, then **Take it off the internet**, and press **Take it down**. The address then shows nothing. What you
 made stays on your computer, and you can put it online again.
 
 Other people may have kept a copy of what was public, and search engines show an old copy for
@@ -231,16 +239,17 @@ a while. Nobody can take those back for you, so look before you put something on
 
 ## Connect a model
 
-A *model* is the kind of AI that reads and writes text. You do not need one to sort files, to
-use a ready web app or to change it by hand. You need one to say in your own words what to
-make or change.
+Quilzo can have an assistant: an AI *model*, which reads and writes text. You do not need one
+to sort files, to use a ready web app or to change it by hand. You need one to say in your own
+words what to make or change.
 
 The choice is yours, and so is the connection. Open **Your assistant**, under
 **Settings**.
 
 - **One that runs on your computer,** with a program such as Ollama or LM Studio. It costs
   nothing for each question, and what you write does not leave the computer. It needs a
-  fairly strong computer. Start that program first, and Quilzo finds it.
+  fairly strong computer. Start that program and fetch a model in it. Then open **Your
+  assistant** again: it is the first in the list. Press **Connect**.
 - **One from a company on the internet.** You need an account with them and a *key*, a long
   password that they give you there. They may ask money for each question. Choose who, paste
   the key, choose a model and press **Connect**. The key is kept in a locked form and is not
@@ -248,7 +257,8 @@ The choice is yours, and so is the connection. Open **Your assistant**, under
 
 Before a question goes to a company, Quilzo takes email addresses, telephone numbers and bank
 account numbers out of it, and puts them back in the answer. Card numbers and keys are never
-sent. The rest of what you ask is read by that company, under its rules.
+sent. The rest is read by that company, under its rules: what you ask, the text of the pages
+it has to change, also ones you have not published, and what it looks up for you.
 
 What a model may do is decided by Quilzo, and not by the model. It cannot publish and it
 cannot put anything online. You do.
@@ -262,13 +272,15 @@ Your work is only on your computer, so keep a copy somewhere else.
 1. Open **Backup** and press **Make a copy**.
 2. You see a **key**. Write it down, and keep it somewhere else than the file.
    Without it nobody can open the copy, and we cannot help you either.
-3. Keep the file on a memory stick or another computer.
+3. Press the button that saves the file. It ends in `.qzb` and is in your Downloads. Keep it
+   on a memory stick or another computer.
 
 **Open it on the new computer**
 
 1. Install Quilzo there and press **Make a web app**.
 2. You do not have to make one. Open **Backup** and find **Open a copy again**.
-3. Choose the file, write the key and press **Open this copy**.
+3. Choose the file, write the key and press **Open this copy**. The window opens again by
+   itself, and shows the copy.
 
 It takes the place of what is there. What was there before is kept beside it.
 
@@ -284,6 +296,10 @@ talks with Quilzo. Connect Cloudflare and your model again on the new computer.
 What you made stays: your web app in the folder `%USERPROFILE%\Quilzo`, and your talks and
 settings in `%LOCALAPPDATA%\Quilzo`. Write either in the address line of a folder window to open
 it. Delete them yourself if you want them gone too. The files it sorted stay in your Downloads.
+
+**Giving the computer to somebody else?** Open **Put it online** and press **Disconnect
+Cloudflare** before you remove Quilzo. Otherwise the key to your account stays in the second
+folder, locked for your Windows account.
 
 ## When something goes wrong
 

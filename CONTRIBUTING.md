@@ -82,6 +82,7 @@ On Windows, this builds the window, which is what a person gets:
 
 ```powershell
 go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc
+go build -o quilzo-studio.exe ./cmd/quilzo
 ```
 
 Things worth trying, because they are the parts that are hard to believe:
