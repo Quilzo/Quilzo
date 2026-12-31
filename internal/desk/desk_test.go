@@ -82,6 +82,7 @@ func put(t testing.TB, dir, name, s string, at time.Time) {
 	if err := os.Chtimes(p, at, at); err != nil {
 		t.Fatal(err)
 	}
+	born(t, p, at)
 }
 
 // person is somebody at the screen, who can do what the page offers.

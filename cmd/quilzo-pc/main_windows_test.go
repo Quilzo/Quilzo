@@ -43,9 +43,7 @@ func TestTheProgram(t *testing.T) {
 		if err := os.WriteFile(p, []byte(fmt.Sprint("made up ", i)), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(p, then, then); err != nil {
-			t.Fatal(err)
-		}
+		born(t, p, then)
 	}
 	t.Setenv("QUILZO_PC_FOLDER", files)
 	t.Setenv("QUILZO_PC_STATE", filepath.Join(trial, "state"))

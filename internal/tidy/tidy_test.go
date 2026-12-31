@@ -70,6 +70,7 @@ func put(t testing.TB, dir, name, body string, when time.Time) {
 	if err := os.Chtimes(p, when, when); err != nil {
 		t.Fatal(err)
 	}
+	born(t, p, when)
 }
 
 // all lists every file below a folder with its contents.
@@ -208,9 +209,6 @@ func TestLookingChangesNothing(t *testing.T) {
 }
 
 func TestFilesThatStay(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a file's making cannot be dated in a test here")
-	}
 	f, dir := desk(t, map[string]string{
 		"film.mp4": "", "film.mp4.part": "half", "big.zip.crdownload": "half",
 		"letter.docx": "l", "~$letter.docx": "o", "longname.docx": "l2", "~$ngname.docx": "o",
@@ -221,15 +219,18 @@ func TestFilesThatStay(t *testing.T) {
 	put(t, dir, "future.pdf", "f", now.Add(72*time.Hour))
 	put(t, dir, ".hidden.pdf", "h", now.Add(-240*time.Hour))
 	put(t, dir, "project/inside.pdf", "i", now.Add(-240*time.Hour))
-	if err := os.Symlink(filepath.Join(dir, "desktop.pdf"), filepath.Join(dir, "link.pdf")); err != nil {
+	stays := map[string]string{
+		"film.mp4": "arriving", "film.mp4.part": "arriving", "big.zip.crdownload": "arriving",
+		"letter.docx": "open in another", "longname.docx": "open in another",
+		"today.pdf": "it is new", "moment.pdf": "a moment ago", "future.pdf": "future",
+	}
+	if err := os.Symlink(filepath.Join(dir, "desktop.pdf"), filepath.Join(dir, "link.pdf")); err == nil {
+		stays["link.pdf"] = "link"
+	} else if runtime.GOOS != "windows" { // there it needs a right not everybody has
 		t.Fatal(err)
 	}
 	p := look(t, f)
-	for name, want := range map[string]string{
-		"film.mp4": "arriving", "film.mp4.part": "arriving", "big.zip.crdownload": "arriving",
-		"letter.docx": "open in another", "longname.docx": "open in another",
-		"today.pdf": "it is new", "moment.pdf": "a moment ago", "future.pdf": "future", "link.pdf": "link",
-	} {
+	for name, want := range stays {
 		if got := where(p, name); !strings.HasPrefix(got, "stays: ") || !strings.Contains(got, want) {
 			t.Errorf("%s: %s, want it to stay for %q", name, got, want)
 		}

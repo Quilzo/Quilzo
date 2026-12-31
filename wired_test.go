@@ -42,7 +42,7 @@ func TestEveryPackageIsReachedBySomething(t *testing.T) {
 
 	var orphans []string
 	for p := range pkgs {
-		if imported[p] || p == "cmd/quilzo" {
+		if imported[p] || p == "cmd/quilzo" || p == "cmd/quilzo-pc" { // the programs
 			continue
 		}
 		if reason, ok := notImported[p]; ok {
