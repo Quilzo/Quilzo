@@ -90,7 +90,7 @@ func withStudio(t *testing.T, m *maker, h Home) *person {
 func TestAWebAppIsMadeFromHere(t *testing.T) {
 	m := &maker{}
 	p := withStudio(t, m, nil)
-	p.sees("Make a web app", "A website, a shop or a page for bookings")
+	p.sees("Make a web app", "A website for your work, your shop or your club")
 	p.press("Make a web app")
 	if m.last() != "/build" {
 		t.Errorf("%q", m.last())

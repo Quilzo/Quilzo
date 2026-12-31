@@ -211,7 +211,7 @@ func (d *Desk) web(what, said string) {
 	case webAgent:
 		d.add(turn{Say: "I cannot make new agents yet. The one there is keeps your " + d.o.Name + " in order. I can make a web app with you.", Card: "web"})
 	default:
-		d.add(turn{Say: "We can make a web app together, on this PC: a website, a shop, a page for bookings. You say what you want, and see it at once. When you like it, you can put it online.", Card: "web"})
+		d.add(turn{Say: "We can make a web app together, on this PC: a website for your work, your shop or your club. You say what you want, and see it at once. When you like it, you can put it online.", Card: "web"})
 	}
 }
 

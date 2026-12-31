@@ -48,7 +48,7 @@
       {{else}}<p>Your {{.Name}} are in order. Ask me for a file, for example.</p>{{end}}
       {{template "cleans" .}}
       {{with .Web}}<div class="offer"><span class="disc">{{icon "language"}}</span>
-        <span class="what"><strong>{{if .There}}{{or .Name "Your web app"}}{{else}}Make a web app{{end}}</strong><small>{{if .There}}Your web app is on this PC. Go on with it, or put it online.{{else}}A website, a shop or a page for bookings. You say what you want, and see it at once.{{end}}</small></span>
+        <span class="what"><strong>{{if .There}}{{or .Name "Your web app"}}{{else}}Make a web app{{end}}</strong><small>{{if .There}}Your web app is on this PC. Go on with it, or put it online.{{else}}A website for your work, your shop or your club. You say what you want, and see it at once.{{end}}</small></span>
         <span class="acts"><form method="post" action="/web">{{template "keys" $}}{{if .There}}<button class="soft" name="to" value="open">Open my web app</button>{{else}}<button class="soft" name="to" value="make">Make a web app</button>{{end}}</form>
         {{if .There}}<form method="post" action="/web">{{template "keys" $}}<button class="plain" name="to" value="online">Put it online</button></form>{{end}}</span></div>{{end}}
       {{if .Install}}<div class="offer"><span class="disc">{{icon "home"}}</span>

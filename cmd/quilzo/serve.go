@@ -773,7 +773,11 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Copy = copyHooks(root, run.templates)
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
-		srv.PagesOnline = newPagesOnline(root, run.templates).hooks()
+		online, err := newPagesOnline(root, run.templates)
+		if err != nil {
+			return err
+		}
+		srv.PagesOnline = online.hooks()
 		srv.PagesOnline.Browse = run.desk.browse
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/beside"
 	"github.com/quilzo/quilzo/internal/desk"
 	"github.com/quilzo/quilzo/internal/window"
@@ -350,7 +351,7 @@ func right(path string) bool {
 	if v, ok := looked.Load(key); ok {
 		return v.(bool)
 	}
-	f, err := os.Open(path) // #nosec G304 -- one of two places for this program's second half
+	f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
 	if err != nil {
 		return false
 	}
