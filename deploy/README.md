@@ -1,4 +1,12 @@
-# Putting the published site on the internet
+# Running the engine on a server
+
+**This is not the normal way any more, and Quilzo's program does not offer it.**
+[Quilzo](../README.md) is a program for Windows, for one person on their own
+computer, and what they make goes online as
+[finished pages](../docs/cms.md#put-it-online), with nothing of Quilzo running
+anywhere. This directory is for whoever decides to run the engine under it on a
+server of their own all the same, and for people who work on the engine. No
+image is published; everything here is built from this checkout.
 
 The public site needs two things the rest of the project does not: a real
 certificate, and a process that comes back after a reboot. This directory has
@@ -43,10 +51,9 @@ What each one is for:
 
 - `docker build` makes the image every Quilzo container runs, from this
   checkout, under the name `.env` gives it (`quilzo:local`). `compose.yaml`
-  names no default: it refuses to start until `.env` names one, the latest
-  release's or one built here. Built from `main` it
-  says it is `dev` (`quilzo version`), which is what it is. For a release's
-  image this step is left out (below).
+  names no default: it refuses to start until `.env` names one. Built from
+  `main` it says it is `dev` (`quilzo version`), which is what it is. For an
+  image you keep in a registry of your own this step is left out (below).
 - `init` makes the store, on the `store` volume. Every Quilzo container
   names `/srv/store` in its entrypoint, so a command given to
   `docker compose run` cannot lose it; and every one is read-only, so a
@@ -88,13 +95,13 @@ What each one is for:
 - `up -d` starts everything, and `restart: unless-stopped` brings it back
   after a reboot.
 
-To run a release, run its image by the digest you checked, as
-[INSTALL](../INSTALL) says, so the stack runs that image and no other: in
-`.env`, `QUILZO_IMAGE=ghcr.io/quilzo/quilzo` and
+No image of Quilzo is published. To run one that you built and pushed to a
+registry of your own, name it by its digest, so the stack runs that image and
+no other: in `.env`, `QUILZO_IMAGE=ghcr.io/YOUR-NAME/quilzo` and
 `QUILZO_VERSION=1.2.3@sha256:...`, and leave out the `docker build` step
-above, which would build `main` under the release's name (and is refused
+above, which would build `main` under that name (and is refused
 for a digest). A tag alone, `latest` above all, is whatever was pushed
-under it last. Or build a release's image yourself, from its tag and with
+under it last. Or build the image of a version here, from its tag and with
 the version it is, so that `quilzo version` and the bill of materials
 inside it say so (without `--build-arg VERSION` it is "dev"), under a name
 of its own:
