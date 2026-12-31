@@ -55,7 +55,7 @@ var storeManifest string
 const (
 	product = "Quilzo"
 	owner   = "Rashik Adhikari and the Quilzo contributors"
-	does    = "Make a website or a web app by talking to one assistant"
+	does    = "Say what you want, and it is made on your own computer"
 )
 
 func main() {
