@@ -2430,7 +2430,7 @@ button:disabled, .btn[aria-disabled="true"] {
 .navgroup > summary > .chev .icon { width: 24px; height: 24px; }
 .navgroup > .nav { margin: 0 0 8px; }
 .sidenav .nav a, .navgroups .nav a{
-  min-height: 44px; padding: 0 16px 0 52px; gap: 12px;
+  min-height: 44px; padding: 0 12px 0 46px; gap: 12px;
   font: var(--label-lg); font-weight: 400; letter-spacing: .00625rem;
   color: var(--on-surface-variant); }
 .sidenav .nav a[aria-current], .navgroups .nav a[aria-current] {
