@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -831,14 +832,23 @@ func (w *Window) listen() {
 		var fine, why int32
 		_ = args.Call(3, uintptr(unsafe.Pointer(&fine)))
 		_ = args.Call(4, uintptr(unsafe.Pointer(&why)))
-		w.app.step(fmt.Sprintf("has come (%d, %d): %s", fine, why, w.view.Text(viewGetSource)))
+		code := answered(args)
+		w.app.step(fmt.Sprintf("has come (%d, %d, %d): %s", fine, why, code, w.view.Text(viewGetSource)))
 		w.uncover()
 		switch {
 		case !among(w.site, w.next):
-		case fine != 0 || why == 0: // or a page that says what is wrong
+		case fine != 0 || code > 0: // or a page that says what is wrong
 			w.came = true
-		case slices.Contains(unheard, why) && w.o.Lost != nil:
+		case w.o.Lost == nil:
+		case slices.Contains(unheard, why):
 			go w.o.Lost(w.next)
+		case why == unsaid: // a file that came in place of a page ends so too
+			next := w.next
+			go func() {
+				if !listens(next) {
+					w.o.Lost(next)
+				}
+			}()
 		}
 	})
 	if w.o.Local {
@@ -878,8 +888,38 @@ func (w *Window) listen() {
 }
 
 // unheard are the reasons of the web view that mean a server did not answer.
-// The others are a file that came in place of a page, or another press.
-var unheard = []int32{6, 7, 8, 10, 11, 12, 13}
+// One that nobody listens for any more has the reason 0, which is also that
+// of a page with a fault in it, but no number of an answer. The others are a
+// file that came in place of a page, or another press.
+var unheard = []int32{0, 6, 7, 8, 10, 11, 12, 13}
+
+// unsaid is the reason that something was broken off.
+const unsaid = 9
+
+// answered is the number a server's answer had, and 0 where none came.
+func answered(args *wincom.Object) (code int32) {
+	if v := args.As(syscall.GUID{Data1: 0xFDF8B738, Data2: 0xEE1E, Data3: 0x4DB2, Data4: [8]byte{0xA3, 0x29, 0x8D, 0x7D, 0x7B, 0x74, 0xD7, 0x92}}); v != nil {
+		defer v.Release()
+		if v.Call(6, uintptr(unsafe.Pointer(&code))) != nil {
+			return 0
+		}
+	}
+	return code
+}
+
+// listens says whether anybody answers at an address on this PC.
+func listens(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	c, err := net.DialTimeout("tcp", u.Host, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
 
 // hear has something done each time an object tells of an event, until the
 // window ends.

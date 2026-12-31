@@ -477,7 +477,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 	t.press(web, "Publish it on this computer")
 	t.reads(web, "This puts your changes into the web app on this computer.")
 	t.picture("real-4")
-	t.press(web, "Publish")
+	t.hand(web, "-Button", "-Name", "Publish")
 	t.press(web, "Open it*")
 	t.until("the finished site in a window", 30*time.Second, func() bool { return len(windowsOf(w.pid)) == 3 })
 	time.Sleep(2 * time.Second)

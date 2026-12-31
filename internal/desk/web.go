@@ -25,6 +25,7 @@ const (
 	pageFirst  = "/"
 	pageBuild  = "/build"
 	pageOnline = "/online"
+	pageAsk    = "/assist"
 )
 
 // maxWish is how much of what somebody wants is given on, in letters.
@@ -40,6 +41,15 @@ func buildPage(wish string) string {
 		wish = string(r[:maxWish])
 	}
 	return pageBuild + "?say=" + url.QueryEscape(wish)
+}
+
+// askPage is where a change to what is there is asked for, in words, or the
+// screen that shows every way to change it when none were said.
+func askPage(wish string) string {
+	if wish == "" {
+		return pageBuild
+	}
+	return pageAsk + "?asked=" + url.QueryEscape(wish)
 }
 
 // What somebody can want of a web app, as webWish tells them apart.
@@ -204,7 +214,12 @@ func (d *Desk) web(what, said string) {
 		case what == webOnline:
 			open(pageOnline, "I open the page where "+called+" is put online. You need an account of your own at Cloudflare, and the page helps you to it.")
 		default:
-			open(buildPage(says(said)), "I open "+called+". Say there what you want to be different.")
+			wish := says(said)
+			if wish == "" {
+				open(askPage(""), "I open "+called+". You can change it there by hand, or say what you want to be different.")
+				return
+			}
+			open(askPage(wish), "I open "+called+" where changes are asked for. What you said is there already.")
 		}
 	case webProgram:
 		d.add(turn{Say: "I cannot make programs for Windows or for a phone yet. I can make it as a web app: it opens in a browser, on a phone too.", Card: "webwish", Find: said})
