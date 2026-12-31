@@ -85,7 +85,7 @@
         {{icon "search"}}
       </a>
       {{template "themetoggle" .}}
-      {{with .Principal}}
+      {{with .Principal}}{{if not alone}}
       {{/*
         The account, as a round button with an initial, as every Google app
         and Chrome itself show it. It replaced a sentence in the bar — "Signed
@@ -104,7 +104,7 @@
         <a href="/profile">{{icon "account_circle"}}Your profile</a>
         <a href="/signout">{{icon "logout"}}Sign out</a>
       </div>
-      {{end}}
+      {{end}}{{end}}
     </div>
   </div>
 </header>
@@ -393,11 +393,11 @@
   (WCAG technique G201), and rel=noopener noreferrer so the manual gets no
   handle on this window and no address of the screen it was opened from.
 */}}
-<footer class="shell">
+{{if not alone}}<footer class="shell">
   <p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help with this screen{{template "newtab"}}</a>
     — the same link, in the same place, on every page.
     <span class="nobreak"><a href="{{.DocsBase}}" target="_blank" rel="noopener noreferrer">All documentation{{template "newtab"}}</a>.</span></p>
-</footer>
+</footer>{{end}}
 </body>
 </html>
 {{end}}

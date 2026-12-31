@@ -1,6 +1,6 @@
 {{template "head" .}}
-<h1>Analytics</h1>
-<p class="lead">Counted at the server: no script on your pages, no cookie, no
+<h1>{{if alone}}How many came{{else}}Analytics{{end}}</h1>
+<p class="lead">{{if alone}}Counted here:{{else}}Counted at the server:{{end}} no script on your pages, no cookie, no
   banner, and no address kept. A visitor is recognised for one day only. The
   site writes its counts every thirty seconds, so the last half-minute may not
   be here yet.</p>
@@ -34,7 +34,7 @@
 </tbody></table></div>
 <p class="hint">Each is counted for the first place that said so that day, and forgotten with it, so somebody who looks today and books tomorrow
   counts for tomorrow’s. Most of “nowhere that says so” is people who typed the address or came from an app or a piece of paper.
-  <a href="/links">A link of its own</a> for each poster, card and map listing tells them apart.</p>
+  {{if not alone}}<a href="/links">A link of its own</a> for each poster, card and map listing tells them apart.{{end}}</p>
 {{else}}<p class="notice">Nobody has come yet in these days.</p>{{end}}</section>
 
 <div class="grid2">

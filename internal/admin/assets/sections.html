@@ -38,7 +38,7 @@
 
 {{else}}
 
-<h1>Sections on {{.Page}}</h1>
+<h1>Sections on {{if alone}}“{{pageSaid .Page}}”{{else}}{{.Page}}{{end}}</h1>
 
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -58,9 +58,9 @@
 {{end}}
 
 <p class="hint">
-  The order here is the order on the page. Every change is saved to the draft,
-  which no visitor sees until it is published.
-  {{if .Layout}}This page uses the <code>{{.Layout}}</code> layout.
+  The order here is the order on the page. {{if alone}}Nobody sees a change until you publish.{{else}}Every change is saved to the draft,
+  which no visitor sees until it is published.{{end}}
+  {{if alone}}{{else if .Layout}}This page uses the <code>{{.Layout}}</code> layout.
   {{else}}This page uses the default layout.{{end}}
 </p>
 

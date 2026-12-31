@@ -342,6 +342,9 @@ func (s *Server) navigation(r *http.Request, p principal, current string) []navG
 		}
 		item := navItem{destination: first, Current: first.Key == current,
 			Icon: iconFor(first.Key), IconFilled: filledFor(first.Key)}
+		if icon := deskIcons[first.Key]; s.Desk != nil && icon != "" {
+			item.Icon, item.IconFilled = iconFor(icon), filledFor(icon)
+		}
 		if len(sub.Screens) > 1 {
 			for _, d := range sub.Screens {
 				here := d.Key == current

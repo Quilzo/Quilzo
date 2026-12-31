@@ -55,6 +55,10 @@ type Step struct {
 type Plan struct {
 	Steps     []Step   `json:"steps"`
 	Conflicts []string `json:"conflicts,omitempty"`
+	// Taken are the blocks it would make whose names somebody else's have.
+	// Each is one of the conflicts, for a caller that can do something
+	// about it.
+	Taken []Ref `json:"-"`
 }
 
 // Block is a block's definition as declared in the package, or nil.
@@ -200,6 +204,7 @@ func (p *Package) MakePlan(st State, owned []Ref) Plan {
 				who = "the feature " + owner
 			}
 			pl.Conflicts = append(pl.Conflicts, fmt.Sprintf("%s already exists and was made by %s", r, who))
+			pl.Taken = append(pl.Taken, r)
 		case Same(p.Block(r), cur):
 			pl.Steps = append(pl.Steps, Step{r, Keep})
 		default:

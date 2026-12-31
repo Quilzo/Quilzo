@@ -257,7 +257,8 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 		kept := pages[at.Page]
 		kind, _ := section.KindAt(kept, at.At)
 		plain := section.PlainOf(kind)
-		part := changePart{N: n, Kind: kind, Name: plain.Name, From: plain.From, Screen: screenAt(plain.From), First: at.On == 0,
+		from, screen := s.partFrom(plain.From)
+		part := changePart{N: n, Kind: kind, Name: plain.Name, From: from, Screen: screen, First: at.On == 0,
 			Last: at.On == drawn[len(drawn)-1].On, Lines: section.LinesOf(kind), Fields: []changeField{}}
 		if list, _ := kept.(map[string]any)[section.Field].([]any); at.At < len(list) {
 			part.ID = section.IDOf(list[at.At])
@@ -545,7 +546,7 @@ func (s *Server) renderChange(w http.ResponseWriter, r *http.Request, p principa
 			take(part.Fields)
 		}
 		data["Files"], data["More"] = files, more
-		data["State"], data["Kinds"] = st, section.InPlainWords()
+		data["State"], data["Kinds"] = st, s.partKinds()
 		if list {
 			data["Icons"] = drawings()
 		}
@@ -1786,6 +1787,29 @@ func calledHere(did string, pages []string, message, page string) string {
 		did += " on " + strings.Join(pages, ", ")
 	}
 	return did
+}
+
+// Its place in the menu of one person is not the one it has in a team's, and
+// what is filled on a screen they are not shown is not offered to them.
+func (s *Server) partFrom(path string) (from, screen string) {
+	if s.Desk == nil {
+		return path, screenAt(path)
+	}
+	for _, d := range deskDestinations() {
+		if d.Path == path {
+			return path, d.Label
+		}
+	}
+	return "", ""
+}
+
+// partKinds are the parts that can be added to a page.
+func (s *Server) partKinds() []section.Plain {
+	kinds := section.InPlainWords()
+	if s.Desk == nil {
+		return kinds
+	}
+	return slices.DeleteFunc(kinds, func(k section.Plain) bool { from, _ := s.partFrom(k.From); return k.From != "" && from == "" })
 }
 
 // screenAt is what the menu calls the screen at an address, "" for none.

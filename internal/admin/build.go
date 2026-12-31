@@ -5,11 +5,15 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/collab"
@@ -130,11 +134,30 @@ func (s *Server) hasModel(p principal) bool {
 	return err == nil && m != nil
 }
 
-// startFrom builds a ready beginning and puts it in the draft.
+// startFrom builds a ready beginning and puts it in the draft, in the place of
+// the one that is there.
+//
+// A site is one package's. Given the name of the one that is there, the new one
+// is its next version: what the old one made goes, and what is new comes, in
+// one step, and an answer that fails its checks leaves the old one whole.
 func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) error {
+	if s.Features.Installed != nil {
+		installed, err := s.Features.Installed()
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(installed, func(in feature.Installed) bool { return slices.Contains(in.Owns, feature.SiteRef) }); i >= 0 {
+			b.InPlaceOf = installed[i].Name
+		}
+	}
 	built, err := s.Features.Site(r.Context(), b, false, p.actor())
 	if err != nil {
 		return err
+	}
+	if s.Features.Check != nil {
+		if err := s.makeRoomFor(p, built.Body); err != nil {
+			return err
+		}
 	}
 	waiting, _, err := s.Features.Install(built.Body, "", true, p.actor())
 	if err != nil {
@@ -154,6 +177,51 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) er
 	}
 	_, err = s.Features.Approve(waiting, s.approver(p), deskProof(d.Digest()), p.actor())
 	return err
+}
+
+// makeRoomFor takes away the pages somebody wrote by hand that have the names
+// of the ones to come: they said that the new one takes the place of what is
+// here. It keeps everything when anything else is in the way.
+func (s *Server) makeRoomFor(p principal, body []byte) error {
+	_, _, plan, err := s.Features.Check(body, true)
+	if err != nil || len(plan.Taken) == 0 {
+		// What Check has against it, Install says.
+		return nil
+	}
+	var pages []string
+	for _, r := range plan.Taken {
+		if r.Kind != "page" {
+			return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
+		}
+		pages = append(pages, r.Name)
+	}
+	read := s.Store.GetRef(site.RefDraft)
+	if read == "" {
+		read = s.Store.GetRef(site.RefLive)
+	}
+	now, err := site.PagesAt(s.Store, read)
+	if err != nil {
+		return err
+	}
+	for _, name := range pages {
+		delete(now, name)
+	}
+	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
+	return err
+}
+
+// wordsOf is an address as somebody would say it: "opening-hours" is Opening
+// hours, and "index" the first page.
+func wordsOf(name string) string {
+	if name == "index" {
+		return "The first page"
+	}
+	said := strings.TrimSpace(strings.NewReplacer("-", " ", "_", " ", "/", ", ").Replace(name))
+	first, size := utf8.DecodeRuneInString(said)
+	if size == 0 {
+		return name
+	}
+	return string(unicode.ToUpper(first)) + said[size:]
 }
 
 // buildNextFor is what is made, and what is left to do with it.
@@ -264,3 +332,35 @@ func (s *Server) keepApproval(p principal, prop *collab.Proposal, decided *appro
 
 // errNotTheirs is an approval that was not this person's to give.
 type errNotTheirs struct{ error }
+
+// deskVersion is a version that was published, for one person to go back to.
+type deskVersion struct {
+	ID, When, Message string
+	Live, WasLive     bool
+}
+
+// deskHistory lists what was published, the newest first. The team's history
+// lists every save, and the last thirty of those can be one afternoon's: what
+// was public before that afternoon was not in it to go back to.
+func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
+	pubs, err := site.Publications(s.Store)
+	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
+		"Message": r.URL.Query().Get("m")}
+	if err != nil {
+		data["Error"] = "The list of what you published could not be read: " + err.Error()
+	}
+	var list []deskVersion
+	for i := len(pubs) - 1; i >= 0 && len(list) < 100; i-- {
+		c, err := s.Store.GetCommit(pubs[i])
+		if err != nil {
+			continue
+		}
+		v := deskVersion{ID: pubs[i], When: time.Unix(c.At, 0).Local().Format("2 January 2006, 15:04"), Live: pubs[i] == live, WasLive: true}
+		if pages, err := site.PageIDsAt(s.Store, pubs[i]); err == nil {
+			v.Message = strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+		}
+		list = append(list, v)
+	}
+	data["Entries"] = list
+	s.render(w, r, "history.html", data)
+}

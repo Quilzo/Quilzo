@@ -25,8 +25,10 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/backup"
 	"github.com/quilzo/quilzo/internal/clientip"
 	"github.com/quilzo/quilzo/internal/connect"
 	"github.com/quilzo/quilzo/internal/listen"
@@ -50,7 +52,10 @@ type deskPorts struct {
 	Site   int `json:"site"`
 }
 
-func deskFile(root string) string { return filepath.Join(root, "desk.json") }
+// deskFileName is where it is kept.
+const deskFileName = "desk.json"
+
+func deskFile(root string) string { return filepath.Join(root, deskFileName) }
 
 // forOneDesk is whether `quilzo studio` was asked for a store's admin rather
 // than for the screen recorder, which had the name first.
@@ -115,6 +120,9 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(96 << 20)
 
+	if err := openWaitingCopy(root, *templates); err != nil {
+		return err
+	}
 	owner, err := deskStore(root, *templates)
 	if err != nil {
 		return err
@@ -408,3 +416,80 @@ func deskJobs(root string) []upkeep.Job {
 // deskJobsAfter is how long those wait after a start, which is when a person
 // is waiting too.
 const deskJobsAfter = 3 * time.Minute
+
+// nextFolder is where a copy waits to be opened, beside the store, and
+// asideFolder is where what was here goes when it is.
+func nextFolder(root string) string {
+	return filepath.Join(filepath.Dir(absPath(root)), "copy-to-open")
+}
+
+func asideFolder(root string, now time.Time) string {
+	return filepath.Join(filepath.Dir(absPath(root)), "before-"+now.Format("2006-01-02-150405"))
+}
+
+// deskCopyHooks lets one person open a copy from their screen. The store is in
+// use while they do, so the copy is read and checked now, and takes the
+// store's place when the studio starts next, before anything has opened it.
+func deskCopyHooks(root string, c *admin.Copy) *admin.Copy {
+	c.Aside = "before-" + time.Now().Format("2006-01-02") + "-…"
+	c.Restore = func(file io.Reader, key string, by admin.Actor) error {
+		k, err := backup.DecodeKey(key)
+		if err != nil {
+			return errors.New("that is not the key of a copy. It is the long line of letters and numbers you were shown when the copy was made")
+		}
+		next := nextFolder(root)
+		// An earlier one that was never opened gives way to this.
+		if err := os.RemoveAll(next); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(next, 0o700); err != nil {
+			return err
+		}
+		m, err := unpackCopy(file, k, filepath.Join(next, "store"), filepath.Join(next, "templates"))
+		if err == nil {
+			err = onePersons(filepath.Join(next, "store"))
+		}
+		if err != nil {
+			_ = os.RemoveAll(next)
+			return err
+		}
+		record(root, sessionCaller(by).auditRecord("backup.open", "/", audit.Success, map[string]string{
+			"files": strconv.Itoa(len(m.Files)), "made": m.Created.UTC().Format(time.RFC3339)}))
+		return atomicfile.Write(filepath.Join(next, copyReady), []byte("checked\n"), 0o600)
+	}
+	return c
+}
+
+// copyReady marks a waiting copy that was read to its end and checked.
+const copyReady = "ready"
+
+// openWaitingCopy puts a copy that was asked for in the place of the store,
+// and what was there beside it.
+func openWaitingCopy(root, templates string) error {
+	next := nextFolder(root)
+	if !fileExists(filepath.Join(next, copyReady)) {
+		return nil
+	}
+	aside := asideFolder(root, time.Now())
+	if err := os.MkdirAll(aside, 0o700); err != nil {
+		return err
+	}
+	// Each is moved, and moved back when the one after it could not be: one
+	// store or the other is there, whole, whatever happens.
+	type move struct{ from, to string }
+	var done []move
+	for _, m := range []move{{root, filepath.Join(aside, filepath.Base(absPath(root)))}, {templates, filepath.Join(aside, "templates")},
+		{filepath.Join(next, "store"), root}, {filepath.Join(next, "templates"), templates}} {
+		if _, err := os.Stat(m.from); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := os.Rename(m.from, m.to); err != nil {
+			for i := len(done) - 1; i >= 0; i-- {
+				_ = os.Rename(done[i].to, done[i].from)
+			}
+			return fmt.Errorf("the copy could not take the place of what is here, which is as it was: %w", err)
+		}
+		done = append(done, m)
+	}
+	return os.RemoveAll(next)
+}

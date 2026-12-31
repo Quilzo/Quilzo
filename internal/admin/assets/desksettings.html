@@ -1,0 +1,21 @@
+{{template "head" .}}
+<h1>Settings</h1>
+{{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
+{{if .Message}}<p class="notice ok" role="status">Saved.</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{range .Few}}<form method="post" action="/settings/save" class="desk-setting">
+  <input type="hidden" name="key" value="{{.Key}}">
+  <label for="s-{{.ID}}">{{.Label}}</label>
+  {{if .Choices}}{{$now := .Value}}<select id="s-{{.ID}}" name="value" aria-describedby="s-{{.ID}}-help">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $now}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+  {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}>{{end}}
+  <p class="hint" id="s-{{.ID}}-help">{{.Help}}</p>
+  <p><button type="submit" class="btn-tonal">Save<span class="visually-hidden">: {{.Label}}</span></button></p>
+</form>{{end}}
+<h2>More that you can set</h2>
+<ul class="desk-list">
+  <li><a href="/design">Colours, letters and shapes</a></li>
+  <li><a href="/structure">The menus</a></li>
+  <li><a href="/models">Your assistant</a></li>
+</ul>
+{{end}}
+{{template "foot" .}}

@@ -6,8 +6,10 @@ package admin
 import (
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/public"
 )
 
@@ -41,7 +43,8 @@ var deskPlaces = []string{"Make", "Visitors", "Online", "Settings"}
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
-var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings"}
+var deskIcons = map[string]string{"Make": "make", "Visitors": "analytics", "Online": "online", "Settings": "settings",
+	"build": "start"}
 
 // deskBuild is the first screen, which only one person at their computer has.
 var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
@@ -52,7 +55,7 @@ var deskScreens = []deskScreen{
 	{Key: "assist", Place: "Make", Label: "Ask for changes"},
 	{Key: "change", Place: "Make", Label: "Change it by hand"},
 	{Key: "pages", Place: "Make", Beside: "change"},
-	{Key: "sections", Place: "Make", Beside: "change", Label: "Parts"},
+	{Key: "sections", Place: "Make", Beside: "change"},
 	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus"},
 	{Key: "design", Place: "Make", Label: "Look"},
 	{Key: "media", Place: "Make", Label: "Pictures and files"},
@@ -69,7 +72,7 @@ var deskScreens = []deskScreen{
 	{Key: "online", Place: "Online"},
 	{Key: "transfer", Place: "Online", Label: "Backup"},
 
-	{Key: "models", Place: "Settings"},
+	{Key: "models", Place: "Settings", Label: "Your assistant"},
 	{Key: "settings", Place: "Settings", Label: "Settings"},
 
 	{Key: "skills", Not: "written with the chat, which keeps what it is told"},
@@ -154,7 +157,7 @@ var deskOpens = map[string]bool{
 	"/forms/submission/delete": true, "/forms/file": true, "/inbox/enquiry": true,
 	"/bookings/act": true, "/bookings/calendar.ics": true, "/pay/act": true, "/members/act": true,
 	// live, online and kept
-	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true,
+	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
 	// settings
 	"/models/change": true, "/models/check": true, "/models/add": true, "/models/offers": true, "/models/connect": true, "/settings/save": true,
 }
@@ -195,15 +198,60 @@ func deskAllows(pattern string) bool {
 // address typed from the manual, led into a screen of a server.
 func (s *Server) deskGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := mux.Handler(r); !deskAllows(pattern) {
+		if _, pattern := mux.Handler(r); !deskAllows(pattern) || pattern == "/" && r.URL.Path != "/" {
 			p, ok := s.deskAuth(w, r)
 			if !ok {
 				return
 			}
 			s.render(w, r, "message.html", map[string]any{"Status": http.StatusNotFound, "Title": "Not here", "Principal": p,
-				"Heading": "There is nothing here", "Body": "This part is not used when you make a web app on your own computer."})
+				"Heading": "There is nothing here", "Body": "There is no screen at this address. Everything there is, is in the menu."})
 			return
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// deskPages are the screens one person has in words and an order of their
+// own. Each is drawn from the facts the server's screen is, so there is one
+// way of finding them out; the rest say a word or two otherwise, where they
+// ask alone.
+var deskPages = map[string]string{
+	"review.html": "deskpublish.html", "history.html": "deskhistory.html", "structure.html": "deskmenus.html",
+	"forms.html": "deskforms.html", "models.html": "deskmodels.html", "settings.html": "desksettings.html",
+	"transfer.html": "deskbackup.html", "copy.html": "deskcopy.html",
+}
+
+// deskSetting is one of the few settings one person has a use for.
+type deskSetting struct {
+	Key, ID, Label, Help, Hint, Value string
+	Choices                           []choice
+}
+
+// deskSettings are they, in order. The rest stay as they are, and answer to
+// nothing here (handleSettingSave).
+var deskSettings = []deskSetting{
+	{Key: "site.name", Label: "The name of your web app", Help: "People see it at the top of every page."},
+	{Key: "site.description", Label: "What it is, in one sentence", Help: "Search engines show it under the name.",
+		Hint: "Fresh momo and tea by the lake in Pokhara"},
+	{Key: "site.members", Label: "Do people have an account in it?", Help: "Most web apps need none. With accounts, people see what is theirs.",
+		Choices: []choice{{"off", "No, everybody sees the same"}, {"invite", "Yes, the people I invite"}, {"open", "Yes, anybody who wants one"}}},
+	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times of bookings and events. Write the part of the world and the city, in English.",
+		Hint: "Asia/Kathmandu"},
+}
+
+// deskFew is those settings with what each is now.
+func deskFew(value func(key string) string) []deskSetting {
+	out := make([]deskSetting, len(deskSettings))
+	for i, d := range deskSettings {
+		d.ID, d.Value = strings.ReplaceAll(d.Key, ".", "-"), value(d.Key)
+		out[i] = d
+	}
+	return out
+}
+
+// kindSaid is a kind of answer on a form in words, and "" for one that needs
+// more said of it than one person's screen asks.
+func kindSaid(k form.Kind) string {
+	return map[form.Kind]string{form.Line: "A few words", form.Para: "A longer text", form.Email: "An email address", form.Number: "A number",
+		form.Date: "A day", form.Choice: "One of the choices below", form.Agree: "A box to tick"}[k]
 }

@@ -1,0 +1,33 @@
+{{template "head" .}}
+<h1>Menus</h1>
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">The menu is the row of links people press to go from page to page. A change here is seen at once.</p>
+{{if .WouldBreak}}<div class="card warn"><p><strong>The menu leads to a page that is not published.</strong> Publish the page, or take it out of the menu.</p>
+  <ul>{{range .WouldBreak}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if not .Menus}}<p>There is no menu yet. Put a first page in one here.</p>{{end}}
+{{range $m := .Menus}}
+<h2>{{if $m.Label}}{{$m.Label}}{{else if eq $m.Name "main"}}The menu at the top{{else if eq $m.Name "footer"}}The menu at the bottom{{else}}{{$m.Name}}{{end}}</h2>
+<ul class="desk-list">
+  {{range $it := $m.Items}}<li>
+    <div><strong>{{if $it.Depth}}<span class="hint">under it: </span>{{end}}{{$it.Label}}</strong>
+      <div class="hint">{{if eq $it.Kind "heading"}}A heading{{else}}Opens {{$it.Target}}{{end}}{{if not $it.Resolves}}. <strong>There is no such page</strong>{{else if not $it.Live}}. Not published yet{{end}}</div></div>
+    {{if $.CanWrite}}<form method="post" action="/structure/menu/item/remove">
+      <input type="hidden" name="menu" value="{{$m.Name}}"><input type="hidden" name="id" value="{{$it.ID}}">
+      <button type="submit" class="danger">Take it out<span class="visually-hidden">: {{$it.Label}}</span></button></form>{{end}}</li>{{end}}
+</ul>
+{{end}}
+{{if .CanWrite}}
+<h2>Put something in a menu</h2>
+<form method="post" action="/structure/menu" class="param-form">
+  <label for="m-name">Which menu</label>
+  <select id="m-name" name="menu">{{range .Menus}}<option value="{{.Name}}">{{if .Label}}{{.Label}}{{else if eq .Name "main"}}At the top{{else if eq .Name "footer"}}At the bottom{{else}}{{.Name}}{{end}}</option>{{else}}<option value="main">At the top</option>{{end}}</select>
+  <label for="m-ilabel">The words people press{{template "req"}}</label>
+  <input id="m-ilabel" name="item_label" required maxlength="80" placeholder="About us">
+  <input type="hidden" name="kind" value="page">
+  <label for="m-target">The page it opens</label>
+  <select id="m-target" name="target">{{range .Pages}}<option value="{{.}}">{{pageSaid .}}</option>{{end}}</select>
+  <p class="actions"><button type="submit">Put it in</button></p>
+</form>
+{{end}}
+{{template "foot" .}}

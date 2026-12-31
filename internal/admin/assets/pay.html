@@ -21,9 +21,9 @@
     <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> <span class="hint">{{.Live}} {{if eq .Live 1}}thing{{else}}things{{end}} with a price.</span></p></form>
   {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and is not published yet. <a href="/review">Publish it</a>, then come back here.</p>{{end}}{{end}}
   <p class="hint">What is on the list is public, with its prices, for shoppers and for search engines.</p>
-{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. <a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}
+{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. {{if alone}}Put prices in your <a href="/records">Lists</a>{{else}}<a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>{{end}}, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}
 {{template "head" .}}
-<h1>Payments</h1>
+<h1>{{if alone}}Orders and payments{{else}}Payments{{end}}</h1>
 <p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -35,7 +35,7 @@
 <p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale, products and deposits on bookings together, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
 {{template "payshelves" .}}{{template "payleftout" .}}
 {{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
-<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With <a href="/letters">Letters</a> on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
+<p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With {{if alone}}letters{{else}}<a href="/letters">Letters</a>{{end}} on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
 <div class="confirmactions">
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="sync"><button type="submit" class="btn-tonal">Bring the links up to date</button></form>
   <a href="/pay?orders=1">Show the latest orders</a>
@@ -105,6 +105,6 @@
   </tr>{{end}}</tbody>
 </table></div>{{else}}<p>No completed checkouts yet.</p>{{end}}
 </section>{{end}}
-{{if .Here}}<p class="hint">On the machine: <code>quilzo pay</code>, <code>pay enable stripe --ship-to GB</code>, <code>pay sync</code>, <code>pay voucher</code>, <code>pay orders</code>, <code>pay disable</code>, and <code>quilzo secret set stripe &lt; key.txt</code>.</p>{{end}}
+{{if and .Here (not alone)}}<p class="hint">On the machine: <code>quilzo pay</code>, <code>pay enable stripe --ship-to GB</code>, <code>pay sync</code>, <code>pay voucher</code>, <code>pay orders</code>, <code>pay disable</code>, and <code>quilzo secret set stripe &lt; key.txt</code>.</p>{{end}}
 {{end}}
 {{template "foot" .}}
