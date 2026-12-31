@@ -6032,8 +6032,6 @@ so somebody who finds a flaw in your site knows whom to tell.
   missing (OCSF, signed with RFC 9421). `quilzo siem stream status` says how far
   it has got, and `quilzo siem stream key --json` prints the keys to check it
   with. [A Falco plugin](../integrations/falco/README.md) can receive it.
-- **Traces:** `telemetry.otlp_endpoint` sends each agent run and model call as
-  OpenTelemetry.
 - One act has one name in the log, whichever screen or command did it, so
   `auth.granted` is every grant. A web address is written without its password,
   its query or a webhook's secret path.

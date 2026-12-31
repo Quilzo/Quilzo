@@ -16,10 +16,9 @@ import (
 // A run, kept.
 //
 // A Trace existed for as long as the command that produced it. The receipt
-// went into the audit log and the spans to a collector if there was one,
-// and what the agent actually did — each action, whether it was allowed,
-// what came back — was printed and gone. Nothing could be compared with
-// the run before, and "why did it do that" had no answer a day later.
+// went into the audit log, and what the agent actually did — each action,
+// whether it was allowed, what came back — was printed and gone. Nothing
+// could be compared with the run before, and "why did it do that" had no answer a day later.
 //
 // A Record is the trace with who asked and what decided, in a shape that
 // can be stored and read back. What a step returned is bounded: a record is

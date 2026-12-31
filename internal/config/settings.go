@@ -1574,32 +1574,6 @@ var settings = []Setting{
 			"(…/templates/T:sanitizeUserPrompt); a generic classifier's is wherever it is served.",
 	},
 	{
-		Key: "telemetry.otlp_endpoint", Kind: Text, Default: "",
-		Summary: "an OpenTelemetry collector to send agent traces and model calls to",
-		Why: "Observability for agent runs: which step took the time, where " +
-			"the refusals fell, how a delegated run nests inside the one that " +
-			"asked for it. The audit log records what happened; a trace " +
-			"records its shape, which is the question somebody has at three " +
-			"in the morning. Every model call through the gateway at /v1 goes " +
-			"too, as one span naming the agent that spent the tokens and, by " +
-			"the audit log's handle rather than by name, the person who paid. " +
-			"Empty means no traces are sent and nothing is " +
-			"encoded. OTLP over HTTP with the JSON encoding, so there is no " +
-			"SDK in the binary.",
-	},
-	{
-		Key: "telemetry.allow_remote", Kind: Bool, Default: "false",
-		Summary: "permit a collector that is not on this machine or network",
-		Why: "Traces from an agent run carry the names of pages it read and " +
-			"the content types it was scoped to. Sending them to a hosted " +
-			"observability vendor is a disclosure, and it should be a " +
-			"sentence somebody typed rather than a consequence of pasting a " +
-			"URL. Loopback and private addresses need no flag. It takes a " +
-			"reason, as siem.stream.allow_remote does; it was turned on with " +
-			"nobody asked why.",
-		Weaker: onIsWeaker("agent traces, naming the pages runs read, leave this network"),
-	},
-	{
 		Key: "siem.stream.url", Kind: Text, Default: "",
 		Summary:  "a SIEM to push the audit log to as it is written",
 		Controls: []string{"AU-4(1)", "AU-6(4)", "AU-9(2)"},
@@ -1625,14 +1599,6 @@ var settings = []Setting{
 			"holds the log's key can turn back into names. Revealing them " +
 			"hands every name to the receiving system and to whoever can read it.",
 		Weaker: onIsWeaker("people's names leave in the audit stream"),
-	},
-	{
-		Key: "telemetry.timeout", Kind: Duration, Default: "5s",
-		Summary: "how long one trace export may take",
-		Why: "Telemetry must not outlive the thing it describes. There is no " +
-			"queue and no retry: an export that fails is reported and " +
-			"dropped, because a buffer that grows until the process dies has " +
-			"made the outage worse rather than more observable.",
 	},
 	{
 		Key: "site.agent_card", Kind: Bool, Default: "false",

@@ -7,8 +7,8 @@
 //
 // A deployment on a classified or otherwise isolated network has to be able to
 // state, and show, that this process opens no connection off the host. Before
-// this package it could not: internal/fetch was the main path, and assist,
-// otlp and timestamp each built their own http.Client. Several places, no
+// this package it could not: internal/fetch was the main path, and others
+// each built their own http.Client. Several places, no
 // list of them, and no way to answer "what would this talk to" except by
 // reading all of it and hoping.
 //
@@ -207,11 +207,6 @@ var Purposes = []Purpose{
 		What: "pushing the audit log to a SIEM as it is written (siem.stream.url)",
 		Without: "the audit log is kept here only. quilzo siem still exports it " +
 			"for somebody to carry across",
-	},
-	{
-		Name:    "telemetry",
-		What:    "exporting traces and metrics to an OTLP collector",
-		Without: "nothing is exported. A collector on loopback still receives",
 	},
 	{
 		Name: "signals",

@@ -157,12 +157,16 @@ type Config struct {
 	dropped []string
 }
 
-// retired are settings this version no longer has, with what replaced each.
-// Each was a way to weaken something that can no longer be weakened, so a
-// file still holding one loads without it, rather than not at all.
+// retired are settings this version no longer has, with why. A file still
+// holding one loads without it, rather than not at all: each was a way to
+// weaken something that can no longer be weakened, or belonged to a part
+// this version does not have.
 var retired = map[string]string{
-	"auth.throttle":     "throttling is always on",
-	"auth.lockout.hard": "smart lockout locks out the places failures come from instead",
+	"auth.throttle":           "throttling is always on",
+	"auth.lockout.hard":       "smart lockout locks out the places failures come from instead",
+	"telemetry.otlp_endpoint": "agent runs are no longer sent to a collector",
+	"telemetry.allow_remote":  "agent runs are no longer sent to a collector",
+	"telemetry.timeout":       "agent runs are no longer sent to a collector",
 }
 
 // Dropped are the values in the file this configuration left out, and why:

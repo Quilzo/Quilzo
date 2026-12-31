@@ -427,8 +427,6 @@ func settingGroupLabel(key string) string {
 		return "Shopping agents"
 	case "share":
 		return "Share target"
-	case "telemetry":
-		return "Telemetry"
 	case "media":
 		return "Media"
 	case "ext":
