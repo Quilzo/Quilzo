@@ -115,3 +115,25 @@ func TestNoReuseOfWhatShowsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestEachPartDrawnSaysWhereItIsKept(t *testing.T) {
+	part := func(s string) any { return map[string]any{"id": s, "prose": map[string]any{"title": s}} }
+	ref := func(p string) any { return map[string]any{"id": "r" + p, BlockField: map[string]any{"page": p}} }
+	pages := map[string]any{
+		"index":  map[string]any{"sections": []any{part("a"), ref("foot"), ref("gone"), part("b"), ref("secret")}},
+		"foot":   map[string]any{BlockField: true, "sections": []any{part("f1"), ref("foot"), part("f2")}},
+		"secret": map[string]any{BlockField: true, "members_only": true, "sections": []any{part("s")}},
+	}
+	drawn, _ := ExpandBlocks(pages["index"], pages)
+	parts := PartsOf("index", pages["index"], pages)
+	got := drawn.(map[string]any)["sections"].([]any)
+	if len(parts) != len(got) || len(got) != 4 {
+		t.Fatalf("%d parts are drawn and %d are said", len(got), len(parts))
+	}
+	for i, p := range parts {
+		kept := pages[p.Page].(map[string]any)["sections"].([]any)[p.At]
+		if kept.(map[string]any)["id"] != got[i].(map[string]any)["id"] {
+			t.Errorf("part %d is said to be %s %d", i, p.Page, p.At)
+		}
+	}
+}
