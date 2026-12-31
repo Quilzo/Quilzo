@@ -230,6 +230,8 @@ func (g *goods) complete(t *schema.Type) {
 	add(schema.Field{Name: listing.PriceDisplay, Kind: schema.Text, Label: "In place of a price", MaxLen: maxPriceText,
 		Help: "Shown when there is no price, such as: Ask us."})
 	if g.stock >= 0 {
+		// The number is the owner's own count, and nothing else reads it.
+		t.Fields[g.stock].Help = "Only you see this. Under Can it be bought you say when there are none left."
 		add(schema.Field{Name: "availability", Kind: schema.Choice, Label: "Can it be bought", Choices: []string{"in_stock", "low_stock", "made_to_order", "sold_out"}})
 	}
 	if g.in != "" {

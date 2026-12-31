@@ -65,6 +65,11 @@ func keepPayKey(ctx context.Context, root, pasted string, caller *Caller) (admin
 	if err != nil {
 		return out, err
 	}
+	// Asked again: while it was tried, somebody may have asked for payments
+	// with the key that was there then.
+	if err := payKeyFree(root); err != nil {
+		return out, err
+	}
 	out.Live = prov.Mode() == pay.ModeLive
 	keep := func() error {
 		if err := setAgentSecret(root, paySecret, key, caller.Name, time.Now()); err != nil {

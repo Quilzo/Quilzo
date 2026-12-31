@@ -62,6 +62,9 @@ func TestASheetWithPricesIsAShopPage(t *testing.T) {
 	if in.Rows[2][listing.PriceDisplay] != "ask us" || in.Rows[1]["price"] != int64(900) || in.Rows[1]["availability"] != "sold_out" {
 		t.Errorf("rows: %v", in.Rows)
 	}
+	if f := p.Types[0].Fields[3]; f.Name != "stock" || !strings.Contains(f.Help, "Can it be bought") {
+		t.Errorf("nothing says that the count does not end a sale: %+v", f)
+	}
 	in.ShowIn("main")
 	if err := p.Validate(Checks{}); err != nil || len(p.Menus) != 1 || p.Menus[0].Items[0].Target != "shampoos" {
 		t.Errorf("the menu does not lead to it: %+v %v", p.Menus, err)

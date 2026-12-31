@@ -180,3 +180,40 @@ func TestAnotherAccountsKeyNeedsASecondAdministrator(t *testing.T) {
 		t.Errorf("a new key of the same account was refused: %v", err)
 	}
 }
+
+// slowProvider is a provider during whose answer something else happens.
+type slowProvider struct {
+	*shopProvider
+	during func()
+}
+
+func (p slowProvider) Selling(ctx context.Context) (map[string]bool, error) {
+	p.during()
+	return p.shopProvider.Selling(ctx)
+}
+
+// A request made while another key is being tried is for the key that was
+// there when it was made.
+func TestAKeyDoesNotSlipUnderARequestMadeMeanwhile(t *testing.T) {
+	root, trying, real := keyedShop(t)
+	seedPolicy(t, root, [2]string{"dana", "admin"}, [2]string{"sam", "admin"})
+	if _, err := keepPayKey(context.Background(), root, keyForTrying, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	stripeWith = func(key string) pay.Provider {
+		if key != keyForReal {
+			return trying
+		}
+		return slowProvider{real, func() {
+			if on, err := requestPay(root, dual.PayChange{Provider: pay.ProviderStripe}, "", asAdmin("dana")); err != nil || on {
+				t.Error(on, err)
+			}
+		}}
+	}
+	if _, err := keepPayKey(context.Background(), root, keyForReal, asAdmin("sam")); err == nil {
+		t.Error("the key was changed under a request that waits")
+	}
+	if k, _ := readSecret(root, paySecret); k != keyForTrying {
+		t.Error("the request is for another key now")
+	}
+}
