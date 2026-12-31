@@ -834,6 +834,8 @@ van or a partner a link of its own, such as `yours.example/go/window`, with its
 code to scan, as a picture or as a drawing a printer can make any size. It
 opens a page of your site and nothing else, and the page it opens can be
 changed after it is printed. You see how many came by each and what they did.
+The codes are there once the site is online: the address of your own computer
+opens for nobody else.
 
 ```sh
 quilzo go add "Poster in the window" --to /book

@@ -38,6 +38,17 @@ func TestAPrintedLinkSaysWhatItBrought(t *testing.T) {
 	if _, err := goLinkCode(root, "poster-in-the-window", "png"); err == nil {
 		t.Error("a code was made for no address")
 	}
+	// The address of this computer, which every Quilzo starts with, is no
+	// address for a poster: the code opened for nobody else.
+	for _, here := range []string{"http://localhost:8080", "http://127.0.0.1:8081", "http://[::1]:8081", "http://192.168.1.20:8080", "http://bakery.local", "http://bakery"} {
+		setConfigs(t, root, map[string]string{"site.base_url": here})
+		if now, err := goLinksNow(root, 90); err != nil || !strings.Contains(now.Missing, "only on this computer") || strings.Contains(now.Links[0].Address, "://") {
+			t.Errorf("at %s: %q %q %v", here, now.Missing, now.Links[0].Address, err)
+		}
+		if _, err := goLinkCode(root, "poster-in-the-window", "png"); err == nil {
+			t.Errorf("a code was made for %s", here)
+		}
+	}
 	setSite(t, root)
 
 	if _, err := addGoLink(root, "", "Van", "/nowhere", dana); err == nil || !strings.Contains(err.Error(), "no page at /nowhere") {

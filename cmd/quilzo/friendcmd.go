@@ -152,7 +152,7 @@ func friendNow(root string, s letters.Setup) admin.FriendNow {
 	}
 	switch {
 	case now.Address == "":
-		now.Problem = "The letter says nothing of it: its link was removed, or the site has no address yet. Save it again to put that right."
+		now.Problem = "The letter says nothing of it: its link was removed, or the site is not online yet. Once it is, save this again."
 	case f.Code != "" && now.Offer == "":
 		now.Problem = "The code " + f.Code + " has ended, so the letter leaves it out."
 	case f.Code != "" && onlyBooks(root, now.To):
