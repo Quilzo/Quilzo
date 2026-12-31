@@ -6,6 +6,7 @@ package admin
 import (
 	"html"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -40,5 +41,23 @@ func TestTheEditorOfANewPageFramesOnlyWhatMayBeFramed(t *testing.T) {
 	}
 	if !strings.Contains(get(t, srv, "/page/about", token).Body.String(), `src="/preview/about?plain=1"`) {
 		t.Error("a saved page's editor no longer shows its preview")
+	}
+}
+
+// A frame keeps its name when the script takes titles for hints.
+//
+// The page being changed stands in a frame that the keyboard skips, so it has
+// a tabindex and a title, which is what the hints look for: the title was
+// taken off, the hint was drawn over the page, and a screen reader was told
+// of a frame with no name. The name is moved first, for every frame.
+func TestAFrameKeepsItsNameWhenTitlesBecomeHints(t *testing.T) {
+	js, err := os.ReadFile("assets/admin.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := strings.Index(string(js), `part.querySelectorAll("iframe[title]")`)
+	hints := strings.Index(string(js), `[tabindex][title]"`)
+	if named < 0 || hints < 0 || named > hints {
+		t.Errorf("the names of frames are kept at %d and hints are made at %d: the first has to come first", named, hints)
 	}
 }

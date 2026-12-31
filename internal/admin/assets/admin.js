@@ -496,6 +496,14 @@
       }
     });
 
+    // A frame's title is its name, for whoever hears the screen. Taken for a
+    // hint it was drawn over the page somebody was working on, and the frame
+    // was left with no name.
+    part.querySelectorAll("iframe[title]").forEach(function (f) {
+      f.setAttribute("aria-label", f.title);
+      f.removeAttribute("title");
+    });
+
     part.querySelectorAll("header.bar [title], .iconbutton[title], .rowmenu-open[title], svg [data-tip], [tabindex][title]").forEach(function (el) {
       if (el.hasAttribute("title")) {
         el.dataset.tip = el.getAttribute("title");

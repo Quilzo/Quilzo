@@ -298,7 +298,7 @@
     var next = document.createElement("iframe"), old = frame;
     next.className = "coming";
     next.tabIndex = -1;
-    next.title = old.title;
+    next.setAttribute("aria-label", old.getAttribute("aria-label") || old.title);
     next.src = "/preview/" + page.split("/").map(encodeURIComponent).join("/") + "?plain=1&touch=1";
     if (coming) coming.remove();
     coming = next;
