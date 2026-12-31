@@ -288,7 +288,7 @@ func hours(s string) (string, error) {
 	}
 	s = strings.NewReplacer("\u2013", "-", "\u2014", "-", " to ", "-", " and ", ",", ";", ",", "&", ",").Replace(s)
 	var out []string
-	end := -1
+	end, day24 := -1, false // day24 once an hour was written past twelve
 	parts := strings.Split(s, ",")
 	if len(parts) > 4 {
 		return "", errors.New("that is more than four openings in one day")
@@ -296,6 +296,7 @@ func hours(s string) (string, error) {
 	for i, p := range parts {
 		a, b, ok := strings.Cut(p, "-")
 		from, ok1 := clock(a, false)
+		raw := from
 		to, ok2 := clock(b, true)
 		if !ok || !ok1 || !ok2 {
 			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", strings.TrimSpace(p))
@@ -305,6 +306,10 @@ func hours(s string) (string, error) {
 		// is still after opening. "9pm-2" and "18-2" are a night's. What was
 		// understood is written back whole, where it can be seen and put
 		// right.
+		if !day24 && from < end && from+12*60 >= end && from < 12*60 && !reWhole.MatchString(strings.TrimSpace(a)) {
+			from += 12 * 60 // the "2" of "9-1, 2-5"
+		}
+		day24 = day24 || from >= 13*60 && from == raw || to >= 13*60
 		if to < from && to+12*60 > from && !reWhole.MatchString(strings.TrimSpace(b)) {
 			to += 12 * 60
 		}

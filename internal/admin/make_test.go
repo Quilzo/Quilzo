@@ -374,9 +374,23 @@ func TestMakeBuildsAWholeSiteAndListsWhatToFillIn(t *testing.T) {
 	}
 	whole(t, body)
 
-	res = postForm(t, srv, "/make/site", token, url.Values{"description": {"A bakery"}}.Encode())
-	if loc := res.Header().Get("Location"); !strings.Contains(loc, "e=") {
-		t.Errorf("a site with no name and no model went to %q", loc)
+	// What was written is still there beside what was wrong with it.
+	res = postForm(t, srv, "/make/site", token, url.Values{"description": {"A bakery with a <café>"}, "kind": {"restaurant"},
+		"colour": {"#15803d"}}.Encode())
+	body = res.Body.String()
+	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(body, `role="alert"`) {
+		t.Fatalf("a site with no name and no model answered %d", res.Code)
+	}
+	for _, kept := range []string{"A bakery with a &lt;café&gt;</textarea>", `value="restaurant" selected`, `value="#15803d"`} {
+		if !strings.Contains(body, kept) {
+			t.Errorf("the form came back without %q", kept)
+		}
+	}
+
+	// And what was written on the first screen, when a model is not wanted.
+	body = postForm(t, srv, "/make", token, url.Values{"asked": {"Cakes for birthdays"}}.Encode()).Body.String()
+	if !strings.Contains(body, "Cakes for birthdays</textarea>") || strings.Contains(body, `name="use_model" value="1" checked`) {
+		t.Error("Build it without a model lost the sentence, or asked for a model again")
 	}
 }
 
