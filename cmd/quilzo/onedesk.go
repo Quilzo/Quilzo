@@ -485,9 +485,9 @@ func openWaitingCopy(root, templates string) error {
 		if _, err := os.Stat(m.from); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := os.Rename(m.from, m.to); err != nil {
+		if err := atomicfile.Replace(m.from, m.to); err != nil {
 			for i := len(done) - 1; i >= 0; i-- {
-				_ = os.Rename(done[i].to, done[i].from)
+				_ = atomicfile.Replace(done[i].to, done[i].from)
 			}
 			return fmt.Errorf("the copy could not take the place of what is here, which is as it was: %w", err)
 		}

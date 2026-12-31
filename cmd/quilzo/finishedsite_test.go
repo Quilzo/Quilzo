@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -145,5 +147,42 @@ func TestWhatIsNotPublishedDoesNotGo(t *testing.T) {
 	}
 	if strings.Contains(everything(fin), "esame") {
 		t.Error("a page that is not published went online")
+	}
+}
+
+// Every ready beginning goes online as it is, with nothing on a page that
+// needs somebody to answer: no form, no question to a chatbot, and no link to
+// what stayed behind.
+func TestEveryReadyBeginningGoesOnline(t *testing.T) {
+	for _, k := range feature.SiteKinds() {
+		if k.Name == "app" {
+			continue // nothing without somebody to sign people in, so it is not offered (internal/admin, deskKinds)
+		}
+		t.Run(k.Name, func(t *testing.T) {
+			root, tpl := siteStore(t)
+			builtAndInstalled(t, root, feature.SiteBrief{Kind: k.Name, Name: "Sample", Description: "A small place by the lake"}, false)
+			if err := assistant.Save(assistantsPath(root), &assistant.Set{Assistants: []assistant.Assistant{{Name: "help", Title: "Help",
+				Greeting: "Hello", Public: true, Launcher: &assistant.Launcher{Label: "Talk to Quill"}}}}); err != nil {
+				t.Fatal(err)
+			}
+			publishNow(t, root)
+			fin, err := finishSite(root, tpl, "https://sample.example")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(fin.Stops) > 0 {
+				t.Errorf("may not go online: %+v", fin.Stops)
+			}
+			for _, l := range fin.Looks {
+				if strings.Contains(l.What, "nothing there") || strings.Contains(l.What, "form is left out") {
+					t.Errorf("%s: %s", l.At, l.What)
+				}
+			}
+			for name, body := range fin.Files {
+				if strings.HasSuffix(name, ".html") && regexp.MustCompile(`(?i)<form|/ask/|Talk to Quill`).Match(body) {
+					t.Errorf("%s has something nobody answers: %s", name, regexp.MustCompile(`(?i).{0,80}(<form|/ask/|Talk to Quill).{0,80}`).Find(body))
+				}
+			}
+		})
 	}
 }

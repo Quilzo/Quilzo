@@ -39,9 +39,6 @@ type Copy struct {
 // MaxCopy bounds a copy that is brought back.
 const MaxCopy = 1 << 30
 
-// restorePath is where one is sent.
-const restorePath = "/transfer/restore"
-
 // handleRestore takes a copy to open again.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

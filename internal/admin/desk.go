@@ -277,7 +277,7 @@ func (d *Desk) enter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: d.cookie, Value: session, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil})
+		SameSite: http.SameSiteStrictMode, Secure: true}) // a browser takes this computer's own address for a safe one
 	// Asked for by the window itself, it goes on at once. Asked for by a page
 	// of another program, as when the window's own page opens it, a browser
 	// does not send a strict cookie along the redirect, and the person would
@@ -308,7 +308,7 @@ func (s *Server) deskAuth(w http.ResponseWriter, r *http.Request) (principal, bo
 	p, err := s.authenticate(r)
 	if err != nil {
 		deskPage(w, http.StatusUnauthorized, "Open this from Quilzo",
-			"Your web apps open from the Quilzo window. Go there and choose Web apps.")
+			"Your web app opens from the Quilzo window. Go there and press Open my web app.")
 		return principal{}, false
 	}
 	s.noteLive(r)

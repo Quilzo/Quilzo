@@ -42,7 +42,7 @@
   {{end}}
   {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks}}
   <p class="check"><input id="p-anyway" type="checkbox" name="reason" value="The owner read what was found and chose to publish" required>
-    <label for="p-anyway">I read what is said above. Publish it all the same.</label></p>
+    <label for="p-anyway">I read what is said above. Publish it all the same.{{template "req"}}</label></p>
   {{end}}
   <p class="actions"><button type="submit">Publish</button> <a class="btn btn-text" href="/change?page=index">Change something first</a></p>
 </form>

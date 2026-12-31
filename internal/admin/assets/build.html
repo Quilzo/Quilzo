@@ -12,7 +12,7 @@
   <label for="b-name">The name people will see{{template "req"}}</label>
   <input id="b-name" name="name" type="text" maxlength="80" required autofocus autocomplete="off" value="{{.Name}}">
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
-    <label for="b-replace">Put it in the place of what is here now</label></p>
+    <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
   <p class="hint">Changes you have not published go. What you published stays under Go back.</p>{{end}}
   <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build">Choose something else</a></p>
 </form>
@@ -46,7 +46,7 @@
 {{define "buildkinds"}}
 <form method="post" action="{{if .Model}}/assist{{else}}/build{{end}}" class="build-say">
   <label for="b-say">Say it in your own words</label>
-  <textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="3" maxlength="{{.Most}}" required
+  <textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="3" maxlength="{{.Most}}"
     placeholder="My cakes for birthdays and weddings, with pictures and prices"{{if .Say}} autofocus{{end}}>{{.Say}}</textarea>
   {{if .Model}}<input type="hidden" name="mode" value="change">{{end}}
   <p class="actions"><button type="submit">Start</button></p>
