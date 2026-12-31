@@ -82,15 +82,13 @@ func TestWhatIsChangedByHandCanBePublished(t *testing.T) {
 	}
 
 	// The page's own form too, for a page there and a new one.
-	for name, body := range map[string]url.Values{
-		"index": {"__name": {"index"}, "title": {"Another title"}, "__base": {now}},
-		"fresh": {"__name": {"fresh"}, "title": {"New"}, "body": {"Words."}},
+	// The new one first: whoever had another page open can still save theirs.
+	for _, body := range []url.Values{
+		{"__name": {"fresh"}, "title": {"New"}, "body": {"Words."}, "__base": {now}},
+		{"__name": {"index"}, "title": {"Another title"}, "__base": {now}},
 	} {
-		if name == "fresh" {
-			body.Set("__base", srv.Store.GetRef(site.RefDraft))
-		}
 		if w := postForm(t, srv, "/save", token, body.Encode()); w.Code != http.StatusSeeOther {
-			t.Fatalf("saving %s answered %d: %s", name, w.Code, w.Body.String())
+			t.Fatalf("saving %s answered %d: %s", body.Get("__name"), w.Code, w.Body.String())
 		}
 	}
 	if un, err := srv.unmarkedPages(srv.Store.GetRef(site.RefDraft)); err != nil || len(un) != 0 {

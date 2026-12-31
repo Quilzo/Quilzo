@@ -142,8 +142,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		s.pagesBack(w, r, "", err.Error())
 		return
 	}
-	if _, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("base")); err != nil {
+	if _, err := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name); err != nil {
 
 		var c *site.Conflict
 		if errors.As(err, &c) {

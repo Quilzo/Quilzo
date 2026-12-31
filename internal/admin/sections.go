@@ -341,7 +341,7 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	was := s.Store.GetRef(site.RefDraft)
-	now, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name, r.FormValue("base"))
+	now, err := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name)
 	if err != nil {
 
 		var c *site.Conflict
@@ -598,7 +598,7 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	was := s.Store.GetRef(site.RefDraft)
-	now, serr := site.SaveDraftFrom(s.Store, pages, msg, p.Name, r.FormValue("base"))
+	now, serr := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name)
 	if serr != nil {
 
 		var c *site.Conflict

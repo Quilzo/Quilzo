@@ -414,7 +414,7 @@
         <select id="f-{{.Key}}" name="{{.Key}}"{{if .Required}} required{{end}}
                 {{if .Help}}aria-describedby="h-{{.Key}}"{{end}}{{if .Invalid}} aria-invalid="true"{{end}}>
           {{if not .Required}}<option value="">— not set —</option>{{end}}
-          {{$sel := .Selected}}{{range .Choices}}<option value="{{.}}"{{if index $sel .}} selected{{end}}>{{.}}</option>{{end}}
+          {{$sel := .Selected}}{{range .Choices}}<option value="{{.}}"{{if index $sel .}} selected{{end}}>{{spaced .}}</option>{{end}}
         </select>
       {{else if .Long}}
         {{/*

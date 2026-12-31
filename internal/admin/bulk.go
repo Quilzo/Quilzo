@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -302,8 +303,12 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	if len(names) > 4 {
 		msg = fmt.Sprintf("remove %d pages", len(names))
 	}
-	if _, err := site.SaveDraftFrom(s.Store, remaining, msg, p.Name,
-		r.FormValue("base")); err != nil {
+	if _, err := s.saveBeside(remaining, msg, p.Name, r.FormValue("base"), names...); err != nil {
+		var c *site.Conflict
+		if errors.As(err, &c) {
+			s.pagesBack(w, r, "", "Somebody changed "+strings.Join(c.Touches(names), ", ")+" while you had this open. Nothing was removed. Look at it, and choose again.")
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

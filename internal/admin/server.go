@@ -770,6 +770,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },
 		// What a part of a page is called on every screen, never its kind.
+		// A choice is kept as one word, and read as the words it is made of.
+		"spaced":   func(s string) string { return strings.ReplaceAll(s, "_", " ") },
 		"partname": func(kind string) string { return section.PlainOf(kind).Name },
 		"swatch":   swatch,
 		"markline": markLine,
@@ -1400,9 +1402,6 @@ func (s *Server) renderConflict(w http.ResponseWriter, r *http.Request, p princi
 	s.render(w, r, "conflict.html", map[string]any{"Status": http.StatusConflict,
 		"Nav": "pages", "Title": "Not saved", "Principal": p,
 		"Page": page, "Conflict": c,
-		// Whether the other change touched this page decides whether the
-		// person has to merge anything or can simply save again.
-		"Collides": len(c.Touches([]string{page})) > 0,
 	})
 }
 
@@ -4189,8 +4188,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	was := s.Store.GetRef(site.RefDraft)
-	commit, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("__base"))
+	commit, err := s.saveBeside(pages, msg, p.Name, r.FormValue("__base"), name)
 	if err != nil {
 		var c *site.Conflict
 		if errors.As(err, &c) {
