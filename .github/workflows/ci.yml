@@ -42,6 +42,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request is what matters: the run of the one before it
+# ends. On main each commit has its own, to its end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # The released Windows program, run on Windows.
   #
