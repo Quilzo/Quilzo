@@ -1318,8 +1318,8 @@ with DKIM: that is what lets a mail app trust the one-click headers.
 
 ### The mail your site sends
 
-Sign-up links, review codes, newsletters and alerts go out by a mail server of
-yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
+Sign-up links, review codes, newsletters, alerts and the note that tells you
+somebody booked or wrote go out by a mail server of yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
 the server, a port, the address letters come from, and a user name and password.
 **Send a test** sends one letter and, where the server would not take it, says
 what it said.
