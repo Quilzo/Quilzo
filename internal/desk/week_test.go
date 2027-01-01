@@ -185,7 +185,7 @@ func TestLettersWithMarks(t *testing.T) {
 			t.Errorf("%q: %s", s, a)
 		}
 	}
-	if a := inWords(p.say("find creme").press("Look inside the papers too").answer()); !strings.Contains(a, "Caf\u00e9 menu.txt") {
+	if a := inWords(p.press("New talk").say("find creme").press("Look inside the papers too").answer()); !strings.Contains(a, "Caf\u00e9 menu.txt") {
 		t.Errorf("a word inside a paper: %s", a)
 	}
 	if err := os.Mkdir(filepath.Join(dir, "Fac\u0327ade"), 0o700); err != nil {
