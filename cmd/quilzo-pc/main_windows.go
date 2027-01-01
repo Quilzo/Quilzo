@@ -161,10 +161,10 @@ func run() error {
 	defer web.keep.Close()
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
-			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
+			Path: path, Wait: "Opening Quilzo…", Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
 	}
 	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
-		web.app = a
+		web.app, a.Stays = a, web.sends
 		a.Again = func(what int) {
 			switch what {
 			case toEvening:
@@ -190,6 +190,9 @@ func run() error {
 		w, err := open(a, path)
 		if err == nil {
 			opened(a, w)
+		}
+		if what == toSaved {
+			go web.show()
 		}
 		return err
 	})

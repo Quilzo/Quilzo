@@ -134,6 +134,25 @@ func answer(says string, button uintptr) bool {
 	return false
 }
 
+// chooses names a file in Windows' own box for choosing one.
+func chooses(file string) bool {
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		b, _, _ := findWindow.Call(0, 0, uintptr(unsafe.Pointer(wincom.Wide("#32770"))), uintptr(unsafe.Pointer(wincom.Wide("Open"))))
+		if b == 0 {
+			continue
+		}
+		time.Sleep(700 * time.Millisecond) // it fills itself first
+		name, _, _ := user32.NewProc("GetDlgItem").Call(b, 1148)
+		if name == 0 {
+			continue
+		}
+		_, _, _ = user32.NewProc("SendMessageW").Call(name, 0x000C, 0, uintptr(unsafe.Pointer(wincom.Wide(file))))
+		_, _, _ = postMessage.Call(b, 0x0111, 1, 0)
+		return true
+	}
+	return false
+}
+
 const served = `<!doctype html><meta charset=utf-8><title>Made here</title>
 <style>body{font:18px "Segoe UI";margin:2rem} a,button{display:block;width:max-content;padding:.6rem 1rem;margin:.4rem 0;background:#dde}</style>
 <h1>Made here</h1>
@@ -147,6 +166,7 @@ const served = `<!doctype html><meta charset=utf-8><title>Made here</title>
 <a id=filenew href="/list.csv" target=_blank>The list, in a new window</a>
 <button id=popup onclick="const w=open('', 'x', 'width=500,height=400'); w.location='/next?popped'; w.name2='kept'">In a small window</button>
 <textarea id=words></textarea>
+<input type=file id=choose>
 <iframe id=film src="https://films.example/1" width=500 height=90></iframe>
 <iframe srcdoc="<script>const go = () => fetch('https://framed.example/x').catch(()=>{}); go(); setInterval(go, 300)</script>" sandbox=allow-scripts hidden></iframe>
 <script>
@@ -235,6 +255,28 @@ func TestPagesOfAServer(t *testing.T) {
 		defer s.Close()
 	}
 
+	// Somebody else on this PC, at the same numbers of its other address, which
+	// is the one a browser asks for localhost first.
+	var others atomic.Int32
+	for _, port := range []string{pa, pb} {
+		l, err := net.Listen("tcp", net.JoinHostPort("::1", port))
+		if err != nil {
+			t.Errorf("nobody else can be at %s: %v", port, err)
+			continue
+		}
+		s := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			others.Add(1)
+			_, _ = io.WriteString(rw, "somebody else")
+		})}
+		go func() { _ = s.Serve(l) }()
+		defer s.Close()
+	}
+	defer func() {
+		if n := others.Load(); n != 0 {
+			t.Errorf("another account's server was asked %d times", n)
+		}
+	}()
+
 	folder := t.TempDir()
 	outside := make(chan string, 20)
 	saved := make(chan string, 20)
@@ -274,7 +316,13 @@ func TestPagesOfAServer(t *testing.T) {
 	}
 
 	err = Run(profile, func(app *App) error {
-		app.stage = since
+		stages := 0
+		app.stage = func(what string) {
+			if stages++; stages == 1 && what != "it is written in the window: desk" {
+				t.Errorf("somebody sees an empty window until after this: %s", what)
+			}
+			since(what)
+		}
 		app.refused = func(u string) {
 			select {
 			case refused <- u:
@@ -345,6 +393,20 @@ func TestPagesOfAServer(t *testing.T) {
 				})
 			}
 
+			// Going back once too often stays on the page: the one before it is
+			// this program's own, which says that the page is coming, and would
+			// say so for ever.
+			h.press("h1")
+			for range 2 {
+				h.back()
+				time.Sleep(300 * time.Millisecond)
+				h.keys(0x12, 0x25) // Alt and left
+				time.Sleep(300 * time.Millisecond)
+			}
+			if at, title := w.At(), h.js("document.title"); at != a+"/" || title != `"Tried"` {
+				t.Errorf("going back led to %s, %s", at, title)
+			}
+
 			// What is of the internet opens in the browser, once a person presses it.
 			_ = w.Lead(a+"/alone", a, b)
 			h.sees(`document.title === "By itself"`)
@@ -371,11 +433,14 @@ func TestPagesOfAServer(t *testing.T) {
 
 			// A new window of the server's is one of Quilzo's, and the same
 			// page again is the same window.
-			for range 2 {
+			for i := range 2 {
+				if i == 1 { // it is loaded anew, by which the second press is known to have arrived
+					hand{t, app.Local()[1]}.js("window.before = true")
+				}
 				h.press("#site")
 				h.until("the site in a window of its own", func() bool { return len(app.Local()) == 2 })
 				site := hand{t, app.Local()[1]}
-				site.sees(`document.title === "The site"`)
+				site.sees(`document.title === "The site" && !window.before`)
 				if site.w.At() != b+"/" {
 					t.Error(site.w.At())
 				}
@@ -392,6 +457,15 @@ func TestPagesOfAServer(t *testing.T) {
 			}
 			small.js("close()") // as its page can
 			h.until("one window once more", func() bool { return len(app.Local()) == 1 })
+
+			// A window closes though its page is stuck.
+			h.press("#site")
+			h.until("the site once more", func() bool { return len(app.Local()) == 2 })
+			stuck := hand{t, app.Local()[1]}
+			stuck.sees(`document.title === "The site"`)
+			stuck.w.Script(`setTimeout(() => { for (const end = Date.now() + 15000; Date.now() < end;); }, 0)`, func(string, error) {})
+			time.Sleep(300 * time.Millisecond)
+			closes(t, "a stuck page", stuck.w, letsGo)
 
 			// Files.
 			h.press("#file")
@@ -440,6 +514,21 @@ func TestPagesOfAServer(t *testing.T) {
 			h.press("#words")
 			h.keys(0x41)
 			h.sees(`document.getElementById("words").value !== ""`)
+			h.keys(0x11, 0x41) // everything,
+			h.keys(0x11, 0x43) // copied,
+			h.keys(0x23)       // and at its end
+			h.keys(0x11, 0x56) // put in again
+			h.sees(`document.getElementById("words").value === "aa"`)
+			h.press("#choose")
+			photo := filepath.Join(folder, "é Asha’s ज photo.jpg")
+			if err := os.WriteFile(photo, []byte("a photo"), 0o600); err != nil {
+				t.Error(err)
+			}
+			if !chooses(photo) {
+				screen(t, "no-file-chooser")
+				t.Error("no file can be chosen")
+			}
+			h.sees(`document.getElementById("choose").files[0]?.name === "é Asha’s ज photo.jpg"`)
 			_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
 			time.Sleep(1500 * time.Millisecond)
 			screen(t, "asks-first")
@@ -485,6 +574,23 @@ func TestPagesOfAServer(t *testing.T) {
 			if s := (hand{t, desk}).js("document.title"); s != `"Own"` {
 				t.Errorf("the other window: %s", s)
 			}
+
+			// The web view itself is stuck, which holds up every window. The
+			// one that is closed closes, and the others come back.
+			if err := w.Lead(a+"/", a, b); err != nil {
+				t.Error(err)
+			}
+			h.press("#site")
+			h.until("the site beside a page", func() bool { return len(app.Local()) == 2 })
+			also := hand{t, app.Local()[1]}
+			also.sees(`document.title === "The site"`)
+			stands(t, app, also.w)
+			closes(t, "a stuck web view", also.w, 2*letsGo)
+			if at := hears("the end of a stuck web view", backs); at != a+"/" {
+				t.Errorf("the way back was asked for from %s", at)
+			}
+			h.sees(`location.search === "?again"`)
+			h.until("one window after the stuck one", func() bool { return len(app.Local()) == 1 })
 
 			// A page that ends again and again: its window says so, stays,
 			// and can be tried again. The other goes on.
@@ -539,6 +645,171 @@ func TestPagesOfAServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// closes presses a window's own button for closing it, and sees it close.
+func closes(t *testing.T, what string, w *Window, within time.Duration) {
+	t.Helper()
+	from := time.Now()
+	_, _, _ = postMessage.Call(w.hwnd, wmClose, 0, 0)
+	for there := uintptr(1); there != 0; there, _, _ = user32.NewProc("IsWindow").Call(w.hwnd) {
+		if time.Since(from) > within+5*time.Second {
+			t.Errorf("with %s the window stays", what)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Logf("with %s the window closed after %d ms", what, time.Since(from).Milliseconds())
+}
+
+// stands has the web view of a window stand still for good.
+func stands(t *testing.T, app *App, w *Window) {
+	t.Helper()
+	var pid uint32
+	c := make(chan struct{})
+	app.do(func() { _ = w.view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))); close(c) })
+	<-c
+	h, err := syscall.OpenProcess(0x0800, false, pid) // PROCESS_SUSPEND_RESUME
+	if err != nil {
+		t.Errorf("the web view is not reached: %v", err)
+		return
+	}
+	defer syscall.CloseHandle(h)
+	_, _, _ = syscall.NewLazyDLL("ntdll.dll").NewProc("NtSuspendProcess").Call(uintptr(h))
+}
+
+// TestLettersAsLargeAsWindowsHasThem is somebody who has Windows' letters
+// larger, for all that is on the screen.
+func TestLettersAsLargeAsWindowsHasThem(t *testing.T) {
+	if os.Getenv("NEED_VIEW") == "" {
+		t.Skip("NEED_VIEW is not set")
+	}
+	const key = `HKCU\Software\Microsoft\Accessibility`
+	has := func(n string) {
+		if out, err := exec.Command("reg", "add", key, "/v", "TextScaleFactor", "/t", "REG_DWORD", "/d", n, "/f").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	defer func() { _ = exec.Command("reg", "delete", key, "/v", "TextScaleFactor", "/f").Run() }()
+	has("200")
+	profile, err := os.MkdirTemp("", "letters")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(profile)
+	err = Run(profile, func(app *App) error {
+		w, err := app.Open(Options{ID: "desk", Title: "Desk", Width: 500, Height: 300, Wait: "One moment", Handler: http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+			rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(rw, `<!doctype html><title>Letters</title><p style="font:16px/20px 'Segoe UI';width:max-content">Large enough</p>`)
+		})})
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer w.Close()
+			h := hand{t, w}
+			// Twice as large, and with as much room as ever. This tells too when
+			// a web view comes that no longer does its part.
+			h.sees(`document.title === "Letters" && devicePixelRatio === 2 && document.querySelector("p").offsetHeight === 20`)
+			if wide := h.js("innerWidth"); wide < "470" || wide > "500" {
+				t.Errorf("the page has room for %s, and it is to have 500 less the frame, larger", wide)
+			}
+			screen(t, "large-letters")
+			has("100")
+			_, _, _ = user32.NewProc("SendMessageW").Call(w.hwnd, wmSettings, 0, 0) // Windows lets nobody post this one
+			h.until("they are as they were", func() bool {
+				c := make(chan bool, 1)
+				app.do(func() { c <- app.letters == 100 })
+				return <-c
+			})
+		}()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAnotherStillHasTheFolder is a Quilzo that takes the place of an older
+// one: the older one's web view is still ending, was started another way, and
+// lets nobody else have the folder they share until it is gone.
+func TestAnotherStillHasTheFolder(t *testing.T) {
+	if os.Getenv("NEED_VIEW") == "" {
+		t.Skip("NEED_VIEW is not set")
+	}
+	page := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(rw, "<!doctype html><title>Here</title><p>Here")
+	})
+	const older = "QUILZO_TRIAL_HAS"
+	if profile := os.Getenv(older); profile != "" {
+		if err := Run(profile, func(app *App) error {
+			app.made.asked += " --disable-databases"
+			w, err := app.Open(Options{ID: "older", Title: "Older", Handler: page})
+			if err != nil {
+				return err
+			}
+			go func() {
+				defer w.Close()
+				hand{t, w}.sees(`document.title === "Here"`)
+				fmt.Println("it is there")
+				_, _ = io.Copy(io.Discard, os.Stdin)
+			}()
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+		return
+	}
+	profile, err := os.MkdirTemp("", "older")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(profile)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAnotherStillHasTheFolder$")
+	cmd.Env = append(os.Environ(), older+"="+profile)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(out, make([]byte, len("it is there"))); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	time.AfterFunc(3*time.Second, func() { _ = in.Close() })
+	tried := 0
+	err = Run(profile, func(app *App) error {
+		app.stage = func(what string) {
+			t.Logf("%-36s %6d ms", what, time.Since(start).Milliseconds())
+			if strings.HasPrefix(what, "no view yet") {
+				tried++
+			}
+		}
+		w, err := app.Open(Options{ID: "newer", Title: "Newer", Handler: page})
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer w.Close()
+			hand{t, w}.sees(`document.title === "Here"`)
+		}()
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	if tried == 0 {
+		t.Error("the older one was in nobody's way, so this shows nothing")
+	}
+	_, _ = io.Copy(io.Discard, out)
+	_ = cmd.Wait()
 }
 
 // screen takes a picture of the whole screen, for whoever looks at the run.

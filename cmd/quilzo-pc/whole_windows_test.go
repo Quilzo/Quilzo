@@ -4,7 +4,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,12 +17,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/desk"
+	"github.com/quilzo/quilzo/internal/wincom"
+	"github.com/quilzo/quilzo/internal/window"
 	"github.com/quilzo/quilzo/internal/winshell"
 )
 
@@ -39,20 +47,34 @@ type top struct {
 	title, class string
 }
 
-func windows() (out []top) {
-	_, _, _ = eachWindow.Call(syscall.NewCallback(func(h, _ uintptr) uintptr {
-		if seen, _, _ := windowSeen.Call(h); seen == 0 {
+// Windows calls one function for each window there is. A program can hand out
+// only so many in its life, and this one looks very often, so it is the same
+// each time.
+var (
+	seeing sync.Mutex
+	seen   []top
+	see    = sync.OnceValue(func() uintptr {
+		return syscall.NewCallback(func(h, _ uintptr) uintptr {
+			if on, _, _ := windowSeen.Call(h); on == 0 {
+				return 1
+			}
+			var pid uint32
+			_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+			var a, b [512]uint16
+			_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
+			_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
+			seen = append(seen, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
 			return 1
-		}
-		var pid uint32
-		_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
-		var a, b [512]uint16
-		_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
-		_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
-		out = append(out, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
-		return 1
-	}), 0)
-	return out
+		})
+	})
+)
+
+func windows() []top {
+	seeing.Lock()
+	defer seeing.Unlock()
+	seen = nil
+	_, _, _ = eachWindow.Call(see(), 0)
+	return seen
 }
 
 // whole is somebody at a PC on which Quilzo was never before.
@@ -255,8 +277,9 @@ func TestTheWholeOfIt(tt *testing.T) {
 			}
 		}
 	})
-	for _, v := range []string{"0.5.0", "0.5.1"} { // as somebody has it who fetched it
-		if err := os.CopyFS(filepath.Join(downloads, "quilzo_"+v), os.DirFS(filepath.Join(built, v))); err != nil {
+	const newer = "é Asha’s ज (2) quilzo_0.5.1"
+	for v, name := range map[string]string{"0.5.0": "quilzo_0.5.0", "0.5.1": newer} { // as somebody has it who fetched it
+		if err := os.CopyFS(filepath.Join(downloads, name), os.DirFS(filepath.Join(built, v))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -264,7 +287,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if err := os.WriteFile(bill, []byte("Invoice 7, amount due 12"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first, second := filepath.Join(downloads, "quilzo_0.5.0", "Quilzo.exe"), filepath.Join(downloads, "quilzo_0.5.1", "Quilzo.exe")
+	first, second := filepath.Join(downloads, "quilzo_0.5.0", "Quilzo.exe"), filepath.Join(downloads, newer, "Quilzo.exe")
 	open := func(exe string) *exec.Cmd {
 		t.Helper()
 		cmd := exec.Command(exe)
@@ -300,6 +323,44 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.shut(w)
 	t.no("Quilzo")
 
+	t.Log("— a virus scanner takes the studio away, and Quilzo is fetched once more")
+	studio := filepath.Join(t.h.folder, studioExe)
+	if err := winshell.Patient(func() error { return os.Remove(studio) }); err != nil {
+		t.Fatal(err)
+	}
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	t.press(w, "Make a web app")
+	web := t.window("Your web app – Quilzo", 20*time.Second)
+	t.reads(web, "This did not open.", "A part of Quilzo is not here", "get Quilzo once more", "Open again")
+	t.picture("no-studio")
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	for _, damaged := range []string{"", studio, t.h.exe()} { // gone, or not all there
+		if damaged != "" {
+			if err := winshell.Patient(func() error { return os.WriteFile(damaged, []byte("MZ"), 0o700) }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if damaged == "" { // and the scanner is still at the other
+			h, err := syscall.CreateFile(wincom.Wide(t.h.exe()), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.AfterFunc(4*time.Second, func() { _ = syscall.CloseHandle(h) })
+		}
+		open(first)
+		w = t.window("Quilzo", 30*time.Second)
+		t.until("the one that is kept is open", 5*time.Second, func() bool { return slices.Contains(winshell.Running(t.h.folder), w.pid) })
+		if !winshell.Alike(first, t.h.exe()) || !winshell.Alike(filepath.Join(filepath.Dir(first), studioExe), studio) {
+			t.Errorf("it is not whole again after %q", damaged)
+		}
+		t.shut(w)
+		t.no("Quilzo")
+		t.until("it has ended", 10*time.Second, func() bool { return runs() == 0 })
+	}
+
 	t.Log("— opened from the Start menu")
 	entry := filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs\Quilzo.lnk`)
 	if err := (desk.Computer{}).Open(entry); err != nil {
@@ -321,7 +382,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	took = t.until("the window for it is there", 20*time.Second, func() bool { return len(windowsOf(w.pid)) == 2 })
 	t.limit("the window for web apps", took, 3*time.Second)
 	start := time.Now()
-	web := t.window("What shall it be?", 30*time.Second)
+	web = t.window("What shall it be?", 30*time.Second)
 	t.limit("the first page of the studio", time.Since(start), 8*time.Second)
 	t.reads(web, "What shall it be?")
 	t.picture("studio")
@@ -369,6 +430,29 @@ func TestTheWholeOfIt(tt *testing.T) {
 	winshell.End(w.pid)
 	t.until("nothing of it runs on", 10*time.Second, func() bool { return runs() == 0 })
 
+	t.Log("— everything is closed while something is on its way")
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	t.press(w, "Open my web app")
+	web = t.window("The stand-in studio", 20*time.Second)
+	t.press(web, "Send it")
+	start = time.Now()
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	open(t.h.exe()) // and once more, for somebody thought of something
+	if again := t.window("Quilzo", 5*time.Second); again.pid != w.pid {
+		t.Error("another one opened beside the one that sends")
+	} else {
+		t.shut(again)
+	}
+	t.no("Quilzo")
+	t.Logf("nobody sees it after %d ms", time.Since(start).Milliseconds())
+	if arrived := filepath.Join(work, ".quilzo", "arrived.txt"); !there(arrived) {
+		t.until("it has arrived all the same", 15*time.Second, func() bool { return there(arrived) })
+	}
+	t.until("and then nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
+
 	t.Log("— a newer one is opened from Downloads while the older is open")
 	open(t.h.exe())
 	w = t.window("Quilzo", 20*time.Second)
@@ -376,7 +460,21 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.press(w, "Open my web app")
 	t.window("The stand-in studio", 20*time.Second)
 	old := w.pid
-	open(second)
+	twice := []*exec.Cmd{open(second), open(second)} // pressed twice, as many people do
+	asksOnce := func() {
+		t.Helper()
+		t.until("the second press went away", 15*time.Second, func() bool { return !lives(twice[0].Process.Pid) || !lives(twice[1].Process.Pid) })
+		boxes := 0
+		for _, o := range windows() {
+			if o.class == "#32770" && o.title == "Quilzo" {
+				boxes++
+			}
+		}
+		if boxes > 1 {
+			t.Errorf("%d boxes ask the same", boxes)
+		}
+	}
+	asksOnce()
 	if s := t.box("Quilzo 0.5.0 is on this PC.", 6); !strings.Contains(s, "What you made stays.") {
 		t.Error(s)
 	}
@@ -417,18 +515,21 @@ func TestTheWholeOfIt(tt *testing.T) {
 			t.Errorf("Windows' list has no %s: %s", want, list)
 		}
 	}
-	remove := exec.Command(t.h.exe(), "uninstall")
-	remove.Dir = os.Getenv("SystemRoot")
-	if err := remove.Start(); err != nil {
-		t.Fatal(err)
+	for i := range twice {
+		twice[i] = exec.Command(t.h.exe(), "uninstall")
+		twice[i].Dir = t.h.folder // as the Start menu has it, and it has to go all the same
+		if err := twice[i].Start(); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = twice[i].Wait() }()
 	}
+	asksOnce()
 	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work stays: %s", s)
 	}
 	if s := t.box("Quilzo is off this PC.", 2); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work is: %s", s)
 	}
-	_ = remove.Wait()
 	t.until("nothing of it runs", 10*time.Second, func() bool { return runs() == 0 })
 	t.until("its last copy is gone", 10*time.Second, func() bool {
 		left, _ := filepath.Glob(filepath.Join(os.TempDir(), "Quilzo-*.exe"))
@@ -468,7 +569,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 	}
 	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
 	person, _ := os.UserHomeDir()
-	at, err := os.MkdirTemp(person, "real-")
+	at, err := os.MkdirTemp(person, "é Asha’s ज real-") // a person’s folder can have any letters
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,6 +628,18 @@ func TestWithTheStudioItself(tt *testing.T) {
 			t.Errorf("a black window is on the screen: %+v", o)
 		}
 	}
+	t.Log("— closed by mistake, and opened again while the studio still runs")
+	for _, o := range windowsOf(w.pid) {
+		if o.hwnd != w.hwnd {
+			t.shut(o)
+		}
+	}
+	t.until("only the talk is open", 15*time.Second, func() bool { return len(windowsOf(w.pid)) == 1 })
+	t.reads(w, "Open my web app") // it offered to make one while it was behind
+	t.press(w, "Open my web app")
+	web = t.other(w, 10*time.Second)
+	t.reads(web, "Look at it and change it")
+	t.picture("real-6")
 	for _, o := range windowsOf(w.pid) {
 		t.shut(o)
 	}
@@ -588,3 +701,182 @@ func windowsOf(pid int) (out []top) {
 	}
 	return out
 }
+
+// small gives the folder of a disk of its own, with so many megabytes, and
+// what fills it and empties it again.
+func (t *whole) small(mb int) (root string, fill func(left int64), empty func()) {
+	t.Helper()
+	disk := filepath.Join(os.TempDir(), "small.vhdx")
+	part := func(lines ...string) {
+		t.Helper()
+		cmd := exec.Command("diskpart")
+		cmd.Stdin = strings.NewReader(strings.Join(lines, "\r\n") + "\r\nexit\r\n")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("no small disk: %v\n%s", err, out)
+		}
+	}
+	pick := `select vdisk file="` + disk + `"`
+	part(fmt.Sprintf(`create vdisk file="%s" maximum=%d type=expandable`, disk, mb), pick, "attach vdisk", "create partition primary", "format quick fs=ntfs label=small", "assign letter=Q")
+	t.Cleanup(func() { part(pick, "detach vdisk"); _ = os.Remove(disk) })
+	root = `Q:\`
+	t.until("the small disk is there", 20*time.Second, func() bool { _, err := os.Stat(root); return err == nil })
+	var full []string
+	return root, func(left int64) {
+			t.Helper()
+			full = append(full, filepath.Join(root, fmt.Sprintf("full-%d.bin", len(full))))
+			t.until("the small disk is filled", 20*time.Second, func() bool { // others write on it meanwhile
+				var free int64
+				_, _, _ = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(wincom.Wide(root))), uintptr(unsafe.Pointer(&free)), 0, 0)
+				return free <= left || exec.Command("fsutil", "file", "createnew", full[len(full)-1], strconv.FormatInt(free-left, 10)).Run() == nil
+			})
+		}, func() {
+			for _, f := range full {
+				_ = os.Remove(f)
+			}
+		}
+}
+
+// TestAFullDisk is somebody whose disk has no room left: Quilzo opens, says
+// so where it matters, and goes on once there is some.
+func TestAFullDisk(tt *testing.T) {
+	built := os.Getenv("QUILZO_REAL")
+	if built == "" {
+		tt.Skip("QUILZO_REAL is not set")
+	}
+	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
+	root, fill, empty := t.small(400)
+	downloads := filepath.Join(root, "Downloads")
+	if err := os.MkdirAll(downloads, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fill(1 << 20)
+	cmd := exec.Command(filepath.Join(built, "Quilzo.exe"))
+	cmd.Env = append(os.Environ(), "QUILZO_PC_FOLDER="+downloads, "QUILZO_PC_STATE="+filepath.Join(root, "Quilzo"), "QUILZO_PC_WORK="+filepath.Join(root, "work"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { winshell.End(cmd.Process.Pid); _ = cmd.Wait() })
+	const says = "The disk of this PC is full, and a page needs some room on it. Delete something you do not need."
+	w := t.window(says, 20*time.Second)
+	t.picture("full")
+	empty()
+	click(w.hwnd) // as it says to
+	t.reads(w, "Make a web app")
+	fill(1 << 20)
+	t.press(w, "Make a web app")
+	web := t.window(says, 20*time.Second)
+	t.picture("full-web")
+	empty()
+	click(web.hwnd)
+	// The studio had no room either, or had just enough.
+	t.until("it opens", 30*time.Second, func() bool {
+		s := t.hand(web, "-Read")
+		if strings.Contains(s, "This did not open.") {
+			if !strings.Contains(s, "The disk of this PC is full") {
+				t.Errorf("it does not say why: %s", s)
+			}
+			t.press(web, "Open again")
+		}
+		return strings.Contains(s, "What would you like to make?")
+	})
+	t.reads(web, "What would you like to make?")
+	t.hand(web, "-Name", "Say it in your own words", "-Text", "a website for Asha’s bakery")
+	fill(512 << 10)
+	t.press(web, "Start")
+	t.reads(web, "What is it called?")
+	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.press(web, "Make it")
+	t.reads(web, "Look at it and change it") // it takes little
+	t.press(web, "Publish it on this computer")
+	t.reads(web, "This puts your changes into the web app on this computer.")
+	fill(0)
+	t.hand(web, "-Button", "-Name", "Publish")
+	t.until("the studio says it as well", 30*time.Second, func() bool {
+		s := t.hand(web, "-Read")
+		return strings.Contains(s, "There is not enough space on the disk.") || strings.Contains(s, "no room left")
+	})
+	t.picture("full-2")
+	empty()
+	// Nothing is lost. Who wrote the pages found no room either, so it asks.
+	t.hand(web, "-Tick", "-Name", "I read what is said above*")
+	t.hand(web, "-Button", "-Name", "Publish")
+	t.reads(web, "Open it")
+	t.picture("full-3")
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	t.until("the studio has ended", 20*time.Second, func() bool { return t.count(studioExe) == 0 })
+	t.noDoors(filepath.Join(root, "Quilzo"), filepath.Join(root, "work"))
+
+	fill(8 << 20)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="everything.zip"`)
+		_, _ = io.CopyN(w, zeros{}, 40<<20)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	defer srv.Close()
+	at := fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)
+	came := make(chan error, 1)
+	view, err := os.MkdirTemp("", "quilzo-full-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(view) }) // the web view may still be letting go of it
+	if err := window.Run(view, func(a *window.App) error {
+		w, err := a.Open(window.Options{ID: "files", Title: "Files", Handler: http.NotFoundHandler(), Local: true, Downloads: downloads,
+			Saved: func(_ string, err error) { came <- err }})
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer w.Close()
+			_ = w.Lead(at+"/", at)
+			select {
+			case err := <-came:
+				if !errors.Is(err, window.ErrFull) {
+					t.Errorf("a file there is no room for: %v", err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Error("nobody is told of a file there is no room for")
+			}
+		}()
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+}
+
+// noDoors looks for an address that opens the studio in every file that is
+// kept. The web view's own history has the ones it went to, which are used up
+// by then, and nothing else may have any.
+func (t *whole) noDoors(dirs ...string) {
+	t.Helper()
+	door := regexp.MustCompile(`localhost:\d+/desk/[A-Za-z0-9_-]{20,}`)
+	read := 0
+	for _, dir := range dirs {
+		_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil { // the web view ends a little later
+				return nil
+			}
+			if read++; door.Match(b) && !strings.Contains(path, `\EBWebView\`) {
+				t.Errorf("an address that opens the studio stands in %s", path)
+			}
+			return nil
+		})
+	}
+	if read < 20 {
+		t.Errorf("only %d files were looked through", read)
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) { clear(b); return len(b), nil }

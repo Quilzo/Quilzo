@@ -61,6 +61,7 @@ var (
 	beginPaint        = user32.NewProc("BeginPaint")
 	endPaint          = user32.NewProc("EndPaint")
 	redraw            = user32.NewProc("InvalidateRect")
+	drawNow           = user32.NewProc("UpdateWindow")
 	inFront           = user32.NewProc("GetForegroundWindow")
 	errThreadIsOthers = errors.New("this thread is used by something else")
 )
@@ -94,12 +95,20 @@ type App struct {
 	// What it was started for is a number of the caller's own.
 	Again func(what int)
 
+	// Stays is asked when the last window is closed, and a second after each
+	// yes: until it says no, the program goes on where nobody sees it, for
+	// something that has to come to its end. Started once more meanwhile, it
+	// opens a window as ever. It is called on the windows' thread, and only
+	// looks.
+	Stays func() bool
+
 	thread  uintptr
 	inbox   uintptr // the window messages from other threads come to
 	made    *engine // shows what this program answers itself
 	local   *engine // shows the pages of a server on this PC
 	windows map[uintptr]*Window
 	dark    bool
+	letters uint32            // how large Windows' letters are, in per cent
 	does    map[int]bool      // what the web view was told, and whether it does so
 	refused func(url string)  // hears of what no page may have, in a test
 	stage   func(what string) // hears how far each part has come, in a test
@@ -137,6 +146,8 @@ type Window struct {
 	extra   bool     // a page opened it, and not this program
 	came    bool     // a page of the server has come
 	leaving bool     // it is closed once the page has let go
+	leaves  int      // which time that is
+	asking  bool     // a box of its page is open
 	goes    bool     // it goes on whatever the page has to say to that
 	saving  int      // files that are still coming
 	asked   []time.Time
@@ -146,6 +157,7 @@ type Window struct {
 	adopt   func(view *wincom.Object)
 
 	tries int // how often an inside was asked for, to know the last from one before
+	fails int // and did not come, one after another
 }
 
 // the is the one App there is: Windows' callbacks bring no more than a
@@ -313,6 +325,7 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 			_ = w.ctl.Call(ctlMoveFocus, 0)
 			return 0
 		case wmClose:
+			w.surely()
 			if w.leave() {
 				return 0
 			}
@@ -337,6 +350,12 @@ func onMessage(hwnd, msg, wParam, lParam uintptr) uintptr {
 				a.dark = d
 				for _, w := range a.windows {
 					w.paint()
+				}
+			}
+			if n := letters(); n != a.letters {
+				a.letters = n
+				for _, w := range a.windows {
+					_, _, _ = redraw.Call(w.hwnd, 0, 1)
 				}
 			}
 		case wmDestroy:
@@ -402,11 +421,11 @@ func (a *App) frame(o Options) (*Window, error) {
 		if n <= 0 {
 			n = usual
 		}
-		return uintptr(n) * dpi / 96
+		return uintptr(n) * dpi / 96 * uintptr(a.letters) / 100
 	}
 	self, _, _ := moduleHandle.Call(0)
 	if len(a.windows) == 0 {
-		a.dark = isDark()
+		a.dark, a.letters = isDark(), letters()
 	}
 	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wincom.Wide(className))), uintptr(unsafe.Pointer(wincom.Wide(o.Title))), overlapped, useDefault, useDefault,
 		size(o.Width, 1100), size(o.Height, 760), 0, 0, self, 0)
@@ -420,6 +439,7 @@ func (a *App) frame(o Options) (*Window, error) {
 	w.fit()
 	_, _, _ = showWindow.Call(h, 1)
 	_, _, _ = setForeground.Call(h) // where another program passed that on, showing it does not do it
+	_, _, _ = drawNow.Call(h)       // a web view that starts holds this thread up, for seconds on a slow computer
 	return w, nil
 }
 
@@ -492,8 +512,24 @@ func (w *Window) gone() {
 		go w.o.Closed()
 	}
 	if len(w.app.windows) == 0 {
-		w.app.stop(nil)
+		w.app.last()
 	}
+}
+
+// last ends the program after its last window, once nothing has to come to
+// its end any more.
+func (a *App) last() {
+	if a.Stays == nil || !a.Stays() {
+		a.stop(nil)
+		return
+	}
+	time.AfterFunc(time.Second, func() {
+		a.do(func() {
+			if !a.over && len(a.windows) == 0 {
+				a.last()
+			}
+		})
+	})
 }
 
 // empty takes the web view out of the window.
@@ -517,15 +553,21 @@ func (w *Window) halt(why string) {
 	_, _, _ = redraw.Call(w.hwnd, 0, 1)
 }
 
+// retry is somebody's press on what halt wrote. A way to the server from
+// before may be too old by now, so another is asked for.
 func (w *Window) retry() {
-	if !w.halted {
-		return
+	if w.halted {
+		w.anew = true
+		w.resume()
 	}
+}
+
+func (w *Window) resume() {
 	w.halted, w.ends, w.say = false, nil, w.o.Wait
 	_, _, _ = setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wincom.Wide(w.o.Title))))
 	_, _, _ = redraw.Call(w.hwnd, 0, 1)
 	if err := w.attach(); err != nil {
-		w.halt("Windows could not show this page.")
+		w.halt(w.eng.notShown())
 	}
 }
 
@@ -667,7 +709,13 @@ func (w *Window) Picture(done func([]byte, error)) {
 }
 
 // attach puts the web view into the window, once there is one.
-func (w *Window) attach() error { return w.eng.ready(w.inside) }
+func (w *Window) attach() error {
+	if w.eng.env == nil && Full(w.eng.profile) { // it would say so itself, in a box and in words of its own
+		w.halt(noRoom)
+		return nil
+	}
+	return w.eng.ready(w.inside)
+}
 
 func (w *Window) inside() {
 	if w.ctx.Err() != nil || w.ctl != nil || w.halted {
@@ -683,14 +731,15 @@ func (w *Window) inside() {
 			return 0
 		}
 		if wincom.Result(r) != nil {
-			w.halt("Windows could not show this page.")
+			w.notYet()
 			return 0
 		}
 		w.app.step("a view is there: " + w.o.ID)
+		w.fails = 0
 		w.ctl = wincom.At(p)
 		_ = w.ctl.Call(1) // it is ours to keep
 		if w.view = w.ctl.Get(ctlGetView); w.view == nil {
-			w.halt("Windows could not show this page.")
+			w.halt(w.eng.notShown())
 			return 0
 		}
 		w.paint()
@@ -710,9 +759,38 @@ func (w *Window) inside() {
 	})
 	if err := w.eng.controller(w, h.Ptr()); err != nil {
 		h.Done()
-		w.halt("Windows could not show this page.")
+		w.notYet()
 	}
 }
+
+// notYet asks for an inside once more where none came. One that is ending
+// still has the folder a new one needs, as when a newer Quilzo takes the
+// place of an older, and is gone in a moment.
+func (w *Window) notYet() {
+	if w.fails++; w.fails > patience || Full(w.eng.profile) {
+		w.fails = 0
+		w.halt(w.eng.notShown())
+		return
+	}
+	w.app.step("no view yet: " + w.o.ID)
+	mine := w.tries
+	time.AfterFunc(pause, func() {
+		w.app.do(func() {
+			if w.ctx.Err() != nil || w.ctl != nil || w.halted || w.tries != mine {
+				return
+			}
+			if err := w.attach(); err != nil {
+				w.halt(w.eng.notShown())
+			}
+		})
+	})
+}
+
+// patience is how often an inside is asked for, and pause how long between.
+const (
+	patience = 20
+	pause    = 500 * time.Millisecond
+)
 
 // go_ leads the page to where the window is meant to be. A web view that was
 // started anew is not signed in to the server any more, so the way back is
@@ -781,6 +859,13 @@ func (w *Window) allowed(address string) bool {
 	return w.ours(address) || w.o.Local && among(w.site, address)
 }
 
+// behind says that a page of the server is left for one this program showed
+// before it: that the page is coming, or that it stopped. Somebody gets there
+// by going back once too often, and nothing would lead them on from there.
+func (w *Window) behind(address string) bool {
+	return w.o.Local && w.ours(address) && address != w.at && among(w.site, w.view.Text(viewGetSource))
+}
+
 func (w *Window) listen() {
 	add := func(method int, do func(args *wincom.Object)) { w.hear(w.view, method, do) }
 	outside := func(args *wincom.Object, pressed int) {
@@ -796,6 +881,8 @@ func (w *Window) listen() {
 		case w.leaving && u == blank:
 			_ = args.Call(8, 1)
 			w.app.later(func() { _, _, _ = destroyWindow.Call(w.hwnd) })
+		case w.behind(u):
+			_ = args.Call(8, 1)
 		case w.allowed(u):
 			w.app.step("on its way: " + u)
 			w.next, w.leaving, w.goes = u, false, false
@@ -908,13 +995,14 @@ func answered(args *wincom.Object) (code int32) {
 	return code
 }
 
-// listens says whether anybody answers at an address on this PC.
+// listens says whether anybody answers at an address on this PC, where the
+// web view asks for it (hereOnly).
 func listens(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil {
 		return false
 	}
-	c, err := net.DialTimeout("tcp", u.Host, 2*time.Second)
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", u.Port()), 2*time.Second)
 	if err != nil {
 		return false
 	}

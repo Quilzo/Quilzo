@@ -4,9 +4,11 @@
 package window
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -23,8 +25,9 @@ type engine struct {
 	profile  string
 	asked    string
 	env      *wincom.Object
-	starts   int // how many times it was started, or ended
-	watched  int // which of those is being watched
+	starts   int    // how many times it was started, or ended
+	watched  int    // which of those is being watched
+	cut      func() // ends that one, whoever waits for it
 	starting bool
 	then     []func() // what waits until it is ready
 	falls    []time.Time
@@ -77,7 +80,7 @@ func (e *engine) start() error {
 		e.starting, e.then = false, nil
 		if err := wincom.Result(r); err != nil {
 			if e == e.app.made && e.starts == 0 { // it never ran: the person is told in a box
-				e.app.stop(notStarting(err))
+				e.app.stop(e.notStarting(err))
 				return 0
 			}
 			e.halt()
@@ -98,14 +101,28 @@ func (e *engine) start() error {
 	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(e.profile))), uintptr(unsafe.Pointer(optionsFor(e.asked))), h.Ptr())
 	if err := wincom.Result(r); err != nil {
 		h.Done()
-		return notStarting(err)
+		return e.notStarting(err)
 	}
 	return nil
 }
 
-func notStarting(err error) error {
+func (e *engine) notStarting(err error) error {
+	if Full(e.profile) {
+		return errors.New(noRoom)
+	}
 	return fmt.Errorf("the part of Windows that shows pages does not start: %w", err)
 }
+
+// notShown says why a window has no page. What Windows gives as its reason
+// is a number; a disk without room is what a person can do something about.
+func (e *engine) notShown() string {
+	if Full(e.profile) {
+		return noRoom
+	}
+	return "Windows could not show this page."
+}
+
+const noRoom = "The disk of this PC is full, and a page needs some room on it. Delete something you do not need."
 
 func (e *engine) windows() []*Window {
 	var out []*Window
@@ -157,15 +174,27 @@ func (e *engine) watch(view *wincom.Object) {
 	if view.Call(viewBrowserPID, uintptr(unsafe.Pointer(&pid))) != nil || pid == 0 {
 		return
 	}
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid)
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
 	if err != nil {
 		return
 	}
 	which := e.starts
 	e.watched = which + 1
+	var mu sync.Mutex
+	ended := false
+	e.cut = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !ended {
+			_ = syscall.TerminateProcess(h, 1)
+		}
+	}
 	go func() {
 		_, _ = syscall.WaitForSingleObject(h, syscall.INFINITE)
+		mu.Lock()
+		ended = true
 		_ = syscall.CloseHandle(h)
+		mu.Unlock()
 		e.app.do(func() { e.again(which) })
 	}()
 }

@@ -421,6 +421,20 @@ func Alike(a, b string) bool {
 // lets one be renamed then, but not written over or removed.
 const aside = ".old"
 
+// Patient does something with a file, and again while another program has the
+// file to itself: a virus scanner may keep what is new on the PC for seconds.
+func Patient(do func() error) error {
+	const inUse = syscall.Errno(32)
+	for end := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		if err := do(); err == nil || !errors.Is(err, inUse) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
+// patience is how long such a one is waited for.
+const patience = 20 * time.Second
+
 // Install puts programs into the folder where they stay, from where they lie
 // now, by name. Either all of them are there afterwards or what was there
 // before still is. One that runs is put aside, and goes the next time.
@@ -440,20 +454,25 @@ func Install(dir string, from map[string]string) error {
 		if Same(path, filepath.Join(dir, name)) {
 			continue
 		}
-		b, err := atomicfile.Read(path)
-		if err != nil {
-			return err
-		}
-		if err := atomicfile.Write(filepath.Join(dir, name+coming), b, 0o700); err != nil {
+		if err := Patient(func() error {
+			b, err := atomicfile.Read(path)
+			if err != nil {
+				return err
+			}
+			return atomicfile.Write(filepath.Join(dir, name+coming), b, 0o700)
+		}); err != nil {
 			return err
 		}
 		names = append(names, name)
 	}
 	put := map[string]string{} // what was put aside, by its name
+	var came []string          // what came where nothing was
 	back := func() {
-		for name, old := range put {
+		for _, name := range came {
 			_ = os.Remove(filepath.Join(dir, name))
-			_ = atomicfile.Replace(old, filepath.Join(dir, name))
+		}
+		for name, old := range put {
+			_ = Patient(func() error { return atomicfile.Replace(old, filepath.Join(dir, name)) })
 		}
 	}
 	for _, name := range names {
@@ -463,15 +482,18 @@ func Install(dir string, from map[string]string) error {
 			for n := 2; there(old); n++ { // one from before still runs
 				old = fmt.Sprintf("%s%s%d", at, aside, n)
 			}
-			if err := atomicfile.Replace(at, old); err != nil {
+			if err := Patient(func() error { return atomicfile.Replace(at, old) }); err != nil {
 				back()
 				return fmt.Errorf("%s is in use and cannot be replaced; close Quilzo and try again: %w", name, err)
 			}
 			put[name] = old
 		}
-		if err := atomicfile.Replace(at+coming, at); err != nil {
+		if err := Patient(func() error { return atomicfile.Replace(at+coming, at) }); err != nil {
 			back()
 			return err
+		}
+		if put[name] == "" {
+			came = append(came, name)
 		}
 	}
 	Sweep(dir)
@@ -520,22 +542,36 @@ func Last(args ...string) error {
 	// The file goes when the last hold on it that says so is let go, but not
 	// while the program in it runs. So the copy is given that hold, and hands
 	// it on at its end to a program that ends a little after.
-	const goes, remove = 0x04000000, 0x00010000
-	inherited := &syscall.SecurityAttributes{InheritHandle: 1}
-	inherited.Length = uint32(unsafe.Sizeof(*inherited))
-	h, err := syscall.CreateFile(wincom.Wide(at), remove, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE, inherited, syscall.OPEN_EXISTING, goes, 0)
+	h, err := going(at)
 	if err != nil {
 		_ = os.Remove(at)
 		return err
 	}
 	defer syscall.CloseHandle(h)
-	cmd := exec.Command(at, args...) // #nosec G204 -- this program itself
-	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
-	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", holds, h))
-	if err := cmd.Start(); err != nil {
+	return Patient(func() error {
+		cmd := exec.Command(at, args...) // #nosec G204 -- this program itself
+		cmd.Dir = filepath.Dir(at)       // a folder somebody works in cannot be removed, and this one's is to go
+		cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
+		cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", holds, h))
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		return cmd.Process.Release()
+	})
+}
+
+// going opens a file so that it goes when that is let go of, and a program
+// this one starts can have the hold on it. A file that was written just now
+// may be a virus scanner's for a while.
+func going(at string) (h syscall.Handle, err error) {
+	const goes, remove = 0x04000000, 0x00010000
+	inherited := &syscall.SecurityAttributes{InheritHandle: 1}
+	inherited.Length = uint32(unsafe.Sizeof(*inherited))
+	err = Patient(func() (err error) {
+		h, err = syscall.CreateFile(wincom.Wide(at), remove, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE, inherited, syscall.OPEN_EXISTING, goes, 0)
 		return err
-	}
-	return cmd.Process.Release()
+	})
+	return h, err
 }
 
 // Gone hands the hold on this copy's file to a small program of Windows' own

@@ -4,6 +4,7 @@
 package beside
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,6 +23,30 @@ func lives(pid int) bool {
 	defer syscall.CloseHandle(h)
 	r, _ := syscall.WaitForSingleObject(h, 0)
 	return r == syscall.WAIT_TIMEOUT
+}
+
+// TestAProgramAVirusScannerHoldsIsWaitedFor has another program keep the
+// studio to itself for a moment, as a scanner does with what is new.
+func TestAProgramAVirusScannerHoldsIsWaitedFor(t *testing.T) {
+	b, err := os.ReadFile(standin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := studio(t)
+	s.Exe, s.Sum = filepath.Join(t.TempDir(), "held.exe"), fmt.Sprintf("%x", sha256.Sum256(b))
+	if err := os.WriteFile(s.Exe, b, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := syscall.UTF16PtrFromString(s.Exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(2*time.Second, func() { _ = syscall.CloseHandle(h) })
+	begin(t, s).Stop()
 }
 
 // TestACutOffProgramLeavesNothing has a program that runs the studio ended

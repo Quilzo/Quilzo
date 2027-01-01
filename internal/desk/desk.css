@@ -220,6 +220,18 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .offer { grid-template-columns: auto minmax(0, 1fr); } .offer .acts { grid-column: 2; justify-content: flex-start; }
   .names li { flex-wrap: wrap; } .names li > span { flex: 1 1 12rem; }
 }
+/* Windows' large letters on a small screen leave this much. All that can be
+   opened stays in sight: the words need the room more than the pictures do,
+   and a long name of a web app gives way first. */
+@media (max-width: 46rem) {
+  .side { padding-block: 0; gap: 0; }
+  .side .row svg, .side .row small:not(.now) { display: none; }
+  .side .row, .side .row.begin { padding-inline: .7rem; }
+  .side > * { flex: none; } .side > form:last-of-type { flex: 0 1 auto; min-width: 4rem; } .side > form:last-of-type .row { width: 100%; }
+}
+@media (max-width: 32rem) { .side { padding-inline: .25rem; } .name { padding-inline: .3rem; } .name .word { height: 1.5rem; } .side .row, .side .row.begin { padding-inline: .5rem; font-size: .9375rem; } }
+/* So low that what is asked would cover what it is about. */
+@media (max-height: 26rem) { .stick { position: static; } }
 /* On a small screen all that can be begun is seen at once. */
 @media (max-height: 58rem) { .hero { display: none; } .fresh.talk .ask { padding-bottom: 1.35rem; } .fresh.talk .scroll { padding-top: 1.4rem; } .hello { gap: .9rem; } }
 @media (max-height: 46rem) { .hello h1 { font: var(--headline-lg); font-weight: var(--weight-medium); } .hello p { font: var(--title-md); font-weight: var(--weight-regular); } .hello button.do { min-height: 48px; } .offer { padding-block: .6rem; } }

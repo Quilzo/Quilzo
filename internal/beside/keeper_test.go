@@ -4,6 +4,7 @@
 package beside
 
 import (
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -176,6 +177,64 @@ func TestOneThatFellIsToldOfAndStartedAgain(t *testing.T) {
 	if k.Runs() == first || k.Runs() == nil {
 		t.Error("no new one was started")
 	}
+}
+
+// A number that is somebody else's meanwhile is not had again, and a page of
+// the site is still known as one.
+func TestTheSiteIsKnownWhereItWas(t *testing.T) {
+	k, _ := keep(t, time.Hour)
+	_, was, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.Renew()
+	for _, at := range was {
+		l, err := net.Listen("tcp", "127.0.0.1:"+at[strings.LastIndex(at, ":")+1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+	}
+	_, now, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if was[1] == now[1] {
+		t.Fatalf("it is where somebody else is: %v", now)
+	}
+	if !k.OfSite(was[1]) || !k.OfSite(now[1]) || k.OfSite(now[0]) || k.OfSite("http://localhost:1") {
+		t.Errorf("the site was at %s and is at %s", was[1], now[1])
+	}
+}
+
+// One that runs and answers nothing is ended and told of as fallen, so that
+// the next press brings a new one and not the same wait again.
+func TestOneThatDoesNotAnswerIsReplaced(t *testing.T) {
+	k, fell := keep(t, time.Hour)
+	k.Studio.Answer = 300 * time.Millisecond
+	t.Setenv("STANDIN", "mute")
+	if _, _, err := k.Door("/"); err != nil {
+		t.Fatal(err)
+	}
+	first := k.Runs()
+	if door, _, err := k.Door("/build"); err == nil {
+		t.Fatalf("it answered: %s", door)
+	}
+	select {
+	case <-fell:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody was told")
+	}
+	select {
+	case <-first.Done():
+	default:
+		t.Error("the one that does not answer runs still")
+	}
+	t.Setenv("STANDIN", "")
+	if door, sites, err := k.Door("/build"); err != nil || !strings.HasPrefix(door, sites[0]+"/desk/") || k.Runs() == first {
+		t.Errorf("no new one: %q, %v", door, err)
+	}
+	quiet(t, fell)
 }
 
 func TestClosingEndsAStart(t *testing.T) {

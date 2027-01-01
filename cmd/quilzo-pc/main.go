@@ -21,6 +21,11 @@ func main() {
 		fmt.Println("Quilzo", version)
 		return
 	}
+	// A folder a program works in can be neither moved nor removed. The one it
+	// was opened from is the person's to tidy, and its own goes with it.
+	if dir, err := os.UserHomeDir(); err == nil {
+		_ = os.Chdir(dir)
+	}
 	if err := run(); err != nil {
 		complain(err)
 		os.Exit(1)
