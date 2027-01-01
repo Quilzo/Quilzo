@@ -595,6 +595,11 @@ func visibleTo(s *Server, p principal) []destination {
 		if d.Key == "online" && s.Online != nil && s.Online.Used != nil {
 			d.Label = "Online"
 		}
+		// A list is begun by asking for it, so without one and without an
+		// assistant to ask, this led to nothing.
+		if s.Desk != nil && d.Key == "records" && !s.hasLists() && !s.hasModel(p) {
+			continue
+		}
 		// A screen of a feature the security profile switches off is
 		// not offered: its address answers that it is off, and a menu of
 		// such doors teaches people to ignore the menu.

@@ -784,6 +784,8 @@ func serveAdmin(root string, run adminRun) error {
 			return err
 		}
 		srv.AsItWas = asItWasHooks(root, run.templates, s)
+		srv.DesignSet.Steps = func() (steps []admin.LookStep, err error) { return steps, loadJSON(looksPath(root), &steps) }
+		srv.DesignSet.SaveSteps = func(steps []admin.LookStep) error { return saveJSON(looksPath(root), steps) }
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {

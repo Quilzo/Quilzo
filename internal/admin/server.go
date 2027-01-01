@@ -786,7 +786,7 @@ func (s *Server) ended(p principal) string {
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
 	srv := &Server{}
 	t, err := parseScreens(template.New("").Funcs(template.FuncMap{
-		"icon": uiIcon,
+		"icon": uiIcon, "screenicon": screenIcon,
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
@@ -2111,6 +2111,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/sections/fields", s.handleSectionFields)
 	mux.HandleFunc("/design/save", s.handleDesignSave)
 	mux.HandleFunc("/design/generate", s.handleDesignGenerate)
+	mux.HandleFunc("/design/undo", s.handleDesignUndo)
 	mux.HandleFunc("/design/install", s.handleDesignInstall)
 	mux.HandleFunc("/design/layer", s.handleDesignLayer)
 	mux.HandleFunc("/design/font", s.handleDesignFont)
@@ -5828,7 +5829,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?plain=1 turns it off, for looking at the page exactly as a reader gets
 	// it. A toolbar with no way to take it off is a toolbar in every
 	// screenshot.
-	if r.URL.Query().Get("plain") != "1" {
+	if q := r.URL.Query(); q.Get("plain") != "1" && q.Get("picture") != "1" {
 		var t schema.Type
 		typed := false
 		if s.TypeFor != nil {
@@ -5849,11 +5850,13 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		out = insertAfterTag(out, "<head", changeMeta(st))
 	}
 
+	if s.Desk != nil && r.URL.Query().Get("picture") == "1" {
+		out = asPicture(out, r)
+	}
+
 	// The one document this origin may frame, and only this origin: the
 	// editor shows it beside the form. Everything else stays unframeable.
-	w.Header().Set("Content-Security-Policy", adminPolicy("'self'"))
-	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	framed(w)
 	_, _ = w.Write([]byte(out))
 }
 
@@ -6066,7 +6069,11 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAuth(w, r); !ok {
 		return
 	}
-	css := s.siteStylesheet()
+	css, err := s.stylesheetFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if css == "" {
 		// 404 rather than empty, because an empty stylesheet is indisting-
 		// uishable from one that loaded and had no rules — and somebody
@@ -6078,6 +6085,9 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, css)
+	if s.Desk != nil {
+		_, _ = io.WriteString(w, littleCSS)
+	}
 }
 
 // artFile is one of the pictures that come with the program, in the draft's

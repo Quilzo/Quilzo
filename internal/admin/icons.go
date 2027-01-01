@@ -114,6 +114,15 @@ func uiIcon(name string) (template.HTML, error) {
 	return template.HTML(`<svg class="icon" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="` + p + `"/></svg>`), nil
 }
 
+// screenIcon is the drawing of a screen, as the menu has it.
+func screenIcon(key string) (template.HTML, error) {
+	if iconPath[key] == "" {
+		return "", fmt.Errorf("no drawing for the screen %q", key)
+	}
+	// #nosec G203 -- an embedded file's path data.
+	return template.HTML(`<svg class="navicon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="` + iconPath[key] + `"/></svg>`), nil
+}
+
 // toneIcon is the symbol beside a severity word, so it is never colour
 // alone that says how bad something is.
 func toneIcon(tone string) string {

@@ -110,8 +110,11 @@ type SiteKind struct {
 	Style  string `json:"style"`
 	// Picture is the one its first page opens with, until there is a better.
 	Picture string `json:"picture,omitempty"`
-	// words in a description suggest this kind.
-	words string
+	// Names are what people call theirs, each of them one that it is found by.
+	Names []string `json:"names,omitempty"`
+	// words in a description name this kind, and hints only lean to it
+	// (nearkinds.go).
+	words, hints string
 	// pages are its pages before the ones every site has, with the services
 	// the description names (asked.go).
 	pages func(name string, services []string) []sitePage
@@ -141,36 +144,6 @@ func SiteKindNamed(name string) (SiteKind, bool) {
 		}
 	}
 	return SiteKind{}, false
-}
-
-// GuessSiteKind reads which kind of site a description is for, by the words
-// in it. A description that names none is a business.
-func GuessSiteKind(description string) SiteKind {
-	words, plural := map[string]bool{}, map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(description), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-'
-	}) {
-		words[w] = true
-		if one, many := strings.CutSuffix(w, "s"); many {
-			words[one], plural[one] = true, true
-		}
-	}
-	best, score := siteKinds[0], 0
-	for _, k := range siteKinds {
-		n := 0
-		for _, w := range strings.Fields(k.words) {
-			// An event is one of them: somebody who bakes for weddings and
-			// plays at parties has a trade, and was given a programme and a
-			// page to register on.
-			if words[w] && !(k.Name == "event" && plural[w]) {
-				n++
-			}
-		}
-		if n > score {
-			best, score = k, n
-		}
-	}
-	return best
 }
 
 // mark is a blank for the person to fill in.
@@ -208,10 +181,40 @@ var siteKinds = []SiteKind{
 		Name: "business", Title: "A business",
 		Summary: "What you offer, how working with you goes, and how to get in touch.",
 		Colour:  "#1f5c4a", Style: "studio", Picture: "/art/arches.jpg",
-		words: "service consultant consulting consultancy agency plumber plumbing electrician lawyer solicitor " +
-			"accountant accounting bookkeeping clinic dentist dental therapist therapy salon barber hairdresser " +
-			"garage repair cleaning cleaner builder firm practice tutor tutoring coach coaching landscaping " +
-			"gardener gardening vet physio physiotherapy decorator roofer locksmith removals",
+		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Flower shop", "Guest house"},
+		words: "service services consultant consulting consultancy agency plumber plumbing electrician electrics lawyer solicitor law " +
+			"legal accountant accounting bookkeeping bookkeeper tax taxes clinic doctor nurse dentist dental therapist therapy " +
+			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
+			"nailstudio nailsalon makeup spa tattoo garage mechanic repair repairs cleaning cleaner builder building firm company " +
+			"practice tutor tutoring teacher teaching coach coaching trainer landscaping gardener gardening lawn hedge vet " +
+			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator roofer roofing plasterer tiler joiner " +
+			"carpenter carpentry locksmith handyman removals storage courier delivery taxi driver drivingschool driving dogwalker " +
+			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
+			"childminding nanny florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
+			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist optician butcher fishmonger greengrocer grocer " +
+			"grocery supermarket kiosk tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
+			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
+			"airbnb landlord yoga pilates gym fitness danceschool translator translation interpreter computerhelp computerrepair " +
+			"itsupport guide trek trekking tours travelagency estateagent insurance printshop copyshop printing photocopy farm " +
+			"farmer honey windowcleaner windowcleaning chimneysweep welder blacksmith fortune astrologer priest undertaker security " +
+			"danceclass dancelesson ridinglesson lesson sharpening keycutting solarpanel furniture counselling counselor counsellor " +
+			"psychologist mediation drycleaner drycleaning tyre watchmaker valeting carwash chauffeur airporttransfer minibus " +
+			"coachhire boathire marina horseriding ridingschool surfschool skischool diving climbing sauna wellness nursinghome " +
+			"carehome homecare firewood timber scrap recycling scaffolding glazier glazing blinds curtain carpet flooring fitter " +
+			"bathroom heating boiler drains pestcontrol treesurgeon fencing paving mason stonemason engraving signwriter upholstery " +
+			"saddler antiques auction pawnbroker cosmetics soap candle stationery newsagent hardware marketing advertising " +
+			"recruitment weddingplanner eventplanner partyplanner gardencentre plantnursery haulage freight movingcompany " +
+			"languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki hypnotherapy nutritionist " +
+			"dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting pashmina sari vegbox " +
+			"hairextensions barbers nailtechnician coworking photobooth bouncycastle midwives install nailbar travelagent factory " +
+			"brick decorating interiordecorator pony dresses",
+		hints: "sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
+			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
+			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
+			"cheese clothes shoe phone computer tv help paint book appointment visit area local town band dj play wedding party " +
+			"office market stall sewing sharpen knife knives key tool solar watch wool horse boat bus truck airport window door " +
+			"wood goat sheep cattle fruit apple potato plant used phones care marriage toy skating surf ski karate judo drive " +
+			"drives table electric poodle gift housekeeping lessons money dance swim dress agent interior delivering fitting",
 		pages: func(name string, named []string) []sitePage {
 			services := serviceCards(named)
 			return []sitePage{
@@ -248,8 +251,13 @@ var siteKinds = []SiteKind{
 		Name: "product", Title: "A product or app",
 		Summary: "What it does, how it works, what it costs and how to start.",
 		Colour:  "#3355ff", Style: "signal", Picture: "/art/layers.jpg",
-		words: "app software saas platform product startup api tool plugin extension device gadget " +
-			"subscription dashboard automation integration",
+		Names: []string{"Game", "Phone app", "Invention", "Gadget"},
+		words: "software saas platform product startup api tool plugin extension device gadget subscription dashboard automation " +
+			"integration game computergame videogame boardgame cardgame puzzle invention invented invent inventor phoneapp " +
+			"mobileapp program programme robot prototype timer reminder calculator drone sensor patent chatbot quizapp gameapp " +
+			"mousetrap",
+		hints: "app apps learn count sort phone computer machine new kind code works clock alarm lamp trap quiz kit engine remember " +
+			"built mobile",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -300,8 +308,15 @@ var siteKinds = []SiteKind{
 		Name: "restaurant", Title: "A café, restaurant or bar",
 		Summary: "The food, when you are open, where to find you and how to get in touch.",
 		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
-		words: "restaurant cafe café coffee bakery bakehouse bar pub bistro kitchen pizzeria pizza deli diner " +
-			"brewery takeaway catering tearoom food brunch patisserie wine",
+		Names: []string{"Bakery", "Café", "Pub", "Food van", "Pizzeria", "Takeaway"},
+		words: "restaurant cafe café coffee coffeeshop bakery bakehouse baker bar pub inn bistro kitchen pizzeria pizza pizzaplace " +
+			"deli diner brewery takeaway catering caterer tearoom teahouse teashop food foodvan foodtruck foodstall streetfood " +
+			"brunch lunch dinner breakfastbar patisserie confectioner wine winebar icecream icecreamshop gelato dessert sandwich " +
+			"sandwichshop burger kebab sushi noodle momo curry tapas pancake waffle crepe chips fishandchips chippy beer beergarden " +
+			"cocktail juice smoothie canteen buffet menu dish cook chef soup pie pastry bread loaf snack snackbar steak grill " +
+			"barbecue bbq meal hotdog donut doughnut roastery cupcake cheesecake chocolatier chocolates vegetarian vegan " +
+			"pancakehouse cookery dumpling dumplings salad wrap roast pickles",
+		hints: "cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -352,12 +367,23 @@ var siteKinds = []SiteKind{
 		},
 	},
 	{
-		Name: "portfolio", Title: "A portfolio",
-		Summary: "Your work first, then who made it and how to commission it.",
+		Name: "portfolio", Title: "Your own work",
+		Summary: "Paintings, photographs, poems or music: your work first, then who made it.",
 		Colour:  "#0f3d3e", Style: "atelier", Picture: "/art/ribbon.jpg",
-		words: "portfolio photographer photography designer illustrator illustration artist art architect " +
-			"architecture maker potter ceramics painter painting creative freelance freelancer filmmaker " +
-			"animator animation sculptor jeweller weaver",
+		Names: []string{"Painter", "Photographer", "Potter", "Writer", "Musician"},
+		words: "portfolio photographer photography photograph photo foto designer illustrator illustration artist artwork art arts " +
+			"architect architecture maker potter pottery ceramics painter painting drawing sketch sketches cartoon comic creative " +
+			"freelance freelancer filmmaker film video animator animation sculptor sculpture jeweller jewellery jewelry weaver " +
+			"knitting knitwear crochet quilt embroidery handmade handicraft carving woodcarving woodwork woodturning writer writing " +
+			"author poem poet poetry novel novelist shortstory musician song songwriter album singer composer blog blogger diary " +
+			"journal cv curriculum resume résumé gallery tattooist stylist actor actress model models lego collection calligraphy " +
+			"sketchbook watercolour watercolor tapestry band dancer magician clown juggler comedian podcast vlog youtube essay " +
+			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
+			"interiordesigner fashiondesigner webdesigner portrait graffiti",
+		hints: "picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
+			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
+			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
+			"application oil interior",
 		pages: func(name string, _ []string) []sitePage {
 			work := []any{
 				obj{"image": "", "alt": "", "caption": mark("a piece of work")},
@@ -392,9 +418,19 @@ var siteKinds = []SiteKind{
 		Name: "community", Title: "A charity, club or community group",
 		Summary: "What you do, how to join in and how to help.",
 		Colour:  "#2f6b2f", Style: "studio", Picture: "/art/spheres.jpg",
-		words: "charity nonprofit non-profit volunteer volunteering club community association society foundation " +
-			"church mosque temple synagogue school parish group trust cooperative co-op union scouts choir " +
-			"team league allotment residents",
+		Names: []string{"Choir", "Football club", "Church", "School class", "Village"},
+		words: "charity nonprofit non-profit volunteer volunteering club community association society foundation church chapel mosque " +
+			"temple synagogue monastery gompa schoolclass kindergarten nursery nurseryschool playgroup parish congregation group " +
+			"trust cooperative co-op union scout guides choir orchestra brassband team footballclub league allotment resident " +
+			"tenant tenants neighbour neighbor neighbourhood neighborhood hamlet parents pta youth youthclub pensioners senior " +
+			"citizens selfhelp firebrigade animalrescue rescue shelter foodbank refugees knittingcircle circle bookclub chessclub " +
+			"chess ngo campaign petition council library museum federation rotary ringers bellringers brownies cubs prayer bible " +
+			"sangha gurdwara shrine ashram mission ministry homeless amateur footballteam footballers ourschool villagehall " +
+			"schoolclub university students alumni friends committee supportgroup helpers carers residents orphanage orphans " +
+			"buddhist hindu muslim christian jewish sikh centre center",
+		hints: "we our us together meet join member help mother father family people town street history old donate sport sports dog " +
+			"animal school class classroom football rugby cricket netball hockey basketball tennis golf running cycling sailing " +
+			"rowing bowling judo karate theatre village homes woman women men bridge",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -433,8 +469,17 @@ var siteKinds = []SiteKind{
 		Name: "event", Title: "An event",
 		Summary: "When and where, what happens, and how to come.",
 		Colour:  "#c2185b", Style: "poster", Picture: "/art/stage.jpg",
-		words: "conference festival wedding event meetup summit workshop gig concert exhibition fair race " +
-			"marathon party celebration retreat hackathon launch reunion ceremony",
+		Names: []string{"Wedding", "Birthday party", "Festival", "Concert", "School fair"},
+		words: "conference festival wedding event meetup summit workshop gig concert exhibition fair fayre fete schoolfair funfair " +
+			"funrun marathon party birthday birthdayparty celebration retreat hackathon launch reunion ceremony anniversary " +
+			"christening baptism engagement babyshower graduation funeral memorial invitation invite christmasmarket fleamarket " +
+			"quiznight openday openevening tournament carnival parade theatreplay premiere screening fundraiser charityrun " +
+			"jumblesale bazaar hen stag night evening openhouse bootsale carbootsale housewarming disco ball prom pantomime recital " +
+			"competition contest championship rally procession mela jatra puja tihar holi eid barmitzvah communion seminar webinar " +
+			"lecture summercamp egghunt treasurehunt sponsoredwalk sponsoredrun sportsday racenight farewell",
+		hints: "run guest june july august market sunday saturday programme ticket date opening play theatre christmas easter dashain " +
+			"diwali show class quiz race day walk sponsored sale camp dinner dance performance reading talk warming hunt cup carol " +
+			"weekend open 18th 21st 30th 40th 50th 60th 70th 75th 80th 90th 100th",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -482,8 +527,8 @@ var siteKinds = []SiteKind{
 		Name: "app", Title: "An app people sign in to",
 		Summary: "A board they share: they add to it, take things on and mark them done.",
 		Colour:  "#0f766e", Style: "studio",
-		words: "sign-in signin login log-in account member task todo to-do chore rota tracker track tracking kanban board " +
-			"team teammate colleague staff shared together assign add keep done internal intranet",
+		words: "sign-in signin login log-in account member task todo to-do chore rota tracker kanban board teammate colleague intranet",
+		hints: "team staff shared together assign add keep done internal track tracking",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{{name: "index", body: obj{
 				"title":        name,

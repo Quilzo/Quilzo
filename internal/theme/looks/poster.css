@@ -58,3 +58,4 @@ blockquote.pull footer { color: inherit; }
 .section:has(> .wrap > .section-head.center > .actions) { margin: 0; border-radius: 0; background: var(--primary); color: var(--on-primary); }
 .section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--on-primary); color: var(--primary); }
 .section-head.center { max-width: 74rem; }
+@media (max-width: 59.99rem) { .hero:not(.hero-plain) > .chip:has(+ .hero-split) { inset-block-start: .75rem; } }

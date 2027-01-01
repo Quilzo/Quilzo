@@ -40,6 +40,10 @@ func (s *Server) handleFind(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.Desk != nil {
+		s.handleDeskFind(w, r, p)
+		return
+	}
 	// Whether they may read the site, which decides what they search, not
 	// whether they may search. The box is on every screen, and this refused
 	// everybody who could not read the whole site, so the approver on

@@ -18,7 +18,7 @@
     </div></li>{{end}}
 </ul>
 <p class="actions"><a class="btn" href="/assist">Ask it for something</a></p>
-{{else}}<p class="notice">None is connected yet. The ready beginnings under <a href="/build">Start here</a> need none.</p>{{end}}
+{{else}}<p class="notice">None is connected yet. Your web app is made and changed without one too: <a href="/build">go on with it</a>.</p>{{end}}
 {{with .Connect}}<form method="post" action="/models/add" class="card">
   <h2>{{if $.Health}}Connect another{{else}}Connect one{{end}}</h2>
   {{template "modelconnect" .}}

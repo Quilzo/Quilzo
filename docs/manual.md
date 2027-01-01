@@ -115,13 +115,15 @@ when it has been told to. Quilzo looks for it, and tells you when it is on.
 Press **Make a web app**. A second window opens, called **Your web app**. The first time, it
 asks **What would you like to make?**
 
-- **Choose a ready one:** a business, a product or app, a café or restaurant, a portfolio,
-  a club or charity, or an event. Give it a name and press **Make it**. After a moment you
-  can look at it and change it.
+- **Choose what it is like.** The pictures are finished pages: a business, a product or app,
+  a café or restaurant, your own work, a club or charity, and an event. Under each are some it
+  is right for, such as a hairdresser, a bakery or a choir. Give it a name and press
+  **Make it**. After a moment you see your own page.
 - **Or say it in your own words** and press **Start**. For example: *My cakes for birthdays
   and weddings, with pictures and prices.* With [an assistant](#connect-a-model) this
-  becomes a talk: it shows you what it would make, and asks you. Without one you are offered
-  the ready beginning that is nearest to what you wrote.
+  becomes a talk: it shows you what it would make, and asks you. Without one you get the
+  ready page that is nearest to what you wrote, and where it is not clear which, you choose
+  between the few that are near.
 
 You are asked once: **Should people be able to write to you here?** With **Yes** there is a form
 on it, and what people send comes to this computer. With **No** it shows how to reach you
@@ -129,9 +131,13 @@ instead. You can add a form later. In the box for your own words, the same quest
 **People should be able to write to me there.**
 
 Everything for your web app is in the list at the side of that second window: **Make** has
-your pages, the look, the menus and the pictures; **Online** has **Publish**, **Put it
-online** and **Backup**; **Customers** has **Messages**, **Bookings**, **Visitors** and
-**Payments**; **Settings** has the rest.
+your pages, the colours, the menus and the pictures; **Online** has **Publish** and **Put it
+online**; **Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
+**Settings** has **Backup** and the rest. **Your web app** shows your first page as a picture.
+Press it to go on.
+
+**If you do not find something,** write it in the box at the top: *price*, *telephone*,
+*colour*, *delete a page*. It leads you to the place where that is done.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
 Quilzo does not make them up. It asks you for them before you publish, and leaves out the
@@ -140,9 +146,8 @@ ones you leave empty.
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
 **Open my web app**.
 
-Quilzo keeps one web app at a time. **Make something else instead** puts a new one in its
-place. What you published stays under [Earlier versions](#earlier-versions). Changes that you
-have not published are lost, so press **Publish** first if you may want them again.
+Quilzo keeps one web app at a time. **Make something else** puts a new one in its place. The
+one you had stays whole under [Earlier versions](#earlier-versions).
 
 ## Change it
 
@@ -156,7 +161,8 @@ Open **Change it by hand**.
 - **Telephone** and **Computer** show how it looks on each.
 - **Show as a list** shows the same page as boxes to fill in, if that is easier for you.
 
-**Look** has the colours, the letters and the shapes of the whole web app at once.
+**Colours and look** shows your own first page in every look there is. Press a colour, thin or
+thick letters, or a look, and your whole web app has it. **Undo** takes it back.
 **Menus** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with

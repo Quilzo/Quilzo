@@ -87,7 +87,11 @@ type Design struct {
 // The default layout is required, because a directory with no page.html cannot
 // render a page that does not name a layout — which is every page written before
 // layouts existed.
-func loadDesign(dir string) (*Design, error) {
+func loadDesign(dir string) (*Design, error) { return loadDesignIn(dir, nil) }
+
+// loadDesignIn reads it with these tokens in the place of the saved ones, for
+// a picture of a look before it is chosen. nil is the saved ones.
+func loadDesignIn(dir string, overrides map[string]string) (*Design, error) {
 	layouts, err := loadLayouts(dir)
 	if err != nil {
 		return nil, err
@@ -102,9 +106,10 @@ func loadDesign(dir string) (*Design, error) {
 	d.Fonts = fonts
 	d.Notes = append(d.Notes, fonts.Warnings...)
 
-	overrides, terr := loadThemeFile(dir)
-	if terr != nil {
-		return nil, terr
+	if overrides == nil {
+		if overrides, err = loadThemeFile(dir); err != nil {
+			return nil, err
+		}
 	}
 	th, problems := theme.New(overrides, fonts.Families())
 	if with, added := fonts.WithShelf(th.Faces()); added {

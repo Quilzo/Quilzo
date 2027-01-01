@@ -1,0 +1,26 @@
+{{template "head" .}}
+<h1>What are you looking for?</h1>
+<form method="get" action="/find" class="findform{{if .Query}} found{{end}}" role="search">
+  <label for="q" class="visually-hidden">What are you looking for?</label>
+  <input type="search" id="q" name="q" value="{{.Query}}"{{if not .Query}} autofocus{{end}} placeholder="price, colour, telephone, picture">
+  <button type="submit">Find</button>
+</form>
+{{if .Query}}
+{{if or .Places .Pages .Pictures}}
+{{with .Places}}<h2>Here you do that</h2>
+<ul class="do-list">{{range .}}
+  <li><a href="{{.Path}}"{{if .Outside}} target="_blank" rel="noopener noreferrer"{{end}}>{{if .Key}}{{screenicon .Key}}{{else}}{{icon "help"}}{{end}}<strong>{{.Does}}{{if .Outside}}{{template "newtab"}}{{end}}</strong><span class="hint">{{.Says}}</span></a></li>{{end}}
+</ul>{{end}}
+{{with .Pages}}<h2>On your pages</h2>
+<ul class="findresults">{{range .}}<li><a href="{{.Path}}">{{.Does}}</a></li>{{end}}</ul>{{end}}
+{{with .Pictures}}<h2>Your pictures</h2>
+<ul class="findresults">{{range .}}<li><a href="{{.Path}}">{{.Does}}</a></li>{{end}}</ul>{{end}}
+{{else}}
+<p role="status">There is nothing with “{{.Query}}”. Try one other word, like price, picture or colour.</p>
+<ul class="do-list">
+  <li><a href="/change?page=index"><strong>Open your page and look there</strong><span class="hint">Press what you want to change.</span></a></li>
+  <li><a href="{{.Help}}" target="_blank" rel="noopener noreferrer"><strong>Get help{{template "newtab"}}</strong><span class="hint">The manual, in your browser. It needs the internet.</span></a></li>
+</ul>
+{{end}}
+{{end}}
+{{template "foot" .}}

@@ -25,7 +25,7 @@ import (
 // pressed it read that there is nothing at that address.
 
 // firstPageStays is why the first page cannot be taken away.
-const firstPageStays = "The first page stays: it is what people see when they open your web app. Change what is on it, or make another web app under Start here."
+const firstPageStays = "The first page stays: it is what people see when they open your web app. Change what is on it, or make something else under Your web app."
 
 // nowhere is one link that leads to no page: the page it is on, and where it
 // says that it goes.

@@ -141,19 +141,26 @@ const focusOn = async (name, most = 160) => {
   throw new Error(`the keyboard did not reach "${name}" on ${await js("location.pathname")}`);
 };
 
-const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "A portfolio",
+// pictured waits until the pages shown in little can be seen, and is how long
+// that took, or what is not there.
+const pictured = (most = 20000) => js(`new Promise((r)=>{const t0=performance.now(),seen=(f)=>{const b=f.getBoundingClientRect();return f.checkVisibility()&&b.top<innerHeight&&b.bottom>0};
+  const there=(f)=>{const d=f.contentDocument;return d&&d.URL!=='about:blank'&&d.readyState==='complete'&&d.querySelector('h1')};
+  const t=()=>{const all=[...document.querySelectorAll('main iframe')].filter(seen),not=all.filter((f)=>!there(f));if(all.length&&!not.length)r(Math.round(performance.now()-t0));else if(performance.now()-t0>${most})r('never: '+(not[0]?.src||'there is none'));else setTimeout(t,30)};t()})`);
+const sees = async (what) => { const ms = await pictured(); if (typeof ms === "number") console.log(`${what} seen after ${ms} ms more`); else note(where, `${what} not seen, ${ms}`); };
+
+const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "Your own work",
   community: "A charity, club or community group", event: "An event" }[kind] || kind;
 try {
   await size(1180, 800); await look("light");
   // From the first screen to a published web app.
   const t0 = Date.now();
   where = "the first screen"; await go(ready.open);
-  const drawn = Date.now();
-  await js("Promise.all([...document.querySelectorAll('main img')].map(i=>i.decode()))");
-  console.log(`its pictures were there ${Date.now() - drawn} ms later`);
+  await sees("the ready pages");
   await shot("01-first"); await check(where);
   await press(title); where = "its name"; await shot("02-name"); await check(where);
-  await type("Momo House"); await press("Make it"); where = "made"; await shot("03-made"); await check(where);
+  await type("Momo House"); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
+  if ((await js("document.querySelector('h1').innerText")) !== "Momo House") note(where, "it is not called by its name");
+  await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
   await size(1180, 800); await go(ready.studio + "/build");
   await press("Publish it on this computer"); where = "publish"; await shot("04-publish"); await check(where);
@@ -162,14 +169,30 @@ try {
   console.log(`published after ${presses} presses, ${Date.now() - t0} ms`);
   where = "the web app"; await go(ready.site); await shot("06-site"); await check(where);
 
+  // What it looks like: another look by one press, seen at once, and taken back.
+  where = "the look"; await go(ready.studio + "/design"); await sees("their page in each look"); await shot("06-look"); await check(where);
+  const sheet = () => js("fetch('/site.css').then(r=>r.text())"), worn = await sheet();
+  await press("Poster"); await sees("their page in the new look"); await shot("06-look-worn"); await check(where);
+  if ((await sheet()) === worn) note(where, "the look was not put on");
+  if (!(await js("[...document.querySelectorAll('.looks .on button')].map(b=>b.textContent).join()")).includes("Poster")) note(where, "the look they wear is not marked");
+  let before = loads; await key("z", "KeyZ", 90, undefined, 2); await settled(before);
+  if ((await sheet()) !== worn) note(where, "Undo did not take the look back");
+
+  // Everyday words, in the box that opens with Ctrl+K.
+  where = "the search"; await go(ready.studio + "/build"); await key("k", "KeyK", 75, undefined, 2); await sleep(150); await type("opening hours"); await sleep(900);
+  await shot("06-search"); before = loads; await enter(); await settled(before);
+  if (!(await js("location.pathname")).startsWith("/change")) note(where, "the opening hours are looked for on " + await js("location.pathname"));
+  for (const word of ["help", "colour", "delete a page", "nothing-of-the-kind"]) { where = `the search for ${word}`; await go(ready.studio + "/find?q=" + encodeURIComponent(word)); await check(where); }
+
   // Every screen of the menu, and every tab of each.
   await go(await link("/build"));
   const screens = await js("[...new Set([...document.querySelectorAll('.sidenav a[href]')].map(a=>a.getAttribute('href')))]");
   for (const s of [...screens]) { await go(ready.studio + s); for (const t of await js("[...document.querySelectorAll('main nav a[href^=\"/\"]')].map(a=>a.getAttribute('href'))")) if (!screens.includes(t) && !t.includes("?")) screens.push(t); }
   console.log("screens: " + screens.join(" "));
-  for (const [w, h, scheme] of [[1180, 800, "light"], [1180, 800, "dark"], [400, 800, "light"], [400, 800, "dark"]]) {
+  // 640 is the window it opens with, at twice the size.
+  for (const [w, h, scheme] of [[1180, 800, "light"], [1180, 800, "dark"], [640, 430, "light"], [400, 800, "light"], [400, 800, "dark"]]) {
     await size(w, h); await look(scheme);
-    for (const s of [...screens, "/change?page=index&view=list", "/page/index", "/sections?page=index", "/models", "/find?q=menu", "/nothing-here"]) {
+    for (const s of [...screens, "/change?page=index&view=list", "/page/index", "/sections?page=index", "/models", "/find?q=menu", "/build?say=for+my+dog&choose=1", "/nothing-here"]) {
       where = `${s} (${w}, ${scheme})`;
       await go(ready.studio + s);
       await check(where);
@@ -203,7 +226,7 @@ try {
   // The same way again with the keyboard alone, over what is there.
   await size(1180, 800); await look("light");
   where = "with the keyboard"; await go(ready.studio + "/build");
-  await focusOn("Make something else instead"); await enter(); await sleep(150);
+  await focusOn("Make something else"); await enter(); await sleep(150);
   await focusOn("A business"); let n = loads; await enter(); await settled(n);
   await type("Second Try"); await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);

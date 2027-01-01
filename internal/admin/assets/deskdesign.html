@@ -1,0 +1,87 @@
+{{template "head" .}}
+<h1>Colours and look</h1>
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>
+{{else if not .FirstPage}}
+<p>There is no page to dress yet. Make your web app, and choose here how it looks.</p>
+<p class="actions"><a class="btn" href="/build">Make a web app</a></p>
+{{else}}
+{{if .Own}}<p class="notice">Your web app is drawn by a style sheet of its own, the file <code>{{.Dir}}/site.css</code>. What you choose here shows once that file has another name.</p>{{end}}
+<div class="look">
+<div class="look-now">
+  <a href="/change?page=index">{{template "little" dict "At" (print "/preview/index?picture=1&v=" .Draft) "W" 1000 "H" 1180}}<span class="visually-hidden">Your first page. Change its words and pictures</span></a>
+  <p class="hint">Your first page as it looks now. Press it to change its words.</p>
+</div>
+<div class="look-choose">
+  <h2 id="l-colour">Colour</h2>
+  <form method="post" action="/design/generate" class="paints" role="group" aria-labelledby="l-colour">
+    <input type="hidden" name="scheme" value="tonal"><input type="hidden" name="contrast" value="standard">
+    {{range .Colours}}<button type="submit" name="seed" value="{{.Seed}}" aria-pressed="{{.On}}"{{if eq .Seed $.Pressed}} autofocus{{end}}>
+      <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18" fill="{{.Shown}}"/>{{if .On}}<path d="m12 21 5.5 5.5L28.5 15" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>{{end}}</svg>{{.Name}}</button>{{end}}
+  </form>
+
+  <h2 id="l-letters">Letters</h2>
+  <form method="post" action="/design/save" class="letters" role="group" aria-labelledby="l-letters">
+    <input type="hidden" name="token" value="letters">
+    {{range .Letters}}<button type="submit" name="light" value="{{.Name}}" class="letters-{{.Name}}" aria-pressed="{{.On}}"{{if eq .Name $.Pressed}} autofocus{{end}}>{{.Label}}</button>{{end}}
+  </form>
+
+  <h2 id="l-look">Look</h2>
+  <form method="post" action="/design/save" role="group" aria-labelledby="l-look">
+    <input type="hidden" name="token" value="style">
+    <ul class="looks">{{range .Looks}}{{template "look" dict "Look" . "Draft" $.Draft "Pressed" $.Pressed}}{{end}}</ul>
+    {{with .MoreLooks}}<details class="build-other"><summary><h3>More looks</h3><span class="chev">{{icon "expand_more"}}</span></summary>
+      <ul class="looks">{{range .}}{{template "look" dict "Look" . "Draft" $.Draft "Pressed" $.Pressed}}{{end}}</ul></details>{{end}}
+  </form>
+
+  <details class="build-other look-more"><summary><h2>More</h2><span class="chev">{{icon "expand_more"}}</span></summary>
+  <form method="post" action="/design/generate" class="design-look">
+    <div class="field"><label for="seed">A colour of your own</label>
+      <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
+    <fieldset><legend>How much colour</legend>
+      {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+    </fieldset>
+    <fieldset><legend>How clear the letters stand out</legend>
+      {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+    </fieldset>
+    <button type="submit" class="btn-tonal">Use this colour</button>
+  </form>
+  {{template "lookmore" dict "Token" "scheme" "Ask" "Light or dark" "Of" .DrawnIn "Do" "Draw it this way"}}
+  {{template "lookmore" dict "Token" "motion" "Ask" "How much moves" "Of" .Motions "Do" "Move it this way" "More" "Nothing moves for somebody whose computer is told to keep still."}}
+  {{template "lookmore" dict "Token" "corner" "Ask" "Corners" "Of" .Corners "Do" "Use these corners"}}
+  <form method="post" action="/design/save" class="design-look">
+    <input type="hidden" name="token" value="icons">
+    <fieldset><legend>The small drawings beside your words</legend>
+      <div class="style-grid">
+      {{range .IconChoices}}<label class="style-card{{if .On}} on{{end}}">
+        <input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}>
+        <span class="icon-preview" aria-hidden="true">{{.Preview}}</span><strong>{{.Label}}</strong></label>{{end}}
+      </div>
+    </fieldset>
+    <button type="submit" class="btn-tonal">Use these drawings</button>
+  </form>
+  </details>
+</div>
+</div>
+{{if or .Message .Undo}}<div class="look-said">
+  <p role="status">{{if .Message}}{{.Message}}{{else}}The last thing you changed: {{.Undo}}.{{end}}</p>
+  {{with .Undo}}<form method="post" action="/design/undo"><button type="submit" data-undo title="Undo, Ctrl+Z"{{if not $.Pressed}}{{if $.Message}} autofocus{{end}}{{end}}>Undo<span class="visually-hidden">: {{.}}</span></button></form>{{end}}
+</div>{{end}}
+{{end}}
+{{template "foot" .}}
+
+{{define "little"}}<svg class="little" viewBox="0 0 {{.W}} {{.H}}" aria-hidden="true" focusable="false"><foreignObject width="{{.W}}" height="{{.H}}"><iframe src="{{.At}}" width="{{.W}}" height="{{.H}}" sandbox="allow-same-origin" loading="lazy" tabindex="-1"></iframe></foreignObject></svg>{{end}}
+
+{{define "look"}}<li{{if .Look.On}} class="on"{{end}}>
+  {{template "little" dict "At" (print "/preview/index?picture=1&look=" .Look.Name "&v=" .Draft) "W" 1000 "H" 700}}
+  <button type="submit" name="light" value="{{.Look.Name}}" aria-pressed="{{.Look.On}}" aria-describedby="look-{{.Look.Name}}"{{if eq .Look.Name .Pressed}} autofocus{{end}}>{{.Look.Label}}</button>{{if .Look.On}} <span class="tag tag-ok">yours now</span>{{end}}
+  <span class="hint" id="look-{{.Look.Name}}">{{.Look.Words}}</span></li>{{end}}
+
+{{define "lookmore"}}<form method="post" action="/design/save" class="design-look">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <fieldset><legend>{{.Ask}}</legend>
+    {{range .Of}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+    {{with .More}}<p class="hint">{{.}}</p>{{end}}
+  </fieldset>
+  <button type="submit" class="btn-tonal">{{.Do}}</button>
+</form>{{end}}

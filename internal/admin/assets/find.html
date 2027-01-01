@@ -20,8 +20,8 @@
          autofocus placeholder="a page, a screen, a setting, a picture">
   <button type="submit">Find</button>
 </form>
-{{if not alone}}<p class="help">Type words as you would say them; quotation marks and colons
-  are searched for like any other character.</p>{{end}}
+<p class="help">Type words as you would say them; quotation marks and colons
+  are searched for like any other character.</p>
 
 {{if .Query}}
 {{if .Hits}}
@@ -34,7 +34,7 @@
   {{range .Hits}}
   <li>
     {{if .Path}}<a href="{{.Path}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
-    {{if and .Why (not alone)}}<span class="hint">{{.Why}}</span>{{end}}
+    {{if .Why}}<span class="hint">{{.Why}}</span>{{end}}
   </li>
   {{end}}
 </ul>
@@ -42,9 +42,9 @@
 
 {{else}}
 <p class="notice warn">Nothing matched <strong>{{.Query}}</strong>.</p>
-<p class="help">{{if alone}}This looks through your pages, your pictures and the names of the screens.{{else if .ReadsSite}}This searches the pages in your draft, the screens of this
+<p class="help">{{if .ReadsSite}}This searches the pages in your draft, the screens of this
   interface, your content types and the descriptions on your media.{{else}}This
-  searches the screens of this interface that you may open.{{end}}{{if and (not alone) .OpensForms}}
+  searches the screens of this interface that you may open.{{end}}{{if .OpensForms}}
   To look through what people sent, use <a href="/forms#erasure">Find and erase</a> on
   Forms.{{end}}</p>
 

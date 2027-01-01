@@ -3978,22 +3978,89 @@ details > [id] { scroll-margin-top: 6rem; }
 .pages-which label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 400; }
 .pages-which input { margin: 0; }
 
+/* One person's menu has words of more than one: each has its line to itself. */
+[data-alone] .sidenav .nav a { padding-inline-start: 30px; gap: 10px; }
+
 /* One person at their own computer (desk.go): the first screen, and lists
    that are rows of words with their buttons beside them. */
-.build-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
-.build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: 0 0 1rem; overflow: hidden; border: 1px solid var(--outline-variant); border-radius: 1.25rem; background: var(--surface-container-low); color: inherit; text-decoration: none; }
-.build-kinds a:hover { border-color: var(--primary); }
-.build-kinds a > :not(img, .build-blank) { padding: 0 1rem; }
-.build-kinds img, .build-blank { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: .5rem; }
-.build-blank { display: grid; place-items: center; background: var(--primary-container); color: var(--on-primary-container); }
-.build-blank svg { width: 3rem; height: 3rem; }
-.build-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: 1rem; }
-.build-pick img { width: 10rem; height: auto; border-radius: 1rem; }
+.build-kinds, .looks, .do-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.build-kinds { gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+.build-kinds.large { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 24rem)); margin-bottom: 2rem; }
+.build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: .5rem .5rem 1rem; border-radius: var(--shape-xl); background: var(--surface-container-low); border: 1px solid var(--outline-variant); color: inherit; text-decoration: none; transition: border-radius var(--motion-fast-spatial-duration) var(--motion-fast-spatial), background-color var(--motion-fast-effects-duration) var(--motion-fast-effects); }
+.build-kinds a:hover { background: var(--surface-container-high); border-radius: var(--shape-lg-inc); }
+.build-kinds a > :not(.little) { padding: 0 .75rem; }
+.build-kinds strong { font-size: 1.125rem; margin-top: .5rem; }
+.build-names { color: var(--on-surface-variant); font-size: .9375rem; }
+.build-said { font-size: 1.0625rem; }
+/* A page in little: the page itself, at the width it is made for, drawn as
+   small as the place for it. Nothing in it is pressed. */
+.little { display: block; width: 100%; height: auto; border-radius: var(--shape-lg-inc); border: 1px solid var(--outline-variant); background: var(--surface-container); overflow: hidden; }
+.little iframe { border: 0; display: block; pointer-events: none; }
+.build-name { display: grid; gap: 1.5rem 3rem; align-items: start; }
+.build-ask { min-width: 0; }
+.build-pick { max-width: 34rem; }
+.build-pick p { margin: .75rem 0 0; }
+.made { display: grid; gap: 1.5rem 2rem; align-items: start; margin-bottom: 2.5rem; }
+.made-page { display: block; border-radius: var(--shape-lg-inc); transition: transform var(--motion-default-spatial-duration) var(--motion-default-spatial); }
+.made-page:hover { transform: scale(1.008); }
+@media (min-width: 1040px) { .made, .build-name { grid-template-columns: minmax(0, 7fr) minmax(17rem, 5fr); } .build-name { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* What there is to do, one under the other: large to press, with a drawing and
+   a few words. They are one thing with soft gaps, as a list on a telephone is. */
+.do-list { gap: 4px; }
+.do-list a { display: grid; grid-template-columns: auto 1fr auto; gap: 0 1rem; align-items: center; min-height: 72px; padding: .75rem 1.25rem; border-radius: var(--shape-sm); background: var(--surface-container); color: inherit; text-decoration: none; transition: border-radius var(--motion-fast-spatial-duration) var(--motion-fast-spatial), background-color var(--motion-fast-effects-duration) var(--motion-fast-effects); }
+.do-list li:first-child a { border-start-start-radius: var(--shape-xl); border-start-end-radius: var(--shape-xl); }
+.do-list li:last-child a { border-end-start-radius: var(--shape-xl); border-end-end-radius: var(--shape-xl); }
+.do-list a:hover { background: var(--surface-container-highest); border-radius: var(--shape-xl); }
+.do-list a > svg:first-child { grid-row: 1 / 3; width: 24px; height: 24px; margin: 0; fill: currentColor; }
+.do-list strong { font-size: 1.0625rem; font-weight: 500; }
+.do-list .hint { grid-column: 2; margin: 0; }
+.do-list a > strong:first-child, .do-list a > strong:first-child + .hint { grid-column: 1 / -1; }
+.do-list .do-first { background: var(--primary); color: var(--on-primary); }
+.do-list .do-first:hover { background: color-mix(in srgb, var(--primary) 90%, var(--on-primary)); }
+.do-list .do-first .hint { color: inherit; }
+/* What was looked for stands in the box at the top already, where there is one. */
+@media (min-width: 60rem) { .findform.found { display: none; } }
+/* How it looks (deskdesign.html): what it looks like now stays in sight while
+   somebody tries. */
+.look { display: grid; gap: 1.5rem 2.5rem; align-items: start; }
+.look h2 { margin: 1.75rem 0 .75rem; font-size: 1.25rem; }
+.look-choose > h2:first-child { margin-top: 0; }
+.look-now p { margin: .5rem 0 0; }
+@media (min-width: 1040px) { .look { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .look-now { position: sticky; top: 5rem; } }
+.paints { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.9rem, 1fr)); gap: .25rem; }
+.paints button { display: grid; justify-items: center; align-content: start; gap: .25rem; min-width: 0; height: auto; padding: .5rem .25rem; border: 0; border-radius: var(--shape-lg); background: transparent; color: var(--on-surface); font-size: .8125rem; line-height: 1.2; white-space: normal; box-shadow: none; }
+.paints button:hover { background: var(--surface-container-high); }
+.paints button[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; }
+.paints svg { width: 2.75rem; height: 2.75rem; transition: transform var(--motion-fast-spatial-duration) var(--motion-fast-spatial); }
+.paints button:hover svg { transform: scale(1.08); }
+.letters { display: flex; flex-wrap: wrap; gap: 2px; }
+.letters button { flex: 1 1 6rem; max-width: 12rem; min-height: 56px; border: 0; border-radius: var(--shape-sm); background: var(--surface-container-high); color: var(--on-surface); font-size: 1.25rem; box-shadow: none; }
+.letters button:first-of-type { border-start-start-radius: var(--shape-full); border-end-start-radius: var(--shape-full); }
+.letters button:last-of-type { border-start-end-radius: var(--shape-full); border-end-end-radius: var(--shape-full); }
+.letters button[aria-pressed="true"] { border-radius: var(--shape-full); background: var(--primary); color: var(--on-primary); }
+.letters .letters-thin { font-weight: 300; }
+.letters .letters-thick { font-weight: 800; }
+.looks { gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.looks li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; align-content: start; padding: .5rem .5rem 1rem; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); background: var(--surface-container-low); transition: border-radius var(--motion-fast-spatial-duration) var(--motion-fast-spatial); }
+.looks li:hover { background: var(--surface-container-high); border-radius: var(--shape-lg-inc); }
+.looks li.on { outline: 3px solid var(--primary); outline-offset: -1px; }
+.looks button { min-height: 0; height: auto; padding: 0 0 0 .75rem; border: 0; background: none; color: inherit; box-shadow: none; font-size: 1.125rem; font-weight: 600; }
+.looks button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.looks li:has(button:focus-visible) { outline: 3px solid var(--primary); outline-offset: 3px; }
+.looks .hint { flex: 1 1 100%; padding: 0 .75rem; }
+.look details { margin-top: 1.5rem; }
+.look summary :is(h2, h3) { font-size: 1.25rem; font-weight: 400; }
+.look details > ul { margin-top: 1rem; }
+.look-more .design-look { margin-top: 1.5rem; }
+.look-said { position: sticky; bottom: 1rem; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: fit-content; max-width: 100%; margin: 1.5rem auto 0; padding: .5rem .75rem .5rem 1.5rem; border-radius: var(--shape-full); background: var(--inverse-surface); color: var(--inverse-on-surface); }
+.look-said p, .look-said form { margin: 0; }
+.look-said button { background: transparent; color: var(--inverse-primary); box-shadow: none; }
+.build-names span { white-space: nowrap; }
+.build-box { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; max-width: 52rem; }
+.build-box textarea { flex: 1 1 18rem; min-height: 0; margin: 0; }
+.build-box button { min-height: 56px; padding-inline: 2rem; font-size: 1.125rem; }
 .build-say textarea, .build-name input[type="text"] { width: 100%; max-width: 42rem; font-size: 1.125rem; }
-.build-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; }
-.build-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.build-steps .btn { min-width: 15rem; justify-content: center; }
-.build-other summary h2 { display: inline; }
+.build-other summary :is(h2, h3) { display: inline; }
 .desk-list { list-style: none; margin: 0 0 1rem; padding: 0; }
 .desk-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--outline-variant); }
 .desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }

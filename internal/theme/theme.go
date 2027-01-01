@@ -235,6 +235,7 @@ var tokens = []Token{
 	// which rules are in it (see Preset), so none of them is a property.
 	{Name: "corner", Kind: Choice, Light: "round", Summary: "how corners are made: round (the radius above, the default) or chamfer (cut off at an angle, as the neon style has them); a focused control shows its whole ring either way", Group: "style"},
 	{Name: "scheme", Kind: Choice, Light: "both", Summary: "which colour schemes the site is drawn in: both (it follows the reader's setting, the default), dark or light; a site drawn in one scheme is served and checked in that one, whatever the reader's setting", Group: "style"},
+	{Name: "letters", Kind: Choice, Light: "normal", Summary: "how strong the letters are: normal (as the style draws them, the default), thin or thick", Group: "style"},
 
 	// -- glow and backdrops ---------------------------------------------------
 	//
