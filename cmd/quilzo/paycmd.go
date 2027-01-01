@@ -248,7 +248,7 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 	if err != nil {
 		return fail(err)
 	}
-	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(codes.Live(time.Now(), prov.Mode())), time.Now())
+	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(codes.Live(time.Now(), prov.Mode())).WithShown(shownOnline(root)), time.Now())
 	// The book is saved whatever happened: a link that was made is a link
 	// that exists, and forgetting it would make it again.
 	if serr := saveJSON(payBookPath(root), book); serr != nil && err == nil {

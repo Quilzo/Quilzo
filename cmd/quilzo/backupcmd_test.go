@@ -86,7 +86,7 @@ func TestADailyBackupKeepsItsNumber(t *testing.T) {
 	if err := saveConfig(root, cfg); err != nil {
 		t.Fatal(err)
 	}
-	job := backupJob(root)
+	job := backupJob(root, "templates")
 	now := time.Now()
 	for i, made := range []int{1, 0} {
 		n, err := job.Do(now)
@@ -136,7 +136,7 @@ func TestABackupFromAWrongClockStopsNoOthers(t *testing.T) {
 	if err := saveConfig(root, cfg); err != nil {
 		t.Fatal(err)
 	}
-	job, now := backupJob(root), time.Now()
+	job, now := backupJob(root, "templates"), time.Now()
 	ahead := now.AddDate(3, 0, 0)
 	if n, err := job.Do(ahead); err != nil || n != 1 {
 		t.Fatalf("with the clock ahead: %d %v", n, err)
@@ -215,7 +215,7 @@ func TestABackupHoldsNoEarlierBackup(t *testing.T) {
 	if err := saveConfig(root, cfg); err != nil {
 		t.Fatal(err)
 	}
-	job := backupJob(root)
+	job := backupJob(root, "templates")
 	now := time.Now()
 	for d := range 3 {
 		kept, _ := filepath.Glob(filepath.Join(dir, "quilzo-*.qzb"))
@@ -285,7 +285,7 @@ func TestABackupOfADamagedHistoryDoesNotCheck(t *testing.T) {
 	if err := saveConfig(root, cfg); err != nil {
 		t.Fatal(err)
 	}
-	job := backupJob(root)
+	job := backupJob(root, "templates")
 	now := time.Now()
 	if n, err := job.Do(now); err != nil || n != 1 {
 		t.Fatalf("the backup before the damage: %d %v", n, err)

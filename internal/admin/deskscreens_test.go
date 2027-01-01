@@ -120,8 +120,52 @@ func TestEveryEntryOfTheMenuIsDecidedAboutForOnePerson(t *testing.T) {
 			t.Errorf("one person is shown the word %q", d.Label)
 		}
 	}
-	if inMenu > 12 {
+	if inMenu > 15 {
 		t.Errorf("one person's menu has %d entries", inMenu)
+	}
+}
+
+// Every entry says how it stands with it once the web app is online: it works
+// there, it stays on this computer, or it waits, and then the one list of what
+// waits says why. What waits is said where somebody would look for it.
+func TestEveryEntrySaysWhetherItWorksOnline(t *testing.T) {
+	waits := map[string]bool{}
+	places := map[string]bool{}
+	for _, c := range deskScreens {
+		places[c.Key] = c.Place != ""
+	}
+	for _, w := range deskWaits {
+		if w.Says == "" || w.Why == "" || len(w.At) == 0 {
+			t.Errorf("%+v is not said, has no reason, or is said nowhere", w)
+		}
+		if !slices.Contains(w.At, "online") {
+			t.Errorf("%s is not said where somebody puts it online", w.Says)
+		}
+		for _, at := range w.At {
+			if !places[at] {
+				t.Errorf("%s is said on %q, which one person does not see", w.Says, at)
+			}
+			if !strings.Contains(waitsAt(at), w.Says) {
+				t.Errorf("%s does not say %q", at, w.Says)
+			}
+		}
+		for _, key := range w.Is {
+			if _, ok := places[key]; !ok {
+				t.Errorf("%s waits, and the menu has no such entry", key)
+			}
+			waits[key] = true
+		}
+	}
+	for _, c := range deskScreens {
+		if c.Online != worksThere && c.Online != staysHere && c.Online != notYet {
+			t.Errorf("nobody said whether %s works online", c.Key)
+		}
+		if (c.Online == notYet) != waits[c.Key] {
+			t.Errorf("%s is %q, and the list of what waits says %v", c.Key, c.Online, waits[c.Key])
+		}
+	}
+	if said := waitsAt("settings"); said != "" {
+		t.Errorf("where nothing waits it says %q", said)
 	}
 }
 
@@ -130,22 +174,22 @@ func TestEveryEntryOfTheMenuIsDecidedAboutForOnePerson(t *testing.T) {
 // nor open there is one nobody decided about.
 var closedToOnePerson = strings.Fields(`
 /.well-known/agent-credentials.json /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource
-/.well-known/oauth-protected-resource/mcp /.well-known/oauth-protected-resource/mcp/ /a2a /access /analytics /analytics/redirect
+/.well-known/oauth-protected-resource/mcp /.well-known/oauth-protected-resource/mcp/ /a2a /access /analytics/redirect
 /agents /agents/act /agents/bundle/ /agents/cost /agents/edit/ /agents/evals /agents/evals/ /agents/evals/act /agents/frame/
 /agents/learning /agents/learning/act /agents/new /agents/output/ /agents/prove/ /agents/run/ /agents/runs /agents/unused/
 /api/ /approvals /apps /apps/act /apps/receipt /assistants /assistants/ /assistants/action /assistants/gaps
-/assistants/remove /assistants/save /auth/callback /boards /boards/act /bookings /bookings/act /bookings/calendar.ics /checked/own /checked/set
+/assistants/remove /assistants/save /auth/callback /boards /boards/act /checked/own /checked/set
 /connections /connections/service /connections/change /connections/callback /connections/callback/ /connections/client.json /connections/client/
 /decentralised /decentralised/bundle /decentralised/verify /decisions /decisions/ /decisions/remove /decisions/save
 /enrol/ /experiments /experiments/change /features/check /features/install
-/forms /forms/close /forms/expire /forms/export /forms/file /forms/purge /forms/save /forms/submission/delete /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
+/forms/expire /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
 /integrations /integrations/extension /integrations/extension/remove /integrations/held /integrations/held/ /integrations/siem
 /integrations/undelivered /integrations/undelivered/resend /integrations/webhook /integrations/webhook/remove
 /languages /languages/add /languages/glossary /languages/review/ /languages/reviewer /languages/translate /languages/translated
-/letters /letters/do /letters/look /links /links/code /links/do /listings /listings/remove /listings/save /logs /mail /mail/do
+/letters /letters/do /letters/look /listings /listings/remove /listings/save /logs /mail /mail/do
 /make /make/act /make/check /make/draft /make/fill /make/from /make/import /make/import-file /make/pending/ /make/proposal /make/site
 /mcp /mcp/browser/ /mcp/gateway/ /members /members/act /memory /memory/act /memory/receipt /nav/order /newsletter /newsletter/act /newsletter/export.csv
-/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /passkeys /passkeys/challenge /passkeys/register /passkeys/remove /pay /pay/act
+/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /passkeys /passkeys/challenge /passkeys/register /passkeys/remove 
 /people /people/enrol /people/enrol/revoke /people/grant /people/pending /people/pending/ /people/review/close /people/review/decide
 /people/review/start /people/revoke /personalise /personalise/change /playground /profile /profile/session/end
 /provenance /provenance/review/ /provenance/set /provisioning /provisioning/act
@@ -289,7 +333,8 @@ func TestEveryLinkOnOnePersonsScreensIsOpen(t *testing.T) {
 	// is not one of them, and one opened later is added by name.
 	for _, name := range []string{"pages.html", "edit.html", "media.html", "records.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "pagesonline.html",
 		"confirmremove.html", "build.html", "deskpublish.html", "deskpublished.html", "deskhistory.html", "deskmenus.html",
-		"deskmodels.html", "desksettings.html", "deskbackup.html", "deskcopy.html"} {
+		"deskmodels.html", "desksettings.html", "deskbackup.html", "deskcopy.html",
+		"deskforms.html", "deskbookings.html", "visitors.html", "desklinks.html", "pay.html"} {
 		text, ok := deskText(t, srv, name)
 		if !ok {
 			t.Errorf("there is no %s", name)

@@ -51,6 +51,10 @@ var everydayTasks = []struct{ ask, op string }{
 	{"which pages still need translating", "check_translations"},
 	{"which data sources have stopped reporting", "source_stale"},
 	{"what images can I use on the site", "list_media"},
+	{"is my web app online, and where", "online_status"},
+	{"what stops it from going online", "online_look"},
+	{"take my web app down from the internet", "online_ask"},
+	{"how many people wrote or booked", "answers_count"},
 }
 
 // quilzo_find leads an agent to the operation each everyday task needs,

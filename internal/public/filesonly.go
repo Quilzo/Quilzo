@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/golink"
@@ -180,7 +179,7 @@ func (st *Site) Dated() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	now := st.moment()
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(set.bodies)) {
 		if set.hidden[name] || set.members[name] {

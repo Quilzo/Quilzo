@@ -239,7 +239,7 @@ func ShownRecords(pages map[string]any, members map[string]bool, lr *listing.Res
 			for _, row := range everyRow(lr, sh.l, listing.MaxRows) {
 				// As the section and the calendar keep them: an event with a
 				// time, and not over.
-				if t, ok := readEventTimes(row); ok && !t.over() {
+				if t, ok := readEventTimes(row); ok && !t.over(sh.l.Clock) {
 					take(sh, row, "")
 				}
 			}

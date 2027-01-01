@@ -134,6 +134,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var card *answersCard
+	if s.Desk != nil {
+		c := s.answersFor(p, "settings", freshNow{none: true})
+		card = &c
+	}
 	s.render(w, r, "settings.html", map[string]any{
 		"Title": "All settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
@@ -145,6 +150,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// links' and buttons' colour, in which scheme, and why not.
 		"BrandAccent": Brand{Colour: cfg.Raw("admin.brand.colour")}.AccentNote(),
 		"Few":         deskFew(cfg.Raw),
+		// What one person decides about what people send (answers.go).
+		"Card": card, "To": "settings", "Reach": s.reached(), "CanLet": s.Answers != nil && s.Answers.Let != nil,
 	})
 }
 
@@ -259,7 +266,12 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
-	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), "Saved."))
+	saved := "Saved."
+	if s.Desk != nil && s.onlineAt() != "" {
+		// No publishing comes of it, and only publishing sends by itself.
+		saved += " People online see it once you send the changes, under Put it online."
+	}
+	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), saved))
 }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {

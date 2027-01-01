@@ -68,7 +68,7 @@ func openStays(t *testing.T, share uint32) {
 // which is what Windows makes of that name when it is not told to be exact.
 func TestANameWindowsWouldShorten(t *testing.T) {
 	f, dir := desk(t, map[string]string{"bill.pdf": "right"})
-	odd := `\\?\` + filepath.Join(dir, "bill.pdf.")
+	odd := exact(filepath.Join(dir, "bill.pdf."))
 	if err := os.WriteFile(odd, []byte("odd"), 0o644); err != nil {
 		t.Skip(err)
 	}
@@ -88,7 +88,7 @@ func TestAJunctionIsNotFollowed(t *testing.T) {
 	f, dir := desk(t, map[string]string{"a.jpg": "1"})
 	away := t.TempDir()
 	if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "Pictures"), away).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
+		t.Skipf("%v: %s", err, out) // on a stick, or on a disk in another place
 	}
 	p := look(t, f)
 	if len(p.Moves) != 0 {

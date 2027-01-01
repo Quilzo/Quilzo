@@ -121,6 +121,17 @@ func (t *whole) no(title string) {
 	})
 }
 
+// nothingBlack fails where a window for commands came up for one of Quilzo's
+// programs. The machine may have some of its own.
+func (t *whole) nothingBlack() {
+	t.Helper()
+	for _, o := range windows() {
+		if strings.Contains(o.title, studioExe) || o.class == "ConsoleWindowClass" && (strings.Contains(strings.ToLower(o.title), "quilzo") || slices.Contains(winshell.Running(t.h.folder), o.pid)) {
+			t.Errorf("a black window is on the screen: %+v", o)
+		}
+	}
+}
+
 // onTop says whether somebody who looks at the middle of a window sees it.
 func onTop(hwnd uintptr) bool {
 	x, y := middle(hwnd)
@@ -237,6 +248,21 @@ function mb($p) { [int](($p | ForEach-Object { (Get-Process -Id $_.ProcessId -Er
 	}
 }
 
+// notices are the ones of Quilzo's that Windows still has, and whether it
+// shows any on this machine.
+func (t *whole) notices() (s string, shows bool) {
+	t.Helper()
+	out, err := exec.Command("powershell", "-NoProfile", "-Command", `$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('`+appID+`').Setting
+[Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('`+appID+`') | ForEach-Object { $_.Content.GetXml() }`).CombinedOutput()
+	if err != nil {
+		t.Logf("Windows does not say what it showed: %v %.300s", err, out)
+		return "", false
+	}
+	on, s, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return s, strings.TrimSpace(on) == "Enabled"
+}
+
 func (t *whole) limit(what string, took, most time.Duration) {
 	t.Helper()
 	if took > most {
@@ -299,6 +325,8 @@ func TestTheWholeOfIt(tt *testing.T) {
 	}
 	there := func(path string) bool { _, err := os.Lstat(path); return err == nil }
 	runs := func() int { return len(winshell.Running(t.h.folder)) }
+	path := personsPath(tt)
+	commands := func() int { return strings.Count(personsPath(tt), t.h.bin()) }
 	key := regexp.MustCompile(`\s+`)
 	registry := func(path string) string {
 		out, err := exec.Command("reg", "query", path, "/s").CombinedOutput()
@@ -316,6 +344,12 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.picture("installed")
 	if !winshell.Alike(first, t.h.exe()) || !there(filepath.Join(t.h.folder, studioExe)) {
 		t.Fatal("the programs are not in their folder")
+	}
+	if !winshell.Same(t.h.command(), filepath.Join(t.h.folder, studioExe)) || commands() != 1 {
+		t.Errorf("no command window finds quilzo: %s", personsPath(tt))
+	}
+	if looksFor(t.h) {
+		t.Error("Windows looks for what people send to a web app that is not there")
 	}
 	if s := registry(`HKCU\Software\Classes\quilzo`); !strings.Contains(s, `"`+t.h.exe()+`" "%1"`) {
 		t.Errorf("links: %s", s)
@@ -387,11 +421,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.reads(web, "What shall it be?")
 	t.picture("studio")
 	t.memory("with a web app open", 420)
-	for _, o := range windows() {
-		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
-			t.Errorf("a black window is on the screen: %+v", o)
-		}
-	}
+	t.nothingBlack()
 	if there, name := (&webs{dir: work}).Made(); !there || name != "Asha’s bakery" {
 		t.Errorf("made: %v, %q", there, name)
 	}
@@ -453,7 +483,98 @@ func TestTheWholeOfIt(tt *testing.T) {
 	}
 	t.until("and then nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
 
+	t.Log("— its web app is online, and people write while Quilzo is closed")
+	store := filepath.Join(work, ".quilzo")
+	writes := func(name, s string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(store, name), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fetched := func() bool { return !there(filepath.Join(store, "comes.json")) }
+	onceOpen := func() {
+		t.Helper()
+		open(t.h.exe())
+		w = t.window("Quilzo", 20*time.Second)
+		t.shut(w)
+		t.no("Quilzo")
+		t.until("nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
+	}
+	writes(closedLookFile, `{"online":true,"quiet":false}`)
+	onceOpen()
+	if !looksFor(t.h) {
+		t.Fatal("Windows does not look for it")
+	}
+	writes("comes.json", `{"messages":2,"bookings":1,"cancelled":0,"unreadable":1}`)
+	start = time.Now()
+	if err := winshell.Now(t.h.look()); err != nil { // as Windows starts it every quarter of an hour
+		t.Fatal(err)
+	}
+	t.until("what people sent is here", 30*time.Second, fetched)
+	t.until("and nothing of it runs any more", 15*time.Second, func() bool { return runs() == 0 })
+	t.Logf("a look takes %d ms", time.Since(start).Milliseconds())
+	t.nothingBlack()
+	if slices.ContainsFunc(windows(), func(o top) bool { return strings.HasPrefix(o.class, "Quilzo") }) {
+		t.Errorf("a window came up for it: %+v", windows())
+	}
+	t.picture("notice")
+	if s, shows := t.notices(); shows && (!strings.Contains(s, "2 new messages, 1 new booking") || !strings.Contains(s, cameLink)) {
+		t.Errorf("the notice says %s", s)
+	} else {
+		t.Logf("notices are shown on this machine: %v: %s", shows, s)
+	}
+	if err := (desk.Computer{}).Open(cameLink); err != nil { // the notice is pressed
+		t.Fatal(err)
+	}
+	web = t.window("Messages", 30*time.Second)
+	t.reads(web, "is there bread on Sunday?")
+	t.picture("messages")
+	t.shut(web)
+	t.until("and nothing of it runs", after+15*time.Second, func() bool { return runs() == 0 })
+
+	t.Log("— the open Quilzo looks when Windows asks for it")
+	open(t.h.exe())
+	w = t.window("Quilzo", 20*time.Second)
+	writes("comes.json", `{}`)
+	if err := winshell.Now(t.h.look()); err != nil {
+		t.Fatal(err)
+	}
+	t.until("it has looked", 30*time.Second, fetched)
+	if n := len(windowsOf(w.pid)); n != 1 {
+		t.Errorf("it has %d windows now", n)
+	}
+	t.shut(w)
+	t.no("Quilzo")
+	t.until("nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
+
+	t.Log("— the person does not want it looked for, and then does")
+	writes(closedLookFile, `{"online":true,"quiet":true}`)
+	writes("comes.json", `{}`)
+	if err := winshell.Now(t.h.look()); err != nil {
+		t.Fatal(err)
+	}
+	t.until("Windows does not start it again", 30*time.Second, func() bool { return !looksFor(t.h) })
+	t.until("and nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
+	if fetched() {
+		t.Error("it looked all the same")
+	}
+	writes(closedLookFile, `{"online":true,"quiet":false}`)
+	onceOpen()
+
 	t.Log("— a newer one is opened from Downloads while the older is open")
+	stays := func() *exec.Cmd { // an assistant has a command running all day
+		t.Helper()
+		cmd := exec.Command(t.h.command(), "mcp")
+		if _, err := cmd.StdinPipe(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = cmd.Wait() }()
+		return cmd
+	}
+	command := stays()
 	open(t.h.exe())
 	w = t.window("Quilzo", 20*time.Second)
 	t.reads(w, "Asha’s bakery", "Open my web app")
@@ -489,8 +610,17 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if !there(filepath.Join(work, ".quilzo", "saved.txt")) {
 		t.Error("the older studio was ended before it could save")
 	}
-	if left, _ := filepath.Glob(filepath.Join(t.h.folder, "*")); len(left) != 2 {
+	if lives(command.Process.Pid) {
+		t.Error("a command of the older one runs on")
+	}
+	if left, _ := filepath.Glob(filepath.Join(t.h.folder, "*")); len(left) != 3 {
 		t.Errorf("in its folder are %q", left)
+	}
+	if left, _ := filepath.Glob(filepath.Join(t.h.bin(), "*")); len(left) != 1 || !winshell.Alike(t.h.command(), filepath.Join(filepath.Dir(second), studioExe)) || commands() != 1 {
+		t.Errorf("the commands are not of the newer one: %q, %s", left, personsPath(tt))
+	}
+	if !looksFor(t.h) {
+		t.Error("Windows does not look any more")
 	}
 
 	t.Log("— the older one is opened again by mistake")
@@ -509,6 +639,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	t.press(w, "Open my web app")
 	t.window("The stand-in studio", 20*time.Second)
 	_ = os.Remove(filepath.Join(work, ".quilzo", "saved.txt"))
+	command = stays()
 	list := registry(`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo`)
 	for _, want := range []string{"DisplayName REG_SZ Quilzo", "DisplayVersion REG_SZ 0.5.1", "Publisher REG_SZ Rashik Adhikari", `UninstallString REG_SZ "` + t.h.exe() + `" uninstall`} {
 		if !strings.Contains(list, want) {
@@ -524,8 +655,8 @@ func TestTheWholeOfIt(tt *testing.T) {
 		go func() { _ = twice[i].Wait() }()
 	}
 	asksOnce()
-	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) {
-		t.Errorf("it does not say where the work stays: %s", s)
+	if s := t.box("Take Quilzo off this PC?", 6); !strings.Contains(s, work) || !strings.Contains(s, "stays online") {
+		t.Errorf("it does not say what stays, and where: %s", s)
 	}
 	if s := t.box("Quilzo is off this PC.", 2); !strings.Contains(s, work) {
 		t.Errorf("it does not say where the work is: %s", s)
@@ -535,6 +666,9 @@ func TestTheWholeOfIt(tt *testing.T) {
 		left, _ := filepath.Glob(filepath.Join(os.TempDir(), "Quilzo-*.exe"))
 		return len(left) == 0
 	})
+	if lives(command.Process.Pid) || looksFor(t.h) || personsPath(tt) != path {
+		t.Errorf("it left something: a command %v, looking %v, or a folder for commands, which were\n%s\nand are\n%s", lives(command.Process.Pid), looksFor(t.h), path, personsPath(tt))
+	}
 	if there(t.h.folder) || there(entry) || winshell.IsEach(t.h.task()) || winshell.VersionListed(appName) != "" ||
 		registry(`HKCU\Software\Classes\quilzo`) != "" {
 		t.Errorf("it left something: folder %v, entry %v, evening %v, list %q, links %q", there(t.h.folder), there(entry),
@@ -623,11 +757,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 	time.Sleep(2 * time.Second)
 	t.picture("real-5")
 	t.memory("with the site open as well", 600)
-	for _, o := range windows() {
-		if o.class == "ConsoleWindowClass" || strings.Contains(o.title, studioExe) {
-			t.Errorf("a black window is on the screen: %+v", o)
-		}
-	}
+	t.nothingBlack()
 	t.Log("— closed by mistake, and opened again while the studio still runs")
 	for _, o := range windowsOf(w.pid) {
 		if o.hwnd != w.hwnd {

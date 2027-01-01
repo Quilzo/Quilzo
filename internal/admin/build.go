@@ -48,7 +48,7 @@ type buildNext struct {
 }
 
 // needsAnswers is the ready beginning that is nothing without somebody to
-// sign people in, whom finished pages do not have (deskmenu.go, noAnswers).
+// sign people in, which does not work online yet (deskmenu.go, deskWaits).
 const needsAnswers = "app"
 
 // deskKinds are the ready beginnings that work as they are once online.
@@ -70,10 +70,14 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
+	card := s.answersFor(p, "build", freshNow{none: true})
+	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p, "Card": card,
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
+	if s.Forms != nil {
+		data["Writes"] = canWrite
+	}
 	data["Model"] = s.hasModel(p)
 	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
 		data["Error"] = "The ready beginnings are not here. Close Quilzo and open it again."
@@ -128,7 +132,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	s.Desk.making.Lock()
 	defer s.Desk.making.Unlock()
 	made = !s.nothingMade()
-	asked := strings.Join([]string{kind.Name, name, say}, "\x00")
+	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
 		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
 	}
@@ -144,7 +148,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		problem = "Tick the box to say that the new one takes the place of what is here."
 	}
 	if problem == "" {
-		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil}
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil, Writes: s.Forms != nil && r.PostFormValue("write") == "yes"}
 		if b.Description == "" {
 			b.Description = name
 		}
@@ -172,6 +176,7 @@ func plainBrackets(s string) string {
 // askName is the second question: what it is called.
 func (s *Server) askName(w http.ResponseWriter, r *http.Request, data map[string]any, k feature.SiteKind, made bool) {
 	data["Kind"], data["Made"] = k, made
+	data["AskWrite"], data["Write"] = s.Forms != nil, r.PostFormValue("write")
 	s.render(w, r, "build.html", data)
 }
 

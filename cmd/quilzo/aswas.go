@@ -78,8 +78,8 @@ func roomToGoBack(root string) (give func(), err error) {
 // besidePages is what makes a web app what it is, besides its pages.
 type besidePages struct {
 	keptApp
-	// Forms and Wrote do not make it another web app: the forms, of which one
-	// it shows may be gone by then, and who wrote each page.
+	// Forms and Wrote do not make it another web app: the forms as they were,
+	// and who wrote each page.
 	Forms []byte                       `json:"forms,omitempty"`
 	Wrote map[string]provenance.Record `json:"wrote,omitempty"`
 }
@@ -293,7 +293,7 @@ func (b besidePages) putBack(root, dir string, s *store.Store, commit string, ca
 	if err := b.put(root, dir, caller); err != nil {
 		return err
 	}
-	if err := b.formsAgain(root, s, commit); err != nil {
+	if err := b.formsAgain(root); err != nil {
 		return err
 	}
 	ids, err := site.PageIDsAt(s, commit)
@@ -313,9 +313,10 @@ func (b besidePages) putBack(root, dir string, s *store.Store, commit string, ca
 	})
 }
 
-// formsAgain puts back the forms its pages show that are gone. The others stay
-// as they are: what people sent is under them.
-func (b besidePages) formsAgain(root string, s *store.Store, commit string) error {
+// formsAgain puts back the forms as they were, and leaves those made since:
+// what people sent is under them. One that is the same but for taking no more
+// messages stays closed, since somebody closed it.
+func (b besidePages) formsAgain(root string) error {
 	var had form.Set
 	if b.Forms == nil {
 		return nil
@@ -323,36 +324,22 @@ func (b besidePages) formsAgain(root string, s *store.Store, commit string) erro
 	if err := json.Unmarshal(b.Forms, &had); err != nil {
 		return err
 	}
-	pages, err := site.PagesAt(s, commit)
-	if err != nil {
-		return err
-	}
-	shown := map[string]bool{}
-	var look func(v any)
-	look = func(v any) {
-		switch t := v.(type) {
-		case map[string]any:
-			if name, ok := t["form"].(string); ok {
-				shown[name] = true
-			}
-			for _, e := range t {
-				look(e)
-			}
-		case []any:
-			for _, e := range t {
-				look(e)
-			}
-		}
-	}
-	look(pages)
 	set, err := loadForms(root)
 	if err != nil {
 		return err
 	}
+	asks := func(f form.Form) string {
+		f.Closed = false
+		return f.Version()
+	}
 	changed := false
 	for _, f := range had.Forms {
-		if shown[f.Name] && !slices.ContainsFunc(set.Forms, func(g form.Form) bool { return g.Name == f.Name }) {
+		i := slices.IndexFunc(set.Forms, func(g form.Form) bool { return g.Name == f.Name })
+		switch {
+		case i < 0:
 			set.Forms, changed = append(set.Forms, f), true
+		case asks(set.Forms[i]) != asks(f):
+			set.Forms[i], changed = f, true
 		}
 	}
 	if !changed {

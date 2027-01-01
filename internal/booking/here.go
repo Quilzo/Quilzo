@@ -37,9 +37,13 @@ func (s *Setup) Day(v string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(v), loc)
+	v = strings.TrimSpace(v)
+	day, err := time.ParseInLocation(time.DateOnly, v, loc)
 	if err != nil {
 		return time.Time{}, errors.New("choose the day, such as 2026-12-25")
+	}
+	if day.Format(time.DateOnly) != v { // it has no midnight, and this is the evening before
+		day = noon(day, 1)
 	}
 	return day, nil
 }

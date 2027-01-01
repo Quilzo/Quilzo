@@ -1505,6 +1505,11 @@ func (s *Server) swapMenus(from, to string) error {
 	return s.Structure.SaveMenus(set)
 }
 
+// canWrite is what somebody says of a web app that people should be able to
+// write to them in. The first screen asks it once (build.html), and a yes
+// stands in the conversation in these words, where they can read it.
+const canWrite = "People should be able to write to me there."
+
 // newSite has the site builder write a whole site from what was asked, for
 // the person to read and put in.
 func (r *turnRun) newSite(ctx context.Context) error {
@@ -1515,7 +1520,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil}
+	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil, Writes: strings.Contains(asked, canWrite)}
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}
@@ -1537,6 +1542,9 @@ func (r *turnRun) newSite(ctx context.Context) error {
 		r.t.Say = "The model's answer could not be used, so this is a plain start and not yet what you asked for. Put it in and we make it yours from there, or ask again."
 	default:
 		r.t.Say = "Here is a first version. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
+	}
+	if brief.PagesOnly && !brief.Writes && o.Invalid == "" {
+		r.t.Say += " Nobody can write to you on it yet. If people should, say so, and it gets a form."
 	}
 	r.t.State, r.t.LeftOut = buildchat.Said, r.refused
 	return nil
@@ -1575,8 +1583,8 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		o.Invalid = err.Error()
 		return o
 	}
-	if s.Desk != nil && pkg.NeedsAnswers() {
-		o.Invalid = "what is put online from here takes no answers yet, so nobody would get what people send. A telephone number or an email address on the page does work"
+	if s.Desk != nil && needsMore(pkg) {
+		o.Invalid = "it has something that does not work online yet, so nobody would get an answer there. Pages, lists, forms and bookings do work"
 		return o
 	}
 	for _, page := range pkg.Pages {
@@ -1616,6 +1624,14 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		}
 	}
 	return o
+}
+
+// needsMore is whether a package has something that does not work yet once a
+// web app is online. Forms and bookings do.
+func needsMore(pkg *feature.Package) bool {
+	rest := *pkg
+	rest.Forms, rest.Bookings = nil, nil
+	return rest.NeedsAnswers()
 }
 
 // undoTurn takes a turn's change back out of the draft, leaving what
