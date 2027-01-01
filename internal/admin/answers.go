@@ -147,7 +147,8 @@ var answersScreens = map[string]string{"forms": "/forms", "bookings": "/bookings
 // two stores themselves, so the number on the card and the list under it are
 // never two.
 func (s *Server) answersFor(p principal, to string, fresh freshNow) answersCard {
-	c := answersCard{To: to, Site: s.onlineAt(), Waits: waitsAt(to), Came: fresh.said()}
+	there := s.pagesNow()
+	c := answersCard{To: to, Site: there.Site, Waits: waitsAt(to), Came: fresh.said()}
 	if s.Answers == nil || s.Answers.Now == nil {
 		return c
 	}
@@ -178,30 +179,28 @@ func (s *Server) answersFor(p principal, to string, fresh freshNow) answersCard 
 	if from, until := now.Missing[0], now.Missing[1]; !from.IsZero() && until.After(from) {
 		c.Gap = saidBetween(from.Local(), until.Local())
 	}
-	c.Wishes = s.wishes()
+	c.Wishes = s.wishes(there)
 	return c
 }
 
-// onlineAt is the address the web app has online, "" when it has none.
-func (s *Server) onlineAt() string {
-	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
-		return ""
+// pagesNow is how it stands with the pages that are online, without whether
+// something changed here since, and nothing where that is not known.
+func (s *Server) pagesNow() PagesNow {
+	if s.PagesOnline == nil {
+		return PagesNow{}
 	}
-	now, err := s.PagesOnline.Now()
+	ask := s.PagesOnline.Brief
+	if ask == nil {
+		ask = s.PagesOnline.Now
+	}
+	if ask == nil {
+		return PagesNow{}
+	}
+	now, err := ask()
 	if err != nil {
-		return ""
+		return PagesNow{}
 	}
-	return now.Site
-}
-
-// pastedKey is whether Cloudflare was connected with a key that somebody made
-// there, and not by signing in.
-func (s *Server) pastedKey() bool {
-	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
-		return false
-	}
-	now, err := s.PagesOnline.Now()
-	return err == nil && now.Pasted
+	return now
 }
 
 // answersOnline is whether a letterbox is online, for what is said after
@@ -286,7 +285,7 @@ const (
 
 // wishes are the ones that wait for a yes or a no. Who asks and why are a
 // program's own words, and are shown as that.
-func (s *Server) wishes() []wish {
+func (s *Server) wishes(there PagesNow) []wish {
 	if s.Answers == nil || s.Answers.Asks == nil || s.Answers.Answer == nil {
 		return nil
 	}
@@ -306,8 +305,17 @@ func (s *Server) wishes() []wish {
 		}
 		a.Why = plaintext.Clip(strings.Join(strings.Fields(plaintext.Clean(a.Why)), " "), maxWishWhy, "…")
 		w := wish{Wish: a, Asks: sentenceCase(who) + " " + says.asks, Then: says.then, Look: says.look, Ends: says.ends}
-		if a.Do == "put" && s.onlineAt() == "" {
+		switch {
+		case a.Do == "put" && there.Site == "":
 			w.Sees, w.Then = true, "Look at what goes there, choose its name, and press Put it online."
+		case a.Do == "back":
+			// Which one, because a yes here is pressed without the list.
+			if i := slices.IndexFunc(there.Earlier, func(e PagesSet) bool { return e.Build == a.Build }); i >= 0 {
+				w.Asks = sentenceCase(who) + " asks to go back to the one from " + there.Earlier[i].said() + "."
+				if there.Earlier[i].NoBooking {
+					w.Then += " " + noBookingThere
+				}
+			}
 		}
 		out = append(out, w)
 	}
@@ -605,7 +613,7 @@ func (s *Server) answersDo(p principal, v url.Values) (said string, err error) {
 	case do == "stolen" && on.Renew != nil:
 		// The same words as on the screen (pagesonline.html, pages-old-way).
 		now := "Now open your profile at Cloudflare, find Quilzo among the apps you allowed, and take it away. Then connect here again. Until you do,"
-		if s.pastedKey() {
+		if s.pagesNow().Pasted {
 			now = "Now make a new key at Cloudflare and delete the old one there. Then disconnect here, and connect with the new one. With the old one,"
 		}
 		return "The locks are changed. " + now + " whoever has the computer could still change your pages.", on.Renew(true, by)
