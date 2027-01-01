@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>What are you looking for?</h1>
+<h1>{{if .Query}}“{{.Query}}”{{else}}What are you looking for?{{end}}</h1>
 <form method="get" action="/find" class="findform{{if .Query}} found{{end}}" role="search">
   <label for="q" class="visually-hidden">What are you looking for?</label>
   <input type="search" id="q" name="q" value="{{.Query}}"{{if not .Query}} autofocus{{end}} placeholder="price, colour, telephone, picture">
@@ -11,10 +11,10 @@
 <ul class="do-list">{{range .}}
   <li><a href="{{.Path}}"{{if .Outside}} target="_blank" rel="noopener noreferrer"{{end}}>{{if .Key}}{{screenicon .Key}}{{else}}{{icon "help"}}{{end}}<strong>{{.Does}}{{if .Outside}}{{template "newtab"}}{{end}}</strong><span class="hint">{{.Says}}</span></a></li>{{end}}
 </ul>{{end}}
-{{with .Pages}}<h2>On your pages</h2>
-<ul class="findresults">{{range .}}<li><a href="{{.Path}}">{{.Does}}</a></li>{{end}}</ul>{{end}}
+{{with .Pages}}<h2>{{if $.Places}}Also on your pages{{else}}On your pages{{end}}</h2>
+{{template "foundin" .}}{{end}}
 {{with .Pictures}}<h2>Your pictures</h2>
-<ul class="findresults">{{range .}}<li><a href="{{.Path}}">{{.Does}}</a></li>{{end}}</ul>{{end}}
+{{template "foundin" .}}{{end}}
 {{else}}
 <p role="status">There is nothing with “{{.Query}}”. Try one other word, like price, picture or colour.</p>
 <ul class="do-list">
@@ -24,3 +24,7 @@
 {{end}}
 {{end}}
 {{template "foot" .}}
+
+{{define "foundin"}}<ul class="do-list">{{range .}}
+  <li><a href="{{.Path}}">{{screenicon .Key}}<strong>{{.Does}}</strong>{{with .Says}}<span class="hint">{{.}}</span>{{end}}</a></li>{{end}}
+</ul>{{end}}

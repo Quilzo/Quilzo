@@ -27,6 +27,15 @@ var saidBy = map[string][]string{
 		"a brewery", "tea house on the trek to Everest", "donuts", "grandads fish restaurant", "soup kitchen menu",
 		"my dumpling stall", "we roast coffee", "I make jam and pickles", "wedding cakes", "a canteen for a school",
 		"the village inn", "a steak house", "salads and wraps", "a juice bar in the gym", "restorant italiano",
+		"my wife makes samosas", "we sell icecream from a van", "a menu for my chippy", "curry house in Bradford", "a creperie",
+		"I do catering", "a cookery stall at the market", "biscuits and buns I bake at home", "a smoothie bar", "our cafeteria",
+		"small noodle bar in Kathmandu", "a tapas place", "pudding club cafe", "a place for breakfast", "an ice cream parlour",
+		"my brother has a burger van", "we make pies", "a tuck shop", "craft beer pub", "a cocktail bar", "lunch boxes for workers",
+		"my aunties kitchen", "a bistro", "fudge and sweets", "the cake shop on our street",
+		"My husband and I run a small place where people come for soup and bread", "i want a page for my moms cookies",
+		"we have a tiny bar near the harbour", "homemade lemonade stand", "a site were people can see what we cook today",
+		"resturant menue", "my sister sells cinnamon rolls", "a page with our menu and the opening hours",
+		"our wine cellar does tastings", "a vegan lunch counter", "tea and scones at the old station", "we deliver pizzas",
 	},
 	"business": {
 		"a website for my hairdressing salon", "hairdreser", "I cut hair at home", "a plumber needs a website", "plummer",
@@ -52,6 +61,19 @@ var saidBy = map[string][]string{
 		"antique clocks for sale", "I clean houses", "my vegetable stand", "interior decorating", "mobile phone shop",
 		"a travel agent", "a print shop for t-shirts", "horse shoeing", "dog training", "cat hotel", "childcare at home",
 		"my uncles farm", "fitting curtains", "delivering parcels", "a small factory for bricks", "computer lessons for old people",
+		"I am a decorator", "my wifes beauty salon", "a shop for fishing gear", "I do odd jobs", "upholstery", "I tune pianos",
+		"a funeral director", "accountant", "lawn care", "a launderette", "my brothers garage", "I rent out tents", "tailoring",
+		"dog grooming", "a kennel", "ironing service", "a nursery that sells plants", "a hostel", "I teach chess to kids",
+		"driving lessons", "a garden centre", "a scaffolder", "hearing aids", "a music shop", "tree surgeon", "bike hire", "a tiler",
+		"we deliver oil", "massage at home", "my farm sells milk", "a car dealer", "an acupuncturist", "makeup artist",
+		"eyebrows and lashes", "a chiropodist", "a pawn shop", "drainage", "a yoga teacher", "french tutor",
+		"I am 72 and repair clocks", "my mother does peoples hair at home", "we fix washing machines",
+		"I give swimming lessons to babys", "a page for my driving scool", "I clean offices at night", "my shop for school uniforms",
+		"we put up fences", "a mobile foot clinic", "an online shop for candles",
+		"I would like more customers for my painting and decorating", "house sitting", "a letting agency",
+		"I am an eletrician in Leeds", "we move pianos", "a little shop with things from Nepal",
+		"I teach old people how to use a phone", "our pharmcy in the village", "riding holidays", "I make curtains for people",
+		"dentists practice", "my brother is a mechanik", "cooking lessons",
 	},
 	"portfolio": {
 		"my paintings", "I want to show my drawings", "a site for my photos", "photografer", "wedding photographer",
@@ -68,6 +90,16 @@ var saidBy = map[string][]string{
 		"my photo album from the army", "funny pictures", "pottery", "hand made bags", "things I made from wood",
 		"my garden through the year", "my life story", "trains I build", "dolls clothes that I sew", "graffiti",
 		"my job application", "a street photographer", "my baking photos",
+		"my watercolour paintings", "a page of my drawings for my family", "my sculptures", "I am a singer", "cartoons I draw",
+		"photographs of trains", "things I knitted", "a sewing blog", "my travel diary", "a novelist", "I write poetry",
+		"a filmmaker", "my photography", "my grandads paintings", "an actor", "my designs", "embroidery", "wedding photos I took",
+		"my embroidery and quilts", "a tattoo artist who draws", "comics", "my ceramics", "I want to show off my drawings",
+		"my collection of old cameras", "my baking blog",
+		"i draw dragons and want to show them", "a place for all the photos I took in the war",
+		"my grandsons want to read my stories", "website to show my pottry", "I make birdhouses out of old wood",
+		"my wife makes beautiful quilts", "a page about the book I am writing", "somewhere to put my songs",
+		"I am looking for a job and want to show what I can do", "my daughter paints horses", "fotografs of old tractors",
+		"I make tiny clay animals", "my poems about the sea", "I am a student of architecture",
 	},
 	"community": {
 		"our choir", "a website for the village choir", "the football club", "my sons football team", "a church page",
@@ -83,6 +115,15 @@ var saidBy = map[string][]string{
 		"our local church", "a support group for widows", "a carnival club", "the beekeepers association", "the school parents",
 		"a group of hikers", "tennis club", "a buddhist centre", "a sewing circle", "villagers for a new bridge", "sunday school",
 		"sikh temple", "a tree planting group",
+		"our allotment", "the football team under 11", "a rugby club", "the girl guides", "st marys church", "a playgroup",
+		"our village hall", "ramblers", "veterans club", "womens institute", "a cricket club", "my daughters dance group",
+		"save the local pool", "parent teacher association", "a charity for hedgehogs", "the neighbourhood watch", "the gurdwara",
+		"a bible study group", "ladies choir", "a refugee charity", "our orchestra", "a cycling club", "pensioners club",
+		"friends of the castle", "the swimming club",
+		"we are a group of mums who meet on fridays", "the village wants a page with news", "a page for the scouts",
+		"our temple comittee", "we look after stray cats", "the old boys football team", "a page for my class",
+		"people who want to save the old mill", "our bowls club", "the parents of the kindergarden", "our little church on the hill",
+		"volunteers who visit lonely people", "the choir needs a new home page", "a club for people who like trains",
 	},
 	"event": {
 		"our wedding", "my daughters wedding in june", "a birthday party", "grandpas 80th birthday", "the school fair",
@@ -96,6 +137,14 @@ var saidBy = map[string][]string{
 		"our house warming", "a dance night", "my moms surprise party", "the spring fair", "our engagement", "street party",
 		"a charity dinner", "the dog show", "the wedding of my son", "a swimming race", "a talk about birds", "harvest festival",
 		"our big day", "pensioners christmas party", "open garden weekend", "baby naming ceremony", "a film night",
+		"my 70th birthday", "grandma is turning 90", "sports day", "a bake sale on saturday", "our wedding party in May",
+		"a leaving party", "a new years eve party", "the summer fayre", "a raffle night", "my bar mitzvah",
+		"a reunion of old friends", "charity bike ride", "diwali celebration", "a memorial for my dad", "the school play",
+		"a marathon", "an art fair", "the nativity play", "graduation", "a picnic for the whole street", "bonfire night",
+		"a book launch", "the village show", "our ruby wedding", "a bingo evening",
+		"we are getting married in august", "my granddaughter is having a baby shower", "a page for the summer party at school",
+		"the opening of our new hall", "a day out for the whole family", "our village fair on the first of may",
+		"inviting people to my birthday", "a concert for charity", "our big wedding in Pokhara", "santa run",
 	},
 	"product": {
 		"a game I made", "my computer game", "an app that counts steps", "I invented a bottle opener", "software for dentists",
@@ -105,6 +154,12 @@ var saidBy = map[string][]string{
 		"my new mouse trap", "an alarm clock that makes coffee", "a quiz app", "a tool for knitters", "our software",
 		"an app for shopping lists", "my science invention", "a puzzle game", "a smart lamp", "a chess program",
 		"a computer program for shops", "card game", "a chrome extension", "an online tool to split bills",
+		"a game about dragons", "an app for my phone", "my invention for opening jars", "an app to learn guitar", "a browser game",
+		"software that prints labels", "a minecraft mod", "a maths game for kids", "a small gadget I built", "my startup app",
+		"a toy I invented", "an ios app", "a tool that counts words", "a spreadsheet program", "an android game",
+		"I built a little robot and want to sell it", "a game where you catch fish", "my son wrote a program for school timetables",
+		"an app that tells you when to water plants", "a new kind of walking stick", "a website about my video game",
+		"software for hairdressers", "a gadget that finds your keys", "our app for bus times",
 	},
 }
 
@@ -114,6 +169,20 @@ var fitsNone = []string{
 	"a web app", "a website", "something nice", "hello", "I do not know", "my homepage please", "for my grandchildren",
 	"an online page", "I want to make a web site", "asdf", "", "a page", "internet", "खुल्ने समय",
 	"my cat", "my family tree", "the weather", "my grandmother", "holidays", "a shopping list", "homework",
+}
+
+// What it cannot do: the right one is not among those it offers. Each is one
+// press further, since every beginning stands below the few that are near. One
+// that is understood some day fails here, and then goes to the others above.
+var notUnderstood = map[string]string{
+	"I build websites for people":                     "business",
+	"I look after peoples gardens when they are away": "business",
+	"dinner for the old class":                        "event",
+	"we open the new bridge":                          "event",
+	"my nan is the best at knots":                     "portfolio",
+	"something to eat after the match":                "restaurant",
+	"I can get rid of wasps":                          "business",
+	"I thought of a better umbrella":                  "product",
 }
 
 func TestTheRightBeginningIsGuessedOrOffered(t *testing.T) {
@@ -144,6 +213,11 @@ func TestTheRightBeginningIsGuessedOrOffered(t *testing.T) {
 		t.Errorf("only %d sentences", total)
 	}
 	t.Logf("%d sentences: %d have the right one first, %d are sure", total, first, sureOnes)
+	for said, want := range notUnderstood {
+		if near, _ := NearKinds(said); slices.ContainsFunc(near, func(k SiteKind) bool { return k.Name == want }) {
+			t.Errorf("%q is understood now: %s is offered", said, want)
+		}
+	}
 	for _, said := range fitsNone {
 		if near, sure := NearKinds(said); sure {
 			t.Errorf("%q is taken for %s", said, near[0].Name)

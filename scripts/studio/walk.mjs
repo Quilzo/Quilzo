@@ -157,8 +157,11 @@ try {
   where = "the first screen"; await go(ready.open);
   await sees("the ready pages");
   await shot("01-first"); await check(where);
+  if (await js("!!document.querySelector('.sidenav a[href=\"/change\"]')")) note(where, "the menu leads to a page that is not there yet");
   await press(title); where = "its name"; await shot("02-name"); await check(where);
-  await type("Momo House"); await press("No "); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
+  await type("Momo House");
+  if ((await js("document.querySelector('.build-pick iframe').contentDocument.querySelector('h1').innerText")).toLowerCase() !== "momo house") note(where, "the name does not stand on the picture while it is written");
+  await press("No "); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
   if ((await js("document.querySelector('h1').innerText")) !== "Momo House") note(where, "it is not called by its name");
   await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
@@ -177,6 +180,10 @@ try {
   if (!(await js("[...document.querySelectorAll('.looks .on button')].map(b=>b.textContent).join()")).includes("Soft")) note(where, "the look they wear is not marked");
   let before = loads; await key("z", "KeyZ", 90, undefined, 2); await settled(before);
   if ((await sheet()) !== worn) note(where, "Undo did not take the look back");
+  await js("document.querySelector('.look-more').open = true"); await press("Always light"); await shot("06-look-more"); await check(where + ", More");
+  if ((await sheet()) === worn || !(await js("document.activeElement.closest('.look-more')?.open && document.activeElement.checkVisibility()"))) note(where, "what is behind More is not put on by one press, or is shut again after it");
+  before = loads; await key("z", "KeyZ", 90, undefined, 2); await settled(before);
+  if ((await sheet()) !== worn) note(where, "Undo did not take back what is behind More");
 
   // Everyday words, in the box that opens with Ctrl+K.
   where = "the search"; await go(ready.studio + "/build"); await key("k", "KeyK", 75, undefined, 2); await sleep(150); await type("opening hours"); await sleep(900);

@@ -115,10 +115,10 @@ when it has been told to. Quilzo looks for it, and tells you when it is on.
 Press **Make a web app**. A second window opens, called **Your web app**. The first time, it
 asks **What would you like to make?**
 
-- **Choose what it is like.** The pictures are finished pages: a business, a product or app,
-  a café or restaurant, your own work, a club or charity, and an event. Under each are some it
-  is right for, such as a hairdresser, a bakery or a choir. Give it a name and press
-  **Make it**. After a moment you see your own page.
+- **Choose what it is like.** The pictures are finished pages: a business, a café or
+  restaurant, your own work, a club or charity, an event, and a product or app. Under each are
+  some it is right for, such as a hairdresser, a bakery or a choir. Write its name, which you
+  see on the picture at once, and press **Make it**. After a moment you see your own page.
 - **Or say it in your own words** and press **Start**. For example: *My cakes for birthdays
   and weddings, with pictures and prices.* With [an assistant](#connect-a-model) this
   becomes a talk: it shows you what it would make, and asks you. Without one you get the
@@ -130,14 +130,15 @@ on it, and what people send comes to this computer. With **No** it shows how to 
 instead. You can add a form later. In the box for your own words, the same question is a tick:
 **People should be able to write to me there.**
 
-Everything for your web app is in the list at the side of that second window: **Make** has
+Once you have made one, everything for it is in the list at the side of that second window: **Make** has
 your pages, the colours, the menus and the pictures; **Online** has **Publish** and **Put it
 online**; **Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
 **Settings** has **Backup** and the rest. **Your web app** shows your first page as a picture.
 Press it to go on.
 
 **If you do not find something,** write it in the box at the top: *price*, *telephone*,
-*colour*, *delete a page*. It leads you to the place where that is done.
+*colour*, *delete a page*. It leads you to the place where that is done, and to your page that
+has the word on it.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
 Quilzo does not make them up. It asks you for them before you publish, and leaves out the
@@ -162,7 +163,9 @@ Open **Change it by hand**.
 - **Show as a list** shows the same page as boxes to fill in, if that is easier for you.
 
 **Colours and look** shows your own first page in every look there is. Press a colour, thin or
-thick letters, or a look, and your whole web app has it. **Undo** takes it back.
+thick letters, or a look, and your whole web app has it. **Undo** takes it back, and the colour it
+began with stays in the row as **Yours**. **More** has the small things: light or dark, how much
+moves, the corners, the small drawings, and a colour that you mix yourself.
 **Links at the top** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with

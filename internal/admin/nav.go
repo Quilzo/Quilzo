@@ -581,8 +581,13 @@ func visibleTo(s *Server, p principal) []destination {
 	if s.Desk != nil {
 		table = deskDestinations()
 	}
+	empty := s.Desk != nil && s.nothingMade()
 	out := make([]destination, 0, len(table))
 	for _, d := range table {
+		// Before there is a web app, what is done with one leads to nothing.
+		if empty && !deskBefore[d.Key] {
+			continue
+		}
 		if d.Key != "today" && s.PolicyNow() != nil && !s.PolicyNow().Evaluate(p.Name, d.Needs, d.resource()).Allowed &&
 			!(underAnywhere[d.Key] && s.PolicyNow().AnywhereUnder(p.Name, d.Needs, d.resource())) &&
 			!(d.Key == "approvals" && approver(s.PolicyNow(), p.Name)) {

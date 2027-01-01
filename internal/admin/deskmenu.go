@@ -140,6 +140,11 @@ var deskParts = map[string]string{
 var deskIcons = map[string]string{"Make": "make", "Online": "online", "Customers": "members", "Settings": "settings",
 	"build": "start", "forms": "inbox"}
 
+// deskBefore is what the menu has before anything is made: the question what
+// to make, and what can be brought along or set up first. The rest of it comes
+// with the web app.
+var deskBefore = map[string]bool{"build": true, "models": true, "transfer": true, "settings": true}
+
 // deskBuild is the first screen, which only one person at their computer has.
 var deskBuild = destination{"build", "Your web app", "/build", "Make", "", "make", auth.ActUseModels}
 
