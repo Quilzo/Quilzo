@@ -466,6 +466,7 @@ func (s *boxShop) same(want map[string]any, when string) {
 // A letterbox that somebody else got hold of deletes nothing here.
 func TestTheLetterboxDeletesNothingHere(t *testing.T) {
 	s := openBoxShop(t)
+	s.look()
 	id := s.writes("the first")
 	number, _ := s.books(tenIn(2), "Ann")
 	s.look()
