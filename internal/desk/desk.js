@@ -57,7 +57,7 @@
       main.className = next.getElementById('main').className;
       const hello = document.getElementById('hello');
       if (hello && !next.getElementById('hello')) hello.remove();
-      if (!hello && next.getElementById('hello')) { thread.before(next.getElementById('hello')); }
+      if (!hello && next.getElementById('hello')) { thread.before(next.getElementById('hello')); scroll.scrollTop = 0; }
       else if (hello && next.getElementById('hello') && hello.innerHTML !== next.getElementById('hello').innerHTML) hello.replaceChildren(...next.getElementById('hello').childNodes);
       const have = new Map([...thread.children].map(a => [a.id, a]));
       let before = null;
