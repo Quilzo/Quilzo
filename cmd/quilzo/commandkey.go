@@ -239,6 +239,15 @@ func errOver(command string) error {
 	return errBlocked{errAsksWindow{what + " is more than commands and Claude may do here. They look, change the draft, and ask you."}}
 }
 
+// noneYet is the answer to a command on a computer that has the window, where
+// nothing was made yet: that is where one is made.
+func noneYet(rootSaid, beside bool, root string) error {
+	if rootSaid || !beside || isStore(root) {
+		return nil
+	}
+	return errNotFound{errAsksWindow{"There is no web app yet. Open Quilzo and make one."}}
+}
+
 // errOverKey is that a key does not reach as far as what was asked.
 type errOverKey struct{ error }
 

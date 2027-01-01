@@ -296,6 +296,24 @@ func TestNobodyIsGivenTheWayInAtAPrompt(t *testing.T) {
 	}
 }
 
+// Where nothing was made yet, a command on a computer with the window says
+// where that is done, and elsewhere how a store is made.
+func TestACommandBeforeThereIsAWebApp(t *testing.T) {
+	none, one := t.TempDir(), t.TempDir()
+	if err := cmdInit(one); err != nil {
+		t.Fatal(err)
+	}
+	if err := noneYet(false, true, none); err == nil || exitCode(err) != 4 || !strings.Contains(err.Error(), "Open Quilzo and make one.") {
+		t.Errorf("%v", err)
+	}
+	for what, err := range map[string]error{"another store was named": noneYet(true, true, none), "there is no window": noneYet(false, false, none),
+		"there is one": noneYet(false, true, one)} {
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
 // A store on a server, which no window opens, is as it was.
 func TestAStoreOfAServerAsksForItsTokenAsItDid(t *testing.T) {
 	home := t.TempDir()

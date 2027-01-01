@@ -1037,7 +1037,11 @@ func commandLine() {
 	}
 	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
-		if err := goToStart(rootSaid); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = goToStart(rootSaid)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1108,7 +1112,11 @@ func commandLine() {
 	// the one added next year. Help is answered wherever it is asked, and a
 	// command nobody has is said to be that, below.
 	if _, known := lookupNeed(cmd, cmdArgs); known && !asked && !runsWithoutAStore(cmd, cmdArgs) {
-		if err := needStore(root); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = needStore(root)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
