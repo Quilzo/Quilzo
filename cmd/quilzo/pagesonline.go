@@ -71,8 +71,10 @@ type pagesKept struct {
 	Copied  bool `json:"copied,omitempty"`
 	Strange bool `json:"strange,omitempty"`
 	// Closing is that it is being taken down: the letterbox takes nothing more
-	// from then on, also where that was cut off.
+	// from then on, also where that was cut off. Emptied is that all it ever
+	// took has come since.
 	Closing bool `json:"closing,omitempty"`
+	Emptied bool `json:"emptied,omitempty"`
 }
 
 type pagesSet struct {
@@ -636,7 +638,7 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 				_, _ = rand.Read(b[:])
 				k.App = hex.EncodeToString(b[:])
 			}
-			k.Account, k.Name, k.Closing = at.Account, name, false
+			k.Account, k.Name, k.Closing, k.Emptied = at.Account, name, false, false
 		}); err != nil {
 			return "", err
 		}

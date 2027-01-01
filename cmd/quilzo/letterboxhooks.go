@@ -403,7 +403,7 @@ func (b *boxKeeper) answer(id string, yes bool, by admin.Actor) error {
 	case "backup":
 		dir := strings.TrimSpace(mustConfig(b.root).Raw("backup.dir"))
 		if dir == "" {
-			return errors.New("no folder is set for copies yet. Make one yourself under Settings, Your copies")
+			return errors.New("no folder is set for copies yet. Make one yourself under Backup, and keep it on another disk")
 		}
 		return backupNow(b.root, b.o.templates, dir, time.Now())
 	}

@@ -54,6 +54,11 @@ func smallApp(t *testing.T) string {
 	seedPolicy(t, root, [2]string{"dana", "admin"}, [2]string{"sam", "admin"})
 	builtAndInstalled(t, root, feature.SiteBrief{Kind: "business", Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
 	publishNow(t, root)
+	// Its icon is a small picture, for a letter would be drawn anew in all
+	// sizes each time the pages are made, and that is most of the work.
+	if err := cmdConfig(root, []string{"set", "site.icon", addIcon(t, root, 64)}); err != nil {
+		t.Fatal(err)
+	}
 	if err := errors.Join(saveBookingSetup(root, allDay(), asAdmin("dana"), "test"), saveForms(root, &form.Set{Forms: []form.Form{contactForm()}})); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +90,7 @@ func (d boxDesk) from(app string) *boxDesk {
 	}
 	key := filepath.Join(dir, "k", "cloudflare.key")
 	cloudKeyFile = func() (string, error) { return key, nil }
-	d.sky, d.root, d.by = pretend.New(d.T), filepath.Join(dir, "st"), admin.Actor{Name: "me", Role: "admin"}
+	d.sky, d.root, d.by = pretend.New(d.T), filepath.Join(dir, "st"), admin.Actor{Name: "dana", Role: "admin"}
 	d.sky.Key = strings.Repeat("k", 40)
 	boxHTTP = &http.Client{Transport: d.sky}
 	d.again()
@@ -271,14 +276,14 @@ func (d *boxDesk) looked() string {
 }
 
 // cutAt has the line go down at the nth request, before it gets there or with
-// its answer lost, and stay down. It says how many there were.
-func (d *boxDesk) cutAt(n int, when pretend.When) *int {
-	asked := 0
-	d.sky.Cut = func(*http.Request) pretend.When {
-		switch asked++; {
-		case asked < n:
+// its answer lost, and stay down. It gives how each of them asked.
+func (d *boxDesk) cutAt(n int, when pretend.When) *[]string {
+	var asked []string
+	d.sky.Cut = func(r *http.Request) pretend.When {
+		switch asked = append(asked, r.Method); {
+		case len(asked) < n:
 			return pretend.Never
-		case asked == n:
+		case len(asked) == n:
 			return when
 		}
 		return pretend.Before
@@ -287,18 +292,23 @@ func (d *boxDesk) cutAt(n int, when pretend.When) *int {
 }
 
 // cutEverywhere does something with the line going down at each request in turn,
-// and then once more with the line there again.
+// and then once more with the line there again. A question that changes nothing
+// there is as good as one that never came, when its answer is lost.
 func cutEverywhere(t *testing.T, begin func() *boxDesk, do func(d *boxDesk) admin.PagesRun, holds func(d *boxDesk, when string), after func(d *boxDesk, when string)) {
 	t.Helper()
+	reads := map[int]bool{}
 	for _, when := range []pretend.When{pretend.Before, pretend.After} {
 		for n := 1; ; n++ {
+			if when == pretend.After && reads[n] {
+				continue
+			}
 			d := begin()
 			d.T = t
 			asked := d.cutAt(n, when)
 			run := do(d)
 			d.sky.Cut = nil
 			at := fmt.Sprintf("the line went down at request %d (%d): %q", n, when, run.Problem)
-			if *asked < n {
+			if len(*asked) < n {
 				if run.Problem != "" {
 					t.Errorf("with the line there all the time: %+v", run)
 				}
@@ -307,6 +317,7 @@ func cutEverywhere(t *testing.T, begin func() *boxDesk, do func(d *boxDesk) admi
 				}
 				break
 			}
+			reads[n] = (*asked)[n-1] == http.MethodGet
 			holds(d, at)
 			d.again() // and the program was ended too
 			if run := do(d); run.Problem != "" {

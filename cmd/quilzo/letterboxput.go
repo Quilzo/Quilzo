@@ -260,7 +260,7 @@ func (o *pagesOnline) going(k *pagesKept, s pagesSet) error {
 		if k.Unsure {
 			k.openStill(k.Going, time.Now())
 		}
-		k.Going, k.Closing = &s, false
+		k.Going, k.Closing, k.Emptied = &s, false, false
 	})
 }
 
@@ -301,10 +301,18 @@ func (o *pagesOnline) boxDown(ctx context.Context, c *cloudput.Cloudflare, k *pa
 		if err := changePages(o.root, k, func(k *pagesKept) { k.Closing = true }); err != nil {
 			return err
 		}
-		if _, err := lookInto(ctx, o.root, func(l *boxLook) { l.shut = true }); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
+		_, err := lookInto(ctx, o.root, func(l *boxLook) { l.shut = true })
+		switch {
+		case err == nil:
+			if err := changePages(o.root, k, func(k *pagesKept) { k.Emptied = true }); err != nil {
+				return err
 			}
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case k.Emptied && errors.Is(err, letterbox.ErrNotThere):
+			// Its address went in a try before this one, and nothing came
+			// after all of it was fetched.
+		default:
 			// It may be gone already: taken away there, or by a try before
 			// this one whose answer was lost.
 			there, terr := c.BoxThere(ctx, k.Account, name, k.App)
