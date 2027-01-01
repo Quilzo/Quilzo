@@ -282,13 +282,18 @@ func (r refusal) Error() string {
 func (c *Client) Ready(ctx context.Context) error {
 	ctx, stop := context.WithTimeout(ctx, Waits.Ready)
 	defer stop()
+	var why error
 	for pause := Waits.Pause; ; pause = min(2*pause, Waits.Longest) {
 		_, err := c.Call(ctx, Ask{Max: 1})
 		if err == nil || errors.As(err, new(ErrClock)) {
 			return nil
 		}
+		// A question that the time ran out on says nothing about the letterbox.
+		if why == nil || ctx.Err() == nil {
+			why = err
+		}
 		if wait(ctx, pause) != nil {
-			return err
+			return why
 		}
 	}
 }
