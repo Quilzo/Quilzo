@@ -49,6 +49,8 @@ import (
 // Assistants gives the public server the declared assistants.
 type Assistants struct {
 	Set func() (*assistant.Set, error)
+	// all are the site's chatbots where Set gives only some (Quoting).
+	all func() (*assistant.Set, error)
 	// Model returns the model for an assistant, or nil for extractive. It is
 	// only called for an assistant that declared UseModel.
 	Model func(assistant.Assistant) assistant.Model

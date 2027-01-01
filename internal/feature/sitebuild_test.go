@@ -362,7 +362,7 @@ func TestEveryBuiltPageSaysWhatItIs(t *testing.T) {
 			p.Pages[i].Body["description"] = "Bread before dawn."
 		}
 	}
-	finishSite(p, false)
+	finishSite(p, SiteBrief{})
 	if d := pageBodies(p)["index"].(map[string]any)["description"]; d != "Bread before dawn." {
 		t.Errorf("a written description became %q", d)
 	}
