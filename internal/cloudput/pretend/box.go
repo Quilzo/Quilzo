@@ -563,6 +563,8 @@ func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 	long := 0
 	for _, o := range q.Own {
 		long += o.Len
+		// Its number begins with its day, by which it is found again.
+		ok = ok && booking.ValidID(o.Number) && strings.HasPrefix(o.Number, time.Unix(o.Start, 0).UTC().Format("20060102")) && isHex(o.ID, 32) && o.Until > o.Start
 	}
 	if err != nil || !ok || len(q.Own) > 200 || len(q.Erase) > 500 || long != len(sealed) {
 		b.sky.T.Errorf("the letterbox was asked what it does not understand: %v, %d own with %d bytes of %d, %d to erase",
@@ -693,8 +695,12 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 	}
 	rows, sealed := []any{}, []byte{}
 	for _, l := range letters {
+		code := any(l.Code)
+		if l.Kind == letterbox.KindForm {
+			code = nil
+		}
 		rows = append(rows, map[string]any{"n": l.N, "id": l.ID, "kind": l.Kind, "name": l.Name, "ver": l.Ver, "key": l.Key, "at": l.At, "len": l.Len,
-			"start": orNull(l.Start), "code": orNull(l.Code), "number": orNull(l.Number)})
+			"start": orNull(l.Start), "code": code, "number": orNull(l.Number)})
 		sealed = append(sealed, l.Sealed...)
 	}
 	lines, seen := []any{}, []letterbox.Seen{}
