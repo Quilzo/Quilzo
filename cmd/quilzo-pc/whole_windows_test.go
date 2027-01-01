@@ -821,7 +821,12 @@ func TestAFullDisk(tt *testing.T) {
 	defer srv.Close()
 	at := fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)
 	came := make(chan error, 1)
-	if err := window.Run(filepath.Join(t.TempDir(), "view"), func(a *window.App) error {
+	view, err := os.MkdirTemp("", "quilzo-full-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(view) }) // the web view may still be letting go of it
+	if err := window.Run(view, func(a *window.App) error {
 		w, err := a.Open(window.Options{ID: "files", Title: "Files", Handler: http.NotFoundHandler(), Local: true, Downloads: downloads,
 			Saved: func(_ string, err error) { came <- err }})
 		if err != nil {
