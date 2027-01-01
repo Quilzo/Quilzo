@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -73,8 +74,9 @@ func drawSample(name string) (*sampleDrawn, error) {
 		pages[pg.Name] = pg.Body
 	}
 	body := pages["index"]
-	ctx, err := render.Sources{Name: p.Site.Name, IconStyle: th.IconStyle(), Scheme: th.Scheme(),
-		Menus: &menu.Set{Menus: p.Menus}, Pages: pages}.For("index", body, nil)
+	site := &public.Site{Name: p.Site.Name, IconStyle: th.IconStyle(), Scheme: th.Scheme(),
+		Menus: func() (*menu.Set, error) { return &menu.Set{Menus: p.Menus}, nil }}
+	ctx, err := site.Sources(pages).For("index", body, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +88,8 @@ func drawSample(name string) (*sampleDrawn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Nobody presses anything in it, and its other pages are nowhere.
+	out = reLeads.ReplaceAllString(out, "$1")
 	at := samplePath + name
 	out = strings.ReplaceAll(out, siteCSSPath, at+".css")
 	return &sampleDrawn{page: smallPictures(out, at), css: starter.Stylesheet(th) + littleCSS, theme: th}, nil
@@ -96,6 +100,8 @@ var (
 	// of other widths.
 	reImages = lazyre.New(`<img[^>]*>`)
 	reCopies = lazyre.New(` srcset="[^"]*"| sizes="[^"]*"`)
+	// reLeads is where a link leads.
+	reLeads = lazyre.New(`(<a\b[^>]*) href="[^"]*"`)
 	// reArt is the address of a picture that comes with the program.
 	reArt = lazyre.New(`/art/[a-z0-9.-]+\.jpg`)
 )

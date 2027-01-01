@@ -23,6 +23,9 @@ func TestEachBeginningIsShownAsTheFinishedPage(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(page, "<h1") || strings.Contains(page, "[[") {
 			t.Fatalf("%s answers %d: %.300s", k.Name, w.Code, page)
 		}
+		if strings.Contains(page, "<a href") || strings.Contains(strings.Join(reMarkup.FindAllString(page, -1), ""), `href="/about"`) {
+			t.Errorf("%s has links that lead nowhere", k.Name)
+		}
 		if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'") || strings.Contains(page, `"`+siteCSSPath) {
 			t.Errorf("%s cannot be shown on the first screen in its own look", k.Name)
 		}
