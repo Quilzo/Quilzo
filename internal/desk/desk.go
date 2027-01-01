@@ -367,9 +367,15 @@ func (d *Desk) leave() {
 	}
 }
 
+// What a look takes on besides, when somebody asks for it.
+const (
+	alsoBack = "back" // what they had put back
+	alsoNew  = "new"  // what came in the last day
+)
+
 // Look looks at the folder and says what it would do, or does it at once
 // where the person said not to be asked. The lock is held.
-func (d *Desk) look(again bool, then func(*plan)) {
+func (d *Desk) look(also string, then func(*plan)) {
 	if d.set.Off {
 		d.add(turn{Card: "off"})
 		return
@@ -377,9 +383,12 @@ func (d *Desk) look(again bool, then func(*plan)) {
 	if !d.can() {
 		return
 	}
-	auto := d.set.Auto && then == nil
+	auto, age := d.set.Auto && then == nil, fresh
+	if also == alsoNew {
+		age = 0
+	}
 	d.begin(turn{}, "look", func(ctx context.Context, w *work) {
-		p, err := d.folder.Look(ctx, tidy.How{Rules: d.lockedRules(), Now: d.o.Now(), Fresh: fresh, Again: again,
+		p, err := d.folder.Look(ctx, tidy.How{Rules: d.lockedRules(), Now: d.o.Now(), Fresh: age, Again: also == alsoBack,
 			Copies: Copies, Inside: d.reading(w)})
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -460,7 +469,7 @@ func opening(s string) string {
 func (d *Desk) do() {
 	switch {
 	case d.plan == nil, len(d.plan.base.Moves) == 0: // a yes to nothing: something may have come since
-		d.look(false, nil)
+		d.look("", nil)
 		return
 	case d.set.Off:
 		d.add(turn{Card: "off"})
@@ -470,7 +479,7 @@ func (d *Desk) do() {
 		return
 	}
 	if d.plan == nil { // the folder is another one than the list was made of
-		d.look(false, nil)
+		d.look("", nil)
 		return
 	}
 	p := d.plan.now()
