@@ -416,7 +416,8 @@ cannot put anything online. You do.
 You do not need this. It is for people who type commands, or who use Claude on this computer.
 
 Open **Settings** and press **Let commands and Claude work here**. They can then read what is
-here and change your draft. Press **Let them work here no more** to end it.
+here and change your web app. Nobody else sees that before you publish it. Press **Let them work
+here no more** to end it.
 
 What goes online, comes down or is cancelled they can only ask for. You then see it in the window,
 for example **Claude asks to put this online**, with **Look at it**, **Yes** and **No**. The first

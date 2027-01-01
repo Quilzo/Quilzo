@@ -173,11 +173,6 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.Desk != nil && key == "site.name" && (value == "" || len([]rune(value)) > deskNameMost) {
-		s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters.", deskNameMost))
-		return
-	}
-
 	if s.Desk != nil {
 		// On one line, as a page prints it. With no name at all every page
 		// was headed "quilzo site", and the screen said that it was saved.
