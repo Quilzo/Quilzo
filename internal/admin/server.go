@@ -354,6 +354,8 @@ type Server struct {
 	// PagesOnline puts the finished pages of one person's own computer online,
 	// and takes the screen of Online where it is there.
 	PagesOnline *PagesOnline
+	// Answers is what people send to it once it is online.
+	Answers *Answers
 	// Desk makes this the admin of one person at their own computer: they
 	// come in by a link the program hands their window, and are shown what
 	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
