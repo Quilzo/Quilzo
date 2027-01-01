@@ -242,7 +242,8 @@ const quilzoKEM = (() => {
 // quilzoSeal(pub, app, key, about, letter) gives the bytes to send. about is
 // what stands outside the letter and cannot be changed without breaking the
 // lock. It gives null for a letter that is too long, and throws where either of
-// the two locks cannot be put on: a letter with one of them never goes.
+// the two locks cannot be put on: a letter with one of them never goes. It also
+// throws for a key it would lock to and nobody could open with.
 const quilzoSeal = (() => {
   "use strict";
   const bytes = (text) => new TextEncoder().encode(text);
@@ -286,6 +287,14 @@ const quilzoSeal = (() => {
     return out;
   }
 
+  // draw gives 32 bytes that nobody can guess. A browser that only says it drew
+  // them gives the same twice, and then ML-KEM would hide nothing.
+  function draw() {
+    const [one, two] = [0, 0].map(() => crypto.getRandomValues(new Uint8Array(32)));
+    if (one.every((b, i) => b === two[i])) throw new Error("this browser cannot lock a letter");
+    return one;
+  }
+
   // both makes a secret that is safe as long as either of the two holds, and
   // what the owner's computer needs to work it out as well.
   async function both(pub) {
@@ -293,12 +302,15 @@ const quilzoSeal = (() => {
     const theirs = await subtle.importKey("raw", point, curve, false, []), mine = await subtle.generateKey(curve, false, ["deriveBits"]);
     const own = new Uint8Array(await subtle.exportKey("raw", mine.publicKey));
     const old = new Uint8Array(await subtle.deriveBits({ name: "ECDH", public: theirs }, mine.privateKey, 384));
-    const { shared, sent } = quilzoKEM.encapsulate(pub.subarray(0, 1568), crypto.getRandomValues(new Uint8Array(32)));
+    const { shared, sent } = quilzoKEM.encapsulate(pub.subarray(0, 1568), draw());
     if (!right || old.length !== 48 || own.length !== 97) throw new Error("this browser cannot lock a letter");
     return [join(sent, own), quilzoKEM.sha3(shared, old, own, point, bytes("MLKEM1024-P384"))];
   }
 
   return async (pub, app, key, about, letter) => {
+    // Some browsers take a point that is written shorter, and a number that is
+    // none would go out as another one. The owner's computer knows neither.
+    if (pub.length !== 1665 || !key || key !== key >>> 0) throw new Error("this is no key to lock with");
     const plain = pad(letter);
     if (!plain) return null;
     const [enc, shared] = await both(pub);

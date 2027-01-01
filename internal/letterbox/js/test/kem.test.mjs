@@ -27,7 +27,9 @@ async function withKnown({ ephemeral, random }, work) {
     publicKey: await subtle.importKey("jwk", jwk, curve, true, []),
   };
   subtle.generateKey = async () => known;
-  crypto.getRandomValues = (out) => (out.set(Buffer.from(random, "hex")), out);
+  // The lock draws twice and uses the first.
+  let drawn = 0;
+  crypto.getRandomValues = (out) => (out.set(Buffer.from(random, "hex").map((b) => b ^ drawn)), drawn++, out);
   try {
     return await work();
   } finally {
@@ -63,8 +65,28 @@ test("every wrong letter of the vectors stays closed", async () => {
 });
 
 test("nothing is locked to a key that is wrong, whichever half of it", async () => {
-  assert.ok(vectors.wrong_keys.length >= 9);
+  assert.ok(vectors.wrong_keys.length >= 10);
   for (const w of vectors.wrong_keys) await assert.rejects(quilzoSeal(change(pub, w), app, 1, about, "{}"), w.name);
+  // Nor under a number that would go out as another one.
+  for (const key of [0, -1, 1.5, 2 ** 32, "7", NaN, null, undefined]) {
+    await assert.rejects(quilzoSeal(pub, app, key, about, "{}"), /no key to lock with/, String(key));
+  }
+});
+
+test("a number that no key has is found at every place of it", () => {
+  // Two numbers of 12 bits stand in three bytes: the largest there may be is
+  // taken, and the next one is not.
+  const base = new Uint8Array(1568).fill(0x44); // the number 0x444 a thousand times
+  const at = (i, n) => {
+    const key = base.slice(), from = (i >> 1) * 3;
+    if (i & 1) key.set([(key[from + 1] & 15) | ((n & 15) << 4), n >> 4], from + 1);
+    else key.set([n & 255, (key[from + 1] & 0xf0) | (n >> 8)], from);
+    return key;
+  };
+  const taken = (key) => quilzoKEM.encapsulate(key, new Uint8Array(32)).sent.length === 1568;
+  assert.ok(taken(base));
+  for (const i of [0, 1, 255, 256, 511, 768, 1022, 1023]) assert.ok(taken(at(i, 3328)), `place ${i}`);
+  for (let i = 0; i < 1024; i++) for (const n of [3329, 4095]) assert.throws(() => taken(at(i, n)), /no key/, `${n} at place ${i}`);
 });
 
 test("no letter goes with one lock only", async () => {
@@ -86,6 +108,10 @@ test("no letter goes with one lock only", async () => {
   await broken(crypto, "getRandomValues", () => {
     throw new Error("no more numbers");
   });
+  // One that draws nothing, or the same each time, and says nothing of it.
+  await broken(crypto, "getRandomValues", (out) => out);
+  await broken(crypto, "getRandomValues", (out) => out.fill(171));
+  await broken(crypto, "getRandomValues", (out) => (out.set(hash("sha256", "always these")), out));
   // A browser that reckons wrongly finds that out by itself.
   const wrong = new Function(source.replace("0x171", "0x173") + "\nreturn quilzoSeal;")();
   await assert.rejects(wrong(pub, app, 1, about, "{}"), /this browser cannot lock a letter/);

@@ -378,6 +378,8 @@ func writeLetters2(t *testing.T) {
 		{Name: "another kind of point", change: change{At: 1568, Xor: 1}},
 		{Name: "no point", change: change{At: 1568, Set: strings.Repeat("00", 97)}},
 		{Name: "only ML-KEM's half", change: change{Cut: 97}},
+		{Name: "a point that is written shorter", change: change{At: 1568, Cut: 48, Set: hex.EncodeToString(
+			elliptic.MarshalCompressed(elliptic.P384(), new(big.Int).SetBytes(pub[1569:1617]), new(big.Int).SetBytes(pub[1617:])))}},
 		{Name: "a byte less", change: change{Cut: 1}},
 		{Name: "a byte more", change: change{More: 1}},
 		{Name: "nothing", change: change{Cut: 1665}},
@@ -399,6 +401,7 @@ func writeSigns2(t *testing.T) {
 		return b
 	}
 	right, other := ask(v.Key, v.Body), key("quilzo sign vector 2, somebody else")
+	next := ask(v.Key, "{\"v\":1,\"since\":13}\n") // another question of this computer
 	v.Public, v.Sign = base64.StdEncoding.EncodeToString(v.Key.Public()), base64.StdEncoding.EncodeToString(right)
 	theirs := ask(other, v.Body)
 	// The right key, without saying what the signature is for.
@@ -428,6 +431,8 @@ func writeSigns2(t *testing.T) {
 		{Name: "the last byte", change: change{At: signLen - 1, Xor: 1}},
 		{Name: "only ML-DSA's is right", change: change{Set: hex.EncodeToString(theirs[:96])}},
 		{Name: "only P-384's is right", change: change{At: 96, Set: hex.EncodeToString(theirs[96:])}},
+		{Name: "P-384's is of another question", change: change{Set: hex.EncodeToString(next[:96])}},
+		{Name: "ML-DSA's is of another question", change: change{At: 96, Set: hex.EncodeToString(next[96:])}},
 		{Name: "nothing for P-384", change: change{Set: strings.Repeat("00", 96)}},
 		{Name: "nothing for ML-DSA", change: change{At: 96, Set: strings.Repeat("00", 4627)}},
 		{Name: "ML-DSA's for no purpose", change: change{At: 96, Set: hex.EncodeToString(bare)}},
@@ -436,6 +441,8 @@ func writeSigns2(t *testing.T) {
 		{Name: "a byte less", change: change{Cut: 1}},
 		{Name: "a byte more", change: change{More: 1}},
 		{Name: "the halves the other way round", Text: text(mixed(right[96:], right[:96]))},
+		{Name: "both of them twice", Text: text(mixed(right, right))},
+		{Name: "only P-384's, and that often enough", Text: text(mixed(bytes.Repeat(right[:96], 49), right[:19]))},
 		{Name: "none", Text: text("")},
 		{Name: "one that is no base64", Text: text("%%%%")},
 		{Name: "another web app", App: "0123456789abcdef01234568"},

@@ -59,10 +59,12 @@ test("the lock comes when somebody begins to write, and what it locks opens", ne
 test("where the lock does not come nothing is locked, and the next time it is asked for again", needsChrome, async (t) => {
   const { app, way } = await site(t), tab = await app.open("/");
   way.status = 404;
-  await assert.rejects(lock(tab, "x"), /the lock did not come/);
-  // Another file in its place is not run.
+  const why = () => tab.run(() => lock("x").then(() => "it locked", (e) => e.message + " " + e.no));
+  assert.equal(await why(), "the lock did not come undefined");
+  // Another file in its place is not run: the page is older than it.
   Object.assign(way, { status: 200, file: source + "\nquilzoSeal = 1;" });
-  await assert.rejects(lock(tab, "x"), /the lock did not come/);
+  assert.equal(await why(), "the lock did not come gone");
+  assert.equal(await tab.run(() => typeof quilzoSeal), "undefined");
   way.file = source;
   assert.equal(await open(Uint8Array.from(await lock(tab, "x")), { secret, app: shop, about }), "x");
   assert.equal(way.asked, 3);
