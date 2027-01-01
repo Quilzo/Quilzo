@@ -19,9 +19,10 @@
 {{else}}
 {{if .Views}}<figure class="chart">
   <svg viewBox="0 0 600 140" role="img" aria-labelledby="chart-cap" preserveAspectRatio="none">{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Label}}</title></rect>{{end}}</svg>
+  <p class="chart-ends" aria-hidden="true"><span>{{.From}}</span><span>{{.Until}}</span></p>
   <figcaption id="chart-cap">Pages opened, day by day. The most on one day: {{.Peak}}.</figcaption>
 </figure>
-<details><summary>The days in words<span class="chev">{{icon "expand_more"}}</span></summary>
+<details class="pages-more"><summary>The days in words<span class="chev">{{icon "expand_more"}}</span></summary>
 <div class="table-wrap"><table><thead><tr><th scope="col">Day</th><th scope="col">Pages opened</th><th scope="col">Visits</th></tr></thead>
 <tbody>{{range .ByDay}}<tr><th scope="row">{{.Day}}</th><td>{{.Views}}</td><td>{{.Visits}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}<p>No page was opened in these {{.Days}} days.</p>{{end}}

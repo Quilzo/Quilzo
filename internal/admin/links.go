@@ -86,8 +86,13 @@ func (s *Server) showLinks(w http.ResponseWriter, r *http.Request, p principal, 
 	if typed == nil {
 		typed = map[string]string{"to": "/"}
 	}
-	s.render(w, r, "links.html", map[string]any{"Title": title, "Counted": known, "Nav": "links", "Principal": p, "Message": message, "Error": problem,
-		"Now": now, "Codes": codes, "Typed": typed, "Days": linksDays, "Pages": s.livePages(), "MaxTitle": golink.MaxTitle, "MaxTo": golink.MaxTo,
+	pages := s.livePages()
+	opens := map[string][]pageChoice{"": pageChoices(pages, typed["to"])}
+	for _, l := range now.Links {
+		opens[l.Name] = pageChoices(pages, l.To)
+	}
+	s.render(w, r, "links.html", map[string]any{"Title": title, "Counted": known, "Opens": opens, "Nav": "links", "Principal": p, "Message": message, "Error": problem,
+		"Now": now, "Codes": codes, "Typed": typed, "Days": linksDays, "Pages": pages, "MaxTitle": golink.MaxTitle, "MaxTo": golink.MaxTo,
 		"CanChange": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed})
 }
 

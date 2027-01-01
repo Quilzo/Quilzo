@@ -212,8 +212,13 @@ func deskMessageOf(f *form.Form, one form.Submission) deskMessage {
 	if f != nil {
 		m.Who = f.Who(one)
 		m.Reply = writeTo(f.From(one), m.Title)
+		named := m.Who == ""
 		for _, fl := range f.Fields {
 			asked[fl.Name] = true
+			if !named && !fl.Sensitive && one.Values[fl.Name] == m.Who {
+				named = true // it stands above the rest, and is not said twice
+				continue
+			}
 			if a := (deskAnswered{Label: fl.Label, Says: one.Values[fl.Name], Private: fl.Sensitive, File: fileOf(one, fl.Name)}); a.Says != "" || a.File != "" {
 				m.Answers = append(m.Answers, a)
 			}

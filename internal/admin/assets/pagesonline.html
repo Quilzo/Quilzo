@@ -121,16 +121,16 @@
   <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
 </form>
 {{if $.Letterbox}}{{template "pages-looks" $}}{{end}}
-{{if gt (len .Earlier) 1}}<details class="pages-more" id="earlier"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
+{{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
   {{if $.Letterbox}}<p>Only the pages change. Messages and bookings stay.</p>{{end}}
-  <ul class="plain-list">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
+  <ul class="plain-list" id="earlier">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
     {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
     <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
     <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{if .NoBooking}}<p class="hint">Links to see or cancel a booking will not open there.</p>{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
 {{if $.Letterbox}}{{template "pages-lock" $}}{{end}}
-<details class="pages-more" id="down"><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
+<details class="pages-more"><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
   {{if $.Letterbox}}<p>First Quilzo fetches what is waiting. Then everything there is deleted.</p>{{end}}
-  <p>Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made{{if $.Letterbox}}, and what people sent,{{end}} stays on this computer, and you can put it online again.</p>
+  <p id="down">Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made{{if $.Letterbox}}, and what people sent,{{end}} stays on this computer, and you can put it online again.</p>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit" class="btn-danger">Take it down</button></form></details>
 {{template "pages-disconnect" .}}
 
@@ -170,8 +170,8 @@
   <button type="submit" class="btn-text">{{if .WhileClosed}}Do not look while Quilzo is closed{{else}}Look while it is closed too{{end}}</button></p>
 </form>{{end}}{{end}}{{end}}
 
-{{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more" id="lock"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
-  <p>What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
+{{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p id="lock">What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
   {{if .OldLock}}<p class="notice">The lock is more than a year old. A new one costs nothing and is made at once.</p>{{end}}
   <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="renew" class="btn-tonal">Renew the lock</button></form>
   <h3>My computer or a copy of it was stolen</h3>

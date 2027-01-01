@@ -66,7 +66,7 @@
 <p><code>{{.FeedURL}}</code></p>
 <p class="hint">It shows when each booking is and for what, never who: that stays here.{{if alone}} New bookings can take half a day to show in your calendar. Who booked is in Quilzo.{{end}}</p>
 </section>{{end}}{{end}}
-{{define "bookings-here"}}{{if .CanAdd}}{{with .Add}}<details{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
+{{define "bookings-here"}}{{if .CanAdd}}{{with .Add}}<details class="pages-more"{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="add"><input type="hidden" name="once" value="{{.Once}}">
 <p class="hint">For somebody who rang, or who asked you in person. The time is then taken on the site too.</p>
@@ -86,7 +86,7 @@
 <textarea id="add-note" name="note" rows="2" maxlength="1000"{{template "bad-box" (.At "add-note")}}>{{.Note}}</textarea>
 <div class="auto-controls"><button type="submit">Add the booking</button></div>
 </form></details>{{end}}
-{{with .Block}}<details{{if .Faults}} open{{end}}><summary>Block a time<span class="chev">{{icon "expand_more"}}</span></summary>
+{{with .Block}}<details class="pages-more"{{if .Faults}} open{{end}}><summary>Block a time<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="block">
 <p class="hint">For the dentist, or a job away from the shop. Nobody can book it, and nobody sees why. {{if not alone}}For a holiday of several days, write them once under <a href="/found">Get found</a>: your page then says that you are closed, too.{{end}}</p>

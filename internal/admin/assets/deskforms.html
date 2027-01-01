@@ -22,7 +22,7 @@
 <ul class="desk-messages">{{range .Before}}{{template "desk-message" (dict "M" . "Here" $.Here)}}{{end}}</ul>{{end}}
 {{if and .Forms (not .Total) (not .Query)}}<section class="emptystate"><h2>Nobody has written yet</h2><p>What people write in a form of your web app comes here.</p></section>{{end}}
 {{template "paging" .}}
-{{if .JunkCount}}<details><summary>Probably junk ({{.JunkCount}})<span class="chev">{{icon "expand_more"}}</span></summary>
+{{if .JunkCount}}<details class="pages-more"><summary>Probably junk ({{.JunkCount}})<span class="chev">{{icon "expand_more"}}</span></summary>
 <p class="hint">Look now and then whether a real one is among them.{{if .JunkMore}} These are the newest {{len .Junk}}.{{end}}</p>
 <form method="post" action="/forms/submission/delete"><input type="hidden" name="back" value="{{.Here}}"><button type="submit" name="junk" value="all" class="btn-outlined">Delete all the junk</button></form>
 <ul class="desk-messages">{{range .Junk}}{{template "desk-message" (dict "M" . "Here" $.Here)}}{{end}}</ul></details>{{end}}
@@ -45,8 +45,8 @@
     </div></li>{{end}}{{end}}
 </ul>
 {{end}}
-<details id="make"{{if not .Forms}} open{{end}}><summary>{{if .Forms}}Make a form, or add a question to one{{else}}Make a form{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
-<form method="post" action="/forms/save" class="param-form">
+<details class="pages-more"{{if not .Forms}} open{{end}}><summary>{{if .Forms}}Make a form, or add a question to one{{else}}Make a form{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/forms/save" class="param-form" id="make">
   {{if .Forms}}<label for="f-name">Which form</label>
   <select id="f-name" name="form"><option value="">A new one</option>{{range .Forms}}{{if not .Gone}}<option value="{{.Name}}"{{if .On}} selected{{end}}>Add a question to “{{.Title}}”</option>{{end}}{{end}}</select>{{end}}
   <label for="f-label">The title people see{{if .Forms}}, for a new one{{end}}</label>
@@ -66,7 +66,7 @@
 </form>
 <p class="hint">Then put it on a page: open <a href="/">Pages</a>, press the three dots beside the page, then “Its form”, and choose it. People online see it once you have published and sent it.</p>
 </details>
-{{if and .CanErase .Forms}}<details><summary>Delete every message of a form<span class="chev">{{icon "expand_more"}}</span></summary>
+{{if and .CanErase .Forms}}<details class="pages-more"><summary>Delete every message of a form<span class="chev">{{icon "expand_more"}}</span></summary>
 <p>This cannot be undone.{{if .Online}} Online the locked copies go with the next look.{{end}}</p>
 {{range .Forms}}{{if not .Gone}}<form method="post" action="/forms/purge" class="inline"><input type="hidden" name="form" value="{{.Name}}">
   <span class="pair check"><input id="p-{{.Name}}" type="checkbox" name="confirm" value="{{.Name}}" required> <label for="p-{{.Name}}">Yes, every message of “{{.Title}}”{{template "req"}}</label></span>
@@ -81,7 +81,7 @@
   {{with .Junk}}<p class="hint">Why this is probably junk: {{.}}</p>{{end}}
   {{if .Answers}}<dl>{{$m := .}}{{range .Answers}}<dt>{{.Label}}{{if .Also}} <span class="hint">(also sent, and not a question on the form now)</span>{{end}}</dt>
     <dd>{{if .Private}}<details><summary>Private. Press to read it<span class="chev">{{icon "expand_more"}}</span></summary>{{.Says}}</details>{{else}}{{.Says}}{{end}}{{if .File}} <a href="/forms/file?form={{$m.Form}}&amp;id={{$m.ID}}&amp;field={{.File}}" download>Download<span class="visually-hidden"> {{.Label}}</span></a>{{end}}</dd>{{end}}</dl>
-  {{else}}<p>Nothing was written in it.</p>{{end}}
+  {{else if not .Who}}<p>Nothing was written in it.</p>{{end}}
   <div class="actions">{{with .Reply}}<a class="btn tonal" href="{{.}}">Write back</a>{{end}}
     <form method="post" action="/forms/submission/delete"><input type="hidden" name="form" value="{{.Form}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{$here}}">
       <button type="submit" class="btn-text">Delete<span class="visually-hidden"> the message {{with .Who}}of {{.}} {{end}}from {{ago .At}}</span></button></form></div>

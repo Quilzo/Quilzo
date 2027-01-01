@@ -68,6 +68,7 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, p principal, d
 		data["Views"], data["Visits"] = sum.Views, sum.Visitors
 		bars, peak := barsOf(list, "page opened", "pages opened")
 		data["Bars"], data["Peak"] = bars, peak
+		data["From"], data["Until"] = shortDate(list[0].Date), shortDate(list[len(list)-1].Date)
 		var said []visitDay
 		for _, d := range list {
 			if at, err := time.Parse(time.DateOnly, d.Date); err == nil && d.Views+d.Visitors > 0 {
@@ -210,13 +211,39 @@ func barsOf(list []analytics.Day, one, many string) ([]bar, int) {
 	for i, d := range list {
 		label := d.Date
 		if one != "" {
-			if at, err := time.Parse(time.DateOnly, d.Date); err == nil {
-				label = at.Format("2 January")
-			}
-			label += ": " + counted(d.Views, one, many)
+			label = shortDate(label) + ": " + counted(d.Views, one, many)
 		}
 		h := float64(d.Views) / float64(peak) * (height - 4)
 		bars = append(bars, bar{X: float64(i)*step + 1, Y: height - h, H: h, W: step - 2, Label: label, Views: d.Views})
 	}
 	return bars, peak
+}
+
+// shortDate is a day as it is counted, said as people say it.
+func shortDate(date string) string {
+	if at, err := time.Parse(time.DateOnly, date); err == nil {
+		return at.Format("2 January")
+	}
+	return date
+}
+
+// pageChoice is a page a printed code can open.
+type pageChoice struct {
+	At, Says string
+	On       bool
+}
+
+// pageChoices are the pages people can open, the first page first, and after
+// them where this code leads when that is none of them.
+func pageChoices(pages []string, now string) []pageChoice {
+	out := []pageChoice{{At: "/", Says: pageVisited("/"), On: now == "/"}}
+	for _, name := range pages {
+		if at := "/" + name; name != "index" {
+			out = append(out, pageChoice{At: at, Says: pageVisited(at), On: at == now})
+		}
+	}
+	if now != "" && !slices.ContainsFunc(out, func(c pageChoice) bool { return c.On }) {
+		out = append(out, pageChoice{At: now, Says: now, On: true})
+	}
+	return out
 }
