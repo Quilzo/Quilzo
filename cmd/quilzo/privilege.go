@@ -947,6 +947,23 @@ var commandNeeds = map[string]need{
 	// script on a writable origin. Deciding to open that at all is the
 	// operator act, so it is held to the same bar as opening the admin.
 	"studio": {action: auth.ActPublish},
+	// Where a web app is online, and what came of it there. Everything that
+	// changes that only writes down a wish, which waits for the person's press
+	// in the window, so an author may ask (onlinecmd.go).
+	"online":        {action: auth.ActView},
+	"online status": {action: auth.ActView},
+	"online look":   {action: auth.ActEditDraft},
+	"online fetch": {why: "brings what waits online to this computer, as the window does by itself, and says how " +
+		"many. Windows starts it every quarter of an hour while nobody is there to hold a key, and it shows " +
+		"nobody what people wrote"},
+	"online test":   {action: auth.ActEditDraft},
+	"online put":    {action: auth.ActEditDraft},
+	"online back":   {action: auth.ActEditDraft},
+	"online down":   {action: auth.ActEditDraft},
+	"online auto":   {action: auth.ActEditDraft},
+	"online pause":  {action: auth.ActEditDraft},
+	"online resume": {action: auth.ActEditDraft},
+	"online backup": {action: auth.ActEditDraft},
 	// Starting the machine interface, or listing what it offers, is a
 	// reader's, as the same token at /mcp is: every operation is authorised
 	// when it is called (buildMCP), and that is the control. Asked for
@@ -1538,9 +1555,18 @@ func authoriseCommand(root, cmd string, args []string) error {
 	if n.action == "" {
 		return nil
 	}
-	// A server started by the account the store belongs to (need.server).
+	// A server started by the account the store belongs to (need.server). A web
+	// app that opens in the Quilzo window has that window for its server:
+	// another gives whoever starts it an administrator's way in, or shows them
+	// what people wrote, and a model with a shell starts one as easily as a
+	// person. The site itself is what anybody may see.
 	if n.server && startedByStoreOwner(root) {
-		return nil
+		if cmd == "site" || !openedInWindow(root) || cmd == "studio" && startedByWindow() {
+			return nil
+		}
+		if c := resolveCaller(root, tokenFromArgs(args)); !c.Verified || !c.Role.AtLeast(auth.RoleAdmin) {
+			return errBlocked{errAsksWindow{windowIsServer}}
+		}
 	}
 	// The bootstrap, and the only way out of a chicken and egg that otherwise
 	// bricks the store on the first grant.
@@ -1558,7 +1584,11 @@ func authoriseCommand(root, cmd string, args []string) error {
 	// was in before the grant. And it closes permanently the moment any token
 	// exists, rather than staying open as a mode somebody has to remember to
 	// turn off.
-	if n.action == auth.ActToken && bootstrapIssue(root, cmd, args) {
+	//
+	// Not where the web app opens in the Quilzo window: the administrator
+	// there has a way in, and the first program to ask would be given a key
+	// that does all the person can (commandkey.go).
+	if n.action == auth.ActToken && !openedInWindow(root) && bootstrapIssue(root, cmd, args) {
 		return nil
 	}
 	// Asking a command for help must not require the authority to run it,
@@ -1598,6 +1628,9 @@ func authoriseCommand(root, cmd string, args []string) error {
 			if errors.As(err, &u) {
 				err = errBlocked{u.named(sub)}
 			}
+			if openedInWindow(root) {
+				err = asTheWindow(root, sub, caller, err)
+			}
 			if help {
 				// Not a refusal on the record: nothing was attempted. The
 				// reason goes with it, so whoever asked can tell help from
@@ -1606,6 +1639,9 @@ func authoriseCommand(root, cmd string, args []string) error {
 			}
 			record(root, caller.auditRecord(sub, resource, audit.Denied,
 				map[string]string{"reason": "authorisation"}))
+			if openedInWindow(root) {
+				return err
+			}
 			if n.server {
 				return fmt.Errorf("%w\n%s", err, storeOwnerHint(root))
 			}
@@ -1618,6 +1654,13 @@ func authoriseCommand(root, cmd string, args []string) error {
 			}
 			return err
 		}
+	}
+	if err := windowKeeps(root, cmd, args, caller); err != nil {
+		if help {
+			return fmt.Errorf("%w, so it was not run: %v", errHelpOnly, err)
+		}
+		record(root, caller.auditRecord(sub, resources[0], audit.Denied, map[string]string{"reason": "window"}))
+		return err
 	}
 	return nil
 }
@@ -1853,7 +1896,7 @@ var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
 	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree",
-	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list"}
+	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list", "online": "status"}
 
 // layoutHint is said after a refusal to write a layout.
 const layoutHint = "a layout is the markup every page that names it renders through, " +

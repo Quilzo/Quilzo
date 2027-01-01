@@ -262,6 +262,14 @@ func resolveCaller(root, explicitToken string) *Caller {
 	}, *tok)
 }
 
+// look reads the key once more, so that one revoked, run out or narrowed since
+// counts as it does now, and one made since is known.
+func (c *Caller) look(root string) {
+	now := resolveCaller(root, "")
+	c.Name, c.Role, c.Scope, c.Limits, c.Kind = now.Name, now.Role, now.Scope, now.Limits, now.Kind
+	c.Verified, c.Why, c.Credential, c.Actor, c.Model = now.Verified, now.Why, now.Credential, now.Actor, now.Model
+}
+
 // withActor is a token's caller with the agent acting for its person, when
 // one is: recorded as that agent acting, whatever surface it came in by.
 func withActor(c *Caller, tok auth.Token) *Caller {
