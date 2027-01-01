@@ -83,7 +83,7 @@ func sampleAmong(now, came []any) string {
 	if _, words := came[0].(string); words {
 		for i, v := range now {
 			s, _ := v.(string)
-			if slices.Equal(now, came) || i < len(came) && s == came[i] && strings.Contains(s, " ") && !means[s] {
+			if !means[s] && (slices.Equal(now, came) || i < len(came) && s == came[i] && strings.Contains(s, " ")) {
 				return s
 			}
 		}
@@ -100,7 +100,7 @@ func sampleAmong(now, came []any) string {
 	}
 	for _, v := range now {
 		line, _ := v.(map[string]any)
-		starts, example := "", ""
+		starts, example, meant := "", "", true
 		for _, field := range byReading(line) {
 			walk("", line[field], func(_, s string) {
 				if starts == "" && field != "icon" {
@@ -109,12 +109,13 @@ func sampleAmong(now, came []any) string {
 				if example == "" && said[s] {
 					example = s
 				}
+				meant = meant && means[s]
 			})
 		}
 		if example != "" {
 			return example
 		}
-		if slices.ContainsFunc(came, func(c any) bool { return sameLine(line, c) }) {
+		if !meant && slices.ContainsFunc(came, func(c any) bool { return sameLine(line, c) }) {
 			return starts
 		}
 	}

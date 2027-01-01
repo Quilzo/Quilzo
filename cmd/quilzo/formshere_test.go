@@ -5,7 +5,6 @@ package main
 
 import (
 	"html"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -67,32 +66,52 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 		}
 		asks(k[1])
 	}
+
+	// Every part they are offered, added and left as it came: the example in
+	// it is named before it is published, and not once its words are theirs.
 	r.press("/build", url.Values{"kind": {"business"}, "name": {"Momo House"}, "replace": {"1"}})
+	if _, _, page := r.get("/review"); strings.Contains(wordsIn(page), stillAnExample) {
+		t.Errorf("a beginning is said to hold an example: %.700s", wordsIn(page))
+	}
 	_, _, page = r.get("/change?page=index")
+	offered := 0
 	for _, kind := range section.Names() {
 		if !strings.Contains(page, `data-kind="`+kind+`"`) {
 			continue
 		}
-		t.Logf("SAY %s", kind)
+		offered++
 		if !r.sends("/change", url.Values{"page": {"index"}, "do": {"add"}, "kind": {kind}}) {
 			t.Errorf("%s cannot be added", kind)
 		}
 	}
-	code, said := r.publish(nil)
-	t.Logf("SAY publish %d %.900s", code, said)
+	if offered < 20 {
+		t.Errorf("only %d parts are offered", offered)
+	}
+	_, _, page = r.get("/review")
+	said := wordsIn(page)
+	for _, want := range []string{stillAnExample, "it says “Something happened”", "it says “What this table is of.”", "I read what is said above"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("it does not say %q: %.900s", want, said)
+		}
+	}
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		t.Errorf("%d %.500s", code, said)
+	}
 	asks("every part")
 	v.readsAll("every part")
-	_, _, body := v.get("/")
-	t.Logf("SAY %.3000s", wordsIn(body))
+
 	// Sent by a program all the same, it is told that there is nothing here.
 	for _, to := range []string{"/form/contact", "/book/table", "/book/cancel", "/newsletter/subscribe", "/board/guests"} {
 		res, err := v.client.PostForm(v.origin+to, url.Values{"email": {"sita@example.com"}, "message": {"Hello"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, _ := io.ReadAll(res.Body)
 		_ = res.Body.Close()
-		t.Logf("SAY %s %d %.300s", to, res.StatusCode, wordsIn(string(b)))
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s answers %d", to, res.StatusCode)
+		}
 	}
 	r.end(t)
 }
+
+const stillAnExample = "Some words on your pages are still an example."
