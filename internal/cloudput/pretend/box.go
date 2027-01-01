@@ -843,7 +843,8 @@ func (b *Box) sweepDue() {
 	})
 	maps.DeleteFunc(b.Books, func(_ string, x *letterbox.Booked) bool {
 		over := x.Until * 1000
-		return over < ms-keptFetched && x.N <= b.Safe || over < old
+		// It stays at least as long as its letter.
+		return (over < ms-keptFetched && x.N <= b.Safe || over < old) && b.letter(x.ID) == nil
 	})
 	b.Erased = slices.DeleteFunc(b.Erased, func(e Erased) bool { return e.N <= old })
 	before := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.DateOnly) }

@@ -712,7 +712,10 @@ export class Letterbox extends DurableObject {
           this.rows(`DELETE ${unread}`, this.safe(), old, seconds);
           this.keep("late", (this.s.late ?? 0) + late);
         }
-        this.rows("DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)", seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
+        // A booking stays at least as long as its letter, which does not say
+        // on its own what became of the time.
+        this.rows(`DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)
+          AND NOT EXISTS (SELECT 1 FROM slip WHERE slip.id = book.id)`, seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
         this.rows("DELETE FROM gone WHERE n <= ?", old);
         this.rows("DELETE FROM src WHERE day < ?", isoDay(now - MARKS));
         this.rows("DELETE FROM seen WHERE day < ?", isoDay(old));

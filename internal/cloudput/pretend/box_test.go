@@ -80,6 +80,29 @@ func TestThePretendLetterboxForgets(t *testing.T) {
 	}
 }
 
+// A computer that comes late, and a second one after it: the booking was over
+// long ago and stays as long as its letter.
+func TestThePretendLetterboxKeepsABookingWithItsLetter(t *testing.T) {
+	_, b, v, c, pass := aBox(t)
+	_, made := v.Book("cut", time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC).Unix(), nil)
+	pass(20 * day)
+	for range 3 {
+		got, err := c.Call(t.Context(), letterbox.Ask{})
+		if err != nil || len(got.Letters) != 1 || len(got.Books) != 1 || got.Books[0].Number != made.Number {
+			t.Fatalf("%+v: %v", got, err)
+		}
+		pass(time.Second)
+		if _, err := c.Call(t.Context(), letterbox.Ask{Since: got.Last}); err != nil {
+			t.Fatal(err)
+		}
+		pass(day)
+	}
+	pass(13 * day)
+	if _, err := c.Call(t.Context(), letterbox.Ask{}); err != nil || len(b.Books)+len(b.Letters) != 0 {
+		t.Errorf("%d bookings and %d letters are left: %v", len(b.Books), len(b.Letters), err)
+	}
+}
+
 func TestThePretendLetterboxTakesSoMuch(t *testing.T) {
 	sky, b, v, c, pass := aBox(t)
 	v.From = "2001:db8:1:2:3::4"
