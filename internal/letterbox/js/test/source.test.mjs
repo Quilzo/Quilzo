@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
+import { FIRST, PARTED, WRITE, partScript } from "./browser.mjs";
 import { PLAIN, WHOLE } from "./runtime.mjs";
 
 const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
-const box = read("box.js"), page = read("bring.js") + read("page.js");
+const scripts = ["page.js", "write.js", ...PARTED.map((name) => name + "-page.js")];
+const box = read("box.js"), page = read("bring.js") + scripts.map(read).join("\n");
 const code = (text) => text.replace(/^\s*\/\/.*$/gm, "");
 
 const PARTS = WHOLE.filter((name) => !PLAIN.includes(name));
@@ -23,10 +25,20 @@ function body(text, at) {
   throw new Error("the brackets do not close");
 }
 
-test("the page's script is at most 12 KB packed", (t) => {
-  const size = gzipSync(page, { level: 9 }).length;
-  t.diagnostic(`${size} bytes packed, ${page.length} as it is written`);
-  assert.ok(size <= 12 * 1024, `${size} bytes`);
+test("what every page brings is at most 2 KB packed, and each other script 12 KB", (t) => {
+  for (const [name, text, most] of [["every page", FIRST, 2048], ["one that somebody writes on", WRITE, 12288], ...PARTED.map((name) => [name, partScript(name), 12288])]) {
+    const size = gzipSync(text, { level: 9 }).length;
+    t.diagnostic(`${name}: ${size} bytes packed, ${text.length} as it is served`);
+    assert.ok(size <= most, `${name}: ${size} bytes`);
+  }
+});
+
+test("no text in a script goes over a line, since each line is served without what stands before it", () => {
+  for (const name of ["bring.js", ...scripts]) {
+    // What is in brackets inside of a text has texts of its own, which are on
+    // one line as well, so every line has an even number of these.
+    for (const line of code(read(name)).split("\n")) assert.equal((line.replace(/\\./g, "").match(/`/g) ?? []).length % 2, 0, `${name}: ${line}`);
+  }
 });
 
 test("nothing waits between looking and writing", () => {

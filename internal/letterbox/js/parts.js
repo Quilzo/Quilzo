@@ -114,6 +114,13 @@ const sides = (box) => ({
 export class Letterbox extends Bare {
   static parts = [people, shelves, doors, text, letters, ask, money, bell, later, sides];
   static shared = shared;
+
+  // A part may leave a line to a page open (ctx.acceptWebSocket), on which it
+  // tells and never listens: who says something there is cut off. The letterbox
+  // sleeps meanwhile, and what it has to know of a line stands with the line.
+  webSocketMessage(line) {
+    line.close(1008, "this line only tells");
+  }
 }
 
 export default front(LONGER);

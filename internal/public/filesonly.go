@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/search"
@@ -53,10 +54,10 @@ func (st *Site) withoutAnswers(body any) (any, []string) {
 	for _, s := range sections {
 		sec, _ := s.(map[string]any)
 		why := ""
-		for kind, part := range online {
-			if part.section && sec[kind] != nil && !(st.takes(kind) && st.canBook(s)) {
+		for _, part := range online {
+			if part.section && sec[part.name] != nil && !(st.takes(part.name) && st.canBook(s)) {
 				why = part.called
-				reach = reach || kind == "booking"
+				reach = reach || part.name == "booking"
 			}
 		}
 		if ask, _ := sec["ask"].(map[string]any); ask != nil {
@@ -74,7 +75,8 @@ func (st *Site) withoutAnswers(body any) (any, []string) {
 	form = strings.TrimSpace(form)
 	stays := st.takes("form") && st.openForm(form) != nil
 	if form != "" && !stays {
-		called := online["form"].called
+		line, _ := lineOf("form")
+		called := line.called
 		if st.takes("form") {
 			called += ", which is closed"
 		}
@@ -310,6 +312,18 @@ func (st *Site) ForFiles() (Files, error) {
 		return Files{}, fmt.Errorf("the page for a wrong address could not be made: %d, %v", status, err)
 	}
 	files["404.html"] = missing
+	if st.Letterbox != nil {
+		more, err := st.partFiles()
+		if err != nil {
+			return Files{}, err
+		}
+		for name, body := range more {
+			if _, have := files[name]; have {
+				return Files{}, fmt.Errorf("a part of the web app wants to write %s, which is a page", name)
+			}
+			files[name] = body
+		}
+	}
 	out := Files{Files: files, Headers: st.fileHeaders(handler)}
 	st.fileRedirects(&out)
 	out.boxes()
@@ -380,12 +394,16 @@ func (st *Site) fileHeaders(h http.Handler) string {
 	// A component's frame is a page of this site's own, shown inside one.
 	fmt.Fprintf(&b, "%s*\n  ! Content-Security-Policy\n  Content-Security-Policy: frame-ancestors 'self'; sandbox allow-scripts\n", componentPath)
 	// Named by what is in them, so they never change.
-	b.WriteString("/media/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+	b.WriteString("/media/*\n  Cache-Control: " + forGood + "\n")
 	b.WriteString("/ask/*\n  X-Robots-Tag: noindex\n")
 	if st.Letterbox != nil {
 		// Kept on a device, it would say that there is internet where there
 		// is none.
 		b.WriteString(herePath + "\n  Cache-Control: no-store\n")
+		for _, s := range js.Scripts() {
+			b.WriteString(s.Path + "\n  Cache-Control: " + forGood + "\n")
+		}
+		b.WriteString(st.partHeaders())
 	}
 	return b.String()
 }
@@ -454,8 +472,13 @@ func (st *Site) fileRoutes(pages map[string]any, src render.Sources) ([]route, e
 	}
 	if st.Letterbox != nil {
 		out = append(out, route{path: herePath, file: herePath[1:], required: true},
-			route{path: lockPath, file: lockPath[1:], required: true},
-			route{path: BookingPath, file: bookingPage + "/index.html", required: true})
+			route{path: lockPath, file: lockPath[1:], required: true})
+		for _, p := range st.ownPages() {
+			out = append(out, route{path: p.At, file: p.At[1:] + "/index.html", required: true})
+		}
+		for _, s := range js.Scripts() {
+			out = append(out, route{path: s.Path, file: s.Path[1:], required: true})
+		}
 	}
 	return out, nil
 }

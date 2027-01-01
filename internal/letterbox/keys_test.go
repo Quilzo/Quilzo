@@ -198,8 +198,9 @@ func TestAFileOfKeysThatIsNotWholeSaysSo(t *testing.T) {
 		}
 		said[err.Error()] = true
 	}
-	if len(said) != 4 {
-		t.Errorf("four faults are told apart by %d texts", len(said))
+	// Two of them are keys of another version.
+	if len(said) != 3 {
+		t.Errorf("three faults are told apart by %d texts", len(said))
 	}
 	for i := 0; i < len(whole); i += 7 {
 		if read(whole[:i], "me") == nil {

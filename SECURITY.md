@@ -67,6 +67,10 @@ nothing leaves it unless you asked for that.
   booked and for what, and how often a page was opened. Whoever takes over the Cloudflare account
   can change the pages, and could then read what is written from that moment on. Turn on sign-in
   in two steps there.
+- **There are two locks on each message, and two signatures on each order.** One of each holds
+  also against a quantum computer (ML-KEM-1024 and ML-DSA-87), and the other is P-384, so both
+  have to be broken. Two things follow rules that others made, and use P-256 alone: signing in
+  with a passkey, and the signature a browser maker wants before it rings a device.
 - **Only the computer can empty or change the letterbox.** Each of its orders is signed, and an
   order that is sent a second time is refused. Nothing goes online, comes down or is cancelled
   for a command or a model before the person presses Yes in the window.

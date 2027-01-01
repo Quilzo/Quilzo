@@ -14,7 +14,7 @@ var (
 	// page fetches it when somebody begins to write (bring.js).
 	//go:embed kem.js
 	Lock string
-	// Bring fetches Lock, and stands in the page before its script.
+	// Bring fetches Lock, and stands before the script that sends (write.js).
 	//go:embed bring.js
 	Bring string
 

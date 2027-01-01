@@ -1003,8 +1003,9 @@ func TestAModelIsToldWhatDoesNotAnswer(t *testing.T) {
 	if strings.Contains(a.Request(), "Nothing else there answers") {
 		t.Error("it is said of a site that answers")
 	}
-	a.Facts.OnlyPages = true
-	for _, want := range []string{"Nothing else there answers: no account", "a form, whose messages come to this computer", "and not by yourself"} {
+	a.Facts.Online = &Online{Works: []string{"a form, whose messages come to this computer", "booking a time"}, Not: []string{"comments", "a chatbot"}}
+	for _, want := range []string{"Nothing else there answers. These do not work online yet: comments; a chatbot; work done by itself.\n",
+		"- a form, whose messages come to this computer.\n- booking a time.\n", "Add one only when the person asks for it"} {
 		if !strings.Contains(a.Request(), want) {
 			t.Errorf("it is not told %q", want)
 		}

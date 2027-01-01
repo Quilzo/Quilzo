@@ -66,18 +66,27 @@ type Facts struct {
 	Rules string
 	// MayInstall says the person may add building blocks to the site.
 	MayInstall bool
-	// OnlyPages says that what goes online from here is finished pages with a
-	// letterbox beside them, which takes messages and bookings and nothing
-	// else.
-	OnlyPages bool
+	// Online is what works where what goes online from here is finished pages
+	// with a letterbox beside them, and nil for a site that a server answers.
+	Online *Online
 }
 
-// onlyPages is said where that is so. A model that does not know it offers a
-// newsletter that reaches nobody, and the person finds out from a customer.
-const onlyPages = `What goes online from here is finished pages, and a letterbox beside them. Two things there reach the owner: a form, whose messages come to this computer, and booking a time, which the owner sets up under Bookings. Add a form when the person asks for one, or says yes when you ask whether people should be able to write to them, and not by yourself. A form never asks for a file, a card number, a password or anybody's health.
-Nothing else there answers: no account, sign-in, chatbot, newsletter, comment, review, file sent in, deposit, or work done by itself works online yet. Do not add or offer one, and put none of them in a package. Where people would need one, put the owner's telephone number or email address on the page as a link they press (tel: or mailto:), and say in a sentence why.
+// Online is what such a web app can have once it is online, and what it cannot
+// have yet, each in words that go on after "such as".
+type Online struct{ Works, Not []string }
+
+// says is that in a request. A model that does not know it offers a newsletter
+// that reaches nobody, and the person finds out from a customer.
+func (o *Online) says() string {
+	out := "What goes online from here is finished pages, and a letterbox beside them. These work there. Add one only when the person asks for it, or says yes when you ask:\n"
+	for _, w := range o.Works {
+		out += "- " + w + ".\n"
+	}
+	return out + "Nothing else there answers. These do not work online yet: " + strings.Join(append(slices.Clone(o.Not), "work done by itself"), "; ") + `.
+Do not add or offer one, and put none of them in a package. Where people would need one, put the owner's telephone number or email address on the page as a link they press (tel: or mailto:), and say in a sentence why.
 
 `
+}
 
 // SystemPrompt is the rules, for a site that draws these kinds of section.
 func SystemPrompt(kinds []section.Kind) string {
@@ -202,8 +211,8 @@ func (a Ask) Request() string {
 	if a.Facts.Rules != "" {
 		b.WriteString(a.Facts.Rules + "\n\n")
 	}
-	if a.Facts.OnlyPages {
-		b.WriteString(onlyPages)
+	if o := a.Facts.Online; o != nil {
+		b.WriteString(o.says())
 	}
 	b.WriteString(abilities(a.Facts.Abilities))
 	b.WriteString(skillLines(a.Facts.Skills))

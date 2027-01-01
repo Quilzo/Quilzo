@@ -1,0 +1,13 @@
+{{/* What else a web app can have online (onlinecards.go). */}}
+{{define "online-switch"}}<div class="pages-so"><div><strong>{{.Label}}</strong>{{with .Costs}} <span class="tag">{{.}}</span>{{end}}
+  <p class="hint">{{if .Bad}}{{.Bad}}{{else}}{{with .First}}{{.}} {{end}}{{with .Says}}{{.}} {{end}}{{if and .On .There}}Online.{{else if .On}}It goes online with your pages.{{else}}Not online.{{end}}{{end}}</p></div>
+  {{if .First}}{{with .At}}<a class="btn btn-text" href="{{.}}">Go there</a>{{end}}{{else if not .Bad}}<form method="post" action="/online/do">
+  <input type="hidden" name="do" value="switch"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}">
+  <button type="submit" class="btn-text">{{if .On}}Turn it off{{else}}Turn it on{{end}}<span class="sr">: {{.Label}}</span></button></form>{{end}}</div>{{end}}
+
+{{define "online-cards"}}<h2>What people can do there</h2>
+{{range .}}{{if .Rare}}<details class="pages-more"><summary>{{.Title}}<span class="chev">{{icon "expand_more"}}</span></summary>
+{{range .Switches}}{{template "online-switch" .}}{{end}}</details>
+{{else}}<section class="card"><h3>{{.Title}}</h3>
+{{range .Switches}}{{template "online-switch" .}}{{end}}</section>{{end}}
+{{end}}{{end}}

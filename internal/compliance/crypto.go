@@ -145,12 +145,12 @@ func Inventory() []Algorithm {
 		},
 		{
 			Name: "ECDSA over P-256/384/521", Package: "crypto/ecdsa, crypto/elliptic",
-			Purpose: "verifying ID tokens, CI jobs' identity tokens and DPoP proofs; " +
+			Purpose: "verifying ID tokens, CI jobs' identity tokens, DPoP proofs and passkeys; " +
 				"signing DPoP proofs with a program's own key; signing a Web Push " +
 				"message's VAPID token (RFC 8292) with the site's own P-256 key; one of " +
 				"the two signatures on what this computer asks the letterbox of a web " +
 				"app that is online, with P-384",
-			Where: "oidc, federate, dpop, webpush, letterbox", Use: Generated, Quantum: Broken,
+			Where: "oidc, federate, dpop, webauthn, webpush, letterbox", Use: Generated, Quantum: Broken,
 			Note: "Verified for identity tokens and proofs of possession. Generated " +
 				"only on a program's side: `quilzo token keygen` makes a P-256 key that " +
 				"stays with the program, and `quilzo token proof` signs a DPoP proof " +
@@ -158,7 +158,8 @@ func Inventory() []Algorithm {
 				"because ES256 is what DPoP clients and libraries implement. With " +
 				"app.push on, the site makes one P-256 key (push.key, readable by the " +
 				"store's owner only) and signs each send's VAPID token with it, ES256 " +
-				"because that is what every browser's push service verifies. The " +
+				"because that is what every browser's push service verifies. Most " +
+				"telephones make passkeys of no other kind than ES256. The " +
 				"letterbox wants ML-DSA-87 beside P-384, so a break in either one " +
 				"forges no question.",
 		},

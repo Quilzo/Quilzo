@@ -142,7 +142,7 @@ func Seal(k *Keys, a About, plain []byte) ([]byte, error) {
 // wrote it wrote both.
 func Open(k *Keys, a About, sealed []byte) ([]byte, error) {
 	words, err := a.words()
-	if err != nil || !isSealedLen(len(sealed)) || sealed[0] != lockKind {
+	if err != nil || !IsSealedLen(len(sealed)) || sealed[0] != lockKind {
 		return nil, ErrLocked
 	}
 	n := keyOf(sealed)
@@ -188,9 +188,9 @@ func hasCode(plain []byte, hash string) bool {
 // keyOf is the number of the key that a locked letter names.
 func keyOf(sealed []byte) uint32 { return binary.BigEndian.Uint32(sealed[1:5]) }
 
-// isSealedLen says whether a locked letter can be that long: there are seven
+// IsSealedLen says whether a locked letter can be that long: there are seven
 // sizes.
-func isSealedLen(n int) bool {
+func IsSealedLen(n int) bool {
 	for full := leastLetter; full <= mostLetter; full *= 2 {
 		if n == full+Over {
 			return true

@@ -668,7 +668,7 @@ func TestAConversationKeepsToPagesAlone(t *testing.T) {
 		return slices.ContainsFunc(a.Abilities(by, false), func(x buildchat.Ability) bool { return x.Do == op })
 	}
 	a := assistHooks(root, s, "templates")
-	if !has(a, "site_analytics") || !has(a, "check_accessibility") || a.Facts().OnlyPages {
+	if !has(a, "site_analytics") || !has(a, "check_accessibility") || a.Facts().Online != nil {
 		t.Fatal("a server's conversation lost something")
 	}
 	aboutPagesAlone(a)
@@ -680,7 +680,7 @@ func TestAConversationKeepsToPagesAlone(t *testing.T) {
 			t.Errorf("there is no %s to leave out", op)
 		}
 	}
-	if !has(a, "check_accessibility") || !has(a, "business_set") || !a.Facts().OnlyPages {
+	if !has(a, "check_accessibility") || !has(a, "business_set") || a.Facts().Online == nil || len(a.Facts().Online.Works) < 2 {
 		t.Error("and it lost what does work")
 	}
 }

@@ -35,7 +35,15 @@ export const part = (box) => {
         return { ok: true };
       },
     },
-    raw: { "/1/bell-rope": async (request, at) => new Response(JSON.stringify({ method: request.method, origin: at.origin, cookie: at.cookie })) },
+    raw: {
+      "/1/bell-rope": async (request, at) => new Response(JSON.stringify({ method: request.method, origin: at.origin, cookie: at.cookie })),
+      "/1/line": async (request, at) => {
+        const { 0: theirs, 1: ours } = new WebSocketPair();
+        box.ctx.acceptWebSocket(ours);
+        ours.serializeAttachment({ who: at.cookie });
+        return new Response(null, { status: 101, webSocket: theirs });
+      },
+    },
     async hello(asked, out, at) {
       out.tried = { place: at.place, day: at.day };
       fault("hello");
@@ -66,6 +74,10 @@ export const part = (box) => {
       undo: ({ id }, _, now) => (box.undo(id, "unpaid", now), {}),
       stand: ({ id }, _, now) => ({ stood: box.stand(id, now) }),
       wait: () => Promise.resolve({}),
+      tell() {
+        for (const line of box.ctx.getWebSockets()) line.send(line.deserializeAttachment().who);
+        return {};
+      },
     },
     told(out, now, asked) {
       fault("told");

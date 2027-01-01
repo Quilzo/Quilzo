@@ -55,6 +55,9 @@ type PagesOnline struct {
 	Published func(by Actor) (AfterPublish, error)
 	Stop      func()
 	Seen      func()
+
+	// Parts is what else the web app can have there (onlineparts.go).
+	Parts *OnlineParts
 }
 
 // AfterPublish is what becomes of something just published.
@@ -239,6 +242,7 @@ func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p princ
 	// A letterbox that is full, or that cannot be reached, has the page say how
 	// else somebody is reached: asked once, before the first one goes.
 	reach := s.reached()
+	data["Cards"] = s.onlineCards()
 	data["Reach"], data["To"], data["AskReach"] = reach, "online", reach.Can && !reach.Known() && s.takesAnswers()
 	working := now.Run != nil && !now.Run.Over
 	switch {
@@ -264,8 +268,13 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 	}
 	on, by := s.PagesOnline, p.actor()
 	v := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
-	var err error
+	var (
+		said string
+		err  error
+	)
 	switch v("do") {
+	case "switch":
+		said, err = s.pressSwitch(r.Context(), v("key"), v("on") == "1", by)
 	case "connect":
 		var at string
 		if at, err = on.Connect(by); err == nil && on.Browse != nil {
@@ -309,8 +318,11 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("that is not something this screen does")
 	}
 	to := "/online"
-	if err != nil {
+	switch {
+	case err != nil:
 		to += "?" + url.Values{"e": {asNotice(err.Error())}}.Encode()
+	case said != "":
+		to += "?" + url.Values{"m": {said}}.Encode()
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }

@@ -18,7 +18,13 @@ export const CHROME = process.env.QZ_CHROME;
 export const needsBrowser = CHROME && process.env.QZ_WORKERD ? {} : { skip: "QZ_CHROME and QZ_WORKERD do not say where the browser and the runtime are" };
 
 const file = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-export const SCRIPT = file("../bring.js") + file("../page.js");
+// The scripts as the program serves them: without the lines that are for whoever
+// reads them, and each at an address of its own (scripts.go).
+export const lean = (text) => text.split("\n").map((line) => line.trim()).filter((line) => line && (!line.startsWith("//") || line.startsWith("// SPDX-"))).join("\n") + "\n";
+export const FIRST = lean(file("../page.js")), WRITE = lean(file("../bring.js") + file("../write.js"));
+export const nameOf = (text) => `/qz-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.js`;
+export const PARTED = ["people", "side", "letters", "ask", "money", "bell"];
+export const partScript = (name) => lean(file(`../${name}-page.js`));
 const sumOf = (text) => "sha256-" + createHash("sha256").update(text).digest("base64");
 const styles = new URL("../../../starter/assets/", import.meta.url);
 const css = readdirSync(styles).filter((f) => f.endsWith(".css")).sort().map((f) => readFileSync(new URL(f, styles), "utf8")).join("\n");
@@ -57,6 +63,7 @@ export class App {
     const app = new App();
     t.after(() => app.end());
     app.pages = { "/contact": FORM, "/book": BOOK, "/booking": MINE, "/": "<h1>Hello</h1>", ...pages };
+    app.scripts = [FIRST, WRITE, ...PARTED.map(partScript)];
     app.asked = []; // what reached the letterbox's address
     app.rule = null; // what a test does to a question on its way
     app.site = await app.listen((req, res) => app.page(req, res));
@@ -78,6 +85,11 @@ export class App {
   page(req, res) {
     const { pathname } = new URL(req.url, this.site), body = this.pages[pathname];
     if (pathname === "/site.css") return res.writeHead(200, { "content-type": "text/css" }).end(css);
+    const script = this.scripts.find((text) => nameOf(text) === pathname);
+    if (script) {
+      this.fetched = [...(this.fetched ?? []), pathname];
+      return res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=31536000, immutable" }).end(script);
+    }
     if (pathname === "/qz-here.txt") return res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end("here\n");
     if (pathname === "/qz-lock.js") {
       this.locks = (this.locks ?? 0) + 1; // how often the lock was asked for
@@ -90,12 +102,16 @@ export class App {
       return this.carry(req, res);
     }
     if (body === undefined) return res.writeHead(404).end();
-    const data = JSON.stringify(this.data).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
+    if (pathname.endsWith(".js")) return res.writeHead(200, { "content-type": "text/javascript" }).end(body);
+    // A page names the scripts it has a use for, and its policy knows no others.
+    const kinds = [...body.matchAll(/ data-qz="([a-z]+)/g)].map((m) => m[1]), writes = / data-box="/.test(body) || kinds.some((k) => k !== "side");
+    const { v, at, homes } = this.data, names = [FIRST, ...(writes ? [WRITE] : []), ...kinds.map(partScript)].map(nameOf);
+    const data = JSON.stringify(writes ? this.data : { v, at, homes }).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy": `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src '${sumOf(SCRIPT)}' '${sumOf(source)}'; connect-src 'self' ${this.near}; form-action 'self'; require-trusted-types-for 'script'` });
+      "content-security-policy": `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src ${names.map((name) => req.headers.host + name).join(" ")}${writes ? ` '${sumOf(source)}'` : ""}; connect-src 'self' ${this.near}; form-action 'self'; require-trusted-types-for 'script'` });
     res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Maya’s Salon</title><meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="/site.css"><style>[data-box][hidden]{display:none!important}</style></head><body><main>${body}</main>
-<script type="application/json" id="qz-box">${data}</script>\n<script>${SCRIPT}</script>\n</body></html>`);
+<link rel="stylesheet" href="/site.css"><style>[data-box][hidden]{display:none!important}</style>
+<script type="application/json" id="qz-box">${data}</script>${names.map((name) => `\n<script defer src="${name}"></script>`).join("")}</head><body><main>${body}</main></body></html>`);
   }
 
   // carry takes a question to the letterbox as Cloudflare does, unless a test
@@ -110,6 +126,7 @@ export class App {
     const way = (await this.rule?.(one)) ?? {};
     if (way.drop) return res.destroy();
     if (way.says) return res.writeHead(200, { "access-control-allow-origin": this.site }).end(JSON.stringify(way.says));
+    if (way.bytes) return res.writeHead(200, { "access-control-allow-origin": this.site }).end(way.bytes);
     if (way.no) return res.writeHead(way.status ?? 503, { "access-control-allow-origin": this.site }).end(JSON.stringify({ no: way.no }));
     const on = request(this.box.at + req.url, { method: req.method, headers: { ...headers, "x-forwarded-proto": "https", "cf-connecting-ip": "203.0.113.20", "x-test-ahead": String(this.box.ahead) } }, (back) => {
       if (way.lose) return back.resume() && res.destroy();
@@ -123,7 +140,7 @@ export class App {
   async browse() {
     this.dir = mkdtempSync(join(tmpdir(), "qz-browser-"));
     this.run = spawn(CHROME, ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-background-networking",
-      "--disable-component-update", "--disable-dev-shm-usage", "--remote-debugging-port=0", "--user-data-dir=" + this.dir, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+      "--disable-component-update", "--disable-dev-shm-usage", "--host-resolver-rules=MAP shop.example 127.0.0.1", "--remote-debugging-port=0", "--user-data-dir=" + this.dir, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
     const at = await new Promise((resolve, reject) => {
       let said = "";
       this.run.stderr.on("data", (b) => {
@@ -198,6 +215,7 @@ class Tab {
   heard({ method, params }) {
     if (method === "Page.loadEventFired") this.loaded?.();
     if (method === "Runtime.exceptionThrown") this.faults.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    if (method === "Page.frameRequestedNavigation") this.sent = params.url; // where the page sends its reader by itself
     if (method === "Log.entryAdded" && params.entry.source === "security") this.faults.push(params.entry.text);
   }
 

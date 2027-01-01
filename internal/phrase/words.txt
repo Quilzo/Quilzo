@@ -2982,6 +2982,20 @@ ne धन्यवाद। SHOP ले आफ्नो कम्प्युट
 zh 谢谢。SHOP 打开电脑时会看到。
 ja ありがとうございます。SHOP がコンピューターを開いたときに読みます。
 
+This device has no internet just now.
+es Este dispositivo no tiene internet ahora mismo.
+fr Cet appareil n’a pas d’internet pour le moment.
+de Dieses Gerät hat gerade kein Internet.
+it Al momento questo dispositivo è senza internet.
+pt Este dispositivo está sem internet de momento.
+nl Dit apparaat heeft nu geen internet.
+pl To urządzenie nie ma teraz internetu.
+ar لا يوجد إنترنت على هذا الجهاز الآن.
+hi इस डिवाइस पर अभी इंटरनेट नहीं है।
+ne यो यन्त्रमा अहिले इन्टरनेट छैन।
+zh 此设备目前没有网络。
+ja この端末は現在インターネットにつながっていません。
+
 This device has no internet just now. What you wrote is still here.
 es Este dispositivo no tiene internet ahora mismo. Lo que escribió sigue aquí.
 fr Cet appareil n’a pas d’internet pour le moment. Ce que vous avez écrit est toujours là.

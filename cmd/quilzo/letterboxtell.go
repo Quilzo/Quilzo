@@ -269,6 +269,11 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 			if k.Box != nil && k.Box.At != "" {
 				o.Home = append(o.Home, letterbox.Home{Page: at, Box: strings.TrimSuffix(k.Box.At, "/")})
 			}
+			for _, h := range k.Box.homes(at) {
+				if !slices.Contains(o.Origins, h.Page) {
+					o.Origins, o.Home = append(o.Origins, h.Page), append(o.Home, letterbox.Home{Page: h.Page, Box: h.Box})
+				}
+			}
 		}
 		if o.Set == "" {
 			o.Set = s.Build
@@ -306,7 +311,7 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 			take(b.Form, ver)
 		}
 	}
-	return o, wishes(root, k, o)
+	return o, partsOffer(root, k, o)
 }
 
 // longestOf is how many bytes a filled-in form can take before it is locked.

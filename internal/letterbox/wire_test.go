@@ -94,7 +94,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 	for where, all := range map[string][]change{
 		"top": {row("v", 0), row("now", 0), row("now", "x"), row("now", 9e18), row("self", "me"), row("self", nil), row("born", -1), row("size", -1),
 			row("last", -1), row("last", answerNow-4999), row("last", 9e17), row("last", answerNow+2*24*60*60*1000), row("old", []string{"own"}), row("swept", -1), row("late", -1), row("offer", -1),
-			row("hours", -1), row("setup", strings.Repeat("x", mostSetup+1)), row("erased", []string{"1"}), row("erased", []int{1}), row("erased", "x"),
+			row("hours", -1), row("setup", strings.Repeat("x", mostSetup+1)), row("erased", []string{"no number"}), row("erased", []int{1}), row("erased", "x"),
 			row("seen", "x"), row("seen", []int{1}), row("more", "yes"), row("erased", strings.Split(strings.Repeat("20270105-cccccccccccc ", mostErased+1), " ")[:mostErased+1])},
 		"form": {row("n", 0), row("n", -5), row("n", answerSince), row("n", answerNow), row("n", 1.5), row("id", "x"), row("id", strings.Repeat("A", 32)),
 			row("id", "0f1e2d3c4b5a69788796a5b4c3d2e1f0"), row("kind", "letter"), row("kind", nil), row("name", "../x"), row("name", ""), row("name", "a\nb"), row("name", "-test"),
@@ -257,7 +257,7 @@ func checkGot(t *testing.T, g *Got, err error, since int64) {
 	}
 	last, whole := since, 0
 	for _, l := range g.Letters {
-		if l.N <= last || l.N > g.Last || l.Len != len(l.Sealed) || !isSealedLen(l.Len) || !l.sane() {
+		if l.N <= last || l.N > g.Last || l.Len != len(l.Sealed) || !IsSealedLen(l.Len) || !l.sane() {
 			t.Fatalf("a letter that is none: %+v", l)
 		}
 		last, whole = l.N, whole+l.Len

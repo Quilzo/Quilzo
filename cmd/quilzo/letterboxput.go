@@ -55,6 +55,34 @@ type pagesBox struct {
 	Anew bool            `json:"anew,omitempty"`
 	// Secrets is a mark of the secrets it was given.
 	Secrets string `json:"secrets,omitempty"`
+	// Own is the person's own address, from when both halves of it answer.
+	// Cloudflare's goes on beside it.
+	Own ownHome `json:"own,omitzero"`
+}
+
+// ownHome is where the pages are on a domain of the person's own, and the
+// letterbox beside them, both https://… and nothing after it.
+type ownHome struct {
+	Page string `json:"page"`
+	Box  string `json:"box"`
+}
+
+// homes are the addresses of pages that Cloudflare has at site, each with its
+// own of the letterbox: none where there is only that one.
+func (b *pagesBox) homes(site string) []public.LetterboxHome {
+	if b == nil || b.At == "" || b.Own == (ownHome{}) {
+		return nil
+	}
+	return []public.LetterboxHome{{Page: strings.TrimSuffix(site, "/"), Box: b.At}, {Page: b.Own.Page, Box: b.Own.Box}}
+}
+
+// mainAddress is the one that the pages call their own, for search engines and
+// whoever passes a link on.
+func (b *pagesBox) mainAddress(site string) string {
+	if b == nil || b.Own == (ownHome{}) {
+		return site
+	}
+	return b.Own.Page
 }
 
 // pagesBefore is a form as it was on pages before these, for whoever has one
@@ -152,7 +180,11 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 		return nil, err
 	}
 	if err := partsReady(ctx, o.root, k); err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		// What one part could not get ready waits, and nothing else for it.
+		o.also(plainly(err))
 	}
 	keys, err := o.boxKeys(k)
 	if err != nil {
@@ -173,7 +205,7 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 		return nil, err
 	}
 	with := offer.Needs()
-	with.Parts = with.Parts || now.With.Parts
+	with.Parts, with.Pay, with.Push = with.Parts || now.With.Parts, with.Pay && keys.Pay != "", with.Push && keys.Push != ""
 	anew := with != now.With || secretsOf(keys) != now.Secrets
 	now.Anew = false
 	to := &public.Letterbox{At: now.At, App: k.App, Key: n, Pub: pub}
