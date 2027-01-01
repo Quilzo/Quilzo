@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/ical"
 	"github.com/quilzo/quilzo/internal/public"
 )
 
@@ -264,6 +265,8 @@ var deskPages = map[string]string{
 type deskSetting struct {
 	Key, ID, Label, Help, Hint, Value string
 	Choices                           []choice
+	// Among are words to choose from, or to write others than.
+	Among []string
 }
 
 // deskSettings are they, in order. The rest stay as they are, and answer to
@@ -272,8 +275,8 @@ var deskSettings = []deskSetting{
 	{Key: "site.name", Label: "The name of your web app", Help: "People see it at the top of every page."},
 	{Key: "site.description", Label: "What it is, in one sentence", Help: "Search engines show it under the name.",
 		Hint: "Fresh momo and tea by the lake in Pokhara"},
-	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times on your pages. Write the part of the world and the city, in English.",
-		Hint: "Asia/Kathmandu"},
+	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times on your pages. Write a large city near you, in English, or choose one from the list.",
+		Hint: "Kathmandu"},
 }
 
 // deskFew is those settings with what each is now.
@@ -281,6 +284,9 @@ func deskFew(value func(key string) string) []deskSetting {
 	out := make([]deskSetting, len(deskSettings))
 	for i, d := range deskSettings {
 		d.ID, d.Value = strings.ReplaceAll(d.Key, ".", "-"), value(d.Key)
+		if d.Key == "site.timezone" {
+			d.Among = ical.Clocks()
+		}
 		out[i] = d
 	}
 	return out

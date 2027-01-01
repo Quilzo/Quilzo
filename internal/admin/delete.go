@@ -141,6 +141,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	called := s.pageSaid(name)
 	delete(pages, name)
 
 	msg := strings.TrimSpace(r.FormValue("message"))
@@ -172,7 +173,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
 			"publishing takes it off the live site.", name),
-		"“"+wordsOf(name)+"” is taken away. Publish, and your web app is without it."+leadHere([]string{name}, pages)), "")
+		"“"+called+"” is taken away. Publish, and your web app is without it."+leadHere([]string{name}, pages)), "")
 }
 
 // pointingAt names the things that would break if a page went away, by the

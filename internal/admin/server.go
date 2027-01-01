@@ -363,6 +363,7 @@ type Server struct {
 	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
 	Desk      *Desk
 	deskPress deskPress
+	titles    titles
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -783,7 +784,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
-		"pageSaid": wordsOf,
+		"pageSaid": srv.pageSaid,
 		"artSmall": art.Small,
 		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
@@ -4423,7 +4424,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	if s.Desk != nil && draft != "" {
 		pages := site.PagesOf(s.Store, draft)
-		data["Nowhere"], data["Samples"] = leadNowhere(pages), samplesOn(pages)
+		data["Nowhere"], data["Samples"], data["Stop"] = leadNowhere(pages), samplesOn(pages), s.stopsFor(draft, stale, broken)
 	}
 	if problem != "" {
 		data["Error"] = problem
@@ -4779,6 +4780,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Desk != nil && refusal.page == "review.html" {
 			refusal.data["Error"] = errReadFirst
+		}
+		if s.Desk != nil && refusal.page != "review.html" {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, errMendFirst)
+			return
 		}
 		s.showRefusal(w, r, refusal, nil)
 		return
