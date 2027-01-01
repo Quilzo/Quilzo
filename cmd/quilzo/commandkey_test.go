@@ -268,14 +268,31 @@ func TestNoCommandShowsWhatPeopleWrote(t *testing.T) {
 func TestNobodyIsGivenTheWayInAtAPrompt(t *testing.T) {
 	home, root, by := atHome(t)
 	for range 2 {
-		for _, line := range [][]string{{"--root", root, "start", "--open=false"}, {"start"}, {"serve"}} {
+		for _, line := range [][]string{{"--root", root, "start", "--open=false"}, {"start"}, {"serve"}, {"logd"},
+			{"--root", root, "init"}, {"--root", root, "init", "--admin", "x"}, {"--root", root, "logd"},
+			{"auth", "recover", "--principal", "x", "--reason", "y", "--i-have-filesystem-access"}} {
 			if o, e, code := atPrompt(t, home, line...); code != 3 || !strings.Contains(e, windowIsServer) || strings.Contains(o+e, "http") {
 				t.Errorf("quilzo %s: %d, %q, %q", strings.Join(line, " "), code, o, e)
 			}
 		}
+		if o, _, code := atPrompt(t, home, "auth", "recover", "--help"); code != 0 || !strings.Contains(o, "recover") {
+			t.Errorf("its help: %d, %q", code, o)
+		}
 		if err := letCommands(root, true, by); err != nil { // and the same with the key
 			t.Fatal(err)
 		}
+	}
+	// A command that finds out in the middle that the key does not reach says
+	// so in the same words.
+	cmd := prompt(t, home, "add", "index=page.json", "-m", "something to approve")
+	if err := os.WriteFile(filepath.Join(cmd.Dir, "page.json"), []byte(`{"title":"New"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := ran(t, cmd); code != 0 {
+		t.Fatalf("%d, %q", code, e)
+	}
+	if _, e, code := atPrompt(t, home, "review", "approve"); code != 3 || !strings.Contains(e, "more than commands and Claude may do here") {
+		t.Errorf("an approval: %d, %q", code, e)
 	}
 }
 

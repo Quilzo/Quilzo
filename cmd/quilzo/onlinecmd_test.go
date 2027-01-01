@@ -372,20 +372,27 @@ func TestLookingNeedsNoKeyAndSaysNumbers(t *testing.T) {
 
 // What the window's program reads is written by this one.
 func TestTheWindowReadsTheSameFile(t *testing.T) {
-	b, err := os.ReadFile("../quilzo-pc/look_windows.go")
+	b, err := os.ReadFile("../quilzo-pc/look.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	said, _ := json.Marshal(closedLook{Online: true, Quiet: true})
 	var words map[string]bool
 	_ = json.Unmarshal(said, &words)
-	for _, want := range []string{`"` + closedLookFile + `"`, "`json:\"online\"`", "`json:\"quiet\"`", `"online", "fetch", "--json"`} {
+	for _, want := range []string{`"` + closedLookFile + `"`, "`json:\"online\"`", "`json:\"quiet\"`", `"online", "fetch", "--json"`,
+		"`json:\"messages\"`", "`json:\"bookings\"`", "`json:\"cancelled\"`"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the window does not know %s", want)
 		}
 	}
 	if len(words) != 2 {
 		t.Errorf("%v", words)
+	}
+	count, _ := json.Marshal(onlineCount{})
+	for _, want := range []string{`"messages":0`, `"bookings":0`, `"cancelled":0`} {
+		if !strings.Contains(string(count), want) {
+			t.Errorf("what a fetch says has no %s: %s", want, count)
+		}
 	}
 }
 

@@ -99,6 +99,14 @@ func (s *webs) Open(path string) error {
 	return nil
 }
 
+// messages opens what people sent, and says whether that is open. Any page of
+// the web can ask for it, so nothing is begun for it: where no web app was
+// made there are no messages.
+func (s *webs) messages() bool {
+	there, _ := s.Made()
+	return there && s.Open(messagesPage) == nil
+}
+
 // lead takes a window to a page, and starts the studio for it when it does
 // not run.
 func (s *webs) lead(w *window.Window, path string) {

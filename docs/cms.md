@@ -6886,7 +6886,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
-| put the finished pages in your own Cloudflare account | Put it online | - |
+| put the finished pages in your own Cloudflare account | Put it online | `quilzo online` looks, and asks you there |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |

@@ -950,9 +950,9 @@ var commandNeeds = map[string]need{
 	// Where a web app is online, and what came of it there. Everything that
 	// changes that only writes down a wish, which waits for the person's press
 	// in the window, so an author may ask (onlinecmd.go).
-	"online":        {action: auth.ActView},
+	"online":        {action: auth.ActEditDraft},
 	"online status": {action: auth.ActView},
-	"online look":   {action: auth.ActEditDraft},
+	"online look":   {action: auth.ActView},
 	"online fetch": {why: "brings what waits online to this computer, as the window does by itself, and says how " +
 		"many. Windows starts it every quarter of an hour while nobody is there to hold a key, and it shows " +
 		"nobody what people wrote"},
@@ -1553,7 +1553,7 @@ func authoriseCommand(root, cmd string, args []string) error {
 		return unknownCommand(cmd)
 	}
 	if n.action == "" {
-		return nil
+		return windowHasThat(root, cmd, args)
 	}
 	// A server started by the account the store belongs to (need.server). A web
 	// app that opens in the Quilzo window has that window for its server:

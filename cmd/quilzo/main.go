@@ -1391,9 +1391,6 @@ func commandLine() {
 	case "timestamp", "stamp":
 		err = cmdTimestamp(root, cmdArgs)
 	case "studio":
-		if forOneDesk(cmdArgs) {
-			keepLetting(root)
-		}
 		err = cmdStudio(root, cmdArgs)
 	case "site":
 		err = cmdSite(root, cmdArgs)
@@ -1528,7 +1525,7 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = nearestSubcommand(err)
+		err = overInTheirWords(root, cmd, nearestSubcommand(err))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.

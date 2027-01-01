@@ -59,16 +59,20 @@ const (
 	toInstall          // by a script, to put it on this PC without a question
 	toUninstall        // by Windows, to take it off
 	toFinish           // by itself, to remove what could not go before
+	toLook             // by Windows' planner, to fetch what people sent
+	toMessages         // from a notice, to read it
 )
 
 // wanted reads what the program is started for. A link can come from any page
-// of the web, so only two are known, and they only show something. What
+// of the web, so only three are known, and they only show something. What
 // changes the PC is one plain word: a link always begins with "quilzo:".
 func wanted(args []string) int {
 	if len(args) == 1 {
 		switch args[0] {
 		case "evening":
 			return toEvening
+		case "look":
+			return toLook
 		case "install":
 			return toInstall
 		case "uninstall":
@@ -79,6 +83,8 @@ func wanted(args []string) int {
 			return toShow
 		case savedLink, savedLink + "/":
 			return toSaved
+		case cameLink, cameLink + "/":
+			return toMessages
 		}
 	}
 	return toTalk
@@ -116,6 +122,7 @@ func run() error {
 	}
 	studio := func() (string, error) { return second(at.downloads, at.state) }
 	h := here(studio)
+	came := &looks{h: h, root: filepath.Join(at.work, ".quilzo"), exe: studio, trial: at.trial}
 	if h.store != "" && (what == toInstall || what == toUninstall || what == toFinish) {
 		return nil // the Store's own to do
 	}
@@ -127,6 +134,9 @@ func run() error {
 	case toFinish:
 		return finish(h, at.state, at.work)
 	case toEvening:
+	case toLook:
+		came.closed()
+		return nil
 	default:
 		if at.trial || h.store != "" {
 			break
@@ -158,7 +168,11 @@ func run() error {
 		return err
 	}
 	defer d.Close()
+	defer came.plan() // what was put online meanwhile is looked after from now on
 	defer web.keep.Close()
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	go came.open(ctx, func() bool { return web.keep.Runs() != nil })
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
 			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
@@ -169,6 +183,16 @@ func run() error {
 			switch what {
 			case toEvening:
 				go tell(d)
+			case toLook: // the studio looks by itself
+				if web.keep.Runs() == nil {
+					go came.look(ctx)
+				}
+			case toMessages:
+				go func() {
+					if !web.messages() {
+						_, _ = open(a, "")
+					}
+				}()
 			case toEnd:
 				a.CloseAll()
 			case toSaved:
@@ -182,6 +206,9 @@ func run() error {
 			default:
 				go func() { _, _ = open(a, "") }()
 			}
+		}
+		if what == toMessages && web.messages() {
+			return nil
 		}
 		path := ""
 		if what == toShow {
@@ -201,8 +228,8 @@ func run() error {
 // complain says in a box of Windows' own what went wrong.
 func complain(err error) {
 	switch wanted(os.Args[1:]) {
-	case toEvening:
-		return // nobody is there; it is tried again tomorrow
+	case toEvening, toLook:
+		return // nobody is there; it is tried again
 	case toInstall:
 		fmt.Fprintln(os.Stderr, "Quilzo:", err) // whoever started it reads what comes back
 		return
