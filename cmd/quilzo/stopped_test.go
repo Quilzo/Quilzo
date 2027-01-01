@@ -70,7 +70,9 @@ func TestWhatKeepsItFromBeingPublishedIsSaidAndMended(t *testing.T) {
 		says, lead string
 		right      func()
 	}{
-		{"a key", func() { change("index", "hero", map[string]any{"title": "Momo House", "lead": "ghp_abcdefghijklmnopqrstuvwxyz0123456789"}) },
+		{"a key", func() {
+			change("index", "hero", map[string]any{"title": "Momo House", "lead": "ghp_abcdefghijklmnopqrstuvwxyz0123456789"})
+		},
 			"A card number, or a password or key, is on your pages.", "/change?page=index", func() { change("index", "hero", home) }},
 		{"a card", func() { change("about", "intro", "Pay to 4539 1488 0343 6467, please") },
 			"A card number, or a password or key, is on your pages.", "/change?page=about", func() { change("about", "intro", nil) }},
