@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -46,20 +47,34 @@ type top struct {
 	title, class string
 }
 
-func windows() (out []top) {
-	_, _, _ = eachWindow.Call(syscall.NewCallback(func(h, _ uintptr) uintptr {
-		if seen, _, _ := windowSeen.Call(h); seen == 0 {
+// Windows calls one function for each window there is. A program can hand out
+// only so many in its life, and this one looks very often, so it is the same
+// each time.
+var (
+	seeing sync.Mutex
+	seen   []top
+	see    = sync.OnceValue(func() uintptr {
+		return syscall.NewCallback(func(h, _ uintptr) uintptr {
+			if on, _, _ := windowSeen.Call(h); on == 0 {
+				return 1
+			}
+			var pid uint32
+			_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+			var a, b [512]uint16
+			_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
+			_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
+			seen = append(seen, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
 			return 1
-		}
-		var pid uint32
-		_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
-		var a, b [512]uint16
-		_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
-		_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
-		out = append(out, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
-		return 1
-	}), 0)
-	return out
+		})
+	})
+)
+
+func windows() []top {
+	seeing.Lock()
+	defer seeing.Unlock()
+	seen = nil
+	_, _, _ = eachWindow.Call(see(), 0)
+	return seen
 }
 
 // whole is somebody at a PC on which Quilzo was never before.
