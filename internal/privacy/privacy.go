@@ -86,17 +86,17 @@ var ofLetterbox = []string{noCookies, counted, locked, openTime, deleted, restor
 
 // ours and boxed are any of them, whoever ran the app when it was written.
 var (
-	ours  = oneOf(append(append([]string{Served}, Before...), ofLetterbox...))
-	boxed = oneOf(ofLetterbox)
+	ours  = lazyre.New(oneOf(append(append([]string{Served}, Before...), ofLetterbox...)))
+	boxed = lazyre.New(oneOf(ofLetterbox))
 )
 
-func oneOf(list []string) *lazyre.Regexp {
+func oneOf(list []string) string {
 	var all []string
 	for _, s := range list {
 		s = strings.ReplaceAll(strings.ReplaceAll(s, ".", `\.`), "SHOP", ".{1,200}?")
 		all = append(all, strings.Replace(s, "WHERE", "a (?:form|booking|form or a booking)", 1))
 	}
-	return lazyre.New(`^(?:` + strings.Join(all, "|") + `)$`)
+	return `^(?:` + strings.Join(all, "|") + `)$`
 }
 
 // Ours says whether a paragraph is one of this program's own sentences, just

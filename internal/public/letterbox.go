@@ -228,7 +228,8 @@ func pressed(v any, d *business.Details) {
 	switch t := v.(type) {
 	case string:
 		for scheme, to := range map[string]*string{"tel:": &d.Phone, "mailto:": &d.Email} {
-			if is, ok := strings.CutPrefix(strings.TrimSpace(t), scheme); ok && *to == "" {
+			// What is still to be filled in is no telephone.
+			if is, ok := strings.CutPrefix(strings.TrimSpace(t), scheme); ok && *to == "" && !strings.Contains(is, "[[") {
 				is, _, _ = strings.Cut(is, "?")
 				if is, err := url.PathUnescape(is); err == nil {
 					*to = oneLine(is)
@@ -345,8 +346,11 @@ func (st *Site) allowBox(h http.Header) {
 }
 
 // boxStyle keeps hidden what is hidden: a stylesheet that says how a form is
-// laid out says with the same words that it is shown.
-const boxStyle = `<style>[data-box][hidden]{display:none!important}</style>`
+// laid out says with the same words that it is shown. On the page of a booking
+// it also sets what the script writes apart from the title above it.
+const boxStyle = `<style>[data-box][hidden]{display:none!important}` +
+	`[data-box=mine],h1+[data-box-else]{margin-top:1.5rem;max-width:40rem}` +
+	`[data-box=mine] .booked+.actions{margin-top:1rem;align-items:center}</style>`
 
 // intoBox is a page that writes to the letterbox.
 func (st *Site) intoBox(page, path string) string {
