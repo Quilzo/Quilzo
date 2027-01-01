@@ -279,7 +279,11 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	// needed of a new one, or of one whose description is being replaced.
 	replaceAlt := r.FormValue("replace_alt") != ""
 	_, _, here := lib.Arriving(f, false)
-	if f.Kind == media.Image && alt == "" && r.FormValue("decorative") == "" && (!here || replaceAlt) {
+	// One person who drops a photo on their page sees it there first and is
+	// asked what is in it straight after, where the page waits for the answer
+	// like for everything only they know (changeone.go).
+	later := s.Desk != nil && r.FormValue("later") != ""
+	if f.Kind == media.Image && alt == "" && !later && r.FormValue("decorative") == "" && (!here || replaceAlt) {
 		s.mediaRedirect(w, r, "", s.says("this image needs a description. Say what it "+
 			"conveys, not that it is an image — or mark it decorative, which "+
 			"is a claim somebody is making rather than a box being skipped.",

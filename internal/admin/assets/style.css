@@ -3769,6 +3769,25 @@ td.job-notes { background: var(--surface-container-low); }
 .sketch .press { fill: var(--primary); } .sketch .card { fill: var(--surface-container-lowest); stroke: var(--outline-variant); }
 .sketch .pic { fill: var(--tertiary-container); } .sketch .hill { fill: var(--on-tertiary-container); }
 .sketch .ring { fill: none; stroke: var(--primary); } .sketch .part { fill: var(--secondary); }
+/* A handle on a row of the list of parts: the whole row is pulled with a mouse,
+   the handle with a finger. */
+.change-list { position: relative; }
+.change-go[data-n] { position: relative; padding-inline-end: 52px; }
+.change .change-go .change-pull { position: absolute; inset-inline-end: 4px; inset-block: 0; width: 44px; display: grid; place-items: center; font-style: normal; font-size: 20px;
+  color: var(--on-surface-variant); opacity: .6; cursor: grab; touch-action: none; }
+.change-go:hover .change-pull, .change-go:focus-visible .change-pull { opacity: 1; }
+.pulling, .pulling * { cursor: grabbing !important; user-select: none; }
+.change-go.pulled { opacity: .45; }
+.change-land { position: absolute; inset-inline: 0; height: 4px; border-radius: 4px; background: var(--primary); pointer-events: none; }
+.change-field input + label { margin-top: 16px; }
+.change-fold { margin: 8px 0; }
+.change-fold > summary { gap: 4px; }
+.change-offer { padding: 12px 16px 4px; margin: 0 0 12px; border-radius: var(--shape-lg); background: var(--secondary-container); color: var(--on-secondary-container); }
+.change-offer p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.change-to { max-width: 100%; height: auto; white-space: normal; margin-bottom: 16px; }
+.change-to span { font-weight: 400; overflow-wrap: anywhere; margin-inline-start: 4px; }
+.change-panel .check { display: flex; gap: 12px; align-items: center; }
+.change-panel .check label { margin: 0; }
 /* As a list: nothing but forms, one part under another. */
 .change-part, .change-left { max-width: 52rem; }
 .change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
@@ -3814,6 +3833,84 @@ td.job-notes { background: var(--surface-container-low); }
   .change-both { grid-template-rows: minmax(0, 1fr) fit-content(50%); }
   .change-panel { max-height: calc(var(--change-room) * .5); margin-inline: -12px; border-radius: var(--shape-xl) var(--shape-xl) 0 0;
     border-width: 1px 0 0; box-shadow: var(--elevation-2); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
+/* -- change your page, for one person -----------------------------------------
+ *
+ * The page is the screen. One row stands above it: which page, back and again,
+ * as a telephone or a computer shows it, and Publish. The bar and the menu of
+ * Quilzo are that row's first button; what is at the head and the foot of the
+ * other screens is a press away behind it and not here. The panel is beside the
+ * page and is quiet while nothing is chosen. What was said comes over the foot
+ * of the page and goes by itself. */
+.change-alone { gap: 8px; }
+.change-alone .change-top { flex-wrap: nowrap; gap: 8px; }
+.change-alone .change-top form { flex-wrap: nowrap; }
+.change-alone .change-pick { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-pick select { font: var(--title-md); max-width: 15rem; border-color: transparent; background-color: var(--surface-container-high); border-radius: var(--shape-full); }
+.change-alone .change-top > .btn { flex: none; margin-inline-start: 4px; }
+.change-alone .change-back { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-back button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; justify-content: start; text-align: start;
+  inline-size: clamp(8.5rem, 15vw, 15rem); flex: none; line-height: 1.15; padding-inline: 14px 16px; }
+.change-alone .change-back button svg { grid-row: 1 / span 2; margin: 0; align-self: center; }
+.change-alone .change-does { line-height: 1.25; }
+.change-alone .change-back .change-what { grid-column: 2; margin: 0; line-height: 1.25; }
+.change-alone .change-what:empty { display: none; }
+.change-alone .change-what:empty, .change-alone .change-does:has(+ .change-what:empty) { grid-row: 1 / span 2; }
+.change-alone .widths { display: flex; gap: 2px; margin-inline-start: auto; padding: 2px; border-radius: var(--shape-full); background: var(--surface-container-high); flex: none; }
+.change-alone .widths button { min-height: 40px; margin: 0; border-radius: var(--shape-full); padding-inline: 16px; }
+.change-alone .change-frame { overflow: hidden; background: var(--surface-container); border-radius: var(--shape-lg); }
+.change-alone .change-said { position: absolute; z-index: 2; inset-block-end: 16px; inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(40rem, 100% - 32px); min-height: 0; flex: none;
+  padding: 12px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface)); box-shadow: var(--elevation-3); pointer-events: none; }
+.change-alone .change-said.bad { background: var(--error-container); color: var(--on-error-container); }
+.change-alone .change-said:empty { visibility: hidden; }
+.change-alone .change-said.gone { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .change-alone .change-said.gone { transition: opacity .5s; } }
+.change-alone .change-panel { border-color: transparent; }
+.change-alone .change-fill { background: var(--surface-container); color: var(--on-surface); }
+.change-alone .change-fill h3 { font: var(--title-md); }
+.change-alone .change-panel h2:focus { box-shadow: none; outline: 0; }
+.change-alone .change-panel h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+.change-alone .change-acts { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.change-alone .change-acts button { padding-inline: 8px; gap: 4px; font-size: .875rem; }
+@media (min-width: 60rem) {
+  .change-alone .change-frame iframe, .change-alone .change-frame iframe.coming { position: absolute; inset: 0 auto auto calc((100% - var(--w, 100%) * var(--s, 1)) / 2); width: var(--w, 100%); height: var(--h, 100%);
+    border: 0; border-radius: 0; transform: scale(var(--s, 1)); transform-origin: 0 0; }
+  .change-alone .change-both { gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(18rem, 27%, 24rem); }
+}
+/* Installed as a program of its own the bar is the head of the window, and
+   stays one. */
+@media (min-width: 60rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr) !important; position: relative; }
+  body:has(.change-alone) > main:has(.change-alone) { padding: 8px 12px 12px; }
+  body:has(.change-alone) > .bar { position: absolute; inset: 8px auto auto 8px; z-index: 3; padding: 0; background: none; }
+  body:has(.change-alone) .bar-inner { display: flex; min-height: 48px; }
+  body:has(.change-alone) .bar :is(.findbar, .prefs, .navtoggle, .brand), body:has(.change-alone) > :is(.rail, footer), body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+  body:has(.change-alone) .bar .menubutton { display: inline-flex; }
+  .change-alone .change-top { padding-inline-start: 48px; min-height: 48px; }
+  body:has(.change-alone) > .sidenav[popover]:not(:popover-open) { display: none; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open { display: block; position: fixed; inset: 0 auto 0 0; margin: 0; width: 20rem; height: 100dvh; max-height: none; overflow: auto;
+    padding: 1rem; border: 0; border-radius: 0 var(--shape-xl) var(--shape-xl) 0; background: var(--surface-container-low); color: var(--on-surface); box-shadow: var(--elevation-3); }
+  body:has(.change-alone) > .sidenav[popover]:popover-open > .navgroups { position: static; max-height: none; overflow: visible; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open .menuclose { display: inline-flex; margin: -.5rem 0 .5rem .25rem; }
+}
+@media (min-width: 76rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) .bar .brand { display: inline-flex; }
+  .change-alone .change-top { padding-inline-start: 152px; }
+}
+@media (max-width: 59.99rem) {
+  .change-alone .widths { display: none; }
+  .change-alone .change-top > .btn { margin-inline-start: auto; }
+  .change-alone .change-back button { inline-size: auto; }
+  body:has(.change-alone) > footer, body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+}
+/* Two lines on a telephone: the page and Publish, then back and again. */
+@media (max-width: 36rem) {
+  .change-alone .change-top { flex-wrap: wrap; }
+  .change-alone .change-pick { flex: 1 1 0; }
+  .change-alone .change-pick select { width: 100%; max-width: none; }
+  .change-alone .change-back { order: 1; flex: 1 0 100%; }
+  .change-alone .change-back button { flex: 1 1 0; justify-content: center; }
 }
 @media (forced-colors: active) {
   .change-frame iframe, .change-panel, .kind, .pic, .change-go { border: 1px solid CanvasText; }

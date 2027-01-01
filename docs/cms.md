@@ -529,8 +529,9 @@ and nothing is public until you press **Publish**.
   such as "bank", "tea" or "a birthday".
 - **Parts, cards, lines and columns** move, are copied and are taken away, each
   by a button: a card of a part, a line in a price, a column of a table with the
-  boxes under it. With a mouse, parts and cards can be dragged as well. A line you
-  empty goes.
+  boxes under it. Parts and cards can be dragged as well: by the handle that
+  shows when the pointer is over a part, or by the row of the part in the list. A
+  line you empty goes.
 - **Where a button goes** is written as you would say it: `020 7946 0123`,
   `hello@example.com`, `example.com`, or the name of a page. It says where that
   leads, and what cannot be an address is not published: you are taken to it.

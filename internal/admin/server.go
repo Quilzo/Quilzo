@@ -3308,6 +3308,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/"+name) {
 		return
 	}
+	if to := s.changedThere(p, name, r.URL.Query()); to != "" && r.Method == http.MethodGet {
+		http.Redirect(w, r, to, http.StatusSeeOther)
+		return
+	}
 
 	// The commit this form was rendered from. It travels back with the save so
 	// a change made in another tab, by another person, in the meantime is

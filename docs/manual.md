@@ -117,7 +117,7 @@ asks **What would you like to make?**
   the ready beginning that is nearest to what you wrote.
 
 Everything for your web app is in the list at the side of that second window: **Make** has
-your pages, the look, the menus and the pictures; **Online** has **Publish**, **Put it
+your pages, the look and the pictures; **Online** has **Publish**, **Put it
 online** and **Backup**; **Settings** has the rest.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
@@ -136,15 +136,22 @@ have not published are lost, so press **Publish** first if you may want them aga
 Open **Change it by hand**.
 
 - **Press on any words** and write other words.
-- **Press on a picture** to choose another.
-- **Press on a part of the page** to move it up or down, copy it or take it away. The plus
-  sign adds a part.
-- **Undo** takes back the last change, and the one before it. **Put back** brings it again.
-- **Telephone** and **Computer** show how it looks on each.
-- **Show as a list** shows the same page as boxes to fill in, if that is easier for you.
+- **Press on a dashed box** and write what it asks for, such as your address. You are asked
+  once: it goes everywhere it belongs, and the next one comes by itself.
+- **Press on a picture** to choose another, or drop a photo from your computer on it. Dropped
+  between two parts, the photo becomes a part of the page. You are asked what is in it
+  afterwards.
+- **Move the mouse over a part** and drag it by its handle to where you want it, or pull its
+  row in the list at the side. **Move up** and **Move down** do the same. Escape puts it back.
+- **Add one more** puts another line in a list or a table. **Add a part** adds something new.
+- **Press on a link** and then on **Go to this page** to change the page it opens.
+- **Undo** says what it takes back. **Do it again** brings it back.
+- **Phone** and **Computer** show how it looks on each.
+- **More** has the rest: the colours, the links at the top, what searches show, and **Show as
+  a list**, which has the same page as boxes to fill in.
 
 **Look** has the colours, the letters and the shapes of the whole web app at once.
-**Menus** has the row of links that people press to go from page to page.
+**Links at the top** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
 our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A
