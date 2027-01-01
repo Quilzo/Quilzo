@@ -202,7 +202,7 @@ func TestABusyCloudflareIsAskedAgainAndARefusalIsNot(t *testing.T) {
 	c.token = "wrong"
 	before := s.Calls
 	var p *Problem
-	if _, err := put(t.Context(), c, set(someFiles(6, "x")), quiet); !errors.As(err, &p) || p.Status != 401 || s.Calls != before+1 {
+	if _, err := put(t.Context(), c, set(someFiles(6, "x")), quiet); !errors.As(err, &p) || !p.KeyEnded() || s.Calls != before+1 {
 		t.Errorf("a token that is not taken was used %d times: %v", s.Calls-before, err)
 	}
 }
