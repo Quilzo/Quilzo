@@ -156,6 +156,18 @@ function EndAt([datetime]$when) { # and a beginning the day before, as an end co
     $null = Register-ScheduledTask -TaskPath '\' -TaskName $evening -Xml $paper -Force
 }
 
+# Gone says whether Windows took away all that is the package's: its own
+# folder and what it kept there, its place in the Start menu, the name its
+# evening is started by, and its links.
+function Gone {
+    Check (-not (Get-AppxPackage $env:STORE_NAME)) 'Windows takes it away'
+    Check (-not (Get-Process quilzo* -ErrorAction SilentlyContinue)) 'nothing of it runs'
+    Check (-not (Test-Path (Split-Path (Split-Path (Split-Path $private))))) 'what it kept for itself is gone: its talks, what it needs to put files back, the connection to Cloudflare'
+    Check (-not (Test-Path $alias) -and -not (Get-StartApps | Where-Object Name -eq 'Quilzo')) 'its place in the Start menu and the name it is started by are gone'
+    $still = @($kept, $other, 'HKCU:\Software\Classes\quilzo', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo' | Where-Object { Test-Path $_ })
+    Check ($still.Count -eq 0) "nothing is where another Quilzo would be, nor in the registry: $($still -join ', ')"
+}
+
 try {
     $keys = 'STORE_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_NAME'
     foreach ($k in $keys) { [Environment]::SetEnvironmentVariable($k, $null) }
@@ -211,6 +223,7 @@ try {
     Start-Sleep 1
     Remove-Item -Recurse -Force $kept, $made, $other, 'HKCU:\Software\Classes\quilzo', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo', `
         (Join-Path ([Environment]::GetFolderPath('Programs')) 'Quilzo.lnk') -ErrorAction SilentlyContinue
+    Get-ChildItem $downloads -Recurse -File -Filter 'Invoice ?.txt' | Remove-Item # of a trial before this one
     Check (-not (Test-Path $kept) -and -not (Test-Path $made) -and -not (Test-Path $other) -and -not (Planned)) 'nothing of another Quilzo is here'
 
     Add-AppxPackage $bundle
@@ -230,10 +243,31 @@ try {
         $edge = $icon.GetPixel($size - 1, 0); $on = $icon.GetPixel([int]($size * 0.147), [int]($size * 0.45))
         $has = "at $size, its edge is $($edge.Name) and the mark $($on.Name)"
         if ($Pictures) { $null = New-Item -ItemType Directory -Force $Pictures; $icon.Save((Join-Path (Resolve-Path $Pictures).Path "package-icon-$size.png")) }
-        Check (($edge.ToArgb() -band 0xffffff) -eq 0 -and $on.B -gt 150) "Windows draws its icon with nothing behind it: $has"
+        # Windows 10 puts every picture of its Start menu on a plate.
+        Check (($edge.ToArgb() -band 0xffffff) -eq 0 -or [Environment]::OSVersion.Version.Build -lt 22000) "Windows draws its icon with nothing behind it: $has"
+        Check ($on.B -gt 150 -and $on.R -lt 100) 'and it is the mark'
     }
     $private = Join-Path $env:LOCALAPPDATA "Packages\$($got.PackageFamilyName)\LocalCache\Local\Quilzo"
     $alias = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\$($got.PackageFamilyName)\Quilzo.exe"
+
+    Write-Host '--- somebody who looks, says no to everything and takes it away'
+    Bill 'Invoice 0'
+    Start-Process "shell:AppsFolder\$($entries[0].AppID)"
+    $w = Await 'its window is open' 40 { Shown 'Quilzo' }
+    Press $w 'Show me'
+    Reads $w 'Nothing has moved yet'
+    Press $w 'Not now'
+    Press $w 'Downloads*'
+    Press $w 'Take Quilzo off'
+    Await "Windows' own list opens, where a program is taken off" 40 { Get-Process SystemSettings -ErrorAction SilentlyContinue } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Shut
+    Check ((Test-Path (Join-Path $downloads 'Invoice 0.txt')) -and -not (Sorted 'Invoice 0')) 'no file moved'
+    Check (-not (Planned) -and -not (Test-Path $made)) "Windows has nothing in its planner, and there is no $made"
+    Remove-AppxPackage $got.PackageFullName
+    Gone
+    Check (-not (Planned) -and -not (Test-Path $made)) 'so nothing at all is left of it'
+    Remove-Item (Join-Path $downloads 'Invoice 0.txt')
+    Add-AppxPackage $bundle
 
     Write-Host '--- a link, as a notice has it'
     Start-Process 'quilzo:did'
@@ -314,6 +348,22 @@ try {
     Check ($how.LastTaskResult -eq 0) 'Windows says it went well'
     Check (((Ends) - (Get-Date)).TotalDays -gt 59) "the run moved the end on, to $((Ends).ToString('d MMMM yyyy'))"
 
+    Write-Host '--- links that somebody else made'
+    # Any page on the web can have one, and the evening's word moves files.
+    Bill 'Invoice 3'
+    foreach ($link in 'quilzo:evening', 'quilzo:" evening "', 'quilzo:" "evening', 'quilzo:uninstall', "quilzo:did$('a' * 1900)") {
+        Start-Process $link
+        $w = Await "'$($link.Substring(0, [Math]::Min(24, $link.Length)))' opens its window" 40 { Shown 'Quilzo' }
+        Shut
+    }
+    foreach ($i in 1..40) { Start-Process 'quilzo:did' }
+    Start-Sleep 3
+    $w = Await 'and after many at once' 60 { if ((Runs).Count -eq 1) { Shown 'What I did*' } }
+    Press $w 'Downloads*'
+    $null = Await 'it is one, and answers' 20 { Shown 'Downloads ? Quilzo' }
+    Shut
+    Check ((Test-Path (Join-Path $downloads 'Invoice 3.txt')) -and -not (Sorted 'Invoice 3')) 'no link moves a file'
+
     Write-Host '--- a newer version, as the Store brings it'
     $newer = "$($n[0]).$($n[1]).$([int]$n[2] + 1)"
     & (Join-Path $PSScriptRoot 'store.ps1') -Zips $Bin -Version "v$newer" -Out (Join-Path $work 'newer')
@@ -321,7 +371,6 @@ try {
     Add-AppxPackage (Join-Path $work "newer\Quilzo-$newer.msixbundle")
     $before, $got = $got, (Get-AppxPackage $env:STORE_NAME)
     Check ([version]$got.Version -gt [version]$before.Version -and $got.InstallLocation -ne $before.InstallLocation) "it takes the place of the other, as $($got.PackageFullName)"
-    Bill 'Invoice 3'
     Start-ScheduledTask -TaskPath '\' -TaskName $evening
     $null = Await 'the evening and the settings of the one before go on' 60 { Sorted 'Invoice 3' }
     $null = Await 'and it ends' 60 { (Planned).State -ne 'Running' }
@@ -334,11 +383,7 @@ try {
     $web = Await 'in its window' 60 { Shown '* ? Quilzo' }
     Reads $web 'Look at it and change it'
     Remove-AppxPackage $got.PackageFullName
-    Check (-not (Get-AppxPackage $env:STORE_NAME)) 'Windows takes it away'
-    Check (-not (Test-Path (Split-Path (Split-Path (Split-Path $private))))) 'with what it kept for itself: its talks, what it needs to put files back, the connection to Cloudflare'
-    Check (-not (Test-Path $alias) -and -not (Get-StartApps | Where-Object Name -eq 'Quilzo') -and -not (Test-Path 'HKCU:\Software\Classes\quilzo')) 'with its place in the Start menu, its name and its links'
-    Check (-not (Test-Path $kept)) "nothing is in $kept"
-    Check (-not (Get-Process quilzo* -ErrorAction SilentlyContinue)) 'nothing of it runs'
+    Gone
     Check ((Test-Path (Join-Path $made '.quilzo\refs')) -and [bool](Sorted 'Invoice 2')) "what the person has stays: the web app in $made, and the files where they were put"
     Check ([bool](Planned)) "Windows' planner still has the evening"
     Start-ScheduledTask -TaskPath '\' -TaskName $evening
@@ -366,7 +411,9 @@ try {
                 foreach ($m in $t.SelectNodes('.//MESSAGE')) { Write-Host "    $($m.TEXT)" }
             }
         }
-        Check ($r.REPORT.OVERALL_RESULT -eq 'PASS' -and $bad -eq 0 -and $r.SelectNodes('//TEST').Count -gt 20) "Microsoft's check says $($r.REPORT.OVERALL_RESULT)"
+        # It says PASS of the whole even where a test that it calls optional is not.
+        $of = $r.SelectNodes('//TEST').Count
+        Check ($r.REPORT.OVERALL_RESULT -eq 'PASS' -and $bad -eq 0 -and $of -gt 20) "Microsoft's check says $($r.REPORT.OVERALL_RESULT), and $($of - $bad) of its $of tests do"
         if ($Pictures) { Copy-Item $report $Pictures }
     } else { Write-Host "Microsoft's App Certification Kit is not on this machine" }
 } catch {
