@@ -521,7 +521,7 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 	// shown again, where a mistake is said beside what was typed.
 	problem := ""
 	if err != nil {
-		problem = err.Error()
+		problem = s.fault(err)
 	}
 	if r.Header.Get("X-Quilzo-Turns") == "1" {
 		now, gerr := s.Assist.Talks.Get(p.Name, id)
@@ -660,6 +660,7 @@ func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest str
 	if err != nil {
 		return err
 	}
+	s.keepLive()
 	waiting, _, err := s.Features.Install([]byte(o.Body), "", false, p.actor())
 	if err != nil {
 		return err

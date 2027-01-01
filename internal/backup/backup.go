@@ -85,7 +85,9 @@ func EncodeKey(k []byte) string { return base64.StdEncoding.EncodeToString(k) }
 
 // DecodeKey reads one.
 func DecodeKey(s string) ([]byte, error) {
-	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	// As somebody copied it: in groups, over two lines, or without the sign at
+	// its end, which says nothing and is what a hand leaves out.
+	k, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(strings.Join(strings.Fields(s), ""), "="))
 	if err != nil || len(k) != KeySize {
 		return nil, errors.New("a backup key is 32 bytes, base64")
 	}

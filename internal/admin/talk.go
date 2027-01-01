@@ -493,7 +493,7 @@ func (r *turnRun) step(words string) {
 }
 
 func (r *turnRun) fail(err error) {
-	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(err.Error(), 1000, "…")
+	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(r.s.fault(err), 1000, "…")
 }
 
 func (r *turnRun) answer(ctx context.Context) {

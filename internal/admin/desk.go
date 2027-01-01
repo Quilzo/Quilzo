@@ -15,12 +15,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/sameorigin"
@@ -56,6 +58,17 @@ type Desk struct {
 	// order is the same, oldest first.
 	order [][32]byte
 	now   func() time.Time
+	// word is what went wrong as this started, until somebody has read it.
+	word string
+	// titles are what the pages of titlesAt are called (titlesNow).
+	titles   map[string]string
+	titlesAt [2]string
+
+	// making is held while a web app is made, written down or put back
+	// (deskback.go), and made is the answers the last one was made from and the
+	// draft it is, for a button that is pressed twice.
+	making sync.Mutex
+	made   [2]string
 }
 
 type deskLink struct {
@@ -94,6 +107,20 @@ func NewDesk(ln net.Listener, owner string) (*Desk, error) {
 		// the port, so the name says whose this is.
 		cookie: "quilzo_desk_" + port,
 		links:  map[[32]byte]deskLink{}, inside: map[[32]byte]bool{}, now: time.Now}, nil
+}
+
+// Tell leaves a sentence about the start for the first screen to say, once.
+func (d *Desk) Tell(word string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.word = word
+}
+
+func (d *Desk) told() (word string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	word, d.word = d.word, ""
+	return word
 }
 
 // Address is where the admin answers.
@@ -185,6 +212,97 @@ func (d *Desk) principal(r *http.Request) (principal, error) {
 const methodDesk = "desk"
 
 type deskKey struct{}
+
+// deskWords has a screen say in words for one person what the system says of
+// its disk, whichever handler it came through.
+func (s *Server) deskWords(data map[string]any) {
+	for _, k := range []string{"Error", "Message", "Body"} {
+		if said, ok := data[k].(string); ok {
+			if better := atomicfile.Trouble(said); better != "" {
+				data[k] = better
+			}
+		}
+	}
+}
+
+// fault is what a screen's script, or a conversation, is told of an error.
+func (s *Server) fault(err error) string {
+	if s.Desk != nil {
+		if better := atomicfile.Trouble(err.Error()); better != "" {
+			return better
+		}
+	}
+	return err.Error()
+}
+
+// deskAnswer keeps back an answer that is a line for a program, a browser
+// having asked for a page. Such a line fills a window that has no way back.
+type deskAnswer struct {
+	http.ResponseWriter
+	code  int
+	bare  bool
+	lines strings.Builder
+}
+
+func (a *deskAnswer) WriteHeader(code int) {
+	if a.code != 0 {
+		return
+	}
+	a.code = code
+	if a.bare = code >= 400 && strings.HasPrefix(a.Header().Get("Content-Type"), "text/plain"); !a.bare {
+		a.ResponseWriter.WriteHeader(code)
+	}
+}
+
+func (a *deskAnswer) Write(b []byte) (int, error) {
+	if a.code == 0 {
+		a.WriteHeader(http.StatusOK)
+	}
+	if a.bare {
+		if a.lines.Len() < 1000 {
+			a.lines.Write(b)
+		}
+		return len(b), nil
+	}
+	return a.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (a *deskAnswer) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
+// deskPlain answers with a screen where a handler had only a line to say.
+func (s *Server) deskPlain(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Sec-Fetch-Mode") != "navigate" || r.Header.Get("Sec-Fetch-Dest") != "document" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		a := &deskAnswer{ResponseWriter: w}
+		next.ServeHTTP(a, r)
+		if !a.bare {
+			return
+		}
+		p, ok := s.deskAuth(w, r)
+		if !ok {
+			return
+		}
+		said := strings.TrimSpace(a.lines.String())
+		head, body := "That did not work", "Something went wrong on this computer. What you made is safe. Go back and try once more. If it happens again, close Quilzo and open it again."
+		switch {
+		case atomicfile.Trouble(said) != "":
+			body = said
+		case a.code == http.StatusNotFound, a.code == http.StatusMethodNotAllowed:
+			head, body = "There is nothing here", "There is no screen at this address. Everything there is, is in the menu."
+		case a.code == http.StatusRequestEntityTooLarge:
+			body = "That was too large to take in. Try a smaller one."
+		case a.code < 500:
+			body = "What was sent could not be read. Go back and try once more."
+		}
+		fmt.Fprintf(os.Stderr, "  %s %s: %d %s\n", r.Method, r.URL.Path, a.code, said)
+		w.Header().Del("Content-Length")
+		s.render(w, r, "message.html", map[string]any{"Status": a.code, "Title": head, "Principal": p, "Heading": head, "Body": body})
+	})
+}
 
 // says is what is told after something was done: to a team in the words its
 // screens use, and to one person at their own computer in theirs.
