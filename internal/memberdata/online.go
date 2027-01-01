@@ -63,7 +63,9 @@ type Online struct {
 	Up int64 `json:"up"`
 }
 
-// OnlineStep is Step as it is kept there, with the name of whoever made it.
+// OnlineStep is Step as it is kept there. By is "member:ID" with that one's
+// name, and only "staff" or "agent" for the others: which of the staff it was
+// is nobody's business there.
 type OnlineStep struct {
 	At     int64  `json:"at"`
 	By     string `json:"by"`
@@ -87,7 +89,7 @@ type OnlineFile struct {
 func (c *Collection) Weighed() []string { return c.weighed() }
 
 // Online is a record as it is to be kept there. name is what somebody is
-// called who is named as a step of its history names them.
+// called who is named as a step of its history names a member.
 func (c *Collection) Online(r Record, name func(by string) string) Online {
 	v := Online{Say: map[string]string{}, Open: map[string][]string{}, Brought: r.Brought, Up: r.Updated.UnixMilli()}
 	for f, says := range r.Values {
@@ -112,10 +114,25 @@ func (c *Collection) Online(r Record, name func(by string) string) Online {
 		v.By = name(ByMember(r.Owner))
 	}
 	for _, s := range r.Log {
-		v.Log = append(v.Log, OnlineStep{At: s.At.UnixMilli(), By: s.By, Name: name(s.By), Said: s.Said, Closed: s.Closed})
+		x := OnlineStep{At: s.At.UnixMilli(), Said: s.Said, Closed: s.Closed}
+		if x.By, _, _ = strings.Cut(s.By, ":"); x.By == Member {
+			x.By, x.Name = s.By, name(s.By)
+		}
+		v.Log = append(v.Log, x)
+	}
+	// The oldest steps have no room there where the answers are long. They stay
+	// here.
+	for len(v.Log) > 0 {
+		if b, _ := json.Marshal(v); len(b) <= MostOnline {
+			break
+		}
+		v.Log = v.Log[(len(v.Log)+3)/4:]
 	}
 	return v
 }
+
+// MostOnline is how many bytes a record takes there.
+const MostOnline = 32 << 10
 
 // maxOnline is the longest answer that is taken from there, in letters: a post
 // of a board may be longer than a record's, and nothing is longer than that.
@@ -280,6 +297,15 @@ func (had Record) as(r Record) Record {
 		}
 	}
 	slices.SortFunc(r.Files, func(a, b Kept) int { return strings.Compare(a.Field, b.Field) })
+	// Of a step this computer knows the time more finely, and which of the staff
+	// it was.
+	for i, x := range r.Log {
+		if at := slices.IndexFunc(had.Log, func(s Step) bool {
+			return s.At.UnixMilli() == x.At.UnixMilli() && (s.By == x.By || strings.HasPrefix(s.By, x.By+":"))
+		}); at >= 0 {
+			r.Log[i].At, r.Log[i].By = had.Log[at].At, had.Log[at].By
+		}
+	}
 	older := had.Log
 	if len(r.Log) > 0 {
 		older = slices.DeleteFunc(slices.Clone(older), func(s Step) bool { return s.At.UnixMilli() >= r.Log[0].At.UnixMilli() })

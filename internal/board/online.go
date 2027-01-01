@@ -6,12 +6,15 @@ package board
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // A board of a web app that is online is kept there, where its members write
@@ -87,23 +90,58 @@ func (s *Store) Bring(p Post) (bool, error) {
 		return false, err
 	}
 	defer done()
-	at, had, err := s.find(p.ID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
+	dir, ok := s.threadDir(p.Board, p.Thread)
+	if !ok || !reID.MatchString(p.ID) {
+		return false, errors.New("a post needs a board and a number")
+	}
+	at, err := s.keptAt(dir, p.ID)
+	if err != nil {
 		return false, err
 	}
-	if at != "" && had.OnlineMark() == p.OnlineMark() && had.Name == p.Name {
-		return false, nil
-	}
 	if at != "" {
-		p.Created = had.Created
+		var had Post
+		b, err := atomicfile.Read(at)
+		if err != nil {
+			return false, err
+		}
+		// One that cannot be read is put right by what is there.
+		if json.Unmarshal(b, &had) == nil && had.ID == p.ID {
+			if had.OnlineMark() == p.OnlineMark() && had.Name == p.Name {
+				return false, nil
+			}
+			p.Created = had.Created
+		}
 	}
 	if err := s.write(p); err != nil {
 		return false, err
 	}
-	if dir, _ := s.threadDir(p.Board, p.Thread); at != "" && filepath.Dir(at) != dir {
-		err = os.Remove(at)
-	} else {
-		err = nil
+	if at != "" && filepath.Dir(at) != dir {
+		return true, os.Remove(at)
 	}
-	return true, err
+	return true, nil
+}
+
+// keptAt is the file of a post of a board, which is under dir unless it was
+// moved to another page, and "" where it is not kept. Only the names of files
+// are read: a look may bring hundreds of posts to a board of thousands.
+func (s *Store) keptAt(dir, id string) (string, error) {
+	all, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	dirs := []string{dir}
+	for _, e := range all {
+		if at := filepath.Join(filepath.Dir(dir), e.Name()); e.IsDir() && at != dir {
+			dirs = append(dirs, at)
+		}
+	}
+	for _, d := range dirs {
+		at := filepath.Join(d, id+".json")
+		if _, err := os.Stat(at); err == nil {
+			return at, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", nil
 }

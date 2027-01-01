@@ -46,6 +46,7 @@ var judgeAbout = []string{
 	"stricter: the letterbox may answer {no: words} instead. Nobody types such a thing.",
 	"Spaces at either end go, as Unicode says what is white space: U+0085 and U+00A0 do, U+FEFF does not. Of line, para and email go U+202A to U+202E and U+2066 to U+2069 first; U+200E, U+200F and U+061C stay. In para, CR LF and CR become LF. Then a control character below U+0020 other than tab and line break, and U+007F, is refused; so is a line break in line, email and choice. Letters are counted as code points.",
 	"post is cleaned as a board cleans it: CR LF becomes LF, every control character but tab and LF goes, and U+2028, U+2029 and what turns the text round; three line breaks or more become two; then the ends. What shows nothing is refused.",
+	"by in a step is member:ID, with the name that one had, or only staff or agent.",
 	"A step of the log keeps 500 bytes of an answer as UTF-8, cut before a letter that does not fit whole, and then the sign …; the newest 100 steps are kept.",
 	"The name of a tally is @ and what the fields of room.per say, each on a line of its own: white space of any length is one space, none at the ends, and each letter small by itself (the Greek letter at a word's end is not special, and U+0130 is i).",
 }
@@ -278,12 +279,8 @@ var judgedPeople = map[string]judgePerson{
 
 // calledIn is what somebody is called whom a step names.
 func calledIn(by string) string {
-	kind, name, _ := strings.Cut(by, ":")
-	if kind != memberdata.Member {
-		return name
-	}
 	for _, p := range judgedPeople {
-		if p.ID == name {
+		if memberdata.ByMember(p.ID) == by {
 			return p.Name
 		}
 	}
@@ -561,7 +558,11 @@ func (j *judging) read(name, shelf, who string, r *judgeRec) judgeWant {
 		w.Reads, w.Changes, w.Adds = append(w.Reads, c.Reads(got, by)...), append(w.Changes, c.Changes(got, by)...), append(w.Adds, c.Creates(by)...)
 		erases = by.ID == r.Who && c.OwnerDeletes()
 		for _, s := range c.Past(got, by) {
-			w.Log = append(w.Log, memberdata.OnlineStep{At: s.At.UnixMilli(), By: s.By, Name: calledIn(s.By), Said: s.Said, Closed: s.Closed})
+			x := memberdata.OnlineStep{At: s.At.UnixMilli(), By: s.By, Said: s.Said, Closed: s.Closed}
+			if strings.HasPrefix(s.By, "member:") {
+				x.Name = calledIn(s.By)
+			}
+			w.Log = append(w.Log, x)
 		}
 	}
 	w.Erases = &erases

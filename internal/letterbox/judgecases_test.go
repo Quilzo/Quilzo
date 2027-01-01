@@ -83,7 +83,7 @@ func (j *judging) whoReads() {
 	steps := func(closed int) func(*judgeRec) {
 		out := []memberdata.OnlineStep{
 			{At: ago(30 * time.Hour), By: "member:" + judgedPeople["maya"].ID, Name: "Maya", Said: []memberdata.Said{{Field: "title", Was: "Paint", Now: "Paint the boat"}, {Field: "details", Now: "Two coats"}}},
-			{At: ago(20 * time.Hour), By: "staff:anna", Name: "anna", Said: []memberdata.Said{{Field: "checked", Now: "yes"}}},
+			{At: ago(20 * time.Hour), By: "staff", Said: []memberdata.Said{{Field: "checked", Now: "yes"}}},
 			{At: ago(10 * time.Hour), By: "member:" + judgedPeople["ben"].ID, Name: judgedPeople["ben"].Name, Said: []memberdata.Said{{Field: "state", Was: "to do", Now: "doing"}}}}
 		for i := range closed {
 			out[i].Closed = true
