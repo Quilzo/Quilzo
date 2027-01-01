@@ -354,6 +354,8 @@ type Server struct {
 	// PagesOnline puts the finished pages of one person's own computer online,
 	// and takes the screen of Online where it is there.
 	PagesOnline *PagesOnline
+	// AsItWas keeps one person's web app whole, to go back to (aswas.go).
+	AsItWas *AsItWas
 	// Answers is what people send to it once it is online.
 	Answers *Answers
 	// Desk makes this the admin of one person at their own computer: they
@@ -4312,6 +4314,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
 	draft := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
+	s.accountFor(p, draft)
 	changes, hidden := s.changesTo(p, draft)
 
 	reports, a11yErr := s.checkAll(draft)
@@ -4381,6 +4384,13 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		var err error
 		if blanks, err = s.blanksFor(p); err != nil && problem == "" {
 			problem = err.Error()
+		}
+		if s.Desk != nil && r.Method == http.MethodPost {
+			// What they wrote beside the button is still theirs when it is
+			// not published: the boxes came back empty.
+			for i, given := 0, deskFills(r); i < len(blanks); i++ {
+				blanks[i].Value = given[blanks[i].What]
+			}
 		}
 	}
 	data := map[string]any{
@@ -4706,7 +4716,9 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/review", http.StatusSeeOther)
 			return
 		}
-		if s.deskPress.form == press && s.deskPress.live == live && live == at {
+		// Unless the look was changed in between: then the same form is a new
+		// press, and it was answered with "published" over the old look.
+		if s.deskPress.form == press && s.deskPress.live == live && live == at && !s.lookWaits() {
 			s.saidPublished(w, r, p, false)
 			return
 		}
@@ -4786,6 +4798,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
+		_ = s.keepWas(p)
 		s.deskPress.form, s.deskPress.live, s.deskPress.then = press, pub.Published, s.thenOnline(p)
 		s.saidPublished(w, r, p, len(pub.Changes) == 0 && !designChanged)
 		return
@@ -5610,6 +5623,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActRollback, "/") {
 		return
 	}
+	if id := s.wholeAsked(r); id != "" {
+		s.goBackWhole(w, r, p, id)
+		return
+	}
 	target := r.FormValue("commit")
 	if target == "" {
 		http.Error(w, "no commit given", http.StatusBadRequest)
@@ -5627,6 +5644,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 			"Body": "Going back only returns to a version the public has already seen. " +
 				"This one was saved and never published, so it goes through " + s.says("Review", "Publish") + ", where it is checked.",
 		})
+		return
+	}
+	if err := s.keepWas(p); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	pub, err := site.Publish(s.Store, target)

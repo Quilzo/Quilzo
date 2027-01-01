@@ -42,7 +42,7 @@
   {{range $i, $b := .Blanks}}<div class="field">
     <input type="hidden" name="what" value="{{$b.What}}">
     <label for="fill-{{$i}}">{{$b.Label}}</label>
-    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000"></textarea></div>
+    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000">{{$b.Value}}</textarea></div>
   {{end}}
   {{end}}
   {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks}}

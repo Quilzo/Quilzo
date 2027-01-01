@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -184,6 +186,36 @@ func (s *Server) deskGoesBack(from, target string) (kept bool) {
 		}
 	}
 	return s.Store.CompareAndSwapRef(site.RefDraft, draft, target) != nil
+}
+
+// accountFor writes down who wrote the pages that the computer went off over,
+// between the page and the note of who wrote it: where every change since the
+// last note was this person's own (site.ByHandSince). They were asked who
+// wrote their own words, each time they published, and had nowhere to answer.
+func (s *Server) accountFor(p principal, draft string) {
+	if s.Desk == nil || draft == "" || s.LoadProvenance == nil || s.ChangeProvenance == nil {
+		return
+	}
+	idx, err := s.LoadProvenance()
+	if err != nil {
+		return
+	}
+	now, err := site.PageIDsAt(s.Store, draft)
+	if err != nil {
+		return
+	}
+	was, mine := map[string]string{}, map[string]string{}
+	for page, id := range now {
+		if r, ok := idx.Get(page); ok && r.ContentHash != id && site.ByHandSince(s.Store, draft, page, r.ContentHash) {
+			was[page], mine[page] = r.ContentHash, id
+		}
+	}
+	if len(mine) > 0 {
+		_ = s.ChangeProvenance(func(idx *provenance.Index) error {
+			idx.ByHand(was, mine, p.Name, time.Now().Unix())
+			return nil
+		})
+	}
 }
 
 // leadsNowhere is what is wrong with the menu for the pages that are public.

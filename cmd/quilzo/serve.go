@@ -784,6 +784,7 @@ func serveAdmin(root string, run adminRun) error {
 			return err
 		}
 		srv.PagesOnline = online
+		srv.AsItWas = asItWasHooks(root, run.templates, s)
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {
