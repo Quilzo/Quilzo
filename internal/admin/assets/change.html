@@ -63,7 +63,7 @@
   {{if alone}}<p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
     <a class="btn btn-text" href="/structure">{{icon "menu"}}Links at the top</a>
     <a class="btn btn-text" href="/">{{icon "description"}}Another page</a>
-    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "description"}}Ask for a change in words</a>{{end}}
+    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "edit_note"}}Ask for a change in words</a>{{end}}
     <a class="btn btn-text" href="/change?page={{.Page}}&amp;view=list">{{icon "menu"}}Show as a list</a>{{with .Older}}
     <a class="btn btn-text" href="{{.}}">{{icon "description"}}Everything kept with this page</a>{{end}}
     <a class="btn btn-text" href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">{{icon "help"}}Help{{template "newtab"}}</a></p>
@@ -71,7 +71,7 @@
   <p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
     <a class="btn btn-text" href="/structure">{{icon "menu"}}The menu</a>
     <a class="btn btn-text" href="/make">{{icon "add"}}Another page</a>
-    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "description"}}Ask for a change in words</a>{{end}}</p>{{end}}
+    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "edit_note"}}Ask for a change in words</a>{{end}}</p>{{end}}
 </template>
 <div hidden>
   <span data-icon="up">{{icon "arrow_upward"}}</span><span data-icon="down">{{icon "arrow_downward"}}</span>
