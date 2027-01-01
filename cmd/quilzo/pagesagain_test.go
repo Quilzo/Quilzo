@@ -6,10 +6,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -66,6 +68,13 @@ func TestTheDateGoesOnlineByItselfAndNothingElse(t *testing.T) {
 	now := time.Now()
 	begins, ends := now.Add(2*day), now.Add(5*day)
 	d.writesPages(pagesWithDates("First words", ends, begins), true)
+	first, err := d.o.look()
+	d.is(err)
+	if !slices.ContainsFunc(first.Looks, func(s admin.PagesSay) bool {
+		return s.At == "/fair" && strings.Contains(s.What, "online by themselves")
+	}) {
+		t.Errorf("nobody is told of it before the first press: %v", first.Looks)
+	}
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)
 	}
@@ -196,31 +205,51 @@ func TestMakingItAgainIsCutOffAnywhere(t *testing.T) {
 	})
 }
 
-// While Quilzo is closed the same look does both, and ends when both are done.
-func TestTheDateTurnsWhileQuilzoIsClosed(t *testing.T) {
+// wentBefore is a web app that went online two days ago. Since then its offer
+// ended and its fair began.
+func wentBefore(t *testing.T) *boxDesk {
+	t.Helper()
 	d := newBoxDesk(t)
 	now := time.Now()
+	before := now.Add(-2 * day)
 	d.writesPages(pagesWithDates("First words", now.Add(day), now.Add(2*day)), true)
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)
 	}
-	// As it is two days after it went.
-	before := now.Add(-2 * day)
-	l, err := d.o.finishAs(making{When: before})
-	d.is(err)
-	d.writesPages(pagesWithDates("First words", now.Add(-day), now.Add(-time.Hour)), true)
-	made, err := d.o.finishAs(making{When: before})
+	d.writesPages(pagesWithDates("First words", now.Add(-time.Hour), now.Add(-day)), true)
+	then, err := d.o.finishAs(making{When: before})
 	d.is(err)
 	d.is(changePages(d.root, nil, func(k *pagesKept) {
 		s := k.live()
-		s.Commit, s.Seen, s.Made, s.Turns = made.Commit, made.seen, before, made.Turns
+		s.Commit, s.Seen, s.Made, s.Turns = then.Commit, then.seen, before, then.Turns
 	}))
-	if l.seen != made.seen {
-		t.Fatal("the same pages on the same day are not the same")
+	if offer, fair := d.has(); !offer || fair {
+		t.Fatalf("offer %v, fair %v", offer, fair)
 	}
 	if n, err := d.o.now(); err != nil || n.Changed {
 		t.Errorf("the date alone is said to be a change somebody made: %v", err)
 	}
+	return d
+}
+
+func TestTheDateTurnsWhileQuilzoIsOpen(t *testing.T) {
+	d := wentBefore(t)
+	ctx, stop := context.WithCancel(t.Context())
+	var run sync.WaitGroup
+	run.Go(func() { (&boxKeeper{root: d.root, o: d.o}).run(ctx) })
+	for end := time.Now().Add(30 * time.Second); !d.kept().live().Again && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	}
+	d.o.runs.Wait()
+	stop()
+	run.Wait()
+	if offer, fair := d.has(); offer || !fair {
+		t.Errorf("offer %v, fair %v", offer, fair)
+	}
+}
+
+// While Quilzo is closed one look does both, and ends when both are done.
+func TestTheDateTurnsWhileQuilzoIsClosed(t *testing.T) {
+	d := wentBefore(t)
 	id, _, _ := d.writes()
 	got, err := d.o.lookAndEnd(t.Context())
 	if err != nil || got.Messages != 1 || d.o.working() {

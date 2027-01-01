@@ -174,8 +174,8 @@ func boxOf(root string, st *public.Site, files public.Files, set *finishing.Set)
 	if err != nil {
 		return has, err
 	}
-	for _, at := range dated {
-		set.Looks = append(set.Looks, finishing.Dated(at))
+	if len(dated) > 0 {
+		set.Looks = append(set.Looks, finishing.Dated(dated))
 	}
 	for _, p := range set.Pages {
 		// A chatbot's page sends nothing, and counting it would say so wrongly.

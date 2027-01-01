@@ -75,10 +75,10 @@ func TestWhenPagesHaveToBeMadeAgain(t *testing.T) {
 	st.Listings = &listing.Resolver{Set: &listing.Set{Listings: []listing.Listing{{Where: []listing.Condition{{Match: listing.Past}}}}}}
 	t.Cleanup(func() { listing.SetZone(nil) })
 	// The day is over where the shop is: in Nepal at a quarter past six in the
-	// evening elsewhere, and in Havana an hour later on the night on which its
-	// clocks go from midnight to one.
+	// evening elsewhere, and in São Paulo an hour later on the night on which
+	// its clocks went from midnight to one.
 	for _, c := range [][3]string{{"Asia/Kathmandu", "2031-06-01T18:14:00Z", "2031-06-01T18:15:00Z"}, {"Asia/Kathmandu", "2031-06-01T18:15:00Z", "2031-06-02T18:15:00Z"},
-		{"America/Havana", "2027-03-14T03:30:00Z", "2027-03-14T05:00:00Z"}, {"America/Havana", "2027-03-14T04:59:00Z", "2027-03-14T05:00:00Z"}} {
+		{"America/Sao_Paulo", "2018-11-04T01:30:00Z", "2018-11-04T03:00:00Z"}, {"America/Sao_Paulo", "2018-11-04T02:59:00Z", "2018-11-04T03:00:00Z"}} {
 		zone, err := time.LoadLocation(c[0])
 		if err != nil {
 			t.Fatal(err)

@@ -32,7 +32,7 @@ func TestTheLetterboxIsDescribedAsAgreed(t *testing.T) {
 	if at != "https://bakery-letterbox."+s.Home+".workers.dev" || !it.Open || it.Previews {
 		t.Errorf("it is at %s, open %v, with previews %v", at, it.Open, it.Previews)
 	}
-	const before = `{"main_module":"box.js","compatibility_date":"2026-12-01","bindings":[` +
+	const before = `{"main_module":"box.js","compatibility_date":"2026-12-01","compatibility_flags":["webcrypto_modern_algorithms"],"bindings":[` +
 		`{"type":"durable_object_namespace","name":"BOX","class_name":"Letterbox"},` +
 		`{"type":"plain_text","name":"APP","text":"0123456789abcdef01234567"},` +
 		`{"type":"plain_text","name":"PC","text":"O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="},` +
