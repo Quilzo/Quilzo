@@ -164,7 +164,8 @@ function Gone {
     Check (-not (Get-Process quilzo* -ErrorAction SilentlyContinue)) 'nothing of it runs'
     Check (-not (Test-Path (Split-Path (Split-Path (Split-Path $private))))) 'what it kept for itself is gone: its talks, what it needs to put files back, the connection to Cloudflare'
     Check (-not (Test-Path $alias) -and -not (Get-StartApps | Where-Object Name -eq 'Quilzo')) 'its place in the Start menu and the name it is started by are gone'
-    $still = @($kept, $other, 'HKCU:\Software\Classes\quilzo', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo' | Where-Object { Test-Path $_ })
+    # Windows 10 keeps the word a link begins with, which then starts nothing.
+    $still = @($kept, $other, 'HKCU:\Software\Classes\quilzo\shell', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo' | Where-Object { Test-Path $_ })
     Check ($still.Count -eq 0) "nothing is where another Quilzo would be, nor in the registry: $($still -join ', ')"
 }
 
