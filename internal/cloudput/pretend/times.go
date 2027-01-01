@@ -98,6 +98,9 @@ func (h *Hours) dayOf(t int64) int {
 	return -1
 }
 
+// label is a minute of the day as people read it: 09:05.
+func label(m int64) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) }
+
 func room(busy []Busy, from, to int64, atOnce int) (free bool, next int64) {
 	var met []Busy
 	for _, b := range busy {
@@ -153,7 +156,7 @@ func (h *Hours) Free(s letterbox.ServiceOffer, busy []Busy, now int64, from stri
 					m = max((wall+4)/5*5, was+5)
 					continue
 				}
-				times = append(times, FreeTime{at, fmt.Sprintf("%02d:%02d", was/60, was%60)})
+				times = append(times, FreeTime{at, label(was)})
 			}
 		}
 		if len(times) == 0 {
@@ -191,7 +194,7 @@ func (h *Hours) Offered(s letterbox.ServiceOffer, busy []Busy, now, at int64) bo
 // hostOnly is the site somebody came from, or nothing where that is no name of
 // one: it is a stranger's to write.
 func hostOnly(s string) string {
-	if len(s) == 0 || len(s) > 80 || strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+	if !strings.Contains(s, ".") || len(s) > 80 || strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
 		return ""
 	}
 	return s

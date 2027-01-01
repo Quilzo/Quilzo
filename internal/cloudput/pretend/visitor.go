@@ -37,11 +37,13 @@ type Said struct {
 	No                            string
 	OK, Again, Paused             bool
 	Stamp, Number, State, Service string
-	Closed                        []string
-	Away, Start                   int64
-	Minutes                       int
-	Zone, Next                    string
-	Days                          []FreeDay
+	// Title and When are the service and the time in words.
+	Title, When string
+	Closed      []string
+	Away, Start int64
+	Minutes     int
+	Zone, Next  string
+	Days        []FreeDay
 }
 
 // Open opens a page, and is counted. site is where they came from, and code
