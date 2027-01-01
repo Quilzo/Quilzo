@@ -6,10 +6,6 @@ package pretend_test
 import (
 	"bufio"
 	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,8 +48,7 @@ func theReal(t *testing.T, k *letterbox.Keys) string {
 		t.Fatal(err)
 	}
 	c.Client = &http.Client{Transport: sky}
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: pub, Main: js.Box, Times: js.Times},
+	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: k.Sign.Public(), Main: js.Box, Check: js.Sign, Times: js.Times},
 		func(string, int64, int64) {}); err != nil {
 		t.Fatal(err)
 	}
@@ -214,16 +209,18 @@ func (a *asker) pc(what string, line map[string]any, sealed []byte) map[string]a
 	return a.pcAt(what, a.time, a.k.Sign, line, sealed)
 }
 
-func (a *asker) pcAt(what string, at int64, with ed25519.PrivateKey, line map[string]any, sealed []byte) map[string]any {
+func (a *asker) pcAt(what string, at int64, with letterbox.SignKey, line map[string]any, sealed []byte) map[string]any {
 	line["v"] = 1
 	b, err := json.Marshal(line)
 	if err != nil {
 		a.t.Fatal(err)
 	}
 	b = append(append(b, '\n'), sealed...)
-	sum := sha256.Sum256(b)
-	sign := ed25519.Sign(with, []byte("quilzo pc 1\n"+a.k.App+"\n"+strconv.FormatInt(at, 10)+"\n"+hex.EncodeToString(sum[:])))
-	return a.send(what, http.MethodPost, "/pc", map[string]string{"X-Quilzo-Time": strconv.FormatInt(at, 10), "X-Quilzo-Sign": base64.StdEncoding.EncodeToString(sign)}, b)
+	sign, err := with.Question(a.k.App, at, b)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return a.send(what, http.MethodPost, "/pc", map[string]string{"X-Quilzo-Time": strconv.FormatInt(at, 10), "X-Quilzo-Sign": sign}, b)
 }
 
 func number(m map[string]any, k string) int64 {
@@ -239,7 +236,7 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 		Forms:    map[string]letterbox.FormOffer{"contact": {Ver: []string{"5f0c1b2a3d4e5f60"}, Max: 4096}, "-test": {Ver: []string{"0"}, Max: 1024}},
 		Services: map[string]letterbox.ServiceOffer{"cut": {Title: "Cut", Minutes: 45, Buffer: 15}}}
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
-	junk := func(size int) []byte { return bytes.Repeat([]byte{9}, size+86) }
+	junk := func(size int) []byte { return bytes.Repeat([]byte{9}, size+letterbox.Over) }
 
 	a.page("before an offer", "/1/hello", "10.0.0.1", line{"page": "/"}, nil)
 	a.pc("nothing", line{}, nil)
@@ -316,18 +313,18 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	got := a.pc("all of it", line{"since": 0, "seenfrom": "2020-01-01", "want": []string{"setup"}}, nil)
 	all := number(got, "last")
 	got = a.pc("as little as goes", line{"since": 0, "max": 1}, nil)
-	a.pc("the next of it", line{"since": number(got, "last"), "max": 1200}, nil)
+	a.pc("the next of it", line{"since": number(got, "last"), "max": 2800}, nil)
 	a.pc("nothing new", line{"since": all}, nil)
 	a.page("cancelling", "/1/cancel", "10.0.0.3", line{"number": first, "code": code}, nil)
 	a.page("cancelling again", "/1/cancel", "10.0.0.3", line{"number": first, "code": code}, nil)
 	a.page("cancelling another's", "/1/cancel", "10.0.0.3", line{"number": first, "code": "x"}, nil)
 	a.pc("what is new", line{"since": all}, nil)
 	// The booking comes with its letter, though it was changed after that.
-	a.pc("a letter whose booking is newer", line{"since": number(a.pc("the first two", line{"since": 0, "max": 3000}, nil), "last"), "max": 5000}, nil)
+	a.pc("a letter whose booking is newer", line{"since": number(a.pc("the first two", line{"since": 0, "max": 6200}, nil), "last"), "max": 11400}, nil)
 	a.pc("a number there never was", line{"since": time.Now().Add(time.Hour).UnixMilli()}, nil)
 
 	date := time.Unix(day, 0).Add(14 * time.Hour).UTC().Format("20060102")
-	own := letterbox.Own{Number: date + "-aaaaaaaaaaaa", ID: id(200), Service: "cut", Start: day + 14*3600, Minutes: 45, Until: day + 15*3600, Key: 1, Len: 1110}
+	own := letterbox.Own{Number: date + "-aaaaaaaaaaaa", ID: id(200), Service: "cut", Start: day + 14*3600, Minutes: 45, Until: day + 15*3600, Key: 1, Len: 2710}
 	blocked := letterbox.Own{Number: date + "-bbbbbbbbbbbb", ID: id(201), Start: day + 16*3600, Minutes: 60, Until: day + 17*3600, Blocked: true}
 	a.pc("bookings made here", line{"own": []letterbox.Own{own, blocked}, "since": all}, junk(1024))
 	a.pc("the same again", line{"own": []letterbox.Own{own, blocked}, "since": all}, junk(1024))
@@ -356,8 +353,20 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.pc("opening it", line{"shut": false}, nil)
 	a.page("a letter again", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(300), "key": 1, "stamp": a.stamp}, junk(1024))
 
-	_, other, _ := ed25519.GenerateKey(nil)
-	a.pcAt("another computer", time.Now().UnixMilli(), other, line{}, nil)
+	renewed := *offer
+	renewed.Rev, renewed.Key = offer.Rev+1, 2
+	a.pc("the lock is changed", line{"offer": &renewed}, nil)
+	a.page("a letter with the key before", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(302), "key": 1, "stamp": a.stamp}, junk(1024))
+	a.page("a booking with the key before", "/1/book", "10.0.0.9", line{"service": "cut", "start": day + 13*3600, "id": id(303), "code": hash, "key": 1, "stamp": a.stamp}, junk(1024))
+	a.page("a letter with the new one", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(302), "key": 2, "stamp": a.stamp}, junk(1024))
+
+	another, err := letterbox.NewKeys(a.k.App)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	a.pcAt("another computer", time.Now().UnixMilli(), another.Sign, line{}, nil)
+	a.pcAt("half another computer", time.Now().UnixMilli(), letterbox.SignKey{P384: a.k.Sign.P384, MLDSA: another.Sign.MLDSA}, line{}, nil)
+	a.pcAt("the other half", time.Now().UnixMilli(), letterbox.SignKey{P384: another.Sign.P384, MLDSA: a.k.Sign.MLDSA}, line{}, nil)
 	a.pcAt("two minutes late", time.Now().UnixMilli()-120_000, a.k.Sign, line{}, nil)
 	a.pcAt("a time it had", a.time-5, a.k.Sign, line{}, nil)
 }

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { App, CHROME } from "./browser.mjs";
-import { open, source, vectors } from "./open2.mjs";
+import { open, source, vectors } from "./open.mjs";
 
 const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const needsChrome = CHROME ? {} : { skip: "QZ_CHROME does not say where the browser is" };
@@ -117,18 +117,19 @@ test("an old telephone locks a letter in good time", needsChrome, async (t) => {
     const tab = await app.open("/");
     await tab.tell("Emulation.setCPUThrottlingRate", { rate });
     const file = await inside(tab);
+    // The last of them is as long as a letter can be.
     const [first, ...more] = await tab.run(async (pub, shop, about) => {
       const key = Uint8Array.from(atob(pub), (c) => c.charCodeAt(0)), out = [];
-      for (let i = 0; i < 21; i++) {
+      for (let i = 0; i < 22; i++) {
         const from = performance.now();
-        await seal(key, shop, 7, about, "x".repeat(1000));
+        await seal(key, shop, 7, about, "x".repeat(i < 21 ? 1000 : 65532));
         out.push(performance.now() - from);
         await new Promise((next) => setTimeout(next, 5));
       }
       return out;
     }, pub, shop, about);
-    const usual = more.sort((a, b) => a - b)[10];
-    t.diagnostic(`${rate} times slower: ${file.toFixed(1)} ms for the file, ${first.toFixed(1)} ms for the first letter, ${usual.toFixed(1)} ms for one of the next`);
-    assert.ok(file + first < 2000, `${file} and ${first} ms`);
+    const longest = more.pop(), usual = more.sort((a, b) => a - b)[10];
+    t.diagnostic(`${rate} times slower: ${file.toFixed(1)} ms for the file, ${first.toFixed(1)} ms for the first letter, ${usual.toFixed(1)} ms for one of the next, ${longest.toFixed(1)} ms for the longest`);
+    assert.ok(file + first < 2000 && longest < 2000, `${file}, ${first} and ${longest} ms`);
   }
 });

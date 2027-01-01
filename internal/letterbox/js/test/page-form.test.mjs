@@ -6,11 +6,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { App, FORM, needsBrowser } from "./browser.mjs";
-import { open, vectors } from "./open.mjs";
+import { open, source, vectors } from "./open.mjs";
 import { DAY, HOUR, SECOND, hoursOf } from "./runtime.mjs";
 
 const shown = () => !document.querySelector("form").hasAttribute("hidden");
-const unseal = (l) => JSON.parse(open(l.sealed, { secret: vectors.recipient_private, app: vectors.app, about: ["form", l.name, l.ver, l.id, ""] }));
+const unseal = async (l) => JSON.parse(await open(l.sealed, { secret: vectors.recipient, app: vectors.app, about: ["form", l.name, l.ver, l.id, ""] }));
 const sent = (app) => app.asked.filter((a) => a.path === "/1/put");
 
 // fill writes what the form needs, and moves the clock of the letterbox on by
@@ -63,7 +63,7 @@ test("a form, from one end to the other", needsBrowser, async (t) => {
     assert.equal(await tab.run(() => document.activeElement.innerText), "Thank you. Maya’s Salon reads this when it opens its computer.");
     assert.equal(await tab.sees("form"), false);
 
-    const { letters: [letter] } = await app.box.pc({ since: 0 }), { took, ...rest } = unseal(letter);
+    const { letters: [letter] } = await app.box.pc({ since: 0 }), { took, ...rest } = await unseal(letter);
     assert.deepEqual(rest, { values: { name: "<img src=x onerror=alert(1)>", mail: "maya@example.com", many: "", topic: "Cakes", message: "=1+1 नमस्ते 😀", agree: "true" }, page: "/contact", trap: "" });
     assert.ok(took > 0 && took < 60000);
     assert.deepEqual(tab.faults, []);
@@ -142,7 +142,7 @@ test("a form, from one end to the other", needsBrowser, async (t) => {
     await press(tab);
     await tab.says("Thank you.");
     const { letters } = await app.box.pc({ since: 0 });
-    assert.equal(unseal(letters.at(-1)).values.message, "from yesterday");
+    assert.equal((await unseal(letters.at(-1))).values.message, "from yesterday");
   });
 });
 
@@ -181,6 +181,38 @@ test("what goes wrong is said, and the text stays", needsBrowser, async (t) => {
   const ids = new Set(sent(app).map((a) => a.line.id));
   assert.equal(ids.size, 1, "the same words are the same letter, however often they are sent");
   assert.equal((await app.box.pc({ since: 0 })).letters.length, 1);
+});
+
+test("the lock comes as somebody begins to write, and without it nothing goes", needsBrowser, async (t) => {
+  const app = await App.start(t), tab = await app.open("/contact");
+  await tab.until(shown);
+  assert.equal(app.locks, undefined, "a page that is only read does not ask for it");
+  app.noLock = true;
+  await tab.run(() => document.querySelector("#f-name").focus());
+  await fill(tab, "my words");
+  await press(tab);
+  await tab.says("Maya’s Salon cannot take this here just now. Please reach it directly: 01 555, maya@example.com");
+  assert.equal(sent(app).length, 0);
+  assert.equal(await tab.run(() => document.querySelector("#f-message").value), "my words");
+  // A page that was left open until another lock was online: nothing but
+  // opening it anew helps.
+  Object.assign(app, { noLock: false, newLock: "// a newer one\n" + source });
+  await press(tab);
+  await tab.says("This page has changed since you opened it. Copy what you wrote and open the page again.");
+  assert.equal(sent(app).length, 0);
+  app.newLock = null;
+  await press(tab);
+  await tab.says("Thank you.");
+  const asked = app.locks;
+  assert.equal(asked, 4, "as somebody began, and at each press");
+  const next = await app.open("/contact");
+  await next.until(shown);
+  await next.run(() => document.querySelector("#f-name").focus());
+  await next.until(() => typeof quilzoSeal === "function");
+  await fill(next);
+  await press(next);
+  await next.says("Thank you.");
+  assert.equal(app.locks, asked + 1, "once is enough");
 });
 
 test("a form that is closed, and a letterbox that is", needsBrowser, async (t) => {
@@ -228,7 +260,7 @@ test("a telephone of 2020, narrow, and fields with awkward names", needsBrowser,
   await press(tab);
   await tab.says("Thank you.");
   const { letters: [letter] } = await app.box.pc({ since: 0 });
-  assert.deepEqual([unseal(letter).values.hidden, unseal(letter).values.append], ["a value", ""]);
+  assert.deepEqual([(await unseal(letter)).values.hidden, (await unseal(letter)).values.append], ["a value", ""]);
   assert.deepEqual(tab.faults, []);
   assert.ok(await tab.run(() => document.documentElement.scrollWidth <= 320), "nothing sticks out");
 });
@@ -244,7 +276,7 @@ test("the form's own thanks, the page after it, a hidden question, and a trap", 
   await thanks.run(() => (document.querySelector("#f-website-url").value = "http://spam.example"));
   await press(thanks);
   await thanks.says("<b>Dhanyabad</b>, Maya!");
-  assert.equal(unseal((await app.box.pc({ since: 0 })).letters[0]).trap, "http://spam.example", "the computer decides what that means");
+  assert.equal((await unseal((await app.box.pc({ since: 0 })).letters[0])).trap, "http://spam.example", "the computer decides what that means");
 
   const next = await app.open("/next");
   await fill(next);
@@ -259,7 +291,7 @@ test("the form's own thanks, the page after it, a hidden question, and a trap", 
   await when.write("2.5");
   await press(when);
   await when.says("Thank you.");
-  const { values } = unseal((await app.box.pc({ since: 0 })).letters.at(-1));
+  const { values } = await unseal((await app.box.pc({ since: 0 })).letters.at(-1));
   assert.deepEqual([values.many, "agree" in values], ["2.5", false], "what nobody was asked is not sent");
 });
 

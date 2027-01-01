@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+name: try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Temporary files on the fast disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p /d/t && echo 'TMP=D:\t' >> "$GITHUB_ENV" && echo 'TEMP=D:\t' >> "$GITHUB_ENV" && echo 'TMPDIR=D:\t' >> "$GITHUB_ENV"
+      - name: try
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cat > mutate.py <<'PY'
+          import subprocess,sys
+          L="internal/letterbox/"; C="internal/cloudput/"; P="internal/public/"; Q="cmd/quilzo/"
+          lb="./internal/letterbox"; 
+          M=[
+          (L+"seal.go","the kind of lock is not looked at"," || sealed[0] != lockKind","",[lb]),
+          (L+"seal.go","the lock is not tied to the web app",'"quilzo letter 2\\n" + app + "\\n"','"quilzo letter 2\\n"',[lb]),
+          (L+"seal.go","the lock is not tied to the number of the key",'strconv.FormatUint(uint64(n), 10))\n}','"1")\n}',[lb]),
+          (L+"seal.go","a length that is not true","uint64(size) > uint64(len(filled)-4)","uint64(size) > uint64(len(filled))",[lb]),
+          (L+"seal.go","the code inside is not held against the one outside","if a.Kind == KindBook && !hasCode(plain, a.Code) {","if false {",[lb]),
+          (L+"seal.go","any length is opened","!isSealedLen(len(sealed))","len(sealed) < headLen",[lb]),
+          (L+"seal.go","two lines in one",'if strings.Contains(l, "\\n") {',"if false {",[lb]),
+          (L+"sign.go","one of the two is enough","mldsa.Verify(b, words, got[ecdsaLen:], signFor) == nil && ecdsa","mldsa.Verify(b, words, got[ecdsaLen:], signFor) == nil || ecdsa",[lb]),
+          (L+"sign.go","only P-384 is asked","mldsa.Verify(b, words, got[ecdsaLen:], signFor) == nil && ecdsa","b != nil && ecdsa",[lb]),
+          (L+"sign.go","it does not say what it is for",'&mldsa.Options{Context: "quilzo pc 2"}','&mldsa.Options{}',[lb]),
+          (L+"sign.go","the length of a signature is not looked at","len(got) != signLen || ","",[lb]),
+          (L+"sign.go","the time is not signed",'app + "\\n" + at + "\\n"','app + "\\n"',[lb]),
+          (L+"keys.go","keys of any version","k.V != keysAre || ","",[lb]),
+          (L+"keys.go","a number given twice","if l.N <= last {","if l.N < last {",[lb]),
+          (L+"keys.go","newer keys are written over","(was.App != k.App || was.newest() > k.newest())","(was.App != k.App)",[lb]),
+          (L+"client.go","two questions with the same time","c.signed+1)","0)",[lb]),
+          (L+"client.go","a question is signed for another time","Question(c.Keys.App, at, body)","Question(c.Keys.App, at+1, body)",[lb,"./internal/cloudput/pretend"]),
+          (C+"letterbox.go","the runtime is not told to have ML-DSA","[]string{boxFlag}","[]string{}",["./internal/cloudput"]),
+          (C+"letterbox.go","any key is sent","len(b.Sign) != boxKey || ","",["./internal/cloudput"]),
+          (C+"letterbox.go","the check is left out",' || b.Check == ""',"",["./internal/cloudput"]),
+          (P+"letterbox.go","the page's policy does not know the lock","	allowScript(h, lockHash)\n","",["./internal/public"]),
+          (P+"letterbox.go","the page is not told the lock's sum",'js.LockSum, st.shop()','"", st.shop()',["./internal/public"]),
+          (P+"filesonly.go","the lock is not beside the pages","			route{path: lockPath, file: lockPath[1:], required: true},\n","",["./internal/public"]),
+          (P+"trial.go","the trial takes less than the real one","letterbox.MostWritten","64<<10",["./internal/public"]),
+          (Q+"letterboxtell.go","old keys are taken for ever","		o.Key = k.Box.Safe\n","",["-run","Key|Lock","./cmd/quilzo"]),
+          (Q+"letterboxtell.go","the pages people see are shut out","		o.Key = min(o.Key, s.Box.Key)\n","",["-run","Key|Lock","./cmd/quilzo"]),
+          ]
+          for f,name,a,b,t in M:
+              s=open(f).read()
+              if s.count(a)!=1:
+                  print("SAY NOT ONCE",s.count(a),f,name); continue
+              open(f,"w").write(s.replace(a,b))
+              r=subprocess.run(["go","test","-short","-vet=off"]+t,capture_output=True,text=True)
+              open(f,"w").write(s)
+              out=r.stdout+r.stderr
+              how="noticed " if r.returncode and "[build failed]" not in out else ("NO BUILD" if r.returncode else "SURVIVED")
+              bad=[l.strip() for l in out.splitlines() if l.startswith("--- FAIL") or (how=="NO BUILD" and ".go:" in l)][:2]
+              print("SAY",how,f.split("/")[-1],name,"|"," ; ".join(bad)[:160],flush=True)
+          PY
+          python3 mutate.py

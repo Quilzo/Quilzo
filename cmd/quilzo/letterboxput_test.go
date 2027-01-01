@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -644,6 +645,9 @@ func TestANewLock(t *testing.T) {
 		t.Error("a message from before it does not open")
 	}
 	d.works("with a new lock")
+	if got := d.sky.Box("my-shop-letterbox").Offer.Key; got != 1 {
+		t.Errorf("a page that was open before is sent away: only keys from %d on are taken", got)
+	}
 	old := k.Sets[0].Build
 	d.is(d.o.back(old, d.by))
 	if run := d.ends(); run.Problem != "" {
@@ -654,12 +658,15 @@ func TestANewLock(t *testing.T) {
 	if run := d.ends(); run.Problem != "" {
 		t.Fatalf("stolen: %+v", run)
 	}
+	if got := d.sky.Box("my-shop-letterbox").Offer.Key; got != 3 {
+		t.Errorf("a page that was left open still locks with key %d, which somebody else has", got)
+	}
 	now, err := loadBoxKeys(d.root, k.App)
 	d.is(err)
-	if now.Sign.Equal(before.Sign) || len(now.Letters) != 3 {
+	if bytes.Equal(listening(now), listening(before)) || len(now.Letters) != 3 {
 		t.Error("it listens to the key that was stolen")
 	}
-	if !d.sky.Box("my-shop-letterbox").PC.Equal(listening(now)) {
+	if !bytes.Equal(d.sky.Box("my-shop-letterbox").PC, listening(now)) {
 		t.Error("and was not told of the new one")
 	}
 	if set, err := loadBookingSetup(d.root); err != nil || set.Feed != "" {
@@ -670,6 +677,33 @@ func TestANewLock(t *testing.T) {
 	if run := d.ends(); run.Problem != errOldLock.Error() && !strings.Contains(strings.ToLower(run.Problem), "the old key") {
 		t.Errorf("back to the lock that was stolen: %+v", run)
 	}
+}
+
+// What is locked with a key that somebody else has is not taken, but never
+// before the pages with the new one are there: until then people see the old
+// ones and have to be able to write.
+func TestAnOldKeyIsTakenUntilTheNewPagesAreThere(t *testing.T) {
+	with := func(build string, key uint32) pagesSet {
+		return pagesSet{Online: cloudput.Online{Build: build, Site: "https://" + build + ".example"}, Box: &boxSet{Key: key}}
+	}
+	old, next, bare := with("old", 2), with("new", 3), with("bare", 0)
+	bare.Box = nil // from before there was a letterbox
+	k := &pagesKept{Site: old.Site, Live: "old", Sets: []pagesSet{old}, Box: &pagesBox{Key: 3, Safe: 3}}
+	takes := func(when string, want uint32) {
+		t.Helper()
+		if o, err := offerOf(t.TempDir(), k, time.Now()); err != nil || o.Key != want {
+			t.Errorf("%s: keys from %d on are taken, and not from %d on: %v", when, o.Key, want, err)
+		}
+	}
+	takes("before they go", 2)
+	k.Going = &next
+	takes("on their way", 2)
+	k.Sets, k.Live, k.Going = append(k.Sets, next), "new", nil
+	takes("when they are there", 3)
+	k.Going = &bare
+	takes("with pages on their way that write to nobody", 3)
+	k.Box = nil
+	takes("without a letterbox", 0)
 }
 
 // A computer whose disk broke opens a copy of an app that is online, and it
