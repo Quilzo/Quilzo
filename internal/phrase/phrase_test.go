@@ -127,6 +127,33 @@ func TestTheTableIsWhole(t *testing.T) {
 	}
 }
 
+// Each file of phrases is read, and no phrase is in two of them: only the first
+// would ever be said.
+func TestAPhraseIsInOneFile(t *testing.T) {
+	files, err := words.ReadDir(".")
+	if err != nil || len(files) != len(wordFiles) {
+		t.Fatalf("there are %d files of phrases, and %d are read: %v", len(files), len(wordFiles), err)
+	}
+	in := map[string]string{}
+	for _, name := range wordFiles {
+		b, err := words.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := true
+		for line := range strings.Lines(string(b)) {
+			line = strings.TrimRight(line, "\r\n")
+			if line != "" && line[0] != '#' && first {
+				if was := in[line]; was != "" && was != name {
+					t.Errorf("%q is in %s and in %s", line, was, name)
+				}
+				in[line] = name
+			}
+			first = line == "" || first && line[0] == '#'
+		}
+	}
+}
+
 func BenchmarkIn(b *testing.B) {
 	page := `<html lang="fr"><body>` + strings.Repeat(`<section><h2>Nos horaires</h2><p>Une phrase de tous les jours, avec des mots.</p><dl><dt>Monday</dt><dd>09:00 to 17:00</dd></dl></section>`, 200)
 	for b.Loop() {

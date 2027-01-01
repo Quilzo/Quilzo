@@ -1,0 +1,2 @@
+# What the pages say of the newsletter, a domain and the other web apps.
+# It is written as in words.txt, and a phrase stands in one of the files only.

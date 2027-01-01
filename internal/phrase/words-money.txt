@@ -1,0 +1,2 @@
+# What the pages say of deposits, reminders and a page at a minute.
+# It is written as in words.txt, and a phrase stands in one of the files only.
