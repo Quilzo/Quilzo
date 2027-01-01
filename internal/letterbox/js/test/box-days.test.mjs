@@ -65,6 +65,26 @@ test("fetched letters stay for 14 days, and what was never fetched for 180", nee
   assert.equal(await count(box, "book"), 0);
 });
 
+test("a booking stays as long as its letter, so a second computer gets both", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), { number, start } = await box.book((await box.times())[0]);
+  box.ahead += 20 * DAY;
+  await box.pc({ since: (await box.pc({ since: 0 })).last });
+  box.ahead += DAY + HOUR;
+  await box.pc();
+  const both = async () => {
+    const { letters, books } = await box.pc({ since: 0 });
+    return [letters.map((l) => l.number), books.map((b) => [b.number, b.start, !!b.gone])];
+  };
+  assert.deepEqual(await both(), [[number], [[number, start, false]]], "it was over two weeks ago, and its letter came yesterday");
+  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 3600, gone: true }] });
+  assert.deepEqual(await both(), [[number], [[number, start, true]]], "called off, it is still the one of the letter");
+  const { last } = await box.pc({ since: 0 });
+  await box.pc({ since: last });
+  box.ahead += 14 * DAY + HOUR;
+  await box.pc();
+  assert.deepEqual([await count(box, "slip"), await count(box, "book")], [0, 0], "and they go together");
+});
+
 test("a letter for an appointment far ahead stays until then, however late the computer comes", needsRuntime, async (t) => {
   const box = await Box.start(t), at = Math.floor(box.now() / SECOND / 300) * 300, start = at + 200 * 86400;
   const number = new Date(start * 1000).toISOString().slice(0, 10).replaceAll("-", "") + "-aaaaaaaaaaaa";
