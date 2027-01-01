@@ -5,6 +5,8 @@ package main
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -51,11 +53,10 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if err != nil {
 		return nil, err
 	}
-	st, err := siteFor(root, design, siteOpts{BaseURL: at, Commit: commit, FilesOnly: true})
+	st, err := siteFor(root, design, siteOpts{BaseURL: at, Commit: commit, FilesOnly: true, Box: box})
 	if err != nil {
 		return nil, err
 	}
-	st.Letterbox = box
 	// What the running site has besides: where moved pages went, when each one
 	// was last changed, and which pages are other versions of a page.
 	if st.Redirects, err = servedRedirects(root, ""); err != nil {
@@ -79,9 +80,16 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if err != nil {
 		return nil, err
 	}
-	set, err := finishing.Make(files.Files, lib.Get, nil)
+	set, err := finishing.Make(files.Files, lib.Get, nil, files.Leads...)
 	if err != nil {
 		return nil, err
+	}
+	var has boxSet
+	if box != nil {
+		if has, err = boxOf(root, st, files, &set); err != nil {
+			return nil, err
+		}
+		has.Key = box.Key
 	}
 	// Only what was published goes online, and that is the look as well. The
 	// folder holds it as it is now, and the store which one was published.
@@ -90,5 +98,66 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if waits {
 		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look and have not published it yet. Press Publish first, and it goes online with your pages."})
 	}
-	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits}, nil
+	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits, Box: has}, nil
+}
+
+// boxOf is what of the pages writes to the letterbox, and puts into the set
+// what its owner has to know of it: what may not go online so, and what to
+// look at first.
+func boxOf(root string, st *public.Site, files public.Files, set *finishing.Set) (boxSet, error) {
+	has := boxSet{Forms: map[string]string{}, Codes: files.Codes}
+	forms, err := loadForms(root)
+	if err != nil {
+		return has, err
+	}
+	first := ""
+	for _, b := range append(slices.Clone(files.Forms), files.Services...) {
+		if first == "" || b.At == "/" {
+			first = b.At
+		}
+	}
+	for _, b := range files.Forms {
+		f, ok := forms.Get(b.Name)
+		if !ok {
+			continue
+		}
+		has.Forms[b.Name] = b.Ver
+		set.Stops = append(set.Stops, finishing.Asked(b.At, f, public.WorksOnline("file"))...)
+	}
+	if len(files.Services) > 0 {
+		setup, err := st.Bookings.Setup()
+		if err != nil {
+			return has, err
+		}
+		for _, b := range files.Services {
+			svc, ok := setup.Service(b.Name)
+			if !ok {
+				continue
+			}
+			has.Services = append(has.Services, svc)
+			if svc.Deposit > 0 && !public.WorksOnline("deposit") {
+				set.Stops = append(set.Stops, finishing.Deposit(b.At, svc))
+			}
+		}
+	}
+	if files.Unreachable {
+		set.Looks = append(set.Looks, finishing.Unreachable(first))
+	}
+	if len(files.Untold) > 0 {
+		set.Looks = append(set.Looks, finishing.Untold(files.Untold))
+	}
+	dated, err := st.Dated()
+	if err != nil {
+		return has, err
+	}
+	for _, at := range dated {
+		set.Looks = append(set.Looks, finishing.Dated(at))
+	}
+	for _, p := range set.Pages {
+		// A chatbot's page sends nothing, and counting it would say so wrongly.
+		if !strings.HasPrefix(p.At, "/ask/") {
+			has.Pages = append(has.Pages, p.At)
+		}
+	}
+	return has, nil
 }

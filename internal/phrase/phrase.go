@@ -163,7 +163,7 @@ func say(lang, in, text string) (out string, ours, have bool) {
 		return is, true, ok
 	}
 	for _, s := range t.open {
-		if s.in != "" && s.in != in || s.part || !strings.HasPrefix(text, s.starts) {
+		if s.in != "" && s.in != in || s.part && text != s.english || !strings.HasPrefix(text, s.starts) {
 			continue
 		}
 		if m := s.find.FindStringSubmatch(text); m != nil {
