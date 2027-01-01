@@ -1237,7 +1237,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		if isSaid(at.path) {
 			now := maps.Clone(pages)
 			now[target] = next
-			out.Also = s.alsoSaid(p, now, old, out.Now)
+			out.Also = s.alsoSaid(p, name, now, old, out.Now)
 		}
 	case "picture":
 		var alt string
@@ -1310,12 +1310,16 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			return out, errPartGone
 		}
 		if !whole {
-			next, err = smaller()
+			if next, err = smaller(); err == nil && of == "" {
+				next = s.copiedAnew(pages, name, next, at, false)
+			}
 			out.Say, out.called = fmt.Sprintf("There are two of that %s now. Change the second one.", entry), "copy "+oneMore(entry)
 			out.on = beside(at, of, 1)
 			break
 		}
-		next, err = section.Copy(body, at.part.On)
+		if next, err = section.Copy(body, at.part.On); err == nil {
+			next = s.copiedAnew(pages, name, next, at, true)
+		}
 		out.Say, out.called = fmt.Sprintf("There are two of “%s” now. Change the second one.", title(at.n)), fmt.Sprintf("copy “%s”", title(at.n))
 		out.At = at.n + 1
 	case "remove":
@@ -1356,9 +1360,12 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		} else {
 			kind := form.Get("kind")
 			if next, err = section.InsertWith(pages[name], kind, place, s.siteOwn(pages[name], kind, "")); err == nil {
-				next = leadTo(next, place, pages)
+				next = leadTo(s.withOwnWords(pages, next, place, kind), place, pages)
 			}
 			out.Say, out.called = fmt.Sprintf("“%s” is on the page. Change its words to yours.", section.PlainOf(kind).Name), fmt.Sprintf("add “%s”", section.PlainOf(kind).Name)
+			if s.Desk != nil && ownWords(kind) != nil {
+				out.Say = fmt.Sprintf("“%s” is on the page. Press a dashed box to write in it.", section.PlainOf(kind).Name)
+			}
 		}
 		out.At = at.n + 1
 	default:

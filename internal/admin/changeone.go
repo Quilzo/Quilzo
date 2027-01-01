@@ -262,7 +262,7 @@ type also struct {
 // alsoSaid is what is offered after other words were written: to write them
 // where the old ones stand too. Words of a letter or two stand in many places
 // and mean something else in each.
-func (s *Server) alsoSaid(p principal, pages map[string]any, was, now string) *also {
+func (s *Server) alsoSaid(p principal, here string, pages map[string]any, was, now string) *also {
 	if s.Desk == nil || utf8.RuneCountInString(was) < 4 || now == "" || was == now || len(section.Unfilled(was)) > 0 {
 		return nil
 	}
@@ -270,7 +270,11 @@ func (s *Server) alsoSaid(p principal, pages map[string]any, was, now string) *a
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		if n := len(whereSaid(pages[name], was)); n > 0 && s.mayEdit(p, name, pages[name]) == "" {
 			out.N += n
-			out.On = append(out.On, pageInWords(s, name))
+			called := pageInWords(s, name)
+			if name == here {
+				called = "this page"
+			}
+			out.On = append(out.On, called)
 		}
 	}
 	if out.N == 0 {
