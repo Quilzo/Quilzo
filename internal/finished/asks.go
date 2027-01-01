@@ -79,7 +79,7 @@ func Deposit(at string, svc booking.Service) Say {
 
 // Dated is what to know of a page that changes with the date.
 func Dated(at string) Say {
-	return Say{At: at, What: "What this page shows changes with the date. It is made again each day while this computer is on. When it is off, people see the last one that was made."}
+	return Say{At: at, What: "What this page shows changes with the date. Once a day, when Quilzo looks for messages, it is made again and goes online by itself, unless something else you changed waits here. While this computer is off, people see the last one."}
 }
 
 // Unreachable is what to know where people can write or book, and nothing says

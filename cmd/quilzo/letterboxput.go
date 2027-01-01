@@ -274,13 +274,17 @@ func (k *pagesKept) isLive(build string, now time.Time) {
 
 // settle is what is done when the pages are there: the letterbox takes what
 // they have and nothing more, a message goes through it as a visitor's does,
-// and links to buy that no page shows any more are closed.
+// and links to buy that no page shows any more are closed. What Quilzo makes
+// again by itself sells what it sold.
 func (o *pagesOnline) settle(ctx context.Context, k *pagesKept, boxErr error, by admin.Actor) {
 	if boxErr == nil {
 		_, boxErr = lookInto(ctx, o.root, func(l *boxLook) { l.mine = true })
 	}
 	if boxErr != nil && k.Box != nil {
 		o.also("Messages: getting ready. Until then your pages say how else people reach you.")
+	}
+	if by.Name == "" {
+		return
 	}
 	if _, _, err := syncPay(o.root, sessionCaller(by)); err != nil {
 		o.also("The links to buy were not brought up to date: " + plainly(err))

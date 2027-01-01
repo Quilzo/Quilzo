@@ -21,6 +21,7 @@ import (
 //
 //	letterbox/state.json         boxState
 //	letterbox/letterbox.lock     held for one look, whichever program looks
+//	letterbox/online.lock        held while pages go there or come down
 //	letterbox/unreadable/ID.bin  letters that did not open, for 30 days
 //	letterbox/asks.json          what commands and Claude ask for (asks.go)
 //	forms-sent/VERSION.json      forms as they were when their page went online
@@ -165,10 +166,15 @@ func changeBox(root, app string, st *boxState, change func(st *boxState)) error 
 // holdBox has one look go on at a time, whichever program it is made by. The
 // lock goes with the program that holds it, however that ends.
 func holdBox(ctx context.Context, root string) (func(), error) {
+	return takeTurns(ctx, root, "letterbox.lock")
+}
+
+// takeTurns waits until no other program holds that lock.
+func takeTurns(ctx context.Context, root, name string) (func(), error) {
 	if err := os.MkdirAll(boxDir(root), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(boxDir(root), "letterbox.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(filepath.Join(boxDir(root), name), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +190,7 @@ func holdBox(ctx context.Context, root string) (func(), error) {
 		select {
 		case <-ctx.Done():
 			_ = f.Close()
-			return nil, errors.New("another part of Quilzo is looking just now. Try again in a minute")
+			return nil, errors.New("another part of Quilzo is at work online just now. Try again in a minute")
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
