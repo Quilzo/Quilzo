@@ -55,9 +55,21 @@ type buildNext struct {
 // sign people in, which does not work online yet (deskmenu.go, deskWaits).
 const needsAnswers = "app"
 
+// kindsInOrder is what is offered first: what most people have, and last what
+// needs a word of explanation.
+var kindsInOrder = []string{"business", "restaurant", "portfolio", "community", "event", "product"}
+
 // deskKinds are the ready beginnings that work as they are once online.
 func deskKinds() []feature.SiteKind {
-	return slices.DeleteFunc(slices.Clone(feature.SiteKinds()), func(k feature.SiteKind) bool { return k.Name == needsAnswers })
+	kinds := slices.DeleteFunc(slices.Clone(feature.SiteKinds()), func(k feature.SiteKind) bool { return k.Name == needsAnswers })
+	at := func(k feature.SiteKind) int {
+		if i := slices.Index(kindsInOrder, k.Name); i >= 0 {
+			return i
+		}
+		return len(kindsInOrder)
+	}
+	slices.SortStableFunc(kinds, func(a, b feature.SiteKind) int { return cmp.Compare(at(a), at(b)) })
+	return kinds
 }
 
 func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {

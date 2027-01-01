@@ -95,14 +95,14 @@
     var label = document.createElement("label");
     label.className = "visually-hidden";
     label.htmlFor = "palette-input";
-    label.textContent = "Go to a screen, or search";
+    label.textContent = alone ? "What are you looking for?" : "Go to a screen, or search";
 
     input = document.createElement("input");
     input.id = "palette-input";
     input.type = "text";
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.placeholder = "Go to a screen, or search…";
+    input.placeholder = alone ? "What are you looking for?" : "Go to a screen, or search…";
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-controls", "palette-list");
@@ -212,6 +212,34 @@
     render();
     dialog.showModal();
     input.focus();
+  }
+
+  // One person presses the box at the top, and it helps from the first letter.
+  // Reached with the keyboard it is a box like any other.
+  var box = alone && document.getElementById("findq");
+  if (box) box.addEventListener("click", function () {
+    open();
+    input.value = box.value;
+    input.select();
+    render();
+  });
+
+  // The name somebody is writing stands on the picture of their page at once
+  // (build.html). The picture is a page of this program's own, so its words
+  // can be changed from here.
+  var naming = document.querySelector(".build-name input[name=name]"), pictured = naming && document.querySelector(".build-pick iframe"), named;
+  function putName() {
+    var page = pictured.contentDocument, heading = page && page.querySelector("h1");
+    if (!heading) return;
+    if (!named || named.page !== page) {
+      named = { page: page, was: heading.textContent.trim(), at: [] };
+      for (var n, all = page.createTreeWalker(page.body, NodeFilter.SHOW_TEXT); (n = all.nextNode());) if (n.data.trim() === named.was) named.at.push(n);
+    }
+    named.at.forEach(function (n) { n.data = naming.value.trim() || named.was; });
+  }
+  if (pictured) {
+    naming.addEventListener("input", putName);
+    pictured.addEventListener("load", putName);
   }
 
   // Ctrl+Z presses the Undo on the screen, where there is one and nobody is

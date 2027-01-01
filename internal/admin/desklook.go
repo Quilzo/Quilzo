@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/theme"
 )
@@ -133,17 +134,14 @@ func (s *Server) deskLook(data map[string]any, tokens map[string]string, th *the
 	}
 	data["Looks"], data["MoreLooks"] = first, rest
 
-	now, _ := th.Value("primary", false)
 	colours := slices.Clone(deskColours)
-	found := false
 	for i := range colours {
 		p := paletteOf(colours[i].Seed)
 		colours[i].Shown = cmp.Or(p["primary.light"], p["primary"], colours[i].Seed)
 		colours[i].On = sameColours(tokens, p)
-		found = found || colours[i].On
 	}
-	if !found && now != "" {
-		colours = append([]lookColour{{Name: "Yours", Seed: now, Shown: now, On: true}}, colours...)
+	if own := s.ownColour(tokens); own.Seed != "" {
+		colours = append([]lookColour{own}, colours...)
 	}
 	data["Colours"] = colours
 
@@ -162,6 +160,38 @@ func (s *Server) deskLook(data map[string]any, tokens map[string]string, th *the
 	if last, ok := s.lastLook(); ok {
 		data["Undo"] = last.What
 	}
+}
+
+// ownColour is the colour that is not one of the row: the one the web app
+// began with, or one somebody mixed. It stays in the row after another is
+// pressed, so that it is one press back to it and not six times Undo.
+func (s *Server) ownColour(tokens map[string]string) lookColour {
+	var steps []LookStep
+	if s.DesignSet != nil && s.DesignSet.Steps != nil {
+		steps, _ = s.DesignSet.Steps()
+	}
+	for look, i := tokens, len(steps); ; look = steps[i].Was {
+		if !slices.ContainsFunc(deskColours, func(c lookColour) bool { return sameColours(look, paletteOf(c.Seed)) }) {
+			th, _ := theme.New(look, nil)
+			shown, _ := th.Value("primary", false)
+			return lookColour{Name: "Yours", Seed: seedOf(look, shown), Shown: shown, On: i == len(steps)}
+		}
+		// What was worn before this web app was made is not its own.
+		if i--; i < 0 || !maps.Equal(steps[i].Now, look) {
+			return lookColour{}
+		}
+	}
+}
+
+// seedOf is the colour a look was made from: that of the beginning it has the
+// colours of, and otherwise the one it shows.
+func seedOf(look map[string]string, shown string) string {
+	for _, k := range feature.SiteKinds() {
+		if sameColours(look, paletteOf(k.Colour)) {
+			return k.Colour
+		}
+	}
+	return shown
 }
 
 func sameColours(tokens, palette map[string]string) bool {
@@ -292,20 +322,30 @@ func (s *Server) handleDesignUndo(w http.ResponseWriter, r *http.Request) {
 }
 
 // worn goes back to the screen and says what the web app has now. What was
-// pressed has the focus again, so that somebody on the keyboard goes on from
-// there.
-func (s *Server) worn(w http.ResponseWriter, r *http.Request, what string) {
-	http.Redirect(w, r, "/design?"+url.Values{"m": {"Your web app has " + what + " now."},
-		"now": {cmp.Or(r.FormValue("light"), r.FormValue("seed"))}}.Encode(), http.StatusSeeOther)
+// pressed, which is the one that is worn in its group, has the focus again, so
+// that somebody on the keyboard goes on from there.
+func (s *Server) worn(w http.ResponseWriter, r *http.Request, group, what string) {
+	http.Redirect(w, r, "/design?"+url.Values{"m": {"Your web app has " + what + " now."}, "now": {group}}.Encode(), http.StatusSeeOther)
+}
+
+// wornSaid is what a web app has after a press, where that is not a name.
+var wornSaid = map[string]map[string]string{
+	"letters": {"thin": "thin letters", "normal": "normal letters", "thick": "thick letters"},
+	"scheme":  {"both": "a light and a dark side", "light": "only a light side", "dark": "only a dark side"},
+	"motion":  {"subtle": "a little movement", "expressive": "more movement", "none": "no movement"},
+	"corner":  {"round": "round corners", "chamfer": "cut corners"},
 }
 
 // wornAs is a change of look as somebody would say it.
 func wornAs(token, value string) string {
+	if said := wornSaid[token][value]; said != "" {
+		return said
+	}
 	switch token {
 	case "style":
 		return "the look " + capital(value)
-	case "letters":
-		return map[string]string{"thin": "thin letters", "normal": "normal letters", "thick": "thick letters"}[value]
+	case "icons":
+		return "the drawings “" + cmp.Or(plainIcons[value], value) + "”"
 	}
 	return strings.ToLower(designLabel(token))
 }

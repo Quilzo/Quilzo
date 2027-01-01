@@ -80,6 +80,13 @@ func TestALookIsWornByOnePressAndTakenBackByOne(t *testing.T) {
 	if strings.Contains(first, `action="/design/undo"`) {
 		t.Error("there is an Undo before anything was done")
 	}
+	for token, values := range map[string][]string{"scheme": theme.SchemeChoices, "motion": theme.Motions, "corner": theme.Corners, "icons": icons.Styles} {
+		for _, v := range values {
+			if said := wornAs(token, v); said == "" || strings.Contains(said, v) && v != "light" && v != "dark" && v != "round" {
+				t.Errorf("%s %s is said as %q", token, v, said)
+			}
+		}
+	}
 	var was []map[string]string
 	for _, press := range []struct {
 		to    string
@@ -88,6 +95,8 @@ func TestALookIsWornByOnePressAndTakenBackByOne(t *testing.T) {
 	}{
 		{"/design/save", url.Values{"token": {"style"}, "light": {"poster"}}, `value="poster" aria-pressed="true"`},
 		{"/design/save", url.Values{"token": {"letters"}, "light": {"thick"}}, `value="thick" class="letters-thick" aria-pressed="true"`},
+		{"/design/save", url.Values{"token": {"corner"}, "light": {"chamfer"}}, `value="chamfer" aria-pressed="true" autofocus`},
+		{"/design/save", url.Values{"token": {"motion"}, "light": {"expressive"}}, `value="expressive" aria-pressed="true" autofocus`},
 		{"/design/generate", url.Values{"seed": {"#2e7d32"}, "scheme": {"tonal"}, "contrast": {"standard"}}, `value="#2e7d32" aria-pressed="true"`},
 	} {
 		was = append(was, maps.Clone(worn()))
@@ -111,6 +120,46 @@ func TestALookIsWornByOnePressAndTakenBackByOne(t *testing.T) {
 	}
 	if w := b.do(http.MethodPost, "/design/undo", url.Values{}); !strings.Contains(w.Header().Get("Location"), "e=There+is+no+change") {
 		t.Errorf("Undo with nothing to take back answers %s", w.Header().Get("Location"))
+	}
+}
+
+// The colour the web app began with stays in the row, under its own name, until
+// it is worn again; what another web app wore before it does not.
+func TestTheirOwnColourStaysInTheRow(t *testing.T) {
+	srv, b, worn := aWardrobe(t)
+	own, err := theme.Generate("#9a3412")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.DesignSet.Save(own); err != nil {
+		t.Fatal(err)
+	}
+	yours := regexp.MustCompile(`value="(#[0-9a-f]{6})" aria-pressed="(true|false)"[^>]*>\s*<svg.*?</svg>Yours</button>`)
+	is := func(on string) {
+		t.Helper()
+		if m := yours.FindStringSubmatch(b.page(t, "/design")); m == nil || m[1] != "#9a3412" || m[2] != on {
+			t.Errorf("Yours is %q", m)
+		}
+	}
+	wear := func(seed string) {
+		b.do(http.MethodPost, "/design/generate", url.Values{"seed": {seed}, "scheme": {"tonal"}, "contrast": {"standard"}})
+	}
+	is("true")
+	wear("#2e7d32")
+	wear("#2f4fe0")
+	is("false")
+	wear("#9a3412")
+	is("true")
+	if !sameColours(worn(), own) {
+		t.Error("Yours is not the colour it was")
+	}
+	wear("#2e7d32")
+	another, _ := theme.Generate("#c62828")
+	if err := srv.DesignSet.Save(another); err != nil {
+		t.Fatal(err)
+	}
+	if m := yours.FindString(b.page(t, "/design")); m != "" {
+		t.Error("the colour of an earlier web app is called Yours")
 	}
 }
 
