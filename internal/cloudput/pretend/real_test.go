@@ -322,6 +322,9 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.page("cancelling again", "/1/cancel", "10.0.0.3", line{"number": first, "code": code}, nil)
 	a.page("cancelling another's", "/1/cancel", "10.0.0.3", line{"number": first, "code": "x"}, nil)
 	a.pc("what is new", line{"since": all}, nil)
+	// The booking comes with its letter, though it was changed after that.
+	a.pc("a letter whose booking is newer", line{"since": number(a.pc("the first two", line{"since": 0, "max": 3000}, nil), "last"), "max": 5000}, nil)
+	a.pc("a number there never was", line{"since": time.Now().Add(time.Hour).UnixMilli()}, nil)
 
 	date := time.Unix(day, 0).Add(14 * time.Hour).UTC().Format("20060102")
 	own := letterbox.Own{Number: date + "-aaaaaaaaaaaa", ID: id(200), Service: "cut", Start: day + 14*3600, Minutes: 45, Until: day + 15*3600, Key: 1, Len: 1110}
