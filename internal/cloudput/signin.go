@@ -41,9 +41,11 @@ import (
 var ClientID = ""
 
 const (
-	// SignInScopes is what Quilzo asks to be allowed: to put pages there, to
-	// read which accounts there are, and to stay connected.
-	SignInScopes = "workers-scripts.write account-settings.read offline_access"
+	// SignInScopes is what Quilzo asks to be allowed: to put pages and their
+	// letterbox there, to read which accounts and which domains there are,
+	// without which no domain can be given to them (Attach), and to stay
+	// connected. What is registered with the ClientID has to allow each.
+	SignInScopes = "workers-scripts.write account-settings.read zone.read offline_access"
 
 	authorizeAt = "https://dash.cloudflare.com/oauth2/auth"
 	tokenAt     = "https://dash.cloudflare.com/oauth2/token"
