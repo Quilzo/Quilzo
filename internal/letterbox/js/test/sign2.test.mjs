@@ -92,8 +92,8 @@ test("a check leaves most of the ten milliseconds a question has", { skip: needs
     for (let i = 0; i < times; i++) await ask(asks[0], more);
     return (spent() - before) / times;
   };
-  // The first question after a pause finds nothing ready: no key read, and no
-  // program warm.
+  // The first question after a pause is the slowest, for the runtime has yet
+  // to read the program.
   const firsts = [];
   for (let i = 0; i < 5; i++) {
     const one = await serve(t, FLAG);

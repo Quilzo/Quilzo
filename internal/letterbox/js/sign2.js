@@ -16,24 +16,14 @@ const utf8 = (text) => new TextEncoder().encode(text);
 const unbase64 = (text) => (Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
 const POINT = 97, HALF = 96, KEY = POINT + 2592, SIGN = HALF + 4627;
 
-// The key is read once and kept: that takes as long as a check does.
-let kept = { text: null };
-async function keysOf(text) {
-  if (kept.text === text) return kept;
-  const key = unbase64(text), { subtle } = crypto;
-  if (key.length !== KEY) throw new Error("this is no key to check with");
-  const old = await subtle.importKey("raw", key.subarray(0, POINT), { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
-  const pq = await subtle.importKey("raw-public", key.subarray(POINT), "ML-DSA-87", false, ["verify"]);
-  return (kept = { text, old, pq });
-}
-
 // signed answers for a question asked at time, a text, with body, its bytes.
 // env has PC, the key to check with, and APP; sign is what came in the head.
 export async function signed(env, time, sign, body) {
   try {
-    const both = unbase64(sign);
-    if (both.length !== SIGN) return false;
-    const { old, pq } = await keysOf(env.PC), { subtle } = crypto;
+    const key = unbase64(env.PC), both = unbase64(sign), { subtle } = crypto;
+    if (key.length !== KEY || both.length !== SIGN) return false;
+    const old = await subtle.importKey("raw", key.subarray(0, POINT), { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
+    const pq = await subtle.importKey("raw-public", key.subarray(POINT), "ML-DSA-87", false, ["verify"]);
     const sum = Array.from(new Uint8Array(await subtle.digest("SHA-256", body)), (b) => b.toString(16).padStart(2, "0")).join("");
     const said = utf8(["quilzo pc 2", env.APP, time, sum].join("\n"));
     // The quicker one first: who is not this computer gets no further.
