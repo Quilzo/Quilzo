@@ -24,12 +24,12 @@ async function flood(many, send) {
 
 test("ten ask for one time at once, and one has it", needsRuntime, async (t) => {
   const box = await (await Box.start(t)).ready(), times = await box.times();
-  for (let round = 0; round < 25; round++) {
+  for (let round = 0; round < 50; round++) {
     const said = await Promise.all(Array.from({ length: 10 }, () => box.book(times[round])));
     assert.deepEqual(said.map((s) => s.no ?? "ok").sort(), ["ok", ...Array(9).fill("taken")], `round ${round}`);
   }
   const [{ c }] = await box.sql("SELECT count(DISTINCT start) c FROM book");
-  assert.equal(c, 25);
+  assert.equal(c, 50);
 });
 
 test("where two can be there at once, two have it", needsRuntime, async (t) => {

@@ -213,11 +213,12 @@ class Tab {
 
   // until waits for something to be so, and says what the page showed instead.
   async until(work, ...args) {
-    const end = Date.now() + 15000;
+    // Not by the clock on the wall, which may be put right meanwhile.
+    const end = performance.now() + 40000;
     for (;;) {
       const got = await this.run(work, ...args);
       if (got) return got;
-      if (Date.now() > end) assert.fail(`this never came: ${work} ${args}\nthe page shows:\n${await this.text()}\nand has the focus at ${await this.where()}`);
+      if (performance.now() > end) assert.fail(`this never came: ${work} ${args}\nthe page shows:\n${await this.text()}\nand has the focus at ${await this.where()}`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }

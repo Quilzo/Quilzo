@@ -166,3 +166,26 @@ test("7,000 letters wait, and no look reads more than 300 rows", needsRuntime, a
   const none = await box.pc({ since: all.last });
   assert.ok(none.read <= 5 && none.wrote <= 2, `an empty look reads ${none.read} and writes ${none.wrote}`);
 });
+
+test("the counts of half a year come in whole days, and never keep a letter back", async (t) => {
+  const box = await Box.start(t);
+  await (await box.ready()).put();
+  // 180 days with 400 names each are more than the computer takes at once.
+  await box.sql(`WITH RECURSIVE d(d) AS (SELECT 0 UNION ALL SELECT d + 1 FROM d WHERE d < 179), i(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM i WHERE i < 400)
+    INSERT INTO seen SELECT date('2034-07-10', '+' || d || ' days'), 'page', '/' || i, 1 FROM d, i`);
+  const days = new Map();
+  let from = "2034-07-01", looks = 0;
+  for (let before = ""; before !== from; looks++) {
+    before = from;
+    const got = await box.pc({ since: 0, seenfrom: from });
+    assert.equal(got.letters.length, 1);
+    assert.ok(got.seen.length <= 5000);
+    for (const [day, list] of Map.groupBy(got.seen, (s) => s.day)) {
+      assert.equal(list.length, 400, day);
+      days.set(day, list.length);
+      from = day;
+    }
+  }
+  assert.deepEqual([days.size, from], [180, "2035-01-05"]);
+  t.diagnostic(`${looks} looks`);
+});

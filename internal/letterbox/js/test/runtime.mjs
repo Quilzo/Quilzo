@@ -231,7 +231,7 @@ function fits(got, since) {
   const number = /^\d{8}-[0-9a-f]{12}$/, id = /^[0-9a-f]{32}$/, hash = /^[0-9a-f]{64}$/, service = /^[a-z][a-z0-9-]{0,39}$/;
   const isBooking = (b) => number.test(b.number) && b.number.startsWith(new Date(b.start * 1000).toISOString().slice(0, 10).replaceAll("-", ""));
   is(got.v === 1 && id.test(got.self) && got.rest === 0 && (!got.more || got.last > since), "its head");
-  is(got.letters.length <= 1000 && got.books.length <= 500, "its length");
+  is(got.letters.length <= 1000 && got.books.length <= 500 && (got.seen?.length ?? 0) <= 60000, "its length");
   is(got.letters.length < 2 || got.letters.reduce((n, l) => n + l.len, 0) <= 262144, "its size");
   const books = new Map(got.books.map((b) => [b.number, b]));
   is(books.size === got.books.length, "a booking that comes twice");

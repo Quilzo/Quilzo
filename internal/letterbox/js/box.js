@@ -41,7 +41,7 @@ const OTHER = { page: "(other)", from: "other", code: "(other)" };
 const MOST_KEPT = 300e6; // bytes of the whole database
 const MOST_ASKED = 600000, MOST_SENT = 2048 + 1 + 65536 + 86; // bytes of a question
 const MOST_LINE = 2048, MOST_BOOKING = 8192 + 86;
-const MOST_TOLD = 262144, MOST_ROWS = 250; // of one answer to the computer
+const MOST_TOLD = 262144, MOST_ROWS = 250, MOST_COUNTS = 5000; // of one answer to the computer
 const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + 86));
 
 // shape tells what somebody sent apart from anything else, also from what only
@@ -599,7 +599,7 @@ export class Letterbox extends DurableObject {
     // A letter and its booking have the same number, and the letter is first.
     const slips = list("slip", SLIP), books = list("book", BOOK), gone = list("gone", "n, id"), all = [slips, books, gone];
     const letters = [], sealed = [], booked = new Map(), erased = [];
-    const seen = asked.seenfrom ? this.rows("SELECT day, what, name, c FROM seen WHERE day >= ?", String(asked.seenfrom)) : [];
+    const seen = asked.seenfrom ? this.counts(String(asked.seenfrom)) : [];
     // What was counted takes its rows from the same allowance, up to most of it.
     let size = 0, rows = Math.min(seen.length, MOST_ROWS - 50), last = since, more = false;
     for (;;) {
@@ -639,6 +639,14 @@ export class Letterbox extends DurableObject {
     };
     return new Response(new Blob([JSON.stringify(line) + "\n", ...sealed]),
       { headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+
+  // counts are the visits of whole days, the oldest first. After a long time
+  // away they are more than the computer takes in one answer, and it asks again
+  // from the newest day it has.
+  counts(from) {
+    const list = this.rows("SELECT day, what, name, c FROM seen WHERE day >= ? ORDER BY day, what, name LIMIT ?", from, MOST_COUNTS);
+    return list.length < MOST_COUNTS ? list : list.filter(({ day }) => day !== list.at(-1).day);
   }
 
   // ---- Keeping tidy
