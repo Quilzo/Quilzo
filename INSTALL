@@ -82,7 +82,8 @@ Taking it away
 Open Settings, Apps, Installed apps.  Find Quilzo, press the three dots beside
 it and choose Uninstall.
 
-That takes the program, its place in the Start menu and its evening job away.
+That takes the program away, with its place in the Start menu, its evening
+job, its look for messages while it is closed, and the word quilzo for commands.
 The files it sorted stay where they are.  What you made stays too, in the
 folders named below: delete them yourself if you want them gone.  Pages
 you put online stay online until you take them down, so do that first, on the
@@ -99,10 +100,13 @@ Where things are kept
                                        Cloudflare account while it is connected,
                                        locked for your Windows account
      %LOCALAPPDATA%\Programs\Quilzo    the program
+     %USERPROFILE%\.quilzo\token       the key for commands and Claude, once you
+                                       pressed Let commands and Claude work
+                                       here.  It goes when you end that
 
-Paste any of them into the address line of a folder window to open it.  The
-first two are yours, and stay when Quilzo is taken away.  Your Downloads stay
-in your Downloads folder.
+Paste any of the folders into the address line of a folder window to open it.
+All but the program are yours, and stay when Quilzo is taken away.  Your
+Downloads stay in your Downloads folder.
 
 
 Checking a file
