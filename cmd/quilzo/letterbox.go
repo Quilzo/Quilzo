@@ -4,12 +4,26 @@
 package main
 
 import (
-	"context"
-	"errors"
+	"os"
+	"path/filepath"
+	"time"
 
-	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/booking"
 )
+
+// What people send to a web app that is online as files is taken by a small
+// program beside it, the letterbox (internal/letterbox), and fetched from there
+// by this computer:
+//
+//	letterboxkeys.go   the keys, and that a copy has them
+//	letterboxstate.go  what was brought here and what was sent
+//	letterboxlook.go   one look: what is there comes here
+//	letterboxtell.go   what is different here goes there
+//	letterboxput.go    putting it online, going back, taking it down
+//	letterboxhooks.go  when it looks, and the screens
+//	asks.go            what commands and Claude ask the person to press
+//
+// Here is what the rest of the program needs of it everywhere.
 
 // boxSet is what a set of finished pages has that writes to the letterbox:
 // the forms and their versions, the services, the pages and printed codes
@@ -22,15 +36,25 @@ type boxSet struct {
 	Key      uint32            `json:"key,omitempty"`
 }
 
-var errNoLetterbox = errors.New("not made yet")
+func boxDir(root string) string { return filepath.Join(root, "letterbox") }
 
-// fetchLetters looks once into the letterbox and keeps what is there.
-func fetchLetters(ctx context.Context, root string) (admin.Looked, error) {
-	return admin.Looked{}, errNoLetterbox
+// unreadableDir holds letters that did not open, as they came. Each is kept for
+// 30 days: a copy with the right key may be opened before that.
+func unreadableDir(root string) string { return filepath.Join(boxDir(root), "unreadable") }
+
+const unreadableKept = 30 * 24 * time.Hour
+
+func sweepUnreadable(root string, now time.Time) int {
+	entries, err := os.ReadDir(unreadableDir(root))
+	if err != nil {
+		return 0
+	}
+	gone := 0
+	for _, e := range entries {
+		if fi, err := e.Info(); err == nil && now.Sub(fi.ModTime()) > unreadableKept &&
+			os.Remove(filepath.Join(unreadableDir(root), e.Name())) == nil {
+			gone++
+		}
+	}
+	return gone
 }
-
-// letterboxHooks is the letterbox for the screens.
-func letterboxHooks(root string, o *pagesOnline) *admin.Answers { return nil }
-
-// ask writes down what a command or Claude wishes, for the person to press.
-func ask(root string, a admin.Wish) error { return errNoLetterbox }

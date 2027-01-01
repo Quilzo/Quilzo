@@ -356,7 +356,7 @@ func observeUpkeep(root string, st *store.Store) posture.UpkeepFacts {
 				}
 				cutoff := now.Add(-f.Retention()).Unix()
 				for _, sub := range list {
-					if sub.At < cutoff {
+					if sub.Since() < cutoff {
 						u.ExpiredSubmissions++
 					}
 				}
