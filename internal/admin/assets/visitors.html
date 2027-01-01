@@ -7,7 +7,7 @@
   {{$days := .Days}}{{range .Spans}}<a href="/analytics?days={{.}}"{{if eq . $days}} class="on" aria-current="true"{{end}}>The last {{.}} days</a>{{end}}
 </nav>
 <div data-fresh id="counts">
-{{if .Stopped}}<p class="notice warn">{{with .StoppedAt}}Counting stopped {{.}} for today.{{else}}Counting stopped for today.{{end}} So much was sent that the letterbox keeps what is left of the free day for messages and bookings.</p>{{end}}
+{{if .Card.Full}}<p class="notice warn">Until then no visits are counted either.</p>{{else if .Stopped}}<p class="notice warn">{{with .StoppedAt}}Counting stopped {{.}} for today.{{else}}Counting stopped for today.{{end}} So much was sent that the letterbox keeps what is left of the free day for messages and bookings.</p>{{end}}
 <dl class="stats-row">
   {{if .Counted}}<div><dt>Pages opened</dt><dd>{{.Views}}</dd></div>
   <div><dt>Visits</dt><dd>{{.Visits}}</dd></div>{{end}}
@@ -23,7 +23,7 @@
   <figcaption id="chart-cap">Pages opened, day by day. The most on one day: {{.Peak}}.</figcaption>
 </figure>
 <details class="pages-more"><summary>The days in words<span class="chev">{{icon "expand_more"}}</span></summary>
-<div class="table-wrap"><table><thead><tr><th scope="col">Day</th><th scope="col">Pages opened</th><th scope="col">Visits</th></tr></thead>
+<div class="table-wrap"><table class="grid"><thead><tr><th scope="col">Day</th><th scope="col">Pages opened</th><th scope="col">Visits</th></tr></thead>
 <tbody>{{range .ByDay}}<tr><th scope="row">{{.Day}}</th><td>{{.Views}}</td><td>{{.Visits}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}<p>No page was opened in these {{.Days}} days.</p>{{end}}
 <div class="visit-lists">

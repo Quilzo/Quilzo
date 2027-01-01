@@ -60,7 +60,8 @@ func (s *Server) visitors(w http.ResponseWriter, r *http.Request, p principal, d
 	// Nobody came, or nobody could ask: only the first is said where a look
 	// has brought the counts.
 	data["Counted"] = counted
-	data["Stopped"] = card.On && card.Ready && card.Other == "" && !card.Counting && !card.Last.At.IsZero()
+	// A letterbox that was not reached may count all the same.
+	data["Stopped"] = card.Problem == "" && !card.Full && card.On && card.Ready && card.Other == "" && !card.Counting && !card.Last.At.IsZero()
 	if until := card.CountedUntil; !until.IsZero() {
 		data["StoppedAt"] = saidWhen(until, time.Now())
 	}

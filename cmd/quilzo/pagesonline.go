@@ -63,8 +63,10 @@ type pagesKept struct {
 	Box    *pagesBox              `json:"box,omitempty"`
 	Going  *pagesSet              `json:"going,omitempty"`
 	Before map[string]pagesBefore `json:"before,omitempty"`
-	// Moved is when what people see changed last.
+	// Moved is when what people see changed last, and Sent how many sets ever
+	// went, for Cloudflare keeps only so many.
 	Moved time.Time `json:"moved,omitzero"`
+	Sent  int       `json:"sent,omitempty"`
 	// Copied is that this came out of a copy, and what is online may be newer
 	// than what it says here. Strange is that what answers there is not what
 	// was sent from here (stillours.go).
@@ -93,14 +95,36 @@ type pagesSet struct {
 	Box   *boxSet           `json:"box,omitempty"`
 	Proof map[string]string `json:"proof,omitempty"`
 	Buys  []string          `json:"buys"`
+	// Made is the moment it was made as at, and Turns when it has to be made
+	// again because of the date (pagesagain.go). Again is that it was.
+	Made  time.Time `json:"made,omitzero"`
+	Turns time.Time `json:"turns,omitzero"`
+	Again bool      `json:"again,omitempty"`
+	// Nth is how many had gone when it went.
+	Nth int `json:"nth,omitempty"`
 }
 
 // books is whether somebody can book on it, and see and cancel what they
 // booked.
 func (s *pagesSet) books() bool { return s.Box != nil && len(s.Box.Services) > 0 }
 
-// setsKept is how many earlier ones are offered. Cloudflare keeps a hundred.
-const setsKept = 20
+const (
+	// setsKept is how many earlier ones are offered.
+	setsKept = 20
+	// stillThere is how many that went after it one may have: Cloudflare keeps
+	// a hundred, and some of them are of tries that were cut off.
+	stillThere = 90
+)
+
+// keep puts a set with the others, and lets go of those nobody can go back to.
+func (k *pagesKept) keep(set pagesSet) {
+	k.Sent++
+	set.Nth = k.Sent
+	k.Sets = append(slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == set.Build || k.Sent-s.Nth > stillThere }), set)
+	if n := len(k.Sets); n > setsKept {
+		k.Sets = slices.Clone(k.Sets[n-setsKept:])
+	}
+}
 
 func (k *pagesKept) live() *pagesSet {
 	if k.Site == "" {
@@ -166,6 +190,8 @@ type pagesOnline struct {
 	mu   sync.Mutex
 	run  *admin.PagesRun
 	stop context.CancelFunc
+	// runs is for whoever waits until nothing is going.
+	runs sync.WaitGroup
 	// in is a sign-in whose answer is waited for.
 	in      *cloudput.SignIn
 	several []admin.OnlineAccount
@@ -273,13 +299,13 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 		n.Since = live.When.Local()
 		if still && n.Connected {
 			// What cannot be made ready is not what is online either.
-			switch fin, err := o.finish("", nil); {
+			switch fin, err := o.finish(); {
 			case err != nil:
 				n.Changed = true
 			case fin.LookWaits && fin.Commit == live.Commit:
 				n.LookWaits = true // and what is published is what is online
 			default:
-				n.Changed = fin.seen != live.Seen || k.Copied
+				n.Changed = k.Copied || fin.seen != live.Seen && !o.onlyDate(live, fin)
 			}
 		}
 		for _, s := range slices.Backward(k.Sets) {
@@ -299,23 +325,28 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 type looked struct {
 	*finishedSite
 	seen, agreed string
+	// again is the set that it takes the place of, where only the date changed
+	// (pagesagain.go). Nil is what somebody wants there.
+	again *pagesSet
 }
 
 // beforeAddress stands in the copy that is looked at before there is an
 // address, so that the same pages are the same whatever theirs will be.
 const beforeAddress = "https://before-it-is-online.workers.dev"
 
-// finish makes the copy for an address and the letterbox its pages write to.
-// For no address it is the one that is looked at.
-func (o *pagesOnline) finish(at string, box *public.Letterbox) (*looked, error) {
-	if at == "" {
+// finish makes the copy that is looked at before its address is known.
+func (o *pagesOnline) finish() (*looked, error) { return o.finishAs(making{}) }
+
+// finishAs makes the one that m says. Without an address it is as that one.
+func (o *pagesOnline) finishAs(m making) (*looked, error) {
+	if m.At == "" {
 		k, err := loadPages(o.root)
 		if err != nil {
 			return nil, err
 		}
-		at, box = beforeAddress, boxStandIn(k)
+		m.At, m.Box = beforeAddress, boxStandIn(k)
 	}
-	fin, err := finishSiteWith(o.root, o.templates, at, box)
+	fin, err := finishSiteAs(o.root, o.templates, m)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +361,7 @@ func (o *pagesOnline) finish(at string, box *public.Letterbox) (*looked, error) 
 }
 
 func (o *pagesOnline) look() (admin.PagesLook, error) {
-	l, err := o.finish("", nil)
+	l, err := o.finish()
 	if err != nil {
 		return admin.PagesLook{}, err
 	}
@@ -459,8 +490,13 @@ func (o *pagesOnline) seen() {
 	}
 }
 
+// note puts it in the log. Nobody's name is what Quilzo did by itself.
 func (o *pagesOnline) note(action string, out audit.Outcome, detail map[string]string, by admin.Actor) {
-	record(o.root, sessionCaller(by).auditRecord(action, "/", out, detail))
+	who := sessionCaller(by)
+	if by.Name == "" {
+		who = &Caller{Name: "quilzo", Kind: audit.KindService, Verified: true}
+	}
+	record(o.root, who.auditRecord(action, "/", out, detail))
 }
 
 // begin does one piece of work with Cloudflare, and keeps how far it is. One
@@ -477,7 +513,7 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 	if o.busy != nil {
 		o.busy(true)
 	}
-	go func() {
+	o.runs.Go(func() {
 		defer stop()
 		defer func() {
 			if o.busy != nil && !o.working() {
@@ -487,6 +523,11 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		defer o.goOn()
 		var k *pagesKept
 		try := func() (done string, err error) {
+			unlock, err := takeTurns(ctx, o.root, "online.lock")
+			if err != nil {
+				return "", err
+			}
+			defer unlock()
 			if k, err = loadPages(o.root); err != nil {
 				return "", err
 			}
@@ -534,7 +575,7 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		default:
 			run.Problem = plainly(err)
 		}
-	}()
+	})
 	return nil
 }
 
@@ -589,7 +630,7 @@ func (o *pagesOnline) put(name, seen string, by admin.Actor) error {
 	if !cloudput.IsName(name) || len(name) > 40 {
 		return errors.New("the name is small letters, digits and dashes, like my-bakery")
 	}
-	l, err := o.finish("", nil)
+	l, err := o.finish()
 	switch {
 	case err != nil:
 		return err
@@ -635,6 +676,9 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		if k.Site != "" && k.Account != at.Account {
 			return "", errors.New("it is online at another Cloudflare account. Connect that one to change it")
 		}
+		if l.again != nil && !k.mayAgain(l.again) {
+			return "", nil // somebody sent another meanwhile
+		}
 		first := k.live() == nil
 		// Written down before anything is there, so a try that is cut off is
 		// known as this one's and not as somebody else's.
@@ -661,12 +705,15 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		}
 		// A new price has its link before a page shows it. Why there is none is
 		// said when the pages are there.
-		if made, _, _ := syncPay(o.root, sessionCaller(by)); len(made) > 0 {
-			if l, err = o.finish("", nil); err != nil {
+		of := ""
+		if l.again != nil {
+			of = l.Commit
+		} else if made, _, _ := syncPay(o.root, sessionCaller(by)); len(made) > 0 {
+			if l, err = o.finish(); err != nil {
 				return "", err
 			}
 		}
-		fin, err := o.finish(to.Site, box)
+		fin, err := o.finishAs(making{At: to.Site, Box: box, Commit: of, When: l.When})
 		if err != nil {
 			return "", err
 		}
@@ -680,7 +727,7 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 			return "", err
 		}
 		set := pagesSet{Online: cloudput.Online{Account: at.Account, Name: name, Site: to.Site}, When: time.Now().UTC(), Pages: len(fin.Pages),
-			Seen: l.seen, Agreed: l.agreed, Commit: fin.Commit, Box: &fin.Box, Proof: proofOf(fin.Files)}
+			Seen: l.seen, Agreed: l.agreed, Commit: fin.Commit, Box: &fin.Box, Proof: proofOf(fin.Files), Made: fin.When, Turns: fin.Turns, Again: l.again != nil}
 		if set.Buys, err = buysIn(o.root, fin.Files); err != nil {
 			return "", err
 		}
@@ -693,14 +740,17 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		// It is there, whether it was seen or not.
 		there := func(on cloudput.Online) error {
 			err := changePages(o.root, k, func(k *pagesKept) {
-				set.Online, set.When = on, time.Now().UTC()
-				k.isLive(on.Build, set.When)
+				now := time.Now()
+				set.Online, set.When = on, now.UTC()
+				k.isLive(on.Build, now)
 				k.Site = on.Site
-				k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == on.Build })
-				k.Sets = append(k.Sets, set)
-				if n := len(k.Sets); n > setsKept {
-					k.Sets = slices.Clone(k.Sets[n-setsKept:])
+				if l.again != nil {
+					// It is the one somebody sent, with the date of today, and
+					// no other to go back to.
+					set.When = l.again.When
+					k.Sets = slices.DeleteFunc(k.Sets, func(s pagesSet) bool { return s.Build == l.again.Build })
 				}
+				k.keep(set)
 			})
 			if err != nil {
 				return fmt.Errorf("it is online at %s, and that could not be written down here: %w", on.Site, err)
@@ -728,8 +778,11 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		case shut:
 			return "", err
 		}
-		if first {
+		switch {
+		case first:
 			return "It is online", nil
+		case l.again != nil:
+			return "It is online, with the date of today", nil
 		}
 		return "The changes are online", nil
 	})
@@ -889,7 +942,7 @@ func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	if k.Unsure || k.Copied || k.live() == nil {
 		return admin.ItWaits, nil
 	}
-	l, err := o.finish("", nil)
+	l, err := o.finish()
 	if err != nil {
 		return admin.ItWaits, err
 	}

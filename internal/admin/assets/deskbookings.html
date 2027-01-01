@@ -69,6 +69,6 @@
   {{if not .Cancelled}}{{if not .Past}}<details><summary>Cancel<span class="visually-hidden"> {{.Name}}, {{.Day}}, {{.When}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
     <form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="{{.ID}}">
     <p>Tell {{or .Name "them"}} yourself: nothing is sent to them.</p>
-    <p><label><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
+    <p><label class="check"><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
     <button type="submit" class="btn-danger">Cancel this booking<span class="visually-hidden">: {{.Name}}, {{.Day}}, {{.When}}</span></button></form></details>{{end}}{{end}}{{end}}</div></div>
 </li>{{end}}

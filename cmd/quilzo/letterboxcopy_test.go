@@ -76,14 +76,6 @@ func TestAnOldCopyCatchesUp(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 	s.look()
 	rev := s.box.Hours.Rev
-	closed := func() (days []string) {
-		for _, d := range s.box.Hours.Days {
-			if len(d.Open) == 0 {
-				days = append(days, d.Date)
-			}
-		}
-		return days
-	}
 
 	old := *s
 	var m backup.Manifest
@@ -115,16 +107,16 @@ func TestAnOldCopyCatchesUp(t *testing.T) {
 	b := &boxKeeper{root: old.root, o: &pagesOnline{root: old.root}}
 	by := admin.Actor{Name: "dana", Role: auth.RoleAdmin}
 	s.is(b.hours(true, by))
-	if got, err := loadBookingSetup(old.root); err != nil || len(got.Closed) != 1 || old.state().HoursOlder || !slices.Equal(closed(), got.Closed) {
-		t.Errorf("the hours online were to stand: %+v %v, and closed there are %v", got, err, closed())
+	if got, err := loadBookingSetup(old.root); err != nil || len(got.Closed) != 1 || old.state().HoursOlder || !slices.Equal(s.shutDays(), got.Closed) {
+		t.Errorf("the hours online were to stand: %+v %v, and closed there are %v", got, err, s.shutDays())
 	}
 	old.root, _ = openedCopyOf(t, file, key)
 	old.look()
 	s.is(b.hours(false, by)) // the one before, for which there is nothing to say any more
 	b.root = old.root
 	s.is(b.hours(false, by))
-	if len(closed()) != 0 || s.box.Hours.Rev <= rev || old.state().HoursOlder {
-		t.Errorf("the hours here were to stand, and closed there are %v", closed())
+	if len(s.shutDays()) != 0 || s.box.Hours.Rev <= rev || old.state().HoursOlder {
+		t.Errorf("the hours here were to stand, and closed there are %v", s.shutDays())
 	}
 }
 

@@ -58,6 +58,9 @@ func ask(root string, a admin.Wish) error {
 	if err := os.MkdirAll(boxDir(root), 0o700); err != nil {
 		return err
 	}
+	if _, err := asksWaiting(root, now); err != nil {
+		return err
+	}
 	return atomicfile.Update(asksPath(root), func(all *[]admin.Wish) error {
 		*all = slices.DeleteFunc(stillAsked(*all, now), func(x admin.Wish) bool { return x.Do == a.Do || x.Do == opposite[a.Do] })
 		*all = append(*all, a)
@@ -75,10 +78,11 @@ func stillAsked(all []admin.Wish, now time.Time) []admin.Wish {
 // asksWaiting are the ones that wait.
 func asksWaiting(root string, now time.Time) ([]admin.Wish, error) {
 	var all []admin.Wish
-	if err := loadJSON(asksPath(root), &all); err != nil {
-		return nil, err
+	err := loadJSON(asksPath(root), &all)
+	if isDamaged(err) {
+		return nil, atomicfile.Remove(asksPath(root)) // what nobody can read waits for nobody
 	}
-	return stillAsked(all, now), nil
+	return stillAsked(all, now), err
 }
 
 // takeWish takes one off the list, whatever was answered: nothing is pressed

@@ -5,7 +5,7 @@
 {{template "answers-wishes" .Card}}
 
 {{define "pages-when"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2 January, 15:04"}}</time>{{end}}
-{{define "pages-says"}}<ul>{{range .}}<li>{{if .At}}<strong>{{.At}}</strong> {{end}}{{.What}}</li>{{end}}</ul>{{end}}
+{{define "pages-says"}}<ul>{{range .}}<li>{{if eq .At "/"}}<strong>The first page:</strong> {{else if .At}}<strong>{{.At}}</strong> {{end}}{{.What}}</li>{{end}}</ul>{{end}}
 
 {{define "pages-look"}}
 {{if .Stops}}<div class="card bad" role="alert"><p><strong>This has to be mended first</strong></p>{{template "pages-says" .Stops}}</div>{{end}}
@@ -85,7 +85,7 @@
 </div>{{end}}
 {{if .NotMine}}<div class="card urgent worst" role="alert">
   <h2>Your pages online are not the ones you sent</h2>
-  <p>Somebody else may be able to change them. First <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">make a new key at Cloudflare{{template "newtab"}}</a> and delete the old one there. Disconnect below, connect with the new one, and then put yours back.</p>
+  <p>Somebody else may be able to change them. {{template "pages-old-way" .}} Then put yours back.</p>
   {{with $.Look}}{{if not .Stops}}<form method="post" action="/online/do"><input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}"><p class="actions"><button type="submit">Put mine back</button></p></form>{{end}}{{end}}
 </div>
 {{else if .Unsure}}
@@ -99,7 +99,7 @@
   <h2>{{if and .Run .Run.Done (or .Back (not .Changed))}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
   <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
   {{if and .Changed .Back}}<p>You went back to the one from {{template "pages-when" .Since}}. What you published after it is still on this computer.</p>
-  {{else if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
+  {{else if .Changed}}<p>You changed something on this computer since then. Online is still the one from {{template "pages-when" .Since}}.</p>
   {{else}}{{if .Run}}{{with .Run.Note}}<p>{{.}}</p>{{end}}{{end}}
   <p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>
   {{if .LookWaits}}<p>You changed the look since then. It goes online when you publish it. <a href="/review">Go to Publish</a></p>{{end}}
@@ -173,10 +173,15 @@
 {{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
   <p id="lock">What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
   {{if .OldLock}}<p class="notice">The lock is more than a year old. A new one costs nothing and is made at once.</p>{{end}}
+  {{if and $.Now.Back $.Now.Changed}}<p class="notice">A new lock goes there with your pages, and those are the ones you published last. They take the place of the earlier one.</p>{{end}}
   <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="renew" class="btn-tonal">Renew the lock</button></form>
   <h3>My computer or a copy of it was stolen</h3>
-  <p>Then change the locks from a computer you still have. What people send from then on has a new lock, the calendar on your phone needs a new address, and your pages are sent again. After that, make a new key at Cloudflare and delete the old one there.</p>
+  <p>Then change the locks from a computer you still have. What people send from then on has a new lock, the calendar on your phone needs a new address, and your pages are sent again.</p>
+  <p>After that: {{template "pages-old-way" $.Now}}</p>
   <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="stolen" class="btn-danger">It was stolen, change the locks</button></form></details>{{end}}{{end}}{{end}}
+
+{{/* What ends the way in that somebody else may have. */}}
+{{define "pages-old-way"}}{{if .Pasted}}<a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">Make a new key at Cloudflare{{template "newtab"}}</a> and delete the old one there. Disconnect below, and connect with the new one.{{else}}Open <a href="https://dash.cloudflare.com/profile" target="_blank" rel="noopener noreferrer">your profile at Cloudflare{{template "newtab"}}</a>, find Quilzo among the apps you allowed, and take it away. Then connect here again.{{end}}{{end}}
 
 {{define "pages-token"}}
 <ol>

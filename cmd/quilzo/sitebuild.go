@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/x509"
@@ -73,6 +74,9 @@ type siteOpts struct {
 	// Box is where what people send goes: the letterbox beside those files, or
 	// the trial on the owner's own computer (site.go). Nil has neither.
 	Box *public.Letterbox
+	// At is the moment its pages are made as at, for those that change with
+	// the date. Zero is now.
+	At time.Time
 	// Note receives the diagnostics a person watching a server start wants to
 	// see. Nil for callers that are not starting a server.
 	Note func(format string, a ...any)
@@ -422,7 +426,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		// Where somebody reports a problem with this site. Published only when
 		// an operator has said, because a security.txt with nothing in it
 		// answers the scanner that went looking and tells the person nothing.
-		if contact, cerr := securityContactFrom(cfg); cerr != nil {
+		if contact, cerr := securityContactFrom(cfg, cmp.Or(opt.At, time.Now())); cerr != nil {
 			return nil, cerr
 		} else if contact != nil {
 			st.Security = contact
@@ -661,6 +665,9 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		} else {
 			st.Assistants = st.Assistants.Quoting()
 		}
+	}
+	if !opt.At.IsZero() {
+		st.AsOf(opt.At)
 	}
 	return st, nil
 }
@@ -927,12 +934,14 @@ func chatbotQuestions(c *config.Config) *rate.Limiter {
 // securityContactFrom is the security contact the settings declare, nil
 // when they declare none: the site's security.txt, and the public
 // instance's (outpostcmd.go).
-func securityContactFrom(cfg *config.Config) (*public.SecurityContact, error) {
+func securityContactFrom(cfg *config.Config, now time.Time) (*public.SecurityContact, error) {
 	contact := strings.TrimSpace(cfg.Raw("security.contact"))
 	if contact == "" {
 		return nil, nil
 	}
-	expires := time.Now().Add(365 * 24 * time.Hour)
+	// A year from this month, and not from this second: what goes online as
+	// files is the same until something in it changed.
+	expires := time.Date(now.UTC().Year()+1, now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 	if raw := strings.TrimSpace(cfg.Raw("security.expires")); raw != "" {
 		when, perr := time.Parse("2006-01-02", raw)
 		if perr != nil {

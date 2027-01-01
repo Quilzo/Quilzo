@@ -1,7 +1,7 @@
 {{define "paykey"}}<form method="post" action="/pay/act" class="param-form">
   <input type="hidden" name="do" value="key">
   <p><a class="btn btn-tonal" href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer">Get the key from Stripe{{template "newtab"}}</a></p>
-  <details><summary>Which key to make<span class="chev">{{icon "expand_more"}}</span></summary>
+  <details class="pages-more"><summary>Which key to make<span class="chev">{{icon "expand_more"}}</span></summary>
     <p>At Stripe, press <strong>Create secret key</strong>, or <strong>Create restricted key</strong> where yours says that, and choose what it may do yourself. Set Products, Prices, Payment Links, Coupons and Promotion Codes to Write, Checkout Sessions to Read, and leave the rest at None. Give it a name, press <strong>Create key</strong> and copy what it shows. A key with full access works too, but it can also refund and pay out, so this one is safer.</p>
   </details>
   <label for="pay-key">Your Stripe key {{template "req"}}</label><input id="pay-key" name="key" type="password" required autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="pay-key-hint">

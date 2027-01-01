@@ -1323,11 +1323,14 @@
       settle();
     }
 
+    // A part with data-fresh-still keeps its buttons where they are when it is
+    // drawn again, so a pointer that rests on it or a button that has the
+    // keyboard holds nothing up, unless it is being pressed.
     function inUse(part) {
-      var at = document.activeElement, chosen = window.getSelection();
-      return !!(at && part.contains(at) && at.matches("input,select,textarea,button") ||
+      var at = document.activeElement, chosen = window.getSelection(), still = part.hasAttribute("data-fresh-still");
+      return !!(at && part.contains(at) && at.matches(still ? "input,select,textarea" : "input,select,textarea,button") ||
         part.querySelector(":popover-open,[aria-busy=true]") ||
-        part.matches(":hover") && part.querySelector("form,button") ||
+        part.querySelector(still ? "button:active" : "form,button") && part.matches(":hover") ||
         chosen && !chosen.isCollapsed && part.contains(chosen.anchorNode) || typed(part));
     }
     function typed(part) {
@@ -1412,7 +1415,7 @@
       }
     }
     document.addEventListener("click", function (e) {
-      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]")) {
+      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]:not([data-fresh-still])")) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -1484,6 +1487,12 @@
     document.body.append(snack);
     setTimeout(function () { snack.remove(); }, 8000);
   })();
+
+  // What is wrong in a box that is folded away is opened, or the browser has
+  // nothing to show and a press on Save does nothing.
+  document.addEventListener("invalid", function (e) {
+    for (var d = e.target.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  }, true);
 
   // The menu over the screen closes when the keyboard leaves it, so nobody is
   // on a button they cannot see behind it.

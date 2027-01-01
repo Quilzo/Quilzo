@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -30,6 +31,20 @@ type finishedSite struct {
 	LookWaits bool
 	// Box is what of them writes to the letterbox.
 	Box boxSet
+	// When is the moment they were made as at, and Turns when they have to be
+	// made again though nobody changed anything. Zero is never.
+	When, Turns time.Time
+}
+
+// making is which pages are made.
+type making struct {
+	// At is the address they will have, and Box the letterbox they write to.
+	At  string
+	Box *public.Letterbox
+	// Commit is what was published, "" for what is now, and When the moment
+	// they are made as at, zero for now.
+	Commit string
+	When   time.Time
 }
 
 var errNothingPublished = errors.New("nothing is published yet. Press Publish first: only what is published goes online")
@@ -41,11 +56,15 @@ func finishSite(root, templates, at string) (*finishedSite, error) {
 // finishSiteWith makes them with forms and a calendar that write to box, or
 // without where it is nil.
 func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishedSite, error) {
+	return finishSiteAs(root, templates, making{At: at, Box: box})
+}
+
+func finishSiteAs(root, templates string, m making) (*finishedSite, error) {
 	s, err := open(root)
 	if err != nil {
 		return nil, err
 	}
-	commit := s.GetRef(site.RefLive)
+	commit, when := cmp.Or(m.Commit, s.GetRef(site.RefLive)), cmp.Or(m.When, time.Now())
 	if commit == "" {
 		return nil, errNothingPublished
 	}
@@ -53,7 +72,7 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if err != nil {
 		return nil, err
 	}
-	st, err := siteFor(root, design, siteOpts{BaseURL: at, Commit: commit, FilesOnly: true, Box: box})
+	st, err := siteFor(root, design, siteOpts{BaseURL: m.At, Commit: commit, FilesOnly: true, Box: m.Box, At: when})
 	if err != nil {
 		return nil, err
 	}
@@ -85,11 +104,15 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 		return nil, err
 	}
 	var has boxSet
-	if box != nil {
+	if m.Box != nil {
 		if has, err = boxOf(root, st, files, &set); err != nil {
 			return nil, err
 		}
-		has.Key = box.Key
+		has.Key = m.Box.Key
+	}
+	turns, err := st.Turns()
+	if err != nil {
+		return nil, err
 	}
 	// Only what was published goes online, and that is the look as well. The
 	// folder holds it as it is now, and the store which one was published.
@@ -98,7 +121,8 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if waits {
 		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look and have not published it yet. Press Publish first, and it goes online with your pages."})
 	}
-	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits, Box: has}, nil
+	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits, Box: has,
+		When: when, Turns: turns}, nil
 }
 
 // boxOf is what of the pages writes to the letterbox, and puts into the set
@@ -150,8 +174,8 @@ func boxOf(root string, st *public.Site, files public.Files, set *finishing.Set)
 	if err != nil {
 		return has, err
 	}
-	for _, at := range dated {
-		set.Looks = append(set.Looks, finishing.Dated(at))
+	if len(dated) > 0 {
+		set.Looks = append(set.Looks, finishing.Dated(dated))
 	}
 	for _, p := range set.Pages {
 		// A chatbot's page sends nothing, and counting it would say so wrongly.
