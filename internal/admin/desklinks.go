@@ -7,11 +7,11 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/section"
@@ -32,7 +32,7 @@ const firstPageStays = "The first page stays: it is what people see when they op
 type nowhere struct{ Page, To string }
 
 // inText is a link in the middle of what somebody wrote.
-var inText = regexp.MustCompile(`\]\((/[^)\s]*)\)`)
+var inText = lazyre.New(`\]\((/[^)\s]*)\)`)
 
 // ownAddresses are the addresses a web app answers at beside its pages: its
 // calendar, its search, its pictures.
