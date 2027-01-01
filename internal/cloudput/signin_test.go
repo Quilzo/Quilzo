@@ -277,7 +277,7 @@ func TestSomebodyConnectsOnce(t *testing.T) {
 	u, _ := url.Parse(s.Address)
 	q := u.Query()
 	if !strings.HasPrefix(s.Address, "https://dash.cloudflare.com/oauth2/auth?") || strings.Contains(s.Address, "+") ||
-		q.Get("scope") != "workers-scripts.write account-settings.read zone.read offline_access" || q.Get("client_id") != quilzo ||
+		q.Get("scope") != "workers-scripts.admin workers-routes.write account-settings.read zone.read offline_access" || q.Get("client_id") != quilzo ||
 		q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || len(q.Get("state")) != 43 ||
 		q.Get("redirect_uri") != k.returns[0] || strings.Contains(s.Address, s.verifier) {
 		t.Fatal(s.Address)
@@ -648,16 +648,20 @@ func TestWhatIsRegisteredAtCloudflare(t *testing.T) {
 	if fmt.Sprint(ReturnAddresses) != fmt.Sprint(want) || fmt.Sprint(k.returns) != fmt.Sprint(want) {
 		t.Fatal("the return addresses changed: register the new ones first, or nobody can sign in")
 	}
-	if SignInScopes != "workers-scripts.write account-settings.read zone.read offline_access" {
+	if SignInScopes != "workers-scripts.admin workers-routes.write account-settings.read zone.read offline_access" {
 		t.Fatal(SignInScopes)
 	}
 	if hostOf(want[0]) != "127.0.0.1:17829" {
 		t.Fatal(hostOf(want[0]))
 	}
-	if ClientID == "" {
-		if _, err := k.Start(t.Context()); err == nil || k.CanSignIn() {
-			t.Fatal("signs in as nobody")
-		}
+	if ClientID != "c850196dfeed25ece90d21d3e8e23b59" || !k.CanSignIn() {
+		t.Fatal("Quilzo is registered there under another name")
+	}
+	as := ClientID
+	ClientID = ""
+	t.Cleanup(func() { ClientID = as })
+	if _, err := k.Start(t.Context()); err == nil || k.CanSignIn() {
+		t.Fatal("signs in as nobody")
 	}
 	// The real way there takes no detour and reaches nothing on this computer.
 	if k.HTTP.CheckRedirect == nil || k.HTTP.Transport == nil || !strings.HasPrefix(k.api, "https://api.cloudflare.com/") {
