@@ -433,11 +433,14 @@ func TestPagesOfAServer(t *testing.T) {
 
 			// A new window of the server's is one of Quilzo's, and the same
 			// page again is the same window.
-			for range 2 {
+			for i := range 2 {
+				if i == 1 { // it is loaded anew, by which the second press is known to have arrived
+					hand{t, app.Local()[1]}.js("window.before = true")
+				}
 				h.press("#site")
 				h.until("the site in a window of its own", func() bool { return len(app.Local()) == 2 })
 				site := hand{t, app.Local()[1]}
-				site.sees(`document.title === "The site"`)
+				site.sees(`document.title === "The site" && !window.before`)
 				if site.w.At() != b+"/" {
 					t.Error(site.w.At())
 				}

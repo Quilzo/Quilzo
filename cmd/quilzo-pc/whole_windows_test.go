@@ -709,11 +709,11 @@ func (t *whole) small(mb int) (root string, fill func(left int64), empty func())
 	return root, func(left int64) {
 			t.Helper()
 			full = append(full, filepath.Join(root, fmt.Sprintf("full-%d.bin", len(full))))
-			var free int64
-			_, _, _ = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(wincom.Wide(root))), uintptr(unsafe.Pointer(&free)), 0, 0)
-			if out, err := exec.Command("fsutil", "file", "createnew", full[len(full)-1], strconv.FormatInt(free-left, 10)).CombinedOutput(); err != nil {
-				t.Fatalf("it is not filled: %v %s", err, out)
-			}
+			t.until("the small disk is filled", 20*time.Second, func() bool { // others write on it meanwhile
+				var free int64
+				_, _, _ = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(wincom.Wide(root))), uintptr(unsafe.Pointer(&free)), 0, 0)
+				return free <= left || exec.Command("fsutil", "file", "createnew", full[len(full)-1], strconv.FormatInt(free-left, 10)).Run() == nil
+			})
 		}, func() {
 			for _, f := range full {
 				_ = os.Remove(f)

@@ -159,8 +159,8 @@ func TestTheProgram(t *testing.T) {
 			}
 			until("innerWidth < 500")
 			look("desk-small")
-			if got := js(`(()=>{const s=document.getElementById('side'),a=[...s.querySelectorAll(':scope > a, :scope > form, :scope > ul')];return [s.scrollWidth<=s.clientWidth,a.length,a.every(e=>e.getBoundingClientRect().right<=innerWidth)].join()})()`); got != `"true,5,true"` {
-				t.Errorf("the bar of a small window: %s", got)
+			if got := js(`(()=>{const s=document.getElementById('side'),a=[...s.querySelectorAll(':scope > a, :scope > form, :scope > ul')].filter(e=>e.offsetWidth);return [s.scrollWidth<=s.clientWidth,a.length,a.every(e=>e.getBoundingClientRect().right<=innerWidth)].join()})()`); got != `"true,5,true"` {
+				t.Errorf("the bar of a small window, whether nothing runs out of it, how much is there and whether it is in sight: %s", got)
 			}
 			press("Show me")
 			until("document.querySelector('.stick')")
