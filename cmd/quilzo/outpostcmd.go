@@ -369,7 +369,7 @@ func publishProjection(root, path string, p publication) (publicSent, error) {
 	}
 	files := map[string][]byte{outpost.AttestationsFile: enc, outpost.FeedFile: feed}
 	if cfg, err := loadConfig(root); err == nil {
-		if c, err := securityContactFrom(cfg); err != nil {
+		if c, err := securityContactFrom(cfg, time.Now()); err != nil {
 			return publicSent{}, err
 		} else if c != nil {
 			base := ""

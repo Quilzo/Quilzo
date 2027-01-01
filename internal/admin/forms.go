@@ -7,6 +7,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -58,6 +59,11 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	set, err := s.Forms.Load()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if s.Desk != nil {
+		s.deskMessages(w, r, p, set)
 		return
 	}
 
@@ -251,30 +257,19 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("form"))
+	said := "Saved."
 	if s.Desk != nil {
-		// The short names a page and a file know a form and its questions
-		// by, made from what they are called.
-		if name == "" {
-			name = fieldName(r.FormValue("label"), "form", len(set.Forms)+1)
-			if _, taken := set.Get(name); taken {
-				s.formRedirect(w, r, "", "There is a form of that title already. Choose it in the list, or give this one another title.")
-				return
-			}
-		}
-		if r.FormValue("field") == "" {
-			n := 1
-			if f, ok := set.Get(name); ok {
-				n = len(f.Fields) + 1
-			}
-			r.Form.Set("field", fieldName(r.FormValue("field_label"), "question", n))
-		}
-		switch {
-		case name == "":
-			s.formRedirect(w, r, "", "Give the form a title.")
+		if do := r.FormValue("do"); do == "without" || do == "gone" {
+			s.deskFormLess(w, r, p, set)
 			return
-		case r.FormValue("field") == "":
-			s.formRedirect(w, r, "", "Write the question.")
+		}
+		again, problem := false, ""
+		if name, again, problem = readDeskForm(r, set); problem != "" {
+			s.formRedirect(w, r, "", problem)
 			return
+		}
+		if again {
+			said = "“" + strings.TrimSpace(r.FormValue("field_label")) + "” was there already, and is changed."
 		}
 	}
 	f, exists := set.Get(name)
@@ -309,7 +304,7 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 			Fields: []form.Field{formFieldFromRequest(r)},
 		}
 		if err := set.Add(fresh); err != nil {
-			s.formRedirect(w, r, "", err.Error())
+			s.formRedirect(w, r, "", s.notKept(err))
 			return
 		}
 		f, _ = set.Get(name)
@@ -349,31 +344,22 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := f.Validate(); err != nil {
-		s.formRedirect(w, r, "", err.Error())
+		s.formRedirect(w, r, "", s.notKept(err))
 		return
 	}
 	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.formRedirect(w, r, "", err.Error())
+		s.formRedirect(w, r, "", s.notKept(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.auditPub(p, "form.save", "/", map[string]string{"form": name})
-	s.formRedirect(w, r, s.says("saved "+name, "Saved."), "")
+	s.formRedirect(w, r, s.says("saved "+name, said), "")
 }
 
-// fieldName is a title as the short name something is known by: "Order a
-// cake" is order_a_cake. One with no Latin letter in it, as every title in
-// Nepali is, is known by its number.
-func fieldName(title, kind string, n int) string {
-	name := latinName(title)
-	if name == "" && strings.TrimSpace(title) != "" {
-		name = kind + "_" + strconv.Itoa(n)
-	}
-	return name
-}
-
+// latinName is a title as a short name: "Order a cake" is order_a_cake. It is
+// "" for one with no Latin letter in it.
 func latinName(title string) string {
 	return strings.TrimLeft(strings.ReplaceAll(sheet.Slug(title), "-", "_"), "_0123456789")
 }
@@ -391,12 +377,12 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 	}
 	f, exists := set.Get(r.FormValue("form"))
 	if !exists {
-		s.formRedirect(w, r, "", "there is no such form")
+		s.formRedirect(w, r, "", s.says("there is no such form", formGone))
 		return
 	}
 	f.Closed = !f.Closed
 	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.formRedirect(w, r, "", err.Error())
+		s.formRedirect(w, r, "", s.notKept(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -410,7 +396,10 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 		"form": f.Name, "state": state})
 	said := f.Name + " is now " + state
 	if s.Desk != nil {
-		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages here now."}[state]
+		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages with it now."}[state]
+		if s.answersOnline() {
+			said = map[string]string{"open": "It takes messages again", "closed": "It takes no more messages"}[state] + ", once you have sent your web app again under Put it online."
+		}
 	}
 	s.formRedirect(w, r, said, "")
 }
@@ -424,6 +413,10 @@ func (s *Server) handleSubmissionDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if s.Desk != nil && r.FormValue("junk") == "all" {
+		s.deleteJunk(w, r, p)
+		return
+	}
 	f, id := r.FormValue("form"), r.FormValue("id")
 	if err := s.Forms.Store.Delete(f, id); err != nil {
 		s.formRedirect(w, r, "", err.Error())
@@ -433,7 +426,11 @@ func (s *Server) handleSubmissionDelete(w http.ResponseWriter, r *http.Request) 
 	// retention period must not be where the deleted data survives.
 	s.auditPub(p, "submission.delete", "/"+f,
 		map[string]string{"submission": id})
-	s.formRedirect(w, r, s.says("deleted", "Deleted."), "")
+	said := "deleted"
+	if s.Desk != nil {
+		said = s.alsoThere(p, "Deleted.", thereToo)
+	}
+	s.formRedirect(w, r, said, "")
 }
 
 // handleFormPurge removes everything a form gathered.
@@ -447,8 +444,9 @@ func (s *Server) handleFormPurge(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.FormValue("form")
 	if r.FormValue("confirm") != name {
-		s.formRedirect(w, r, "", "type the form's name to confirm; this "+
-			"removes every submission it has gathered and cannot be undone")
+		s.formRedirect(w, r, "", s.says("type the form's name to confirm; this "+
+			"removes every submission it has gathered and cannot be undone",
+			"Tick the box first. It says that every message of this form goes, and they do not come back."))
 		return
 	}
 	n, err := s.Forms.Store.Purge(name)
@@ -458,7 +456,11 @@ func (s *Server) handleFormPurge(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "form.purge", "/"+name,
 		map[string]string{"removed": strconv.Itoa(n)})
-	s.formRedirect(w, r, s.says("removed "+countOf(n, "submission", "submissions"), "Every message is deleted."), "")
+	said := "removed " + countOf(n, "submission", "submissions")
+	if s.Desk != nil {
+		said = s.alsoThere(p, "Every message of it is deleted.", "Online the locked copies go with the next look.")
+	}
+	s.formRedirect(w, r, said, "")
 }
 
 // handleFormExport writes submissions as CSV.
@@ -475,7 +477,7 @@ func (s *Server) handleFormExport(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("form")
 	f, exists := set.Get(name)
 	if !exists {
-		s.formRedirect(w, r, "", "there is no such form")
+		s.formRedirect(w, r, "", s.says("there is no such form", formGone))
 		return
 	}
 	subs, err := s.Forms.Store.List(name)
@@ -509,6 +511,13 @@ func (s *Server) handleFormExport(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if s.Desk != nil {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": formTitle(f, name) + ".csv"}))
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(deskSheet(f, subs))
+		s.auditPub(p, "form.export", "/"+name, map[string]string{"rows": strconv.Itoa(len(subs)), "sensitive": "false"})
+		return
+	}
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="%s.csv"`, name))
 	cw := csv.NewWriter(w)
@@ -610,7 +619,10 @@ func (s *Server) formWriter(w http.ResponseWriter, r *http.Request,
 
 func (s *Server) formRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
 	u := "/forms"
-	if f := r.FormValue("form"); f != "" {
+	if s.Desk != nil {
+		// Back to the page of the list, and the search, they pressed it in.
+		u = backWithin(r.FormValue("back"), u)
+	} else if f := r.FormValue("form"); f != "" {
 		u += "?f=" + url.QueryEscape(f)
 	}
 	sep := "?"

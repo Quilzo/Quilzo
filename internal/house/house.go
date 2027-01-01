@@ -98,7 +98,7 @@ var Kinds = []Kind{
 	{Key: "records", Name: "Change records", Does: "changes a record", ops: []string{"write_record", "member_record_set"}},
 	{Key: "business", Name: "Change what the business says of itself", Does: "changes what the business says of itself, or what its customers are sent",
 		ops: []string{"business_set", "letters_set", "link_add"}},
-	{Key: "publishing", Name: "Ask for something to be published or sent", Does: "asks for something to be published or sent", ops: []string{"publish", "propose_issue", "propose_notification"}},
+	{Key: "publishing", Name: "Ask for something to be published or sent", Does: "asks for something to be published or sent", ops: []string{"publish", "propose_issue", "propose_notification", "online_ask"}},
 	{Key: "features", Name: "Propose new building blocks", Does: "proposes new building blocks", ops: []string{"site_build", "site_import", "propose_feature", "declare_assistant"}},
 	{Key: "people", Name: "Read or answer what people sent", Does: "reads or answers what people sent or keep here",
 		ops: []string{"form_answers", "form_note", "reviews_read", "review_answer", "member_records", "member_record_set", "list_chatbot_gaps", "meeting_show", "propose_minute"}},

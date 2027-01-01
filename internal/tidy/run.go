@@ -320,13 +320,24 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 	if len(only) == 0 && r.Count(Moved) > 1 {
 		lines = append(lines, line{Is: "all"})
 	}
+	// Where a later time put a file nothing lay then, so what lies there now is
+	// that one, and no longer this run's of the same name.
+	later := map[string]bool{}
+	for _, one := range runs { // the newest first
+		if one.ID == id {
+			break
+		}
+		for _, d := range one.Moves {
+			later[fold(d.To)] = later[fold(d.To)] || d.State == Moved
+		}
+	}
 	taken := map[string]bool{}
 	for i := len(r.Moves) - 1; i >= 0; i-- {
 		d := r.Moves[i]
 		if d.State != Moved || len(only) > 0 && !only[d.N] {
 			continue
 		}
-		if !f.lies(d.To) {
+		if !f.lies(d.To) || later[fold(d.To)] && !f.is(d.To, d.Move) {
 			// It may be back when its folder has its name again or its disk is
 			// in, so it is not given up.
 			lines = append(lines, line{N: d.N, Is: string(Moved), Said: "not put back: it is no longer where I put it"})

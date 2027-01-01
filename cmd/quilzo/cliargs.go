@@ -52,11 +52,13 @@ func (e badFlag) Unwrap() error { return e.error }
 // flag set's bare name. Empty in a test that calls a command directly.
 //
 // root is the store the line was given (--root), so that a refusal that
-// prints the line to type next names the same store.
+// prints the line to type next names the same store, and rootSaid that it was
+// given one.
 var invoked struct {
-	cmd  string
-	args []string
-	root string
+	cmd      string
+	args     []string
+	root     string
+	rootSaid bool
 }
 
 // parseFlags parses fs's flags wherever they stand among args, adds the
@@ -130,6 +132,14 @@ func parseInterspersed(fs *flag.FlagSet, args []string) (pos []string, at []int,
 // flagRefusal. Asked for help, the set still lists its flags: that list is
 // the answer then (answersOwnHelp).
 func parseOnce(fs *flag.FlagSet, args []string) error {
+	// A command about the web app of the Quilzo window is run in any folder,
+	// and the design is where that one is (designBeside).
+	if f := fs.Lookup("templates"); f != nil && templatesAt != "" && f.DefValue == "templates" {
+		f.DefValue = templatesAt
+		if err := f.Value.Set(templatesAt); err != nil {
+			return err
+		}
+	}
 	var said bytes.Buffer
 	output := fs.Output()
 	fs.SetOutput(&said)
@@ -144,6 +154,10 @@ func parseOnce(fs *flag.FlagSet, args []string) error {
 	}
 	return flagRefusal(fs, err)
 }
+
+// templatesAt is where the design is when it is not beside where a command was
+// run, "" when it is.
+var templatesAt string
 
 // flagRefusal is the refusal of a flag the set could not read: the flag
 // package's line, the flag most likely meant, written as the help writes

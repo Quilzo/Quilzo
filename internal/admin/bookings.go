@@ -61,6 +61,10 @@ type BookingHooks struct {
 	Unsent func(id string) bool
 	// DepositsWait is why nobody is asked for a deposit a service asks for.
 	DepositsWait func() string
+	// Crossed is every time between two moments that more people have booked
+	// than can be taken at once, with who they are: one booked online while
+	// another was written down here. Nil where that cannot happen.
+	Crossed func(from, to time.Time) ([][]booking.Booking, error)
 }
 
 // bookingRow is one booking as the screen lists it.
@@ -84,6 +88,8 @@ type bookingRow struct {
 	Blocked, Here bool
 	// Dial is the number in the telephone they wrote, for a link that rings it.
 	Dial string
+	// What one person's screen says more of it (deskbookings.go).
+	deskBooked
 }
 
 // withUnsettled is a list with the bookings that still have a deposit to give
@@ -131,7 +137,13 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	shown := setup
 	if shown == nil {
 		data["Unset"] = true
-		shown = &booking.Setup{Zone: "Europe/London", NoticeHours: 2, Week: map[string][]booking.Span{
+		notice, guessed := 2, true
+		if s.Desk != nil {
+			// This computer may be off for a night, and nobody should be
+			// booked for the morning before anybody knew.
+			notice = 24
+		}
+		shown = &booking.Setup{Zone: "Europe/London", NoticeHours: notice, Week: map[string][]booking.Span{
 			"mon": {{From: "09:00", To: "17:00"}}, "tue": {{From: "09:00", To: "17:00"}},
 			"wed": {{From: "09:00", To: "17:00"}}, "thu": {{From: "09:00", To: "17:00"}},
 			"fri": {{From: "09:00", To: "17:00"}}},
@@ -145,8 +157,12 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				if first.Zone != "" {
 					shown.Zone = first.Zone
 				}
+				guessed = first.Zone == ""
 			}
 		}
+		// Nobody has said which clock it is: on the person's own computer it
+		// is that computer's, which their window knows (admin.js).
+		data["ZoneGuessed"] = guessed && s.Desk != nil && data["Form"] == nil
 	}
 	data["Setup"] = shown
 	data["Keep"] = int(shown.Keep() / (24 * time.Hour))
@@ -165,7 +181,11 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 		} else if lerr != nil {
 			loc = time.UTC
 		}
-		list, lerr := s.Bookings.List(1, 60)
+		back, ahead := 1, 60
+		if s.Desk != nil {
+			back, ahead = bookedBack, bookedAhead
+		}
+		list, lerr := s.Bookings.List(back, ahead)
 		if lerr == nil {
 			list, lerr = s.Bookings.withUnsettled(list)
 		}
@@ -173,46 +193,11 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 			data["Error"] = lerr.Error()
 		}
 		now := time.Now()
-		var rows []bookingRow
-		upcoming := 0
-		for _, b := range list {
-			if b.When.NeverPaid() && !b.When.Live() && b.When.By != "site" {
-				// A time somebody held and let go was never a booking.
-				continue
-			}
-			if b.When.Blocked && !b.When.Live() {
-				continue
-			}
-			title := b.When.Service
-			if sv, ok := shown.Service(b.When.Service); ok {
-				title = sv.Title
-			}
-			row := bookingRow{ID: b.When.ID, When: b.When.Start.In(loc).Format("15:04"),
-				Day: b.When.Start.In(loc).Format("Monday 2 January"), Service: title, Name: b.Who.Name,
-				Email: b.Who.Email, Phone: b.Who.Phone, Note: b.Who.Note, Cancelled: !b.When.Live(),
-				CancelledBy: b.When.By, Past: b.When.End().Before(now), DepositPaid: b.When.Paid != nil && b.When.Live(),
-				GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra, ByHand: b.When.ByHand()}
-			row.Unsent = !row.Past && b.Who.Email != "" && s.Bookings.Unsent != nil && s.Bookings.Unsent(b.When.ID)
-			row.Missed = b.When.Missed != nil
-			row.Here, row.Dial = b.Who.Source == booking.Here, dial(b.Who.Phone)
-			if row.Blocked = b.When.Blocked; row.Blocked {
-				row.When += " to " + b.When.End().In(loc).Format("15:04")
-				rows = append(rows, row)
-				continue
-			}
-			row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)
-			if row.CancelledBy == booking.Unpaid {
-				row.CancelledBy = "site: the deposit came too late"
-			}
-			if b.When.Held() {
-				row.Held = b.When.Hold.In(loc).Format("15:04")
-			}
-			if !row.Cancelled && !row.Past {
-				upcoming++
-			}
-			rows = append(rows, row)
-		}
+		rows, upcoming := s.bookingRows(list, shown, loc, now)
 		data["Rows"], data["Upcoming"] = rows, upcoming
+		if s.Desk != nil {
+			s.deskBookings(r, p, data, list, rows, shown, loc, now)
+		}
 		data["CanAdd"] = setup != nil && s.Bookings.Add != nil && s.Bookings.Block != nil
 		today := now.In(loc).Format(time.DateOnly)
 		if data["Today"] = today; data["Add"] == nil {
@@ -228,6 +213,49 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 		s.tellMe(data, r, p, "bookings")
 	}
 	s.render(w, r, "bookings.html", data)
+}
+
+// bookingRows is the bookings as the screen lists them, and how many of them
+// are still to come.
+func (s *Server) bookingRows(list []booking.Booking, shown *booking.Setup, loc *time.Location, now time.Time) (rows []bookingRow, upcoming int) {
+	for _, b := range list {
+		if b.When.NeverPaid() && !b.When.Live() && b.When.By != "site" {
+			// A time somebody held and let go was never a booking.
+			continue
+		}
+		if b.When.Blocked && !b.When.Live() {
+			continue
+		}
+		title := b.When.Service
+		if sv, ok := shown.Service(b.When.Service); ok {
+			title = sv.Title
+		}
+		row := bookingRow{ID: b.When.ID, When: b.When.Start.In(loc).Format("15:04"),
+			Day: b.When.Start.In(loc).Format("Monday 2 January"), Service: title, Name: b.Who.Name,
+			Email: b.Who.Email, Phone: b.Who.Phone, Note: b.Who.Note, Cancelled: !b.When.Live(),
+			CancelledBy: b.When.By, Past: b.When.End().Before(now), DepositPaid: b.When.Paid != nil && b.When.Live(),
+			GiveBack: b.When.GoesBack() && b.When.Back == nil, MayBack: b.When.Unkept() && !b.When.GoesBack() && b.When.Back == nil, Back: b.When.Back != nil, Twice: b.When.Extra, ByHand: b.When.ByHand()}
+		row.Unsent = !row.Past && b.Who.Email != "" && s.Bookings.Unsent != nil && s.Bookings.Unsent(b.When.ID)
+		row.Missed = b.When.Missed != nil
+		row.Here, row.Dial = b.Who.Source == booking.Here, dial(b.Who.Phone)
+		if row.Blocked = b.When.Blocked; row.Blocked {
+			row.When += " to " + b.When.End().In(loc).Format("15:04")
+			rows = append(rows, row)
+			continue
+		}
+		row.CanMiss = !row.Missed && b.When.Live() && !b.When.Held() && !now.Before(b.When.Start) && s.Bookings.Asked != nil && !s.Bookings.Asked(b.When.ID)
+		if row.CancelledBy == booking.Unpaid {
+			row.CancelledBy = "site: the deposit came too late"
+		}
+		if b.When.Held() {
+			row.Held = b.When.Hold.In(loc).Format("15:04")
+		}
+		if !row.Cancelled && !row.Past {
+			upcoming++
+		}
+		rows = append(rows, row)
+	}
+	return rows, upcoming
 }
 
 // handleBookingsCalendar is the bookings ahead as a calendar file.
@@ -279,9 +307,11 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := func(msg string, err error) {
-		v := "m=" + url.QueryEscape(msg)
+		v := "e="
 		if err != nil {
-			v = "e=" + url.QueryEscape(err.Error())
+			v += url.QueryEscape(err.Error())
+		} else {
+			v = "m=" + url.QueryEscape(s.alsoThere(p, msg, "Online it holds after the next look."))
 		}
 		http.Redirect(w, r, "/bookings?"+v, http.StatusSeeOther)
 	}
@@ -349,7 +379,7 @@ func (s *Server) handleBookingsAct(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		said := "Written down: nobody came, so nobody is asked how it was."
+		said := s.says("Written down: nobody came, so nobody is asked how it was.", "Written down: they did not come.")
 		if do == "came" {
 			said = "Written down: they came."
 		}

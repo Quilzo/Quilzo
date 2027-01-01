@@ -81,7 +81,7 @@ const (
 	propSet, propCommit                                                = 6, 7
 	planFolder, planConnect                                            = 7, 10
 	folderTask, folderDelete, folderRegister                           = 13, 15, 16
-	taskRun                                                            = 12
+	taskRun, taskXML                                                   = 12, 20
 	xmlLoad                                                            = 6
 	toastsWithID                                                       = 7
 	toastNew                                                           = 6
@@ -275,6 +275,21 @@ func task(name string, do func(*wincom.Object) error) error {
 
 // IsEach says whether a program is started every day.
 func IsEach(name string) bool { return task(name, func(*wincom.Object) error { return nil }) == nil }
+
+// Until says whether a program is started by the planner, and how long yet
+// without being asked for again.
+func Until(name string) (end time.Time, there bool) {
+	err := task(name, func(t *wincom.Object) error {
+		var text *uint16
+		if err := t.Call(taskXML, uintptr(unsafe.Pointer(&text))); err != nil {
+			return err
+		}
+		defer func() { _, _, _ = sysFreeString.Call(uintptr(unsafe.Pointer(text))) }()
+		end = ends(wincom.FromWide(text))
+		return nil
+	})
+	return end, err == nil
+}
 
 // Now starts a planned program at once, as its time would.
 func Now(name string) error {
@@ -478,11 +493,8 @@ func Install(dir string, from map[string]string) error {
 	for _, name := range names {
 		at := filepath.Join(dir, name)
 		if there(at) {
-			old := at + aside
-			for n := 2; there(old); n++ { // one from before still runs
-				old = fmt.Sprintf("%s%s%d", at, aside, n)
-			}
-			if err := Patient(func() error { return atomicfile.Replace(at, old) }); err != nil {
+			old, err := putAside(at)
+			if err != nil {
 				back()
 				return fmt.Errorf("%s is in use and cannot be replaced; close Quilzo and try again: %w", name, err)
 			}
@@ -498,6 +510,16 @@ func Install(dir string, from map[string]string) error {
 	}
 	Sweep(dir)
 	return nil
+}
+
+// putAside makes room for a program in the place of one that may run, and
+// says what that one is called now.
+func putAside(at string) (string, error) {
+	old := at + aside
+	for n := 2; there(old); n++ { // one from before still runs
+		old = fmt.Sprintf("%s%s%d", at, aside, n)
+	}
+	return old, Patient(func() error { return atomicfile.Replace(at, old) })
 }
 
 func there(path string) bool {
@@ -653,11 +675,15 @@ func under(key string, do func(syscall.Handle) error) error {
 }
 
 func words(h syscall.Handle, name, value string) error {
+	return wordsAs(syscall.REG_SZ, h, name, value)
+}
+
+func wordsAs(kind uint32, h syscall.Handle, name, value string) error {
 	v, err := syscall.UTF16FromString(value)
 	if err != nil {
 		return err
 	}
-	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_SZ, uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
+	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), uintptr(kind), uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
 		return syscall.Errno(r)
 	}
 	return nil

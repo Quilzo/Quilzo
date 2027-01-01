@@ -200,9 +200,12 @@ func TestFilesOfACloud(t *testing.T) {
 func TestNamesWindowsCannotWorkWith(t *testing.T) {
 	f, dir := desk(t, map[string]string{"bill.pdf": "right"})
 	stay := []string{"bill.pdf.", "scan.jpg ", "photo.jpg.", "NUL"}
+	if strings.HasPrefix(dir, `\\`) {
+		stay = stay[:3] // the disk of another computer makes no file of that name
+	}
 	odd := []string{"CON.jpg", "aux.pdf", "com1.pdf", " lead.jpg", "a\u202egpj.exe", "नमस्ते.jpg", "e\u0301.jpg", "\u00e9.jpg", "\U0001f600.jpg", "صورة.jpg"}
 	for _, n := range append(stay, odd...) {
-		p := `\\?\` + dir + `\` + n
+		p := exact(dir) + `\` + n
 		if err := os.WriteFile(p, []byte("odd "+n), 0o644); err != nil {
 			t.Fatalf("%q: %v", n, err)
 		}
@@ -231,7 +234,7 @@ func TestNamesWindowsCannotWorkWith(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 	for _, n := range append(stay, odd...) {
-		if b, err := os.ReadFile(`\\?\` + dir + `\` + n); string(b) != "odd "+n {
+		if b, err := os.ReadFile(exact(dir) + `\` + n); string(b) != "odd "+n {
 			t.Errorf("%q holds %q, %v", n, b, err)
 		}
 	}

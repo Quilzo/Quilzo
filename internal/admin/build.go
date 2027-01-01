@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -48,7 +49,7 @@ type buildNext struct {
 }
 
 // needsAnswers is the ready beginning that is nothing without somebody to
-// sign people in, whom finished pages do not have (deskmenu.go, noAnswers).
+// sign people in, which does not work online yet (deskmenu.go, deskWaits).
 const needsAnswers = "app"
 
 // deskKinds are the ready beginnings that work as they are once online.
@@ -70,10 +71,14 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
+	card := s.answersFor(p, "build", freshNow{none: true})
+	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p, "Card": card,
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
+	if s.Forms != nil {
+		data["Writes"] = canWrite
+	}
 	data["Model"] = s.hasModel(p)
 	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
 		data["Error"] = "The ready beginnings are not here. Close Quilzo and open it again."
@@ -128,7 +133,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	s.Desk.making.Lock()
 	defer s.Desk.making.Unlock()
 	made = !s.nothingMade()
-	asked := strings.Join([]string{kind.Name, name, say}, "\x00")
+	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
 		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
 	}
@@ -144,7 +149,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		problem = "Tick the box to say that the new one takes the place of what is here."
 	}
 	if problem == "" {
-		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil}
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil, Writes: s.Forms != nil && r.PostFormValue("write") == "yes"}
 		if b.Description == "" {
 			b.Description = name
 		}
@@ -172,6 +177,7 @@ func plainBrackets(s string) string {
 // askName is the second question: what it is called.
 func (s *Server) askName(w http.ResponseWriter, r *http.Request, data map[string]any, k feature.SiteKind, made bool) {
 	data["Kind"], data["Made"] = k, made
+	data["AskWrite"], data["Write"] = s.Forms != nil, r.PostFormValue("write")
 	s.render(w, r, "build.html", data)
 }
 
@@ -263,12 +269,19 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 		// What Check has against it, Install says.
 		return nil
 	}
-	var pages []string
+	var pages, forms []string
 	for _, r := range plan.Taken {
+		if r.Kind == "form" && s.Desk != nil && s.AsItWas != nil && s.Forms != nil {
+			forms = append(forms, r.Name)
+			continue
+		}
 		if r.Kind != "page" {
 			return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
 		}
 		pages = append(pages, r.Name)
+	}
+	if err := s.makeRoomForForms(forms); err != nil {
+		return err
 	}
 	read := s.Store.GetRef(site.RefDraft)
 	if read == "" {
@@ -312,6 +325,22 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	}
 	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
 	return err
+}
+
+// makeRoomForForms takes away the forms somebody made by hand that have the
+// names of the ones to come. They are written down with the web app they are of
+// (AsItWas), and are there again with it: a form called Contact kept every
+// beginning with a form from being made, and nobody could give it another name.
+func (s *Server) makeRoomForForms(names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	set, err := s.Forms.Load()
+	if err != nil {
+		return err
+	}
+	set.Forms = slices.DeleteFunc(slices.Clone(set.Forms), func(f form.Form) bool { return slices.Contains(names, f.Name) })
+	return s.Forms.Save(set)
 }
 
 // called is a page as the person knows it: by the title they gave it, and by

@@ -306,7 +306,8 @@ try {
     }
     Reads $web 'What would you like to make?'
     $ports = @(Get-NetTCPConnection -OwningProcess $studio.Id -State Listen)
-    Check ($ports.Count -eq 2 -and -not ($ports | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' })) "it answers this PC alone, at $($ports.LocalPort -join ' and ')"
+    # localhost is two addresses, 127.0.0.1 and ::1, and it takes both.
+    Check (@($ports.LocalPort | Sort-Object -Unique).Count -eq 2 -and -not ($ports | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' })) "it answers this PC alone, at $(($ports.LocalPort | Sort-Object -Unique) -join ' and ')"
     Check (-not (Get-NetTCPConnection -OwningProcess (Runs).Id -State Listen -ErrorAction SilentlyContinue)) 'and the window answers nobody'
     Fill $web 'Say it in your own words*' 'a bakery'
     Press $web 'Start'

@@ -31,7 +31,7 @@ type turn struct {
 	Say string `json:"say,omitempty"`
 	// Card is what is shown with it: "jobs", "off", "work", "plan", "unsure",
 	// "done", "back", "cut", "canback", "did", "found", "away", "mine",
-	// "web" or "webwish".
+	// "fresh", "web" or "webwish".
 	Card string `json:"card,omitempty"`
 	Run  string `json:"run,omitempty"`
 	One  int    `json:"one,omitempty"` // the one file put back, counted from one
@@ -232,19 +232,19 @@ func (d *Desk) said(s string) {
 	case webMake, webChange, webOnline, webOpen, webAsk, webProgram, webAgent:
 		d.web(what, s)
 	case "sort":
-		d.look(false, nil)
+		d.look("", nil)
 	case "preview":
 		if d.plan != nil {
 			d.again()
 			return
 		}
-		d.look(false, showOnly)
+		d.look("", showOnly)
 	case "some":
 		d.add(turn{Say: "I look at all of them. In the list you can switch off what shall stay where it is."})
-		d.look(false, showOnly)
+		d.look("", showOnly)
 	case "twice":
 		d.add(turn{Say: "What is there twice, the same to the last letter, I put into a folder of its own, “" + Copies + "”. I delete none. Let me look."})
-		d.look(false, showOnly)
+		d.look("", showOnly)
 	case "unsure":
 		d.unsure()
 	case "partly":
@@ -279,7 +279,23 @@ func (d *Desk) said(s string) {
 	case "bin":
 		d.add(turn{Say: "I never delete a file. What you delete yourself goes to the Recycle Bin of Windows, most of the time. Open that on your desktop, press the file with the right button, and choose “Restore”.", Card: "jobs"})
 	case "fresh":
-		d.add(turn{Say: "A file from the last day stays where it arrived, for that is where you look for it. Its turn comes a day later. Of any other that stays, the list says why.", Card: "jobs"})
+		d.add(turn{Say: "A file from the last day stays where it arrived, for that is where you look for it. Its turn comes a day later. Of any other that stays, the list says why.", Card: "fresh"})
+	case "new":
+		d.look(alsoNew, showOnly)
+	case "folders":
+		d.add(turn{Say: "I leave folders as they are, with all that is in them. I put only the files away that lie in your " + d.o.Name + " themselves.", Card: "jobs"})
+	case "done":
+		switch {
+		case d.work != nil:
+			d.add(turn{Say: "Not yet. I am still at it, and it stands here when it is done."})
+		case d.plan != nil:
+			d.add(turn{Say: "Nothing has moved yet. Shall I put them away? Then press “Put away”, or say yes."})
+			d.again()
+		case d.lastMoved() != nil:
+			d.add(turn{Say: "Yes. I am not doing anything right now.", Card: "did"})
+		default:
+			d.add(turn{Say: "I am not doing anything right now, and I have moved no file yet.", Card: "jobs"})
+		}
 	case "delete":
 		d.add(turn{Say: "I never delete a file. Ask me where it is, and I show it to you in its folder. There you can delete it yourself.", Card: "jobs"})
 	case "count":
@@ -496,7 +512,8 @@ var (
 	asLost = []string{"my files back", "my file back", "files are gone", "file is gone", "files gone", "files are missing", "file is missing", "lost my files", "lost my file", "lost a file",
 		"where are my files", "where are all my files", "where did my files go", "where did they go", "where did you put my files", "where did you put them", "where did it go", "disappeared", "vanished", "everything is gone",
 		"where are they", "where is everything", "where do you put", "wrong file", "wrong files", "wrong folder", "wrong place", "a mistake", "is wrong", "was wrong",
-		"is gone", "are gone", "it's gone", "its gone", "you deleted", "is empty", "are empty", "folder empty", "downloads empty"}
+		"is gone", "are gone", "it's gone", "its gone", "you deleted", "is empty", "are empty", "folder empty", "downloads empty",
+		"wrong button", "something wrong", "by mistake", "by accident", "oops"}
 	asCount = []string{"how many files", "how many are there", "how many downloads"}
 	asDid   = []string{"what did you do", "what have you done", "what you did", "what i did", "what did you move", "what was moved", "what happened", "history",
 		"you moved", "did you move", "files moved", "have you moved", "the log", "go wrong", "went wrong"}
@@ -515,13 +532,15 @@ var (
 	asSafe = []string{"is it safe", "is this safe", "are you safe", "my files safe", "is it private", "is this private", "my files private", "privacy", "do you send", "do you upload", "do you share", "do you sell",
 		"who can see", "who sees", "spy", "a virus", "data private", "data safe", "lose anything", "lose my files", "lose a file", "if i say yes", "anything deleted", "deleted anything", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my", "read my files", "reading my files", "know about me",
 		"need internet", "need the internet", "without internet", "work offline"}
-	asMine = []string{"every evening", "each evening", "every day", "each day", "every night", "daily", "automatically", "by yourself", "without asking", "don't ask", "dont ask", "stop asking", "do not ask",
+	asMine = []string{"every evening", "each evening", "every day", "each day", "every night", "in the evening", "evenings", "daily", "automatically", "by yourself", "without asking", "don't ask", "dont ask", "stop asking", "do not ask",
 		"settings", "ask me first", "ask first", "every week", "every sunday", "every monday", "every friday", "every saturday", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall",
 		"turn you off", "switch you off", "remove you", "delete you", "delete yourself", "remove yourself", "remove quilzo", "delete quilzo", "rid of you", "rid of quilzo",
 		"files alone", "it alone", "them alone", "everything alone", "everything as it is", "don't do anything", "dont do anything"}
 	asPreview = []string{"what would you do", "what will you do", "what will you move", "what would you move", "the list", "preview",
 		"list my files", "list the files", "list files", "show my files", "what files are here", "what files are there", "what is in my downloads", "what's in my downloads", "whats in my downloads", "look at my downloads", "check my downloads", "show me everything", "show everything"}
 	asMess   = []string{"a mess", "such a mess", "is messy", "are messy", "so messy", "too many files", "full of files", "folder is full", "downloads are full", "a chaos", "in chaos"}
+	asOther  = []string{"another folder", "other folder", "different folder", "change the folder", "choose a folder", "choose the folder"}
+	asDone   = []string{"done", "finished", "ready", "is it done", "is it done yet", "is it finished", "is it finished yet", "is it ready", "are you done", "are you done yet", "are you finished", "are you ready", "are you still working"}
 	asUnsure = []string{"you could not tell", "you cannot tell", "you can't tell", "you do not know", "you don't know", "go through them", "go through the"}
 )
 
@@ -529,7 +548,7 @@ var (
 // about. open says a list is waiting for a yes.
 func understand(s string, open bool) (what, rest string) {
 	low := strings.ToLower(strings.TrimSpace(strings.TrimRight(s, " .!?…")))
-	low = strings.ReplaceAll(low, "’", "'")
+	low = strings.NewReplacer("’", "'", "can not ", "cannot ").Replace(low)
 	pw := plainWords(low)
 	has := func(list []string) bool {
 		for _, w := range pw {
@@ -639,7 +658,9 @@ func understand(s string, open bool) (what, rest string) {
 		return "delete", ""
 	case contains(asUnsure...):
 		return "unsure", ""
-	case contains(asNew...) && (has(sorts) || slices.Contains(begins, pw[0]) || slices.Contains(doubts, pw[0]) || first == "also"):
+	case contains(asNew...) && !slices.Contains(begins, pw[0]) && !some([]string{"why", "when", "how", "what", "if", "do", "not", "don't", "dont"}) && (has(sorts) || first == "also"):
+		return "new", ""
+	case contains(asNew...) && (has(sorts) || slices.Contains(begins, pw[0]) || slices.Contains(doubts, pw[0])):
 		return "fresh", ""
 	// In the words it uses itself: "put my files away", and into folders.
 	case slices.Contains([]string{"put", "move", "make"}, first) && some([]string{"away", "folders"}) && every(fillers, things, []string{"put", "move", "make"}) &&
@@ -664,10 +685,16 @@ func understand(s string, open bool) (what, rest string) {
 		return "nothing", ""
 	case every(praise, chat, yeses) && (some(praise) || some(yeses)):
 		return "fine", ""
-	case slices.Contains([]string{"bye", "goodbye", "good bye", "bye bye", "good night", "see you", "bye quilzo", "close", "quit", "exit", "close quilzo", "quit quilzo", "exit quilzo"}, low):
+	case slices.Contains(asDone, strings.Join(pw, " ")):
+		return "done", ""
+	case contains("close the window", "close this window", "close you", "close this", "close it"), slices.Contains([]string{"bye", "goodbye", "good bye", "bye bye", "good night", "see you", "bye quilzo", "close", "quit", "exit", "close quilzo", "quit quilzo", "exit quilzo"}, low):
 		return "bye", ""
 	case len(pw) < 4 && slices.Contains(helps, pw[0]), contains("help me", "i need help"), first == "open" || first == "show":
 		return "help", ""
+	case some([]string{"folders"}) && (doubt || contains("folders too", "the folders")):
+		return "folders", ""
+	case contains(asOther...):
+		return "elsewhere", ""
 	case slices.Contains(byHand, first) && len(pw) > 1, (first == "make" || first == "create") && some([]string{"folder", "folders"}):
 		return "byhand", ""
 	}
@@ -760,6 +787,9 @@ func near(w, want string) bool {
 func size(n int64) string {
 	switch {
 	case n < 1000:
+		if n == 1 {
+			return "1 byte"
+		}
 		return fmt.Sprintf("%d bytes", n)
 	case n < 1000*1000:
 		return fmt.Sprintf("%d KB", (n+500)/1000)

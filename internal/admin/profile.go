@@ -65,6 +65,9 @@ type PersonDetails struct {
 	Contact string `json:"contact,omitempty"`
 	// UpdatedAt is when they last changed it.
 	UpdatedAt int64 `json:"updated_at,omitempty"`
+	// Looked is when one person at their own computer last looked at what
+	// customers sent, by the screen: what came since is new to them.
+	Looked map[string]Sitting `json:"looked,omitempty"`
 }
 
 // MaxDetail bounds a self-supplied field.
