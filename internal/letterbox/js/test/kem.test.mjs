@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The page's lock: ML-KEM-1024 against Go's and Node's, and whole letters
-// against testdata/letters2.json, byte for byte.
+// against testdata/letters.json, byte for byte.
 import assert from "node:assert/strict";
 import { createECDH, createHash } from "node:crypto";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { change, open, publicOf, quilzoKEM, quilzoSeal, sha, source, vectors } from "./open2.mjs";
+import { change, open, publicOf, quilzoKEM, quilzoSeal, sha, source, vectors } from "./open.mjs";
 
 const { app, recipient: secret } = vectors, { subtle } = crypto, KEM = "ML-KEM-1024";
 const pub = new Uint8Array(Buffer.from(vectors.public, "base64"));

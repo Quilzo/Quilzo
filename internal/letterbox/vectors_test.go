@@ -32,10 +32,10 @@ import (
 
 // The two files that hold both ends to the same bytes. Each was made once, by
 // this (QZ_WRITE=1 makes them anew), and is read by the tests here and by
-// js/test/kem.test.mjs and js/test/sign2.test.mjs.
+// js/test/kem.test.mjs and js/test/sign.test.mjs.
 const (
-	letters2File = "testdata/letters2.json"
-	signs2File   = "testdata/signs2.json"
+	lettersFile = "testdata/letters.json"
+	signsFile   = "testdata/signs.json"
 )
 
 // change is one that somebody makes to bytes on their way: some are turned, set
@@ -59,8 +59,8 @@ func (c change) to(t testing.TB, b []byte) []byte {
 	return b
 }
 
-// letter2 is one of the file. What it says is Text, written Times times.
-type letter2 struct {
+// letter is one of the file. What it says is Text, written Times times.
+type letter struct {
 	Name   string   `json:"name"`
 	Key    uint32   `json:"key"`
 	Words  []string `json:"aad"`
@@ -71,9 +71,9 @@ type letter2 struct {
 	Sealed string   `json:"sealed,omitempty"`
 }
 
-func (l letter2) plain() []byte { return []byte(strings.Repeat(l.Text, l.Times)) }
+func (l letter) plain() []byte { return []byte(strings.Repeat(l.Text, l.Times)) }
 
-func (l letter2) about(t testing.TB) About {
+func (l letter) about(t testing.TB) About {
 	t.Helper()
 	a := About{Kind: l.Words[0], Name: l.Words[1], ID: l.Words[3], Code: l.Words[4]}
 	if a.Kind == KindForm {
@@ -103,15 +103,15 @@ type wrongKey struct {
 	change
 }
 
-type letters2 struct {
+type letterFile struct {
 	App string `json:"app"`
 	// Recipient is what the key of the letters is made from. Ephemeral and
 	// Random are what is otherwise drawn anew for each of them.
-	Recipient string    `json:"recipient"`
-	Public    string    `json:"public"`
-	Ephemeral string    `json:"ephemeral"`
-	Random    string    `json:"random"`
-	Letters   []letter2 `json:"letters"`
+	Recipient string   `json:"recipient"`
+	Public    string   `json:"public"`
+	Ephemeral string   `json:"ephemeral"`
+	Random    string   `json:"random"`
+	Letters   []letter `json:"letters"`
 	// Wrong are changes to the first letter, after which it stays closed.
 	Wrong []wrongLetter `json:"wrong"`
 	// Keys are changes to the public key, after which nobody locks to it.
@@ -125,15 +125,15 @@ type letters2 struct {
 	} `json:"kem"`
 }
 
-const vector2 = "quilzo letter vector 2 "
+const vector = "quilzo letter vector 2 "
 
 func sum256(s string) []byte { b := sha256.Sum256([]byte(s)); return b[:] }
 func sum384(s string) []byte { b := sha512.Sum384([]byte(s)); return b[:] }
 
-// sender2 locks as the three papers say it (RFC 9180, FIPS 203 and the draft
+// sender locks as the three papers say it (RFC 9180, FIPS 203 and the draft
 // for MLKEM1024-P384), written here a second time, with all that is otherwise
 // drawn anew given to it. Only ML-KEM itself is Go's.
-func sender2(t testing.TB, ephemeral, random, to []byte, info string) (enc []byte, seal func(aad string, plain []byte) []byte) {
+func sender(t testing.TB, ephemeral, random, to []byte, info string) (enc []byte, seal func(aad string, plain []byte) []byte) {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -176,13 +176,13 @@ func sender2(t testing.TB, ephemeral, random, to []byte, info string) (enc []byt
 }
 
 // lockedBy is one letter of the file, locked here.
-func (v *letters2) lockedBy(t testing.TB, l letter2) []byte {
+func (v *letterFile) lockedBy(t testing.TB, l letter) []byte {
 	t.Helper()
 	pub, err := base64.StdEncoding.DecodeString(v.Public)
 	if err != nil {
 		t.Fatal(err)
 	}
-	enc, seal := sender2(t, fromHex(t, v.Ephemeral), fromHex(t, v.Random), pub, fmt.Sprintf("quilzo letter 2\n%s\n%d", v.App, l.Key))
+	enc, seal := sender(t, fromHex(t, v.Ephemeral), fromHex(t, v.Random), pub, fmt.Sprintf("quilzo letter 2\n%s\n%d", v.App, l.Key))
 	plain, full := l.plain(), 1024
 	for full < 4+len(plain) {
 		full *= 2
@@ -274,8 +274,8 @@ func writeJSON(t testing.TB, file string, v any) {
 	}
 }
 
-// signs2 is one signed question, and every kind that is not.
-type signs2 struct {
+// signs is one signed question, and every kind that is not.
+type signs struct {
 	App    string      `json:"app"`
 	At     string      `json:"time"`
 	Body   string      `json:"body"`
@@ -303,14 +303,14 @@ func TestWriteTheVectors(t *testing.T) {
 	if os.Getenv("QZ_WRITE") == "" {
 		t.Skip("QZ_WRITE=1 makes the files of testdata anew")
 	}
-	writeLetters2(t)
-	writeSigns2(t)
+	writeLetters(t)
+	writeSigns(t)
 }
 
-func writeLetters2(t *testing.T) {
-	v := letters2{App: testApp, Recipient: hex.EncodeToString(sum256(vector2 + "recipient")),
-		Ephemeral: hex.EncodeToString(sum384(vector2 + "ephemeral")), Random: hex.EncodeToString(sum256(vector2 + "random"))}
-	k := &Keys2{App: v.App, Letters: []LetterKey{{N: 7, Private: fromHex(t, v.Recipient)}}}
+func writeLetters(t *testing.T) {
+	v := letterFile{App: testApp, Recipient: hex.EncodeToString(sum256(vector + "recipient")),
+		Ephemeral: hex.EncodeToString(sum384(vector + "ephemeral")), Random: hex.EncodeToString(sum256(vector + "random"))}
+	k := &Keys{App: v.App, Letters: []LetterKey{{N: 7, Private: fromHex(t, v.Recipient)}}}
 	_, pub, err := k.Public()
 	if err != nil {
 		t.Fatal(err)
@@ -319,7 +319,7 @@ func writeLetters2(t *testing.T) {
 	form := []string{"form", "contact", "5f0c1b2a3d4e5f60", "ffeeddccbbaa99887766554433221100", ""}
 	book := []string{"book", "cut", "1798859700", "0f1e2d3c4b5a69788796a5b4c3d2e1f0", CodeHash("code-of-the-vector")}
 	own := []string{"own", "cut", "1798859700", "00112233445566778899aabbccddeeff", ""}
-	v.Letters = []letter2{
+	v.Letters = []letter{
 		{Name: "form", Key: 7, Words: form, Text: `{"values":{"name":"Maya","message":"Do you bake on Sunday?"},"page":"/contact","trap":"","took":8123}`, Times: 1},
 		{Name: "book", Key: 7, Words: book, Text: `{"name":"Maya","email":"maya@example.com","phone":"","note":"","page":"/book","code":"code-of-the-vector","trap":"","took":9001}`, Times: 1},
 		{Name: "own", Key: 4294967295, Words: own, Text: `{"name":"माया 😀"}`, Times: 1},
@@ -369,7 +369,7 @@ func writeLetters2(t *testing.T) {
 		{Name: "another number", Line: line(3), Says: "ffeeddccbbaa99887766554433221101"},
 		{Name: "a code it does not have", Line: line(4), Says: "x"},
 		{Name: "another web app", App: "0123456789abcdef01234568"},
-		{Name: "another key", Recipient: hex.EncodeToString(sum256(vector2 + "somebody else"))},
+		{Name: "another key", Recipient: hex.EncodeToString(sum256(vector + "somebody else"))},
 	}
 	v.Keys = []wrongKey{
 		{Name: "a first number that is Q", change: change{Set: hex.EncodeToString([]byte{0x01, pub[1]&0xf0 | 0x0d})}},
@@ -383,12 +383,12 @@ func writeLetters2(t *testing.T) {
 		{Name: "nothing", change: change{Cut: 1665}},
 	}
 	v.KEM.Sums, v.KEM.Edges = kemSums(t), kemEdges(t)
-	writeJSON(t, letters2File, v)
+	writeJSON(t, lettersFile, v)
 }
 
-func writeSigns2(t *testing.T) {
+func writeSigns(t *testing.T) {
 	key := func(who string) SignKey { return SignKey{P384: sum384(who + " p384"), MLDSA: sum256(who + " mldsa")} }
-	v := signs2{App: testApp, At: "1798859700000", Body: "{\"v\":1,\"since\":12}\n", Key: key("quilzo sign vector 2")}
+	v := signs{App: testApp, At: "1798859700000", Body: "{\"v\":1,\"since\":12}\n", Key: key("quilzo sign vector 2")}
 	ask := func(s SignKey, body string) []byte {
 		t.Helper()
 		sign, err := s.Question(v.App, 1798859700000, []byte(body))
@@ -445,5 +445,5 @@ func writeSigns2(t *testing.T) {
 		{Name: "a letterbox that knows half a key", Public: base64.StdEncoding.EncodeToString(v.Key.Public()[:97])},
 		{Name: "a letterbox that knows none", Public: "AA=="},
 	}
-	writeJSON(t, signs2File, v)
+	writeJSON(t, signsFile, v)
 }

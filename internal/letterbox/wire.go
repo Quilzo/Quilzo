@@ -364,7 +364,7 @@ func list[T any](l []T) []T {
 
 // readGot reads an answer to a question that had all up to since.
 func readGot(from io.Reader, since int64) (*Got, error) {
-	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+over+1), 32<<10)
+	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+Over+1), 32<<10)
 	line, err := in.ReadBytes('\n')
 	switch {
 	case len(line) > mostLine:

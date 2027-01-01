@@ -9,7 +9,7 @@
 //
 // Together they are HPKE in its base mode (RFC 9180) with MLKEM1024-P384,
 // HKDF-SHA384 and AES-256-GCM, as Go's crypto/hpke has it.
-// internal/letterbox/lock2.go opens it, and testdata/letters2.json holds both
+// internal/letterbox/seal.go opens it, and testdata/letters.json holds both
 // to the same bytes.
 //
 // It is a file of its own, fetched when somebody begins to write.

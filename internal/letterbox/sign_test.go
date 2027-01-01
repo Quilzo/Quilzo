@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestTheLetterboxKnowsItsComputer2(t *testing.T) {
-	v := readJSON[signs2](t, signs2File)
+func TestTheLetterboxKnowsItsComputer(t *testing.T) {
+	v := readJSON[signs](t, signsFile)
 	pub, err := base64.StdEncoding.DecodeString(v.Public)
 	if err != nil || base64.StdEncoding.EncodeToString(v.Key.Public()) != v.Public || len(pub) != SignPublicLen {
 		t.Errorf("the public key is another: %v", err)
@@ -54,8 +54,8 @@ func TestTheLetterboxKnowsItsComputer2(t *testing.T) {
 	}
 }
 
-func TestEveryQuestionIsSignedAnew2(t *testing.T) {
-	k := testKeys2(t)
+func TestEveryQuestionIsSignedAnew(t *testing.T) {
+	k := testKeys(t)
 	body := []byte("a question")
 	one, err := k.Sign.Question(k.App, 1, body)
 	if err != nil {
@@ -78,8 +78,8 @@ func TestEveryQuestionIsSignedAnew2(t *testing.T) {
 	}
 }
 
-func BenchmarkQuestion2(b *testing.B) {
-	k := testKeys2(b)
+func BenchmarkQuestion(b *testing.B) {
+	k := testKeys(b)
 	for b.Loop() {
 		if _, err := k.Sign.Question(k.App, 1, nil); err != nil {
 			b.Fatal(err)

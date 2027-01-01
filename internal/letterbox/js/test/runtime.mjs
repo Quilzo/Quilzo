@@ -22,9 +22,16 @@ export const SECRET = "A".repeat(43);
 // alarm rings by itself.
 const MORNING = Date.parse("2035-01-08T00:15:00Z");
 export const sha = (text) => createHash("sha256").update(text).digest("hex");
+// newKey is what the owner's computer signs with, and publicOf the half of it
+// that the letterbox checks with.
+export const newKey = () => ({ p384: generateKeyPairSync("ec", { namedCurve: "secp384r1" }), mldsa: generateKeyPairSync("ml-dsa-87") });
+const publicOf = ({ p384, mldsa }) => Buffer.concat([p384.publicKey.export({ type: "spki", format: "der" }).subarray(-97),
+  mldsa.publicKey.export({ type: "spki", format: "der" }).subarray(-2592)]).toString("base64");
+const signWith = ({ p384, mldsa }, words) => Buffer.concat([sign("sha384", words, { key: p384.privateKey, dsaEncoding: "ieee-p1363" }),
+  sign(null, words, { key: mldsa.privateKey, context: Buffer.from("quilzo pc 2") })]).toString("base64");
 export const newId = () => randomBytes(16).toString("hex");
 // junk is as long as a locked letter and opens with no key.
-export const junk = (size = 1024) => randomBytes(size + 86);
+export const junk = (size = 1024) => randomBytes(size + 1686);
 
 // kathmandu is a shop that is open from nine to five every day, as the computer
 // sends it: one clock that never changes, 5 hours and 45 minutes ahead.
@@ -69,20 +76,18 @@ export class Box {
     this.lastTime = 0;
     this.places = 0;
     this.dir = mkdtempSync(join(tmpdir(), "qz-box-"));
-    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-    this.key = privateKey;
-    const pc = publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("base64");
-    for (const file of ["box.js", "times.js"]) copyFileSync(new URL("../" + file, import.meta.url), join(this.dir, file));
+    this.key = newKey();
+    for (const file of ["box.js", "sign.js", "times.js"]) copyFileSync(new URL("../" + file, import.meta.url), join(this.dir, file));
     copyFileSync(new URL("hook.js", import.meta.url), join(this.dir, "hook.js"));
     mkdirSync(join(this.dir, "disk"));
     writeFileSync(join(this.dir, "box.capnp"), `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [(name = "box", worker = .box), (name = "disk", disk = (path = "${join(this.dir, "disk")}", writable = true))],
   sockets = [(name = "http", address = "127.0.0.1:0", http = (forwardedProtoHeader = "x-forwarded-proto"), service = "box")]);
-const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
-  modules = [${["hook.js", "box.js", "times.js"].map((m) => `(name = "${m}", esModule = embed "${m}")`).join(", ")}],
+const box :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlags = ["webcrypto_modern_algorithms"],
+  modules = [${["hook.js", "box.js", "sign.js", "times.js"].map((m) => `(name = "${m}", esModule = embed "${m}")`).join(", ")}],
   bindings = [(name = "BOX", durableObjectNamespace = "Letterbox"), (name = "APP", text = "${APP}"),
-    (name = "PC", text = "${pc}"), (name = "PLACE", text = "")],
+    (name = "PC", text = "${publicOf(this.key)}"), (name = "PLACE", text = "")],
   durableObjectNamespaces = [(className = "Letterbox", uniqueKey = "letterbox", enableSql = true)],
   durableObjectStorage = (localDisk = "disk"));
 `);
@@ -184,7 +189,7 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
   async pc(asked = {}, sealed = [], { skew = 0, key = this.key, change = (b) => b, app = APP, time, odd } = {}) {
     const body = Buffer.concat([Buffer.from(JSON.stringify({ v: 1, ...asked }) + "\n"), ...sealed]);
     time ??= this.lastTime = Math.max(this.now() + skew, this.lastTime + 1);
-    const sent = { time: String(time), sign: sign(null, Buffer.from(["quilzo pc 1", app, time, sha(body)].join("\n")), key).toString("base64") };
+    const sent = { time: String(time), sign: signWith(key, Buffer.from(["quilzo pc 2", app, time, sha(body)].join("\n"))) };
     const answer = await this.ask("/pc", { method: "POST", origin: null, body: change(body),
       headers: { "x-quilzo-time": sent.time, "x-quilzo-sign": sent.sign } });
     const all = Buffer.from(await answer.arrayBuffer()), end = all.indexOf(10);
@@ -242,7 +247,7 @@ function fits(got, since) {
   }
   let before = since;
   for (const l of got.letters) {
-    is(l.n > before && l.n <= got.last && id.test(l.id) && Math.log2(l.len - 86) % 1 === 0, "a letter");
+    is(l.n > before && l.n <= got.last && id.test(l.id) && Math.log2(l.len - 1686) % 1 === 0, "a letter");
     before = l.n;
     if (l.kind === "form") is(!l.start && !l.code && !l.number, "a letter of a form");
     else {
