@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -42,6 +43,17 @@ type Whole struct {
 // or its menu may have been changed since. What waits to be published belongs
 // to another.
 func (s *Server) keepLive() {
+	if s.Whole == nil || s.Desk == nil {
+		return
+	}
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	s.keepNow()
+}
+
+// keepNow is keepLive for who holds Desk.making already: what is read while
+// another press puts files back is half of each.
+func (s *Server) keepNow() {
 	live := s.Store.GetRef(site.RefLive)
 	if s.Whole == nil || live == "" || s.newWaits() {
 		return
@@ -64,7 +76,9 @@ func (s *Server) goBack(w http.ResponseWriter, r *http.Request, p principal, tar
 	tell := func(k, what string) {
 		http.Redirect(w, r, "/history?"+url.Values{k: {what}}.Encode(), http.StatusSeeOther)
 	}
-	s.keepLive()
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	s.keepNow()
 	whole, end := false, func(bool) {}
 	if s.Whole != nil {
 		var err error
@@ -100,6 +114,9 @@ func (s *Server) goBack(w http.ResponseWriter, r *http.Request, p principal, tar
 // ownPage is the address of a page of the web app itself, as a button has it.
 var ownPage = regexp.MustCompile(`^/([\p{L}\p{N}][\p{L}\p{N}_-]*)/?(?:[?#].*)?$`)
 
+// inWords is a link in the middle of a text: [our prices](/prices).
+var inWords = regexp.MustCompile(`\[([^\]\n]{1,200})\]\(([^)\s]+)\)`)
+
 // deadEnd is a button or a link that leads to a page that was taken away.
 type deadEnd struct{ Words, Page, To string }
 
@@ -131,33 +148,41 @@ func (s *Server) deadEnds(pages map[string]any) []deadEnd {
 		return nil
 	}
 	var out []deadEnd
+	add := func(words, page, to string) {
+		m := ownPage.FindStringSubmatch(to)
+		if m == nil || !gone[m[1]] {
+			return
+		}
+		if d := (deadEnd{words, page, m[1]}); !slices.Contains(out, d) && len(out) < 20 {
+			out = append(out, d)
+		}
+	}
 	var walk func(page string, v any)
 	walk = func(page string, v any) {
 		switch v := v.(type) {
 		case map[string]any:
 			for _, k := range slices.Sorted(maps.Keys(v)) {
 				to, ok := v[k].(string)
-				if !ok {
+				button := strings.HasSuffix(k, "_href")
+				if !ok || !button && k != "href" && k != "link" {
 					walk(page, v[k])
 					continue
 				}
-				m := ownPage.FindStringSubmatch(to)
-				if k != "href" || m == nil || !gone[m[1]] {
-					continue
-				}
 				words := ""
-				for _, k := range []string{"label", "text", "title"} {
-					if words, _ = v[k].(string); words != "" {
+				for _, k := range []string{strings.TrimSuffix(k, "_href") + "_label", "label", "text", "title"} {
+					if words, _ = v[k].(string); words != "" || button {
 						break
 					}
 				}
-				if d := (deadEnd{words, page, m[1]}); !slices.Contains(out, d) && len(out) < 20 {
-					out = append(out, d)
-				}
+				add(words, page, to)
 			}
 		case []any:
 			for _, one := range v {
 				walk(page, one)
+			}
+		case string:
+			for _, m := range inWords.FindAllStringSubmatch(v, -1) {
+				add(m[1], page, m[2])
 			}
 		}
 	}

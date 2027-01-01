@@ -281,9 +281,12 @@ func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages["visit"] = map[string]any{"title": "Visit"}
-	pages["index"] = map[string]any{"title": "Home", "hero": map[string]any{"actions": []any{
-		map[string]any{"label": "Find us", "href": "/visit#map"}, map[string]any{"label": "Look for it", "href": "/search"},
-		map[string]any{"label": "Elsewhere", "href": "https://example.com/visit"}, map[string]any{"label": "Who we are", "href": "/about"}}}}
+	pages["index"] = map[string]any{"title": "Home", "hero": map[string]any{"secondary_href": "/visit", "secondary_label": "Come by",
+		"cta_href": "/about", "cta_label": "Read about us", "actions": []any{
+			map[string]any{"label": "Find us", "href": "/visit#map"}, map[string]any{"label": "Look for it", "href": "/search"},
+			map[string]any{"label": "Elsewhere", "href": "https://example.com/visit"}, map[string]any{"label": "Who we are", "href": "/about"}}}}
+	pages["about"] = map[string]any{"title": "About", "sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{
+		"See [how to find us](/visit), or [write](mailto:me@example.com)."}}}}}
 	if _, err := site.SaveDraft(srv.Store, pages, "a visit", "editor"); err != nil {
 		t.Fatal(err)
 	}
@@ -291,11 +294,11 @@ func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
 		t.Error("something is said to lead nowhere, and all of it leads somewhere")
 	}
 	w := b.do(http.MethodPost, "/page/delete", url.Values{"name": {"visit"}})
-	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “The first page” still leads to it") {
+	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” still leads to it") {
 		t.Errorf("taken away: %s", to)
 	}
 	page := b.do(http.MethodGet, "/review", nil).Body.String()
-	if !strings.Contains(page, "“Find us” on <a href=\"/change?page=index\">") || strings.Contains(page, "“Look for it”") || strings.Contains(page, "“Elsewhere”") {
-		t.Error("the publish screen does not name the one button that leads nowhere")
+	if !strings.Contains(page, "“Find us” on <a href=\"/change?page=index\">") || !strings.Contains(page, "“Come by” on ") || !strings.Contains(page, "“how to find us” on ") || strings.Contains(page, "“write”") || strings.Contains(page, "“Read about us”") || strings.Contains(page, "“Look for it”") || strings.Contains(page, "“Elsewhere”") {
+		t.Error("the publish screen does not name the three that lead nowhere, and only those")
 	}
 }

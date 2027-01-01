@@ -64,8 +64,9 @@ type Desk struct {
 	titles   map[string]string
 	titlesAt [2]string
 
-	// making is held while a web app is made, and made is the answers the last
-	// one was made from and the draft it is, for a button that is pressed twice.
+	// making is held while a web app is made, written down or put back
+	// (deskback.go), and made is the answers the last one was made from and the
+	// draft it is, for a button that is pressed twice.
 	making sync.Mutex
 	made   [2]string
 }

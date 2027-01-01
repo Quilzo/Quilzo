@@ -60,6 +60,8 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	}
 
 	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	// A page of their own, with the name of one that the other brings.
+	r.press("/pages/new", url.Values{"title": {"Register"}, "menu": {"1"}})
 	publish()
 	// Changed since it was published, with nothing to publish: it is its own.
 	r.press("/settings/save", url.Values{"key": {"site.name"}, "value": {"Momo Ghar"}})
@@ -73,11 +75,11 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	if fair == momo || !strings.Contains(fair, "Our fair") || !strings.Contains(momo, "Momo Ghar") {
 		t.Fatalf("the two are not told apart:\n%s\n%s", momo, fair)
 	}
-	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "Momo Ghar, 6 pages") {
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "Momo Ghar, 7 pages") {
 		t.Errorf("the list does not name them: %.400s", wordsIn(page))
 	}
 
-	if said := back("Momo Ghar, 6 pages"); !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "its pages") {
+	if said := back("Momo Ghar, 7 pages"); !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "its pages") {
 		t.Errorf("gone back: %.300s", said)
 	}
 	if got := seen(); got != momo {
@@ -112,7 +114,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "published-apps")); err != nil {
 		t.Fatal(err)
 	}
-	if said := back("6 pages"); !strings.Contains(said, "That is its pages.") {
+	if said := back("7 pages"); !strings.Contains(said, "That is its pages.") {
 		t.Errorf("with nothing written down: %.300s", said)
 	}
 	r.end(t)

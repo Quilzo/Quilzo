@@ -198,6 +198,8 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			b.InPlaceOf = installed[i].Name
 		}
 	}
+	// Before anything of it is changed: room is made in the draft first.
+	s.keepNow()
 	built, err := s.Features.Site(r.Context(), b, false, p.actor())
 	if err != nil {
 		return err
@@ -207,7 +209,6 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			return err
 		}
 	}
-	s.keepLive()
 	waiting, _, err := s.Features.Install(built.Body, "", true, p.actor())
 	if err != nil {
 		return err
