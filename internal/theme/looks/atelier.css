@@ -45,3 +45,4 @@ blockquote.pull p { font-style: italic; font-weight: 400; }
 .faq summary { font-family: var(--font-display); font-weight: 500; font-size: 1.375rem; }
 @media (prefers-contrast: more) { .site-header:has(+ main .hero:not(.hero-plain)) { background: var(--surface); } }
 @media (max-width: 59.99rem) { .hero:not(.hero-plain) > .chip:has(+ .hero-split) { inset-block-start: .75rem; } }
+@media (min-width: 60rem) { .hero:not(.hero-plain) > .chip + .hero-split { margin-top: 0; } }
