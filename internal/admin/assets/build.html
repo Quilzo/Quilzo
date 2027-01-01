@@ -53,7 +53,9 @@
   <label for="b-say">Say it in your own words</label>
   <textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="3" maxlength="{{.Most}}"
     placeholder="My cakes for birthdays and weddings, with pictures and prices"{{if .Say}} autofocus{{end}}>{{.Say}}</textarea>
-  {{if .Model}}<input type="hidden" name="mode" value="change">{{end}}
+  {{if .Model}}<input type="hidden" name="mode" value="change">
+  {{if .Writes}}<p class="check"><input id="b-write" type="checkbox" name="write" value="yes">
+    <label for="b-write">{{.Writes}}</label></p>{{end}}{{end}}
   <p class="actions"><button type="submit">Start</button></p>
 </form>
 <h2 id="b-ready">Or choose a ready one</h2>

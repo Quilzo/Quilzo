@@ -77,19 +77,19 @@
 <p class="hint">{{template "pages-goes" $}} The key to the account is locked on this computer, and you can take it away at any time.</p>
 
 {{else if .Site}}
-{{if .Unread}}<div class="card warn" role="alert">
+{{if .Unread}}<div class="card urgent" role="alert">
   <h2>{{if .Waits}}{{plural .Waits "message" "messages"}} may still be there{{else}}Messages may still be there{{end}}</h2>
   <p>Quilzo could not fetch what waits online, so nothing was deleted. Try again, or delete {{if eq .Waits 1}}it{{else}}them{{end}} unread?</p>
   <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Try again</button></form>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form></div>
 </div>{{end}}
-{{if .NotMine}}<div class="card bad" role="alert">
+{{if .NotMine}}<div class="card urgent worst" role="alert">
   <h2>Your pages online are not the ones you sent</h2>
   <p>Somebody else may be able to change them. First <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">make a new key at Cloudflare{{template "newtab"}}</a> and delete the old one there. Disconnect below, connect with the new one, and then put yours back.</p>
   {{with $.Look}}{{if not .Stops}}<form method="post" action="/online/do"><input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}"><p class="actions"><button type="submit">Put mine back</button></p></form>{{end}}{{end}}
 </div>
 {{else if .Unsure}}
-<div class="card warn" role="status">
+<div class="card urgent" role="status">
   <h2>This was not finished</h2>
   <p>It was cut off, or its address did not open. People may see the new one, the one before, or nothing at <a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a>.</p>
   <p>Send it once more, or take it off the internet below.</p>
@@ -117,7 +117,7 @@
 </form>{{end}}{{end}}{{end}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="{{if .Auto}}0{{else}}1{{end}}">
-  <p>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}
+  <p class="pages-so"><span>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}</span>
   <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
 </form>
 {{if $.Letterbox}}{{template "pages-looks" $}}{{end}}
@@ -166,7 +166,7 @@
 
 {{define "pages-looks"}}{{with .Card}}{{if and .On (not .Other)}}<form method="post" action="/answers/do">
   <input type="hidden" name="to" value="online"><input type="hidden" name="do" value="quiet"><input type="hidden" name="off" value="{{if .WhileClosed}}1{{else}}0{{end}}">
-  <p>{{if .WhileClosed}}While this computer is on, Quilzo looks every 15 minutes, also when it is closed.{{else}}Quilzo looks for what people send only while it is open.{{end}}
+  <p class="pages-so"><span>{{if .WhileClosed}}While this computer is on, Quilzo looks every 15 minutes, also when it is closed.{{else}}Quilzo looks for what people send only while it is open.{{end}}</span>
   <button type="submit" class="btn-text">{{if .WhileClosed}}Do not look while Quilzo is closed{{else}}Look while it is closed too{{end}}</button></p>
 </form>{{end}}{{end}}{{end}}
 

@@ -137,7 +137,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	shown := setup
 	if shown == nil {
 		data["Unset"] = true
-		notice := 2
+		notice, guessed := 2, true
 		if s.Desk != nil {
 			// This computer may be off for a night, and nobody should be
 			// booked for the morning before anybody knew.
@@ -157,8 +157,12 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 				if first.Zone != "" {
 					shown.Zone = first.Zone
 				}
+				guessed = first.Zone == ""
 			}
 		}
+		// Nobody has said which clock it is: on the person's own computer it
+		// is that computer's, which their window knows (admin.js).
+		data["ZoneGuessed"] = guessed && s.Desk != nil && data["Form"] == nil
 	}
 	data["Setup"] = shown
 	data["Keep"] = int(shown.Keep() / (24 * time.Hour))

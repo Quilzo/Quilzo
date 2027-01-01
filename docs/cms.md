@@ -4070,8 +4070,9 @@ reads it once more.
 calendar that a phone follows, and counts visits. What somebody writes is locked in their
 browser to a key on the computer (`internal/letterbox`), so the letterbox keeps what it
 cannot read. It does read when something was sent and by which form, and when somebody
-booked and for what. The computer fetches: it asks the letterbox with a signed order, and the
-letterbox never asks the computer.
+booked and for what. It holds no key that opens anything: only the public halves of two, one
+to lock with and one to check by that an order comes from the computer. The computer fetches: it
+asks the letterbox with a signed order, and the letterbox never asks the computer.
 
 **How it goes.** `internal/cloudput` asks Cloudflare which files it does not have yet and
 sends those. The free plan takes up to 20,000 files, of up to 25 MB each. What it puts there
@@ -6893,7 +6894,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
-| put the finished pages in your own Cloudflare account | Put it online | - |
+| put the finished pages in your own Cloudflare account | Put it online | `quilzo online` |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |

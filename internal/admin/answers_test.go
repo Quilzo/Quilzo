@@ -5,6 +5,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,9 +20,11 @@ import (
 
 	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/lookout"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // letterbox stands in for the program that fetches what people send.
@@ -404,6 +407,9 @@ func TestMessagesOfAFormThatIsGone(t *testing.T) {
 	if !m.Gone || m.Title != "Old order" || len(m.Answers) != 1 || m.Answers[0].Label != "What kind" || m.Answers[0].Also || m.Reply != "" {
 		t.Errorf("%+v", m)
 	}
+	if m := deskMessageOf(nil, form.Submission{Form: "old-order", Values: map[string]string{"email": "maya@example.com", "note": "Hello"}}); !strings.HasPrefix(m.Reply, "mailto:maya%40example.com?") || len(m.Answers) != 2 {
+		t.Errorf("who wrote by it cannot be answered: %+v", m)
+	}
 	set := &form.Set{Forms: []form.Form{deskOrder}}
 	if got := deskForms(set, map[string]int{"order": 2}, ""); len(got) != 1 || got[0].Count != 2 {
 		t.Errorf("%+v", got)
@@ -411,6 +417,41 @@ func TestMessagesOfAFormThatIsGone(t *testing.T) {
 	got := deskForms(set, map[string]int{"order": 2, alsoSent: 1}, alsoSent)
 	if len(got) != 2 || got[1].Title != "Also sent" || !got[1].Gone || !got[1].On {
 		t.Errorf("%+v", got)
+	}
+}
+
+// The name stands above a message and is not said a second time under it; what
+// else was written there, and the same words in another place, are.
+func TestANameIsSaidOnce(t *testing.T) {
+	m := deskMessageOf(&deskOrder, form.Submission{Form: "order", Values: map[string]string{"name": "Maya", "email": "maya@example.com", "note": "Maya"}})
+	if m.Who != "Maya" || len(m.Answers) != 2 || m.Answers[1].Says != "Maya" {
+		t.Errorf("%+v", m)
+	}
+}
+
+// A code opens a page chosen by its name. One that leads where no page is now
+// says so, and keeps it until something else is chosen.
+func TestTheChoicesOfACode(t *testing.T) {
+	said := func(now string) string {
+		var out []string
+		for _, c := range pageChoices([]string{"contact", "index", "opening-hours"}, now) {
+			mark := ""
+			if c.On {
+				mark = "*"
+			}
+			out = append(out, c.At+"="+c.Says+mark)
+		}
+		return strings.Join(out, " ")
+	}
+	for now, want := range map[string]string{
+		"/":              "/=The first page* /contact=Contact /opening-hours=Opening hours",
+		"/opening-hours": "/=The first page /contact=Contact /opening-hours=Opening hours*",
+		"/gone":          "/=The first page /contact=Contact /opening-hours=Opening hours /gone=/gone*",
+		"":               "/=The first page /contact=Contact /opening-hours=Opening hours",
+	} {
+		if got := said(now); got != want {
+			t.Errorf("%q: %s", now, got)
+		}
 	}
 }
 
@@ -566,22 +607,70 @@ func TestVisitorsSaysWhatWasCounted(t *testing.T) {
 	}
 }
 
-// What is asked while a web app is made is asked once, and only a yes puts a
-// form on it.
+// What is asked while a web app is made is asked once, and only a yes makes it
+// one that people can write to.
 func TestAYesPutsAFormOnWhatIsMade(t *testing.T) {
-	with, err := withMessages([]byte(`{"format":1,"name":"bakery","pages":[{"name":"index","body":{"title":"Home"}},{"name":"contact","body":{"title":"Contact"}}]}`))
-	if err != nil || !strings.Contains(string(with), `"form": "contact"`) || strings.Count(string(with), `"form": "contact"`) != 1 {
-		t.Errorf("%v: %s", err, with)
+	srv, b, _ := customers(t)
+	wireFeatures(srv)
+	var briefs []feature.SiteBrief
+	srv.Features.Site = func(_ context.Context, b feature.SiteBrief, _ bool, _ Actor) (BuiltSite, error) {
+		briefs = append(briefs, b)
+		return BuiltSite{Body: feature.Example()}, nil
 	}
-	had := []byte(`{"format":1,"name":"bakery","forms":[{"name":"order"}],"pages":[{"name":"index","body":{}}]}`)
-	if got, err := withMessages(had); err != nil || string(got) != string(had) {
-		t.Errorf("one that has a form gets another: %v %s", err, got)
+	b.page(t, "/build?kind=restaurant", "Should people be able to write to you here?", "under Messages")
+	for _, says := range []string{"yes", "no", ""} {
+		w := b.do(http.MethodPost, "/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}, "write": {says}, "replace": {"1"}})
+		if w.Code != http.StatusSeeOther || len(briefs) == 0 {
+			t.Fatalf("%q: %d %s", says, w.Code, w.Body)
+		}
+		if made := briefs[len(briefs)-1]; made.Writes != (says == "yes") || !made.PagesOnly {
+			t.Errorf("%q made %+v", says, made)
+		}
 	}
-	one, err := withMessages([]byte(`{"format":1,"name":"card","pages":[{"name":"index","body":{"title":"Home"}}]}`))
-	if err != nil || !strings.Contains(string(one), `"form": "contact"`) {
-		t.Errorf("one page alone: %v %s", err, one)
+	// What was chosen is still chosen when something else is missing.
+	if w := b.do(http.MethodPost, "/build", url.Values{"kind": {"restaurant"}, "write": {"yes"}}); !strings.Contains(w.Body.String(), `value="yes" required checked`) {
+		t.Errorf("the answer is asked again: %d", w.Code)
 	}
-	if _, err := withMessages([]byte(`{`)); err == nil {
-		t.Error("what is no package is taken")
+}
+
+// Somebody who says in their own words what they want is asked the same, and
+// the answer is in the conversation for them to read.
+func TestAYesGoesIntoTheConversation(t *testing.T) {
+	srv, b, _ := customers(t)
+	wireFeatures(srv)
+	w := bench(t, srv, `{}`)
+	if _, err := site.SaveDraft(srv.Store, map[string]any{}, "nothing yet", "test"); err != nil {
+		t.Fatal(err)
+	}
+	var briefs []feature.SiteBrief
+	srv.Features.Site = func(_ context.Context, b feature.SiteBrief, _ bool, _ Actor) (BuiltSite, error) {
+		briefs = append(briefs, b)
+		b.Name, b.Kind = "Maya Bakery", "restaurant"
+		p, err := feature.BuildSite(b, "editor", time.Now())
+		if err != nil {
+			return BuiltSite{}, err
+		}
+		body, err := json.Marshal(p)
+		return BuiltSite{Body: body, Model: "small-model"}, err
+	}
+	if !strings.Contains(b.page(t, "/build"), canWrite) {
+		t.Error("the first screen does not ask it")
+	}
+	for i, says := range []string{"yes", ""} {
+		at := b.do(http.MethodPost, "/assist", url.Values{"mode": {"change"}, "asked": {"My cakes, with prices"}, "write": {says}}).Header().Get("Location")
+		id, ok := strings.CutPrefix(at, "/assist/")
+		if !ok {
+			t.Fatalf("it goes to %q", at)
+		}
+		turn := w.wait(t, srv.Desk.owner, id).Turns[0]
+		if len(briefs) != i+1 || briefs[i].Writes != (says == "yes") {
+			t.Fatalf("%q made %+v: %+v", says, briefs, turn)
+		}
+		if strings.Contains(turn.Asked, canWrite) != (says == "yes") || strings.Contains(turn.Say, "Nobody can write to you on it yet") != (says != "yes") {
+			t.Errorf("%q: asked %q, answered %q", says, turn.Asked, turn.Say)
+		}
+	}
+	if at := b.do(http.MethodPost, "/assist", url.Values{"mode": {"change"}, "asked": {" "}, "write": {"yes"}}); at.Code == http.StatusSeeOther {
+		t.Error("a yes alone is taken for something to make")
 	}
 }

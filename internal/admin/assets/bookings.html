@@ -119,7 +119,7 @@
 {{with .Form}}<form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="setup">
 <label for="bk-zone">Time zone {{template "req"}}</label>{{template "kit-field-error" (.At "bk-zone")}}
-<input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Europe/London"{{template "bad-box" (.At "bk-zone")}}>
+<input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Europe/London"{{if $.ZoneGuessed}} data-zone-here{{end}}{{template "bad-box" (.At "bk-zone")}}>
 <p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
 <fieldset><legend>Hours each week</legend>
 <p class="hint">{{if and $.FromFound (not alone)}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>

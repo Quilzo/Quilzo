@@ -23,6 +23,7 @@
     <div>{{if not .Ready}}<p><strong>Messages: getting ready.</strong> Your pages are online, and say how else people reach you until then.</p>{{end}}
       <p>{{if .Looking}}Looking now…{{else if .When}}Last looked {{.When}}.{{else}}Not looked yet.{{end}}{{if and .Came (not .Looking)}} <strong>{{.Came}}</strong>{{end}}</p></div>
     {{if .Looking}}<progress aria-label="Looking for what people sent"></progress>
+    <noscript><a class="btn tonal" href="/{{.To}}">Show what came</a></noscript>
     {{else}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{.To}}"><button type="submit" name="do" value="look" class="btn-tonal">Look now</button></form>{{end}}
   </div>
   {{if .Problem}}<p class="notice bad" role="alert">{{.Problem}}</p>
@@ -30,7 +31,7 @@
   {{if .Full}}<p class="notice warn">So much was sent today that the letterbox takes nothing more. It takes something again at {{.Opens}}. Your pages open as always, and say how else people reach you.</p>{{end}}
   {{with .Gap}}<p class="notice warn">Messages {{.}} are in neither. They were fetched after the copy you opened was made, and are no longer online.</p>{{end}}
   {{if .HoursOlder}}<form method="post" action="/answers/do" class="notice warn"><input type="hidden" name="to" value="{{.To}}">
-    <fieldset><legend>Your hours online were changed after this copy was made. Keep those, or use the ones from the copy?</legend>
+    <fieldset class="pages-which"><legend>Your hours online were changed after this copy was made. Keep those, or use the ones from the copy?</legend>
     <label><input type="radio" name="keep" value="online" checked> Keep those that are online</label>
     <label><input type="radio" name="keep" value="copy"> Use the ones from the copy</label></fieldset>
     <button type="submit" name="do" value="hours" class="btn-tonal">Use these hours</button></form>{{end}}

@@ -123,9 +123,10 @@ asks **What would you like to make?**
   becomes a talk: it shows you what it would make, and asks you. Without one you are offered
   the ready beginning that is nearest to what you wrote.
 
-With a ready one you are asked once: **Should people be able to write to you here?** With
-**Yes** there is a form on it, and what people send comes to this computer. With **No** it
-shows how to reach you instead. You can add a form later.
+You are asked once: **Should people be able to write to you here?** With **Yes** there is a form
+on it, and what people send comes to this computer. With **No** it shows how to reach you
+instead. You can add a form later. In the box for your own words, the same question is a tick:
+**People should be able to write to me there.**
 
 Everything for your web app is in the list at the side of that second window: **Make** has
 your pages, the look, the menus and the pictures; **Online** has **Publish**, **Put it

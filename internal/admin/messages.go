@@ -146,7 +146,7 @@ func (s *Server) deskMessages(w http.ResponseWriter, r *http.Request, p principa
 			continue
 		}
 		m := deskMessageOf(f, one)
-		switch m.New = arrived(one).After(since); {
+		switch m.New = m.Junk == "" && arrived(one).After(since); {
 		case m.Junk != "":
 			junk = append(junk, m)
 			continue
@@ -232,6 +232,9 @@ func deskMessageOf(f *form.Form, one form.Submission) deskMessage {
 	}
 	slices.Sort(rest)
 	for _, name := range rest {
+		if f == nil && m.Reply == "" {
+			m.Reply = writeTo(one.Values[name], m.Title)
+		}
 		m.Answers = append(m.Answers, deskAnswered{Label: wordsOf(name), Says: one.Values[name], Also: f != nil})
 	}
 	return m

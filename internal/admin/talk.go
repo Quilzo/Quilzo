@@ -1500,6 +1500,11 @@ func (s *Server) swapMenus(from, to string) error {
 	return s.Structure.SaveMenus(set)
 }
 
+// canWrite is what somebody says of a web app that people should be able to
+// write to them in. The first screen asks it once (build.html), and a yes
+// stands in the conversation in these words, where they can read it.
+const canWrite = "People should be able to write to me there."
+
 // newSite has the site builder write a whole site from what was asked, for
 // the person to read and put in.
 func (r *turnRun) newSite(ctx context.Context) error {
@@ -1510,7 +1515,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil}
+	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil, Writes: strings.Contains(asked, canWrite)}
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}
@@ -1532,6 +1537,9 @@ func (r *turnRun) newSite(ctx context.Context) error {
 		r.t.Say = "The model's answer could not be used, so this is a plain start and not yet what you asked for. Put it in and we make it yours from there, or ask again."
 	default:
 		r.t.Say = "Here is a first version. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
+	}
+	if brief.PagesOnly && !brief.Writes && o.Invalid == "" {
+		r.t.Say += " Nobody can write to you on it yet. If people should, say so, and it gets a form."
 	}
 	r.t.State, r.t.LeftOut = buildchat.Said, r.refused
 	return nil

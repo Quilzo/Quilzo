@@ -34,11 +34,26 @@ func booked(n, days, hour int, name string, made time.Duration) booking.Booking 
 // The first setup gives somebody a day to hear of a booking, because their
 // computer may be off for a night.
 func TestTheFirstSetupGivesADaysNotice(t *testing.T) {
-	_, b, _ := customers(t)
+	srv, b, _ := customers(t)
 	body := b.page(t, "/bookings", "Nobody can book with you yet", `name="notice" type="number" min="0" max="720" value="24"`, "!Deposits are in", "!under <a href=\"/found\"", "Not online yet: letters to people who wrote or booked and deposits for bookings.")
 	whole(t, body)
 	if strings.Contains(body, "svc-name-") {
 		t.Error("one person is asked for a short name for links")
+	}
+	// The clock nobody has named is the computer's own, which the window puts
+	// in. One that is known stays.
+	const guess = ` data-zone-here`
+	if !strings.Contains(body, guess) {
+		t.Error("everybody is booked by the clock of another country")
+	}
+	srv.Bookings.First = func() *booking.Setup { return &booking.Setup{Zone: "Asia/Kathmandu"} }
+	if body := b.page(t, "/bookings", `value="Asia/Kathmandu"`); strings.Contains(body, guess) {
+		t.Error("a clock somebody has named is taken from them")
+	}
+	srv.Bookings.First = nil
+	w := b.do(http.MethodPost, "/bookings/act", url.Values{"do": {"setup"}, "zone": {"Mars/Base"}})
+	if strings.Contains(w.Body.String(), guess) {
+		t.Errorf("what somebody typed is replaced: %d", w.Code)
 	}
 }
 

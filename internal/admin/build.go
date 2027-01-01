@@ -4,7 +4,6 @@
 package admin
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,7 +18,6 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
-	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
@@ -73,6 +71,9 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
+	if s.Forms != nil {
+		data["Writes"] = canWrite
+	}
 	model := s.hasModel(p)
 	data["Model"] = model
 	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
@@ -127,7 +128,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		problem = "Tick the box to say that the new one takes the place of what is here."
 	}
 	if problem == "" {
-		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil}
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil, Writes: s.Forms != nil && r.PostFormValue("write") == "yes"}
 		if b.Description == "" {
 			b.Description = name
 		}
@@ -161,9 +162,6 @@ func (s *Server) hasModel(p principal) bool {
 // A site is one package's. Given the name of the one that is there, the new one
 // is its next version: what the old one made goes, and what is new comes, in
 // one step, and an answer that fails its checks leaves the old one whole.
-//
-// It has a form only where whoever makes it was asked and said that people
-// should be able to write there.
 func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (err error) {
 	defer func() {
 		if err == nil && b.InPlaceOf != "" {
@@ -182,11 +180,6 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 	built, err := s.Features.Site(r.Context(), b, false, p.actor())
 	if err != nil {
 		return err
-	}
-	if r.PostFormValue("write") == "yes" {
-		if built.Body, err = withMessages(built.Body); err != nil {
-			return err
-		}
 	}
 	if s.Features.Check != nil {
 		if err := s.makeRoomFor(p, built.Body); err != nil {
@@ -211,30 +204,6 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 	}
 	_, err = s.Features.Approve(waiting, s.approver(p), deskProof(d.Digest()), p.actor())
 	return err
-}
-
-// withMessages gives a beginning the form people write with, on its contact page
-// or on the first where it has none.
-func withMessages(body []byte) ([]byte, error) {
-	var pkg feature.Package
-	if err := json.Unmarshal(body, &pkg); err != nil {
-		return nil, err
-	}
-	if len(pkg.Pages) == 0 || len(pkg.Forms) > 0 {
-		return body, nil // what has a form already has the one it was given
-	}
-	at := max(slices.IndexFunc(pkg.Pages, func(pg feature.Page) bool { return pg.Name == "contact" }), 0)
-	const name = "contact"
-	pkg.Forms = []form.Form{{Name: name, Label: "Send a message",
-		Fields: []form.Field{
-			{Name: "name", Label: "Your name", Kind: form.Line, Required: true},
-			{Name: "email", Label: "Your email address", Kind: form.Email, Required: true, Help: "So that you get an answer."},
-			{Name: "message", Label: "Your message", Kind: form.Para, Required: true},
-		},
-		Notice:  "We use what you send only to answer you.",
-		Purpose: "to answer your message", Basis: "legitimate-interests", RetentionDays: 365}}
-	pkg.Pages[at].Body["form"] = name
-	return json.MarshalIndent(pkg, "", "  ")
 }
 
 // makeRoomFor takes away the pages somebody wrote by hand that have the names
