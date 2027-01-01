@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -246,6 +247,11 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 				name))
 			return
 		}
+	}
+
+	if s.Desk != nil && slices.Contains(names, "index") {
+		s.pagesBack(w, r, "", firstStays+" Leave it out, and choose the others again.")
+		return
 	}
 
 	// Anything still pointing at one of them, checked before the removal for

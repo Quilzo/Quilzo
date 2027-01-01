@@ -207,6 +207,7 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			return err
 		}
 	}
+	s.keepLive()
 	waiting, _, err := s.Features.Install(built.Body, "", true, p.actor())
 	if err != nil {
 		return err
@@ -624,7 +625,7 @@ type deskVersion struct {
 func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
 	pubs, err := site.Publications(s.Store)
 	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
-		"Message": r.URL.Query().Get("m")}
+		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Waits": s.newWaits()}
 	if err != nil {
 		data["Error"] = "The list of what you published could not be read: " + err.Error()
 	}
@@ -637,6 +638,12 @@ func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal
 		v := deskVersion{ID: pubs[i], When: time.Unix(c.At, 0).Local().Format("2 January 2006, 15:04"), Live: pubs[i] == live, WasLive: true}
 		if pages, err := site.PageIDsAt(s.Store, pubs[i]); err == nil {
 			v.Message = strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+		}
+		// By its name: two web apps of five pages are told apart by nothing else.
+		if s.Whole != nil {
+			if name := s.Whole.Called(pubs[i]); name != "" {
+				v.Message = name + ", " + v.Message
+			}
 		}
 		list = append(list, v)
 	}

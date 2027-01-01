@@ -253,3 +253,49 @@ func TestTheNameOfAWebAppFits(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// Whoever opens the web app is at the first page, so it is not taken away,
+// alone or with others.
+func TestTheFirstPageStays(t *testing.T) {
+	srv, b := atTheDesk(t)
+	for _, press := range []struct {
+		path string
+		form url.Values
+	}{{"/page/delete", url.Values{"name": {"index"}}}, {"/pages/bulk", url.Values{"page": {"about", "index"}, "confirm-remove": {"1"}}}} {
+		w := b.do(http.MethodPost, press.path, press.form)
+		if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "so it stays") {
+			t.Errorf("%s: %d %s", press.path, w.Code, to)
+		}
+	}
+	if pages, err := site.PagesAt(srv.Store, site.RefDraft); err != nil || len(pages) != 2 {
+		t.Errorf("there are %d pages, %v", len(pages), err)
+	}
+}
+
+// A button that leads to a page that was taken away is named before it is
+// published, and one that never led to a page is not.
+func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
+	srv, b := atTheDesk(t)
+	pages, err := site.PagesAt(srv.Store, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["visit"] = map[string]any{"title": "Visit"}
+	pages["index"] = map[string]any{"title": "Home", "hero": map[string]any{"actions": []any{
+		map[string]any{"label": "Find us", "href": "/visit#map"}, map[string]any{"label": "Look for it", "href": "/search"},
+		map[string]any{"label": "Elsewhere", "href": "https://example.com/visit"}, map[string]any{"label": "Who we are", "href": "/about"}}}}
+	if _, err := site.SaveDraft(srv.Store, pages, "a visit", "editor"); err != nil {
+		t.Fatal(err)
+	}
+	if page := b.do(http.MethodGet, "/review", nil).Body.String(); strings.Contains(page, "you took away") {
+		t.Error("something is said to lead nowhere, and all of it leads somewhere")
+	}
+	w := b.do(http.MethodPost, "/page/delete", url.Values{"name": {"visit"}})
+	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “The first page” still leads to it") {
+		t.Errorf("taken away: %s", to)
+	}
+	page := b.do(http.MethodGet, "/review", nil).Body.String()
+	if !strings.Contains(page, "“Find us” on <a href=\"/change?page=index\">") || strings.Contains(page, "“Look for it”") || strings.Contains(page, "“Elsewhere”") {
+		t.Error("the publish screen does not name the one button that leads nowhere")
+	}
+}

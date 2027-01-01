@@ -660,6 +660,7 @@ func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest str
 	if err != nil {
 		return err
 	}
+	s.keepLive()
 	waiting, _, err := s.Features.Install([]byte(o.Body), "", false, p.actor())
 	if err != nil {
 		return err

@@ -259,6 +259,11 @@ func deskStore(root, templates string) (owner string, err error) {
 	if made {
 		deskClock(root, localZone())
 	}
+	// A web app that opens is better than one that is whole: said, and begun
+	// again at the next start.
+	if err := finishGoingBack(root, templates); err != nil {
+		fmt.Fprintf(os.Stderr, "  going back was not finished: %v\n", err)
+	}
 	if put, err := putStandardDesign(templates); err != nil {
 		return "", err
 	} else if put {

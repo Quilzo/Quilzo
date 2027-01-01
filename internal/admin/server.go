@@ -190,6 +190,9 @@ type Server struct {
 
 	// Settings gives the admin the store's configuration.
 	Settings *Settings
+	// Whole keeps one person's web app as it was with each publish
+	// (deskback.go).
+	Whole *Whole
 	// Parameters is the organisation's policy (parameters.go).
 	Parameters *Parameters
 	// SecurityProfile is which features this installation runs, and the
@@ -4371,6 +4374,10 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		}
 	}
 	aiActShown, aiActHidden := s.readablePages(p, aiActRefused)
+	var ends []deadEnd
+	if s.Desk != nil && draft != "" {
+		ends = s.deadEnds(site.PagesOf(s.Store, draft))
+	}
 	st := s.approvalFor(p, draft)
 	var ceremony map[string]any
 	n := ""
@@ -4412,6 +4419,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
 		"LookWaits":  s.lookWaits(),
+		"DeadEnds":   ends,
 		"Staged":     staged,
 		"Promote":    promote,
 		"Blanks":     blanks,
@@ -4784,6 +4792,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
+		s.keepLive()
 		s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
 			"Site": s.siteAddress(), "Same": len(pub.Changes) == 0 && !designChanged,
 			"Online": s.thenOnline(p)})
@@ -5628,6 +5637,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if s.Desk != nil {
+		s.goBack(w, r, p, target)
+		return
+	}
 	pub, err := site.Publish(s.Store, target)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -5640,11 +5653,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
-	then := s.thenOnline(p)
-	if s.Desk != nil {
-		http.Redirect(w, r, "/history?"+url.Values{"m": {wentBack[then]}}.Encode(), http.StatusSeeOther)
-		return
-	}
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+

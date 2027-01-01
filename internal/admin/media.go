@@ -393,7 +393,11 @@ func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := lib.Remove(id); err != nil {
-		s.mediaRedirect(w, r, "", err.Error())
+		said := err.Error()
+		if s.Desk != nil && strings.HasPrefix(said, "there is no file") {
+			said = "That file is not there any more."
+		}
+		s.mediaRedirect(w, r, "", said)
 		return
 	}
 	s.auditPub(p, "media.remove", "/", map[string]string{"id": shortHash(id)})

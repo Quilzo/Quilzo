@@ -154,17 +154,12 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 	})
 	h := how()
 	h.Rules = Starter()
-	if runtime.GOOS == "windows" {
-		h.Now, h.Fresh = time.Now().Add(time.Hour), 0
-	}
 	p, err := f.Look(context.Background(), h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	year := "2026"
-	if runtime.GOOS == "windows" { // there a file is as old as its making
-		year = fmt.Sprint(time.Now().Add(time.Hour).Year())
-	}
+	// The year of the file, which put gives it, whenever this is run.
+	const year = "2026"
 	for name, want := range map[string]string{
 		"invoice_4711.pdf":        "Bills and receipts/" + year + "/invoice_4711.pdf",
 		"InvoiceMarch2026.pdf":    "Bills and receipts/" + year + "/InvoiceMarch2026.pdf",
