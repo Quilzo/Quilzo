@@ -10,6 +10,9 @@ import "os"
 // Replace gives from the name to, in one step, whatever has that name now.
 func Replace(from, to string) error { return os.Rename(from, to) }
 
+// Move gives a folder another name, which nothing has.
+func Move(from, to string) error { return os.Rename(from, to) }
+
 // ReplaceIn is Replace for two names inside a folder, neither of which can
 // lead out of it.
 func ReplaceIn(dir *os.Root, from, to string) error { return dir.Rename(from, to) }

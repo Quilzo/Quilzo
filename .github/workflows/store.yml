@@ -1,26 +1,36 @@
 # SPDX-FileCopyrightText: 2026 Rashik Adhikari
 # SPDX-License-Identifier: Apache-2.0
 
-# The Microsoft Store's package of a release, for its owner to hand to the
-# Store. A program from the Store is signed by Microsoft and opens with no
-# warning from the first day, which no certificate buys.
+# The Microsoft Store's package of a release, as the one file its owner hands
+# in at Partner Center. A program from the Store is signed by Microsoft and
+# opens with no warning from the first day, which no certificate buys.
 #
-# The three names are the ones Partner Center gives when the name Quilzo is
-# reserved there, kept as this repository's variables: STORE_NAME,
-# STORE_PUBLISHER and STORE_PUBLISHER_NAME. They are not secrets: every
-# package shows them.
+# It begins from a release that is published: the same programs that others
+# download, checked to be what this repository built.
+#
+# Three names are Partner Center's to give, when the name Quilzo is reserved
+# there. They are kept as this repository's variables (Settings, Secrets and
+# variables, Actions, Variables) and are not secret: every package shows them.
+#
+#   STORE_NAME            Package/Identity/Name
+#   STORE_PUBLISHER       Package/Identity/Publisher, which begins with CN=
+#   STORE_PUBLISHER_NAME  Package/Properties/PublisherDisplayName
+#
+# What this does with made-up names is tried on every change, in
+# scripts/desktop/package.ps1.
 name: store
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: The release, such as v0.4.1
+        description: The release, such as v0.5.0
         required: true
         type: string
 
 permissions:
   contents: read
+  attestations: read # where each file was built
 
 jobs:
   package:
@@ -36,38 +46,27 @@ jobs:
         shell: powershell
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: The released files, checked against their provenance
+      - name: The names from Partner Center
+        run: go run ./scripts/desktop names
+      - name: The released files, checked against where they were built
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw 'a version is like v0.4.1' }
-          foreach ($n in 'STORE_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_NAME') {
-              if (-not [Environment]::GetEnvironmentVariable($n)) { throw "the repository's variable $n is not set; Partner Center gives it" }
-          }
+          if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw "a release is called like v0.5.0, and not $env:VERSION" }
           gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir got --pattern 'quilzo-windows-*.zip'
-          if ($LASTEXITCODE) { throw 'there is no such release' }
+          if ($LASTEXITCODE) { throw "there is no published release $env:VERSION with Quilzo for Windows in it" }
           foreach ($f in Get-ChildItem got) {
               gh attestation verify $f.FullName --repo $env:GITHUB_REPOSITORY
               if ($LASTEXITCODE) { throw "$($f.Name) is not what this repository built" }
           }
-      - name: One package for both kinds of computer
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-          New-Item -ItemType Directory packed | Out-Null
-          foreach ($arch in 'amd64', 'arm64') {
-              Expand-Archive "got\quilzo-windows-$arch.zip" "is-$arch"
-              go run ./scripts/desktop store $env:VERSION $arch "is-$arch" "in-$arch"
-              if ($LASTEXITCODE) { throw "the files for $arch were not laid out" }
-              & $kit.FullName pack /o /d "in-$arch" /p "packed\quilzo-$arch.msix"
-              if ($LASTEXITCODE) { throw "the package for $arch was not made" }
-          }
-          & $kit.FullName bundle /o /d packed /p quilzo.msixbundle
-          if ($LASTEXITCODE) { throw 'the bundle was not made' }
+      - name: One file for both kinds of computer
+        run: .\scripts\desktop\store.ps1 -Zips got -Version $env:VERSION -Out out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quilzo-store-${{ inputs.version }}
-          path: quilzo.msixbundle
+          path: out\Quilzo-*.msixbundle
           if-no-files-found: error

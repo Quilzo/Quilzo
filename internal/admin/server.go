@@ -190,6 +190,9 @@ type Server struct {
 
 	// Settings gives the admin the store's configuration.
 	Settings *Settings
+	// Whole keeps one person's web app as it was with each publish
+	// (deskback.go).
+	Whole *Whole
 	// Parameters is the organisation's policy (parameters.go).
 	Parameters *Parameters
 	// SecurityProfile is which features this installation runs, and the
@@ -780,7 +783,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
-		"pageSaid": wordsOf,
+		"pageSaid": func(name string) string { return srv.called(name) },
 		"artSmall": art.Small,
 		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
@@ -1442,6 +1445,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		data["Nav"] = ""
 	}
 	navKey, _ := data["Nav"].(string)
+	if s.Desk != nil {
+		s.deskWords(data)
+	}
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
@@ -2302,7 +2308,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle(public.ReportsPath, s.Reports)
 	}
 	if s.Desk != nil {
-		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskGate(mux)))))))
+		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.deskPlain(s.deskGate(mux))))))))
 	}
 	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
@@ -3126,9 +3132,16 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	changed := map[string]bool{}
-	if draft != "" && live != "" && draft != live {
+	// One person is told which pages nobody has seen, before the first
+	// publish too. A team reads that the draft is not what is live.
+	fresh := map[string]bool{}
+	if draft != "" && (live != "" || s.Desk != nil) && draft != live {
 		if diffs, err := site.Diff(s.Store, live, draft); err == nil {
 			for _, c := range diffs {
+				if s.Desk != nil && c.Kind == "added" {
+					fresh[c.Path] = true
+					continue
+				}
 				changed[c.Path] = true
 			}
 		}
@@ -3180,7 +3193,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Error":     r.URL.Query().Get("e"),
 		"Title":     "Pages", "Principal": p, "Names": names,
 		"Depth":   depth,
-		"Changed": changed, "Draft": draft, "Live": live,
+		"Changed": changed, "New": fresh, "Draft": draft, "Live": live,
 		"Unpublished": draft != "" && draft != live,
 		"CanEdit":     s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
@@ -4361,6 +4374,10 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		}
 	}
 	aiActShown, aiActHidden := s.readablePages(p, aiActRefused)
+	var ends []deadEnd
+	if s.Desk != nil && draft != "" {
+		ends = s.deadEnds(site.PagesOf(s.Store, draft))
+	}
 	st := s.approvalFor(p, draft)
 	var ceremony map[string]any
 	n := ""
@@ -4402,6 +4419,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
 		"LookWaits":  s.lookWaits(),
+		"DeadEnds":   ends,
 		"Staged":     staged,
 		"Promote":    promote,
 		"Blanks":     blanks,
@@ -4695,6 +4713,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// The draft as it is now goes live, and one person's screen says which it
 	// showed them: their press is a yes to that one.
 	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is published.
+			s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
+				"Site": s.siteAddress(), "Same": true, "Online": s.thenOnline(p)})
+			return
+		}
 		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
 		return
 	}
@@ -4767,6 +4792,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
+		s.keepLive()
 		s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
 			"Site": s.siteAddress(), "Same": len(pub.Changes) == 0 && !designChanged,
 			"Online": s.thenOnline(p)})
@@ -5611,6 +5637,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if s.Desk != nil {
+		s.goBack(w, r, p, target)
+		return
+	}
 	pub, err := site.Publish(s.Store, target)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -5623,11 +5653,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
-	then := s.thenOnline(p)
-	if s.Desk != nil {
-		http.Redirect(w, r, "/history?"+url.Values{"m": {wentBack[then]}}.Encode(), http.StatusSeeOther)
-		return
-	}
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+

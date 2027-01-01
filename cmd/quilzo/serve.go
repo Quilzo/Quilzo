@@ -776,6 +776,7 @@ func serveAdmin(root string, run adminRun) error {
 		// reviewers are between people. There is one.
 		srv.Notes, srv.Checked = nil, nil
 		srv.Copy = deskCopyHooks(root, srv.Copy, run.desk.again)
+		srv.Whole = keptAppHooks(root, run.templates)
 	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {

@@ -62,7 +62,7 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 	}
 	oldID, newID := r.FormValue("id"), r.FormValue("with")
 	if newID == "" {
-		s.mediaRedirect(w, r, "", "choose the picture that replaces it")
+		s.mediaRedirect(w, r, "", "Choose the picture that replaces it.")
 		return
 	}
 	old, err := lib.Stat(oldID)
@@ -106,15 +106,16 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		"rewritten": fmt.Sprint(changed),
 	})
 	if changed == 0 {
-		s.mediaRedirect(w, r, fmt.Sprintf(
+		s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 			"%s now supersedes %s. Nothing in the draft pointed at it, so "+
-				"only the library changed.", next.Name, old.Name), "")
+				"only the library changed.", next.Name, old.Name), "No page showed “"+old.Name+"”, so no page changed."), "")
 		return
 	}
-	s.mediaRedirect(w, r, fmt.Sprintf(
+	s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 		"%s now supersedes %s, in %s in the draft. The commit this "+
 			"moved from is still stored, so History undoes it.",
-		next.Name, old.Name, countOf(changed, "place", "places")), "")
+		next.Name, old.Name, countOf(changed, "place", "places")), fmt.Sprintf(
+		"“%s” is where “%s” was, in %s. Publish, and people see it.", next.Name, old.Name, countOf(changed, "place", "places"))), "")
 }
 
 // checkReplacement refuses a substitution that cannot mean what it looks like.

@@ -67,7 +67,7 @@
                  id="sel-{{.}}" aria-labelledby="name-{{.}}"></td>
       {{end}}
       <th scope="row" id="name-{{.}}" class="depth-{{index $.Depth .}} page-cell"><a {{if alone}}href="/change?page={{.}}"{{else}}href="/page/{{.}}"{{end}}>{{with index $.Titles .}}{{.}}{{else}}{{.}}{{end}}</a>{{if index $.Titles .}}<span class="hint page-path">/{{if ne . "index"}}{{.}}{{end}}</span>{{end}}</th>
-      <td>{{if index $.Changed .}}<span class="tag tag-changed">changed</span>{{else}}<span class="tag">{{if alone}}published{{else}}unchanged{{end}}</span>{{end}}
+      <td>{{if index $.Changed .}}<span class="tag tag-changed">changed</span>{{else if index $.New .}}<span class="tag tag-changed">not published yet</span>{{else}}<span class="tag">{{if alone}}published{{else}}unchanged{{end}}</span>{{end}}
         {{with index $.Windows .}}
           {{if eq . "expired"}}<span class="tag tag-bad">expired</span>
           {{else if eq . "embargoed"}}<span class="tag tag-warn">embargoed</span>
@@ -129,6 +129,7 @@
 <p>No pages yet. {{if alone}}<a href="/build">Start here</a>.{{else}}Open <a href="/page/index">index</a> to write the first one,
 or stage one from a file with <code>quilzo add</code>.{{end}}</p>
 {{end}}
-<p class="hint">A removed page leaves the live site the next time you publish.
-Every earlier version is kept, so it can be brought back.</p>
+<p class="hint">{{if alone}}A page you remove is still there for other people until you publish.
+Every version you published is kept under <a href="/history">Go back</a>.{{else}}A removed page leaves the live site the next time you publish.
+Every earlier version is kept, so it can be brought back.{{end}}</p>
 {{template "foot" .}}

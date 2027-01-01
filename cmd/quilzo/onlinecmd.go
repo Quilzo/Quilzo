@@ -366,18 +366,20 @@ func onlineFetchCmd(root string, args []string) error {
 		return err
 	}
 	l, err := box.fetch(context.Background(), root)
-	if err != nil {
-		if errors.Is(err, letterbox.ErrOther) {
-			// What this computer asks is not answered any more, so Windows
-			// need not start it for that again.
-			_ = letterboxGone(root)
-		}
-		return err
+	if errors.Is(err, letterbox.ErrOther) {
+		// What this computer asks is not answered any more, so Windows need
+		// not start it for that again.
+		_ = letterboxGone(root)
 	}
-	if c := countOf(l); !w.JSON(c) {
+	if errors.Is(err, errNoLetterbox) {
+		err = errNotFound{err}
+	}
+	// What came before the line was cut is here, and the next look does not
+	// bring it again: it is told now or never.
+	if c := countOf(l); (err == nil || c.Messages+c.Bookings+c.Cancelled > 0) && !w.JSON(c) {
 		w.Human("%s\n", sayLooked(c))
 	}
-	return nil
+	return err
 }
 
 // boxClient asks the letterbox as anybody's browser does.

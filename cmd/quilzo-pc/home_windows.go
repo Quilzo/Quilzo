@@ -28,6 +28,7 @@ const (
 	scheme    = "quilzo"
 	didLink   = scheme + ":did"
 	savedLink = scheme + ":saved"
+	talkLink  = scheme + ":talk" // which only opens Quilzo, as any link of its scheme does
 )
 
 // missing is said when the studio is not beside this program, or another
@@ -170,10 +171,7 @@ func (h *home) SetEvenings(on bool) error {
 				return err
 			}
 		}
-		do = func() error {
-			return winshell.Each(winshell.Daily{Name: h.task(), About: "Puts your Downloads in order, as you set it in Quilzo.",
-				Exe: h.exe(), Args: "evening", Hour: desk.EveningHour})
-		}
+		do = h.each
 	}
 	err := do()
 	h.mu.Lock()
@@ -185,7 +183,13 @@ func (h *home) SetEvenings(on bool) error {
 // look is the planner's name for looking while Quilzo is closed.
 func (h *home) look() string { return h.name + ", what people sent" }
 
-func (h *home) looking() bool { return winshell.IsEach(h.look()) }
+// looking says whether Windows starts that, and whether it is to be asked
+// again already: it ends by itself as the evenings do (goOn), and is asked
+// halfway and not at every look.
+func (h *home) looking() (on, ends bool) {
+	end, on := winshell.Until(h.look())
+	return on, on && time.Until(end) < 30*24*time.Hour
+}
 
 func (h *home) setLooking(on bool) error {
 	if !on {
@@ -195,6 +199,24 @@ func (h *home) setLooking(on bool) error {
 	return winshell.Each(winshell.Daily{Name: h.look(), About: "Looks whether somebody wrote or booked, while Quilzo is closed. Quilzo, Settings, ends it.",
 		Exe: h.exe(), Args: "look", Hour: first.Hour(), Minute: first.Minute(), Every: everyClosed})
 }
+
+func (h *home) each() error {
+	return winshell.Each(winshell.Daily{Name: h.task(), About: "Puts your Downloads in order, as you set it in Quilzo.",
+		Exe: h.exe(), Args: "evening", Hour: desk.EveningHour})
+}
+
+// goOn asks for the evenings after this one as well. Windows ends them by
+// itself when nobody has asked for sixty days, as when Quilzo was taken off
+// this PC in a way that never told it.
+func (h *home) goOn() {
+	if h.Evenings() {
+		_ = h.each() // and if not, it is asked again tomorrow
+	}
+}
+
+// Clears is so where the Microsoft Store put Quilzo on this PC: Windows keeps
+// what such a program writes for itself with the program.
+func (h *home) Clears() bool { return h.store != "" }
 
 // Leave has all of it taken away, by the one way there is: that asks first,
 // and it ends this program when the answer is yes.

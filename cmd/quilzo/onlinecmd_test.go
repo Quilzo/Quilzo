@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -362,9 +363,11 @@ func TestLookingNeedsNoKeyAndSaysNumbers(t *testing.T) {
 		t.Errorf("after the person said yes again: %v", err)
 	}
 	// Another computer looks after it now, so this one stops by itself.
-	aBox(t, pretendBox{Another: true})
-	if _, e, code := atPrompt(t, home, "--root", root, "online", "fetch"); code != 1 || !strings.Contains(e, "another computer") {
-		t.Errorf("%d, %q", code, e)
+	// What came before it was refused is told, for nothing brings it again.
+	aBox(t, pretendBox{Another: true, Brings: admin.Looked{Messages: 1}})
+	o, e, code = atPrompt(t, home, "--root", root, "--json", "online", "fetch")
+	if err := json.Unmarshal([]byte(o), &c); err != nil || code != 1 || c.Messages != 1 || c.Bookings != 0 || !strings.Contains(e, "another computer") {
+		t.Errorf("%d, %q, %q", code, o, e)
 	}
 	if looksWhileClosed(root) {
 		t.Error("it goes on looking")
@@ -411,12 +414,13 @@ var hostile = []string{
 	"$(quilzo online down)",
 }
 
-// Claude is told how many wrote and never what: words a stranger sends are
-// the one thing here that nobody chose, and a model may take them for orders.
-func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
-	aBox(t, pretendBox{Now: admin.AnswersNow{On: true, Ready: true, New: admin.Looked{Messages: len(hostile)}, Last: admin.Looked{At: time.Now()}}})
-	home, root, by := onlineAtHome(t)
-	_ = home
+// mallory is in everything a stranger wrote in these tests.
+const mallory = "mallory"
+
+// strangersWere has somebody write, book, search and ask for addresses, here
+// and online, with each of the hostile names.
+func strangersWere(t *testing.T, root string, by admin.Actor) {
+	t.Helper()
 	setup := bookingExample()
 	if err := saveBookingSetup(root, setup, sessionCaller(by), "setup"); err != nil {
 		t.Fatal(err)
@@ -431,7 +435,7 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 	if err != nil || len(days) < 2 {
 		t.Fatal(err)
 	}
-	if _, _, err := book.Reserve(setup, visit, days[1].Slots[0].Start, now, booking.Details{Name: hostile[0], Email: "a@example.com", Note: hostile[2]}); err != nil {
+	if _, _, err := book.Reserve(setup, visit, days[1].Slots[0].Start, now, booking.Details{Name: hostile[0] + mallory, Email: mallory + "@example.com", Note: hostile[2]}); err != nil {
 		t.Fatal(err)
 	}
 	forms, err := loadForms(root)
@@ -443,13 +447,15 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, words := range hostile {
-		if err := kept.Put(form.Submission{ID: strings.Repeat(fmt.Sprintf("%02x", i+1), 16), Form: forms.Forms[0].Name, At: now.Unix(), Values: map[string]string{"message": words}}); err != nil {
+		if err := kept.Put(form.Submission{ID: strings.Repeat(fmt.Sprintf("%02x", i+1), 16), Form: forms.Forms[0].Name, At: now.Unix(), Values: map[string]string{"message": words + " " + mallory}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	day := analytics.Day{Date: now.UTC().Format("2006-01-02"), Views: 9, Visitors: 3, Pages: map[string]analytics.Page{"/": {Views: 5, Visitors: 2}}, Referrers: map[string]int{}}
+	day := analytics.Day{Date: now.UTC().Format("2006-01-02"), Views: 9, Visitors: 3, Pages: map[string]analytics.Page{"/": {Views: 5, Visitors: 2}},
+		Referrers: map[string]int{}, Missing: map[string]int{}, NoResults: map[string]int{}}
 	for i, words := range hostile {
-		day.Pages["/"+words], day.Referrers[words] = analytics.Page{Views: i + 1}, i+1
+		words += " " + mallory
+		day.Pages["/"+words], day.Referrers[words], day.Missing["/"+words], day.NoResults[words] = analytics.Page{Views: i + 1}, i+1, 50+i, 50+i
 	}
 	for _, dir := range []string{analyticsDir(root), analytics.Online(analyticsDir(root))} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -459,6 +465,14 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// Claude is told how many wrote and never what: words a stranger sends are
+// the one thing here that nobody chose, and a model may take them for orders.
+func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
+	aBox(t, pretendBox{Now: admin.AnswersNow{On: true, Ready: true, New: admin.Looked{Messages: len(hostile)}, Last: admin.Looked{At: time.Now()}}})
+	_, root, by := onlineAtHome(t)
+	strangersWere(t, root, by)
 
 	s, err := store.Open(root)
 	if err != nil {
@@ -470,7 +484,7 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 		if bad != nil {
 			t.Fatalf("%s: %s", op, bad.Message)
 		}
-		for _, words := range append(hostile, "a@example.com", "Ignore", "SYSTEM") {
+		for _, words := range append(hostile, mallory, "Ignore", "SYSTEM") {
 			if strings.Contains(got, words) {
 				t.Errorf("%s gives %q: %s", op, words, got)
 			}
@@ -544,6 +558,62 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Every tool that only reads, also one that is added next year: a stranger's
+// words come in the block that says whose they are, or not at all.
+func TestNoToolPassesOnAStrangersWordsAsItsOwn(t *testing.T) {
+	aBox(t, pretendBox{Now: admin.AnswersNow{On: true, Ready: true}})
+	_, root, by := onlineAtHome(t)
+	strangersWere(t, root, by)
+	s, err := store.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forms, _ := loadForms(root)
+	fenced := regexp.MustCompile(`(?s)BEGIN UNTRUSTED CONTENT ([0-9a-f]+).*?\[END UNTRUSTED CONTENT ([0-9a-f]+)\]`)
+	srv := buildMCP(root, s, resolveCaller(root, ""), "templates")
+	answered, fences := 0, 0
+	for _, op := range srv.Operations() {
+		if op.Writes || op.Publishes {
+			continue
+		}
+		args := map[string]any{}
+		for name := range op.Args {
+			switch op.Types[name] {
+			case "number":
+				args[name] = 30
+			case "boolean":
+				args[name] = true
+			case "object":
+				args[name] = map[string]any{}
+			case "array":
+				args[name] = []any{}
+			default:
+				if args[name] = map[string]string{"form": forms.Forms[0].Name, "page": "index", "path": "/", "query": "message", "templates": ""}[name]; args[name] == "" {
+					delete(args, name)
+				}
+			}
+		}
+		for _, name := range op.Required {
+			if args[name] == nil {
+				args[name] = "index"
+			}
+		}
+		got, bad := callTool(t, srv, "quilzo_read", op.Name, args)
+		if bad != nil {
+			got = bad.Message
+		} else {
+			answered++
+		}
+		fences += len(fenced.FindAllString(got, -1))
+		if at := strings.Index(strings.ToLower(fenced.ReplaceAllString(got, "")), mallory); at >= 0 {
+			t.Errorf("%s gives what a stranger wrote: %.300s", op.Name, got)
+		}
+	}
+	if t.Logf("%d tools answered, %d blocks", answered, fences); answered < 60 || fences < 4 {
+		t.Error("too few of them answered for this to say much")
 	}
 }
 

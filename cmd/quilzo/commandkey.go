@@ -205,7 +205,7 @@ var windowsOwn = map[string]string{
 	"form erase":    windowsPress,
 	"board approve": windowsPress, "board delete": windowsPress,
 	"newsletter add": windowsPress, "newsletter remove": windowsPress, "newsletter test": windowsPress,
-	"media remove": windowsPress,
+	"media remove": windowsPress, "memberdata expire": windowsPress, "register expire": windowsPress,
 }
 
 const (
@@ -321,18 +321,28 @@ func windowKeeps(root, cmd string, args []string, c *Caller) error {
 // personsStore is the web app the window opens, where somebody's command says
 // no other and there is none in their folder: a command typed anywhere is
 // about that one.
-func personsStore() (root, templates string, ok bool) {
+func personsStore() (root string, ok bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", "", false
+		return "", false
 	}
-	dir := filepath.Join(home, startFolder)
-	root = filepath.Join(dir, defaultRoot)
-	return root, filepath.Join(dir, "templates"), isStore(root) && openedInWindow(root)
+	root = filepath.Join(home, startFolder, defaultRoot)
+	return root, isStore(root) && openedInWindow(root)
+}
+
+// designBeside has commands take the design of the window's web app from
+// beside it, where it is, whatever folder they are run in.
+func designBeside(root string) {
+	if at := filepath.Join(filepath.Dir(root), "templates"); openedInWindow(root) {
+		templatesAt, featureDesignDir, newsletterDesignDir = at, at, at
+	}
 }
 
 // aboutAStore is whether a command is about a web app that is there already,
 // so that the one in the window is meant where no other is said.
 func aboutAStore(cmd string, args []string) bool {
+	if cmd == "auditlog" || cmd == "audit" { // which run without one where they are given what to read
+		return true
+	}
 	return !storelessWhole[cmd] && !helpOrVersion[cmd] && !strings.HasPrefix(cmd, "__") && !(cmd == "studio" && forOneDesk(args))
 }

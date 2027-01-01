@@ -38,6 +38,9 @@ func personsPath(t *testing.T) string {
 }
 
 // TestKeptOnThisPC installs a trial under another name and takes it away.
+// looksFor is whether Windows starts a look by itself.
+func looksFor(h *home) bool { on, _ := h.looking(); return on }
+
 func TestKeptOnThisPC(t *testing.T) {
 	if os.Getenv("QUILZO_WINSHELL_TRIAL") == "" {
 		t.Skip("QUILZO_WINSHELL_TRIAL is not set")
@@ -96,17 +99,35 @@ func TestKeptOnThisPC(t *testing.T) {
 			}
 		}
 		l.plan()
-		if h.looking() != c.want {
-			t.Errorf("after %q Windows starts it: %v", c.wrote, h.looking())
+		if looksFor(h) != c.want {
+			t.Errorf("after %q Windows starts it: %v", c.wrote, looksFor(h))
 		}
+	}
+	// It ends by itself when nobody asks for it any more, and until then it is
+	// asked for again in time.
+	before := time.Now().Add(2 * time.Minute)
+	if err := winshell.Each(winshell.Daily{Name: h.look(), Exe: h.exe(), Args: "look", Hour: before.Hour(), Minute: before.Minute(), Every: everyClosed}); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := winshell.Until(h.look())
+	if left := time.Until(first); left < 58*24*time.Hour || left > 62*24*time.Hour {
+		t.Errorf("it goes on until %s", first)
+	}
+	if l.plan(); l.ends {
+		t.Error("it is asked for at every look")
+	}
+	l.ends = true
+	l.plan()
+	if next, _ := winshell.Until(h.look()); !next.After(first) || l.ends {
+		t.Errorf("asked for again, it goes on until %s, and did until %s", next, first)
 	}
 	// Another start of Quilzo finds it as it is, and a trial leaves it.
 	(&looks{h: h, root: t.TempDir(), trial: true}).plan()
-	if !h.looking() {
+	if !looksFor(h) {
 		t.Error("a trial changed the planner of this PC")
 	}
 	(&looks{h: h, root: root}).plan()
-	if !h.looking() {
+	if !looksFor(h) {
 		t.Error("the next start took it away")
 	}
 	// The studio may be taken away from it, and is seen to be missing.
@@ -140,14 +161,14 @@ func TestKeptOnThisPC(t *testing.T) {
 	if err := h.Leave(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(h.folder); h.Kept() || h.Evenings() || h.looking() || err == nil {
+	if _, err := os.Lstat(h.folder); h.Kept() || h.Evenings() || looksFor(h) || err == nil {
 		t.Error("something stayed behind")
 	}
 	if s := personsPath(t); s != path {
 		t.Errorf("the list of folders for commands was\n%s\nand is\n%s", path, s)
 	}
 	l.plan() // one that still ran
-	if h.looking() {
+	if looksFor(h) {
 		t.Error("the planner has an entry again for what is not on this PC")
 	}
 	if winshell.VersionListed(h.name) != "" {

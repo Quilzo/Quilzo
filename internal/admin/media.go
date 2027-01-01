@@ -9,10 +9,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/media"
@@ -211,14 +213,14 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	// credential and no cleverness.
 	r.Body = http.MaxBytesReader(w, r.Body, MaxUpload)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		s.mediaRedirect(w, r, "", fmt.Sprintf(
+		s.mediaRedirect(w, r, "", s.says(fmt.Sprintf(
 			"that upload could not be read: %v. The limit is %d MB.",
-			err, MaxUpload>>20))
+			err, MaxUpload>>20), fmt.Sprintf("That file could not be taken in. It may be too large: the most is %d MB.", MaxUpload>>20)))
 		return
 	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		s.mediaRedirect(w, r, "", "no file was attached")
+		s.mediaRedirect(w, r, "", s.says("no file was attached", "Choose a file first."))
 		return
 	}
 	defer file.Close()
@@ -235,7 +237,7 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 		// The refusal explains itself. internal/media says why a format is not
 		// accepted rather than listing what is, because "svg is not in the
 		// list" does not tell somebody that an SVG is a script container.
-		s.mediaRedirect(w, r, "", err.Error())
+		s.mediaRedirect(w, r, "", s.says(err.Error(), notTaken(header.Filename, err)))
 		return
 	}
 
@@ -337,6 +339,18 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 		msg += ". The original carried metadata; a photograph from a phone " +
 			"usually holds GPS coordinates, and it has been removed."
 	}
+	if s.Desk != nil {
+		msg = "“" + f.Name + "” is here now."
+		if here {
+			msg = "“" + f.Name + "” was here already."
+		}
+		if stripped {
+			msg += " Where and when the picture was taken is not in it any more."
+		}
+		if sound == "yes" || sound == "unknown" {
+			msg += " A page that shows it needs its words in writing too, for people who cannot hear it."
+		}
+	}
 	if r.Header.Get("X-Quilzo-Change") != "" {
 		writeJSON(w, map[string]string{"id": f.ID, "name": f.Name, "alt": f.Alt})
 		return
@@ -379,12 +393,42 @@ func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := lib.Remove(id); err != nil {
-		s.mediaRedirect(w, r, "", err.Error())
+		said := err.Error()
+		if s.Desk != nil && strings.HasPrefix(said, "there is no file") {
+			said = "That file is not there any more."
+		}
+		s.mediaRedirect(w, r, "", said)
 		return
 	}
 	s.auditPub(p, "media.remove", "/", map[string]string{"id": shortHash(id)})
-	s.mediaRedirect(w, r, "removed. Any page still pointing at it will now get "+
-		"a 404, which is visible — better than an image that quietly changed.", "")
+	s.mediaRedirect(w, r, s.says("removed. Any page still pointing at it will now get "+
+		"a 404, which is visible — better than an image that quietly changed.", "Deleted."), "")
+}
+
+// notTaken is why a file was not taken in, for one person: what to do, where
+// media.Accept says to whoever runs a server what is wrong with the format.
+func notTaken(name string, err error) string {
+	switch said := err.Error(); {
+	case strings.Contains(said, ", over the "), strings.Contains(said, " megapixels "):
+		return "That file is too large. Make it smaller first, and add it again."
+	case strings.HasSuffix(said, " is empty"):
+		return "There is nothing in that file. Choose another."
+	}
+	switch strings.ToLower(strings.TrimPrefix(path.Ext(name), ".")) {
+	case "svg", "bmp", "tif", "tiff", "psd", "eps", "ps", "ico", "heic", "heif":
+		return "A picture of that kind cannot be shown on a page. Open it in a program for pictures, save it as JPG or PNG, and add that one."
+	case "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages":
+		return "Not everybody can open a document of that kind. Open it, save it as PDF, and add that one."
+	case "zip", "rar", "7z", "gz", "tar":
+		return "That is a packed folder. Open it, and add the files that are in it."
+	case "mov", "avi", "wmv", "mkv":
+		return "A film of that kind does not play on a page. Save it as MP4, and add that one."
+	case "jpg", "jpeg", "png", "gif", "webp", "avif":
+		return "That picture could not be read. Open it in a program for pictures, save it as JPG or PNG, and add that one."
+	case "pdf":
+		return "That PDF was not taken: it is not whole, or it does something when it is opened. Print it to a new PDF, and add that one."
+	}
+	return "A file of that kind cannot be used on a page. Pictures as JPG or PNG, films as MP4, recordings as MP3 and documents as PDF can."
 }
 
 // handleMediaFile serves the bytes.
@@ -496,6 +540,11 @@ func (s *Server) handleMediaFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) mediaRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
+	if s.Desk != nil && errMsg != "" {
+		if better := atomicfile.Trouble(errMsg); better != "" {
+			errMsg = better
+		}
+	}
 	// From the page being changed, which stays where it is and says it there.
 	if errMsg != "" && r.Header.Get("X-Quilzo-Change") != "" {
 		writeJSONError(w, http.StatusUnprocessableEntity, errors.New(errMsg))

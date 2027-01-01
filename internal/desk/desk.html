@@ -29,12 +29,12 @@
   <form method="post" action="/web">{{template "keys" $}}<button class="row" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}<span>{{if .There}}{{or .Name "Open it"}}{{else}}Make one{{end}}</span></button></form>{{end}}
   {{with .Talks}}<h2>Earlier</h2>
   <ul class="talks">{{range .}}
-    <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{.Title}}</span><small>{{.When}}</small></button></form></li>{{end}}
+    <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{shown .Title}}</span><small>{{.When}}</small></button></form></li>{{end}}
   </ul>{{end}}
   <p class="foot">{{icon "lock"}}<span>Your files stay on this PC.</span></p>
 </nav>
 <main id="main" class="{{.Screen}}{{if not .Talking}} fresh{{end}}">
-{{if ne .Screen "talk"}}<p id="note" class="told" role="status">{{.Note}}</p>{{end}}
+{{if ne .Screen "talk"}}<p id="note" class="told" role="status">{{shown .Note}}</p>{{end}}
 {{if eq .Screen "talk"}}
   <div class="scroll" id="scroll">
   {{if not .Talking}}
@@ -42,8 +42,11 @@
       <span class="hero" aria-hidden="true">{{icon "folder"}}</span>
       <h1>{{.Hello}}</h1>
       {{if .Off}}<p>The sorter for your {{.Name}} is on hold.</p>
-      {{else if .Loose}}<p>There {{if eq .Loose 1}}is{{else}}are{{end}} <strong>{{files .Loose}}</strong> in your {{.Name}}. {{if .Auto}}I can put them in order now.{{else}}I can put them in order. First I show you what I would do, and nothing moves until you say yes.{{end}}</p>
-      <form method="post" action="/look">{{template "keys" .}}<button class="do">{{if .Auto}}Put them in order{{else}}Show me{{end}}</button></form>
+      <form method="post" action="/hold">{{template "keys" .}}<button class="do">Let it work again</button></form>
+      {{else if .Away}}<p>I cannot get at your {{.Name}}: {{.Away}}.</p>
+      <form method="post" action="/look">{{template "keys" .}}<button class="do">Try again</button></form>
+      {{else if .Loose}}<p>There {{if eq .Loose 1}}is{{else}}are{{end}} <strong>{{files .Loose}}</strong> in your {{.Name}}. I can put {{if eq .Loose 1}}it where it belongs{{else}}them in order{{end}}{{if .Auto}} now.{{else}}. First I show you what I would do, and nothing moves until you say yes.{{end}}</p>
+      <form method="post" action="/look">{{template "keys" .}}<button class="do">{{if not .Auto}}Show me{{else if eq .Loose 1}}Put it away{{else}}Put them in order{{end}}</button></form>
       <ul class="sure"><li>{{template "tick"}}I never delete a file.</li><li>{{template "tick"}}You can put every one back.</li><li>{{template "tick"}}Nothing leaves this PC.</li></ul>
       {{else}}<p>Your {{.Name}} are in order. Ask me for a file, for example.</p>{{end}}
       {{template "cleans" .}}
@@ -60,9 +63,9 @@
     <div id="thread" class="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="The talk">
     {{range .Turns}}{{$t := .}}
       <article id="t{{.ID}}" data-kind="{{.Card}}"{{if .You}} class="you"{{else}} class="me"{{end}}>
-      {{if .You}}<h2 class="hidden">You</h2><p>{{.You}}</p>
+      {{if .You}}<h2 class="hidden">You</h2><p>{{shown .You}}</p>
       {{else}}<h2 class="hidden">Quilzo</h2>
-        {{with .Say}}<p>{{.}}</p>{{end}}
+        {{with .Say}}<p>{{shown .}}</p>{{end}}
         {{if eq .Card "jobs"}}<p>These I can do now:</p>
           <div class="asks">
             <form method="post" action="/look">{{template "keys" $}}<button class="soft">{{icon "folder"}}Sort my {{$.Name}}</button></form>
@@ -72,6 +75,8 @@
           </div>
           <p class="quiet">Or ask for a file: “where is my ticket?”</p>{{end}}
         {{if or (eq .Card "web") (eq .Card "webwish")}}{{with $.Web}}<div class="asks"><form method="post" action="/web">{{template "keys" $}}{{if eq $t.Card "webwish"}}<input type="hidden" name="wish" value="{{$t.Find}}"><button class="soft" name="to" value="make">{{icon "language"}}Make it as a web app</button>{{else}}<button class="soft" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}{{if .There}}Open my web app{{else}}Make a web app{{end}}</button>{{end}}</form></div>{{end}}{{end}}
+        {{if eq .Card "away"}}<form method="post" action="/look">{{template "keys" $}}<button class="soft">Try again</button></form>{{end}}
+        {{if eq .Card "mine"}}<div class="asks"><a class="soft" href="/sorter">{{icon "folder"}}See what I may do, and change it</a></div>{{end}}
         {{if eq .Card "did"}}<p>All of it is written down.</p><div class="asks"><a class="soft" href="/did">{{icon "history"}}See what I did</a></div>{{end}}
         {{if eq .Card "off"}}{{if $.Off}}<p>The sorter is on hold, so I leave your {{$.Name}} alone.</p>
           <form method="post" action="/hold">{{template "keys" $}}<button class="do">Let it work again</button></form>
@@ -85,36 +90,38 @@
           <ul class="groups">{{range .Groups}}
             <li class="group{{if not .On}} out{{end}}">
               <span class="disc">{{icon .Icon}}</span>
-              <span class="what"><strong>{{.Folder}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}</span>
-              <form method="post" action="/group">{{template "keys" $}}<input type="hidden" name="folder" value="{{.Folder}}"><button id="{{id "sw" .Folder}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Put {{.Folder}} away"><i></i></button></form>
-              <details id="{{id "d" .Folder}}"><summary aria-label="See {{.Folder}}, {{files .Count}}"><span class="quiet">{{if .On}}{{files .Count}}{{else}}these stay{{end}}</span>See them{{template "chev"}}</summary>
+              <span class="what"><strong>{{shown .Folder}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}</span>
+              <form method="post" action="/group">{{template "keys" $}}<input type="hidden" name="folder" value="{{.Folder}}"><button id="{{id "sw" .Folder}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Put {{shown .Folder}} away"><i></i></button></form>
+              <details id="{{id "d" .Folder}}"><summary aria-label="See {{shown .Folder}}, {{files .Count}}"><span class="quiet">{{if .On}}{{files .Count}}{{else}}these stay{{end}}</span>See them{{template "chev"}}</summary>
                 <ul class="names">{{range .Files}}
-                  <li{{if .Stay}} class="out"{{end}}><span><b>{{.Name}}</b><small>{{if .Stay}}stays where it is{{else}}{{.Why}}{{end}}</small></span>
-                    <form method="post" action="/stay">{{template "keys" $}}<button class="plain" id="{{id "st" .Name}}" name="name" value="{{.Name}}" aria-label="{{if .Stay}}Put {{.Name}} away after all{{else}}Leave {{.Name}} here{{end}}">{{if .Stay}}Put it away{{else}}Leave it here{{end}}</button></form></li>{{end}}
+                  <li{{if .Stay}} class="out"{{end}}><span><b>{{shown .Name}}</b><small>{{if .Stay}}stays where it is{{else}}{{shown .Why}}{{end}}</small></span>
+                    <form method="post" action="/stay">{{template "keys" $}}<button class="plain" id="{{id "st" .Name}}" name="name" value="{{.Name}}" aria-label="{{if .Stay}}Put {{shown .Name}} away after all{{else}}Leave {{shown .Name}} here{{end}}">{{if .Stay}}Put it away{{else}}Leave it here{{end}}</button></form></li>{{end}}
                   {{if .More}}<li>{{template "more" (pair $ (list (id "d" .Folder) .More))}}</li>{{end}}</ul>
               </details>
             </li>{{end}}
           </ul>
-          {{else}}<h3>There is nothing to put away in your {{.Name}}.</h3>{{end}}
+          {{else}}<h3>There is nothing to put away in your {{.Name}}.</h3>{{if .New}}<p>{{files .New}} came in the last day. New files stay where you look for them, and their turn comes a day later.</p>{{end}}{{end}}
           {{if .Unknown}}<div class="note"><p>I could not tell what <strong>{{files .Unknown}}</strong> {{if eq .Unknown 1}}is, so it stays{{else}}are, so they stay{{end}}.</p>
             <form method="post" action="/unsure">{{template "keys" $}}<button class="soft">{{if eq .Unknown 1}}Look at it with me{{else}}Go through them with me{{end}}</button></form></div>{{end}}
-          {{if .Stay}}<details id="why" class="why"><summary>{{files .Stay}} {{if eq .Stay 1}}stays{{else}}stay{{end}} where {{if eq .Stay 1}}it is{{else}}they are{{end}}{{template "chev"}}</summary>
-            {{range .Why}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{.}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{end}}</details>{{end}}
+          {{if .Stay}}<details id="why" class="why"{{if .Open}} open{{end}}><summary>{{files .Stay}} {{if eq .Stay 1}}stays{{else}}stay{{end}} where {{if eq .Stay 1}}it is{{else}}they are{{end}}{{template "chev"}}</summary>
+            {{range .Why}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{if .PutBack}}<form method="post" action="/look">{{template "keys" $}}<button class="plain" name="again" value="1">Sort {{if eq (len .Names) 1}}it{{else}}them{{end}} after all</button></form>{{end}}{{end}}</details>{{end}}
           <div class="acts stick">{{if .Count}}<form method="post" action="/do">{{template "keys" $}}<button class="do">Put away {{files .Count}}</button></form>{{end}}
             <form method="post" action="/drop">{{template "keys" $}}<button class="plain">{{if .Count}}Not now{{else}}All right{{end}}</button></form></div>
         {{end}}
         {{with .Unsure}}{{template "unsure" (pair $ .)}}{{end}}
         {{with .Done}}{{template "done" (pair $ $t)}}{{end}}
         {{if eq .Card "found"}}
-          {{if .Hits}}<h3>{{if eq (len .Hits) 1}}I found this{{else}}I found these{{end}} for “{{.Find}}”.</h3>
+          {{if .Hits}}<h3>{{if .Newest}}{{if eq (len .Hits) 1}}This file{{else}}These files{{end}} came last, the newest first.{{else if .Near}}No file has all of “{{.Find}}” in its name. {{if eq (len .Hits) 1}}This one has a part of it.{{else}}These have a part of it.{{end}}{{else}}{{if eq (len .Hits) 1}}I found this{{else}}I found these{{end}} for “{{.Find}}”.{{end}}</h3>
           <ul class="hits">{{range .Hits}}
-            <li><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{base .Name}}</strong><small>{{with dir .Name}}{{.}} · {{end}}{{.When}} · {{.Size}}</small></span>
-              <span class="two">{{if .Opens}}<form method="post" action="/open">{{template "keys" $}}<button class="soft" name="name" value="{{.Name}}" aria-label="Open {{base .Name}}">Open</button></form>{{end}}
-              <form method="post" action="/where">{{template "keys" $}}<button class="plain" name="name" value="{{.Name}}" aria-label="Show {{base .Name}} in its folder">Show where</button></form></span></li>{{end}}</ul>
+            <li><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{shown (base .Name)}}</strong><small>{{with dir .Name}}{{shown .}} · {{end}}{{.When}} · {{.Size}}</small></span>
+              <span class="two">{{if .Opens}}<form method="post" action="/open">{{template "keys" $}}<button class="soft" name="name" value="{{.Name}}" aria-label="Open {{shown (base .Name)}}">Open</button></form>{{end}}
+              <form method="post" action="/where">{{template "keys" $}}<button class="plain" name="name" value="{{.Name}}" aria-label="Show {{shown (base .Name)}} in its folder">Show where</button></form></span></li>{{end}}</ul>
+          {{if .Newest}}{{else if .More}}<p class="quiet">{{files .More}} more {{if eq .More 1}}fits{{else}}fit{{end}}. Say one word more, and I find the right one.</p>{{else if .Full}}<p class="quiet">There may be more. Say one word more, and I find the right one.</p>{{end}}
           {{else if .Found}}<p>What I found for “{{.Find}}” is somewhere else now.</p><form method="post" action="/find">{{template "keys" $}}<button class="soft" name="words" value="{{.Find}}">Look again</button></form>
           {{else if .Inside}}<p>{{if .Short}}I stopped after {{papers .Read}}. Nothing so far says “{{.Find}}”.{{else if .Read}}{{if eq .Read 1}}The one paper I could read does not say{{else}}None of the {{.Read}} papers I could read says{{end}} “{{.Find}}” on its first pages.{{else}}I found no paper I can read.{{end}}{{if .Unread}} {{papers .Unread}} I could not read, such as scans, so it may still be there.{{end}}</p>
-          {{else}}<p>No file in your {{$.Name}} is called “{{.Find}}”.</p>{{end}}
-          {{if and (not .Inside) (or .Hits (not .Found))}}<form method="post" action="/find">{{template "keys" $}}<input type="hidden" name="words" value="{{.Find}}"><button class="{{if .Hits}}plain{{else}}soft{{end}}" name="inside" value="1">Look inside the papers too</button></form>{{end}}
+          {{else if not .Short}}<p>No file in your {{$.Name}} is called “{{.Find}}”.</p>{{end}}
+          {{if and .Short (not .Inside)}}<p>You have so many files that I did not get through all of them. Windows can: press the Windows key, and write the name.</p>{{end}}
+          {{if and (not .Inside) (not .Newest) (or .Hits (not .Found))}}<form method="post" action="/find">{{template "keys" $}}<input type="hidden" name="words" value="{{.Find}}"><button class="{{if .Hits}}plain{{else}}soft{{end}}" name="inside" value="1">Look inside the papers too</button></form>{{end}}
         {{end}}
       {{end}}
       </article>{{end}}
@@ -128,12 +135,14 @@
 {{else if eq .Screen "did"}}
   <div class="scroll" id="scroll"><div class="paper" id="paper">
     <h1>What I did</h1>
-    {{if .Unread}}<div class="note bad"><p>I could not read what I wrote down about one of the times, so it is not here. Its files are where they were put.</p></div>{{end}}
-    {{if .Runs}}<p class="lead">Each time, newest first. You can put any file back, now or in a year.</p>
+    {{with .Was}}<div class="note"><p>{{shown .}}</p></div>{{end}}
+    {{if .Unread}}<div class="note bad"><p>I cannot read all that I wrote down, so one time or more is not here. Its files are safe: they are where I put them, in the folders of your {{.Name}}.</p></div>{{end}}
+    {{if .Runs}}<p class="lead">Each time, newest first. You can put any file back, now or in a year, as long as it is where I put it.</p>
     {{range .Runs}}<section class="run" id="r{{.ID}}"><h2>{{.When}}</h2>{{template "ran" (pair $ .)}}</section>{{end}}
-    {{else}}<p class="lead">Nothing yet. When I put files away, every one is written here.</p>{{end}}
+    {{if .Before}}<form method="post" action="/more">{{template "keys" .}}<button class="soft" name="list" value="runs">Show what was before that</button></form>{{end}}
+    {{else if not (or .Was .Unread)}}<p class="lead">Nothing yet. When I put files away, every one is written here.</p>{{end}}
     {{with .Talks}}<section class="earlier"><h2 class="big">Earlier talks</h2><ul class="talks">{{range .}}
-      <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{.Title}}</span><small>{{.When}}</small></button></form></li>{{end}}</ul></section>{{end}}
+      <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{shown .Title}}</span><small>{{.When}}</small></button></form></li>{{end}}</ul></section>{{end}}
   </div></div>
 {{else}}
   <div class="scroll" id="scroll"><div class="paper" id="paper">
@@ -147,26 +156,27 @@
     <div class="terms">
       <section><h2>It may</h2><ul>
         <li>{{template "tick"}}see the names of the files in {{.Name}}, and read the first pages of papers to tell what they are</li>
+        <li>{{template "tick"}}compare files that are equally large, to find the ones that are there twice</li>
         <li>{{template "tick"}}make folders inside {{.Name}}, and move files into them</li></ul></section>
       <section class="never"><h2>It never</h2><ul>
         <li>deletes a file, or writes over one</li>
         <li>touches anything outside {{.Name}}</li>
-        <li>starts a program</li>
+        <li>starts a program by itself</li>
         <li>sends anything out of this PC</li></ul></section>
     </div>
     {{with .Home}}<h2 class="big">On this PC</h2>
     <ul class="rules">
-      <li><span class="disc">{{icon "home"}}</span><span class="what"><strong>In the Start menu</strong><small>{{if .Kept}}To have Quilzo in the taskbar as well, press its picture there with the right button and choose “Pin to taskbar”. If you take Quilzo off this PC, what you made stays.{{else}}So you find Quilzo under Q, as any other program.{{end}}</small></span>
+      <li><span class="disc">{{icon "home"}}</span><span class="what"><strong>In the Start menu</strong><small>{{if .Kept}}To have Quilzo in the taskbar as well, press its picture there with the right button and choose “Pin to taskbar”. If you take Quilzo off this PC, what you made stays.{{if .Clears}} What we said, my list for putting files back and the connection to Cloudflare are deleted with it, so put back first what you want back.{{end}}{{else}}So you find Quilzo under Q, as any other program.{{end}}</small></span>
         {{if .Kept}}<form method="post" action="/gone">{{template "keys" $}}<button class="plain">Take Quilzo off</button></form>{{else}}<form method="post" action="/keep">{{template "keys" $}}<button class="soft">Put it there</button></form>{{end}}</li>
       <li><span class="disc">{{icon "schedule"}}</span><span class="what"><strong>Each evening at 7</strong><small>{{if $.Auto}}I put away what is older than a day, and tell you at the corner of the screen. You can put every one back.{{else}}I look, and tell you at the corner of the screen what could be put away. Nothing moves until you say yes.{{end}} If the PC is off, I do it when it is on again.</small></span>
         <form method="post" action="/evening">{{template "keys" $}}{{if not .Evenings}}<input type="hidden" name="on" value="1">{{end}}<button id="evening" class="switch" role="switch" aria-checked="{{.Evenings}}" aria-label="Each evening at 7"><i></i></button></form></li>
     </ul>{{end}}
     <h2 class="big">How it tells what goes where</h2>
-    <p class="lead">The first rule that fits decides. A file from the last day stays where it arrived.</p>
+    <p class="lead">The name of a file decides first, then the words inside it, and last what kind of file it is. A file from the last day stays where it arrived.</p>
     <ul class="rules">{{range .Rules}}
-      <li class="{{if not .On}}out{{end}}"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Name}}</strong><small>goes to {{.To}}{{if .Own}} · you taught me this{{end}}</small></span>
-        <form method="post" action="/rule">{{template "keys" $}}<input type="hidden" name="name" value="{{.Name}}">{{if .Own}}<button class="plain" aria-label="Forget the rule {{.Name}}">Forget it</button>{{else}}{{if not .On}}<input type="hidden" name="on" value="1">{{end}}<button id="{{id "sr" .Name}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Use the rule {{.Name}}"><i></i></button>{{end}}</form>
-        <details id="{{id "dr" .Name}}"><summary aria-label="What I look for: {{.Name}}">What I look for{{template "chev"}}</summary><p>{{if .Called}}In the name: {{range $i, $w := .Called}}{{if $i}}, {{end}}{{$w}}{{end}}.{{end}} {{if .Says}}Inside: {{range $i, $w := .Says}}{{if $i}}, {{end}}{{$w}}{{end}}.{{end}} {{.Kinds}}</p></details></li>{{end}}
+      <li class="{{if not .On}}out{{end}}"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Title}}</strong><small>goes to {{.To}}{{if .Own}} · you taught me this{{end}}</small></span>
+        <form method="post" action="/rule">{{template "keys" $}}<input type="hidden" name="name" value="{{.Name}}">{{if .Own}}<button class="plain" aria-label="Forget the rule {{.Title}}">Forget it</button>{{else}}{{if not .On}}<input type="hidden" name="on" value="1">{{end}}<button id="{{id "sr" .Name}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Use the rule {{.Title}}"><i></i></button>{{end}}</form>
+        <details id="{{id "dr" .Name}}"><summary aria-label="What I look for: {{.Title}}">What I look for{{template "chev"}}</summary><p>{{if .Called}}In the name: {{range $i, $w := .Called}}{{if $i}}, {{end}}{{$w}}{{end}}.{{end}} {{if .Says}}Inside: {{range $i, $w := .Says}}{{if $i}}, {{end}}{{$w}}{{end}}.{{end}} {{.Kinds}}</p></details></li>{{end}}
     </ul>
   </div></div>
 {{end}}
@@ -174,40 +184,41 @@
 </body>
 </html>
 {{define "unsure"}}{{$ := .Page}}{{with .It}}{{$to := .PutTo}}
-  {{if .Put}}<div class="note good"><p>“{{.Put}}” goes to <strong>{{.To}}</strong> when you press “Put away”.</p>
+  {{if .Put}}<div class="note good"><p>“{{shown .Put}}” goes to <strong>{{.To}}</strong> in your {{$.Name}} when you press “Put away”.</p>
     {{if .Learned}}<p>Next time too, when the name says “{{.Learned}}”.</p>{{end}}{{if .Words}}<p>Next time too, when the name says:</p><div class="asks">{{range .Words}}<form method="post" action="/learn">{{template "keys" $}}<input type="hidden" name="folder" value="{{$to}}"><button class="soft" name="word" value="{{.}}">{{.}}</button></form>{{end}}</div>{{end}}</div>{{end}}
   {{if .End}}<h3>That was the last one.</h3>
     {{if .Count}}<div class="acts"><form method="post" action="/do">{{template "keys" $}}<button class="do">Put away {{files .Count}}</button></form></div>{{end}}
   {{else}}<h3>Where does this one belong? <span class="quiet">{{.N}} of {{.Of}}</span></h3>
-    <div class="one"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Name}}</strong><small>{{.Kind}} · {{.When}} · {{.Size}}</small></span>
+    <div class="one"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{shown .Name}}</strong><small>{{if .Gone}}it is no longer there{{else}}{{.Kind}} · {{.When}} · {{.Size}}{{end}}</small></span>
       {{if .Picture}}<img src="/peek?name={{.Name}}" alt="The picture in the file">{{end}}
-      {{with .Begins}}<p class="begins">It begins: “{{.}}”</p>{{end}}</div>
-    <div class="places">{{$n := .Name}}{{range .Folders}}<form method="post" action="/put">{{template "keys" $}}<input type="hidden" name="name" value="{{$n}}"><button class="place" name="folder" value="{{.}}">{{place .}}</button></form>{{end}}</div>
-    <form class="other" method="post" action="/put">{{template "keys" $}}<input type="hidden" name="name" value="{{.Name}}"><label for="other">Somewhere else</label><input id="other" name="folder" type="text" autocomplete="off" maxlength="80" placeholder="A new folder’s name" required><button class="soft">Put it there</button></form>
-    <div class="acts"><form method="post" action="/skip">{{template "keys" $}}<button class="plain" name="name" value="{{.Name}}">Leave it here</button></form></div>{{end}}
+      {{with .Begins}}<p class="begins">It begins: “{{shown .}}”</p>{{end}}</div>
+    {{if not .Gone}}<div class="places">{{$n := .Name}}{{range .Folders}}<form method="post" action="/put">{{template "keys" $}}<input type="hidden" name="name" value="{{$n}}"><button class="place" name="folder" value="{{.}}">{{place .}}</button></form>{{end}}</div>
+    <form class="other" method="post" action="/put">{{template "keys" $}}<input type="hidden" name="name" value="{{.Name}}"><label for="other">Somewhere else</label><input id="other" name="folder" type="text" autocomplete="off" maxlength="80" placeholder="A new folder’s name" required><button class="soft">Put it there</button></form>{{end}}
+    <div class="acts"><form method="post" action="/skip">{{template "keys" $}}<button class="plain" name="name" value="{{.Name}}">{{if .Gone}}Go on{{else}}Leave it here{{end}}</button></form></div>{{end}}
 {{end}}{{end}}
 {{define "done"}}{{$ := .Page}}{{$t := .It}}{{with $t.Done}}
-  {{if eq $t.Card "cut"}}<h3>The PC stopped while I was at it.</h3><p>I looked at every file again: {{files .Put}} {{if eq .Put 1}}is{{else}}are{{end}} put away, and {{files (add .Stay .Back)}} {{if eq (add .Stay .Back) 1}}is{{else}}are{{end}} where {{if eq (add .Stay .Back) 1}}it was{{else}}they were{{end}}.</p>
+  {{if eq $t.Card "cut"}}<h3>The last time I was stopped in the middle.</h3><p>I looked at every file again: {{files .Put}} {{if eq .Put 1}}is{{else}}are{{end}} put away, and {{files (add .Stay .Back)}} {{if eq (add .Stay .Back) 1}}is{{else}}are{{end}} where {{if eq (add .Stay .Back) 1}}it was{{else}}they were{{end}}.</p>{{template "gone" .}}
     <div class="acts">{{if $t.Last}}<form method="post" action="/look">{{template "keys" $}}<button class="do">Go on</button></form>{{end}}{{if .Put}}<form method="post" action="/back">{{template "keys" $}}<button class="soft" name="run" value="{{.ID}}">Put {{if eq .Put 1}}it{{else}}the {{.Put}}{{end}} back</button></form>{{end}}</div>
-  {{else if $t.One}}<h3>“{{.One}}” is back where it was.</h3>
-  {{else if eq $t.Card "back"}}<h3>{{if .Put}}{{files .Back}} {{if eq .Back 1}}is{{else}}are{{end}} back where {{if eq .Back 1}}it was{{else}}they were{{end}}. {{files .Put}} could not be put back.{{else}}{{if eq .Back 1}}It is back where it was.{{else}}All {{.Back}} are back where they were.{{end}}{{end}}</h3>{{template "ran" (pair $ .)}}
+  {{else if $t.One}}<h3>“{{shown .One}}” is back{{if .OneNow}}, and is called “{{shown .OneNow}}” now: another file has its old name.{{else}} where it was.{{end}}</h3>
+  {{else if eq $t.Card "back"}}<h3>{{if .Put}}{{files .Back}} {{if eq .Back 1}}is{{else}}are{{end}} back where {{if eq .Back 1}}it was{{else}}they were{{end}}. {{files .Put}} could not be put back.{{else}}{{if eq .Back 1}}It is back where it was.{{else}}All {{.Back}} are back where they were.{{end}}{{end}}{{if .Renamed}} {{files .Renamed}} {{if eq .Renamed 1}}has{{else}}have{{end}} a new name, because another file has the old one.{{end}}</h3>{{template "ran" (pair $ .)}}
+    {{with $.Home}}{{if and $t.Last $.Auto .Evenings}}<div class="note"><p>Each evening at 7 I put files away by myself, and then these too. Shall I stop doing that?</p><form method="post" action="/evening">{{template "keys" $}}<button class="soft">Yes, not in the evening any more</button></form></div>{{end}}{{end}}
   {{else}}<h3>{{if .Put}}Done. {{files .Put}} {{if eq .Put 1}}is{{else}}are{{end}} put away.{{if not (or .Lost .Missed)}} None is missing.{{end}}{{else if .Back}}These files are back where they were.{{else}}No file was moved.{{end}}</h3>{{template "ran" (pair $ .)}}
     {{if .LeftN}}<details id="{{id "left" .ID}}" class="why"><summary>{{files .LeftN}} stayed where {{if eq .LeftN 1}}it is{{else}}they are{{end}}{{template "chev"}}</summary>
-      {{range .Left}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{.}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{end}}</details>{{end}}
+      {{range .Left}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{end}}</details>{{end}}
     {{if and .Unknown $t.Last}}<div class="note"><p>I could not tell what <strong>{{files .Unknown}}</strong> {{if eq .Unknown 1}}is, so it stays{{else}}are, so they stay{{end}}.</p>
       <form method="post" action="/unsure">{{template "keys" $}}<button class="soft">{{if eq .Unknown 1}}Look at it with me{{else}}Go through them with me{{end}}</button></form></div>{{end}}
     {{if $t.Offer}}<div class="note"><p>Next time, shall I do this without asking first? You can always put files back.</p><form method="post" action="/auto">{{template "keys" $}}<button class="soft" name="on" value="1">Yes, from now on</button></form></div>{{end}}
     {{with $.Home}}{{if and $t.Last $.Auto (not .Evenings)}}<div class="note"><p>Shall I do this each evening at 7 by myself? I tell you what I did, and you can put every one back.</p><form method="post" action="/evening">{{template "keys" $}}<button class="soft" name="on" value="1">Yes, each evening</button></form></div>{{end}}{{end}}
   {{end}}
 {{end}}{{end}}
-{{define "ran"}}{{$ := .Page}}{{with .It}}
-  {{if .Gone}}<div class="note bad"><p>{{files (len .Gone)}} {{if eq (len .Gone) 1}}is{{else}}are{{end}} no longer where I put {{if eq (len .Gone) 1}}it{{else}}them{{end}}. Somebody moved or renamed {{if eq (len .Gone) 1}}it{{else}}them{{end}} since:</p><ul class="names">{{range .Gone}}<li><b>{{.}}</b></li>{{end}}</ul></div>{{end}}
-  {{range .Stays}}<div class="note"><p>{{len .Names | add .More | files}} stayed: {{.Why}}.</p><ul class="names">{{range .Names}}<li><b>{{.}}</b></li>{{end}}</ul></div>{{end}}
+{{define "gone"}}{{if .Gone}}<div class="note bad"><p>{{files (len .Gone)}} {{if eq (len .Gone) 1}}is{{else}}are{{end}} no longer where I put {{if eq (len .Gone) 1}}it{{else}}them{{end}}. Somebody moved, renamed or deleted {{if eq (len .Gone) 1}}it{{else}}them{{end}} since:</p><ul class="names">{{range .Gone}}<li><b>{{shown .}}</b></li>{{end}}</ul></div>{{end}}{{end}}
+{{define "ran"}}{{$ := .Page}}{{with .It}}{{template "gone" .}}
+  {{range .Stays}}<div class="note"><p>{{len .Names | add .More | files}} stayed: {{shown .Why}}.</p><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul></div>{{end}}
   <ul class="groups">{{$run := .ID}}{{range .Groups}}
-    <li class="group"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Folder}}</strong></span>
-      {{if .Count}}<form method="post" action="/folder">{{template "keys" $}}<button class="plain" name="name" value="{{.Folder}}" aria-label="Open the folder {{.Folder}}">Open</button></form>{{end}}
-      <details id="{{id $run .Folder}}"><summary aria-label="See {{.Folder}}, {{files .Count}}"><span class="quiet">{{if .Count}}{{files .Count}}{{else}}all back{{end}}</span>See them{{template "chev"}}</summary><ul class="names">{{range .Files}}
-        <li><span><b>{{base .To}}</b><small>{{if .Moved}}{{with .Said}}{{.}}{{end}}{{else}}back where it was{{with .Said}}; {{.}}{{end}}{{end}}</small></span>{{if .Moved}}<form method="post" action="/back">{{template "keys" $}}<input type="hidden" name="run" value="{{$run}}"><button class="plain" name="n" value="{{.N}}" aria-label="Put {{base .To}} back">Put it back</button></form>{{end}}</li>{{end}}
+    <li class="group"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{shown .Folder}}</strong></span>
+      {{if .Count}}<form method="post" action="/folder">{{template "keys" $}}<button class="plain" name="name" value="{{.Folder}}" aria-label="Open the folder {{shown .Folder}}">Open</button></form>{{end}}
+      <details id="{{id $run .Folder}}"><summary aria-label="See {{shown .Folder}}, {{files .Count}}"><span class="quiet">{{if .Count}}{{files .Count}}{{else}}all back{{end}}</span>See them{{template "chev"}}</summary><ul class="names">{{range .Files}}
+        <li><span><b>{{shown (base .To)}}</b><small>{{if .Moved}}{{with .Said}}{{shown .}}{{end}}{{else}}back where it was{{with .Said}}; {{shown .}}{{end}}{{end}}</small></span>{{if .Moved}}<form method="post" action="/back">{{template "keys" $}}<input type="hidden" name="run" value="{{$run}}"><button class="plain" name="n" value="{{.N}}" aria-label="Put {{shown (base .To)}} back">Put it back</button></form>{{end}}</li>{{end}}
         {{if .More}}<li>{{template "more" (pair $ (list (id $run .Folder) .More))}}</li>{{end}}</ul></details></li>{{end}}
   </ul>
   {{if .Put}}<div class="acts"><form method="post" action="/folder">{{template "keys" $}}<button class="soft" name="name" value="{{.Folder}}">Open the folder</button></form>

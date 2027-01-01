@@ -108,9 +108,15 @@ func evening(o desk.Options) error {
 func tell(d *desk.Desk) {
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer stop()
-	if title, text := d.Evening(ctx); title != "" {
-		_ = winshell.Tell(called(), winshell.Notice{Title: title, Text: text, Link: didLink, Button: "See what I did"})
+	title, text, did := d.Evening(ctx)
+	if title == "" {
+		return
 	}
+	n := winshell.Notice{Title: title, Text: text, Link: talkLink, Button: "Open Quilzo"}
+	if did {
+		n.Link, n.Button = didLink, "See what I did"
+	}
+	_ = winshell.Tell(called(), n)
 }
 
 func run() error {
@@ -134,6 +140,9 @@ func run() error {
 	case toFinish:
 		return finish(h, at.state, at.work)
 	case toEvening:
+		if !at.trial {
+			h.goOn()
+		}
 	case toLook:
 		came.closed()
 		return nil

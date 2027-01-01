@@ -10,16 +10,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // house is a computer that keeps Quilzo, for a test.
 type house struct {
-	kept, eve bool
-	asked     int
-	err       error
+	kept, eve, clears bool
+	asked             int
+	err               error
 }
 
 func (h *house) Kept() bool     { return h.kept }
+func (h *house) Clears() bool   { return h.clears }
 func (h *house) Keep() error    { h.kept = h.err == nil; return h.err }
 func (h *house) Evenings() bool { h.asked++; return h.eve }
 func (h *house) SetEvenings(on bool) error {
@@ -33,7 +35,7 @@ func (h *house) Leave() error { h.kept, h.eve = false, false; return h.err }
 func TestAnEveningWithNobodyThere(t *testing.T) {
 	p := seated(t)
 	before := tree(t, p.d.folder.Dir())
-	title, text := p.d.Evening(context.Background())
+	title, text, _ := p.d.Evening(context.Background())
 	if title != "10 files could be put away" || !strings.Contains(text, "Nothing has moved") {
 		t.Errorf("it says %q, %q", title, text)
 	}
@@ -41,11 +43,11 @@ func TestAnEveningWithNobodyThere(t *testing.T) {
 		t.Fatal("files were moved though the person wants to be asked")
 	}
 	p.d.set.Auto = true
-	if title, text = p.d.Evening(context.Background()); title != "10 files are put away" || text != "Every one can be put back." {
+	if title, text, _ = p.d.Evening(context.Background()); title != "10 files are put away" || text != "Every one can be put back." {
 		t.Errorf("it says %q, %q", title, text)
 	}
 	p.go_("/did").sees(", by myself")
-	if title, _ = p.d.Evening(context.Background()); title != "" {
+	if title, _, _ = p.d.Evening(context.Background()); title != "" {
 		t.Errorf("there is nothing to do and it says %q", title)
 	}
 	p.press("Put these 10 back")
@@ -55,17 +57,18 @@ func TestAnEveningWithNobodyThere(t *testing.T) {
 }
 
 func TestAnEveningNeverComesBetween(t *testing.T) {
+	defer func(d time.Duration) { patience = d }(patience)
+	patience = 50 * time.Millisecond
 	p := seated(t)
 	p.d.set.Auto = true
 	for name, set := range map[string]func(){
-		"on hold":     func() { p.d.set.Off = true },
-		"a list open": func() { p.d.plan = &plan{} },
-		"at work":     func() { p.d.work = &work{stop: func() {}} },
+		"on hold": func() { p.d.set.Off = true },
+		"at work": func() { p.d.work = &work{stop: func() {}} },
 	} {
 		p.d.mu.Lock()
 		set()
 		p.d.mu.Unlock()
-		if title, _ := p.d.Evening(context.Background()); title != "" || p.moved() {
+		if title, _, _ := p.d.Evening(context.Background()); title != "" || p.moved() {
 			t.Errorf("%s: it worked all the same: %q", name, title)
 		}
 		p.d.mu.Lock()
@@ -74,7 +77,7 @@ func TestAnEveningNeverComesBetween(t *testing.T) {
 	}
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
-	if title, _ := p.d.Evening(stopped); title != "" || p.moved() {
+	if title, _, _ := p.d.Evening(stopped); title != "" || p.moved() {
 		t.Errorf("it was stopped and says %q", title)
 	}
 }
@@ -87,13 +90,41 @@ func TestAnEveningWithTheWindowOpenIsTold(t *testing.T) {
 	p.go_("/").sees("It is evening, so I put your Downloads in order.", "Done. 10 files are put away.")
 }
 
+// TestAnEveningThatWasMissed is a PC that was off at seven. It is not evening
+// when the work is done then.
+func TestAnEveningThatWasMissed(t *testing.T) {
+	p := seated(t)
+	p.d.set.Auto = true
+	p.d.o.Now = func() time.Time { return now.Add(14 * time.Hour) }
+	p.say("hello")
+	if _, _, did := p.d.Evening(context.Background()); !did {
+		t.Fatal("nothing was done")
+	}
+	p.go_("/").sees("I could not do it last evening, so now I put your Downloads in order.").misses("It is evening")
+}
+
+// TestAnEveningWhenTheWindowCloses says nothing at the corner of the screen of
+// a program that is going.
+func TestAnEveningWhenTheWindowCloses(t *testing.T) {
+	p := seated(t)
+	p.d.set.Auto = true
+	if err := p.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if title, text, did := p.d.Evening(context.Background()); title != "" || did {
+		t.Errorf("it says %q, %q", title, text)
+	}
+}
+
 func TestAnEveningSaysWhatWentWrong(t *testing.T) {
 	p := seated(t)
 	if err := os.Rename(p.d.folder.Dir(), filepath.Join(filepath.Dir(p.d.folder.Dir()), "Elsewhere")); err != nil {
 		t.Skip(err)
 	}
-	title, text := p.d.Evening(context.Background())
-	t.Log(title, text)
+	title, text, _ := p.d.Evening(context.Background())
+	if title != "I cannot get at your Downloads" || text != "The reason: the folder is not there. If it is on another disk, put that in and try again." {
+		t.Errorf("it says %q, %q", title, text)
+	}
 	if p.d.work != nil {
 		t.Error("it is still at work")
 	}
@@ -110,7 +141,10 @@ func TestQuilzoIsKeptWhereItIsAskedTo(t *testing.T) {
 		t.Fatal("the switch did nothing")
 	}
 	p.sees("It works when you ask it to, and each evening at 7.")
-	p.press("Take Quilzo off").sees("So you find Quilzo under Q")
+	const goes = "my list for putting files back and the connection to Cloudflare are deleted with it"
+	p.sees("what you made stays.").misses(goes)
+	h.clears = true // as where the Microsoft Store put it
+	p.go_("/sorter").sees(goes).press("Take Quilzo off").sees("So you find Quilzo under Q")
 	if h.eve || h.kept {
 		t.Error("something stayed")
 	}

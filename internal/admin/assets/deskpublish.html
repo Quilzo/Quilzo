@@ -24,6 +24,8 @@
 {{end}}{{end}}{{end}}
 {{if .BrokenLinks}}<div class="card warn"><p><strong>The menu leads to a page that is not there.</strong> People who press it see an empty page.</p>
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul><p><a href="/structure">Mend the menu</a></p></div>{{end}}
+{{if .DeadEnds}}<div class="card warn"><p><strong>Something leads to a page that you took away.</strong> People who press it find nothing.</p>
+  <ul>{{range .DeadEnds}}<li>{{with .Words}}“{{.}}” on {{end}}<a href="/change?page={{.Page}}">{{pageSaid .Page}}</a></li>{{end}}</ul></div>{{end}}
 {{if .Expired}}<div class="card warn"><p><strong>These pages are past the day they stop being shown.</strong></p>
   <ul>{{range .Expired}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .Unmarked}}<div class="card warn"><p><strong>Nothing says who wrote these pages, you or an assistant.</strong> Read them before other people do.</p>

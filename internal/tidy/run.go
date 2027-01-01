@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,10 @@ var ErrBusy = errors.New("this folder is being put in order right now")
 // alone keeps two runs from working in one folder, in this program or in
 // another. The lock goes when the program does, however it ends.
 func (f *Folder) alone() (func(), error) {
+	// It is made anew where a program that cleans up took it.
+	if err := os.MkdirAll(f.log, 0o700); err != nil {
+		return nil, err
+	}
 	l, err := os.OpenFile(filepath.Join(f.log, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -34,6 +39,14 @@ func (f *Folder) alone() (func(), error) {
 			err = ErrBusy
 		}
 		return nil, err
+	}
+	// A log that was being written when the power went lies there under a name
+	// of its own. Nobody writes one now.
+	es, _ := os.ReadDir(f.log)
+	for _, e := range es {
+		if strings.HasPrefix(e.Name(), ".") {
+			_ = os.Remove(filepath.Join(f.log, e.Name()))
+		}
 	}
 	return func() { atomicfile.UnlockFile(l); l.Close() }, nil
 }
@@ -55,14 +68,21 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 		return nil, err
 	}
 	defer free()
-	if err := f.settle(); err != nil {
-		return nil, err
-	}
-	f.keepSpare()
+	// What cannot be settled now, such as a log another program holds, is the
+	// next time, and stands in nobody's way.
+	runs, _, _ := f.settled()
 	if len(p.Moves) == 0 {
-		return &Run{Dir: f.dir, At: now, By: by, Seen: p.Seen, Left: p.Left}, nil
+		return &Run{Dir: f.dir, At: now, By: by, Seen: p.Seen}, nil
 	}
-	r, w, err := f.begin(p, by, now)
+	// Without room for it, what is moved now could not be put back.
+	if err := f.keepSpare(); err != nil && isFull(err) {
+		return nil, fmt.Errorf("nothing was moved, because there is no room left to write it down: %w", err)
+	}
+	seq := 1
+	for _, r := range runs {
+		seq = max(seq, r.Seq+1)
+	}
+	r, w, err := f.begin(p, by, seq, now)
 	if err != nil {
 		return nil, fmt.Errorf("nothing was moved, because it could not be written down first: %w", err)
 	}
@@ -70,7 +90,9 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 	for i := range r.Moves {
 		m := r.Moves[i].Move
 		l := line{Is: string(Stayed), N: i + 1}
-		if ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			l.Said = "there was no time left for it, so its turn comes the next time"
+		} else if ctx.Err() != nil {
 			l.Said = "you stopped it before this one"
 		} else if l.Said, err = f.move(r, w, m); err != nil {
 			return r, err
@@ -88,7 +110,7 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 
 // move moves one file, or says why it stays. An error stops the run.
 func (f *Folder) move(r *Run, w *os.File, m Move) (stays string, err error) {
-	fi, err := f.root.Lstat(m.From)
+	fi, err := f.Lstat(m.From)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "it is no longer there", nil
@@ -144,34 +166,33 @@ func (f *Folder) rename(from, to string, want *Move) string {
 	case errors.Is(err, fs.ErrPermission):
 		return "Windows does not let me move it"
 	}
-	return "it could not be moved: " + err.Error()
+	var link *os.LinkError
+	if errors.As(err, &link) {
+		err = link.Err // without the two long names, which are on the screen
+	}
+	return "it could not be moved, and the computer says why: " + strings.TrimSuffix(err.Error(), ".")
 }
 
 func (f *Folder) full(name string) string { return filepath.Join(f.dir, filepath.FromSlash(name)) }
 
 // is reports whether the file of a move lies at a name.
 func (f *Folder) is(name string, m Move) bool {
-	fi, err := f.root.Lstat(name)
+	fi, err := f.Lstat(name)
 	return err == nil && same(fi, m.Size, m.Mod)
 }
 
 // lies reports whether any file lies at a name.
 func (f *Folder) lies(name string) bool {
-	fi, err := f.root.Lstat(name)
+	fi, err := f.Lstat(name)
 	return err == nil && fi.Mode().IsRegular()
 }
 
-// settle finishes what a power cut or a crash left open: for each move
+// settled finishes what a power cut or a crash left open: for each move
 // written down and not known to be done, it looks where the file is, and
-// writes that down.
-func (f *Folder) settle() error {
-	_, err := f.settled()
-	return err
-}
-
-// settled is settle, and gives the runs that had been cut off.
-func (f *Folder) settled() (cut []*Run, err error) {
-	runs, _ := f.Runs() // one that cannot be read is told by Runs, and holds up no other
+// writes that down. It gives all runs, and those that had been cut off. One
+// that cannot be finished holds up no other.
+func (f *Folder) settled() (runs, cut []*Run, err error) {
+	runs, _ = f.Runs() // one that cannot be read is told by Runs
 	for _, r := range runs {
 		var lines []line
 		for _, d := range r.Moves {
@@ -196,8 +217,9 @@ func (f *Folder) settled() (cut []*Run, err error) {
 			case a && b && f.oneFile(old, dest):
 				// Where a move is a second name and then the first one's
 				// end, the power went between the two.
-				if err := f.root.Remove(old); err != nil {
-					return cut, err
+				if e := f.root.Remove(old); e != nil {
+					err = errors.Join(err, e)
+					continue
 				}
 				l = line{N: d.N, Is: string(there), To: dest}
 			case a:
@@ -216,16 +238,16 @@ func (f *Folder) settled() (cut []*Run, err error) {
 			continue
 		}
 		cut = append(cut, r)
-		w, err := f.reopen(r.ID)
-		if err != nil {
-			return cut, err
+		w, e := f.reopen(r.ID)
+		if e != nil {
+			err = errors.Join(err, e)
+			continue
 		}
-		err = errors.Join(f.add(r, w, lines...), f.end(r, w), w.Close())
-		if err != nil {
-			return cut, err
-		}
+		e = f.add(r, w, lines...)
+		f.sweep(r, runs)
+		err = errors.Join(err, e, f.end(r, w), w.Close())
 	}
-	return cut, nil
+	return runs, cut, err
 }
 
 // reopen opens a run's log to add to it. The new lines start on a line of
@@ -252,7 +274,8 @@ func (f *Folder) Settle() ([]*Run, error) {
 		return nil, err
 	}
 	defer free()
-	return f.settled()
+	_, cut, err := f.settled()
+	return cut, err
 }
 
 // Undo puts files of a run back where they were: those with the given
@@ -265,12 +288,14 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 		return nil, err
 	}
 	defer free()
-	if err := f.settle(); err != nil {
-		return nil, err
-	}
+	runs, _, unsettled := f.settled()
 	r, err := f.read(id)
 	if err != nil {
 		return nil, err
+	}
+	// Where its files are could not be written down, as on a full disk.
+	if unsettled != nil && r.Count(Waiting)+r.Count(Going) > 0 {
+		return nil, unsettled
 	}
 	if fold(r.Dir) != fold(f.dir) {
 		return nil, errors.New("this run was in another folder")
@@ -301,22 +326,24 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 		if d.State != Moved || len(only) > 0 && !only[d.N] {
 			continue
 		}
-		fi, err := f.root.Lstat(d.To)
-		if err != nil || !fi.Mode().IsRegular() {
+		if !f.lies(d.To) {
 			// It may be back when its folder has its name again or its disk is
 			// in, so it is not given up.
 			lines = append(lines, line{N: d.N, Is: string(Moved), Said: "not put back: it is no longer where I put it"})
 			continue
 		}
 		to := d.From
-		for n := 2; ; n++ {
+		for n := 2; n <= 1000; n++ {
 			if _, err := f.root.Lstat(to); errors.Is(err, fs.ErrNotExist) && !taken[fold(to)] {
 				break
 			}
-			if n > 1000 {
-				return nil, fmt.Errorf("there are a thousand files called %q", d.From)
+			if to = numbered(d.From, n); n == 1000 {
+				to = ""
 			}
-			to = numbered(d.From, n)
+		}
+		if to == "" { // and the others go back all the same
+			lines = append(lines, line{N: d.N, Is: string(Moved), Said: "not put back: there are a thousand files of its name"})
+			continue
 		}
 		taken[fold(to)] = true
 		lines = append(lines, line{N: d.N, Is: string(Going), To: to})
@@ -352,12 +379,31 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 			return r, err
 		}
 	}
-	// The folders this run made go when nothing is left in them. Remove
-	// takes no folder with something inside, whatever it is.
-	for i := len(r.Made) - 1; i >= 0; i-- {
-		if fi, err := f.root.Lstat(r.Made[i]); err == nil && fi.IsDir() {
-			_ = f.root.Remove(r.Made[i])
+	f.sweep(r, runs)
+	return r, f.end(r, w)
+}
+
+// sweep takes away the folders a run put files into, when nothing is left in
+// them and this program made them, in this run or in another. Remove takes no
+// folder with something inside, whatever it is.
+func (f *Folder) sweep(r *Run, runs []*Run) {
+	made := map[string]bool{}
+	for _, one := range append(runs, r) {
+		for _, d := range one.Made {
+			made[d] = true
 		}
 	}
-	return r, f.end(r, w)
+	at := slices.Clone(r.Made)
+	for _, d := range r.Moves {
+		for dir := path.Dir(d.To); dir != "." && dir != "/"; dir = path.Dir(dir) {
+			at = append(at, dir)
+		}
+	}
+	slices.Sort(at)
+	at = slices.Compact(at)
+	for i := len(at) - 1; i >= 0; i-- { // what is inside another comes after it
+		if fi, err := f.root.Lstat(at[i]); err == nil && fi.IsDir() && made[at[i]] {
+			_ = f.root.Remove(at[i])
+		}
+	}
 }

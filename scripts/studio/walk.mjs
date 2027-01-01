@@ -141,7 +141,8 @@ const focusOn = async (name, most = 160) => {
   throw new Error(`the keyboard did not reach "${name}" on ${await js("location.pathname")}`);
 };
 
-const title = { restaurant: "A café, restaurant or bar", business: "A business", app: "An app people sign in to" }[kind] || kind;
+const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "A portfolio",
+  community: "A charity, club or community group", event: "An event" }[kind] || kind;
 try {
   await size(1180, 800); await look("light");
   // From the first screen to a published web app.

@@ -33,7 +33,8 @@ const maxPart = 256 << 20
 
 // fromZip takes the studio out of the zip this program was opened in, when
 // that is still in the Downloads folder under its name and holds this very
-// program. It gives where it lies then.
+// program, or in a folder there: Quilzo puts zips into one, its own too. It
+// gives where the studio lies then.
 func fromZip(self, temp, downloads, to string) (string, error) {
 	rel, err := filepath.Rel(temp, self)
 	if err != nil || !filepath.IsLocal(rel) {
@@ -43,7 +44,24 @@ func fromZip(self, temp, downloads, to string) (string, error) {
 	if m == nil || strings.ContainsAny(m[1], `/\:`) {
 		return "", errors.New("it was not opened in a zip folder")
 	}
-	z, err := zip.OpenReader(filepath.Join(downloads, m[1]))
+	at, err := outOfZip(filepath.Join(downloads, m[1]), self, to)
+	if err == nil {
+		return at, nil
+	}
+	es, _ := os.ReadDir(downloads)
+	for _, e := range es {
+		if !e.IsDir() {
+			continue
+		}
+		if at, err := outOfZip(filepath.Join(downloads, e.Name(), m[1]), self, to); err == nil {
+			return at, nil
+		}
+	}
+	return "", err
+}
+
+func outOfZip(name, self, to string) (string, error) {
+	z, err := zip.OpenReader(name)
 	if err != nil {
 		return "", err
 	}

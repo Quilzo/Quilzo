@@ -170,9 +170,11 @@ Use only pictures that you may use: your own, or ones whose owner allows it.
 Every version that you published is kept.
 
 1. Open **Publish**, then **Go back**.
-2. Find the version by its date and press **Go back to this one**.
+2. Find the version by its name and its date, and press **Go back to this one**.
 
-Nothing is lost by that. The version you left stays in the list too.
+Its pages come back, and its name, its menus and its look with them. Nothing that you published
+is lost by that: the version you left stays in the list too. Changes that you have not published
+are not in the list, so press **Publish** first if you may want them again.
 
 Is your web app online, and does it go there by itself when you publish? Then this changes
 what other people see as well, and the page tells you so before you press. To change only

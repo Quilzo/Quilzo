@@ -63,9 +63,11 @@ const (
 
 // launcherFor is the assistant whose button belongs on the page at path,
 // if any. Not on the conversation pages themselves, and not on a static
-// copy, which has no server to hold a conversation with.
+// copy, which has no server to hold a conversation with, unless it is the
+// finished pages with a chatbot that needs none.
 func (st *Site) launcherFor(r *http.Request, path string) (assistant.Assistant, bool) {
-	if st.Assistants == nil || st.Assistants.Set == nil || r.Header.Get(CopyHeader) != "" ||
+	if st.Assistants == nil || st.Assistants.Set == nil ||
+		r.Header.Get(CopyHeader) != "" && (!st.FilesOnly || st.Letterbox == nil) ||
 		strings.HasPrefix(path, "/ask/") {
 		return assistant.Assistant{}, false
 	}
@@ -92,8 +94,10 @@ func launcherTag(a assistant.Assistant, path string) string {
 	return hex.EncodeToString(sum[:6])
 }
 
-// launcherMarkup is the button, and the script that makes it open a panel.
-func launcherMarkup(a assistant.Assistant, path string) string {
+// launcherMarkup is the button, and the script that makes it open a panel. On
+// a copy it is a link to the chatbot's own page: the address of the page in
+// the panel is another page there, which may not be framed.
+func launcherMarkup(a assistant.Assistant, path string, copied bool) string {
 	l := a.Launcher.Normalised()
 	e := html.EscapeString
 	var b strings.Builder
@@ -113,7 +117,10 @@ func launcherMarkup(a assistant.Assistant, path string) string {
 	if l.Style != "bubble" {
 		b.WriteString(`<span>` + label + `</span>`)
 	}
-	b.WriteString("</a></div>\n<script>" + agentJS + "</script>\n")
+	b.WriteString("</a></div>\n")
+	if !copied {
+		b.WriteString("<script>" + agentJS + "</script>\n")
+	}
 	return b.String()
 }
 
