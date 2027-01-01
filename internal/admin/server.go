@@ -4438,7 +4438,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	if s.Desk != nil && draft != "" {
 		pages := site.PagesOf(s.Store, draft)
-		data["Nowhere"], data["Samples"] = leadNowhere(pages), samplesOn(pages)
+		data["Nowhere"], data["Samples"], data["Stop"] = leadNowhere(pages), samplesOn(pages), s.stopsFor(draft, stale, broken)
 	}
 	if problem != "" {
 		data["Error"] = problem
@@ -4799,6 +4799,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Desk != nil && refusal.page == "review.html" {
 			refusal.data["Error"] = errReadFirst
+		}
+		if s.Desk != nil && refusal.page != "review.html" {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, errMendFirst)
+			return
 		}
 		s.showRefusal(w, r, refusal, nil)
 		return

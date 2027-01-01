@@ -72,7 +72,7 @@ func (s *Server) shownIn(commit string, ids []string) []string {
 	}
 	for name, body := range pages {
 		if holds(body) {
-			out = append(out, wordsOf(name))
+			out = append(out, calledIn(pages, name))
 		}
 	}
 	if c, err := s.Store.GetCommit(commit); err == nil && c.Tree != "" && s.Records != nil {

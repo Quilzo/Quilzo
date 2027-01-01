@@ -7,7 +7,7 @@
   <input type="hidden" name="key" value="{{.Key}}">
   <label for="s-{{.ID}}">{{.Label}}</label>
   {{if .Choices}}{{$now := .Value}}<select id="s-{{.ID}}" name="value" aria-describedby="s-{{.ID}}-help">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $now}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-  {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}>{{end}}
+  {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}{{if .Among}} list="s-{{.ID}}-list"{{end}}>{{if .Among}}<datalist id="s-{{.ID}}-list">{{range .Among}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}{{end}}
   <p class="hint" id="s-{{.ID}}-help">{{.Help}}</p>
   <p><button type="submit" class="btn-tonal">Save<span class="visually-hidden">: {{.Label}}</span></button></p>
 </form>{{end}}
