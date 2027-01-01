@@ -26,11 +26,19 @@ type finishedSite struct {
 	// look was changed after that, and is not published yet.
 	Commit    string
 	LookWaits bool
+	// Box is what of them writes to the letterbox.
+	Box boxSet
 }
 
 var errNothingPublished = errors.New("nothing is published yet. Press Publish first: only what is published goes online")
 
 func finishSite(root, templates, at string) (*finishedSite, error) {
+	return finishSiteWith(root, templates, at, nil)
+}
+
+// finishSiteWith makes them with forms and a calendar that write to box, or
+// without where it is nil.
+func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishedSite, error) {
 	s, err := open(root)
 	if err != nil {
 		return nil, err
@@ -47,6 +55,7 @@ func finishSite(root, templates, at string) (*finishedSite, error) {
 	if err != nil {
 		return nil, err
 	}
+	st.Letterbox = box
 	// What the running site has besides: where moved pages went, when each one
 	// was last changed, and which pages are other versions of a page.
 	if st.Redirects, err = servedRedirects(root, ""); err != nil {

@@ -1,8 +1,8 @@
 Installing Quilzo
 *****************
 
-Quilzo is a program for Windows 10 and 11, 64-bit, for one person on their own
-computer.  There is no program for a Mac, for Linux or for a phone.
+Quilzo is a program for Windows 11, and Windows 10 from version 1809 (autumn
+2018), 64-bit, for one person on their own computer.  There is no program for a Mac, for Linux or for a phone.
 
 The versions before 0.5.0 are no longer offered.
 
@@ -71,9 +71,9 @@ whatever you find there under this name is not ours.
 A newer version
 ===============
 
-Run the same line again, also while Quilzo is open.  What you made stays as it
-is.  Quilzo does not look for a newer version by itself, because it sends
-nothing anywhere by itself.
+Run the same line again, also while Quilzo is open.  Its windows close for
+that, so finish what you are writing first.  What you made stays as it is.
+Quilzo does not look for a newer version by itself.
 
 
 Taking it away
@@ -94,8 +94,10 @@ Where things are kept
 
      %USERPROFILE%\Quilzo              your web app, with its pictures and all
                                        its earlier versions
-     %LOCALAPPDATA%\Quilzo             your talks, your settings and the list of
-                                       what was moved
+     %LOCALAPPDATA%\Quilzo             your talks, your settings, the list of
+                                       what was moved, and the key to your
+                                       Cloudflare account while it is connected,
+                                       locked for your Windows account
      %LOCALAPPDATA%\Programs\Quilzo    the program
 
 Paste any of them into the address line of a folder window to open it.  The
@@ -106,8 +108,8 @@ in your Downloads folder.
 Checking a file
 ===============
 
-The release has a file SHA256SUMS with the fingerprint of every other file in
-it.  In PowerShell, in the folder where the file is:
+The release has a file SHA256SUMS with the fingerprints of the zips, of
+install.ps1 and of the two lists of what is inside.  In PowerShell, in the folder where the file is:
 
      Get-FileHash .\THE-FILE-YOU-TOOK
 
@@ -133,11 +135,13 @@ build.  There is no `./configure`, because there is nothing to configure.
 The window is ./cmd/quilzo-pc, and is for Windows.  In PowerShell:
 
      go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc
+     go build -o quilzo-studio.exe ./cmd/quilzo
 
-On another system put GOOS=windows before it.
+The second is what makes the web apps, and has to lie beside the first.  On
+another system put GOOS=windows before each.  "make windows" does both and
+packs them.
 
-The engine that makes the web apps is ./cmd/quilzo, and builds and runs on
-Windows, Linux and macOS:
+The same engine builds and runs on Linux and macOS, for people who work on it:
 
      go build -o quilzo ./cmd/quilzo
 

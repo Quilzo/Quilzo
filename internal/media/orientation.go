@@ -193,29 +193,36 @@ func applyOrientation(src image.Image, o Orientation) image.Image {
 		dw, dh = h, w
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			c := src.At(b.Min.X+x, b.Min.Y+y)
-			var nx, ny int
-			switch o {
-			case 2: // mirrored
-				nx, ny = w-1-x, y
-			case 3: // rotated 180
-				nx, ny = w-1-x, h-1-y
-			case 4: // mirrored, then 180
-				nx, ny = x, h-1-y
-			case 5: // mirrored, then rotated 270 clockwise
-				nx, ny = y, x
-			case 6: // rotated 90 clockwise
-				nx, ny = h-1-y, x
-			case 7: // mirrored, then rotated 90 clockwise
-				nx, ny = h-1-y, w-1-x
-			case 8: // rotated 270 clockwise
-				nx, ny = y, w-1-x
+	row := rowOf(src)
+	shared(h, func(from, to int) {
+		line := make([]uint32, w*4)
+		for y := from; y < to; y++ {
+			row(b.Min.Y+y, line)
+			for x := range w {
+				var nx, ny int
+				switch o {
+				case 2: // mirrored
+					nx, ny = w-1-x, y
+				case 3: // rotated 180
+					nx, ny = w-1-x, h-1-y
+				case 4: // mirrored, then 180
+					nx, ny = x, h-1-y
+				case 5: // mirrored, then rotated 270 clockwise
+					nx, ny = y, x
+				case 6: // rotated 90 clockwise
+					nx, ny = h-1-y, x
+				case 7: // mirrored, then rotated 90 clockwise
+					nx, ny = h-1-y, w-1-x
+				case 8: // rotated 270 clockwise
+					nx, ny = y, w-1-x
+				}
+				out := dst.Pix[ny*dst.Stride+nx*4:][:4]
+				for c := range 4 {
+					out[c] = uint8(line[x*4+c] >> 8)
+				}
 			}
-			dst.Set(nx, ny, c)
 		}
-	}
+	})
 	return dst
 }
 
