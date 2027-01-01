@@ -116,7 +116,7 @@ const check = async (name) => {
     return out.slice(0,12)})()`)) note(name, x);
 };
 let presses = 0;
-const at = (name) => js(`(()=>{const b=[...document.querySelectorAll('main button,main a:not(.tabs a),main summary,main input[type=checkbox]')].find(e=>e.checkVisibility()&&((e.labels?.[0]?.textContent||e.getAttribute('aria-label')||[...e.childNodes].map(n=>n.textContent).join('')).trim().replace(/\\s+/g,' ')).startsWith(${JSON.stringify(name)}));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+Math.min(r.height/2,60)]})()`);
+const at = (name) => js(`(()=>{const b=[...document.querySelectorAll('main button,main a:not(.tabs a),main summary,main input:is([type=checkbox],[type=radio])')].find(e=>e.checkVisibility()&&((e.labels?.[0]?.textContent||e.getAttribute('aria-label')||[...e.childNodes].map(n=>n.textContent).join('')).trim().replace(/\\s+/g,' ')).startsWith(${JSON.stringify(name)}));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+Math.min(r.height/2,60)]})()`);
 const press = async (name) => {
   const p = await at(name);
   if (!p) throw new Error(`no "${name}" on ${await js("location.pathname")}:\n${(await js("document.querySelector('main').innerText")).slice(0, 600)}`);
@@ -158,7 +158,7 @@ try {
   await sees("the ready pages");
   await shot("01-first"); await check(where);
   await press(title); where = "its name"; await shot("02-name"); await check(where);
-  await type("Momo House"); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
+  await type("Momo House"); await press("No "); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
   if ((await js("document.querySelector('h1').innerText")) !== "Momo House") note(where, "it is not called by its name");
   await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
@@ -172,9 +172,9 @@ try {
   // What it looks like: another look by one press, seen at once, and taken back.
   where = "the look"; await go(ready.studio + "/design"); await sees("their page in each look"); await shot("06-look"); await check(where);
   const sheet = () => js("fetch('/site.css').then(r=>r.text())"), worn = await sheet();
-  await press("Poster"); await sees("their page in the new look"); await shot("06-look-worn"); await check(where);
+  await press("Soft"); await sees("their page in the new look"); await shot("06-look-worn"); await check(where);
   if ((await sheet()) === worn) note(where, "the look was not put on");
-  if (!(await js("[...document.querySelectorAll('.looks .on button')].map(b=>b.textContent).join()")).includes("Poster")) note(where, "the look they wear is not marked");
+  if (!(await js("[...document.querySelectorAll('.looks .on button')].map(b=>b.textContent).join()")).includes("Soft")) note(where, "the look they wear is not marked");
   let before = loads; await key("z", "KeyZ", 90, undefined, 2); await settled(before);
   if ((await sheet()) !== worn) note(where, "Undo did not take the look back");
 
@@ -226,9 +226,9 @@ try {
   // The same way again with the keyboard alone, over what is there.
   await size(1180, 800); await look("light");
   where = "with the keyboard"; await go(ready.studio + "/build");
-  await focusOn("Make something else"); await enter(); await sleep(150);
+  await focusOn("Make something else instead"); await enter(); await sleep(150);
   await focusOn("A business"); let n = loads; await enter(); await settled(n);
-  await type("Second Try"); await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
+  await type("Second Try"); await focusOn("Yes"); await key("ArrowDown", "ArrowDown", 40); await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);
   await focusOn("Publish it on this computer"); n = loads; await enter(); await settled(n);
   await focusOn("Publish"); n = loads; await enter(); await settled(n);

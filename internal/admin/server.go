@@ -6089,7 +6089,7 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, css)
-	if s.Desk != nil {
+	if s.Desk != nil && r.URL.Query().Get("little") == "1" {
 		_, _ = io.WriteString(w, littleCSS)
 	}
 }

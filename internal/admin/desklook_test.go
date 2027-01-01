@@ -133,7 +133,7 @@ func TestUndoLeavesALookThatWasChangedSince(t *testing.T) {
 func TestAPictureInALookIsDrawnInThatLook(t *testing.T) {
 	_, b, _ := aWardrobe(t)
 	const page = `<link rel="stylesheet" href="/site.css">`
-	for look, want := range map[string]string{"poster": "/site.css?look=poster", "nothing": "/site.css", "": "/site.css"} {
+	for look, want := range map[string]string{"poster": "/site.css?little=1&look=poster", "nothing": "/site.css?little=1", "": "/site.css?little=1"} {
 		if got := asPicture(page, b.request(http.MethodGet, "/preview/index?picture=1&look="+look, nil)); !strings.Contains(got, `"`+want+`"`) {
 			t.Errorf("in the look %q it is %s", look, got)
 		}

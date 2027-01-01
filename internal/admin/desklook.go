@@ -175,11 +175,11 @@ func sameColours(tokens, palette map[string]string) bool {
 
 func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 
-// lookAsked is the look a picture is asked for in, as its own query, and ""
-// for the one that is worn.
+// lookAsked is the look a picture is asked for in, for the address of its
+// stylesheet, and "" for the one that is worn.
 func lookAsked(r *http.Request) string {
 	if look := r.URL.Query().Get("look"); slices.Contains(theme.Styles, look) {
-		return url.Values{"look": {look}}.Encode()
+		return "&look=" + look
 	}
 	return ""
 }
