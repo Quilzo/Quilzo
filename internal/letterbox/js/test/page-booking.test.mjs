@@ -148,10 +148,12 @@ test("a calendar that was open for a day shows the times of today when somebody 
   await tab.run(() => {
     const now = Date.now;
     Date.now = () => now.call(Date) + 86400000;
+    document.querySelector(".slot-input:checked").focus();
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await tab.until((first) => document.querySelector(".slot").textContent !== first, first);
   assert.equal(await tab.run(() => +document.querySelector(".slot-input:checked").value), kept.start, "what was chosen stays chosen");
+  assert.ok(await tab.run(() => document.activeElement.checked), "and whoever was at it stays there");
   await press(tab, "Book");
   await tab.says("You are booked for Haircut, short, " + kept.label.replace(",", " at"));
 });
@@ -186,6 +188,15 @@ test("the page of one booking", needsBrowser, async (t) => {
   const again = await app.open("/booking" + link.hash);
   await again.says(`Cancelled. ${when} is free again.`);
 
+  app.rule = ({ path }) => (path === "/1/mine" ? { no: "later" } : {});
+  const shut = await app.open("/booking" + link.hash);
+  await shut.says("cannot take this here just now");
+  app.rule = null;
+  await shut.tell("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await shut.run(() => dispatchEvent(new Event("hashchange")));
+  await shut.says("This device has no internet just now.");
+  assert.ok(!(await shut.text()).includes("What you wrote"), "nobody wrote anything here");
+
   const none = await app.open("/booking"), asked = app.asked.length;
   await none.says("To see or cancel your booking, open the whole link you were given.");
   for (const hash of ["#", "#<img src=x onerror=alert(1)>", "#a", "#20270105-0123456789ab"]) await none.run((h) => (location.hash = h), hash);
@@ -208,4 +219,16 @@ test("a booking that is over, and one on a day the letterbox has no hours for an
   await app.box.pc({ hours: hoursOf(app.box.now(), { rev: 2, days: days.slice(4) }) }, [], { time: app.box.lastTime + 1 });
   const later = await app.open("/booking" + hash);
   await later.says(`You are booked for Haircut, short, ${chosen.label.replace(",", " at")}`);
+});
+
+test("on the owner's own computer the page's own address answers, and says less", needsBrowser, async (t) => {
+  const app = await App.start(t, {}, { data: { at: "" } }), tab = await ready(app), chosen = await choose(tab, 9), when = chosen.label.replace(",", " at");
+  app.rule = ({ path }) => (path === "/1/book" ? { says: { ok: true, number: "20350109-0123456789ab" } } : {});
+  await press(tab, "Book");
+  await tab.says(`You are booked for Haircut, short, ${when} (Kathmandu time).`);
+  app.rule = ({ path }) => (path === "/1/mine" ? { says: { ok: true, service: "cut", start: chosen.start, minutes: 45, state: "booked" } } : {});
+  const mine = await app.open("/booking#20350109-0123456789ab.abc");
+  await mine.says(`You are booked for Haircut, short, ${when}`);
+  assert.ok(app.asked.every((a) => a.method !== "OPTIONS"));
+  assert.deepEqual([...tab.faults, ...mine.faults], []);
 });

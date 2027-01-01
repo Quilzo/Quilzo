@@ -21,6 +21,7 @@
     sending: "Sending…",
     sent: "Thank you. SHOP reads this when it opens its computer.",
     offline: "This device has no internet just now. What you wrote is still here.",
+    line: "This device has no internet just now.",
     failed: "That did not go through. What you wrote is still here. Press Send once more, or reach SHOP: REACH",
     many: "Many messages came from your internet connection today. Please reach SHOP: REACH",
     gone: "This page has changed since you opened it. Copy what you wrote and open the page again.",
@@ -149,20 +150,22 @@
     }
   }
 
-  // failed says why something did not go through.
-  async function failed(got) {
+  // failed says why something did not go through, or, where nobody wrote
+  // anything, why there is nothing to see.
+  async function failed(got, wrote = true) {
     if (got) {
       const same = { full: "closed", closed: "closed", many: "many", gone: "gone", paused: "paused", size: "size" };
-      return say(same[got.no] || "failed");
+      return say(same[got.no] || (wrote ? "failed" : "closed"));
     }
     try {
       // A file of the page's own. If that does not come either, the device has
       // no internet and the letterbox is not to blame.
       const here = await fetch("/qz-here.txt?" + hex(random(4)), { cache: "no-store" });
-      return say(here.ok ? "closed" : "offline");
+      if (here.ok) return say("closed");
     } catch {
-      return say("offline");
+      // No line at all.
     }
+    return say(wrote ? "offline" : "line");
   }
 
   async function lock(about, letter) {
@@ -187,7 +190,7 @@
     // A browser gives nothing for a number or a day that it cannot read.
     if (el.validity.badInput) return say(el.type === "number" ? "number" : "date");
     if (!value.trim()) return needed ? say(el.tagName === "SELECT" ? "pick" : "fill") : "";
-    if (el.type === "email" && !(/^[^\s@<>"]{1,64}@[^\s@<>".]+\.[^\s@<>"]+$/.test(value.trim()) && value.length < 255)) return say("email");
+    if (el.type === "email" && !(/^[^\s@<>"]{1,64}@[^\s@<>".]+\.[^\s@<>"]+$/.test(value) && value.length < 255)) return say("email");
     const count = Array.from(value).length, most = el.maxLength > 0 ? el.maxLength : 4000;
     return count > most ? say("long", { count, most }) : "";
   }
@@ -209,9 +212,9 @@
     else el.removeAttribute("aria-describedby");
   }
 
-  // Writer is a form that somebody fills in: it looks over what they wrote,
-  // sends once however often they press, and says what became of it. What they
-  // wrote stays where it is until it arrived.
+  // writer looks after a form that somebody fills in: it looks over what they
+  // wrote, sends it once however often they press, and says what became of it.
+  // What they wrote stays where it is until it arrived.
   function writer(form, { look, post, done }) {
     const note = make("div", { role: "status" }), opened = Date.now();
     let busy = false;
@@ -309,7 +312,7 @@
 
     const chosen = () => days.querySelector("input:checked");
 
-    function day({ date, words: name, times: list }) {
+    function day({ words: name, times: list }) {
       const row = make("div", { class: "slot-times" });
       for (const [start, time] of list) {
         const slot = `slot-${nth}-${start}`, label = make("label", { class: "slot", for: slot });
@@ -317,7 +320,7 @@
         row.append(make("input", { class: "slot-input", type: "radio", name: "slot", id: slot, value: start, required: "",
           "data-when": say("at", { day: name, time }) }), label);
       }
-      return make("div", { class: "slot-day", "data-date": date }, make("p", { class: "slot-date" }, name), row);
+      return make("div", { class: "slot-day" }, make("p", { class: "slot-date" }, name), row);
     }
 
     const turner = (key, to) => {
@@ -332,9 +335,10 @@
     // those that are open. What was chosen stays chosen while it is free.
     async function load(to = weeks) {
       news.textContent = say("looking");
-      const got = await ask(`/1/free?s=${encodeURIComponent(service)}&from=${to[to.length - 1]}`), was = chosen();
+      const got = await ask(`/1/free?s=${encodeURIComponent(service)}&from=${to[to.length - 1]}`);
+      const was = chosen(), held = was === document.activeElement;
       if (!got || !got.days) {
-        put(news, await failed(got));
+        put(news, await failed(got, false));
         return false;
       }
       weeks = to;
@@ -345,7 +349,10 @@
       days.append(...got.days.map(day));
       news.textContent = got.days.length ? "" : say("none", { days: got.ahead || 60 });
       const same = was && document.getElementById(was.id);
-      if (same) same.checked = true;
+      if (same) {
+        same.checked = true;
+        if (held) same.focus();
+      }
       if (weeks.length > 1) turn.append(turner("earlier", weeks.slice(0, -1)), " ");
       if (got.next) turn.append(turner("later", weeks.concat(got.next)));
       return true;
@@ -453,7 +460,7 @@
       answer.focus();
     };
     const got = await ask("/1/mine", { number, code });
-    if (!got || !got.ok) return tell(notice(got && got.no === "booking" ? say("wrong") : await failed(got), "critical"));
+    if (!got || !got.ok) return tell(notice(got && got.no === "booking" ? say("wrong") : await failed(got, false), "critical"));
     got.number = number;
     const gone = () => tell(notice(say("cancelled", { when: when(got) }), "positive"));
     if (got.state === "cancelled") return gone();
@@ -485,7 +492,7 @@
       busy = false;
       if (over && over.ok) return gone();
       news.textContent = "";
-      news.append(notice(over && over.no === "past" ? say("past") : await failed(over), "critical"));
+      news.append(notice(over && over.no === "past" ? say("past") : await failed(over, false), "critical"));
     }
     foot.append(first);
     tell(booked(got, code), foot, news);

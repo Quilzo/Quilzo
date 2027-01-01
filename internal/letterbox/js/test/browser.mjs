@@ -78,6 +78,12 @@ export class App {
     const { pathname } = new URL(req.url, this.site), body = this.pages[pathname];
     if (pathname === "/site.css") return res.writeHead(200, { "content-type": "text/css" }).end(css);
     if (pathname === "/qz-here.txt") return res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end("here\n");
+    if (pathname.startsWith("/1/")) {
+      // On the owner's own computer the pages' own address answers, and there
+      // the browser does not say which page asks.
+      req.headers.origin ??= this.site;
+      return this.carry(req, res);
+    }
     if (body === undefined) return res.writeHead(404).end();
     const data = JSON.stringify(this.data).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
     const hash = createHash("sha256").update(SCRIPT).digest("base64");
@@ -99,6 +105,7 @@ export class App {
     this.asked.push(one);
     const way = (await this.rule?.(one)) ?? {};
     if (way.drop) return res.destroy();
+    if (way.says) return res.writeHead(200, { "access-control-allow-origin": this.site }).end(JSON.stringify(way.says));
     if (way.no) return res.writeHead(way.status ?? 503, { "access-control-allow-origin": this.site }).end(JSON.stringify({ no: way.no }));
     const on = request(this.box.at + req.url, { method: req.method, headers: { ...headers, "x-forwarded-proto": "https", "cf-connecting-ip": "203.0.113.20", "x-test-ahead": String(this.box.ahead) } }, (back) => {
       if (way.lose) return back.resume() && res.destroy();

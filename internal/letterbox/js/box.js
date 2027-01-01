@@ -599,7 +599,9 @@ export class Letterbox extends DurableObject {
     // A letter and its booking have the same number, and the letter is first.
     const slips = list("slip", SLIP), books = list("book", BOOK), gone = list("gone", "n, id"), all = [slips, books, gone];
     const letters = [], sealed = [], booked = new Map(), erased = [];
-    let size = 0, rows = 0, last = since, more = false;
+    const seen = asked.seenfrom ? this.rows("SELECT day, what, name, c FROM seen WHERE day >= ?", String(asked.seenfrom)) : [];
+    // What was counted takes its rows from the same allowance, up to most of it.
+    let size = 0, rows = Math.min(seen.length, MOST_ROWS - 50), last = since, more = false;
     for (;;) {
       const from = all.filter((l) => l.head).reduce((a, b) => (a && a.head.n <= b.head.n ? a : b), null);
       if (!from) break;
@@ -633,7 +635,7 @@ export class Letterbox extends DurableObject {
       setup: (asked.want ?? []).includes("setup") ? s.hours?.setup ?? "" : "",
       // One that was changed after this answer's last comes again in its turn.
       letters, books: [...booked.values()].map((b) => ({ ...b, n: Math.min(b.n, last) })), erased,
-      seen: asked.seenfrom ? this.rows("SELECT day, what, name, c FROM seen WHERE day >= ?", String(asked.seenfrom)) : [],
+      seen,
     };
     return new Response(new Blob([JSON.stringify(line) + "\n", ...sealed]),
       { headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff" } });

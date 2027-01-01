@@ -107,15 +107,23 @@ test("seven days are shown at once, and the next begin where they end", () => {
   assert.deepEqual(shown(hours([]), talk, [], now), { days: [], next: "" });
 });
 
-// testdata/times.json is written by Go from the calendar itself. One case is
-// {hours, service, busy: [{start, until, blocked}], now, free: [{date, words,
-// times}], offered: [[unix, yes]]}.
+// testdata/times.json is written by Go from the calendar itself, in the form
+// that internal/letterbox/hours_test.go describes.
 const vectors = new URL("../../testdata/times.json", import.meta.url);
-test("every case the calendar wrote down is answered alike", { skip: !existsSync(vectors) && "testdata/times.json is not there yet" }, () => {
-  const cases = JSON.parse(readFileSync(vectors, "utf8"));
-  assert.ok(cases.length >= 5000, `only ${cases.length} cases`);
-  cases.forEach((c, i) => {
-    assert.deepEqual(all(c.hours, c.service, c.busy ?? [], c.now), c.free ?? [], `case ${i}`);
-    for (const [start, yes] of c.offered) assert.equal(offered(c.hours, c.service, c.busy ?? [], c.now, start), yes, `case ${i}, ${start}`);
+test("every answer the calendar wrote down is the same here", { skip: !existsSync(vectors) && "testdata/times.json is not there yet" }, (t) => {
+  const file = JSON.parse(readFileSync(vectors, "utf8"));
+  let answers = 0;
+  file.cases.forEach(({ h, minutes, buffer, now, from, busy, free: days, yes, no }, i) => {
+    const { sent } = file.hours[h], service = { minutes, buffer }, taken = (busy ?? []).map(([start, until, blocked]) => ({ start, until, blocked }));
+    const got = all(sent, service, taken, now, from).map(({ date, times }) =>
+      [date, times[0][0], times.map(([, text]) => text).join(" "), times.map(([at]) => (at - times[0][0]) / 60).join(" ")]);
+    assert.deepEqual(got, days ?? [], `case ${i}`);
+    for (const [list, can] of [[yes, true], [no, false]]) {
+      for (const start of list ?? []) assert.equal(offered(sent, service, taken, now, start), can, `case ${i}, ${start}`);
+      answers += list?.length ?? 0;
+    }
+    answers++;
   });
+  t.diagnostic(`${answers} answers, in ${file.cases.length} cases`);
+  assert.ok(answers >= 5000);
 });

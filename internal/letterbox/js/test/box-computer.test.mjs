@@ -158,6 +158,11 @@ test("7,000 letters wait, and no look reads more than 300 rows", needsRuntime, a
   assert.ok(all.most <= 300, `a look read ${all.most} rows`);
   assert.ok(all.rounds < 60, `${all.rounds} rounds`);
   t.diagnostic(`7,000 letters in ${all.rounds} rounds, at most ${all.most} rows in one; waking reads ${woke.read}`);
+  // With what was counted asked for as well, as the first question of a look is.
+  await box.sql("WITH RECURSIVE i(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM i WHERE i < 150) INSERT INTO seen SELECT '2035-01-08', 'page', '/' || i, 1 FROM i");
+  const first = await box.pc({ since: 0, seenfrom: "2035-01-01" });
+  assert.deepEqual([first.seen.length, first.more], [150, true]);
+  assert.ok(first.letters.length > 50 && first.read <= 300, `with the counts it read ${first.read} rows`);
   const none = await box.pc({ since: all.last });
   assert.ok(none.read <= 5 && none.wrote <= 2, `an empty look reads ${none.read} and writes ${none.wrote}`);
 });

@@ -17,6 +17,10 @@ export const needsRuntime = WORKERD ? {} : { skip: "QZ_WORKERD does not say wher
 export const SHOP = "https://shop.example.workers.dev", APP = "0123456789abcdef01234567";
 export const SECOND = 1000, HOUR = 3600 * SECOND, DAY = 24 * HOUR;
 export const SECRET = "A".repeat(43);
+// Every letterbox here begins on a Monday at six in the morning in Kathmandu.
+// So a test says the same whenever it runs, and since that is years ahead, no
+// alarm rings by itself.
+const MORNING = Date.parse("2035-01-08T00:15:00Z");
 export const sha = (text) => createHash("sha256").update(text).digest("hex");
 export const newId = () => randomBytes(16).toString("hex");
 // junk is as long as a locked letter and opens with no key.
@@ -50,7 +54,7 @@ export const hoursOf = (now, more = {}) => ({
 export class Box {
   static async start(t, { ahead = 0, offer = {}, hours = {}, empty = false } = {}) {
     const box = new Box();
-    box.ahead = ahead;
+    box.ahead += ahead;
     t.after(() => box.end());
     await box.up();
     if (!empty) {
@@ -61,7 +65,7 @@ export class Box {
   }
 
   constructor() {
-    this.ahead = 0; // how far its clock is moved, in milliseconds
+    this.ahead = MORNING - Date.now(); // how far its clock is moved, in milliseconds
     this.lastTime = 0;
     this.places = 0;
     this.dir = mkdtempSync(join(tmpdir(), "qz-box-"));
