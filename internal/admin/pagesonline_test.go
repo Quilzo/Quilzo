@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/business"
 )
 
 // Every way things can stand has one thing to press, and says what will be
@@ -196,9 +198,8 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
 		Down:       func(Actor) error { did = "down"; return nil },
 		DownUnread: func(Actor) error { did = "unread"; return nil }}
-	kept := map[string]string{}
-	srv.Found = &FoundHooks{Look: func() (FoundNow, error) { return FoundNow{Texts: kept}, nil },
-		Save: func(p map[string]string, _ Actor) error { kept = p; return nil }}
+	var kept *business.Details // held to the rules details are held to
+	srv.Found = foundOver(&kept, new(bool))
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
 	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
 		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
@@ -207,8 +208,8 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 		t.Errorf("nothing is taken for an answer: %s", at)
 	}
 	b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}, "phone": {" +977 980 1234567 "}})
-	if kept["phone"] != "+977 980 1234567" {
-		t.Errorf("kept: %v", kept)
+	if kept == nil || kept.Phone != "+977 980 1234567" {
+		t.Fatalf("kept: %+v", kept)
 	}
 	b.page(t, "/online", "!How else can people reach you?")
 	now.Connected = false
@@ -236,10 +237,16 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 		t.Errorf("with nothing to delete it goes to %s", at)
 	}
 	now.Unread, now.NotMine, now.Changed = false, true, true
-	body := b.page(t, "/online", "Your pages online are not the ones you sent", "make a new key at Cloudflare", "Put mine back", "!Everybody sees what you published")
+	body := b.page(t, "/online", "Your pages online are not the ones you sent", "find Quilzo among the apps you allowed", "Put mine back", "!Everybody sees what you published", "!delete the old one")
 	if strings.Count(body, `value="put"`) != 1 {
 		t.Error("there are two ways to send the same")
 	}
+	now.Pasted = true
+	b.page(t, "/online", "Make a new key at Cloudflare", "delete the old one there", "!among the apps you allowed")
+	now.NotMine = false
+	look.Looks = []PagesSay{{At: "/", What: "Something is small."}, {At: "/shop", What: "Something else."}}
+	b.page(t, "/online", "<strong>The first page:</strong> Something is small.", "<strong>/shop</strong> Something else.")
+	look.Looks = nil
 
 	// Without one nothing of it is claimed.
 	now.NotMine, srv.Answers = false, nil

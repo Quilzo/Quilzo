@@ -2917,6 +2917,7 @@ details.media-path input { width: 100%; min-width: 22rem; margin-top: 4px;
 .emptystate { padding: 20px 24px; border-radius: var(--shape-lg);
   background: var(--surface-container-low); max-width: 62ch; }
 .emptystate p { margin: 0 0 4px; }
+.emptystate > h2:first-child { margin-top: 0; }
 .emptystate .actions { margin-top: 1rem; }
 /* Pages to pick from, as a row of outlined chips. */
 ul.pagepick { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 16px 0; }
@@ -3963,7 +3964,10 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 /* Put it online: what is asked for seldom, each wide enough for a thumb. */
 .pages-more > summary { padding-block: 12px; margin-block: 0; }
 .pages-more[open] { padding-bottom: 1rem; }
-.pages-more > .param-form > label { margin-top: .75rem; }
+.pages-more > .param-form > label, .card > .param-form > label { margin-top: .75rem; }
+/* The words beside a tick are as easy to hit as a button. */
+p.check > input, .pair.check > input { vertical-align: middle; }
+p.check > label, .pair.check > label { display: inline-block; vertical-align: middle; max-width: calc(100% - 3rem); padding-block: 12px; margin: 0; }
 .pages-more > form { margin-bottom: 1rem; }
 .pages-more > form + form { margin-top: 1.5rem; }
 /* What is so, and the button that changes it, which starts where the words do
@@ -3993,12 +3997,13 @@ details > [id] { scroll-margin-top: 6rem; }
 .build-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; }
 .build-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .build-steps .btn { min-width: 15rem; justify-content: center; }
+.build-other summary { padding-block: 12px; margin-block: 0; }
 .build-other summary h2 { display: inline; }
 .desk-list { list-style: none; margin: 0 0 1rem; padding: 0; }
 .desk-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--outline-variant); }
 .desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .desk-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-.desk-messages dl { margin: 0 0 1rem; }
+.desk-messages dl { margin: .5rem 0 .5rem; }
 .desk-messages dt { font-weight: 600; margin: 0; }
 .desk-messages dd { margin: 0 0 .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desk-setting { padding: .5rem 0 1rem; border-top: 1px solid var(--outline-variant); }
@@ -4020,6 +4025,8 @@ details > [id] { scroll-margin-top: 6rem; }
 .chips-large a { min-height: 44px; padding-inline: 1rem; font-size: 1rem; }
 .desk-messages .card, .booked .card { margin: 0; }
 .desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
+.desk-messages .tag { background: var(--surface); color: var(--on-surface); }
+.desk-list li > a { display: flex; align-items: center; min-height: 44px; margin-block: -.25rem; }
 @media (min-width: 760px) {
   .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; }
 }

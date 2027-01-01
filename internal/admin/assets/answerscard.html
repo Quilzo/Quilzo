@@ -4,14 +4,14 @@
   <h2 id="wish-{{$i}}">{{.Asks}}</h2>
   {{with .Why}}<p>It says why: <q>{{.}}</q></p>{{end}}
   <p class="hint">{{.Then}} Nothing happens before you press.</p>
-  <div class="actions"><a class="btn tonal" href="{{.Look}}">Look at it</a>
-    <form method="post" action="/answers/do"><input type="hidden" name="to" value="{{$to}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="yes"{{if .Ends}} class="btn-danger"{{end}}>Yes<span class="visually-hidden">: {{.Asks}}</span></button></form>
+  <div class="actions"><a class="btn{{if not .Sees}} tonal{{end}}" href="{{.Look}}">Look at it</a>
+    {{if not .Sees}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{$to}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="yes"{{if .Ends}} class="btn-danger"{{end}}>Yes<span class="visually-hidden">: {{.Asks}}</span></button></form>{{end}}
     <form method="post" action="/answers/do"><input type="hidden" name="to" value="{{$to}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="no" class="btn-outlined">No<span class="visually-hidden">: {{.Asks}}</span></button></form></div>
 </section>{{end}}{{end}}
 
 {{define "answers-card"}}
 <div data-fresh id="wishes">{{template "answers-wishes" .}}</div>
-<div data-fresh id="look"{{if .On}} data-fresh-says="{{if .Looking}}Looking now.{{else if .Problem}}{{.Problem}}{{else}}{{.Came}}{{end}}"{{end}}>
+<div data-fresh data-fresh-still id="look"{{if .On}} data-fresh-says="{{if .Looking}}Looking now.{{else if .Problem}}{{.Problem}}{{else}}{{.Came}}{{end}}"{{end}}>
 <section class="card looked" aria-labelledby="looked-h">
   <h2 id="looked-h">What people send</h2>
   {{if not .On}}{{if .Site}}<p>Your web app is online, and went there without a letterbox. Send it once more, and people can write to you and book.</p>
@@ -24,7 +24,7 @@
       <p>{{if .Looking}}Looking now…{{else if .When}}Last looked {{.When}}.{{else}}Not looked yet.{{end}}{{if and .Came (not .Looking)}} <strong>{{.Came}}</strong>{{end}}</p></div>
     {{if .Looking}}<progress aria-label="Looking for what people sent"></progress>
     <noscript><a class="btn tonal" href="/{{.To}}">Show what came</a></noscript>
-    {{else}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{.To}}"><button type="submit" name="do" value="look" class="btn-tonal">Look now</button></form>{{end}}
+    {{else}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{.To}}"><button type="submit" name="do" value="look" class="btn-tonal" id="look-now">Look now</button></form>{{end}}
   </div>
   {{if .Problem}}<p class="notice bad" role="alert">{{.Problem}}</p>
   <p class="hint">What came before is here. What people send meanwhile waits online, locked.</p>{{end}}

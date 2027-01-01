@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,12 @@ func (f *bookingForm) At(field string) seckit.Problem {
 		}
 	}
 	return seckit.Problem{Field: field}
+}
+
+// FaultIn is whether something is wrong with any of these boxes, for what is
+// folded over them.
+func (f *bookingForm) FaultIn(fields ...string) bool {
+	return slices.ContainsFunc(f.Faults, func(w seckit.Problem) bool { return slices.Contains(fields, w.Field) })
 }
 
 // OfService is that for a box of the service in a row.

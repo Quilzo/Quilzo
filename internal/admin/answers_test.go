@@ -519,7 +519,7 @@ func TestEveryPressAboutWhatPeopleSend(t *testing.T) {
 		{url.Values{"do": {"clear"}, "number": {a, c, "../../etc"}}, "clear " + a + " " + c, "2 bookings are cleared.", false},
 		{url.Values{"do": {"clear"}, "number": {"nonsense"}}, "", "Tick the ones to clear first", false},
 		{url.Values{"do": {"renew"}}, "renew false", "There is a new lock", false},
-		{url.Values{"do": {"stolen"}}, "renew true", "make a new key at Cloudflare", false},
+		{url.Values{"do": {"stolen"}}, "renew true", "find Quilzo among the apps you allowed", false},
 		{url.Values{"do": {"hours"}, "keep": {"online"}}, "hours true", "The hours that are online stay", false},
 		{url.Values{"do": {"hours"}, "keep": {"copy"}}, "hours false", "The hours of the copy", false},
 		{url.Values{"do": {"yes"}, "id": {"w1"}}, "answer w1 true", "Yes.", false},
@@ -564,6 +564,25 @@ func TestAWishWaitsForAPress(t *testing.T) {
 		}
 	}
 	b.page(t, "/settings", "!asks to put")
+
+	// The first time a name is chosen, so it begins on the screen for that.
+	box.wishes = box.wishes[:1]
+	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{Connected: true}, nil }
+	if body := b.page(t, "/build", "Claude asks to put this online.", "press Put it online"); strings.Contains(body, `name="do" value="yes"`) || !strings.Contains(body, `name="do" value="no"`) {
+		t.Error("a yes is offered for what a yes cannot do")
+	}
+}
+
+// Somebody who connected with a key has that to end, and nothing they allowed.
+func TestChangedLocksSayWhatIsLeft(t *testing.T) {
+	srv, b, _ := customers(t)
+	srv.PagesOnline.Now = func() (PagesNow, error) {
+		return PagesNow{Connected: true, Pasted: true, Site: "https://bakery.example.workers.dev"}, nil
+	}
+	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"stolen"}, "to": {"online"}})
+	if at, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(at, "make a new key at Cloudflare and delete the old one there") || strings.Contains(at, "allowed") {
+		t.Errorf("it says %q", at)
+	}
 }
 
 // On a desk whose letterbox counts, Visitors says what was counted there and

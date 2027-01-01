@@ -200,9 +200,13 @@ plan is enough.
 You do this once:
 
 1. Open **Put it online**.
-2. Press the button to connect Cloudflare. Their own page opens in your browser.
+2. Press **Connect Cloudflare**. Their own page opens in your browser.
 3. Sign in there, or make a free account.
-4. Allow Quilzo to put pages there, and come back to the window.
+4. Allow Quilzo to put your web app there, and come back to the window.
+
+**If it asks for a key instead,** follow the three steps it shows: **Open Cloudflare**, press
+**Continue to summary** and then **Create Token**, and put what you copied into the box. A key is
+like a password, so show it to nobody.
 
 The account is yours, and not ours. Quilzo keeps the connection on this computer in a
 locked form, and uses it for your web app and for nothing else.
@@ -474,16 +478,19 @@ was on that computer. You can still delete the pages in your Cloudflare account.
 1. Open **Put it online**, then **The lock on what people send**, and press **It was stolen,
    change the locks**. What people send from then on has a new lock, and your pages are sent
    again.
-2. At Cloudflare, make a new key and delete the old one. With the old one, whoever has the
-   computer could still change your pages. Then **Disconnect Cloudflare** in Quilzo and connect
-   it again.
-3. Your calendar address is a new one too. Put it in your phone.
+2. End the old computer's way into your Cloudflare account, or whoever has it could still change
+   your pages. **If you put a key in the box** when you connected: make a new key at Cloudflare,
+   delete the old one there, press **Disconnect Cloudflare** in Quilzo and connect with the new
+   one. **If you signed in and pressed Allow:** open your profile at Cloudflare, find Quilzo among
+   the apps you allowed and take it away. Then connect again.
+3. The calendar on your phone stops, because its address was changed too. Make a new one under
+   **Bookings**, **See them in the calendar on your phone**.
 
 What was fetched before is on the stolen computer. Your Windows password is what stands before
 it.
 
-**Your pages online are not the ones you sent.** Then somebody changed them there. Make a new key
-at Cloudflare first and delete the old one, connect again, and press **Put mine back**.
+**Your pages online are not the ones you sent.** Then somebody changed them there. End the way in
+that they may have, as in step 2, connect again, and press **Put mine back**.
 
 ## Remove Quilzo
 
