@@ -15,12 +15,14 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/letterbox"
@@ -29,13 +31,15 @@ import (
 
 // What the letterbox takes (the plan for both ends).
 const (
-	mostLine      = 2048    // of a page's question, in front of the letter
+	mostLine      = 2048 // of a page's question, in front of the letter
+	mostPage      = mostLine + 1 + 64<<10 + 86
 	mostAsked     = 600_000 // of this computer's
 	mostSent      = 256 << 10
 	mostRows      = 250 // of one answer to this computer
 	mostCounts    = 5000
 	bookingMost   = 8<<10 + 86
-	dayMS         = 24 * 60 * 60 * 1000
+	hourMS        = 60 * 60 * 1000
+	dayMS         = 24 * hourMS
 	keptFetched   = 14 * dayMS
 	keptUnfetched = 180 * dayMS
 	closedAfter   = 60 // days
@@ -80,6 +84,11 @@ type Box struct {
 	Last, Heard, Safe int64
 	// fetched is when it said so, and up to where.
 	fetched [][2]int64
+	// tidied is when it last looked what is old enough to go, met whether this
+	// computer ever asked, and wrote whether the question it answers changed
+	// anything.
+	tidied     int64
+	met, wrote bool
 	// Swept is up to where fetched letters are gone, and Late how many went
 	// that nobody fetched.
 	Swept int64
@@ -104,7 +113,8 @@ type source struct{ day, who, kind string }
 func newBox(s *Cloudflare) *Box {
 	own := make([]byte, 32)
 	_, _ = rand.Read(own)
-	return &Box{sky: s, Self: hexOf(16), own: own, Born: s.now().UnixMilli(), Heard: s.now().UnixMilli(),
+	now := s.now().UnixMilli()
+	return &Box{sky: s, Self: hexOf(16), own: own, Born: now, Heard: now, tidied: now,
 		Books: map[string]*letterbox.Booked{}, Seen: map[letterbox.Seen]int{}, sources: map[source]int{}}
 }
 
@@ -157,47 +167,76 @@ func tell(w http.ResponseWriter, s said) {
 // page answers a page in a browser, and says whether its address is one that
 // may ask at all.
 func (b *Box) page(r *http.Request) (s said, allowed bool) {
-	if b.Offer == nil {
-		return no(503, "closed"), r.Header.Get("Origin") != ""
+	origin := r.Header.Get("Origin")
+	var body []byte
+	if r.Method == http.MethodPost {
+		var err error
+		if body, err = io.ReadAll(r.Body); err != nil {
+			return no(503, "later"), origin != ""
+		}
+		if len(body) > mostPage {
+			return no(413, "size"), origin != ""
+		}
 	}
-	if !slices.Contains(b.Offer.Origins, r.Header.Get("Origin")) {
+	if b.Offer == nil {
+		return no(503, "closed"), origin != ""
+	}
+	if !slices.Contains(b.Offer.Origins, origin) {
 		return no(403, "origin"), false
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/1/free" {
 		return b.free(r.URL.Query().Get("s"), r.URL.Query().Get("from")), true
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil || r.Method != http.MethodPost {
+	do := map[string]func(asked, []byte) said{"/1/hello": b.hello, "/1/put": b.put, "/1/book": b.book, "/1/mine": b.mine, "/1/cancel": b.cancel}[r.URL.Path]
+	if do == nil || r.Method != http.MethodPost {
 		return no(404, "gone"), true
 	}
 	line, sealed, ok := bytes.Cut(body, []byte("\n"))
-	var in asked
-	if !ok || len(line) > mostLine || json.Unmarshal(line, &in) != nil {
+	in, can := readAsked(line)
+	if !ok || !can || len(line) > mostLine {
 		return no(400, "words"), true
-	}
-	do := map[string]func(asked, []byte) said{"/1/hello": b.hello, "/1/put": b.put, "/1/book": b.book, "/1/mine": b.mine, "/1/cancel": b.cancel}[r.URL.Path]
-	if do == nil {
-		return no(404, "gone"), true
 	}
 	in.who = b.who(r)
 	return do(in, sealed), true
 }
 
+const noNumber = math.MinInt64
+
 // asked is what a page sends, in any of its questions.
 type asked struct {
 	Page, From, Code, Name, Ver, ID, Stamp, Service, Number string
 	First, Count                                            bool
-	// Key is whatever a stranger wrote there.
-	Key   json.RawMessage
-	Start int64
+	// Key and Start are noNumber where a stranger wrote none.
+	Key, Start int64
 
 	who string
 }
 
-func (a asked) key() (uint32, bool) {
-	n, err := strconv.ParseUint(string(a.Key), 10, 32)
-	return uint32(n), err == nil
+// readAsked reads that as a browser's language does: by the very names, the
+// last of two with the same one, and with what is of another kind than it
+// should be taken for not there.
+func readAsked(line []byte) (in asked, ok bool) {
+	var all map[string]json.RawMessage
+	line = bytes.TrimPrefix(line, []byte("\ufeff"))
+	if !utf8.Valid(line) || json.Unmarshal(line, &all) != nil || all == nil {
+		return in, false
+	}
+	for name, to := range map[string]any{"page": &in.Page, "from": &in.From, "code": &in.Code, "name": &in.Name, "ver": &in.Ver, "id": &in.ID,
+		"stamp": &in.Stamp, "service": &in.Service, "number": &in.Number, "first": &in.First, "count": &in.Count} {
+		_ = json.Unmarshal(all[name], to)
+	}
+	whole := func(name string) int64 {
+		n := 0.5
+		if json.Unmarshal(all[name], &n) != nil || n != math.Trunc(n) || math.Abs(n) >= 1<<53 {
+			return noNumber
+		}
+		return int64(n)
+	}
+	in.Key, in.Start = whole("key"), whole("start")
+	return in, true
 }
+
+func (a asked) key() (uint32, bool) { return uint32(a.Key), a.Key >= 0 && a.Key < 1<<32 }
 
 // who is where a question comes from: an address, or the first half of a long
 // one, which is one house.
@@ -408,7 +447,7 @@ func (b *Box) busy() []Busy {
 
 func (b *Box) book(a asked, sealed []byte) said {
 	key, isKey := a.key()
-	if !isHex(a.ID, 32) || !isHex(a.Code, 64) || !isKey || !isSealed(len(sealed), bookingMost) {
+	if !isHex(a.ID, 32) || !isHex(a.Code, 64) || !isKey || a.Start == noNumber || !isSealed(len(sealed), bookingMost) {
 		return no(413, "size")
 	}
 	if was := b.letter(a.ID); was != nil {
@@ -573,17 +612,25 @@ func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 		tell(w, no(400, "words"))
 		return
 	}
+	b.wrote = false
+	// That it asks is written down once a day.
+	if !b.met || b.Heard/dayMS != now/dayMS {
+		b.met, b.Heard, b.wrote = true, now, true
+	}
 	old := b.take(q, sealed)
-	if q.Since > max(b.n, now) {
+	if q.Since < 0 || q.Since > max(b.n, now) {
 		q.Since = 0 // that is no number of this one
 	}
 	if q.Since > b.Safe {
-		b.Safe, b.fetched = q.Since, append(b.fetched, [2]int64{now, q.Since})
+		// Two in the same hour become one.
+		if n := len(b.fetched); n > 1 && now-b.fetched[n-2][0] < hourMS {
+			b.fetched = b.fetched[:n-1]
+		}
+		b.Safe, b.n, b.fetched, b.wrote = q.Since, max(b.n, q.Since), append(b.fetched, [2]int64{now, q.Since}), true
 	}
-	if q.Offer != nil || q.Hours != nil || q.Own != nil || q.Erase != nil || q.Shut != nil {
+	if b.wrote {
 		b.Last = at
 	}
-	b.Heard = now
 	b.reply(w, q, old, now)
 }
 
@@ -594,14 +641,14 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 		if b.Offer != nil && q.Offer.Rev < b.Offer.Rev {
 			old = append(old, "offer")
 		} else {
-			b.Offer = q.Offer
+			b.Offer, b.wrote = q.Offer, true
 		}
 	}
 	if q.Hours != nil {
 		if b.Hours != nil && q.Hours.Rev < b.Hours.Rev {
 			old = append(old, "hours")
 		} else {
-			b.Hours = q.Hours
+			b.Hours, b.wrote = q.Hours, true
 		}
 	}
 	now := b.sky.now().UnixMilli()
@@ -614,14 +661,18 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 			if o.Blocked {
 				x.Blocked = 1
 			}
-			b.Books[o.Number] = x
-			if o.Len > 0 && b.letter(o.ID) == nil {
+			if o.Gone {
+				x.Gone, x.By = now, "site"
+			}
+			b.Books[o.Number], b.wrote = x, true
+			if o.Len > 0 {
+				b.Letters = slices.DeleteFunc(b.Letters, func(l letterbox.Letter) bool { return l.ID == o.ID })
 				b.Letters = append(b.Letters, letterbox.Letter{N: x.N, ID: o.ID, Kind: letterbox.KindOwn, Name: o.Service, Key: o.Key, Start: o.Start,
 					Number: o.Number, At: now, Len: o.Len, Sealed: bytes.Clone(letter)})
 			}
 		}
 		if o.Gone && x.Gone == 0 {
-			x.Gone, x.By, x.N = now, "site", b.next()
+			x.Gone, x.By, x.N, b.wrote = now, "site", b.next(), true
 		}
 	}
 	for _, id := range q.Erase {
@@ -629,13 +680,15 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 			id = x.ID
 		}
 		b.Letters = slices.DeleteFunc(b.Letters, func(l letterbox.Letter) bool { return l.ID == id })
-		b.Erased = append(b.Erased, Erased{b.next(), id})
+		b.Erased, b.wrote = append(b.Erased, Erased{b.next(), id}), true
 	}
-	if q.Shut != nil {
-		b.Shut = *q.Shut
+	if q.Shut != nil && *q.Shut != b.Shut {
+		b.Shut, b.wrote = *q.Shut, true
 	}
 	if q.SeenBefore != "" {
+		had := len(b.Seen)
 		maps.DeleteFunc(b.Seen, func(s letterbox.Seen, _ int) bool { return s.Day < q.SeenBefore })
+		b.wrote = b.wrote || len(b.Seen) != had
 	}
 	return old
 }
@@ -762,12 +815,16 @@ func orNull[T comparable](v T) any {
 	return v
 }
 
-// sweepDue has it forget what is old enough, as it does once a day.
+// sweepDue has it forget what is old enough, once a day.
 func (b *Box) sweepDue() {
 	now := b.sky.now()
 	ms, sec := now.UnixMilli(), now.Unix()
+	if max(ms-b.tidied, b.tidied-ms) < dayMS {
+		return
+	}
+	b.tidied = ms
 	// A letter goes by when it was fetched, and a booking by when it is over.
-	fetched := int64(0)
+	fetched, old := int64(0), ms-keptUnfetched
 	for _, f := range b.fetched {
 		if f[0] <= ms-keptFetched {
 			fetched = f[1]
@@ -778,7 +835,7 @@ func (b *Box) sweepDue() {
 		case l.N <= fetched:
 			b.Swept = max(b.Swept, l.N)
 			return true
-		case l.At < ms-keptUnfetched && l.Start < sec:
+		case l.N > b.Safe && l.N <= old && l.Start < sec:
 			b.Late++
 			return true
 		}
@@ -786,9 +843,9 @@ func (b *Box) sweepDue() {
 	})
 	maps.DeleteFunc(b.Books, func(_ string, x *letterbox.Booked) bool {
 		over := x.Until * 1000
-		return over < ms-keptFetched && x.N <= b.Safe || over < ms-keptUnfetched
+		return over < ms-keptFetched && x.N <= b.Safe || over < old
 	})
-	b.Erased = slices.DeleteFunc(b.Erased, func(e Erased) bool { return e.N < ms-keptUnfetched })
+	b.Erased = slices.DeleteFunc(b.Erased, func(e Erased) bool { return e.N <= old })
 	before := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.DateOnly) }
 	maps.DeleteFunc(b.sources, func(s source, _ int) bool { return s.day < before(48*time.Hour) })
 	maps.DeleteFunc(b.Seen, func(s letterbox.Seen, _ int) bool { return s.Day < before(180*24*time.Hour) })

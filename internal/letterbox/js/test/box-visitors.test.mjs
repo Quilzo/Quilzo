@@ -43,7 +43,7 @@ test("a booking is made, looked at and cancelled", needsRuntime, async (t) => {
 
   const mine = { number: made.number, code: "code" };
   assert.equal((await box.post("/1/mine", mine)).state, "booked");
-  for (const wrong of [{ ...mine, code: "cod" }, { ...mine, code: null }, { ...mine, number: "20270105-000000000000" }, { number: ["x"], code: "code" }, {}]) {
+  for (const wrong of [{ ...mine, code: "cod" }, { ...mine, code: null }, { ...mine, code: ["code"] }, { ...mine, code: { toString: 1, valueOf: 1 } }, { ...mine, number: "20270105-000000000000" }, { number: ["x"], code: "code" }, {}]) {
     no(await box.post("/1/mine", wrong), "booking", 404);
     no(await box.post("/1/cancel", wrong), "booking", 404);
   }
@@ -76,7 +76,7 @@ test("every refusal", needsRuntime, async (t) => {
   });
   await t.test("stamp", async () => {
     const [unix, mark] = box.held.split(".");
-    for (const stamp of [undefined, null, 5, "", "1", `${+unix + 1}.${mark}`, `${unix}.${mark.slice(1)}`, `${unix}.`, "NaN.x", `1e9.${mark}`]) {
+    for (const stamp of [undefined, null, 5, {}, { toString: 1, valueOf: 1 }, [box.held], "", "1", `${+unix + 1}.${mark}`, `${unix}.${mark.slice(1)}`, `${unix}.`, "NaN.x", `1e9.${mark}`]) {
       no(await box.put({ stamp }), "stamp", 400);
       no(await box.book(start, { stamp }), "stamp", 400);
     }
@@ -185,6 +185,15 @@ test("a fault inside is later, the page may read it, and the letterbox goes on",
   assert.deepEqual((await box.pc({ since: 0 })).letters, []);
   assert.ok((await box.put()).ok);
   assert.ok((await box.book(start)).ok, "the time was not lost");
+});
+
+test("the free times are given out also where they cannot be written down", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), [start] = await box.times();
+  await box.book(start);
+  await box.test("breaks", { text: "INSERT INTO set_" });
+  const got = await box.get("/1/free?s=cut");
+  assert.deepEqual([got.status, got.days?.length, got.wrote], [200, 7, 0]);
+  assert.ok(!got.days[0].times.some(([at]) => at === start));
 });
 
 test("the calendar on a telephone", needsRuntime, async (t) => {

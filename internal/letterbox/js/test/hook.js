@@ -8,7 +8,7 @@
 import front, { Letterbox as Real } from "./box.js";
 
 const now = Date.now;
-let ahead = 0, read = 0, wrote = 0, breaks = "", woke = null;
+let ahead = 0, read = 0, wrote = 0, breaks = "", woke = null, deaf = false;
 Date.now = () => now.call(Date) + ahead;
 
 // counting has every question to the database counted, and one of them fail
@@ -40,6 +40,7 @@ function settle() {
 export class Letterbox extends Real {
   constructor(ctx, env) {
     counting(ctx.storage.sql);
+    if (deaf) ctx.storage.setAlarm = async () => { throw new Error("broken on purpose"); };
     super(ctx, env);
     woke = settle();
   }
@@ -62,6 +63,8 @@ export class Letterbox extends Real {
       woke: () => woke,
       alarm: () => storage.getAlarm(),
       noalarm: () => storage.deleteAlarm(),
+      // No alarm can be set from now on, as when the day's writing is used up.
+      deaf: () => void (deaf = true),
       ring: () => storage.setAlarm(now.call(Date) + 20),
       // Every letter is as large as a test says, since the real limit is 300 MB.
       heavy: () => void Object.defineProperty(storage.sql, "databaseSize", { configurable: true,

@@ -422,7 +422,16 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	}
 	g := &Got{}
 	in.Got = g
-	if json.Unmarshal(line, &in) != nil || !g.sane(since) {
+	if json.Unmarshal(line, &in) != nil {
+		return nil, errOdd
+	}
+	// A letterbox that was never up to since is not the one that said it, or
+	// its clock went back. It begins again with the first thing it has, and what
+	// comes twice does no harm.
+	if g.Last < since {
+		since = 0
+	}
+	if !g.sane(since) {
 		return nil, errOdd
 	}
 	ok := true

@@ -44,4 +44,18 @@ test("free times cost no more with a full calendar, also after it slept", needsR
     most = Math.max(most, got.read + woke.read);
   }
   assert.ok(most <= 60, `${most} rows for one look at the free times`);
+
+  // Somebody asks for a time that is taken, again and again, each time it has
+  // fallen asleep, and nobody looks at the free times in between.
+  await box.ready();
+  await box.test("sql", { sql: "DELETE FROM set_ WHERE k = 'busy'" });
+  const reads = [];
+  for (let i = 0; i < 4; i++) {
+    await box.sleep();
+    const got = await box.book(from + 1200), woke = await box.test("woke");
+    assert.equal(got.no, "taken");
+    reads.push(got.read + woke.read);
+  }
+  t.diagnostic(`asking for a time that is taken reads ${reads} rows`);
+  assert.ok(reads.slice(1).every((n) => n <= 60), `${reads} rows`);
 });

@@ -318,7 +318,11 @@ jobs:
           curl -sSfL --retry 3 -o "$at/workerd.tgz" "https://registry.npmjs.org/@cloudflare/workerd-linux-64/-/workerd-linux-64-$WORKERD.tgz"
           echo "$WORKERD_SHA512  $at/workerd.tgz" | sha512sum -c -
           tar -xzf "$at/workerd.tgz" -C "$at" --strip-components=1
-          QZ_WORKERD="$at/bin/workerd" QZ_CHROME="$(command -v google-chrome)" node internal/letterbox/js/test/run.mjs
+          export QZ_WORKERD="$at/bin/workerd"
+          QZ_CHROME="$(command -v google-chrome)" node internal/letterbox/js/test/run.mjs
+          # This computer's half against it, and the pretend letterbox of all
+          # other tests, which has to answer the same.
+          QZ_NODE="$(command -v node)" go test -count=1 ./internal/letterbox ./internal/cloudput/pretend
         env:
           WORKERD: "1.20261208.1"
           WORKERD_SHA512: db8e82802ee17f29935c0e603a7428568d0dc6aed21720caf6a71675b79c08709d9df9aa09c2a4e739ff31a8faaba163966f24ed4c56910702a13ec5fc54eeb8

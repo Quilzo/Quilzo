@@ -127,6 +127,29 @@ test("a letterbox that cannot tidy up still takes letters", needsRuntime, async 
   assert.ok((await box.put()).ok);
 });
 
+test("a letterbox that can set no alarm still takes letters and gives them out", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready();
+  assert.ok((await box.put()).ok);
+  await box.test("noalarm");
+  await box.test("deaf");
+  await box.sleep();
+  assert.ok((await box.put()).ok);
+  assert.equal((await box.pc({ since: 0 })).letters.length, 2);
+  assert.equal(await box.test("alarm"), null);
+});
+
+test("what comes in after a look has a higher number, also when the clock goes back", needsRuntime, async (t) => {
+  // The computer knows numbers of the letterbox before this one.
+  const box = await (await Box.start(t)).ready(), since = Math.floor(box.now());
+  assert.equal((await box.pc({ since })).status, 200);
+  box.ahead -= 2 * HOUR;
+  await box.ready();
+  assert.ok((await box.put()).ok);
+  assert.equal((await box.pc({ since }, [], { time: box.lastTime + 1 })).no, "time");
+  box.ahead += 2 * HOUR;
+  assert.equal((await box.pc({ since })).letters.length, 1, "or nobody would ever read it");
+});
+
 test("a letterbox whose clock went back still numbers upwards", needsRuntime, async (t) => {
   const box = await Box.start(t, { ahead: 5 * DAY });
   await box.ready();

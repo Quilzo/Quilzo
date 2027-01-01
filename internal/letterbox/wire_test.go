@@ -161,6 +161,23 @@ func TestABookingMayBeNewerThanTheAnswer(t *testing.T) {
 	}
 }
 
+// A number that this letterbox never had is one of the letterbox before it, or
+// its clock went back. It answers from the beginning then, and were that
+// refused, nothing would come until the clock is past it.
+func TestALetterboxThatBeginsAgainIsRead(t *testing.T) {
+	later := int64(answerNow + 60_000)
+	g, err := readGot(bytes.NewReader(anAnswer()), later)
+	if err != nil || len(g.Letters) != 3 || g.Last >= later {
+		t.Errorf("read as %+v: %v", g, err)
+	}
+	// Its letters are still held to each other.
+	top, letters, books, sealed := answerParts()
+	letters[1]["n"] = letters[0]["n"]
+	if g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), later); !errors.Is(err, errOdd) {
+		t.Errorf("two with one number: %+v, %v", g, err)
+	}
+}
+
 // What a stranger wrote never keeps the rest from coming.
 func TestAStrangerCannotStopTheLetters(t *testing.T) {
 	top, letters, books, sealed := answerParts()
@@ -254,6 +271,9 @@ func checkGot(t *testing.T, g *Got, err error, since int64) {
 			t.Fatalf("refused with %v, and %+v", err, g)
 		}
 		return
+	}
+	if g.Last < since {
+		since = 0 // it began again
 	}
 	last, whole := since, 0
 	for _, l := range g.Letters {
