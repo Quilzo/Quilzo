@@ -101,6 +101,10 @@ type Site struct {
 	// Licence is an SPDX URI. Only the crate format needs one, and it refuses
 	// to build without it rather than guessing on a depositor's behalf.
 	Licence string
+	// Words is what a page says, as HTML, for a page that is made of parts
+	// and has no body. WordPress has no such parts: it was given the title of
+	// every page and an empty page under it.
+	Words func(page any) string
 	// Publisher is who is depositing, for formats that record it.
 	Publisher string
 	// Collections are the records held in every collection, keyed by
@@ -633,6 +637,9 @@ func exportWXR(s Site, now time.Time) ([]File, error) {
 			title = name
 		}
 		body, _ := fields["body"].(string)
+		if strings.TrimSpace(body) == "" && s.Words != nil {
+			body = s.Words(fields)
+		}
 
 		when := now
 		if t, ok := s.Changed[name]; ok && !t.IsZero() {

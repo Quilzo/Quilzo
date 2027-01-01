@@ -67,6 +67,11 @@ type Desk struct {
 	// draft it is, for a button that is pressed twice.
 	making sync.Mutex
 	made   [2]string
+	// came is what the last file brought in, of cameSum, left at cameAt, for
+	// the same (desktransfer.go).
+	came    *cameIn
+	cameSum [32]byte
+	cameAt  string
 }
 
 type deskLink struct {

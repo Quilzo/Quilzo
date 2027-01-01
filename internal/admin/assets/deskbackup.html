@@ -19,6 +19,7 @@
 </form>
 {{end}}
 <details><summary>Take your pages to another program<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>The words of every page, in one file that the other program can open. Your pictures do not go along. To have everything in another Quilzo, make a copy instead.</p>
 <form method="post" action="/transfer/export" class="inline">
   <span class="pair"><label for="x-format">What for</label>
   <select id="x-format" name="format">{{range .Formats}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></span>
@@ -26,12 +27,10 @@
 </form></details>
 {{if .CanWrite}}<details><summary>Bring pages in from another program<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/transfer/import" enctype="multipart/form-data" class="param-form">
-  <label for="i-file">The file it gave you{{template "req"}}</label>
-  <input id="i-file" type="file" name="file" required>
-  <label for="i-source">What it is</label>
-  <select id="i-source" name="source"><option value="">Work it out from the file</option>{{range .Sources}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-  <p class="check"><input id="i-write" type="checkbox" name="write" value="1"> <label for="i-write">Put the pages in now</label></p>
-  <p class="hint">Without this you see what would come in first.</p>
-  <p class="actions"><button type="submit" class="btn-tonal">Read it</button></p>
+  <label for="i-file">The file{{template "req"}}</label>
+  <input id="i-file" type="file" name="file" accept=".xml,.json,.txt,.md,.zip" required aria-describedby="i-help">
+  <p class="hint" id="i-help">What WordPress gave you under Tools, Export. Or a text file, or many in a packed folder. Or what another Quilzo gave you.
+    The pages you have stay as they are, and nobody else sees the new ones before you publish.</p>
+  <p class="actions"><button type="submit" class="btn-tonal">Bring them in</button></p>
 </form></details>{{end}}
 {{template "foot" .}}

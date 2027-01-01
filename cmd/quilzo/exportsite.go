@@ -13,10 +13,12 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/export"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
+	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // The one export of a whole site.
@@ -184,6 +186,7 @@ func exportSite(root string, caller *Caller, opts exportOptions) (*exported, err
 		Pages: pages, Name: opts.Name, BaseURL: config.SiteBase(opts.BaseURL),
 		Changed: changed, Redirects: redirects, Collections: colls,
 		Licence: opts.Licence, Publisher: opts.Publisher, Commit: head,
+		Words: func(page any) string { return string(tmpl.Prose(public.PageWords(page))) },
 	}, time.Now())
 	if err != nil {
 		return nil, errBlocked{err}

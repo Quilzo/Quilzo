@@ -1709,6 +1709,8 @@ func FileBody(r *http.Request) int64 {
 		return memberBringBody
 	case restorePath:
 		return MaxCopy + 1<<20
+	case importPath:
+		return MaxImport
 	}
 	return 0
 }
@@ -1724,6 +1726,11 @@ const uploadPath = "/media/upload"
 // exportUploadPath is the other: the file a site's last home exported, to
 // bring it here (make.go).
 const exportUploadPath = "/make/import-file"
+
+// importPath is where pages are brought in (transfer.go). It was not among
+// these: a file of more than 2 MB was refused with the words that 64 is the
+// most.
+const importPath = "/transfer/import"
 
 // recordUploadPath is the third: a spreadsheet or calendar brought into a
 // collection.
@@ -2112,7 +2119,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/transfer/export", s.handleExport)
 	mux.HandleFunc(restorePath, s.handleRestore)
 	mux.HandleFunc("/transfer/copy", s.handleCopy)
-	mux.HandleFunc("/transfer/import", s.handleImport)
+	mux.HandleFunc(importPath, s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
 	mux.HandleFunc("/assist/", s.handleTalk)
