@@ -25,6 +25,13 @@ var (
 // heic are the brands of the pictures an iPhone keeps.
 var heic = []string{"heic", "heix", "heim", "heis", "hevc", "mif1", "msf1"}
 
+// otherFilms and otherSounds are endings of what a computer or a phone plays
+// and a browser may not: such a file is not broken, and was said to be.
+var (
+	otherFilms  = []string{"avi", "mov", "mkv", "wmv", "flv", "3gp", "3g2", "mpg", "mpeg", "mts", "m2ts", "vob", "ogv"}
+	otherSounds = []string{"wma", "flac", "aac", "aif", "aiff", "amr", "opus", "mid", "midi", "ape", "caf"}
+)
+
 // Plainly is why a file was not taken (Accept), for somebody who is no
 // technician: what it is, and what to do with it.
 //
@@ -52,6 +59,10 @@ func Plainly(name string, body []byte, err error) string {
 		return said + " is not whole: a part of the file is missing. Fetch it again from where it came from, or open it in a picture program and save it anew."
 	case errors.Is(err, ErrSaysMore):
 		return said + " says more than it shows, such as where it was taken, and that cannot be taken out of this kind of file. Save it as a JPG, and bring that in."
+	case slices.Contains(otherFilms, last) || len(body) >= 12 && string(body[4:8]) == "ftyp":
+		return said + " is a kind of film that many people's browsers cannot show. Save it as an MP4 in the program you watch or cut films with, and bring that in."
+	case slices.Contains(otherSounds, last):
+		return said + " is a kind of sound that many people's browsers cannot play. Save it as an MP3, and bring that in."
 	case errors.Is(err, ErrUnknown):
 		return said + " is no kind of file that a web page can show. Pictures are JPG, PNG, GIF, WebP and AVIF; films MP4 and WebM; sound MP3, OGG and WAV; documents PDF."
 	}

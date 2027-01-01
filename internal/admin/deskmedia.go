@@ -140,6 +140,12 @@ func (s *Server) deskMayDelete(w http.ResponseWriter, r *http.Request, p princip
 		slices.Reverse(pubs)
 		earlier = slices.ContainsFunc(pubs[:min(len(pubs), mostLooked)], func(c string) bool { return len(s.shownIn(c, ids)) > 0 })
 	}
+	// And one that a new web app took the place of before it was published.
+	if s.AsItWas != nil && !earlier {
+		if was, err := s.AsItWas.List(); err == nil {
+			earlier = slices.ContainsFunc(was, func(w Was) bool { return !w.Public && len(s.shownIn(w.Commit, ids)) > 0 })
+		}
+	}
 	s.render(w, r, "deskdelete.html", map[string]any{"Title": "Delete a file", "Principal": p, "Nav": "media", "File": f, "Earlier": earlier})
 	return false
 }
