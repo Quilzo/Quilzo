@@ -258,6 +258,9 @@ try {
   must((await inPage("d.body.innerText")).includes("Saturday 8 to 1. Closed on Sunday."), "the hours are not a sentence");
   await open("visit"); must((await inPage("d.body.innerText")).includes("4 Market Square"), "the address is asked for again on another page");
 
+  await go(ready.studio + "/change?fill=1&page=contact"); await until("!!document.querySelector('#b-ask')");
+  must(!(await js("location.search")).includes("fill") && !/address/.test(await now()), "going on with the next page asks " + await now());
+
   where = "going along a link"; await open("index"); await touch("See the menu"); await shot("15-link"); await check(where); await press("Go to this page");
   must((await js("location.search")).includes("page=menu"), "the link led to " + await js("location.search"));
   await touch("Your best-known dish"); await type("Country loaf"); await enter(); await changed("Filled in."); await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(200);

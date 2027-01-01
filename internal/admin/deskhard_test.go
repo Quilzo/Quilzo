@@ -199,7 +199,7 @@ func TestAMenuThatLeadsNowhereIsSaidInWords(t *testing.T) {
 	}
 	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }}
 	page := b.do(http.MethodGet, "/structure", nil).Body.String()
-	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "The menu at the bottom") || !strings.Contains(page, "not published yet") {
+	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "not published yet") {
 		t.Errorf("the menus say: %.1500s", page[strings.Index(page, "<main"):])
 	}
 	page = html.UnescapeString(b.do(http.MethodGet, "/review", nil).Body.String())

@@ -1742,7 +1742,7 @@
     function calls(w) { return w.page === "index" ? "The first page" : w.called || w.page; }
     // The site is published as a whole, so what other pages ask for counts.
     function others(most) {
-      return [el("p", { "class": "actions" }, also.slice(0, most).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?page=" + encodeURIComponent(w.page), text: calls(w) + ": " + w.n }); })),
+      return [el("p", { "class": "actions" }, also.slice(0, most).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?" + (alone ? "fill=1&" : "") + "page=" + encodeURIComponent(w.page), text: calls(w) + ": " + w.n }); })),
         also.length > most ? el("p", { "class": "hint", text: "And " + (also.length - most) + " more pages." }) : null];
     }
     if (!all.length) return el("div", { "class": "change-fill" }, [el("h3", { text: alone ? "This page is filled in. Go on with" : "This page is ready. Other pages ask for things only you know" }),
@@ -2405,6 +2405,11 @@
   if (window.ResizeObserver) new ResizeObserver(refit).observe(holder); else window.addEventListener("resize", toFit);
   toFit();
   if (alone && said.textContent && !said.classList.contains("bad")) tell(said.textContent);
+  // Who goes on to the next page is asked its first question at once.
+  if (alone && /[?&]fill=1&/.test(location.search)) {
+    go = { next: true };
+    history.replaceState(null, "", location.href.replace("fill=1&", ""));
+  }
   frame.addEventListener("load", framed);
   if (doc() && doc().readyState === "complete" && doc().querySelector('meta[name="quilzo-change"]')) framed();
 })();

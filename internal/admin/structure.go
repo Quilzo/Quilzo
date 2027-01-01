@@ -124,6 +124,9 @@ func (s *Server) handleStructure(w http.ResponseWriter, r *http.Request) {
 			data["WouldBreak"] = set.Broken(live)
 		}
 	}
+	if s.Desk != nil { // the links at the top first, as on the page
+		sort.SliceStable(menus, func(i, j int) bool { return menus[i].Name == "main" && menus[j].Name != "main" })
+	}
 	data["Menus"] = menus
 
 	names := make([]string, 0, len(draft))

@@ -3885,21 +3885,26 @@ td.job-notes { background: var(--surface-container-low); }
     border: 0; border-radius: 0; transform: scale(var(--s)); transform-origin: 0 0; }
   .change-alone .change-both { gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(18rem, 27%, 24rem); }
 }
-/* Installed as a program of its own the bar is the head of the window, and
-   stays one. */
-@media (min-width: 60rem) and (not (display-mode: window-controls-overlay)) {
-  body:has(.change-alone) { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr) !important; position: relative; }
+@media (min-width: 60rem) {
+  body:has(.change-alone) { grid-template: "bar" auto "main" minmax(0, 1fr) / minmax(0, 1fr) !important; position: relative; }
   body:has(.change-alone) > main:has(.change-alone) { padding: 8px 12px 12px; }
-  body:has(.change-alone) > .bar { position: absolute; inset: 8px auto auto 8px; z-index: 3; padding: 0; background: none; }
-  body:has(.change-alone) .bar-inner { display: flex; min-height: 48px; }
-  body:has(.change-alone) .bar :is(.findbar, .prefs, .navtoggle, .brand), body:has(.change-alone) > :is(.rail, footer), body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+  body:has(.change-alone) .bar .navtoggle, body:has(.change-alone) > :is(.rail, footer), body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
   body:has(.change-alone) .bar .menubutton { display: inline-flex; }
-  .change-alone .change-top { padding-inline-start: 48px; min-height: 48px; }
+  .change-alone .change-top { min-height: 48px; }
   body:has(.change-alone) > .sidenav[popover]:not(:popover-open) { display: none; }
   body:has(.change-alone) > .sidenav[popover]:popover-open { display: block; position: fixed; inset: 0 auto 0 0; margin: 0; width: 20rem; height: 100dvh; max-height: none; overflow: auto;
     padding: 1rem; border: 0; border-radius: 0 var(--shape-xl) var(--shape-xl) 0; background: var(--surface-container-low); color: var(--on-surface); box-shadow: var(--elevation-3); }
   body:has(.change-alone) > .sidenav[popover]:popover-open > .navgroups { position: static; max-height: none; overflow: visible; }
   body:has(.change-alone) > .sidenav[popover]:popover-open .menuclose { display: inline-flex; margin: -.5rem 0 .5rem .25rem; }
+}
+/* One row: the button of the menu stands in it. Installed as a program of its
+   own, the bar is the head of the window and stays one. */
+@media (min-width: 60rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr) !important; }
+  body:has(.change-alone) > .bar { position: absolute; inset: 8px auto auto 8px; z-index: 3; padding: 0; background: none; }
+  body:has(.change-alone) .bar-inner { display: flex; min-height: 48px; }
+  body:has(.change-alone) .bar :is(.findbar, .prefs, .brand) { display: none; }
+  .change-alone .change-top { padding-inline-start: 48px; }
 }
 @media (min-width: 76rem) and (not (display-mode: window-controls-overlay)) {
   body:has(.change-alone) .bar .brand { display: inline-flex; }
