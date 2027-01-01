@@ -110,6 +110,12 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		next.Until = when.UTC().Unix()
+		if s.Desk != nil {
+			// The screen of one person asks for the last day, and the picture
+			// may be shown until that day is over where they are. It was kept
+			// from being published from the day's first minute in Greenwich.
+			next.Until = time.Date(when.Year(), when.Month(), when.Day()+1, 0, 0, 0, 0, time.Local).Unix()
+		}
 	}
 	if verr := next.Validate(now); verr != nil {
 		s.mediaRedirect(w, r, "", s.says(verr.Error(), "Look at it once more: choose why you may show it, and a last day that is not too far away."))
@@ -146,10 +152,13 @@ type rightsRow struct {
 }
 
 // rightsOf describes a file's rights for the screen.
-func rightsOf(f media.File, now time.Time) rightsRow {
+func (s *Server) rightsOf(f media.File, now time.Time) rightsRow {
 	row := rightsRow{State: f.Rights.State(now, media.LapseWindow)}
 	if f.Rights.Until != 0 {
 		when := time.Unix(f.Rights.Until, 0).UTC()
+		if s.Desk != nil {
+			when = time.Unix(f.Rights.Until, 0).Add(-time.Second).Local()
+		}
 		row.Until = when.Format("2006-01-02")
 		row.Ends = when.Format("2 January 2006")
 	}

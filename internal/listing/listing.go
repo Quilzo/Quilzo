@@ -102,7 +102,10 @@ const (
 
 // Now is the moment Upcoming and Past compare with, on the site's clock
 // (site.timezone), as YYYY-MM-DDTHH:MM. A variable so a test can fix it.
-var Now = func() string { return time.Now().In(zone()).Format("2006-01-02T15:04") }
+var Now = func() string { return onWall(time.Now()) }
+
+// onWall is a moment as the site's clock shows it.
+func onWall(t time.Time) string { return t.In(zone()).Format("2006-01-02T15:04") }
 
 var (
 	zoneMu  sync.RWMutex
