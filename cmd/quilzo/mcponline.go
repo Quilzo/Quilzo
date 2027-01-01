@@ -49,13 +49,13 @@ func registerOnlineOps(srv *mcp.Server, root, templates string, caller *Caller) 
 	})
 
 	srv.Register(mcp.Operation{
-		Name: "online_look", NeedsRole: "reader",
+		Name: "online_look", NeedsRole: "author",
 		Summary: "what would go online now, and what stops it",
 		Detail: "The published pages as they would be sent: each address, what has to be mended first (stops), what to look " +
 			"at before (look), and what stays on this computer (stays). Nothing is sent.",
 		Keywords: []string{"online", "go", "ready", "stops", "before", "put", "internet"},
 	}, func(context.Context, map[string]any) (any, error) {
-		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
+		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return refuse(err)
 		}
 		l, err := lookOnline(root, templates)
@@ -96,13 +96,13 @@ func registerOnlineOps(srv *mcp.Server, root, templates string, caller *Caller) 
 	})
 
 	srv.Register(mcp.Operation{
-		Name: "answers_count", NeedsRole: "reader",
+		Name: "answers_count", NeedsRole: "author",
 		Summary: "how many messages and bookings there are, in numbers only",
 		Detail: "How many messages are kept and how many bookings are still to come, and what the last look online brought. " +
 			"Never who, and never what they wrote: the person reads that in the Quilzo window, under Customers.",
 		Keywords: []string{"messages", "bookings", "answers", "customers", "count", "new", "people", "wrote", "booked", "enquiries", "came"},
 	}, func(context.Context, map[string]any) (any, error) {
-		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
+		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return refuse(err)
 		}
 		n, err := answersCount(root, templates)
