@@ -1740,7 +1740,10 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 		if n == 0 {
 			continue
 		}
-		places, filled = places+n, filled+1
+		places += n
+		if !site.IsBlock(pages[kept]) {
+			filled++
+		}
 		changes[kept] = next
 		for asks, value := range answers {
 			if value == "" {
@@ -1779,13 +1782,13 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 		if out.Say, out.called = "The picture has its sentence.", "say what is in a picture"; answers[asks[0]] == "" {
 			out.Say, out.called = "The picture is decoration.", "make a picture decoration"
 		}
-	case filled > 1:
+	case s.Desk == nil && places > 1:
+		out.Say += fmt.Sprintf(" It was wanted in %d places on this page.", places)
+	case s.Desk != nil && filled > 1:
 		out.Say += fmt.Sprintf(" It is on %d pages now, and is not asked again.", filled)
 		if answers[asks[0]] == "" {
 			out.Say = fmt.Sprintf("Left out, on %d pages.", filled)
 		}
-	case places > 1 && s.Desk == nil:
-		out.Say += fmt.Sprintf(" It was wanted in %d places on this page.", places)
 	}
 	switch n := len(left); {
 	case strings.HasPrefix(asks[0], asksPicture):

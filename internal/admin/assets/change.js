@@ -255,10 +255,11 @@
     if (best) return best;
     var pic = items.filter(function (it) { return (it.attr === "src" || it.attr === "poster" || it.attr === "icon") && (it.host === target || it.host.contains(target) || target.contains(it.host) && target.children.length < 3); })[0];
     if (pic) return pic;
-    if (near && partAt(near.from) === partAt(target)) return near;
     // Beside the words, on their own line: a short headline in the middle of a
-    // wide one.
-    return items.filter(function (it) { return !it.attr && it.host === target; })[0]
+    // wide one. Its own line comes before words that are nearer on another.
+    var own = items.filter(function (it) { return !it.attr && it.host === target; });
+    if (near && (!own.length || own.indexOf(near) >= 0) && partAt(near.from) === partAt(target)) return near;
+    return own[0]
       || items.filter(function (it) { return it.attr === "href" && it.host.contains(target); })[0] || null;
   }
 
@@ -365,7 +366,9 @@
     return !f ? "" : !asked(now).length ? short(now, 40) : alone ? "To fill in" : short("To fill in: " + asked(now)[0], 40);
   }
   // cardName is what a card or a row is called: by its heading, or counted.
-  function cardName(p, card) { return p.titles && p.titles[card - 1] || p.entry + " " + card;
+  function cardName(p, card) {
+    var says = p.titles && p.titles[card - 1] || "";
+    return says && !(alone && p.fields.some(function (f) { return f.card === card && blank(f) === says; })) ? says : p.entry + " " + card;
   }
 
   // ---- Sending ------------------------------------------------------------
@@ -482,6 +485,7 @@
     w.sent = w.value;
     return send({ "do": "words", path: w.f.path, drawn: w.f.at, was: w.f.unlisted ? null : w.was, value: w.sent, redraw: w.f.redraw ? "1" : "" }).then(took).then(function (a) {
       var saved = a.now === undefined ? w.sent : a.now, more = w.value !== w.sent;
+      if (alone) renamed(w.f, w.was, saved);
       w.was = w.f.value = since[k] = wrote[k] = saved;
       w.f.unlisted = false;
       every(function (f) { if (keyOf(f) === k) f.value = saved; });
@@ -509,6 +513,15 @@
       }
       if (e.redraw) redraw({ key: k, quiet: true });
     });
+  }
+  // renamed calls by the new words what is called by the ones that changed: a
+  // part by its heading, a card by its title, a box of a table by its row.
+  function renamed(f, was, now) {
+    var p = part(f.n);
+    if (!p || !was || !now || asked(now).length) return;
+    if (/^sections\.\d+\.\w+\.title$/.test(f.path)) p.called = short(now, 60);
+    if (f.card && p.titles && p.titles[f.card - 1] === was) p.titles[f.card - 1] = short(now, 60);
+    p.fields.forEach(function (g) { if (g.named && g.label.endsWith(" of " + was)) g.label = g.label.slice(0, -was.length) + now; });
   }
   function keepAll() {
     Object.keys(waiting).forEach(function (k) { keep(waiting[k].f); });
@@ -572,7 +585,7 @@
     offer.replaceChildren(el("section", { "class": "change-offer", "aria-label": "The same words elsewhere" }, [
       el("p", { text: "“" + short(also.was, 60) + "” also stands on " + on + "." }),
       el("p", { "class": "actions" }, [
-        el("button", { type: "button", "class": "btn-tonal", text: "Change it there too", on: { click: function () { var o = offered; offers0(); keepAll(); act({ "do": "alike", was: o.was, value: o.now }, function () { return { quiet: true }; }); } } }),
+        el("button", { type: "button", "class": "btn-tonal", text: "Change it there too", on: { click: function () { var o = offered; offers0(); heading.focus({ preventScroll: true }); keepAll(); act({ "do": "alike", was: o.was, value: o.now }, function () { return { quiet: true }; }); } } }),
         el("button", { type: "button", "class": "btn-text", text: "Leave it there", on: { click: function () { offers0(); heading.focus({ preventScroll: true }); } } })])]));
   }
   function offers0() { offered = null; offer.replaceChildren(); }
@@ -1564,7 +1577,7 @@
         row ? oneMore(p, f.n, f.card) : null]),
       p ? fold("More", [smaller(f, p), el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", text: "The whole part: " + nameOf(what.n), on: { click: function () { choose({ n: what.n }, { focus: "heading" }); } } }))], what.whole) : null);
     // One box alone is called by the heading over it.
-    var only = with_.length === 1 && inside.querySelector(".change-fields label");
+    var only = with_.length === 1 && inside.querySelector(".change-fields label, .change-fields .change-label");
     if (only) only.classList.add("visually-hidden");
   }
   // fold keeps what is wanted now and then behind a word.
@@ -1695,15 +1708,17 @@
     var p = part(n), fields = fieldsOf(n).filter(function (f) { return n >= 0 || !alone || !aboutIt(f); }), looks = fields.filter(function (f) { return f.look; }), card = 0, out = [];
     heading.textContent = nameOf(n);
     fields.filter(function (f) { return !f.look; }).forEach(function (f) {
+      // A card of one box needs no heading that says what is in the box.
+      var lone = alone && p && f.card && fields.filter(function (g) { return g.card === f.card; }).length === 1;
       if (p && f.card && f.card !== card) {
         if (card) out.push(oneMoreLine(p, n, card));
         card = f.card;
-        out.push(el("div", { "class": "change-card" }, [el("h3", { text: cardName(p, card) }), more(f, p.titles && p.titles[card - 1] || p.entry.toLowerCase() + " " + card)]));
+        if (!lone) out.push(el("div", { "class": "change-card" }, [el("h3", { text: cardName(p, card) }), more(f, p.titles && p.titles[card - 1] || p.entry.toLowerCase() + " " + card)]));
       }
       var one = box(f), m = p && /\.columns\.(\d+)$/.exec(f.path), l = p && p.lines && f.card && new RegExp("\\." + p.lines + "\\.(\\d+)$").exec(f.path);
-      if (m || l) {
+      if (m || l || lone) {
         one.classList.add("change-has-more");
-        one.append(more(f, m ? "column " + (Number(m[1]) + 1) : "line " + (Number(l[1]) + 1) + " in " + p.entry.toLowerCase() + " " + f.card) || "");
+        one.append(more(f, lone ? p.entry.toLowerCase() + " " + card : m ? "column " + (Number(m[1]) + 1) : "line " + (Number(l[1]) + 1) + " in " + p.entry.toLowerCase() + " " + f.card) || "");
       }
       out.push(one);
     });
@@ -1898,6 +1913,9 @@
   }
   // gapBox is words with something in them that only the owner knows.
   function gapBox(f) {
+    // For one person it is the box that stands on the page.
+    if (alone && blank(f)) return el("div", { "class": "change-field" }, el("button", { type: "button", "class": "change-gap", text: isPicture(blank(f)) ? "Say what is in the picture" : big(askOf(blank(f)) === HOURS ? "when you are open" : short(blank(f), 60)),
+      on: { click: function () { choose({ n: f.n, path: f.path, asks: blank(f) }, { focus: "box" }); } } }));
     return el("div", { "class": "change-field" }, [el("p", { "class": "change-label", text: f.label }),
       blank(f) ? null : el("p", { dir: "auto" }, says(f).split(GAPS).map(function (w, i) { return i % 2 ? el("mark", { text: w.slice(2, -2).trim() }) : w; })),
       el("p", { "class": "actions" }, asked(says(f)).map(function (a) {
@@ -2266,19 +2284,19 @@
           return el("div", { role: "listitem" }, el("button", { type: "button", "class": "pic", on: { click: function () { use(p.id); } } },
             [el("img", { src: "/media/file/" + p.id, alt: p.alt || p.name, loading: "lazy", decoding: "async" }), el("span", { "aria-hidden": "true", text: short(p.alt || p.name, 40) })]));
         }));
+        if (alone) { had = had || a.pictures.length > 0; own.hidden = !had; finds.hidden = !a.more && !find.value; }
         if (!a.pictures.length) grid.append(el("p", { "class": "hint", text: find.value ? "None of your pictures is called that." : "You have no pictures yet. Bring one in above." }));
         if (a.more) grid.append(el("p", { "class": "hint", text: "And " + a.more + " more. Search to find one." }));
       }).catch(function () { grid.replaceChildren(el("p", { "class": "hint bad", text: "Your pictures could not be fetched. Close this and try again." })); });
     }
+    // One person sees it on the page first and is asked what is in it there.
+    function atOnce(one) {
+      shown.close();
+      bring([one]).then(function (ids) { if (ids.length) placePictures(ids, { f: f }, f.at); });
+    }
     file.addEventListener("change", function () {
       if (!file.files[0]) return;
-      // One person sees it on the page first and is asked what is in it there.
-      if (alone) {
-        var list = [file.files[0]];
-        shown.close();
-        bring(list).then(function (ids) { if (ids.length) placePictures(ids, { f: f }, f.at); });
-        return;
-      }
+      if (alone) { atOnce(file.files[0]); return; }
       if (address) URL.revokeObjectURL(address);
       about.hidden = false;
       why.textContent = "";
@@ -2306,10 +2324,16 @@
     });
     var late = 0;
     find.addEventListener("input", function () { clearTimeout(late); late = setTimeout(look, 250); });
-    var shown = dialog(f.value ? "Change the picture" : "Choose a picture", el("div", { "class": "change-scroll" }, [
-      el("div", { "class": "change-field" }, [el("label", { "for": "c-file", text: "Bring one from this device" }), file]), about,
-      el("h3", { text: "Or use one of yours" }),
-      el("div", { "class": "change-field" }, [el("label", { "for": "c-find", text: "Search your pictures" }), find]), grid]));
+    var finds = el("div", { "class": "change-field", hidden: alone }, [el("label", { "for": "c-find", text: "Search your pictures" }), find]), had = false;
+    var own = el("div", { hidden: alone }, [el("h3", { text: alone ? "Or one you have here" : "Or use one of yours" }), finds, grid]);
+    var into = alone ? el("label", { "class": "change-into", on: {
+      dragover: function (e) { if (files(e)) { e.preventDefault(); e.stopPropagation(); into.classList.add("over"); } },
+      dragleave: function () { into.classList.remove("over"); },
+      drop: function (e) { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer.files[0]) atOnce(e.dataTransfer.files[0]); }
+    } }, [file, icon("image"), el("strong", { text: "Choose a photo from your computer" }), el("span", { text: "or drop it here" })])
+      : el("div", { "class": "change-field" }, [el("label", { "for": "c-file", text: "Bring one from this device" }), file]);
+    if (alone) { file.className = "visually-hidden"; file.autofocus = true; }
+    var shown = dialog(f.value ? "Change the picture" : "Choose a picture", el("div", { "class": "change-scroll" }, [into, about, own]));
     look();
   }
 
@@ -2371,7 +2395,14 @@
     fit();
   }
 
-  if (window.ResizeObserver) new ResizeObserver(toFit).observe(holder); else window.addEventListener("resize", toFit);
+  // refit also brings back what was just pressed, when the panel that opened for
+  // it took its place on a narrow screen.
+  function refit() {
+    toFit();
+    var at = chosen && performance.now() - came < 1500 && (filling && holes(filling.about)[0] || chosen.it && chosen.it.host), b = at && at.isConnected && at.getBoundingClientRect(), h = b && frame.contentWindow.innerHeight;
+    if (b && b.height < h && (b.top < 0 || b.bottom > h)) middle(at);
+  }
+  if (window.ResizeObserver) new ResizeObserver(refit).observe(holder); else window.addEventListener("resize", toFit);
   toFit();
   if (alone && said.textContent && !said.classList.contains("bad")) tell(said.textContent);
   frame.addEventListener("load", framed);
