@@ -62,6 +62,9 @@ type Cloudflare struct {
 	// Meanwhile is told of a call before it is answered, and answers it with
 	// that status where it is not 0.
 	Meanwhile func(*http.Request) int
+	// Editor is that the key may change the programs there, and neither make
+	// one nor take one away.
+	Editor bool
 	// Slow is that no address shows anything yet.
 	Slow   bool
 	Expire int // how many uploads find their mark run out
@@ -140,12 +143,22 @@ func (s *Cloudflare) api(w http.ResponseWriter, r *http.Request) {
 	}
 	at := strings.TrimPrefix(r.URL.Path, "/client/v4/accounts/"+Account+"/workers")
 	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if (bearer == s.Key) == (at == "/assets/upload") {
-		no(401, 10000)
+	if up := at == "/assets/upload"; (bearer == s.Key) == up {
+		// It says of a key that it does not know it with 403, and the code.
+		if up {
+			no(401, 10000)
+		} else {
+			no(403, 9109)
+		}
 		return
 	}
 	name, rest, _ := strings.Cut(strings.TrimPrefix(at, "/scripts/"), "/")
 	it := s.Scripts[name]
+	if s.Editor && strings.HasPrefix(at, "/scripts/") && (r.Method == http.MethodDelete || it == nil && r.Method != http.MethodGet) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"result":null,"success":false,"errors":[{"message":"No access to the specified resource."}],"messages":[]}`)
+		return
+	}
 	switch {
 	case at == "/subdomain" && r.Method == http.MethodGet:
 		if s.Home == "" {

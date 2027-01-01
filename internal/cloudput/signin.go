@@ -38,12 +38,16 @@ import (
 // ClientID is what Cloudflare calls Quilzo. While it is empty nobody can sign
 // in, and a token is the only way. Every copy of Quilzo has the same one, and
 // it is no secret.
-var ClientID = ""
+var ClientID = "c850196dfeed25ece90d21d3e8e23b59"
 
 const (
-	// SignInScopes is what Quilzo asks to be allowed: to put pages there, to
-	// read which accounts there are, and to stay connected.
-	SignInScopes = "workers-scripts.write account-settings.read offline_access"
+	// SignInScopes is what Quilzo asks to be allowed: to put pages there and
+	// take them down again, to read which accounts and which own addresses
+	// there are, and to stay connected. They are the names Cloudflare shows
+	// beside the ClientID, and one that is not registered there ends every
+	// sign-in. With workers-scripts.edit only what is there already can be
+	// changed: a new web app is refused, tried on 1 January 2027.
+	SignInScopes = "workers-scripts.admin account-settings.read zone.read offline_access"
 
 	authorizeAt = "https://dash.cloudflare.com/oauth2/auth"
 	tokenAt     = "https://dash.cloudflare.com/oauth2/token"

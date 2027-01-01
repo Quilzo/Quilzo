@@ -42,7 +42,7 @@
 {{if .Waiting}}
 <div class="card" role="status" aria-live="polite">
   <h2>Cloudflare is open in your browser</h2>
-  <p>Sign in there, or make a free account, and press <strong>Allow</strong>. This page goes on by itself.</p>
+  <p>Sign in there, or make a free account, and press <strong>Authorize</strong>. This page goes on by itself.</p>
   <p><progress aria-label="Waiting for your answer in the browser"></progress></p>
   <p class="actions"><a class="btn tonal" href="{{.Waiting}}" target="_blank" rel="noopener noreferrer">It did not open{{template "newtab"}}</a></p>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="cancel"><button type="submit" class="btn-text">Not now</button></form>
@@ -67,7 +67,7 @@
   <p>Cloudflare is the company that keeps your pages and gives them to whoever opens the address. The account is yours. You do this once.</p>
   {{if .CanSignIn}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="connect"><p class="actions"><button type="submit" class="btn-lg">Connect Cloudflare</button></p></form>
-  <p class="hint">Your browser opens. Sign in there, or make a free account, and press Allow.</p>
+  <p class="hint">Your browser opens. Sign in there, or make a free account, and press Authorize.</p>
   <details class="pages-more"><summary>Another way<span class="chev">{{icon "expand_more"}}</span></summary>{{template "pages-token" .}}</details>
   {{else}}{{template "pages-token" .}}{{end}}
 </div>
