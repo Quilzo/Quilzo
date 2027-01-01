@@ -8,8 +8,8 @@
 //
 //	standin --root DIR/.quilzo studio --templates DIR/templates
 //
-// STANDIN says how it misbehaves: "error", "silent", "dies", "deaf", "wrong"
-// or "chatty".
+// STANDIN says how it misbehaves: "error", "silent", "dies", "deaf", "mute",
+// "wrong" or "chatty".
 package main
 
 import (
@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -144,7 +145,7 @@ func studio(root string, deaf bool) error {
 		fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>%s</title><style>body{font:18px "Segoe UI",sans-serif;margin:3rem;background:#f0f4f9}a,button{display:block;width:max-content;margin:.6rem 0}textarea{width:30rem;height:6rem}</style><h1>%[1]s</h1>%s`, html.EscapeString(title), body)
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		page(w, "The stand-in studio", `<a id="site" href="`+there+`/" target="_blank">Open the site</a><a id="build" href="/build">Make something</a><a id="file" href="/copy.zip" download>A copy of everything</a><a id="far" href="https://quilzo.io/">Read more</a><button onclick="fetch('/fall')">Fall</button><textarea id="words" aria-label="Some words"></textarea>`)
+		page(w, "The stand-in studio", `<a id="site" href="`+there+`/" target="_blank">Open the site</a><a id="build" href="/build">Make something</a><a id="file" href="/copy.zip" download>A copy of everything</a><a id="far" href="https://quilzo.io/">Read more</a><button onclick="fetch('/fall')">Fall</button><button onclick="fetch('/busy?for=8')">Send it</button><textarea id="words" aria-label="Some words"></textarea>`)
 	})
 	mux.HandleFunc("GET /build", func(w http.ResponseWriter, r *http.Request) {
 		wish := r.URL.Query().Get("say")
@@ -167,7 +168,15 @@ func studio(root string, deaf bool) error {
 	mux.HandleFunc("GET /fall", func(w http.ResponseWriter, _ *http.Request) {
 		go func() { time.Sleep(50 * time.Millisecond); os.Exit(3) }()
 	})
-	mux.HandleFunc("GET /busy", func(http.ResponseWriter, *http.Request) { say(map[string]any{"busy": true}) })
+	mux.HandleFunc("GET /busy", func(_ http.ResponseWriter, r *http.Request) {
+		say(map[string]any{"busy": true})
+		if n, _ := strconv.Atoi(r.URL.Query().Get("for")); n > 0 { // and it has arrived after so many seconds
+			time.AfterFunc(time.Duration(n)*time.Second, func() {
+				_ = os.WriteFile(filepath.Join(root, "arrived.txt"), []byte("arrived\n"), 0o600)
+				say(map[string]any{"busy": false})
+			})
+		}
+	})
 	mux.HandleFunc("GET /done", func(http.ResponseWriter, *http.Request) { say(map[string]any{"busy": false}) })
 	mux.HandleFunc("GET /again", func(http.ResponseWriter, *http.Request) { say(map[string]any{"again": true}) })
 	mux.HandleFunc("GET /pids", func(w http.ResponseWriter, _ *http.Request) {
@@ -199,6 +208,9 @@ func studio(root string, deaf bool) error {
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 1<<20)
 	for in.Scan() {
+		if os.Getenv("STANDIN") == "mute" {
+			continue
+		}
 		var ask struct {
 			Open string `json:"open"`
 		}

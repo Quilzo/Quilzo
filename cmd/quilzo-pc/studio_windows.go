@@ -84,12 +84,10 @@ func (s *webs) Made() (there bool, name string) {
 	return true, name
 }
 
-// Open opens the studio at one of its pages, in the window for it.
+// Open opens the studio at one of its pages, in the window for it. The window
+// comes first, and says what is wrong where something is: to find the studio
+// and to see that it is the right one takes a while on an old computer.
 func (s *webs) Open(path string) error {
-	exe, err := s.exe()
-	if err != nil {
-		return err
-	}
 	w, err := s.app.Open(window.Options{ID: "web", Title: "Your web app", Group: "desk", Width: 1280, Height: 860, Local: true,
 		Handler: s.pages, Path: desk.Coming, Wait: "Opening your web app…", Light: desk.Light, Dark: desk.Dark,
 		Outside: func(u string) { _ = desk.Computer{}.Open(u) }, Downloads: s.downloads, Saved: s.saved,
@@ -97,21 +95,26 @@ func (s *webs) Open(path string) error {
 	if err != nil {
 		return err
 	}
-	go s.lead(w, exe, path)
+	go s.lead(w, path)
 	return nil
 }
 
 // lead takes a window to a page, and starts the studio for it when it does
 // not run.
-func (s *webs) lead(w *window.Window, exe, path string) {
+func (s *webs) lead(w *window.Window, path string) {
 	if r := s.keep.Runs(); r != nil && path == "/" && strings.HasPrefix(w.At(), r.Studio+"/") {
 		return // it is open, wherever the person is in it, and came to the front
 	}
 	s.mu.Lock()
 	s.was[w] = path
 	s.mu.Unlock()
-	s.keep.Use(exe)
-	door, sites, err := s.keep.Door(path)
+	exe, err := s.exe()
+	var door string
+	var sites []string
+	if err == nil {
+		s.keep.Use(exe)
+		door, sites, err = s.keep.Door(path)
+	}
 	if err != nil {
 		s.wrong(w, err)
 	} else if err = w.Lead(door, sites...); err == nil {
@@ -123,18 +126,26 @@ func (s *webs) lead(w *window.Window, exe, path string) {
 }
 
 func (s *webs) wrong(w *window.Window, err error) {
-	why := "Something went wrong: " + err.Error() + "."
+	why := "Something went wrong: " + desk.Plain(err) + "."
 	var said beside.Said
 	switch {
 	case errors.As(err, &said):
 		why = string(said)
 	case errors.Is(err, beside.ErrMissing), errors.Is(err, beside.ErrOther):
-		why = missing
+		why = string(missing)
 	}
 	s.mu.Lock()
 	s.why = why
 	s.mu.Unlock()
 	w.Own(desk.Wrong)
+}
+
+// sends says that something of the person's is on its way to the internet,
+// though they closed every window: it is let arrive, for as long as the studio
+// is (beside.Keeper.Idle).
+func (s *webs) sends() bool {
+	r := s.keep.Runs()
+	return r != nil && r.Busy()
 }
 
 // look ends the studio a while after its last window is closed.
@@ -284,12 +295,14 @@ func (s *webs) saved(file string, err error) {
 	}
 }
 
-// show shows the file that came last.
+// show shows the file that came last, or the folder it is in: a notice can be
+// pressed long after the Quilzo that gave it has ended.
 func (s *webs) show() {
 	s.mu.Lock()
 	file := s.last
 	s.mu.Unlock()
-	if file != "" {
-		_ = desk.Computer{}.Show(file)
+	if file == "" {
+		file = s.downloads
 	}
+	_ = desk.Computer{}.Show(file)
 }

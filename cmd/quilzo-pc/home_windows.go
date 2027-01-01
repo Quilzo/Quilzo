@@ -32,8 +32,8 @@ const (
 
 // missing is said when the studio is not beside this program, or another
 // file has its name.
-const missing = "A part of Quilzo is not here: the file " + studioExe + ", which belongs beside this one. " +
-	"If you opened Quilzo inside a zip folder, press “Extract all” there first, and open Quilzo from the folder that comes. Otherwise get Quilzo once more"
+const missing beside.Said = "A part of Quilzo is not here: the file " + studioExe + ", which belongs beside this one. " +
+	"If you opened Quilzo inside a zip folder, press “Extract all” there first, and open Quilzo from the folder that comes. Otherwise get Quilzo once more."
 
 // home is Quilzo kept on this PC, for this person only: a copy of both
 // programs in the folder Windows has for a person's own, an entry in the
@@ -179,9 +179,20 @@ func (h *home) inside() bool {
 	return err == nil && winshell.Same(self, h.exe())
 }
 
+// whole says whether the one that is kept has all it needs, where it is the
+// same as this program: a virus scanner may have taken the studio away, or a
+// power cut half of it.
+func (h *home) whole() bool {
+	second := filepath.Join(h.folder, studioExe)
+	fi, err := os.Stat(second)
+	return err == nil && fi.Mode().IsRegular() && right(second)
+}
+
 // settle is what comes first when Quilzo is opened from somewhere else, as
 // from Downloads, and is on this PC already: the one that is kept is opened,
-// and is made this one where this is newer. It says whether that was all.
+// and is made this one where this is newer. Where it is of this version and
+// something is wrong with it, it is made this one without a question: whoever
+// was told to get Quilzo once more has done so. It says whether that was all.
 func (h *home) settle(args []string) (bool, error) {
 	if h.inside() {
 		winshell.Sweep(h.folder)
@@ -194,13 +205,25 @@ func (h *home) settle(args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	had := winshell.VersionListed(h.name)
-	if !winshell.Alike(self, h.exe()) && newer(version, had) {
-		text := "Quilzo is on this PC already. Put this newer one in its place?\n\nWhat you made stays."
-		if had != "" {
-			text = fmt.Sprintf("Quilzo %s is on this PC. Put the newer %s in its place?\n\nWhat you made stays.", had, strings.TrimPrefix(version, "v"))
+	had, mine := winshell.VersionListed(h.name), strings.TrimPrefix(version, "v")
+	same := winshell.Alike(self, h.exe())
+	mends, renews := same && !h.whole() || !same && had == mine, !same && newer(version, had)
+	if mends {
+		_, err := h.parts()
+		mends = err == nil // this one may not have all of it either
+	}
+	if mends || renews {
+		if !window.First("place") {
+			return true, nil // pressed twice, and at it already
 		}
-		if window.Agree("Quilzo", text) {
+		if !mends {
+			text := "Quilzo is on this PC already. Put this newer one in its place?\n\nWhat you made stays."
+			if had != "" {
+				text = fmt.Sprintf("Quilzo %s is on this PC. Put the newer %s in its place?\n\nWhat you made stays.", had, mine)
+			}
+			renews = window.Agree("Quilzo", text)
+		}
+		if mends || renews {
 			if err := h.renew(true); err != nil {
 				return false, err
 			}
@@ -254,6 +277,9 @@ func (h *home) quiet(asks bool) bool {
 
 // uninstall is what Windows starts from its list of what is installed.
 func uninstall(h *home, work string) error {
+	if !window.First("off") {
+		return nil // pressed twice, and asked already
+	}
 	keeps := "What you made stays."
 	if there, _ := (&webs{dir: work}).Made(); there {
 		keeps = "What you made stays. Your web app is in\n" + work
@@ -306,7 +332,7 @@ func (h *home) programsGone() error {
 	winshell.Sweep(h.folder)
 	var err error
 	for _, name := range []string{filepath.Base(h.exe()), studioExe} {
-		for range 60 { // whoever looks at new files may hold one for a moment
+		for range 200 { // whoever looks at new files may hold one for a while
 			if err = os.Remove(filepath.Join(h.folder, name)); err == nil || errors.Is(err, os.ErrNotExist) {
 				err = nil
 				break
@@ -339,7 +365,7 @@ func second(downloads, state string) (string, error) {
 	if at, err := fromZip(self, os.TempDir(), downloads, part); err == nil && right(at) {
 		return at, nil
 	}
-	return "", errors.New(missing)
+	return "", missing
 }
 
 // right says whether a file is the studio this program belongs to, once for
@@ -356,12 +382,18 @@ func right(path string) bool {
 	if v, ok := looked.Load(key); ok {
 		return v.(bool)
 	}
-	f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
-	if err != nil {
+	is := false
+	if winshell.Patient(func() error {
+		f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		is = beside.Is(f, studioSum)
+		return nil
+	}) != nil {
 		return false
 	}
-	defer f.Close()
-	is := beside.Is(f, studioSum)
 	looked.Store(key, is)
 	return is
 }

@@ -142,6 +142,23 @@ func elsewhere(address string) string {
 		`<p>This part comes from ` + html.EscapeString(from) + `.<br>You see it here when you open the page in your browser.</p>`
 }
 
+// brief is what a page says in a box, as much of it as leaves the box's own
+// buttons on the screen.
+func brief(s string) string {
+	const lines, letters = 16, 1000
+	cut := false
+	if l := strings.Split(s, "\n"); len(l) > lines {
+		s, cut = strings.Join(l[:lines], "\n"), true
+	}
+	if r := []rune(s); len(r) > letters {
+		s, cut = string(r[:letters]), true
+	}
+	if cut {
+		s += "…"
+	}
+	return s
+}
+
 // free is a name for a file that no other has yet.
 func free(path string) string {
 	ext := filepath.Ext(path)

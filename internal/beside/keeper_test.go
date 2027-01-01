@@ -178,6 +178,36 @@ func TestOneThatFellIsToldOfAndStartedAgain(t *testing.T) {
 	}
 }
 
+// One that runs and answers nothing is ended and told of as fallen, so that
+// the next press brings a new one and not the same wait again.
+func TestOneThatDoesNotAnswerIsReplaced(t *testing.T) {
+	k, fell := keep(t, time.Hour)
+	k.Studio.Answer = 300 * time.Millisecond
+	t.Setenv("STANDIN", "mute")
+	if _, _, err := k.Door("/"); err != nil {
+		t.Fatal(err)
+	}
+	first := k.Runs()
+	if door, _, err := k.Door("/build"); err == nil {
+		t.Fatalf("it answered: %s", door)
+	}
+	select {
+	case <-fell:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody was told")
+	}
+	select {
+	case <-first.Done():
+	default:
+		t.Error("the one that does not answer runs still")
+	}
+	t.Setenv("STANDIN", "")
+	if door, sites, err := k.Door("/build"); err != nil || !strings.HasPrefix(door, sites[0]+"/desk/") || k.Runs() == first {
+		t.Errorf("no new one: %q, %v", door, err)
+	}
+	quiet(t, fell)
+}
+
 func TestClosingEndsAStart(t *testing.T) {
 	t.Setenv("STANDIN", "silent")
 	k, _ := keep(t, time.Hour)

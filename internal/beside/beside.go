@@ -51,8 +51,9 @@ type Studio struct {
 	// Sum is the program's SHA-256 in hexadecimal, where it is known: a file
 	// of the same name that is another is not started.
 	Sum string
-	// Ready is how long it may take to answer.
-	Ready time.Duration
+	// Ready is how long it may take to answer the first time, and Answer how
+	// long for one more address.
+	Ready, Answer time.Duration
 	// Browse opens a page in the person's own browser when the studio asks
 	// for it. The studio cannot: what it starts is inside its fence, and a
 	// browser would be closed with it.
@@ -84,6 +85,7 @@ type Running struct {
 	browse func(url string)
 	again  func()
 	busy   atomic.Bool
+	answer time.Duration
 	done   chan struct{}
 
 	ask  sync.Mutex // one question at a time
@@ -116,6 +118,8 @@ func (s Said) Error() string { return string(s) }
 var (
 	ErrMissing = errors.New("the studio's program is not there")
 	ErrOther   = errors.New("the studio's program is another than it should be")
+	// errSilent is one that runs and does not answer.
+	errSilent = errors.New("the studio did not answer in time")
 )
 
 // Is says whether a file is the program with this SHA-256.
@@ -146,7 +150,10 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	if s.Ready <= 0 {
 		s.Ready = usualReady
 	}
-	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, again: s.Again, done: make(chan struct{})} // #nosec G204 -- this program's own second half
+	if s.Answer <= 0 {
+		s.Answer = usualOpen
+	}
+	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, again: s.Again, answer: s.Answer, done: make(chan struct{})} // #nosec G204 -- this program's own second half
 	r.cmd.Dir = s.Dir
 	if s.Log != "" {
 		if f, err := os.OpenFile(s.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
@@ -205,7 +212,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 		return nil, ctx.Err()
 	case <-wait.C:
 		r.Stop()
-		return nil, errors.New("the studio did not answer in time")
+		return nil, errSilent
 	}
 }
 
@@ -304,7 +311,7 @@ func (r *Running) Open(path string) (string, error) {
 	if _, err := r.in.Write(append(b, '\n')); err != nil {
 		return "", errors.New("the studio stopped")
 	}
-	wait := time.NewTimer(usualOpen)
+	wait := time.NewTimer(r.answer)
 	defer wait.Stop()
 	select {
 	case a := <-r.lines:
@@ -318,7 +325,7 @@ func (r *Running) Open(path string) (string, error) {
 	case <-r.done:
 		return "", errors.New("the studio stopped")
 	case <-wait.C:
-		return "", errors.New("the studio did not answer in time")
+		return "", errSilent
 	}
 }
 

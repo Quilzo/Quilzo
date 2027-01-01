@@ -319,7 +319,7 @@ func (d *Desk) act(fn func(url.Values) error) http.HandlerFunc {
 			d.since = d.last + 1
 		}
 		if err := fn(r.PostForm); err != nil {
-			d.add(turn{Say: "That did not work: " + plain(err) + "."})
+			d.add(turn{Say: "That did not work: " + Plain(err) + "."})
 		}
 		d.mu.Unlock()
 		if r.Header.Get("X-Part") == "" {

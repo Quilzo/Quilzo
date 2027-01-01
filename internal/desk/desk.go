@@ -395,7 +395,7 @@ func (d *Desk) moved(ctx context.Context, w *work, r *tidy.Run, err error) {
 	d.reload()
 	switch {
 	case r != nil && err != nil:
-		d.ended(w, turn{Card: "done", Run: r.ID, Say: "I stopped in the middle: " + plain(err) + "."})
+		d.ended(w, turn{Card: "done", Run: r.ID, Say: "I stopped in the middle: " + Plain(err) + "."})
 	case err != nil:
 		d.ended(w, d.failed(ctx, err))
 	default:
@@ -442,11 +442,12 @@ func (d *Desk) failed(ctx context.Context, err error) turn {
 	case errors.Is(err, tidy.ErrBusy):
 		return turn{Say: "Another Quilzo is putting this folder in order right now. Try again in a minute."}
 	}
-	return turn{Say: "That did not work: " + plain(err) + "."}
+	return turn{Say: "That did not work: " + Plain(err) + "."}
 }
 
-// plain is an error without the file names Go puts before it.
-func plain(err error) string {
+// Plain is an error without the file names Go puts before it, and without a
+// point at its end.
+func Plain(err error) string {
 	var pe *os.PathError
 	if errors.As(err, &pe) {
 		return strings.TrimSuffix(pe.Err.Error(), ".")
