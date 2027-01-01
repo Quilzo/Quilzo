@@ -952,7 +952,7 @@ var commandNeeds = map[string]need{
 	// in the window, so an author may ask (onlinecmd.go).
 	"online":        {action: auth.ActEditDraft},
 	"online status": {action: auth.ActView},
-	"online look":   {action: auth.ActView},
+	"online look":   {action: auth.ActEditDraft},
 	"online fetch": {why: "brings what waits online to this computer, as the window does by itself, and says how " +
 		"many. Windows starts it every quarter of an hour while nobody is there to hold a key, and it shows " +
 		"nobody what people wrote"},
