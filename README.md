@@ -79,16 +79,19 @@ What you make is only on your computer until you press **Put it online**. It the
 your own account at Cloudflare, a company that shows web pages to the world. Their free
 plan is enough. You connect the account once.
 
-- **Only finished pages go there.** Quilzo itself does not, and no program of ours runs
-  there. Your computer can be switched off.
+- **Finished pages go there, and a small letterbox.** The letterbox is a little program in
+  your own account. It takes messages, bookings and the counts of visits while your computer
+  is off, and keeps what people write locked until your computer fetches it. Quilzo itself
+  stays on your computer.
 - **You see it before it goes:** which pages everybody will be able to read, what is left
   out, and any personal details that were found in them.
 - **It stops when it finds a secret key or a card number,** and says where.
 - **You stay in charge of it.** Change something and only the change is sent. Put an
   earlier version back, take it all down, or disconnect Cloudflare.
 
-Anything that needs an answer is left out for now: forms, bookings, comments and signing
-in. The page says how to reach you instead, when you have told Quilzo how.
+Forms, bookings with the free times, and printed codes work there. People who book get a
+link to see or cancel it, and no letter. Comments, files sent with a form, newsletters,
+reviews, deposits and accounts for visitors do not work online yet.
 
 ## What is private, and how it is kept safe
 
@@ -100,6 +103,9 @@ in. The page says how to reach you instead, when you have told Quilzo how.
   where you make it opens only in the Quilzo window, with a link that works once. That is why
   there is no password. The finished copy opens in any browser on this computer, and
   nowhere else.
+- **What people write to you is locked in their own browser.** The key is on your computer and
+  in the encrypted copies you make. When somebody booked, and for what, is not locked: the
+  letterbox has to know which times are free.
 - **A model does not decide what it may do. Quilzo does.** You choose the model and it is
   your own connection. Whatever it is told or tricked into, the rules are kept by the
   program.
@@ -118,7 +124,8 @@ Found a weak spot? Please tell us privately, as [SECURITY.md](SECURITY.md) says.
 - Make programs for Windows itself, or agents of your own.
 - Other everyday jobs than sorting and finding your downloads.
 - Bring a small AI model of its own.
-- Take forms, bookings, comments or sign-ins on pages that are online.
+- Take comments, files, reviews, deposits or sign-ins on pages that are online, or send
+  newsletters and letters to your customers.
 - Run on a Mac, on Linux or on a phone.
 - Let several people work in one Quilzo.
 - Come from the Microsoft Store. That is being prepared.

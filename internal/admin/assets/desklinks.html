@@ -1,0 +1,35 @@
+{{template "head" .}}
+<h1>Codes to print</h1>
+<p class="lead">A code for each thing you print: the poster in the window, the card, the box you send. A telephone opens your web app with it, and Visitors says which of them people came by.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Now.Missing}}<p class="notice">{{.}} You can make them now, and print them then.</p>{{end}}
+{{if .Now.Links}}<h2 id="links-all">Your codes</h2>
+<ul class="found-list">{{range .Now.Links}}<li class="card link-card" id="link-{{.Name}}">
+{{with index $.Codes .Name}}<div class="link-code">{{.}}</div>{{end}}
+<div><h3>{{.Title}}</h3>
+<p>Opens {{.To}}.{{if $.Counted}} {{if .Came}}<strong>{{plural .Came "visit" "visits"}}</strong> came by it in {{$.Days}} days.{{else}}Nobody came by it in {{$.Days}} days.{{end}}{{end}}</p>
+{{if index $.Codes .Name}}<p class="hint">{{.Address}}</p>
+<p class="actions"><a class="btn tonal" href="/links/code?name={{.Name}}&amp;as=png" download>Download to print<span class="visually-hidden">: {{.Title}}</span></a> <a class="btn-text btn" href="/links/code?name={{.Name}}&amp;as=svg" download>For a printer’s shop (SVG)<span class="visually-hidden">: {{.Title}}</span></a></p>{{end}}
+<details><summary>Change or remove<span class="visually-hidden"> {{.Title}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/links/do" class="param-form"><input type="hidden" name="name" value="{{.Name}}">
+<label for="ln-title-{{.Name}}">What it is for {{template "req"}}</label>
+<input id="ln-title-{{.Name}}" name="title" value="{{.Title}}" maxlength="{{$.MaxTitle}}" required>
+<label for="ln-to-{{.Name}}">The page it opens {{template "req"}}</label>
+<input id="ln-to-{{.Name}}" name="to" value="{{.To}}" maxlength="{{$.MaxTo}}" list="ln-pages" required>
+<div class="auto-controls"><button type="submit" name="do" value="change">Save</button></div></form>
+<form method="post" action="/links/do"><input type="hidden" name="name" value="{{.Name}}">
+<p class="hint">Removed, whatever it is printed on leads nowhere.</p>
+<button type="submit" name="do" value="remove" class="btn-danger">Remove this code</button></form></details></div>
+</li>{{end}}</ul>
+{{if not .Now.Missing}}<p class="hint">A code holds your own address and nothing else, so it works for as long as your web app has that address. Print it at least 2 cm wide, dark on light, and try it with your own telephone first.</p>{{end}}{{end}}
+<section aria-labelledby="links-new" class="card"><h2 id="links-new">Make one</h2>
+<form method="post" action="/links/do" class="param-form">
+<label for="ln-title">What it is for {{template "req"}}</label>
+<input id="ln-title" name="title" value="{{.Typed.title}}" maxlength="{{.MaxTitle}}" required placeholder="Poster in the window">
+<label for="ln-to">The page it opens {{template "req"}}</label>
+<input id="ln-to" name="to" value="{{.Typed.to}}" maxlength="{{.MaxTo}}" list="ln-pages" required aria-describedby="ln-to-help">
+<p class="hint" id="ln-to-help">/ is your first page.</p>
+<datalist id="ln-pages">{{range .Pages}}<option value="/{{.}}"></option>{{end}}</datalist>
+<div class="auto-controls"><button type="submit" name="do" value="add">Make the code</button></div></form></section>
+{{template "foot" .}}

@@ -1,4 +1,5 @@
 {{template "head" .}}
+{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{if .Kind}}
 <h1>What is it called?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -11,6 +12,10 @@
     <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{.Kind.Summary}}</span></p></div>
   <label for="b-name">The name people will see{{template "req"}}</label>
   <input id="b-name" name="name" type="text" maxlength="80" required autofocus autocomplete="off" value="{{.Name}}">
+  {{if .AskWrite}}<fieldset class="build-write"><legend>Should people be able to write to you here?{{template "req"}}</legend>
+    <label><input type="radio" name="write" value="yes" required{{if eq .Write "yes"}} checked{{end}}> Yes <span class="hint">There is a form on it. What they send comes to this computer, under Messages.</span></label>
+    <label><input type="radio" name="write" value="no"{{if eq .Write "no"}} checked{{end}}> No <span class="hint">It shows your telephone number or your email address instead. You can add a form later.</span></label>
+  </fieldset>{{end}}
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
     <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
   <p class="hint">Changes you have not published go. What you published stays under Go back.</p>{{end}}

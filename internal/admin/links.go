@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/quilzo/quilzo/internal/analytics"
@@ -69,10 +70,14 @@ func (s *Server) showLinks(w http.ResponseWriter, r *http.Request, p principal, 
 	if err != nil && problem == "" {
 		problem = asNotice(err.Error())
 	}
+	title, known := "Links", true
+	if s.Desk != nil {
+		title, known = "Codes to print", s.linksOnline(&now)
+	}
 	codes := map[string]template.HTML{}
 	if now.Missing == "" {
 		for _, l := range now.Links {
-			if svg, err := s.Links.Code(l.Name, "svg"); err == nil {
+			if svg, err := s.linkCode(l.Link, "svg"); err == nil {
 				// Drawn here, from squares and an escaped title (internal/qr).
 				codes[l.Name] = template.HTML(svg) // #nosec G203
 			}
@@ -81,7 +86,7 @@ func (s *Server) showLinks(w http.ResponseWriter, r *http.Request, p principal, 
 	if typed == nil {
 		typed = map[string]string{"to": "/"}
 	}
-	s.render(w, r, "links.html", map[string]any{"Title": "Links", "Nav": "links", "Principal": p, "Message": message, "Error": problem,
+	s.render(w, r, "links.html", map[string]any{"Title": title, "Counted": known, "Nav": "links", "Principal": p, "Message": message, "Error": problem,
 		"Now": now, "Codes": codes, "Typed": typed, "Days": linksDays, "Pages": s.livePages(), "MaxTitle": golink.MaxTitle, "MaxTo": golink.MaxTo,
 		"CanChange": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed})
 }
@@ -104,24 +109,32 @@ func (s *Server) handleLinksDo(w http.ResponseWriter, r *http.Request) {
 			s.showLinks(w, r, p, typed, "", asNotice(err.Error()))
 			return
 		}
-		said = "“" + l.Title + "” has its link."
+		said = s.says("“"+l.Title+"” has its link.", "“"+l.Title+"” has its code. Send your web app again under Put it online before you print it.")
 	case "change":
 		if _, err := s.Links.Add(name, r.PostFormValue("title"), r.PostFormValue("to"), p.actor()); err != nil {
 			http.Redirect(w, r, "/links?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
 			return
 		}
-		said = "Changed. What is printed stays good."
+		said = s.says("Changed. What is printed stays good.", "Changed. What is printed stays good, and opens the new page once you have sent your web app again.")
 	case "remove":
 		if err := s.Links.Remove(name, p.actor()); err != nil {
 			http.Redirect(w, r, "/links?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
 			return
 		}
-		said = "Removed. Whatever it is printed on leads nowhere now."
+		said = s.says("Removed. Whatever it is printed on leads nowhere now.", "Removed. Whatever it is printed on leads nowhere once you have sent your web app again.")
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, "/links?"+url.Values{"m": {said}}.Encode(), http.StatusSeeOther)
+}
+
+// linkCode is the code of a link, drawn for the address it leads to.
+func (s *Server) linkCode(l golink.Link, as string) ([]byte, error) {
+	if s.Desk != nil {
+		return s.printedCode(l, as)
+	}
+	return s.Links.Code(l.Name, as)
 }
 
 // handleLinkCode is a link's code as a file to print.
@@ -138,7 +151,13 @@ func (s *Server) handleLinkCode(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := s.Links.Code(name, as)
+	now, err := s.Links.Now(linksDays)
+	i := slices.IndexFunc(now.Links, func(l LinkRow) bool { return l.Name == name })
+	if err != nil || i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := s.linkCode(now.Links[i].Link, as)
 	if err != nil {
 		http.NotFound(w, r)
 		return

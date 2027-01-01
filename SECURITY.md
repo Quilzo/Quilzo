@@ -59,8 +59,17 @@ nothing leaves it unless you asked for that.
   so a copy of the file opens nowhere else. It goes to Cloudflare and nobody else. When you
   disconnect, this computer forgets it. A key that you made at Cloudflare yourself and pasted
   goes on working there until you delete it there too, and the screen gives you the link.
-- **Only finished files go online,** and none of Quilzo. Nothing at Cloudflare runs our code,
-  holds a draft or can reach your computer.
+- **Finished files go online, and a letterbox.** The letterbox is one small program with one
+  database, in the person's own Cloudflare account. It holds no draft, no key that opens a
+  message and no key to the account, and it cannot reach your computer: the computer asks it.
+- **What people write is locked in their browser,** to a key that is on the computer and in its
+  encrypted copies. Cloudflare can read when something was sent and by which form, when somebody
+  booked and for what, and how often a page was opened. Whoever takes over the Cloudflare account
+  can change the pages, and could then read what is written from that moment on. Turn on sign-in
+  in two steps there.
+- **Only the computer can empty or change the letterbox.** Each of its orders is signed, and an
+  order that is sent a second time is refused. Nothing goes online, comes down or is cancelled
+  for a command or a model before the person presses Yes in the window.
 - **They are read before they go.** A secret key or a card number stops it, and so does a picture
   whose hidden details cannot be taken out. Personal details, names of folders on your computer
   and links that only work there are shown to you first.
@@ -334,6 +343,7 @@ a report is most useful when it makes one of those tests fail. Relevant places:
 
 - `internal/desk`, `internal/tidy` — the window's answers, and putting files in order
 - `internal/finished`, `internal/cloudput` — what goes online, and how it is sent
+- `internal/letterbox` — what people send: its locks, and how the computer fetches it
 - `internal/tmpl` — the template language and its fuzz target
 - `internal/a11y`, `internal/codescan` — the scanners
 - `internal/auth` — roles, permissions, scopes, throttling

@@ -1570,8 +1570,8 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		o.Invalid = err.Error()
 		return o
 	}
-	if s.Desk != nil && pkg.NeedsAnswers() {
-		o.Invalid = "what is put online from here takes no answers yet, so nobody would get what people send. A telephone number or an email address on the page does work"
+	if s.Desk != nil && needsMore(pkg) {
+		o.Invalid = "it has something that does not work online yet, so nobody would get an answer there. Pages, lists, forms and bookings do work"
 		return o
 	}
 	for _, page := range pkg.Pages {
@@ -1611,6 +1611,14 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		}
 	}
 	return o
+}
+
+// needsMore is whether a package has something that does not work yet once a
+// web app is online. Forms and bookings do.
+func needsMore(pkg *feature.Package) bool {
+	rest := *pkg
+	rest.Forms, rest.Bookings = nil, nil
+	return rest.NeedsAnswers()
 }
 
 // undoTurn takes a turn's change back out of the draft, leaving what
