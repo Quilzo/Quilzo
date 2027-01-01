@@ -338,6 +338,29 @@ func TestADailyStart(t *testing.T) {
 		}
 	}
 	t.Logf("it ran after %d ms", time.Since(begin).Milliseconds())
+	// The evening's run asks for the next ones while it is running.
+	d.Args = `/d /c ping -n 4 127.0.0.1 > nul & echo it ran on> "` + said + `"`
+	if err := errors.Join(Each(d), Now(trial)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if err := Each(d); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if b, _ := os.ReadFile(said); bytes.Contains(b, []byte("it ran on")) {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("asking for the next ones ended the run that asked")
+		}
+	}
+	planned, err := exec.Command("schtasks", "/query", "/xml", "/tn", trial).Output()
+	if err != nil || !strings.Contains(string(planned), "<DeleteExpiredTaskAfter>PT0S<") ||
+		!strings.Contains(string(planned), "<EndBoundary>"+time.Now().AddDate(0, 0, dailyDays).Format("2006-01-")) &&
+			!strings.Contains(string(planned), "<EndBoundary>"+time.Now().AddDate(0, 0, dailyDays+1).Format("2006-01-")) {
+		t.Errorf("Windows has no end for it: %v\n%s", err, planned)
+	}
 	if err := Never(trial); err != nil || IsEach(trial) {
 		t.Errorf("it is still planned: %v", err)
 	}
