@@ -427,10 +427,12 @@ func (s *Server) inMenu(p principal, name, label string, pages map[string]any) e
 // outOfMenus takes pages that are going out of the menus, for one person: a
 // team is told which menus lead to them, and here the answer was always to go
 // and take them out by hand first. Nothing is taken out for a page that
-// something else still needs, which is refused next.
-func (s *Server) outOfMenus(p principal, names []string, remaining map[string]any) error {
+// something else still needs, which is refused next. back puts the menus as
+// they were, for a page that did not go after all.
+func (s *Server) outOfMenus(p principal, names []string, remaining map[string]any) (back func(), err error) {
+	back = func() {}
 	if s.Desk == nil || s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
-		return nil
+		return back, nil
 	}
 	var types *schema.Store
 	if s.Types != nil && s.Types.Load != nil {
@@ -439,17 +441,19 @@ func (s *Server) outOfMenus(p principal, names []string, remaining map[string]an
 	going := map[string]bool{}
 	for _, name := range names {
 		if len(site.PointingAt(name, remaining, nil, types)) > 0 {
-			return nil
+			return back, nil
 		}
 		going[name] = true
 	}
 	set, err := s.Structure.Menus()
 	if err != nil {
-		return err
+		return back, err
 	}
 	changed := false
+	was := slices.Clone(set.Menus)
 	for i := range set.Menus {
 		m := &set.Menus[i]
+		m.Items = slices.Clone(m.Items)
 		out := map[string]bool{}
 		for _, it := range m.Items {
 			out[it.ID] = it.Kind == menu.Page && going[it.Target]
@@ -462,13 +466,18 @@ func (s *Server) outOfMenus(p principal, names []string, remaining map[string]an
 		}
 	}
 	if !changed {
-		return nil
+		return back, nil
 	}
 	if err := s.Structure.SaveMenus(set); err != nil {
-		return err
+		return back, err
 	}
 	s.auditPub(p, "menu.save", "/", map[string]string{"without": strings.Join(names, " ")})
-	return nil
+	return func() {
+		if set, err := s.Structure.Menus(); err == nil {
+			set.Menus = was
+			_ = s.Structure.SaveMenus(set)
+		}
+	}, nil
 }
 
 // stillUsed is why a page cannot go.

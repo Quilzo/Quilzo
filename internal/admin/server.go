@@ -4421,6 +4421,9 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Promote":    promote,
 		"Blanks":     blanks,
 	}
+	if s.Desk != nil && draft != "" {
+		data["Nowhere"] = leadNowhere(site.PagesOf(s.Store, draft))
+	}
 	if problem != "" {
 		data["Error"] = problem
 	}
@@ -4759,6 +4762,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	if s.Desk != nil {
+		s.accountFor(p, draft)
 		if err := s.deskApproves(p, draft); err != nil {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return

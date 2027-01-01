@@ -25,8 +25,10 @@
 <div class="card warn"><p><strong>{{$said.Title}}</strong>{{with .Under}}, under “{{.}}”{{end}}. {{$said.Why}}</p>
   {{with $mend}}<p><a href="{{.}}">Mend it<span class="sr">: {{$said.Title}}</span></a></p>{{end}}</div>
 {{end}}{{end}}{{end}}
-{{if .BrokenLinks}}<div class="card warn"><p><strong>The menu leads to a page that is not there.</strong> People who press it see an empty page.</p>
+{{if .BrokenLinks}}<div class="card warn"><p><strong>The menu leads to a page that is not there.</strong> People who press it find nothing there.</p>
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul><p><a href="/structure">Mend the menu</a></p></div>{{end}}
+{{with .Nowhere}}<div class="card warn"><p><strong>Something on your pages leads to a page that is not there.</strong> People who press it find nothing there.</p>
+  <ul>{{range .}}<li>On “{{pageSaid .Page}}” it leads to “{{pageSaid .To}}”. <a href="/change?page={{.Page}}">Mend it<span class="sr">: {{pageSaid .Page}}</span></a></li>{{end}}</ul></div>{{end}}
 {{if .Expired}}<div class="card warn"><p><strong>These pages are past the day they stop being shown.</strong></p>
   <ul>{{range .Expired}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .Unmarked}}<div class="card warn"><p><strong>Nothing says who wrote these pages, you or an assistant.</strong> Read them before other people do.</p>
@@ -45,7 +47,7 @@
     <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000">{{$b.Value}}</textarea></div>
   {{end}}
   {{end}}
-  {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks}}
+  {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks .Nowhere}}
   <p class="check"><input id="p-anyway" type="checkbox" name="reason" value="The owner read what was found and chose to publish" required>
     <label for="p-anyway">I read what is said above. Publish it all the same.{{template "req"}}</label></p>
   {{end}}

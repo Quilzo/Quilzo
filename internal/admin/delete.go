@@ -83,11 +83,17 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Desk != nil && name == "index" {
+		s.pagesBack(w, r, "", firstPageStays)
+		return
+	}
+
 	// Anything still pointing at it. Checked before the removal rather than
 	// caught by the publish gate afterwards, because at that point the page is
 	// gone, the complaint is about the menu, and putting it back means
 	// remembering what was in it.
-	if err := s.outOfMenus(p, []string{name}, pages); err != nil {
+	menusBack, err := s.outOfMenus(p, []string{name}, pages)
+	if err != nil {
 		s.pagesBack(w, r, "", err.Error())
 		return
 	}
@@ -147,7 +153,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name); err != nil {
-
+		menusBack()
 		var c *site.Conflict
 		if errors.As(err, &c) {
 			s.renderConflict(w, r, p, name, c)
@@ -166,7 +172,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
 			"publishing takes it off the live site.", name),
-		"“"+wordsOf(name)+"” is taken away. Publish, and your web app is without it."), "")
+		"“"+wordsOf(name)+"” is taken away. Publish, and your web app is without it."+leadHere([]string{name}, pages)), "")
 }
 
 // pointingAt names the things that would break if a page went away, by the
