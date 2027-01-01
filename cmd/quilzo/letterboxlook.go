@@ -70,11 +70,12 @@ type boxLook struct {
 	// mine is that this computer's pages are on their way, so that what the
 	// letterbox was told by another one gives way.
 	mine bool
-	// shut closes it for good.
-	shut  bool
-	came  admin.Looked
-	junk  int
-	clock error
+	// shut closes it for good, and before is done first of all.
+	shut   bool
+	before func() error
+	came   admin.Looked
+	junk   int
+	clock  error
 	// told is for when it is written down that what it is about is here.
 	told []webhook.Event
 }
@@ -102,7 +103,12 @@ func lookInto(ctx context.Context, root string, set func(*boxLook)) (admin.Looke
 		return admin.Looked{}, err
 	}
 	set(l)
-	err = l.run(ctx)
+	if l.before != nil {
+		err = l.before()
+	}
+	if err == nil {
+		err = l.run(ctx)
+	}
 	if err == nil {
 		err = l.test(ctx)
 	}
@@ -469,6 +475,9 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
 		st.Self, st.Since = got.Self, max(st.Since, got.Last)
+		if ask.Shut {
+			st.Offer.Sum = "" // what opens it again has to be told anew
+		}
 		for _, id := range ask.Erase {
 			delete(st.Letters, id)
 			if b, ok := st.Books[id]; ok {
@@ -569,6 +578,14 @@ func (l *boxLook) end(err error) error {
 			out, detail["reason"] = audit.Failure, clip(err.Error(), 300)
 		}
 		record(l.root, audit.Record{Action: "letters.fetched", Resource: "/", Outcome: out, Principal: "quilzo", Kind: audit.KindService, Verified: true, Detail: detail})
+	}
+	// Windows looks while Quilzo is closed for as long as there is one to look
+	// into, and this computer is the one that does.
+	switch {
+	case err == nil && !l.shut:
+		serr = errors.Join(serr, letterboxUp(l.root))
+	case errors.Is(err, letterbox.ErrOther):
+		serr = errors.Join(serr, letterboxGone(l.root))
 	}
 	if serr != nil && err == nil {
 		return fmt.Errorf("what came is here, and that could not be written down: %w", serr)

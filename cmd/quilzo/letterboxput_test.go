@@ -1,0 +1,743 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build !js
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/cloudput"
+	"github.com/quilzo/quilzo/internal/cloudput/pretend"
+	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/letterbox"
+	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// boxDesk is a small web app that people can write to and book in, with the
+// account of its owner.
+type boxDesk struct {
+	*testing.T
+	o    *pagesOnline
+	sky  *pretend.Cloudflare
+	root string
+	by   admin.Actor
+}
+
+// smallApp is a folder with one in it: three pages, a form and a calendar.
+func smallApp(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	dir := storeFolder(t)
+	root, was := filepath.Join(dir, "st"), featureDesignDir
+	featureDesignDir = filepath.Join(dir, "tpl")
+	t.Cleanup(func() { featureDesignDir = was })
+	if err := cmdInit(root); err != nil {
+		t.Fatal(err)
+	}
+	seedPolicy(t, root, [2]string{"dana", "admin"}, [2]string{"sam", "admin"})
+	builtAndInstalled(t, root, feature.SiteBrief{Kind: "business", Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
+	publishNow(t, root)
+	if err := errors.Join(saveBookingSetup(root, allDay(), asAdmin("dana"), "test"), saveForms(root, &form.Set{Forms: []form.Form{contactForm()}})); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openEncrypted(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := site.SaveDraft(s, map[string]any{"index": map[string]any{"title": "Home", "sections": []any{map[string]any{"prose": map[string]any{"body": "First words"}}}},
+		"contact": map[string]any{"title": "Write to us", "form": "contact"}, "visit": map[string]any{"title": "Visit", "sections": []any{bookingOf("cut")}}}, "three pages", "dana")
+	if err == nil {
+		_, err = site.Publish(s, c)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// from is that folder in a place of its own, with an account that is empty,
+// connected.
+func (d boxDesk) from(app string) *boxDesk {
+	d.Helper()
+	dir, err := os.MkdirTemp(d.TempDir(), "app")
+	if err == nil {
+		err = os.CopyFS(dir, os.DirFS(app))
+	}
+	if err != nil {
+		d.Fatal(err)
+	}
+	key := filepath.Join(dir, "k", "cloudflare.key")
+	cloudKeyFile = func() (string, error) { return key, nil }
+	d.sky, d.root, d.by = pretend.New(d.T), filepath.Join(dir, "st"), admin.Actor{Name: "me", Role: "admin"}
+	d.sky.Key = strings.Repeat("k", 40)
+	boxHTTP = &http.Client{Transport: d.sky}
+	d.again()
+	if err := d.o.token(d.Context(), d.sky.Key, d.by); err != nil {
+		d.Fatal(err)
+	}
+	return &d
+}
+
+// again is the program started once more.
+func (d *boxDesk) again() {
+	d.Helper()
+	o, err := newPagesOnline(d.root, filepath.Join(filepath.Dir(d.root), "tpl"))
+	if err != nil {
+		d.Fatal(err)
+	}
+	o.keep.HTTP = &http.Client{Transport: d.sky}
+	d.o = o
+}
+
+func newBoxDesk(t *testing.T) *boxDesk {
+	t.Helper()
+	quickly(t)
+	was, http, waits := cloudKeyFile, boxHTTP, cloudput.Waits
+	t.Cleanup(func() { cloudKeyFile, boxHTTP, cloudput.Waits = was, http, waits })
+	cloudput.Waits.Fresh, cloudput.Waits.Look, cloudput.Waits.Pause = 0, 300*time.Millisecond, time.Millisecond
+	return boxDesk{T: t}.from(smallApp(t))
+}
+
+func (d *boxDesk) is(err error) {
+	d.Helper()
+	if err != nil {
+		d.Fatal(err)
+	}
+}
+
+// ends waits for what a press began.
+func (d *boxDesk) ends() admin.PagesRun {
+	d.Helper()
+	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		d.o.mu.Lock()
+		run := d.o.run
+		d.o.mu.Unlock()
+		if run != nil && !d.o.working() {
+			d.o.seen()
+			return *run
+		}
+		if run == nil {
+			return admin.PagesRun{Over: true}
+		}
+	}
+	d.Fatal("it never ends")
+	return admin.PagesRun{}
+}
+
+func (d *boxDesk) puts() admin.PagesRun {
+	d.Helper()
+	l, err := d.o.look()
+	d.is(err)
+	d.is(d.o.put("my-shop", l.Seen, d.by))
+	return d.ends()
+}
+
+func (d *boxDesk) takesDown() admin.PagesRun {
+	d.Helper()
+	d.is(d.o.down(d.by))
+	return d.ends()
+}
+
+func (d *boxDesk) kept() *pagesKept {
+	d.Helper()
+	k, err := loadPages(d.root)
+	d.is(err)
+	return k
+}
+
+var reSentTo = regexp.MustCompile(`data-box="form" data-name="([a-z]+)" data-ver="([0-9a-f]{16})"`)
+
+// page is what somebody sees there now, "" where nothing is.
+func (d *boxDesk) page(name string) string {
+	it := d.sky.Scripts["my-shop"]
+	if it == nil || !it.Open || len(it.Versions) == 0 {
+		return ""
+	}
+	return string(d.sky.Files[it.Versions[it.Live][name]])
+}
+
+// people counts who wrote: a letterbox takes only so much from one address.
+var people int
+
+// writes has somebody fill in the form as it is online now.
+func (d *boxDesk) writes() (id string, said pretend.Said, there bool) {
+	d.Helper()
+	m := reSentTo.FindStringSubmatch(d.page("/contact/index.html"))
+	if m == nil {
+		return "", said, false
+	}
+	k := d.kept()
+	keys, err := loadBoxKeys(d.root, k.App)
+	d.is(err)
+	people++
+	v := &pretend.Visitor{From: fmt.Sprintf("10.9.%d.%d", people/250, people%250), Sky: d.sky, At: "https://my-shop-letterbox." + d.sky.Home + ".workers.dev", Origin: "https://my-shop." + d.sky.Home + ".workers.dev", Keys: keys}
+	id, said = v.Write(m[1], m[2], map[string]string{"name": "Maya", "message": "Do you bake on Sunday?"})
+	return id, said, true
+}
+
+// works holds it to it that what is online can be written to, and that it
+// arrives.
+func (d *boxDesk) works(when string) {
+	d.Helper()
+	id, said, there := d.writes()
+	if !there || !said.OK {
+		d.Errorf("%s: nobody can write there: %v, %+v", when, there, said)
+		return
+	}
+	_, err := fetchLetters(d.Context(), d.root)
+	subs, serr := openSubmissions(d.root)
+	d.is(serr)
+	ids, serr := subs.IDs("contact")
+	if err != nil || serr != nil || !ids[id] {
+		d.Errorf("%s: a message does not come: %v, %v", when, err, serr)
+	}
+}
+
+func TestALetterboxGoesThereWithThePages(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" || run.Done != "It is online" || run.Note != "" {
+		t.Fatalf("%+v", run)
+	}
+	k := d.kept()
+	box := d.sky.Box("my-shop-letterbox")
+	if box == nil || len(d.sky.Scripts) != 2 || k.Box == nil || k.Going != nil || k.Unsure {
+		t.Fatalf("there: %d programs; here: %+v", len(d.sky.Scripts), k)
+	}
+	live := k.live()
+	if live.Box == nil || live.Box.Forms["contact"] == "" || len(live.Box.Services) != 1 || live.Box.Key != 1 || len(live.Proof) != 4 || live.Proof["/"] == "" {
+		t.Errorf("what is remembered of it: %+v, %v", live.Box, live.Proof)
+	}
+	if st, err := loadBox(d.root, k.App); err != nil || !st.Tested || st.Problem != "" {
+		t.Errorf("the message of its own did not come back: %+v %v", st, err)
+	}
+	if got := slices.Sorted(maps.Keys(box.Offer.Forms)); !slices.Equal(got, []string{"-test", "contact"}) || box.Offer.Services["cut"].Minutes != 30 || !slices.Equal(box.Offer.Origins, []string{strings.TrimSuffix(k.Site, "/")}) {
+		t.Errorf("it takes %+v", box.Offer)
+	}
+	d.works("the first time")
+	// The same again sends nothing anew, and another look asks once.
+	if run := d.puts(); run.Problem != "" {
+		t.Errorf("once more: %+v", run)
+	}
+	if it := d.sky.Scripts["my-shop-letterbox"]; len(it.Programs) != 1 {
+		t.Errorf("the letterbox went there %d times", len(it.Programs))
+	}
+	d.works("after that")
+
+	// What was fetched is here, and nothing is left when it is down.
+	id, _, _ := d.writes()
+	if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+		t.Fatalf("down: %+v, and %d are left", run, len(d.sky.Scripts))
+	}
+	subs, err := openSubmissions(d.root)
+	d.is(err)
+	if ids, err := subs.IDs("contact"); err != nil || !ids[id] {
+		t.Error("the last message went with it")
+	}
+	file, _, err := boxKeysAt(k.App)
+	d.is(err)
+	if now := d.kept(); now.App != "" || now.Box != nil || fileExists(file) || fileExists(boxStatePath(d.root)) {
+		t.Errorf("what is left here: %+v", now)
+	}
+	if run := d.puts(); run.Problem != "" {
+		t.Fatalf("online once more: %+v", run)
+	}
+	d.works("the second time")
+}
+
+// cutAt has the line go down at the nth request, before it gets there or with
+// its answer lost, and stay down. It says how many there were.
+func (d *boxDesk) cutAt(n int, when pretend.When) *int {
+	asked := 0
+	d.sky.Cut = func(*http.Request) pretend.When {
+		switch asked++; {
+		case asked < n:
+			return pretend.Never
+		case asked == n:
+			return when
+		}
+		return pretend.Before
+	}
+	return &asked
+}
+
+// cutEverywhere does something with the line going down at each request in turn,
+// and then once more with the line there again.
+func cutEverywhere(t *testing.T, begin func() *boxDesk, do func(d *boxDesk) admin.PagesRun, holds func(d *boxDesk, when string), after func(d *boxDesk, when string)) {
+	t.Helper()
+	for _, when := range []pretend.When{pretend.Before, pretend.After} {
+		for n := 1; ; n++ {
+			d := begin()
+			d.T = t
+			asked := d.cutAt(n, when)
+			run := do(d)
+			d.sky.Cut = nil
+			at := fmt.Sprintf("the line went down at request %d (%d): %q", n, when, run.Problem)
+			if *asked < n {
+				if run.Problem != "" {
+					t.Errorf("with the line there all the time: %+v", run)
+				}
+				if n < 10 {
+					t.Errorf("only %d requests", n-1)
+				}
+				break
+			}
+			holds(d, at)
+			d.again() // and the program was ended too
+			if run := do(d); run.Problem != "" {
+				t.Errorf("%s, and after it %+v", at, run)
+				continue
+			}
+			after(d, at)
+			if t.Failed() {
+				return // one of them is enough to read
+			}
+		}
+	}
+}
+
+// fits holds what is online to what the letterbox takes: whoever opens a page
+// that is there can write, whatever was cut off, unless the letterbox itself
+// is not there yet.
+func (d *boxDesk) fits(when string) {
+	d.Helper()
+	box := d.sky.Box("my-shop-letterbox")
+	if d.page("/contact/index.html") == "" || box == nil || box.Offer == nil {
+		return
+	}
+	if _, said, there := d.writes(); there && !said.OK && !box.Shut {
+		d.Errorf("%s: a page is online that nobody can write from: %+v", when, said)
+	}
+}
+
+func TestPuttingOnlineIsCutOffAnywhere(t *testing.T) {
+	d := newBoxDesk(t)
+	app := filepath.Dir(d.root)
+	cutEverywhere(t, func() *boxDesk { return d.from(app) }, (*boxDesk).puts, (*boxDesk).fits, func(d *boxDesk, when string) {
+		k := d.kept()
+		if len(d.sky.Scripts) != 2 || k.Unsure || k.Going != nil || k.live() == nil {
+			d.Errorf("%s: there are %d, and here %+v", when, len(d.sky.Scripts), k)
+		}
+		d.works(when)
+	})
+}
+
+// onlineTwice is an app that is online in its second version, whose form asks
+// something else than in the first.
+func (d *boxDesk) onlineTwice() {
+	d.Helper()
+	if run := d.puts(); run.Problem != "" {
+		d.Fatal(run.Problem)
+	}
+	d.asks("Your dog's name")
+	if run := d.puts(); run.Problem != "" {
+		d.Fatal(run.Problem)
+	}
+}
+
+// asks has the form ask with other words, which makes it another version.
+func (d *boxDesk) asks(words string) {
+	d.Helper()
+	set, err := loadForms(d.root)
+	d.is(err)
+	f, _ := set.Get("contact")
+	f.Fields[0].Label = words
+	d.is(saveForms(d.root, set))
+}
+
+func TestAChangeIsCutOffAnywhere(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	d.asks("Your dog's name")
+	cutEverywhere(t, d.likeThis(), (*boxDesk).puts, (*boxDesk).fits, func(d *boxDesk, when string) {
+		if !strings.Contains(d.page("/contact/index.html"), "Your dog&#39;s name") {
+			d.Errorf("%s: the change is not there", when)
+		}
+		d.works(when)
+	})
+}
+
+// sameAccount is an account with the same in it.
+func sameAccount(t *testing.T, sky *pretend.Cloudflare) *pretend.Cloudflare {
+	t.Helper()
+	n := pretend.New(t)
+	n.Key, n.Home = sky.Key, sky.Home
+	maps.Copy(n.Files, sky.Files)
+	maps.Copy(n.Kinds, sky.Kinds)
+	for name, it := range sky.Scripts {
+		c := *it
+		c.Versions, c.Build, c.Programs = slices.Clip(it.Versions), slices.Clip(it.Build), slices.Clip(it.Programs)
+		if it.Box != nil {
+			box := *it.Box
+			box.Letters, box.Erased, box.Books, box.Seen = slices.Clone(box.Letters), slices.Clone(box.Erased), map[string]*letterbox.Booked{}, maps.Clone(box.Seen)
+			for number, x := range it.Box.Books {
+				same := *x
+				box.Books[number] = &same
+			}
+			c.Box = &box
+		}
+		n.Scripts[name] = &c
+	}
+	return n
+}
+
+// likeThis gives the same app and the same account again and again.
+func (d *boxDesk) likeThis() func() *boxDesk {
+	app, sky := filepath.Dir(d.root), sameAccount(d.T, d.sky)
+	return func() *boxDesk {
+		n := d.from(app)
+		n.sky = sameAccount(d.T, sky)
+		boxHTTP = &http.Client{Transport: n.sky}
+		n.again()
+		return n
+	}
+}
+
+func TestGoingBackIsCutOffAnywhere(t *testing.T) {
+	d := newBoxDesk(t)
+	d.onlineTwice()
+	first := d.kept().Sets[0]
+	cutEverywhere(t, d.likeThis(), func(d *boxDesk) admin.PagesRun {
+		d.is(d.o.back(first.Build, d.by))
+		return d.ends()
+	}, (*boxDesk).fits, func(d *boxDesk, when string) {
+		if k := d.kept(); k.Live != first.Build || k.Auto || strings.Contains(d.page("/contact/index.html"), "Your dog&#39;s name") {
+			d.Errorf("%s: it is not the earlier one", when)
+		}
+		d.works(when)
+	})
+}
+
+func TestTakingDownIsCutOffAnywhere(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	id, _, _ := d.writes()
+	has := func(d *boxDesk, when string) {
+		subs, err := openSubmissions(d.root)
+		d.is(err)
+		ids, err := subs.IDs("contact")
+		if d.is(err); !ids[id] && d.sky.Box("my-shop-letterbox") == nil {
+			d.Errorf("%s: the last message is nowhere", when)
+		}
+	}
+	cutEverywhere(t, d.likeThis(), (*boxDesk).takesDown, has, func(d *boxDesk, when string) {
+		has(d, when)
+		if k := d.kept(); len(d.sky.Scripts) != 0 || k.Site != "" || k.Box != nil || k.App != "" {
+			d.Errorf("%s: there are %d left, and here %+v", when, len(d.sky.Scripts), k)
+		}
+	})
+}
+
+// A letterbox that cannot be made keeps no page back. It is made ready later,
+// by itself.
+func TestPagesGoWithoutTheirLetterbox(t *testing.T) {
+	d := newBoxDesk(t)
+	d.sky.Meanwhile = func(r *http.Request) int {
+		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "-letterbox") {
+			return http.StatusBadRequest
+		}
+		return 0
+	}
+	run := d.puts()
+	if run.Problem != "" || !strings.Contains(run.Note, "getting ready") || d.page("/index.html") == "" {
+		t.Fatalf("%+v", run)
+	}
+	if !strings.Contains(d.page("/contact/index.html"), "my-shop-letterbox.") {
+		t.Error("its pages do not know where it will be")
+	}
+	d.is(d.o.mendBox(d.by))
+	if run := d.ends(); run.Problem == "" {
+		t.Errorf("it is not there, and is said to be: %+v", run)
+	}
+	d.sky.Meanwhile = nil
+	if !d.kept().boxLeft() {
+		t.Error("nobody tries again")
+	}
+	d.is(d.o.mendBox(d.by))
+	if run := d.ends(); run.Problem != "" || d.kept().boxLeft() {
+		t.Errorf("made ready: %+v", run)
+	}
+	d.works("after that")
+	// Somebody deletes it at Cloudflare. The next press makes another.
+	delete(d.sky.Scripts, "my-shop-letterbox")
+	if run := d.puts(); run.Problem != "" || d.sky.Box("my-shop-letterbox") == nil {
+		t.Errorf("%+v", run)
+	}
+	d.works("with another one")
+}
+
+// Another web app's letterbox of that name stays as it is, and no page goes.
+func TestALetterboxOfSomebodyElseStays(t *testing.T) {
+	d := newBoxDesk(t)
+	d.sky.Scripts["my-shop-letterbox"] = &pretend.Script{Tags: []string{"other"}}
+	if run := d.puts(); run.Problem == "" || len(d.sky.Scripts) != 1 || d.kept().Site != "" {
+		t.Errorf("%+v, %d there", run, len(d.sky.Scripts))
+	}
+}
+
+// A thousand messages that do not open do not keep it from being taken down,
+// and one that cannot be reached is taken down when that is pressed.
+func TestTakingDownWithMuchInIt(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	box := d.sky.Box("my-shop-letterbox")
+	_, _, _ = d.writes()
+	last := box.Letters[len(box.Letters)-1]
+	for i := range 1000 {
+		bad := last
+		bad.N, bad.ID, bad.Sealed = last.N+int64(i)+1, fmt.Sprintf("%032x", i), slices.Clone(last.Sealed)
+		bad.Sealed[90] ^= 1
+		box.Letters = append(box.Letters, bad)
+	}
+	if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+		t.Fatalf("%+v, %d there", run, len(d.sky.Scripts))
+	}
+	kept, err := os.ReadDir(unreadableDir(d.root))
+	if err != nil || len(kept) != 1000 {
+		t.Errorf("%d of them are kept: %v", len(kept), err)
+	}
+
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	d.sky.UsedUp = true
+	if run := d.takesDown(); !strings.Contains(run.Problem, "may still wait") || len(d.sky.Scripts) != 2 || d.page("/index.html") == "" {
+		t.Errorf("with something in it that cannot be fetched: %+v, %d there", run, len(d.sky.Scripts))
+	}
+	d.is(d.o.downUnread(d.by))
+	if run := d.ends(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+		t.Errorf("as it is: %+v, %d there", run, len(d.sky.Scripts))
+	}
+}
+
+// Sets from before there was a letterbox go back and come down as they did,
+// and a new one beside them brings its letterbox.
+func TestSetsFromBeforeTheLetterbox(t *testing.T) {
+	d := newBoxDesk(t)
+	d.onlineTwice()
+	d.is(changePages(d.root, nil, func(k *pagesKept) {
+		k.Box, k.Before, k.Moved = nil, nil, time.Time{}
+		for i := range k.Sets {
+			k.Sets[i].Box, k.Sets[i].Proof, k.Sets[i].Buys = nil, nil, nil
+		}
+	}))
+	delete(d.sky.Scripts, "my-shop-letterbox")
+	first, second := d.kept().Sets[0], d.kept().Sets[1]
+	d.is(d.o.back(first.Build, d.by))
+	if run := d.ends(); run.Problem != "" || len(d.sky.Scripts) != 1 || d.kept().Live != first.Build {
+		t.Errorf("back to one of them: %+v", run)
+	}
+	if _, err := fetchLetters(t.Context(), d.root); err == nil {
+		t.Error("there is no letterbox, and it was looked into")
+	}
+	d.asks("Something new")
+	if run := d.puts(); run.Problem != "" {
+		t.Fatalf("a new one: %+v", run)
+	}
+	d.works("beside old ones")
+	d.is(d.o.back(second.Build, d.by))
+	if run := d.ends(); run.Problem != "" || d.kept().Live != second.Build || d.sky.Box("my-shop-letterbox") == nil {
+		t.Errorf("back to an old one with a letterbox there: %+v", run)
+	}
+	if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+		t.Errorf("%+v", run)
+	}
+}
+
+// Somebody has a page open while the next one goes online, and sends what they
+// wrote on it.
+func TestAPageThatWasOpenCanStillSend(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	open := reSentTo.FindStringSubmatch(d.page("/contact/index.html"))
+	for i := range 3 {
+		d.asks(fmt.Sprint("Shop, asked another way ", i))
+		if run := d.puts(); run.Problem != "" {
+			t.Fatal(run.Problem)
+		}
+	}
+	box := d.sky.Box("my-shop-letterbox")
+	if !slices.Contains(box.Offer.Forms["contact"].Ver, open[2]) || len(box.Offer.Forms["contact"].Ver) != 4 {
+		t.Errorf("it takes only %v", box.Offer.Forms["contact"].Ver)
+	}
+	tomorrow := time.Now().Add(stillOpen + time.Hour)
+	d.sky.Now = func() time.Time { return tomorrow }
+	_, err := lookInto(t.Context(), d.root, func(l *boxLook) { l.now, l.c.Now = d.sky.Now, d.sky.Now })
+	d.is(err)
+	if got := box.Offer.Forms["contact"].Ver; len(got) != 1 {
+		t.Errorf("a day later it takes %v", got)
+	}
+}
+
+// A new lock: pages go with the new key, what was locked with the old one
+// opens still, and after a theft nobody goes back to a page with the old one.
+func TestANewLock(t *testing.T) {
+	d := newBoxDesk(t)
+	d.onlineTwice()
+	set, err := loadBookingSetup(d.root)
+	d.is(err)
+	_, err = makeBookingFeed(d.root, set, false, sessionCaller(d.by))
+	d.is(err)
+	id, _, _ := d.writes()
+	before, err := loadBoxKeys(d.root, d.kept().App)
+	d.is(err)
+	d.is(d.o.renew(false, d.by))
+	if run := d.ends(); run.Problem != "" {
+		t.Fatalf("%+v", run)
+	}
+	k := d.kept()
+	if k.Box.Key != 2 || k.live().Box.Key != 2 || k.Box.Safe != 1 {
+		t.Errorf("made with key %d, %+v", k.live().Box.Key, k.Box)
+	}
+	subs, err := openSubmissions(d.root)
+	d.is(err)
+	if ids, err := subs.IDs("contact"); err != nil || !ids[id] {
+		t.Error("a message from before it does not open")
+	}
+	d.works("with a new lock")
+	old := k.Sets[0].Build
+	d.is(d.o.back(old, d.by))
+	if run := d.ends(); run.Problem != "" {
+		t.Errorf("back to one with the lock before: %+v", run)
+	}
+
+	d.is(d.o.renew(true, d.by))
+	if run := d.ends(); run.Problem != "" {
+		t.Fatalf("stolen: %+v", run)
+	}
+	now, err := loadBoxKeys(d.root, k.App)
+	d.is(err)
+	if now.Sign.Equal(before.Sign) || len(now.Letters) != 3 {
+		t.Error("it listens to the key that was stolen")
+	}
+	if !d.sky.Box("my-shop-letterbox").PC.Equal(listening(now)) {
+		t.Error("and was not told of the new one")
+	}
+	if set, err := loadBookingSetup(d.root); err != nil || set.Feed != "" {
+		t.Error("the calendar can be read still")
+	}
+	d.works("after a theft")
+	d.is(d.o.back(old, d.by))
+	if run := d.ends(); run.Problem != errOldLock.Error() && !strings.Contains(strings.ToLower(run.Problem), "the old key") {
+		t.Errorf("back to the lock that was stolen: %+v", run)
+	}
+}
+
+// A computer whose disk broke opens a copy of an app that is online, and it
+// goes on from there once its owner presses Put it online.
+func TestANewComputerTakesOver(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	file, key := copied(t, d.root)
+	id, _, _ := d.writes()
+
+	other := *d
+	dir := t.TempDir()
+	cloudKeyFile = func() (string, error) { return filepath.Join(dir, "k", "cloudflare.key"), nil }
+	other.root, _ = openedCopyOf(t, file, key)
+	d.is(os.CopyFS(filepath.Join(filepath.Dir(other.root), "tpl"), os.DirFS(filepath.Join(filepath.Dir(d.root), "tpl"))))
+	other.again()
+	d.is(other.o.token(t.Context(), d.sky.Key, d.by))
+	if n, err := other.o.now(); err != nil || !n.Changed {
+		t.Errorf("nothing says that it has to be put there from here: %+v %v", n, err)
+	}
+	if what, err := other.o.published(d.by); err != nil || what != admin.ItWaits {
+		t.Errorf("an old copy went over what is online by itself: %v %v", what, err)
+	}
+	if run := other.puts(); run.Problem != "" {
+		t.Fatalf("%+v", run)
+	}
+	subs, err := openSubmissions(other.root)
+	d.is(err)
+	if ids, err := subs.IDs("contact"); err != nil || !ids[id] {
+		t.Error("what was sent since the copy did not come")
+	}
+	other.works("on the new computer")
+	if k := other.kept(); k.Copied || len(d.sky.Scripts) != 2 {
+		t.Errorf("%+v", k)
+	}
+}
+
+// Who somebody is appears in no name there, and a booking made on the telephone
+// takes its time there too.
+func TestTheCalendarOnlineIsTheOneHere(t *testing.T) {
+	d := newBoxDesk(t)
+	x, _, err := addBooking(d.root, booking.ByHand{Service: "cut", Start: tenIn(2), Who: booking.Details{Name: "Dev"}}, sessionCaller(d.by))
+	d.is(err)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	box := d.sky.Box("my-shop-letterbox")
+	if b := box.Books[x.ID]; b == nil || b.Own != 1 {
+		t.Errorf("a booking from before it went online is not there: %+v", b)
+	}
+}
+
+// A new price is published here before it is online. Until then people see the
+// old button, which goes on selling, and nobody meets one that goes nowhere.
+func TestAnOldPriceSellsUntilTheNewPagesAreOnline(t *testing.T) {
+	d := newBoxDesk(t)
+	root, shop := shopStore(t)
+	d.root = root
+	d.is(os.Rename(filepath.Join(root, "templates"), filepath.Join(filepath.Dir(root), "tpl")))
+	d.again()
+	if on, err := requestPay(root, dual.PayChange{Provider: pay.ProviderStripe, ShipTo: []string{"GB"}}, "", asAdmin("dana")); err != nil || !on {
+		t.Fatalf("turning payments on: %v %v", on, err)
+	}
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	shows := func(url string) bool {
+		it := d.sky.Scripts["my-shop"]
+		for _, file := range it.Versions[it.Live] {
+			if strings.Contains(string(d.sky.Files[file]), url) {
+				return true
+			}
+		}
+		return false
+	}
+	book, err := loadPayBook(root)
+	d.is(err)
+	i := slices.IndexFunc(book.Links, func(l pay.Link) bool { return shows(l.URL) })
+	if i < 0 {
+		t.Fatal("no page that is online sells anything")
+	}
+	old := book.Links[i]
+	reprice(t, root, old.ID, int(old.Amount)+100)
+	d.is(runPublish(t, root, "--no-a11y-check", "--reason", "a new price"))
+	if _, _, err := syncPay(root, asAdmin("dana")); err != nil || len(shop.retired) != 0 {
+		t.Errorf("the page online has a button that goes nowhere: %v %v", shop.retired, err)
+	}
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	if shows(old.URL) || !slices.Contains(shop.retired, old.Ref) {
+		t.Errorf("once the new one is there: shown still %v, closed %v", shows(old.URL), shop.retired)
+	}
+}

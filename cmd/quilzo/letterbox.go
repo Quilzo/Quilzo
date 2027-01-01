@@ -36,6 +36,10 @@ type boxSet struct {
 	Key      uint32            `json:"key,omitempty"`
 }
 
+// copiedKeys is what the keys are called in a copy, and for the moment after
+// one was opened in the store (letterboxkeys.go).
+const copiedKeys = "letterbox/keys.json"
+
 func boxDir(root string) string { return filepath.Join(root, "letterbox") }
 
 // unreadableDir holds letters that did not open, as they came. Each is kept for

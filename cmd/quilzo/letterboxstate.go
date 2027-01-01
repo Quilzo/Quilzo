@@ -73,6 +73,8 @@ type boxState struct {
 	// are of an old copy that was opened.
 	Missing    [2]time.Time `json:"missing,omitzero"`
 	HoursOlder bool         `json:"hours_older,omitempty"`
+	// Checked is when it was last seen whose pages answer (stillours.go).
+	Checked time.Time `json:"checked,omitzero"`
 }
 
 // boxLetter is a message: the form it was for, and its number there.

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -124,7 +125,7 @@ func (p parts) none() bool { return p.offer == nil && p.hours == nil }
 // there; whose opening hours stand is for the person to say.
 func (l *boxLook) differs(got *letterbox.Got) (parts, error) {
 	var tell parts
-	if l.shut {
+	if l.shut || l.k.Closing {
 		return tell, nil
 	}
 	now := l.now()
@@ -258,27 +259,23 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 		slices.Sort(*list)
 		*list = slices.Compact(*list)
 	}
-	before := k.Before
-	if before != nil && now.Sub(before.Until) > 0 {
-		before = nil
+	take := func(name, ver string) {
+		f := o.Forms[name]
+		if !slices.Contains(f.Ver, ver) {
+			f.Ver, f.Max = append(f.Ver, ver), max(f.Max, longestOf(formSent(root, ver)))
+			o.Forms[name] = f
+		}
 	}
-	forms := []map[string]string{}
-	if live != nil && live.Box != nil {
-		forms = append(forms, live.Box.Forms)
-	}
-	if k.Going != nil && k.Going.Box != nil {
-		forms = append(forms, k.Going.Box.Forms)
-	}
-	if before != nil {
-		forms = append(forms, before.Forms)
-	}
-	for _, those := range forms {
-		for name, ver := range those {
-			f := o.Forms[name]
-			if !slices.Contains(f.Ver, ver) {
-				f.Ver, f.Max = append(f.Ver, ver), max(f.Max, longestOf(formSent(root, ver)))
-				o.Forms[name] = f
+	for _, s := range []*pagesSet{live, k.Going} {
+		if s != nil && s.Box != nil {
+			for name, ver := range s.Box.Forms {
+				take(name, ver)
 			}
+		}
+	}
+	for _, ver := range slices.Sorted(maps.Keys(k.Before)) {
+		if b := k.Before[ver]; b.Until.After(now) {
+			take(b.Form, ver)
 		}
 	}
 	return o, nil

@@ -30,9 +30,19 @@ import (
 // is asking does not go along: it belongs to one computer, and another one
 // makes its own.
 
-// copiedKeys is what the keys are called in a copy, and for the moment after
-// one was opened in the store.
-const copiedKeys = "letterbox/keys.json"
+// openedCopy is what is done with a copy before it is anybody's web app: the
+// keys in it go where keys belong, and it is written down that what is online
+// may be newer than what is here.
+func openedCopy(root string) error {
+	if err := takeCopiedKeys(root); err != nil {
+		return err
+	}
+	k, err := loadPages(root)
+	if err != nil || k.Site == "" {
+		return err
+	}
+	return changePages(root, nil, func(k *pagesKept) { k.Copied = true })
+}
 
 func boxKeysAt(app string) (file string, lock letterbox.Locker, err error) {
 	at, err := cloudKeyFile()

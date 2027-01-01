@@ -711,7 +711,7 @@ func serveAdmin(root string, run adminRun) error {
 	upkeepCtx, stopUpkeep := context.WithCancel(context.Background())
 	defer stopUpkeep()
 	if run.desk != nil {
-		go deskWork(upkeepCtx, root)
+		go deskWork(upkeepCtx, root, run.templates)
 	} else {
 		serverWork(upkeepCtx, root, run)
 	}
@@ -779,11 +779,9 @@ func serveAdmin(root string, run adminRun) error {
 	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
-		online, err := pagesHooks(root, run.templates, run.desk)
-		if err != nil {
+		if srv.PagesOnline, srv.Answers, err = pagesHooks(upkeepCtx, root, run.templates, run.desk); err != nil {
 			return err
 		}
-		srv.PagesOnline = online
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {
@@ -1601,7 +1599,7 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// And an agent or app that keeps trying what it was refused.
 	jobs = append(jobs, agentwatchJob(root))
 	// And a backup a day, when backup.dir is set.
-	jobs = append(jobs, backupJob(root))
+	jobs = append(jobs, backupJob(root, tplDir))
 	// And the identity provider's security event stream asked, once a
 	// day, to prove it still reaches here.
 	jobs = append(jobs, signalsJob(root))
