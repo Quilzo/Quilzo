@@ -36,6 +36,29 @@ type Keys struct {
 	App     string      `json:"app"`
 	Letters []LetterKey `json:"letters"`
 	Sign    SignKey     `json:"sign"`
+	More
+}
+
+// More is what the parts of the letterbox need a secret for. None of it opens a
+// letter, and each is there only once it was needed.
+type More struct {
+	// Pay is what the payment company signs its word with, and Push the key
+	// that rings are signed with.
+	Pay  string `json:"pay,omitempty"`
+	Push string `json:"push,omitempty"`
+	// Leave is what links for leaving the newsletter are made with.
+	Leave []byte `json:"leave,omitempty"`
+	// Phones are the owner's own, which may show the next days.
+	Phones []Phone `json:"phones,omitempty"`
+}
+
+// Phone is a telephone of the owner. What it shows is locked with Secret, which
+// it made itself and sent locked.
+type Phone struct {
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	Secret []byte    `json:"secret"`
+	Made   time.Time `json:"made"`
 }
 
 const keysAre = 2
@@ -49,6 +72,10 @@ func (LetterKey) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, veil) }
 func (LetterKey) LogValue() slog.Value       { return slog.StringValue(veil) }
 func (SignKey) Format(f fmt.State, _ rune)   { _, _ = io.WriteString(f, veil) }
 func (SignKey) LogValue() slog.Value         { return slog.StringValue(veil) }
+func (More) Format(f fmt.State, _ rune)      { _, _ = io.WriteString(f, veil) }
+func (More) LogValue() slog.Value            { return slog.StringValue(veil) }
+func (Phone) Format(f fmt.State, _ rune)     { _, _ = io.WriteString(f, veil) }
+func (Phone) LogValue() slog.Value           { return slog.StringValue(veil) }
 
 // KeysFile is where the keys of a web app are, in the folder dir: a file of
 // its own for each, so that none is in the way of another.
@@ -196,6 +223,9 @@ func (k *Keys) Public() (n uint32, pub []byte, err error) {
 }
 
 // Renew makes a new key for letters, and with signToo a new one to sign with.
+// The secrets of the parts go then as well, for whoever has the old key may have
+// those; each part makes its own anew. Only the links for leaving the
+// newsletter stay as they are in the letters that were sent.
 //
 // The old ones stay: a page that somebody has open still locks to one, and so
 // does an earlier version of the web app that is gone back to. They go with
@@ -215,6 +245,7 @@ func (k *Keys) Renew(now time.Time, signToo bool) error {
 		if k.Sign, err = newSignKey(); err != nil {
 			return err
 		}
+		k.Pay, k.Push, k.Phones = "", "", nil
 	}
 	n := uint32(1)
 	if len(k.Letters) > 0 {
@@ -242,6 +273,7 @@ type inBackup struct {
 	V       int         `json:"v"`
 	App     string      `json:"app"`
 	Letters []LetterKey `json:"letters"`
+	More
 }
 
 // ForBackup is what goes into an encrypted copy: all but the key to sign with,
@@ -250,7 +282,7 @@ func (k *Keys) ForBackup() ([]byte, error) {
 	if !k.whole() {
 		return nil, errors.New("these are not whole keys, so they go into no copy")
 	}
-	return json.Marshal(inBackup{k.V, k.App, k.Letters})
+	return json.Marshal(inBackup{k.V, k.App, k.Letters, k.More})
 }
 
 // FromBackup reads that, with a new key to sign with.
@@ -263,7 +295,7 @@ func FromBackup(b []byte) (*Keys, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &Keys{V: in.V, App: in.App, Letters: in.Letters, Sign: sign}
+	k := &Keys{V: in.V, App: in.App, Letters: in.Letters, Sign: sign, More: in.More}
 	if !k.whole() {
 		return nil, errNoKeysInCopy
 	}

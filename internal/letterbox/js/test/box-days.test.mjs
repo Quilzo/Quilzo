@@ -17,7 +17,9 @@ test("at midnight where the shop is, the limits begin anew and the marks change"
   const box = await Box.start(t), from = "203.0.113.5";
   box.ahead += untilMidnight(box.now()) - 60 * SECOND;
   await box.ready();
-  for (let i = 0; i < 10; i++) assert.ok((await box.put({}, junk(), { from })).ok);
+  await box.put({}, junk(), { from });
+  await box.crowded();
+  for (let i = 1; i < 10; i++) assert.ok((await box.put({}, junk(), { from })).ok);
   assert.equal((await box.put({}, junk(), { from })).no, "many");
   await box.post("/1/hello", { page: "/", count: true });
   const key = await kept(box, "daykey");

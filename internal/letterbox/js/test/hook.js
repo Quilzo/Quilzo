@@ -5,7 +5,7 @@
 // runtime, with a clock that can be moved, its rows counted, and a way to look
 // at its tables. None of this is in the program itself.
 
-import front, { Letterbox as Real } from "./box.js";
+import front, { Letterbox as Real } from "./main.js";
 
 const now = Date.now;
 let ahead = 0, read = 0, wrote = 0, breaks = "", woke = null;
@@ -63,7 +63,7 @@ export class Letterbox extends Real {
       alarm: () => storage.getAlarm(),
       noalarm: () => storage.deleteAlarm(),
       ring: () => storage.setAlarm(now.call(Date) + 20),
-      // Every letter is as large as a test says, since the real limit is 300 MB.
+      // Every letter is as large as a test says, since the real limit is 800 MB.
       heavy: () => void Object.defineProperty(storage.sql, "databaseSize", { configurable: true,
         get: () => asked.each * this.rows("SELECT count(*) c FROM slip")[0].c }),
       sleep: () => this.ctx.abort("asleep"),

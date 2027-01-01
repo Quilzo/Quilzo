@@ -14,6 +14,7 @@ test("a page asks, writes and is answered", needsRuntime, async (t) => {
   const hello = await box.post("/1/hello", { page: "/menu", count: false });
   assert.match(hello.stamp, /^\d{10}\.[A-Za-z0-9_-]{22}$/);
   assert.deepEqual([hello.closed, hello.paused, hello.away], [[], false, 0]);
+  assert.ok(Math.abs(hello.heard - box.now() / 1000) < 60, "when the shop last looked");
   const { headers } = hello;
   assert.deepEqual(["access-control-allow-origin", "vary", "cache-control", "x-content-type-options", "set-cookie"].map((h) => headers.get(h)),
     [SHOP, "Origin", "no-store", "nosniff", null]);
@@ -126,6 +127,8 @@ test("every refusal", needsRuntime, async (t) => {
   });
   await t.test("many", async () => {
     const from = "203.0.113.9";
+    await box.crowded("form");
+    await box.crowded("book", 50);
     for (let i = 0; i < 10; i++) assert.ok((await box.put({}, junk(), { from })).ok);
     no(await box.put({}, junk(), { from }), "many", 429);
     assert.ok((await box.put()).ok, "another house is not meant");

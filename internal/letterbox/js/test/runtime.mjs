@@ -57,10 +57,18 @@ export const hoursOf = (now, more = {}) => ({
   feed: sha("quilzo booking feed " + SECRET), setup: '{"zone":"Asia/Kathmandu"}', days: kathmandu(now), ...more,
 });
 
-// Box is one letterbox with its own folder and its own clock.
+// What is put there: PLAIN for a web app with forms and bookings, and WHOLE for
+// one that has more online (parts.js).
+export const PLAIN = ["box.js", "sign.js", "times.js"];
+export const WHOLE = [...PLAIN, "parts.js", "people.js", "shelves.js", "judge.js", "doors.js", "text.js", "letters.js", "ask.js",
+  "money.js", "bell.js", "later.js"];
+
+// Box is one letterbox with its own folder and its own clock. It has every part
+// where a test does not say plain, and beside them part, the name of a file
+// next to the tests.
 export class Box {
-  static async start(t, { ahead = 0, offer = {}, hours = {}, empty = false } = {}) {
-    const box = new Box();
+  static async start(t, { ahead = 0, offer = {}, hours = {}, empty = false, plain = false, part = "" } = {}) {
+    const box = new Box(plain, part);
     box.ahead += ahead;
     t.after(() => box.end());
     await box.up();
@@ -71,26 +79,46 @@ export class Box {
     return box;
   }
 
-  constructor() {
+  constructor(plain = false, part = "") {
     this.ahead = MORNING - Date.now(); // how far its clock is moved, in milliseconds
     this.lastTime = 0;
     this.places = 0;
     this.dir = mkdtempSync(join(tmpdir(), "qz-box-"));
     this.key = newKey();
-    for (const file of ["box.js", "sign.js", "times.js"]) copyFileSync(new URL("../" + file, import.meta.url), join(this.dir, file));
-    copyFileSync(new URL("hook.js", import.meta.url), join(this.dir, "hook.js"));
     mkdirSync(join(this.dir, "disk"));
+    this.have(plain, part);
+  }
+
+  // have writes what the runtime is given: the program, and what it is told.
+  have(plain, part) {
+    const files = [...(plain ? PLAIN : WHOLE)];
+    for (const file of files) copyFileSync(new URL("../" + file, import.meta.url), join(this.dir, file));
+    for (const file of ["hook.js", ...(part ? [part] : [])]) copyFileSync(new URL(file, import.meta.url), join(this.dir, file));
+    writeFileSync(join(this.dir, "main.js"), part ? `import front, { Letterbox as Whole } from "./parts.js";
+import { part } from "./${part}";
+export class Letterbox extends Whole { static parts = [...Whole.parts, part]; }
+export default front;
+` : `export { default, Letterbox } from "./${plain ? "box" : "parts"}.js";
+`);
+    files.unshift("hook.js", "main.js", ...(part ? [part] : []));
     writeFileSync(join(this.dir, "box.capnp"), `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [(name = "box", worker = .box), (name = "disk", disk = (path = "${join(this.dir, "disk")}", writable = true))],
   sockets = [(name = "http", address = "127.0.0.1:0", http = (forwardedProtoHeader = "x-forwarded-proto"), service = "box")]);
 const box :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlags = ["webcrypto_modern_algorithms"],
-  modules = [${["hook.js", "box.js", "sign.js", "times.js"].map((m) => `(name = "${m}", esModule = embed "${m}")`).join(", ")}],
+  modules = [${files.map((m) => `(name = "${m}", esModule = embed "${m}")`).join(", ")}],
   bindings = [(name = "BOX", durableObjectNamespace = "Letterbox"), (name = "APP", text = "${APP}"),
     (name = "PC", text = "${publicOf(this.key)}"), (name = "PLACE", text = "")],
   durableObjectNamespaces = [(className = "Letterbox", uniqueKey = "letterbox", enableSql = true)],
   durableObjectStorage = (localDisk = "disk"));
 `);
+  }
+
+  // grow puts the whole program in the place of the plain one.
+  async grow() {
+    await this.kill();
+    this.have(false, "");
+    await this.up();
   }
 
   now() {
@@ -167,6 +195,13 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlag
     return this.post("/1/book", line, sealed, ask);
   }
 
+  // crowded has so many of a kind sent already today, by nobody in particular.
+  // Until some were, one place may send more.
+  async crowded(kind = "form", many = 200) {
+    const [{ day }] = await this.sql("SELECT max(day) day FROM src WHERE kind = ?", kind);
+    await this.sql("INSERT INTO src VALUES(?, '*', ?, ?) ON CONFLICT DO UPDATE SET c = excluded.c", day, kind, many);
+  }
+
   // ready has a stamp in the hand for put and book.
   async ready() {
     this.held = await this.stamp();
@@ -196,6 +231,7 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlag
     const got = JSON.parse(end < 0 ? all : all.subarray(0, end));
     let at = end + 1;
     for (const letter of got.letters ?? []) letter.sealed = all.subarray(at, (at += letter.len));
+    got.extra = (got.bytes ?? []).map((n) => all.subarray(at, (at += n)));
     if (answer.status === 200 && !odd) fits({ ...got, rest: all.length - at }, asked.since ?? 0);
     return { ...got, status: answer.status, headers: answer.headers, ...counted(answer) };
   }
@@ -234,15 +270,16 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlag
 function fits(got, since) {
   const is = (yes, what) => assert.ok(yes, "the computer would refuse this answer: " + what);
   const number = /^\d{8}-[0-9a-f]{12}$/, id = /^[0-9a-f]{32}$/, hash = /^[0-9a-f]{64}$/, service = /^[a-z][a-z0-9-]{0,39}$/;
+  const thing = /^[a-z0-9][a-z0-9-]{0,63}$/;
   const isBooking = (b) => number.test(b.number) && b.number.startsWith(new Date(b.start * 1000).toISOString().slice(0, 10).replaceAll("-", ""));
-  is(got.v === 1 && id.test(got.self) && got.rest === 0 && (!got.more || got.last > since), "its head");
+  is(got.v === 2 && id.test(got.self) && got.rest === 0 && (!got.more || got.last > since), "its head");
   is(got.letters.length <= 1000 && got.books.length <= 500 && (got.seen?.length ?? 0) <= 60000, "its length");
   is(got.letters.length < 2 || got.letters.reduce((n, l) => n + l.len, 0) <= 262144, "its size");
   const books = new Map(got.books.map((b) => [b.number, b]));
   is(books.size === got.books.length, "a booking that comes twice");
   for (const b of got.books) {
     is(isBooking(b) && id.test(b.id) && b.n > 0 && b.n <= got.last && b.minutes > 0 && b.until >= b.start + b.minutes * 60, "a booking");
-    is([null, "", "visitor", "site"].includes(b.by) && (service.test(b.service) || (b.blocked && !b.service)), "a booking's words");
+    is([null, "", "visitor", "site", "unpaid"].includes(b.by) && (service.test(b.service) || (b.blocked && !b.service)), "a booking's words");
     is(hash.test(b.code) || (b.own && !b.code), "a booking's code");
   }
   let before = since;
@@ -256,7 +293,8 @@ function fits(got, since) {
       is(b && b.id === l.id && b.start === l.start && b.service === l.name, "its booking is not with it");
     }
   }
-  is(got.erased.every((x) => id.test(x) || number.test(x)), "what is erased");
+  is(got.erased.every((x) => thing.test(x)), "what is erased");
+  is((got.things ?? []).every((x) => thing.test(x.id) && x.n > since && x.n <= got.last && /^[a-z]{1,16}$/.test(x.kind)), "what a part keeps");
   is(got.seen.every((s) => s.c > 0 && (s.what === "from" ? /^[a-z0-9.-]*$/.test(s.name) : s.name)), "a count");
 }
 

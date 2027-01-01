@@ -51,6 +51,11 @@ type boxState struct {
 	// bookings that are, both by what they are called there.
 	Letters map[string]boxLetter `json:"letters,omitempty"`
 	Books   map[string]boxBook   `json:"books,omitempty"`
+	// Things are what the parts of the letterbox keep, by its number there.
+	// Lost is how many there were in one that is gone: this one has none of
+	// them until somebody has them put back.
+	Things map[string]boxThing `json:"things,omitempty"`
+	Lost   int                 `json:"lost,omitempty"`
 	// Offer and Hours are what it was told last.
 	Offer boxPart `json:"offer,omitzero"`
 	Hours boxPart `json:"hours,omitzero"`
@@ -135,12 +140,23 @@ func loadBox(root, app string) (*boxState, error) {
 	if st.Books == nil {
 		st.Books = map[string]boxBook{}
 	}
+	if st.Things == nil {
+		st.Things = map[string]boxThing{}
+	}
 	return st, nil
 }
 
 // changeBox writes one thing down about it, and leaves what else was written
 // meanwhile. st is what the caller holds, brought up to date.
 func changeBox(root, app string, st *boxState, change func(st *boxState)) error {
+	return changeBoxIf(root, app, st, func(st *boxState) error {
+		change(st)
+		return nil
+	})
+}
+
+// changeBoxIf is changeBox where the change may fail: then nothing is written.
+func changeBoxIf(root, app string, st *boxState, change func(st *boxState) error) error {
 	if err := os.MkdirAll(boxDir(root), 0o700); err != nil {
 		return err
 	}
@@ -153,7 +169,9 @@ func changeBox(root, app string, st *boxState, change func(st *boxState)) error 
 	if err != nil {
 		return err
 	}
-	change(now)
+	if err := change(now); err != nil {
+		return err
+	}
 	if err := saveJSON(boxStatePath(root), now); err != nil {
 		return err
 	}

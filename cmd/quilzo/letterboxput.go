@@ -49,6 +49,12 @@ type pagesBox struct {
 	// had those before.
 	Key  uint32 `json:"key,omitempty"`
 	Safe uint32 `json:"safe,omitempty"`
+	// With is what it was put there with beside the program for forms and
+	// bookings, and Anew that it needs something else by now.
+	With letterbox.Needs `json:"with,omitzero"`
+	Anew bool            `json:"anew,omitempty"`
+	// Secrets is a mark of the secrets it was given.
+	Secrets string `json:"secrets,omitempty"`
 }
 
 // pagesBefore is a form as it was on pages before these, for whoever has one
@@ -142,6 +148,12 @@ func keysAnew(k *pagesKept) (*letterbox.Keys, error) {
 // work it answers with both: pages may go, and say how else the shop is
 // reached until it does.
 func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *pagesKept) (*public.Letterbox, error) {
+	if _, err := o.boxKeys(k); err != nil {
+		return nil, err
+	}
+	if err := partsReady(ctx, o.root, k); err != nil {
+		return nil, err
+	}
 	keys, err := o.boxKeys(k)
 	if err != nil {
 		return nil, err
@@ -156,9 +168,17 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 	}
 	// What is locked with a key that is lost opens nowhere.
 	now.Key, now.Safe = n, max(now.Safe, keys.Letters[0].N)
+	offer, err := offerOf(o.root, k, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	with := offer.Needs()
+	with.Parts = with.Parts || now.With.Parts
+	anew := with != now.With || secretsOf(keys) != now.Secrets
+	now.Anew = false
 	to := &public.Letterbox{At: now.At, App: k.App, Key: n, Pub: pub}
 	name := cloudput.BoxName(k.Name)
-	if now.At != "" && now.Version >= js.Version && now.Listens == listensTo(keys) {
+	if now.At != "" && now.Version >= js.Version && now.Listens == listensTo(keys) && !anew {
 		// Somebody may have deleted it at Cloudflare.
 		there, err := c.BoxThere(ctx, k.Account, name, k.App)
 		switch {
@@ -183,8 +203,15 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 		return nil, err
 	}
 	o.say("Making the letterbox ready", 0, 0)
-	at, err := c.PutBox(ctx, cloudput.Box{Account: k.Account, Name: name, App: k.App, Place: now.Place,
-		Sign: keys.Sign.Public(), Main: js.Box, Check: js.Sign, Times: js.Times}, o.say)
+	box := cloudput.Box{Account: k.Account, Name: name, App: k.App, Place: now.Place, Sign: keys.Sign.Public(), Model: with.Model}
+	box.Run, box.Modules = js.Modules(with.Parts)
+	if with.Pay {
+		box.Pay = keys.Pay
+	}
+	if with.Push {
+		box.Push = keys.Push
+	}
+	at, err := c.PutBox(ctx, box, o.say)
 	if err != nil {
 		if stops(ctx, err) {
 			return nil, err
@@ -196,7 +223,8 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 		to.At = there.Site
 		return to, err
 	}
-	now.At, now.Version, now.Listens = at, js.Version, listensTo(keys)
+	now.At, now.Version, now.Listens, now.With = at, js.Version, listensTo(keys), with
+	now.Secrets = secretsOf(keys)
 	to.At = at
 	return to, changePages(o.root, k, func(k *pagesKept) { k.Box = &now })
 }
@@ -210,11 +238,11 @@ func stops(ctx context.Context, err error) bool {
 		errors.As(err, &problem) && (problem.Status == http.StatusUnauthorized || problem.Status == http.StatusForbidden)
 }
 
-// boxLeft is whether the pages went without their letterbox, which is then
-// made ready while Quilzo is open.
+// boxLeft is whether the pages went without their letterbox, or it needs more
+// than it has. It is then made ready while Quilzo is open.
 func (k *pagesKept) boxLeft() bool {
 	live := k.live()
-	return live != nil && live.Box != nil && k.Box != nil && k.Box.Version == 0 && !k.Closing && !k.Unsure && !k.Copied
+	return live != nil && live.Box != nil && k.Box != nil && (k.Box.Version == 0 || k.Box.Anew) && !k.Closing && !k.Unsure && !k.Copied
 }
 
 // mendBox puts it there after them: they know its address already.

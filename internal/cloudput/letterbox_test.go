@@ -19,7 +19,8 @@ const boxApp = "0123456789abcdef01234567"
 
 func aBox(name string) Box {
 	return Box{Account: acct, Name: BoxName(name), App: boxApp, Sign: bytes.Repeat([]byte{4}, 2689),
-		Main: "export default {}", Check: "export const signed = 1", Times: "export const free = 1"}
+		Run:     "box.js",
+		Modules: map[string]string{"box.js": "export default {}", "sign.js": "export const signed = 1", "times.js": "export const free = 1"}}
 }
 
 // What is sent, to the last byte, as the plan for both ends has it.
@@ -62,6 +63,29 @@ func TestTheLetterboxIsDescribedAsAgreed(t *testing.T) {
 	}
 	if it.Box != kept || it.Runs != 1 || !bytes.Equal(kept.PC, newer.Sign) {
 		t.Errorf("version %d answers, for the key of the computer before: %v", it.Runs, !bytes.Equal(kept.PC, newer.Sign))
+	}
+}
+
+// One with more online has more modules, and is given a secret or a model only
+// while it needs one.
+func TestALetterboxIsGivenOnlyWhatItNeeds(t *testing.T) {
+	s, c := newSky(t)
+	b := aBox("bakery")
+	b.Run, b.Modules["parts.js"], b.Modules["money.js"] = "parts.js", "export default {}", "export const part = 1"
+	b.Pay, b.Push, b.Model = "whsec_x", `{"kty":"EC"}`, true
+	if _, err := c.PutBox(t.Context(), b, quiet); err != nil {
+		t.Fatal(err)
+	}
+	p := s.Scripts["bakery-letterbox"].Programs[0]
+	const extra = `,{"type":"secret_text","name":"PAY","text":"whsec_x"},{"type":"secret_text","name":"PUSH","text":"{\"kty\":\"EC\"}"},{"type":"ai","name":"AI"}]`
+	if got := string(p.Metadata); !strings.HasPrefix(got, `{"main_module":"parts.js",`) || !strings.Contains(got, extra) || len(p.Modules) != 5 {
+		t.Errorf("it is told %s, and has %d modules", got, len(p.Modules))
+	}
+	if _, err := c.PutBox(t.Context(), aBox("bakery"), quiet); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(s.Scripts["bakery-letterbox"].Programs[1].Metadata); strings.Contains(got, "secret") || strings.Contains(got, `"ai"`) {
+		t.Errorf("what it no longer needs it still has: %s", got)
 	}
 }
 
@@ -142,7 +166,7 @@ func TestANameTooLongForALetterboxIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	if _, err := c.PutBox(t.Context(), aBox(strings.Repeat("a", 41)), quiet); err == nil || !strings.Contains(err.Error(), "40 letters") {
 		t.Errorf("it does not say how long it may be: %v", err)
 	}
-	for _, broken := range []func(*Box){func(b *Box) { b.Main = "" }, func(b *Box) { b.Check = "" }, func(b *Box) { b.Times = "" }, func(b *Box) { b.Sign = nil }, func(b *Box) { b.Sign = b.Sign[:97] }, func(b *Box) { b.Account = "x" }, func(b *Box) { b.App = "x" }} {
+	for _, broken := range []func(*Box){func(b *Box) { b.Run = "" }, func(b *Box) { b.Run = "parts.js" }, func(b *Box) { b.Modules["box.js"] = "" }, func(b *Box) { delete(b.Modules, "sign.js") }, func(b *Box) { delete(b.Modules, "times.js") }, func(b *Box) { b.Sign = nil }, func(b *Box) { b.Sign = b.Sign[:97] }, func(b *Box) { b.Account = "x" }, func(b *Box) { b.App = "x" }} {
 		b := aBox("bakery")
 		if broken(&b); b.Account != "" {
 			if _, err := c.PutBox(t.Context(), b, quiet); err == nil || s.Scripts["bakery-letterbox"] != nil {

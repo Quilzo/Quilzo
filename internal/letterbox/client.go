@@ -63,16 +63,24 @@ const farApart = 5 * time.Minute
 // Call asks once. Where the clocks are apart it asks once more by the clock
 // there, and answers ErrClock with the answer when they are far apart.
 //
-// What of Own and Erase is too much for one question goes before, in
-// questions of its own. Everything may be asked again that had no answer.
+// What of Own, Erase and Do is too much for one question goes before, in
+// questions of its own, and so do the words of the pages. Everything may be
+// asked again that had no answer.
 func (c *Client) Call(ctx context.Context, a Ask) (*Got, error) {
 	parts := a.parts()
+	var did []Did
 	for _, p := range parts[:len(parts)-1] {
-		if _, err := c.call(ctx, p); err != nil && !errors.As(err, new(ErrClock)) {
+		g, err := c.call(ctx, p)
+		if err != nil && !errors.As(err, new(ErrClock)) {
 			return nil, err
 		}
+		did = append(did, g.Did...)
 	}
-	return c.call(ctx, parts[len(parts)-1])
+	g, err := c.call(ctx, parts[len(parts)-1])
+	if g != nil {
+		g.Did = append(did, g.Did...)
+	}
+	return g, err
 }
 
 func (c *Client) call(ctx context.Context, a Ask) (*Got, error) {
@@ -165,7 +173,7 @@ func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duratio
 	c.mu.Lock()
 	c.signed = max(c.signed, at)
 	c.mu.Unlock()
-	return readGot(resp.Body, a.Since)
+	return readGot(resp.Body, a)
 }
 
 // send makes one request. It follows no detour: a letterbox makes none, and

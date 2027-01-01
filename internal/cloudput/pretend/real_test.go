@@ -35,7 +35,7 @@ import (
 // theReal starts the real letterbox and answers with its address. What it
 // starts is what Cloudflare is sent, in the words it is sent with: what is not
 // switched on there is not switched on here.
-func theReal(t *testing.T, k *letterbox.Keys) string {
+func theReal(t *testing.T, k *letterbox.Keys, whole bool) string {
 	t.Helper()
 	runtime := os.Getenv("QZ_WORKERD")
 	if runtime == "" {
@@ -48,7 +48,8 @@ func theReal(t *testing.T, k *letterbox.Keys) string {
 		t.Fatal(err)
 	}
 	c.Client = &http.Client{Transport: sky}
-	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: k.Sign.Public(), Main: js.Box, Check: js.Sign, Times: js.Times},
+	first, all := js.Modules(whole)
+	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: k.Sign.Public(), Run: first, Modules: all},
 		func(string, int64, int64) {}); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +211,7 @@ func (a *asker) pc(what string, line map[string]any, sealed []byte) map[string]a
 }
 
 func (a *asker) pcAt(what string, at int64, with letterbox.SignKey, line map[string]any, sealed []byte) map[string]any {
-	line["v"] = 1
+	line["v"] = 2
 	b, err := json.Marshal(line)
 	if err != nil {
 		a.t.Fatal(err)
@@ -232,8 +233,10 @@ func number(m map[string]any, k string) int64 {
 // them share, so that the free times are the same.
 func (a *asker) script(hours *letterbox.Hours, secret string) {
 	type line = map[string]any
-	offer := &letterbox.Offer{Rev: 5, Set: "one", Origins: []string{shop}, Views: 12, Pages: []string{"/", "/menu"}, Codes: []string{"door"},
-		Forms:    map[string]letterbox.FormOffer{"contact": {Ver: []string{"5f0c1b2a3d4e5f60"}, Max: 4096}, "-test": {Ver: []string{"0"}, Max: 1024}},
+	offer := &letterbox.Offer{Rev: 5, Set: "one", Origins: []string{shop, "https://elsewhere.example"}, Views: 12, Pages: []string{"/", "/menu"}, Codes: []string{"door"},
+		Home: []letterbox.Home{{Page: shop, Box: strings.Replace(a.at, "http:", "https:", 1)}}, Share: 15,
+		Forms: map[string]letterbox.FormOffer{"contact": {Ver: []string{"5f0c1b2a3d4e5f60"}, Max: 4096}, "-test": {Ver: []string{"0"}, Max: 1024},
+			"-comment": {Ver: []string{"0"}, Max: 1024}},
 		Services: map[string]letterbox.ServiceOffer{"cut": {Title: "Cut", Minutes: 45, Buffer: 15}}}
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
 	junk := func(size int) []byte { return bytes.Repeat([]byte{9}, size+letterbox.Over) }
@@ -281,10 +284,16 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	put("too long for this form", 8192, line{"id": id(2)})
 	put("a longer one", 4096, line{"id": id(2)})
 	put("the trial", 1024, line{"id": id(3), "name": "-test", "ver": "0"})
-	for i := range 9 {
+	// With so many web apps in the account the looser limit ends soon.
+	for i := range 20 {
 		put("many from one house", 1024, line{"id": id(10 + i)})
 	}
 	put("the trial is counted apart", 1024, line{"id": id(4), "name": "-test", "ver": "0"})
+	put("and so is a comment", 1024, line{"id": id(5), "name": "-comment", "ver": "0"})
+	put("which has no other version", 1024, line{"id": id(6), "name": "-comment", "ver": "1"})
+	for i := range 40 {
+		a.page("many from one network", "/1/put", fmt.Sprintf("2001:db8:7:%x::1", i), line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(40 + i), "key": 1, "stamp": a.stamp}, junk(1024))
+	}
 
 	code, hash := "0123456789abcdef", letterbox.CodeHash("0123456789abcdef")
 	book := func(what string, at int64, more line) string {
@@ -305,11 +314,13 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	book("no time", 0, line{"id": id(101)})
 	book("the next", day+11*3600, line{"id": id(101)})
 	book("the third", day+12*3600, line{"id": id(102)})
-	book("one too many", day+13*3600, line{"id": id(103)})
+	book("the fourth", day+13*3600, line{"id": id(103)})
+	book("one too many", day+15*3600, line{"id": id(104)})
 	a.page("mine", "/1/mine", "10.0.0.3", line{"number": first, "code": code}, nil)
 	a.page("not mine", "/1/mine", "10.0.0.3", line{"number": first, "code": "x"}, nil)
 	a.page("nobody's", "/1/mine", "10.0.0.3", line{"number": "20270101-000000000000", "code": code}, nil)
 
+	a.pc("orders for parts that are off", line{"do": []letterbox.Do{{Q: "00000000000000aa", A: "nothing of the kind"}, {Q: "00000000000000bb", A: "-", Len: 1024 + letterbox.Over}}}, junk(1024))
 	got := a.pc("all of it", line{"since": 0, "seenfrom": "2020-01-01", "want": []string{"setup"}}, nil)
 	all := number(got, "last")
 	got = a.pc("as little as goes", line{"since": 0, "max": 1}, nil)
@@ -364,12 +375,19 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.pcAt("a time it had", a.time-5, a.k.Sign, line{}, nil)
 }
 
+// Also the one that has every part beside it and none switched on.
 func TestThePretendLetterboxAnswersAsTheRealOne(t *testing.T) {
+	for name, whole := range map[string]bool{"forms and bookings": false, "with the parts": true} {
+		t.Run(name, func(t *testing.T) { answersAlike(t, whole) })
+	}
+}
+
+func answersAlike(t *testing.T, whole bool) {
 	k, err := letterbox.NewKeys("0123456789abcdef01234567")
 	if err != nil {
 		t.Fatal(err)
 	}
-	real := theReal(t, k)
+	real := theReal(t, k, whole)
 	sky := pretend.New(t)
 	sky.Soon = 2 * time.Second
 	at, box := sky.Put("bakery-letterbox", k, nil, nil)
@@ -428,7 +446,7 @@ func TestTheRealLetterboxAndTheRealClientUnderstandEachOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire := &http.Client{Transport: local(theReal(t, k))}
+	wire := &http.Client{Transport: local(theReal(t, k, true))}
 	c := &letterbox.Client{At: "https://bakery-letterbox.mine.workers.dev", Keys: k, HTTP: wire}
 	if err := c.Ready(t.Context()); err != nil {
 		t.Fatal(err)

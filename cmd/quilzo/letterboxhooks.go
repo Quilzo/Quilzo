@@ -349,9 +349,10 @@ func (o *pagesOnline) newLock(k *pagesKept, stolen bool) error {
 		if keys, err = keysAnew(k); err != nil {
 			return err
 		}
-	} else if err = keys.Renew(time.Now(), stolen); err != nil {
-		return err
-	} else if err = saveBoxKeys(keys); err != nil {
+	} else if err = changeBoxKeys(o.root, k.App, func(now *letterbox.Keys) error {
+		keys = now
+		return now.Renew(time.Now(), stolen)
+	}); err != nil {
 		return err
 	}
 	n, _, err := keys.Public()

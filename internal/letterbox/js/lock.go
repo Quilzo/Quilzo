@@ -14,9 +14,6 @@ var (
 	// page fetches it when somebody begins to write (bring.js).
 	//go:embed kem.js
 	Lock string
-	// Sign is the letterbox's check of who asks it, uploaded beside Box.
-	//go:embed sign.js
-	Sign string
 	// Bring fetches Lock, and stands in the page before its script.
 	//go:embed bring.js
 	Bring string

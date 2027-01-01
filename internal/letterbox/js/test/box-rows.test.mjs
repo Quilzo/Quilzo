@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Box, junk, needsRuntime } from "./runtime.mjs";
 
-test("a form writes 4 rows, a booking 7 and a visit 3 at most", needsRuntime, async (t) => {
-  const box = await (await Box.start(t)).ready(), times = await box.times(), most = { put: 0, book: 0, hello: 0, free: 0, mine: 0, cancel: 0 };
+// Parts that are there and switched off write not one row, and read two more
+// when it wakes.
+for (const plain of [true, false]) test(`a form writes 4 rows, a booking 7 and a visit 3 at most, ${plain ? "without" : "with"} the parts`, needsRuntime, async (t) => {
+  const box = await (await Box.start(t, { plain })).ready(), times = await box.times(), most = { put: 0, book: 0, hello: 0, free: 0, mine: 0, cancel: 0 };
   const reads = { ...most };
   // The first of a day makes the key its marks are made with.
   await box.put();
@@ -27,6 +29,15 @@ test("a form writes 4 rows, a booking 7 and a visit 3 at most", needsRuntime, as
   t.diagnostic(`rows written at most: ${JSON.stringify(most)}, read: ${JSON.stringify(reads)}`);
   assert.ok(most.put <= 4 && most.book <= 7 && most.hello <= 3 && most.free <= 1 && most.mine === 0 && most.cancel <= 3);
   assert.ok(Object.values(reads).every((n) => n <= 60));
+  // From an IPv6 address one more, for the network it is in.
+  for (const [want, got] of [[5, await box.put({}, junk(), { from: "2001:db8:5::1" })], [8, await box.book(times[50], {}, junk(), { from: "2001:db8:5::1" })]]) {
+    assert.ok(got.ok && got.wrote <= want, `${got.wrote} rows`);
+  }
+  await box.sleep();
+  await box.post("/1/hello", {});
+  const woke = await box.test("woke");
+  t.diagnostic(`waking reads ${woke.read} rows and writes ${woke.wrote}`);
+  assert.ok(woke.read <= (plain ? 13 : 15) && woke.wrote === 0);
 });
 
 test("free times cost no more with a full calendar, also after it slept", needsRuntime, async (t) => {

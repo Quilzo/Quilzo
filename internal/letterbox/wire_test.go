@@ -69,7 +69,7 @@ const answerSince = answerNow - 5001
 func TestAnAnswerIsRead(t *testing.T) {
 	// However the line cuts it up.
 	for name, r := range map[string]io.Reader{"whole": bytes.NewReader(anAnswer()), "in crumbs": iotest.OneByteReader(bytes.NewReader(anAnswer()))} {
-		g, err := readGot(r, answerSince)
+		g, err := readGot(r, Ask{Since: answerSince})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -113,7 +113,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 			top, letters, books, sealed := answerParts()
 			change(map[string]map[string]any{"top": top, "form": letters[0], "book": letters[1], "own": letters[2], "line": books[0]}[where])
 			b := answer(top, letters, books, sealed)
-			if g, err := readGot(bytes.NewReader(b), answerSince); err == nil || g != nil || !errors.Is(err, errOdd) && !errors.Is(err, ErrCut) {
+			if g, err := readGot(bytes.NewReader(b), Ask{Since: answerSince}); err == nil || g != nil || !errors.Is(err, errOdd) && !errors.Is(err, ErrCut) {
 				t.Errorf("%s, change %d was read: %v\n%s", where, i, err, b[:bytes.IndexByte(b, '\n')])
 			}
 		}
@@ -131,7 +131,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 		"a page for people":          []byte("<!DOCTYPE html>\n<html>"),
 		"more, and no step further":  answer(map[string]any{"v": 1, "now": answerNow, "self": answerSelf, "last": answerSince, "more": true}, nil, nil, nil),
 	} {
-		if g, err := readGot(bytes.NewReader(b), answerSince); !errors.Is(err, errOdd) || g != nil {
+		if g, err := readGot(bytes.NewReader(b), Ask{Since: answerSince}); !errors.Is(err, errOdd) || g != nil {
 			t.Errorf("%s was read: %v", name, err)
 		}
 	}
@@ -143,7 +143,7 @@ func TestAnAnswerThatStopsEarlySaysSo(t *testing.T) {
 	good := anAnswer()
 	for i := 0; i < len(good); i += 1 + i/20 {
 		for _, r := range []io.Reader{bytes.NewReader(good[:i]), io.MultiReader(bytes.NewReader(good[:i]), iotest.ErrReader(errors.New("connection reset")))} {
-			if g, err := readGot(r, answerSince); !errors.Is(err, ErrCut) || g != nil {
+			if g, err := readGot(r, Ask{Since: answerSince}); !errors.Is(err, ErrCut) || g != nil {
 				t.Fatalf("%d bytes of %d: %v", i, len(good), err)
 			}
 		}
@@ -155,7 +155,7 @@ func TestAnAnswerThatStopsEarlySaysSo(t *testing.T) {
 func TestABookingMayBeNewerThanTheAnswer(t *testing.T) {
 	top, letters, books, sealed := answerParts()
 	books[0]["n"], books[0]["gone"], books[0]["by"] = answerNow, answerNow, "visitor"
-	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), answerSince)
+	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), Ask{Since: answerSince})
 	if err != nil || g.Books[0].N != answerNow || g.Last != answerNow-4996 {
 		t.Errorf("read as %+v: %v", g, err)
 	}
@@ -172,7 +172,7 @@ func TestAStrangerCannotStopTheLetters(t *testing.T) {
 		map[string]any{"day": "yesterday", "what": "page", "name": "/", "c": 1}, map[string]any{"day": "2026-12-31", "what": "who", "name": "x", "c": 1},
 		map[string]any{"day": "2026-12-31", "what": "page", "name": "/", "c": -4}, map[string]any{"day": "2026-12-31", "what": "code", "name": "door", "c": 2},
 	}
-	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), answerSince)
+	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), Ask{Since: answerSince})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestAnAnswerThatLiesTakesLittleMemory(t *testing.T) {
 	for name, r := range long {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		if g, err := readGot(r, 0); err == nil || g != nil {
+		if g, err := readGot(r, Ask{Since: 0}); err == nil || g != nil {
 			t.Errorf("%s was read", name)
 		}
 		runtime.ReadMemStats(&after)
@@ -241,7 +241,7 @@ func TestBrokenAnswersAreRefused(t *testing.T) {
 		if r.IntN(8) == 0 {
 			b = broken(r, good)
 		}
-		g, err := readGot(bytes.NewReader(b), answerSince)
+		g, err := readGot(bytes.NewReader(b), Ask{Since: answerSince})
 		checkGot(t, g, err, answerSince)
 	}
 }
@@ -275,6 +275,13 @@ func checkGot(t *testing.T, g *Got, err error, since int64) {
 			t.Fatalf("a count that is none: %+v", s)
 		}
 	}
+	last = since
+	for _, x := range g.Things {
+		if x.N <= last || x.N > g.Last || !x.sane() {
+			t.Fatalf("a thing that is none: %+v", x)
+		}
+		last = x.N
+	}
 	if g.More && g.Last <= since {
 		t.Fatal("more without a step further")
 	}
@@ -285,8 +292,9 @@ func FuzzReadGot(f *testing.F) {
 	f.Add([]byte(`{"v":1,"now":1798761600000,"self":"`+answerSelf+`"}`+"\n"), int64(0))
 	f.Add([]byte(`{"letters":[{"len":1e9}],"books":null}`+"\n"), int64(-1))
 	f.Add([]byte("error code: 1027"), int64(0))
+	f.Add([]byte(`{"v":2,"now":1798761600000,"self":"`+answerSelf+`","last":9,"things":[{"n":9,"id":"a","kind":"rec","held":1,"v":{}}],"did":[],"bytes":[]}`+"\n"), int64(0))
 	f.Fuzz(func(t *testing.T, b []byte, since int64) {
-		g, err := readGot(bytes.NewReader(b), since)
+		g, err := readGot(bytes.NewReader(b), Ask{Since: since})
 		checkGot(t, g, err, since)
 	})
 }
@@ -311,7 +319,7 @@ func TestAQuestionIsWrittenAsAgreed(t *testing.T) {
 		t.Errorf("%d bytes go with it", len(after))
 	}
 	n := keyOf(sealed)
-	want := `{"v":1,"offer":{"rev":5,"set":"","origins":[],"forms":{"contact":{"ver":[],"max":1024}},"services":{},"pages":[],"codes":[],"views":0},` +
+	want := `{"v":2,"offer":{"rev":5,"set":"","origins":[],"forms":{"contact":{"ver":[],"max":1024}},"services":{},"pages":[],"codes":[],"views":0},` +
 		`"hours":{"rev":6,"zone":"","notice":0,"ahead":0,"atonce":1,"paused":false,"closed":[],"feed":"","setup":"","days":[["2027-01-02","Saturday 2 January",[],[[1798848000,0,1440,1]]]]},` +
 		`"own":[{"number":"20270102-aaaaaaaaaaaa","id":"00112233445566778899aabbccddeeff","service":"","start":1798866000,"minutes":60,"until":1798869600,"blocked":true,"gone":false,"key":` + fmt.Sprint(n) + `,"len":2710}],` +
 		`"erase":["11111111111111111111111111111111"],"shut":false,"want":["setup"],"since":12,"max":4096,"seenfrom":"2026-12-30","seenbefore":"2026-12-29"}`
@@ -321,10 +329,10 @@ func TestAQuestionIsWrittenAsAgreed(t *testing.T) {
 	if a.Own[0].Len != 5 || a.Offer.Origins != nil {
 		t.Error("asking changed what was asked with")
 	}
-	if b, err := (Ask{}).body(); err != nil || string(b) != `{"v":1,"since":0}`+"\n" {
+	if b, err := (&Ask{}).body(); err != nil || string(b) != `{"v":2,"since":0}`+"\n" {
 		t.Errorf("nothing is asked as %s: %v", b, err)
 	}
-	if b, err := (Ask{Shut: true}).body(); err != nil || string(b) != `{"v":1,"shut":true,"since":0}`+"\n" {
+	if b, err := (&Ask{Shut: true}).body(); err != nil || string(b) != `{"v":2,"shut":true,"since":0}`+"\n" {
 		t.Errorf("closing is asked as %s: %v", b, err)
 	}
 
@@ -336,14 +344,14 @@ func TestAQuestionIsWrittenAsAgreed(t *testing.T) {
 	} {
 		o := own
 		change(&o)
-		if _, err := (Ask{Own: []Own{o}}).body(); err == nil {
+		if _, err := (&Ask{Own: []Own{o}}).body(); err == nil {
 			t.Errorf("a booking with %s goes online", name)
 		}
 	}
-	if _, err := (Ask{Erase: []string{"all"}}).body(); err == nil {
+	if _, err := (&Ask{Erase: []string{"all"}}).body(); err == nil {
 		t.Error("anything can be erased")
 	}
-	if _, err := (Ask{Hours: &Hours{Setup: strings.Repeat("x", mostAsked)}}).body(); err == nil {
+	if _, err := (&Ask{Hours: &Hours{Setup: strings.Repeat("x", mostAsked)}}).body(); err == nil {
 		t.Error("more goes than is taken")
 	}
 	// Pages are left out rather than everything refused.
@@ -351,7 +359,7 @@ func TestAQuestionIsWrittenAsAgreed(t *testing.T) {
 	for i := range pages {
 		pages[i] = fmt.Sprintf("/a-page-with-a-long-address/%d", i)
 	}
-	if b, err := (Ask{Offer: &Offer{Pages: pages}}).body(); err != nil || len(b) < 150_000 || len(b) > mostPageBytes+1000 {
+	if b, err := (&Ask{Offer: &Offer{Pages: pages}}).body(); err != nil || len(b) < 150_000 || len(b) > mostPageBytes+1000 {
 		t.Errorf("the pages take %d bytes: %v", len(b), err)
 	}
 }

@@ -28,6 +28,11 @@ type Ask struct {
 	Own   []Own
 	// Erase are letters and bookings that are to be gone there.
 	Erase []string
+	// Do are orders to the parts, Want the pieces of files that are to come,
+	// at most MostPieces, and Text the words of the pages.
+	Do   []Do
+	Want []Piece
+	Text *TextTell
 	// Shut closes it for good, before it is taken down.
 	Shut bool
 	// Setup asks for the settings of the bookings it was last given.
@@ -68,6 +73,11 @@ type Got struct {
 	Books   []Booked `json:"books"`
 	Erased  []string `json:"erased"`
 	Seen    []Seen   `json:"seen"`
+	// Did is what became of the orders, Things what the parts keep that is new,
+	// and Pieces those that were asked for.
+	Did    []Did      `json:"did"`
+	Things []Thing    `json:"things"`
+	Pieces []GotPiece `json:"-"`
 }
 
 // Letter is something locked, and what is known of it without opening it.
@@ -140,13 +150,151 @@ type Offer struct {
 	Codes    []string                `json:"codes"`
 	// Views is how many visits are counted in a day.
 	Views int `json:"views"`
+	// Home says at which address of the letterbox each address of the pages may
+	// ask. An address has its own, and what people leave at one is not for the
+	// other.
+	Home []Home `json:"home,omitempty"`
+	// Share is how many web apps are online in the account, which have the free
+	// plan's day together.
+	Share int `json:"share,omitempty"`
+
+	// The rest is what the parts go by, and each is left out while it is off.
+
+	// Answers is that what was written can be answered at the page /answer.
+	Answers bool             `json:"answers,omitempty"`
+	People  *PeopleOffer     `json:"people,omitempty"`
+	Shelves map[string]Shelf `json:"shelves,omitempty"`
+	Pay     *PayOffer        `json:"pay,omitempty"`
+	Bell    *BellOffer       `json:"bell,omitempty"`
+	Ask     *AskOffer        `json:"ask,omitempty"`
+	// Later is that pages may open at a minute, Doors that other programs may
+	// read, and Sides the trials that run.
+	Later bool     `json:"later,omitempty"`
+	Doors bool     `json:"doors,omitempty"`
+	Sides []string `json:"sides,omitempty"`
+	// Leave is the key that links for leaving the newsletter are made with, in
+	// hex.
+	Leave string `json:"leave,omitempty"`
 }
+
+// Home is one address of the pages with the letterbox's that belongs to it.
+type Home struct {
+	Page string `json:"page"`
+	Box  string `json:"box"`
+}
+
+// PeopleOffer is who may have an account.
+type PeopleOffer struct {
+	On bool `json:"on"`
+	// Join is "any", "asked" for only those who were invited, or "none".
+	Join     string `json:"join"`
+	Most     int    `json:"most"`
+	Children bool   `json:"children"`
+	// At has for each address of the pages the name that passkeys are made for.
+	At []PasskeyHome `json:"at"`
+}
+
+// PasskeyHome is an address of the pages and the whole name of it.
+type PasskeyHome struct {
+	Page string `json:"page"`
+	RP   string `json:"rp"`
+}
+
+// PayOffer is which services take a deposit, and whether that is real money.
+type PayOffer struct {
+	Live     bool                 `json:"live"`
+	Services map[string]PayToHold `json:"services"`
+}
+
+// PayToHold is what holds a time of a service: the page at Stripe where it is
+// paid, and how much, in the smallest coin.
+type PayToHold struct {
+	Link     string `json:"link"`
+	Plink    string `json:"plink"`
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+// BellOffer is what can ring a telephone. Pub is the public half of the key
+// that rings are signed with, and Quiet when the owner's does not ring.
+type BellOffer struct {
+	Pub    string     `json:"pub"`
+	Topics []string   `json:"topics"`
+	Quiet  [][2]int64 `json:"quiet"`
+}
+
+// AskOffer is the model that picks sentences from the pages: how many questions
+// a day in all and from one place, and whether one without an answer is kept.
+type AskOffer struct {
+	Model string `json:"model"`
+	Day   int    `json:"day"`
+	Each  int    `json:"each"`
+	Keep  bool   `json:"keep"`
+}
+
+// Needs is what a letterbox has to be put there with for an offer. Nothing is
+// given to it that it has no use for.
+type Needs struct {
+	// Parts are the modules beside the one for forms and bookings, Pay and Push
+	// the secrets, and Model that it may ask Cloudflare's.
+	Parts bool `json:"parts,omitempty"`
+	Pay   bool `json:"pay,omitempty"`
+	Push  bool `json:"push,omitempty"`
+	Model bool `json:"model,omitempty"`
+}
+
+// Needs looks at what is on.
+func (o *Offer) Needs() (n Needs) {
+	if o == nil {
+		return n
+	}
+	n = Needs{Pay: o.Pay != nil, Push: o.Bell != nil, Model: o.Ask != nil}
+	n.Parts = n.Pay || n.Push || n.Model || o.Answers || o.People != nil || len(o.Shelves) > 0 || o.Later || o.Doors || len(o.Sides) > 0 || o.Leave != ""
+	for name, f := range o.Forms {
+		n.Parts = n.Parts || f.Files > 0 || IsPartForm(name)
+	}
+	return n
+}
+
+// Hold takes out of an offer what the letterbox has not got what it needs for.
+func (o *Offer) Hold(has Needs) {
+	if !has.Pay {
+		o.Pay = nil
+	}
+	if !has.Push {
+		o.Bell = nil
+	}
+	if !has.Model {
+		o.Ask = nil
+	}
+	if has.Parts {
+		return
+	}
+	o.Answers, o.Later, o.Doors, o.People, o.Shelves, o.Sides, o.Leave = false, false, false, nil, nil, nil, ""
+	o.Pay, o.Bell, o.Ask = nil, nil, nil
+	for name, f := range o.Forms {
+		if f.Files = 0; IsPartForm(name) {
+			delete(o.Forms, name)
+			continue
+		}
+		o.Forms[name] = f
+	}
+}
+
+// IsPartForm is whether a letter of this name is no form of the web app's own
+// but something a part sends: a comment, a review, an address for the news.
+func IsPartForm(name string) bool { return strings.HasPrefix(name, "-") && name != testForm }
+
+// IsTestForm is whether it is the letter that Test sends.
+func IsTestForm(name string) bool { return name == testForm }
 
 // FormOffer is one form: the versions of it that are out there, the newest
 // first, and how long an answer may be before it is locked.
 type FormOffer struct {
 	Ver []string `json:"ver"`
 	Max int      `json:"max"`
+	// Files is how many files may come with one.
+	Files int `json:"files,omitempty"`
 }
 
 // ServiceOffer is one thing that can be booked.
@@ -234,7 +382,7 @@ var (
 	reID      = lazyre.New(`^[0-9a-f]{32}$`)
 	reHash    = lazyre.New(`^[0-9a-f]{64}$`)
 	reVer     = lazyre.New(`^[0-9a-f]{16}$`)
-	reForm    = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
+	reForm    = lazyre.New(`^-?[a-z][a-z0-9_]{0,47}$`)
 	reService = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 	reHost    = lazyre.New(`^[a-z0-9.-]{0,253}$`)
 )
@@ -245,48 +393,68 @@ var errOdd = errors.New("the letterbox's answer was not understood. Put your web
 // asked is a question as it goes, in the order in which the letterbox does
 // what it says.
 type asked struct {
-	V          int      `json:"v"`
-	Offer      *Offer   `json:"offer,omitempty"`
-	Hours      *Hours   `json:"hours,omitempty"`
-	Own        []Own    `json:"own,omitempty"`
-	Erase      []string `json:"erase,omitempty"`
-	Shut       *bool    `json:"shut,omitempty"`
-	Want       []string `json:"want,omitempty"`
-	Since      int64    `json:"since"`
-	Max        int      `json:"max,omitempty"`
-	SeenFrom   string   `json:"seenfrom,omitempty"`
-	SeenBefore string   `json:"seenbefore,omitempty"`
+	V          int       `json:"v"`
+	Offer      *Offer    `json:"offer,omitempty"`
+	Hours      *Hours    `json:"hours,omitempty"`
+	Own        []Own     `json:"own,omitempty"`
+	Erase      []string  `json:"erase,omitempty"`
+	Shut       *bool     `json:"shut,omitempty"`
+	Do         []Do      `json:"do,omitempty"`
+	Want       []any     `json:"want,omitempty"`
+	Text       *TextTell `json:"text,omitempty"`
+	Since      int64     `json:"since"`
+	Max        int       `json:"max,omitempty"`
+	SeenFrom   string    `json:"seenfrom,omitempty"`
+	SeenBefore string    `json:"seenbefore,omitempty"`
 }
 
 // parts cuts what is too much for one question into several. All but the last
 // only bring what was done here. Each may be asked twice.
 func (a Ask) parts() []Ask {
 	var out []Ask
+	// The words of the pages go by themselves, for they are long.
+	for t := a.Text; t != nil && (len(t.Rows) > 0 || len(t.Drop) > 0); {
+		n := min(len(t.Rows), mostRows)
+		out = append(out, Ask{Text: &TextTell{Rev: t.Rev, Rows: t.Rows[:n], Drop: t.Drop}, Since: a.Since, Max: 1})
+		t = &TextTell{Rev: t.Rev, Rows: t.Rows[n:]}
+	}
+	a.Text = nil
 	for {
-		own, erase := 0, min(len(a.Erase), mostErase)
-		for size := 0; own < min(len(a.Own), mostOwn); own++ {
+		own, do, size, erase := 0, 0, 0, min(len(a.Erase), mostErase)
+		for ; own < min(len(a.Own), mostOwn); own++ {
 			if size += 400 + len(a.Own[own].Sealed); own > 0 && size > mostOwnBytes {
 				break
 			}
 		}
-		if own == len(a.Own) && erase == len(a.Erase) {
+		for ; own == len(a.Own) && do < min(len(a.Do), MostDo); do++ {
+			if size += a.Do[do].size(); own+do > 0 && size > mostOwnBytes {
+				break
+			}
+		}
+		if own == len(a.Own) && erase == len(a.Erase) && do == len(a.Do) {
 			return append(out, a)
 		}
-		out = append(out, Ask{Own: a.Own[:own], Erase: a.Erase[:erase], Since: a.Since, Max: 1})
-		a.Own, a.Erase = a.Own[own:], a.Erase[erase:]
+		out = append(out, Ask{Own: a.Own[:own], Erase: a.Erase[:erase], Do: a.Do[:do], Since: a.Since, Max: 1})
+		a.Own, a.Erase, a.Do = a.Own[own:], a.Erase[erase:], a.Do[do:]
 	}
 }
 
 // body is the question as it is sent: one line, and then the letters of own
-// one after another.
-func (a Ask) body() ([]byte, error) {
-	out := asked{V: 1, Offer: a.Offer.whole(), Hours: a.Hours.whole(), Erase: a.Erase, Since: a.Since, Max: a.Max,
-		SeenFrom: a.SeenFrom, SeenBefore: a.SeenBefore}
+// one after another, and what goes with the orders.
+func (a *Ask) body() ([]byte, error) {
+	out := asked{V: 2, Offer: a.Offer.whole(), Hours: a.Hours.whole(), Erase: a.Erase, Since: a.Since, Max: a.Max,
+		SeenFrom: a.SeenFrom, SeenBefore: a.SeenBefore, Text: a.Text}
 	if a.Shut || a.Offer != nil {
 		out.Shut = &a.Shut
 	}
 	if a.Setup {
-		out.Want = []string{"setup"}
+		out.Want = []any{"setup"}
+	}
+	if len(a.Want) > MostPieces {
+		return nil, errors.New("so many pieces of files do not come at once")
+	}
+	for _, p := range a.Want {
+		out.Want = append(out.Want, []any{"piece", p.ID, p.F, p.I})
 	}
 	var sealed []byte
 	for _, o := range a.Own {
@@ -308,7 +476,13 @@ func (a Ask) body() ([]byte, error) {
 			return nil, errors.New("what is to be erased has no number")
 		}
 	}
-	line, err := json.Marshal(out)
+	do, behind, err := orders(a.Do)
+	if err != nil {
+		return nil, err
+	}
+	// The answer is read by the numbers they have now.
+	a.Do, out.Do, sealed = do, do, append(sealed, behind...)
+	line, err := marshal(out)
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +501,14 @@ func (o *Offer) whole() *Offer {
 	}
 	n := *o
 	n.Origins, n.Codes = list(n.Origins), list(n.Codes)
+	if o.People != nil {
+		p := *o.People
+		p.At, n.People = list(p.At), &p
+	}
+	if o.Bell != nil {
+		b := *o.Bell
+		b.Topics, b.Quiet, n.Bell = list(b.Topics), list(b.Quiet), &b
+	}
 	n.Forms, n.Services = map[string]FormOffer{}, map[string]ServiceOffer{}
 	for name, f := range o.Forms {
 		f.Ver = list(f.Ver)
@@ -362,9 +544,9 @@ func list[T any](l []T) []T {
 	return l
 }
 
-// readGot reads an answer to a question that had all up to since.
-func readGot(from io.Reader, since int64) (*Got, error) {
-	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+Over+1), 32<<10)
+// readGot reads the answer to a question.
+func readGot(from io.Reader, a Ask) (*Got, error) {
+	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+Over+int64(len(a.Want))*PieceMost+1), 32<<10)
 	line, err := in.ReadBytes('\n')
 	switch {
 	case len(line) > mostLine:
@@ -372,9 +554,13 @@ func readGot(from io.Reader, since int64) (*Got, error) {
 	case err != nil:
 		return nil, cut(err)
 	}
-	g, err := parseGot(line, since)
+	g, err := parseGot(line, a.Since)
 	if err != nil {
 		return nil, err
+	}
+	// A letterbox without the part that keeps files says nothing of them.
+	if !g.answered(a.Do) || len(g.Pieces) != 0 && len(g.Pieces) != len(a.Want) {
+		return nil, errOdd
 	}
 	whole := 0
 	for _, l := range g.Letters {
@@ -390,6 +576,15 @@ func readGot(from io.Reader, since int64) (*Got, error) {
 	for i := range g.Letters {
 		n := g.Letters[i].Len
 		g.Letters[i].Sealed, sealed = sealed[:n:n], sealed[n:]
+	}
+	for i := range g.Pieces {
+		p := &g.Pieces[i]
+		if p.Piece = a.Want[i]; len(p.Sealed) == 0 {
+			continue
+		}
+		if _, err := io.ReadFull(in, p.Sealed); err != nil {
+			return nil, cut(err)
+		}
 	}
 	switch _, err := in.ReadByte(); {
 	case err == nil:
@@ -419,6 +614,9 @@ func parseGot(line []byte, since int64) (*Got, error) {
 		Books   json.RawMessage `json:"books"`
 		Erased  json.RawMessage `json:"erased"`
 		Seen    json.RawMessage `json:"seen"`
+		Did     json.RawMessage `json:"did"`
+		Things  json.RawMessage `json:"things"`
+		Bytes   json.RawMessage `json:"bytes"`
 	}
 	g := &Got{}
 	in.Got = g
@@ -430,11 +628,20 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	g.Books = each(in.Books, mostBooks, &ok, readAs[Booked])
 	g.Erased = each(in.Erased, mostErased, &ok, readAs[string])
 	g.Seen = each(in.Seen, mostSeen, &ok, readAs[Seen])
+	g.Did = each(in.Did, MostDo, &ok, readAs[Did])
+	g.Things = each(in.Things, mostThings, &ok, readAs[Thing])
+	long := each(in.Bytes, MostPieces, &ok, readAs[int])
 	if !ok || !g.ordered(since) {
 		return nil, errOdd
 	}
+	for _, n := range long {
+		if n < 0 || n > PieceMost {
+			return nil, errOdd
+		}
+		g.Pieces = append(g.Pieces, GotPiece{Sealed: make([]byte, n)})
+	}
 	for _, id := range g.Erased {
-		if !reID.MatchString(id) && !booking.ValidID(id) {
+		if !isErased(id) {
 			return nil, errOdd
 		}
 	}
@@ -529,6 +736,14 @@ func (g *Got) ordered(since int64) bool {
 			return false
 		}
 	}
+	before = since
+	for i := range g.Things {
+		t := &g.Things[i]
+		if !t.sane() || t.N <= before || t.N > g.Last {
+			return false
+		}
+		before = t.N
+	}
 	return true
 }
 
@@ -538,7 +753,8 @@ func (l Letter) sane() bool {
 	}
 	switch l.Kind {
 	case KindForm:
-		return (reForm.MatchString(l.Name) && reVer.MatchString(l.Ver) || l.Name == testForm && l.Ver == testVer) &&
+		// What a part sends has no versions.
+		return reForm.MatchString(l.Name) && (reVer.MatchString(l.Ver) || strings.HasPrefix(l.Name, "-") && l.Ver == testVer) &&
 			l.Start == 0 && l.Code == "" && l.Number == ""
 	case KindBook:
 		return reService.MatchString(l.Name) && l.Ver == "" && isBooking(l.Number, l.Start) && reHash.MatchString(l.Code)
@@ -552,7 +768,7 @@ func (l Letter) sane() bool {
 func (b Booked) sane() bool {
 	flag := func(n int) bool { return n == 0 || n == 1 }
 	return isBooking(b.Number, b.Start) && reID.MatchString(b.ID) && b.N > 0 && b.N < timeTo && isLong(b.Start, b.Minutes, b.Until) &&
-		flag(b.Blocked) && flag(b.Own) && (b.By == "" || b.By == "visitor" || b.By == "site") &&
+		flag(b.Blocked) && flag(b.Own) && (b.By == "" || b.By == "visitor" || b.By == "site" || b.By == "unpaid") &&
 		(reService.MatchString(b.Service) || b.Service == "" && b.Blocked == 1) &&
 		(reHash.MatchString(b.Code) || b.Code == "" && b.Own == 1) && (b.Gone == 0 || isTime(b.Gone))
 }
@@ -578,7 +794,7 @@ func (s Seen) sane() bool {
 	switch s.What {
 	case "from":
 		return reHost.MatchString(s.Name)
-	case "page", "code":
+	case "page", "code", "try":
 		return s.Name != "" && len(s.Name) <= 1000 && utf8.ValidString(s.Name) && !strings.ContainsFunc(s.Name, unicode.IsControl)
 	}
 	return false
