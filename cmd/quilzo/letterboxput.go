@@ -374,13 +374,28 @@ func buysIn(root string, files map[string][]byte) ([]string, error) {
 			continue
 		}
 		for name, body := range files {
-			if path.Ext(name) == ".html" && bytes.Contains(body, []byte(l.URL)) {
+			if path.Ext(name) == ".html" && hasLinkTo(body, l.URL) {
 				out = append(out, l.Ref)
 				break
 			}
 		}
 	}
 	return out, nil
+}
+
+// hasLinkTo is whether a page has a link to that address, and not only to a
+// longer one that begins like it.
+func hasLinkTo(page []byte, url string) bool {
+	for {
+		_, after, found := bytes.Cut(page, []byte(url))
+		if !found {
+			return false
+		}
+		if len(after) == 0 || !('0' <= after[0] && after[0] <= '9' || 'a' <= after[0]|0x20 && after[0]|0x20 <= 'z' || after[0] == '_' || after[0] == '-') {
+			return true
+		}
+		page = after
+	}
 }
 
 // buysClosed is whether one of those links sells nothing any more.

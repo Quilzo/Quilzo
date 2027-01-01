@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/letterbox"
@@ -61,7 +62,7 @@ func letterboxHooks(root string, o *pagesOnline) *admin.Answers {
 }
 
 func (b *boxKeeper) hooks() *admin.Answers {
-	return &admin.Answers{Now: b.stands, Look: b.look, Clear: b.clear, Renew: b.o.renew, Hours: b.hours,
+	return &admin.Answers{Now: b.stands, Look: b.look, Clear: b.clear, Renew: b.o.renew, Hours: b.hours, Visits: b.visits, Waits: b.waits,
 		Asks:   func() ([]admin.Wish, error) { return asksWaiting(b.root, time.Now()) },
 		Answer: b.answer,
 		Let:    func(on bool, by admin.Actor) error { return letCommands(b.root, on, by) },
@@ -172,7 +173,7 @@ func (b *boxKeeper) stands() (admin.AnswersNow, error) {
 	}
 	now := time.Now()
 	n = admin.AnswersNow{Let: n.Let, On: k.Box.At != "" && !k.Closing, Ready: st.Tested, Full: st.Full, Counting: !st.Full && st.Fails == 0,
-		Last: st.Last, New: st.New, Problem: st.Problem, HoursOlder: st.HoursOlder, WhileClosed: n.WhileClosed}
+		Last: st.Last, New: st.New, Problem: st.Problem, HoursOlder: st.HoursOlder, WhileClosed: n.WhileClosed, OldLock: oldLock(b.root, k.App, now)}
 	if st.Other {
 		n.Other, n.Problem = st.Problem, ""
 	}
@@ -187,6 +188,51 @@ func (b *boxKeeper) stands() (admin.AnswersNow, error) {
 
 // missingSaid is how long it is said that messages of some days are nowhere.
 const missingSaid = 45 * 24 * time.Hour
+
+// lockAge is after how long a new lock is offered.
+const lockAge = 365 * 24 * time.Hour
+
+// oldLock is whether the lock is that old. Where it cannot be read the look
+// says so, and why.
+func oldLock(root, app string, now time.Time) bool {
+	keys, err := loadBoxKeys(root, app)
+	return err == nil && now.Sub(keys.Letters[len(keys.Letters)-1].Made) > lockAge
+}
+
+// visits are the last days as the letterbox counted them, and none where it
+// never said how many came: that is no zero.
+func (b *boxKeeper) visits(days int) ([]analytics.Day, error) {
+	at := analytics.Online(analyticsDir(b.root))
+	if !fileExists(at) {
+		n, err := b.stands()
+		if err != nil || n.Last.At.IsZero() {
+			return nil, err
+		}
+	}
+	return analytics.Read(at, days, time.Now())
+}
+
+// waits are the bookings and blocked times made here that are not there yet.
+func (b *boxKeeper) waits() (map[string]bool, error) {
+	k, err := loadPages(b.root)
+	if err != nil || k.Box == nil {
+		return nil, err
+	}
+	st, err := loadBox(b.root, k.App)
+	if err != nil {
+		return nil, err
+	}
+	book, err := openBookings(b.root)
+	if err != nil {
+		return nil, err
+	}
+	list, err := waitingBookings(book, st, time.Now())
+	out := map[string]bool{}
+	for _, x := range list {
+		out[x.ID] = true
+	}
+	return out, err
+}
 
 // look is a look somebody asked for.
 func (b *boxKeeper) look(ctx context.Context, _ admin.Actor) (admin.Looked, error) {

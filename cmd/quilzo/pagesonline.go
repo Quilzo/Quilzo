@@ -93,6 +93,10 @@ type pagesSet struct {
 	Buys  []string          `json:"buys"`
 }
 
+// books is whether somebody can book on it, and see and cancel what they
+// booked.
+func (s *pagesSet) books() bool { return s.Box != nil && len(s.Box.Services) > 0 }
+
 // setsKept is how many earlier ones are offered. Cloudflare keeps a hundred.
 const setsKept = 20
 
@@ -172,6 +176,8 @@ type pagesOnline struct {
 	// unread is that it was not taken down because what waits in the letterbox
 	// could not be fetched (boxDown).
 	unread bool
+	// pasted is that several stands for a key somebody pasted.
+	pasted bool
 	// other is the mark of a web app of the name that was asked for, which
 	// may be this one from before (mine).
 	other, otherName string
@@ -228,7 +234,7 @@ func (o *pagesOnline) goOnAfter(by admin.Actor) {
 
 func (o *pagesOnline) hooks() *admin.PagesOnline {
 	return &admin.PagesOnline{Now: o.now, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
-		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
+		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, DownUnread: o.downUnread, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
 }
 
 func (o *pagesOnline) now() (admin.PagesNow, error) {
@@ -256,9 +262,11 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 		n.Run = &run
 	}
 	n.Other = o.otherName
-	o.mu.Unlock()
+	n.Pasted = n.Pasted || n.Several != nil && o.pasted
 	still := n.Run == nil || n.Run.Over
-	n.Unsure = k.Unsure && still
+	n.Unread = o.unread && still
+	o.mu.Unlock()
+	n.Unsure, n.NotMine = k.Unsure && still, k.Strange
 	if live := k.live(); live != nil {
 		n.Since = live.When.Local()
 		if still && n.Connected {
@@ -273,7 +281,7 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 			}
 		}
 		for _, s := range slices.Backward(k.Sets) {
-			e := admin.PagesSet{Build: s.Build, When: s.When.Local(), Pages: s.Pages, Live: s.Build == k.Live}
+			e := admin.PagesSet{Build: s.Build, When: s.When.Local(), Pages: s.Pages, Live: s.Build == k.Live, NoBooking: live.books() && !s.books()}
 			if i := len(n.Earlier) - 1; i >= 0 && n.Earlier[i].When.Truncate(time.Minute).Equal(e.When.Truncate(time.Minute)) {
 				n.Earlier[i].Close, e.Close = true, true
 			}
@@ -375,6 +383,7 @@ func (o *pagesOnline) settled(in *cloudput.SignIn, at cloudput.Connection, err e
 	several := (*cloudput.Several)(nil)
 	switch {
 	case errors.As(err, &several):
+		o.pasted = in == nil
 		for _, a := range several.Accounts {
 			o.several = append(o.several, admin.OnlineAccount{ID: a.ID, Name: a.Name})
 		}

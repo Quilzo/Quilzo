@@ -10,7 +10,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -103,7 +102,7 @@ func takeCopiedKeys(root string) error {
 	case !errors.Is(err, fs.ErrNotExist):
 		// The file there opens no more, which the one that came mends. It is
 		// put aside and not lost.
-		if err := os.Rename(file, file+".before"); err != nil {
+		if err := atomicfile.Replace(file, file+".before"); err != nil {
 			return err
 		}
 	}

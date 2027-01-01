@@ -103,7 +103,7 @@ func waitingBookings(book *booking.Book, st *boxState, now time.Time) ([]booking
 // ownLetter is what the locked letter of a booking made here is called: always
 // the same, so that one sent twice is one.
 func ownLetter(number string) string {
-	sum := sha256.Sum256([]byte("quilzo own letter " + number))
+	sum := sha256.Sum256([]byte("own letter of " + number))
 	return hex.EncodeToString(sum[:16])
 }
 

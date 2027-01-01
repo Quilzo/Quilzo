@@ -4716,7 +4716,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	press := deskForm(r.PostForm)
+	press := pressSum(r.PostForm)
 	if s.Desk != nil {
 		s.deskPress.mu.Lock()
 		defer s.deskPress.mu.Unlock()

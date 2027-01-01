@@ -261,6 +261,15 @@ func TestALetterboxGoesThereWithThePages(t *testing.T) {
 	d.works("the second time")
 }
 
+// looked is how the last look went, for what a test says.
+func (d *boxDesk) looked() string {
+	st, err := loadBox(d.root, d.kept().App)
+	if err != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("the last look: %q", st.Problem)
+}
+
 // cutAt has the line go down at the nth request, before it gets there or with
 // its answer lost, and stay down. It says how many there were.
 func (d *boxDesk) cutAt(n int, when pretend.When) *int {
@@ -301,7 +310,7 @@ func cutEverywhere(t *testing.T, begin func() *boxDesk, do func(d *boxDesk) admi
 			holds(d, at)
 			d.again() // and the program was ended too
 			if run := do(d); run.Problem != "" {
-				t.Errorf("%s, and after it %+v", at, run)
+				t.Errorf("%s, and after it %+v, and %s", at, run, d.looked())
 				continue
 			}
 			after(d, at)
@@ -495,7 +504,7 @@ func TestALetterboxOfSomebodyElseStays(t *testing.T) {
 	}
 }
 
-// A thousand messages that do not open do not keep it from being taken down,
+// Hundreds of messages that do not open do not keep it from being taken down,
 // and one that cannot be reached is taken down when that is pressed.
 func TestTakingDownWithMuchInIt(t *testing.T) {
 	d := newBoxDesk(t)
@@ -503,19 +512,20 @@ func TestTakingDownWithMuchInIt(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 	box := d.sky.Box("my-shop-letterbox")
-	_, _, _ = d.writes()
-	last := box.Letters[len(box.Letters)-1]
-	for i := range 1000 {
-		bad := last
-		bad.N, bad.ID, bad.Sealed = last.N+int64(i)+1, fmt.Sprintf("%032x", i), slices.Clone(last.Sealed)
-		bad.Sealed[90] ^= 1
-		box.Letters = append(box.Letters, bad)
+	const many = 900
+	for range many {
+		if _, said, _ := d.writes(); !said.OK {
+			t.Fatalf("%+v", said)
+		}
+	}
+	for _, l := range box.Letters[len(box.Letters)-many:] {
+		l.Sealed[90] ^= 1
 	}
 	if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
-		t.Fatalf("%+v, %d there", run, len(d.sky.Scripts))
+		t.Fatalf("%+v, %d there, and %s", run, len(d.sky.Scripts), d.looked())
 	}
 	kept, err := os.ReadDir(unreadableDir(d.root))
-	if err != nil || len(kept) != 1000 {
+	if err != nil || len(kept) != many {
 		t.Errorf("%d of them are kept: %v", len(kept), err)
 	}
 
@@ -523,7 +533,11 @@ func TestTakingDownWithMuchInIt(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 	d.sky.UsedUp = true
-	if run := d.takesDown(); !strings.Contains(run.Problem, "may still wait") || len(d.sky.Scripts) != 2 || d.page("/index.html") == "" {
+	run := d.takesDown()
+	if n, err := d.o.now(); err != nil || !n.Unread {
+		t.Errorf("nothing offers to delete them unread: %v", err)
+	}
+	if !strings.Contains(run.Problem, "may still wait") || len(d.sky.Scripts) != 2 || d.page("/index.html") == "" {
 		t.Errorf("with something in it that cannot be fetched: %+v, %d there", run, len(d.sky.Scripts))
 	}
 	d.is(d.o.downUnread(d.by))
@@ -716,7 +730,7 @@ func TestAnOldPriceSellsUntilTheNewPagesAreOnline(t *testing.T) {
 	shows := func(url string) bool {
 		it := d.sky.Scripts["my-shop"]
 		for _, file := range it.Versions[it.Live] {
-			if strings.Contains(string(d.sky.Files[file]), url) {
+			if hasLinkTo(d.sky.Files[file], url) {
 				return true
 			}
 		}

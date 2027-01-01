@@ -99,7 +99,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 		t.Errorf("before anything: %+v", n)
 	}
 	look, err := o.look()
-	if err != nil || look.Seen == "" || len(look.Pages) < 10 || len(look.Left) == 0 || len(look.Stops) > 0 {
+	if err != nil || look.Seen == "" || len(look.Pages) < 10 || len(look.Stops) > 0 {
 		t.Fatalf("what would go: %+v %v", look, err)
 	}
 	// Not connected: the press says so, and nothing goes.

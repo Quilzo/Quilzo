@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/cloudput"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 	"github.com/quilzo/quilzo/internal/pay"
@@ -150,6 +151,42 @@ func TestWhatIsNewIsSaidUntilItWasSeen(t *testing.T) {
 		if s.box.Books[n].Gone == 0 {
 			t.Errorf("%s stands there", n)
 		}
+	}
+}
+
+// The screens under Customers are told what was counted there, and which
+// bookings made here are not there yet.
+func TestTheScreensAreToldWhatIsThereAndWhatIsNot(t *testing.T) {
+	s := openBoxShop(t)
+	h := s.keeper().screens()
+	if days, err := h.Visits(7); err != nil || days != nil {
+		t.Errorf("before the first look nobody knows who came: %+v %v", days, err)
+	}
+	s.look()
+	if days, err := h.Visits(7); err != nil || len(days) != 7 || days[6].Views != 0 {
+		t.Errorf("nobody came: %+v %v", days, err)
+	}
+	s.who.Open("/", "https://news.example", "")
+	s.look()
+	if days, err := h.Visits(7); err != nil || len(days) != 7 || days[6].Views != 1 || days[6].Visitors != 1 {
+		t.Errorf("one came: %+v %v", days, err)
+	}
+	rang, _, err := addBooking(s.root, booking.ByHand{Service: "cut", Start: tenIn(5), Who: booking.Details{Name: "Dev"}}, s.by)
+	s.is(err)
+	if waits, err := h.Waits(); err != nil || len(waits) != 1 || !waits[rang.ID] {
+		t.Errorf("one waits: %v %v", waits, err)
+	}
+	s.look()
+	if waits, err := h.Waits(); err != nil || len(waits) != 0 {
+		t.Errorf("it is there: %v %v", waits, err)
+	}
+	if n, err := h.Now(); err != nil || n.OldLock {
+		t.Errorf("a new lock is old: %v", err)
+	}
+	s.keys.Letters[0].Made = time.Now().AddDate(-2, 0, 0)
+	s.is(saveBoxKeys(s.keys))
+	if n, err := h.Now(); err != nil || !n.OldLock {
+		t.Errorf("a lock of two years ago is not: %v", err)
 	}
 }
 
