@@ -366,9 +366,6 @@ var deskSettings = []deskSetting{
 		Hint: "Kathmandu"},
 }
 
-// deskNameMost is the longest name, as the first screen has it.
-const deskNameMost = 80
-
 // deskFew is those settings with what each is now.
 func deskFew(value func(key string) string) []deskSetting {
 	out := make([]deskSetting, len(deskSettings))
