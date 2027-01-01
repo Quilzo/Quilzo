@@ -37,6 +37,7 @@ const (
 	mostSent      = 256 << 10
 	mostRows      = 250 // of one answer to this computer
 	mostCounts    = 5000
+	mostTidied    = 2000 // letters at once
 	bookingMost   = 8<<10 + 86
 	hourMS        = 60 * 60 * 1000
 	dayMS         = 24 * hourMS
@@ -822,7 +823,6 @@ func (b *Box) sweepDue() {
 	if max(ms-b.tidied, b.tidied-ms) < dayMS {
 		return
 	}
-	b.tidied = ms
 	// A letter goes by when it was fetched, and a booking by when it is over.
 	fetched, old := int64(0), ms-keptUnfetched
 	for _, f := range b.fetched {
@@ -830,17 +830,24 @@ func (b *Box) sweepDue() {
 			fetched = f[1]
 		}
 	}
+	read, unread := 0, 0
 	b.Letters = slices.DeleteFunc(b.Letters, func(l letterbox.Letter) bool {
 		switch {
-		case l.N <= fetched:
+		case l.N <= fetched && read < mostTidied:
 			b.Swept = max(b.Swept, l.N)
+			read++
 			return true
-		case l.N > b.Safe && l.N <= old && l.Start*1000 < ms:
+		case l.N > b.Safe && l.N <= old && l.Start*1000 < ms && unread < mostTidied:
 			b.Late++
+			unread++
 			return true
 		}
 		return false
 	})
+	// What is left goes an hour later.
+	if b.tidied = ms; max(read, unread) == mostTidied {
+		b.tidied = ms - dayMS + hourMS
+	}
 	maps.DeleteFunc(b.Books, func(_ string, x *letterbox.Booked) bool {
 		over := x.Until * 1000
 		// It stays at least as long as its letter.

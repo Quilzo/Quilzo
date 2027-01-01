@@ -138,6 +138,55 @@ test("an alarm that never came is made up for", needsRuntime, async (t) => {
   }
 });
 
+// crowd puts many letters there at once, as weeks of a flood would.
+const crowd = (box, many, last) => box.sql(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ?)
+  INSERT INTO slip(n, id, kind, name, ver, key, at, box) SELECT ? + i, lower(hex(randomblob(16))), 'form', 'contact', 'a', 1, ?, randomblob(1110) FROM c`,
+  many, last - many, last);
+
+test("after a flood it tidies up hour by hour, and never uses up the day's writing", needsRuntime, async (t) => {
+  for (const unread of [false, true]) {
+    const box = await Box.start(t), last = Math.floor(box.now()) - 1000;
+    await crowd(box, 5000, last);
+    if (!unread) await box.pc({ since: last });
+    await box.test("noalarm");
+    box.ahead += (unread ? 180 : 14) * DAY + HOUR;
+    const left = [];
+    for (let i = 0; i < 4; i++) {
+      await box.sleep();
+      const { read, wrote } = await box.test("woke");
+      assert.ok(wrote <= 2010 && read <= 4100, `waking wrote ${wrote} rows and read ${read}`);
+      left.push(await count(box, "slip"));
+      await box.sleep();
+      assert.ok((await box.test("woke")).read < 20, "nothing more in the same hour");
+      const next = await box.test("alarm");
+      assert.ok(next > box.now() && next <= box.now() + (left[i] ? HOUR : DAY) + SECOND, "it rings again when there is more to do");
+      await box.test("noalarm");
+      box.ahead += HOUR + SECOND;
+    }
+    assert.deepEqual(left, [3000, 1000, 0, 0]);
+    const got = await box.pc();
+    assert.deepEqual([got.swept, got.late], unread ? [0, 5000] : [last, 0]);
+  }
+});
+
+test("a full letterbox makes room for somebody new without deleting all at once", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), last = Math.floor(box.now()) - 1000;
+  await crowd(box, 5000, last);
+  await box.pc({ since: last });
+  await box.test("heavy", { each: 300e6 / 4000 });
+  const got = await box.put();
+  assert.ok(got.ok && got.wrote < 2020, `it wrote ${got.wrote} rows`);
+  assert.equal(await count(box, "slip"), 3001, "the oldest went");
+});
+
+test("what could not be written down is not taken for written", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready();
+  await box.test("breaks", { text: "INSERT INTO set_" });
+  assert.equal((await box.put()).no, "later", "the key of the day could not be kept");
+  assert.ok((await box.put()).ok);
+  assert.ok(await kept(box, "daykey"), "now it is");
+});
+
 test("a letterbox that cannot tidy up still takes letters", needsRuntime, async (t) => {
   const box = await Box.start(t);
   box.ahead += 2 * DAY;
