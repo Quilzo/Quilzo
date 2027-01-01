@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -37,6 +38,10 @@ type boxState struct {
 	// calls itself: another in its place is empty, and is given everything.
 	App  string `json:"app,omitempty"`
 	Self string `json:"self,omitempty"`
+	// Anew is that what was known was lost, so that nobody can say what came
+	// before. All that is still there comes once more, and is known by its
+	// number.
+	Anew bool `json:"anew,omitempty"`
 	// Since is the number of the newest thing that is on the disk here. It is
 	// written after that and never before, because the letterbox lets go of
 	// what it is told is here.
@@ -104,14 +109,23 @@ type boxPart struct {
 	At int64 `json:"at,omitempty"`
 }
 
+// isDamaged is whether a file was read and is not what was written: a disk that
+// fails can leave one empty or half there.
+func isDamaged(err error) bool {
+	return errors.As(err, new(*json.SyntaxError)) || errors.As(err, new(*json.UnmarshalTypeError))
+}
+
 // loadBox is the state of the letterbox of app, an empty one where what is
-// kept is about another.
+// kept is about another, or cannot be read: no message may stay away for good
+// because of it.
 func loadBox(root, app string) (*boxState, error) {
 	st := &boxState{}
-	if err := loadJSON(boxStatePath(root), st); err != nil {
+	switch err := loadJSON(boxStatePath(root), st); {
+	case isDamaged(err):
+		st = &boxState{App: app, Anew: true}
+	case err != nil:
 		return nil, err
-	}
-	if st.App != app {
+	case st.App != app:
 		st = &boxState{App: app}
 	}
 	if st.Letters == nil {

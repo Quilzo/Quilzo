@@ -188,6 +188,16 @@ func (s *boxShop) look() admin.Looked {
 	return got
 }
 
+// shutDays are the days on which the letterbox takes no booking at all.
+func (s *boxShop) shutDays() (days []string) {
+	for _, d := range s.box.Hours.Days {
+		if len(d.Open) == 0 {
+			days = append(days, d.Date)
+		}
+	}
+	return days
+}
+
 func (s *boxShop) state() *boxState {
 	s.Helper()
 	st, err := loadBox(s.root, shopApp)
@@ -425,13 +435,7 @@ func (s *boxShop) all() map[string]any {
 	out["there"] = there
 	out["letters there"] = len(s.box.Letters)
 	out["closed days there"] = s.box.Hours.Closed
-	shut := 0
-	for _, d := range s.box.Hours.Days {
-		if len(d.Open) == 0 {
-			shut++
-		}
-	}
-	out["days shut there"] = shut
+	out["days shut there"] = len(s.shutDays())
 	st := s.state()
 	out["state"] = fmt.Sprint(len(st.Letters), len(st.Books), st.Day, st.Tested, st.Since > 0)
 	return out
@@ -633,6 +637,41 @@ func TestTwoLooksAtOnceTakeTurns(t *testing.T) {
 	}
 	if sum != 8 || len(s.messages()) != 8 {
 		t.Errorf("%d came, and %d are here", sum, len(s.messages()))
+	}
+}
+
+// A failing disk can leave what is known of the letterbox empty or half there.
+// Then all that is still online comes once more, nothing of it twice, and what
+// was done here meanwhile goes there.
+func TestWhatIsKnownIsFoundOutAgain(t *testing.T) {
+	for _, left := range []string{"", `{"app":"0123`, `[]`} {
+		s := openBoxShop(t)
+		s.look()
+		s.writes("one")
+		number, _ := s.books(tenIn(3), "Ben")
+		s.look()
+		s.writes("two")
+		s.is(cancelBooking(s.root, number, false, s.by))
+		set := allDay()
+		set.Closed = []string{tenIn(9).Format(time.DateOnly)}
+		s.is(saveBookingSetup(s.root, set, s.by, "test"))
+		s.box.Swept = s.box.Letters[0].N - 1
+		for _, at := range []string{boxStatePath(s.root), asksPath(s.root)} {
+			s.is(os.WriteFile(at, []byte(left), 0o600))
+		}
+		if got := s.look(); got.Messages != 1 || got.Bookings+got.Cancelled != 0 || len(s.messages()) != 2 {
+			t.Errorf("%q: %+v, and %d are here", left, got, len(s.messages()))
+		}
+		if b := s.box.Books[number]; b.Gone == 0 || !slices.Equal(s.shutDays(), set.Closed) {
+			t.Errorf("%q: what was done here is not there: %+v", left, b)
+		}
+		if st := s.state(); st.Anew || st.HoursOlder || !st.Missing[1].IsZero() || st.Since == 0 {
+			t.Errorf("%q: nobody is to be asked or told anything: %+v", left, st)
+		}
+		s.is(ask(s.root, admin.Wish{Do: "pause", By: "Claude"}))
+		if all, err := asksWaiting(s.root, time.Now()); err != nil || len(all) != 1 {
+			t.Errorf("%q: %v %v", left, all, err)
+		}
 	}
 }
 

@@ -70,6 +70,9 @@ type boxLook struct {
 	// mine is that this computer's pages are on their way, so that what the
 	// letterbox was told by another one gives way.
 	mine bool
+	// anew is that this one began with nothing known, so that what the
+	// letterbox was told came from here and gives way too.
+	anew bool
 	// shut closes it for good, and before is done first of all.
 	shut   bool
 	before func() error
@@ -129,6 +132,7 @@ func newLook(root string) (*boxLook, error) {
 	if l.st, err = loadBox(root, k.App); err != nil {
 		return nil, err
 	}
+	l.anew = l.st.Anew
 	if l.keys, err = loadBoxKeys(root, k.App); err != nil {
 		return l, err
 	}
@@ -468,13 +472,13 @@ func (l *boxLook) count(days map[string]*analytics.Day) error {
 // isHere has the state say what is here now. This is the one place where
 // Since goes on, and all that came up to it is on the disk.
 func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) error {
-	gap := got.Swept > l.st.Since && (l.st.Since > 0 || got.Born < got.Swept)
+	gap := !l.st.Anew && got.Swept > l.st.Since && (l.st.Since > 0 || got.Born < got.Swept)
 	now := l.now()
 	return changeBox(l.root, l.k.App, l.st, func(st *boxState) {
 		if gap {
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
-		st.Self, st.Since = got.Self, max(st.Since, got.Last)
+		st.Self, st.Since, st.Anew = got.Self, max(st.Since, got.Last), false
 		if ask.Shut {
 			st.Offer.Sum = "" // what opens it again has to be told anew
 		}
