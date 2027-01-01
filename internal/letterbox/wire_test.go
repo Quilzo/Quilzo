@@ -93,7 +93,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 	type change = func(map[string]any)
 	for where, all := range map[string][]change{
 		"top": {row("v", 0), row("now", 0), row("now", "x"), row("now", 9e18), row("self", "me"), row("self", nil), row("born", -1), row("size", -1),
-			row("last", -1), row("last", answerNow-4999), row("last", 9e17), row("old", []string{"own"}), row("swept", -1), row("late", -1), row("offer", -1),
+			row("last", -1), row("last", answerNow-4999), row("last", 9e17), row("last", answerNow+2*24*60*60*1000), row("old", []string{"own"}), row("swept", -1), row("late", -1), row("offer", -1),
 			row("hours", -1), row("setup", strings.Repeat("x", mostSetup+1)), row("erased", []string{"1"}), row("erased", []int{1}), row("erased", "x"),
 			row("seen", "x"), row("seen", []int{1}), row("more", "yes"), row("erased", strings.Split(strings.Repeat("20270105-cccccccccccc ", mostErased+1), " ")[:mostErased+1])},
 		"form": {row("n", 0), row("n", -5), row("n", answerSince), row("n", answerNow), row("n", 1.5), row("id", "x"), row("id", strings.Repeat("A", 32)),
@@ -249,9 +249,6 @@ func TestBrokenAnswersAreRefused(t *testing.T) {
 // checkGot says what is true of every answer, whatever was sent.
 func checkGot(t *testing.T, g *Got, err error, since int64) {
 	t.Helper()
-	if g != nil && since > max(g.Now, g.Last) {
-		since = 0
-	}
 	if err != nil {
 		if g != nil || !errors.Is(err, errOdd) && !errors.Is(err, ErrCut) {
 			t.Fatalf("refused with %v, and %+v", err, g)

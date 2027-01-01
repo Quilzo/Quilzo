@@ -84,12 +84,12 @@ type Cloudflare struct {
 	// Meanwhile is told of a call before it is answered, and answers it with
 	// that status where it is not 0.
 	Meanwhile func(*http.Request) int
-	// Cut says of each request, to Cloudflare, to a page or to a letterbox,
-	// where its line breaks.
-	Cut func(*http.Request) When
 	// Editor is that the key may change the programs there, and neither make
 	// one nor take one away.
 	Editor bool
+	// Cut says of each request, to Cloudflare, to a page or to a letterbox,
+	// where its line breaks.
+	Cut func(*http.Request) When
 	// Slow is that no address shows anything yet.
 	Slow   bool
 	Expire int // how many uploads find their mark run out

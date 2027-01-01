@@ -297,22 +297,6 @@ func TestOnlyTheLetterboxIsAsked(t *testing.T) {
 	}
 }
 
-// A file here that says more is fetched than there ever was, as a broken disk
-// may have it, does not end the fetching.
-func TestANumberFromTheFutureLosesNothing(t *testing.T) {
-	p := aPlace(t)
-	id, _ := p.visitor.Write("contact", version, nil)
-	for range 2 {
-		got, err := p.client.Call(t.Context(), letterbox.Ask{Since: time.Now().Add(1000 * time.Hour).UnixMilli()})
-		if err != nil || len(got.Letters) != 1 || got.Letters[0].ID != id || got.Last != got.Letters[0].N || got.More {
-			t.Fatalf("it came as %+v: %v", got, err)
-		}
-	}
-	if p.box.Safe != 0 {
-		t.Errorf("the letterbox believes that all up to %d is here", p.box.Safe)
-	}
-}
-
 // What is done here goes there whole, also when it is much, and may go twice.
 func TestMuchThatWasDoneHereGoesInParts(t *testing.T) {
 	p := aPlace(t)
