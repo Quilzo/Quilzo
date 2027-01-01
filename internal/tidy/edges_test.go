@@ -955,15 +955,50 @@ func TestTheFirstOfTwoPutBack(t *testing.T) {
 	}
 }
 
+// TestTheSameNameEachMonth is a bank that calls every month's paper the same.
+// The one of June is taken out of its folder, and July's comes to lie there.
+// Whoever wants June's back is not given July's for it.
+func TestTheSameNameEachMonth(t *testing.T) {
+	f, dir := desk(t, map[string]string{"bank statement.pdf": "june"})
+	june, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := june.Moves[0].To
+	if err := os.Rename(filepath.Join(dir, filepath.FromSlash(to)), filepath.Join(filepath.Dir(dir), "june.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "bank statement.pdf", "of july", now.Add(-200*time.Hour))
+	july, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil || july.Count(Moved) != 1 || july.Moves[0].To != to {
+		t.Fatalf("%+v %v", july, err)
+	}
+	r, err := f.Undo(context.Background(), june.ID)
+	if err != nil || r.Count(Moved) != 1 || r.Moves[0].Said != "not put back: it is no longer where I put it" {
+		t.Errorf("%+v %v", r.Moves, err)
+	}
+	if got := all(t, dir); got[to] != "of july" {
+		t.Errorf("%v", got)
+	}
+	// Somebody wrote in July's since, and it is July's still.
+	put(t, dir, to, "of july, with a note", now.Add(-time.Hour))
+	if r, err = f.Undo(context.Background(), june.ID); err != nil || r.Count(Moved) != 1 {
+		t.Errorf("%+v %v", r.Moves, err)
+	}
+	if r, err = f.Undo(context.Background(), july.ID); err != nil || r.Count(Back) != 1 {
+		t.Errorf("%+v %v", r.Moves, err)
+	}
+	if got := all(t, dir); got["bank statement.pdf"] != "of july, with a note" {
+		t.Errorf("%v", got)
+	}
+}
+
 // TestTheLongestName has a second file of the longest name there can be, on
 // the way there and on the way back. One such file holds up no other.
 func TestTheLongestName(t *testing.T) {
 	long := strings.Repeat("n", 251) + ".jpg"
 	f, dir := desk(t, map[string]string{"b.jpg": "2"})
-	root := `\\?\` + dir
-	if runtime.GOOS != "windows" {
-		root = dir
-	}
+	root := whole(dir)
 	old := now.Add(-240 * time.Hour)
 	write := func(name, body string) {
 		t.Helper()

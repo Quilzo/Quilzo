@@ -24,7 +24,7 @@
       <option value="">None</option>
       {{range .FormChoices}}<option value="{{.Name}}"{{if .On}} selected{{end}}>{{.Title}}</option>{{end}}
     </select>
-    <p id="form-help" class="help">Shown at the foot of the page for visitors to fill in. {{if alone}}It works on this computer: what is online takes no answers yet.{{else}}What they send arrives under <a href="/forms">Forms</a>.{{end}}</p>
+    <p id="form-help" class="help">Shown at the foot of the page for visitors to fill in. What they send arrives under {{if alone}}<a href="/forms">Messages</a>{{else}}<a href="/forms">Forms</a>{{end}}.</p>
   </div>{{end}}
   <fieldset class="field">
     <legend>Search engines</legend>

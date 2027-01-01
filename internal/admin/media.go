@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/media"
@@ -552,11 +551,6 @@ func (s *Server) handleMediaFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) mediaRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
-	if s.Desk != nil && errMsg != "" {
-		if better := atomicfile.Trouble(errMsg); better != "" {
-			errMsg = better
-		}
-	}
 	// From the page being changed, which stays where it is and says it there.
 	if errMsg != "" && r.Header.Get("X-Quilzo-Change") != "" {
 		if s.Desk != nil {

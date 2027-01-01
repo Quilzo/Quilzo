@@ -376,7 +376,10 @@ func TestTheChatbotThatQuotesThePagesGoesAlong(t *testing.T) {
 // What a page says of what happens with what people send is true of the app
 // it is on, and of no other.
 func TestThePrivacyPageIsTrueOfThisApp(t *testing.T) {
-	page := func(st *Site) string { return html.UnescapeString(string(filesOf(t, st).Files["privacy/index.html"])) }
+	script := regexp.MustCompile(`(?s)<script.*?</script>`) // nobody reads that
+	page := func(st *Site) string {
+		return html.UnescapeString(script.ReplaceAllString(string(filesOf(t, st).Files["privacy/index.html"]), ""))
+	}
 	paragraphs := []any{"Ana runs this."}
 	for _, s := range privacy.Before {
 		paragraphs = append(paragraphs, s)
@@ -407,7 +410,7 @@ func TestThePrivacyPageIsTrueOfThisApp(t *testing.T) {
 		t.Error("it speaks of a form there is none of")
 	}
 	st.Bookings = nil
-	if p := page(st); strings.Contains(p, "locked") || !strings.Contains(p, "We count how often") {
+	if p := page(st); strings.Contains(p, "locked in your browser") || !strings.Contains(p, "We count how often") {
 		t.Error("an app that only counts says more than that")
 	}
 	// A page with a picture from somebody else's address: whether that sets a

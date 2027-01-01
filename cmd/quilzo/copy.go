@@ -196,6 +196,9 @@ func unpackCopy(f io.Reader, key []byte, root, templates string) (m backup.Manif
 	if err := saveConfig(from, c); err != nil {
 		return m, err
 	}
+	if err := openedCopy(from); err != nil {
+		return m, err
+	}
 	if _, err := os.Stat(filepath.Join(into, "templates")); err == nil {
 		_ = os.Remove(templates) // An empty one is in the way of a whole one.
 		if err := atomicfile.Move(filepath.Join(into, "templates"), templates); err != nil {

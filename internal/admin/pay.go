@@ -141,6 +141,9 @@ func (s *Server) showPay(w http.ResponseWriter, r *http.Request, p principal, me
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Payments", "Nav": "pay", "Principal": p,
 		"Message": message, "Error": problem, "Typed": typed}
+	if s.Desk != nil {
+		data["Card"] = s.answersFor(p, "pay", s.freshTo(r, p, "pay", nil))
+	}
 	if s.Pay == nil {
 		data["Unavailable"] = "This build was started without payments wired in."
 		s.render(w, r, "pay.html", data)

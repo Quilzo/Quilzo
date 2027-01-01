@@ -31,6 +31,7 @@ import (
 // already trusts rather than on a hostname.
 func cmdStudio(root string, args []string) error {
 	if forOneDesk(args) {
+		keepLetting(root)
 		return cmdOneDesk(root, args)
 	}
 	fs := flag.NewFlagSet("studio", flag.ContinueOnError)

@@ -4,6 +4,7 @@
 package finished
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -77,9 +78,13 @@ func Deposit(at string, svc booking.Service) Say {
 		"Take the deposit off, and people can book it. They pay when they come, or with a Buy button on the page."}
 }
 
-// Dated is what to know of a page that changes with the date.
-func Dated(at string) Say {
-	return Say{At: at, What: "What this page shows changes with the date. It is made again each day while this computer is on. When it is off, people see the last one that was made."}
+// Dated is what to know of pages that change with the date.
+func Dated(at []string) Say {
+	what := "This page changes with the date. Once a day, when Quilzo looks for messages, it is made again and goes online by itself"
+	if more := len(at) - 1; more > 0 {
+		what = fmt.Sprintf("This page and %d more change with the date. Once a day, when Quilzo looks for messages, they are made again and go online by themselves", more)
+	}
+	return Say{At: at[0], What: what + ", unless something else you changed waits here. While this computer is off, people see what was made last."}
 }
 
 // Unreachable is what to know where people can write or book, and nothing says
