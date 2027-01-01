@@ -270,20 +270,27 @@ func TestAnAddedChatbotIsSaidToBeUnseen(t *testing.T) {
 	}
 }
 
-// What one person puts online is finished pages, so a form a model offers
-// them is refused with what does work, and pages by themselves are not.
+// What one person puts online takes forms and bookings and nothing else that
+// needs an answer yet, so a chatbot a model offers them is refused with what
+// does work, and a form is not.
 func TestOnePersonIsNotOfferedWhatNobodyAnswers(t *testing.T) {
 	srv, _ := admins(t, "ada")
 	wireFeatures(srv)
 	pages := `{"format":1,"name":"cakes","version":"1.0.0","title":"Cakes","purpose":"Shows the cakes.","pages":[{"name":"cakes","body":{"title":"Cakes"}}]}`
 	bot := `{"format":1,"name":"help","version":"1.0.0","title":"Ask us","purpose":"Answers what people ask.","chatbots":[{"name":"help","title":"Ask us"}]}`
+	form := `{"format":1,"name":"order","version":"1.0.0","title":"Order","purpose":"Takes orders.","forms":[{"name":"order","label":"Order a cake","notice":"We use it to answer you.",
+		"purpose":"to answer you","basis":"legitimate-interests","retention_days":90,"fields":[{"name":"email","label":"Your email address","kind":"email","required":true}]}],
+		"pages":[{"name":"order","body":{"title":"Order","form":"order"}}]}`
 	p := principal{Name: "ada", Role: auth.RoleAdmin, Scope: "/"}
 	if o := srv.describeOffer(p, []byte(bot)); o.Invalid != "" {
 		t.Fatalf("a team is refused it: %s", o.Invalid)
 	}
 	srv.Desk = &Desk{owner: "ada"}
-	if o := srv.describeOffer(p, []byte(bot)); !strings.Contains(o.Invalid, "takes no answers yet") {
+	if o := srv.describeOffer(p, []byte(bot)); !strings.Contains(o.Invalid, "does not work online yet") {
 		t.Errorf("one person is offered a chatbot: %+v", o)
+	}
+	if o := srv.describeOffer(p, []byte(form)); o.Invalid != "" {
+		t.Errorf("one person is refused a form, which works online: %s", o.Invalid)
 	}
 	o := srv.describeOffer(p, []byte(pages))
 	if o.Invalid != "" || !slices.Contains(o.Lines, "A page, “Cakes”, for everybody") {
