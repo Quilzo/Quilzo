@@ -417,6 +417,19 @@ func TestANewLetterboxIsWaitedFor(t *testing.T) {
 	if err := p.client.Ready(t.Context()); !errors.Is(err, letterbox.ErrNotThere) {
 		t.Errorf("one that never comes: %v", err)
 	}
+	// The time runs out while it asks: what it heard before that is why, and
+	// not that nobody answered any more.
+	n = 0
+	p.client.HTTP = &http.Client{Transport: answering(func(r *http.Request) (*http.Response, error) {
+		if n++; n == 1 {
+			return says(404, "")(r)
+		}
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})}
+	if err := p.client.Ready(t.Context()); !errors.Is(err, letterbox.ErrNotThere) || n != 2 {
+		t.Errorf("one that is asked until the end, after %d questions: %v", n, err)
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 	began := time.Now()
