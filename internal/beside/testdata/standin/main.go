@@ -7,6 +7,10 @@
 // studio's is.
 //
 //	standin --root DIR/.quilzo studio --templates DIR/templates
+//	standin --root DIR/.quilzo online fetch --json
+//
+// The second is the letterbox: it gives what comes.json in the store holds,
+// once, and writes down that it was asked.
 //
 // STANDIN says how it misbehaves: "error", "silent", "dies", "deaf", "mute",
 // "wrong" or "chatty".
@@ -16,6 +20,7 @@ import (
 	"bufio"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -36,6 +41,17 @@ import (
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "site" {
 		site(os.Args[2])
+		return
+	}
+	if len(os.Args) == 6 && os.Args[1] == "--root" && strings.Join(os.Args[3:], " ") == "online fetch --json" {
+		if err := fetch(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "standin:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "mcp" { // somebody's assistant keeps one running
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		return
 	}
 	if len(os.Args) != 6 || os.Args[1] != "--root" || os.Args[3] != "studio" || os.Args[4] != "--templates" {
@@ -65,6 +81,27 @@ func main() {
 		say(map[string]any{"error": err.Error()})
 		os.Exit(1)
 	}
+}
+
+func fetch(root string) error {
+	f, err := os.OpenFile(filepath.Join(root, "asked.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(f, time.Now().Format(time.RFC3339Nano))
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	at := filepath.Join(root, "comes.json")
+	b, err := atomicfile.Read(at)
+	if errors.Is(err, os.ErrNotExist) {
+		b = []byte("{}")
+	} else if err != nil {
+		return err
+	}
+	_, _ = os.Stdout.Write(b)
+	_ = os.Remove(at)
+	return nil
 }
 
 var out sync.Mutex
@@ -159,6 +196,9 @@ func studio(root string, deaf bool) error {
 	})
 	mux.HandleFunc("GET /assist", func(w http.ResponseWriter, r *http.Request) {
 		page(w, "Ask for changes", `<textarea aria-label="What shall be different?">`+html.EscapeString(r.URL.Query().Get("asked"))+`</textarea>`)
+	})
+	mux.HandleFunc("GET /forms", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, "Messages", "<p>Asha asks: is there bread on Sunday?</p>")
 	})
 	mux.HandleFunc("GET /online", func(w http.ResponseWriter, _ *http.Request) { page(w, "Put it online", "") })
 	mux.HandleFunc("GET /copy.zip", func(w http.ResponseWriter, _ *http.Request) {

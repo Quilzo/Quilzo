@@ -171,7 +171,7 @@ func changeLet(root string, on bool, caller *Caller) error {
 	}
 	if !ours {
 		// Somebody's key to another Quilzo. It is theirs, so it is put aside.
-		if err := os.Rename(file, file+".before-"+time.Now().Format("2006-01-02-150405")); err != nil {
+		if err := atomicfile.Replace(file, file+".before-"+time.Now().Format("2006-01-02-150405")); err != nil {
 			return err
 		}
 	}
@@ -228,11 +228,45 @@ func asTheWindow(root, command string, c *Caller, err error) error {
 	if !c.Verified || c.Role.AtLeast(auth.RoleAdmin) || !errors.As(err, &blocked) {
 		return err
 	}
+	return errOver(command)
+}
+
+func errOver(command string) error {
 	what := "That"
 	if command != "" {
 		what = "quilzo " + command
 	}
 	return errBlocked{errAsksWindow{what + " is more than commands and Claude may do here. They look, change the draft, and ask you."}}
+}
+
+// errOverKey is that a key does not reach as far as what was asked.
+type errOverKey struct{ error }
+
+func (e errOverKey) Unwrap() error { return e.error }
+
+// overInTheirWords is asTheWindow for a command that finds out by itself, in
+// the middle, that its key does not reach.
+func overInTheirWords(root, command string, err error) error {
+	var over errOverKey
+	if errors.As(err, &over) && openedInWindow(root) {
+		return errOver(command)
+	}
+	return err
+}
+
+// windowNeedsNone are ways in and servers for whoever runs Quilzo for others,
+// and need no key anywhere. Beside the window there is nothing to get into,
+// and what they give would reach further than the key for commands.
+var windowNeedsNone = map[string]bool{"init": true, "logd": true, "auth recover": true}
+
+func windowHasThat(root, cmd string, args []string) error {
+	if len(args) > 0 && windowNeedsNone[cmd+" "+args[0]] {
+		cmd += " " + args[0]
+	}
+	if !windowNeedsNone[cmd] || helpAsked(args) || helpAfter(cmd, args) || !openedInWindow(root) {
+		return nil
+	}
+	return errBlocked{errAsksWindow{windowIsServer}}
 }
 
 // windowKeeps refuses a command that is the window's own (windowsOwn) to

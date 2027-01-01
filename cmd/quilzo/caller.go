@@ -470,6 +470,9 @@ func authorise(root string, c *Caller, action auth.Action, resource string) erro
 	// same three and one of the gaps was a privilege escalation. This surface
 	// had them all; being right is not the same as being the only one right.
 	if err := auth.CheckGranted(d, c.Role, c.Scope, c.Limits, action, resource); err != nil {
+		if !c.Role.AtLeast(auth.RoleAdmin) {
+			err = errOverKey{err}
+		}
 		return errBlocked{err}
 	}
 	// And a limit to some content types or languages, which only a page's
