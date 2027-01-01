@@ -29,12 +29,21 @@ type line = map[string]any
 // both asks the real letterbox and the pretend one the same, a question at a
 // time, at a time of its own making. What is asked is left to chance, and
 // chance begins at the same place for the same seed.
+//
+// The real one falls asleep between two questions, and forgets what it has in
+// its memory, and now and then something in it fails half way. Whoever asked
+// then asks once more, and everything has to be as if nothing had been.
 type both struct {
-	t     *testing.T
-	rnd   *rand.Rand
-	sides [2]*asker
-	now   time.Time
-	k     *letterbox.Keys
+	t   *testing.T
+	rnd *rand.Rand
+	// bad is chance for what goes wrong, so that the questions stay the same.
+	// Nothing does while it is calm.
+	bad           *rand.Rand
+	calm          bool
+	slept, broken int
+	sides         [2]*asker
+	now           time.Time
+	k             *letterbox.Keys
 
 	offer, hours int64 // the newest of each that was sent
 	zone         string
@@ -49,13 +58,43 @@ type both struct {
 // they are two.
 func (b *both) do(what string, ask func(a *asker) map[string]any) map[string]any {
 	b.t.Helper()
-	got := ask(b.sides[0])
+	real := b.sides[0]
+	if b.bad.IntN(8) == 0 {
+		real.hook("sleep", "{}")
+		b.slept++
+	}
+	breaks := b.bad.IntN(4) == 0 && !b.calm
+	if breaks {
+		real.hook("breaks", fmt.Sprintf(`{"nth":%d}`, 1+b.bad.IntN(9)))
+	}
+	got := ask(real)
+	if breaks {
+		real.hook("breaks", "{}")
+		if got["no"] == "later" {
+			b.broken++
+			got = ask(real)
+		}
+	}
 	ask(b.sides[1])
 	theirs, ours := b.sides[0].said[len(b.sides[0].said)-1], b.sides[1].said[len(b.sides[1].said)-1]
 	if b.steps = append(b.steps, b.now.UTC().Format(time.DateTime)+" "+what+" -> "+theirs); theirs != ours {
 		b.t.Fatalf("after\n%s\n%s", b.lately(), apart(theirs, ours))
 	}
 	return got
+}
+
+// hook has the real letterbox do what only the tests can (js/test/hook.js).
+func (a *asker) hook(what, line string) {
+	r, err := http.NewRequestWithContext(a.t.Context(), http.MethodPost, boxAt+"/test/"+what, strings.NewReader(line))
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	r.Header.Set("X-Test-Ahead", strconv.FormatInt(time.Until(a.clock()).Milliseconds(), 10))
+	resp, err := a.via.RoundTrip(r)
+	if err != nil {
+		a.t.Fatal(what, err)
+	}
+	_ = resp.Body.Close()
 }
 
 // lately is what was asked last, and as much of each answer as says enough.
@@ -242,8 +281,12 @@ func (b *both) numbers() {
 }
 
 // pass is time going by, and the computer asking then: the real one tidies up
-// by an alarm as well, which does not ring by this clock.
+// by an alarm as well, which does not ring by this clock. Tidying up that fails
+// stops nobody and is done by the next question, so it does not fail here
+// (box-days.test.mjs has that).
 func (b *both) pass() {
+	b.calm = true
+	defer func() { b.calm = false }()
 	const s = time.Second
 	d := pick(b, []time.Duration{3 * s, 3 * s, 70 * s, time.Hour + 7*s, time.Hour + 7*s, 7*time.Hour + 7*s, day + 7*s, day + 7*s, 3*day + 7*s, 15*day + 7*s, 61*day + 7*s, 181*day + 7*s}, 0)
 	b.now = b.now.Add(d)
@@ -449,7 +492,7 @@ func TestTheyAnswerAlikeWhateverIsAsked(t *testing.T) {
 			real, sky := aRuntime(t), pretend.New(t)
 			real.clock = true
 			real.put(k)
-			b := &both{t: t, rnd: rand.New(rand.NewPCG(seed, 0)), k: k, now: time.Date(2035, 1, 8, 0, 15, 7, 100e6, time.UTC)}
+			b := &both{t: t, rnd: rand.New(rand.NewPCG(seed, 0)), bad: rand.New(rand.NewPCG(seed, 1)), k: k, now: time.Date(2035, 1, 8, 0, 15, 7, 100e6, time.UTC)}
 			clock := func() time.Time { return b.now }
 			sky.Now, sky.Soon = clock, 2*time.Second
 			sky.Home = "mine"
@@ -471,7 +514,7 @@ func TestTheyAnswerAlikeWhateverIsAsked(t *testing.T) {
 				}
 				refusals[no]++
 			}
-			t.Logf("%d questions: %v", len(b.steps), refusals)
+			t.Logf("%d questions: %v; it fell asleep %d times, and %d failed half way", len(b.steps), refusals, b.slept, b.broken)
 		})
 	}
 }

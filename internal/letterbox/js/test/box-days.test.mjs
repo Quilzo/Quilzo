@@ -5,7 +5,7 @@
 // when. The clock of the letterbox is moved for it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Box, DAY, HOUR, SECOND, hoursOf, junk, needsRuntime, newId } from "./runtime.mjs";
+import { Box, DAY, HOUR, SECOND, hoursOf, junk, needsRuntime, newId, offerOf } from "./runtime.mjs";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const count = async (box, table, where = "1") => (await box.sql(`SELECT count(*) c FROM ${table} WHERE ${where}`))[0].c;
@@ -145,6 +145,19 @@ test("a letterbox that cannot tidy up still takes letters", needsRuntime, async 
   assert.equal((await box.pc()).status, 200);
   await box.ready();
   assert.ok((await box.put()).ok);
+});
+
+test("a letterbox that fails while it is being made begins again", needsRuntime, async (t) => {
+  for (const nth of [1, 2, 3]) {
+    const box = await Box.start(t, { empty: true });
+    await box.sql("DELETE FROM set_");
+    await box.test("breaks", { text: "INSERT INTO set_", nth });
+    await box.sleep();
+    assert.equal((await box.get("/1/free")).no, "later", "it failed");
+    assert.equal((await box.pc({ offer: offerOf(), hours: hoursOf(box.now()) })).status, 200);
+    await box.ready();
+    assert.equal((await box.put()).ok, true, `where ${nth - 1} of its marks were written it goes on`);
+  }
 });
 
 test("a letterbox that can set no alarm still takes letters and gives them out", needsRuntime, async (t) => {
