@@ -2764,7 +2764,13 @@ dialog.idle-warn .btn-text { margin-left: 12px; }
 .param-form .service-fields { border-top: 1px solid var(--outline-variant); padding-top: 8px; }
 .service-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 6px 12px; }
 .service-grid p { margin: 0; display: grid; gap: 4px; }
+.service-grid input { width: 100%; max-width: none; }
 .service-grid .service-about { grid-column: 1 / -1; }
+/* A day and its hours on one line, where there is room for both. */
+.week-day { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.week-day > label { flex: 0 0 6.5rem; margin: 0; }
+.week-day > div { flex: 1 1 14rem; min-width: 0; }
+.week-day input { width: 100%; }
 
 /* Review, 7 October: no word broken in two, and a status on one line.
 
@@ -3613,6 +3619,8 @@ td.job-notes { background: var(--surface-container-low); }
 @media (prefers-reduced-motion: no-preference) {
   li.is-new, .is-new > td, .is-new > th { animation: is-new 2.4s ease-out; }
   @keyframes is-new { 0%, 40% { background: var(--primary-container); } }
+  .is-new .tag-changed { animation: is-new-tag 2.4s ease-out; }
+  @keyframes is-new-tag { 0%, 40% { background: var(--surface); } }
 }
 
 /* Get found: what to do as cards, and only the questions that go with how
@@ -3964,7 +3972,7 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 /* Put it online: what is asked for seldom, each wide enough for a thumb. */
 .pages-more > summary { padding-block: 12px; margin-block: 0; }
 .pages-more[open] { padding-bottom: 1rem; }
-.pages-more > .param-form > label, .card > .param-form > label { margin-top: .75rem; }
+.pages-more > .param-form > label, .reach-form > label { margin-top: .75rem; }
 /* The words beside a tick are as easy to hit as a button. */
 p.check > input, .pair.check > input { vertical-align: middle; }
 p.check > label, .pair.check > label { display: inline-block; vertical-align: middle; max-width: calc(100% - 3rem); padding-block: 12px; margin: 0; }
@@ -4021,11 +4029,12 @@ details > [id] { scroll-margin-top: 6rem; }
 .looked-now form { margin: 0; }
 .looked .notice { margin-block: .75rem; }
 .looked .pages-which { margin: 0; }
-.looked-now progress { flex: 0 1 12rem; }
+.looked-now { min-height: 44px; }
+.desk-messages + .pages-more { margin-top: 1.25rem; }
+.looked-now progress { flex: 0 1 12rem; accent-color: var(--primary); }
 .chips-large a { min-height: 44px; padding-inline: 1rem; font-size: 1rem; }
 .desk-messages .card, .booked .card { margin: 0; }
 .desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
-.desk-messages .tag { background: var(--surface); color: var(--on-surface); }
 .desk-list li > a { display: flex; align-items: center; min-height: 44px; margin-block: -.25rem; }
 @media (min-width: 760px) {
   .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; }
@@ -4046,10 +4055,14 @@ details > [id] { scroll-margin-top: 6rem; }
 .desk-buttons form, .desk-messages .actions form { margin: 0; }
 .desk-buttons details { flex: 1 1 100%; min-width: 0; }
 .desk-buttons summary, .desk-messages summary { min-height: 44px; padding-block: 10px; margin-block: 0; }
-.desk-buttons button.btn-text { margin-inline-start: -12px; }
+.desk-buttons button.btn-text, .desk-messages .actions > form:first-child .btn-text { margin-inline-start: -12px; }
+form.inline[role="search"] > .pair { flex: 0 1 20rem; }
+form.inline[role="search"] > .pair input { width: 100%; }
 /* What somebody has to do something about, before the list. */
 .urgent { border-left: 4px solid var(--warning); }
 .urgent.worst { border-left-color: var(--error); }
+#now > .urgent:first-child { margin-top: 1rem; }
+.urgent.card > .plain-list { padding: 0; }
 .urgent.card > .plain-list > li { justify-content: space-between; }
 .urgent .plain-list > li > * { min-width: 0; overflow-wrap: anywhere; }
 .urgent .plain-list label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; }

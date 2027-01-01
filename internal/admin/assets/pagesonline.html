@@ -99,7 +99,7 @@
   <h2>{{if and .Run .Run.Done (or .Back (not .Changed))}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
   <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
   {{if and .Changed .Back}}<p>You went back to the one from {{template "pages-when" .Since}}. What you published after it is still on this computer.</p>
-  {{else if .Changed}}<p>You published something new on this computer. Online is still the one from {{template "pages-when" .Since}}.</p>
+  {{else if .Changed}}<p>You changed something on this computer since then. Online is still the one from {{template "pages-when" .Since}}.</p>
   {{else}}{{if .Run}}{{with .Run.Note}}<p>{{.}}</p>{{end}}{{end}}
   <p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>
   {{if .LookWaits}}<p>You changed the look since then. It goes online when you publish it. <a href="/review">Go to Publish</a></p>{{end}}

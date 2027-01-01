@@ -26,7 +26,7 @@
     <noscript><a class="btn tonal" href="/{{.To}}">Show what came</a></noscript>
     {{else}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{.To}}"><button type="submit" name="do" value="look" class="btn-tonal" id="look-now">Look now</button></form>{{end}}
   </div>
-  {{if .Problem}}<p class="notice bad" role="alert">{{.Problem}}</p>
+  {{if and .Problem (not .Full)}}<p class="notice bad" role="alert">{{.Problem}}</p>
   <p class="hint">What came before is here. What people send meanwhile waits online, locked.</p>{{end}}
   {{if .Full}}<p class="notice warn">So much was sent today that the letterbox takes nothing more. It takes something again at {{.Opens}}. Your pages open as always, and say how else people reach you.</p>{{end}}
   {{with .Gap}}<p class="notice warn">Messages {{.}} are in neither. They were fetched after the copy you opened was made, and are no longer online.</p>{{end}}
@@ -46,7 +46,7 @@
 
 {{/* How else people reach somebody, asked where a form goes online and kept
      under Settings. */}}
-{{define "answers-reach"}}<form method="post" action="/answers/do" class="param-form">
+{{define "answers-reach"}}<form method="post" action="/answers/do" class="param-form reach-form">
   <input type="hidden" name="do" value="reach"><input type="hidden" name="to" value="{{.To}}">
   <label for="r-phone">Your telephone number</label>
   <input id="r-phone" name="phone" type="tel" value="{{.Reach.Phone}}" maxlength="40" autocomplete="tel" placeholder="+977 980 1234567" aria-describedby="r-help">

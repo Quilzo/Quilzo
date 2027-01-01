@@ -186,8 +186,10 @@ func TestTheCardSaysHowItStandsOnEveryScreen(t *testing.T) {
 	each("junk", "14 could not be read, and are probably junk.", "3 messages were too old before this computer was on.")
 	box.is(func(n *AnswersNow) { n.Problem = "Your letterbox did not answer." })
 	each("no answer", "Your letterbox did not answer.", "Last looked at ", "What came before is here", "Look now")
-	box.is(func(n *AnswersNow) { n.Problem, n.Full = "", true })
-	each("full", "the letterbox takes nothing more", "It takes something again at ")
+	box.is(func(n *AnswersNow) { n.Problem, n.Full = "The free allowance for today is used up.", true })
+	each("full", "the letterbox takes nothing more", "It takes something again at ", "!waits online, locked")
+	b.page(t, "/analytics", "Until then no visits are counted either.", "!Counting stopped")
+	box.is(func(n *AnswersNow) { n.Problem = "" })
 	december := func(day int) time.Time { return time.Date(2026, time.December, day, 12, 0, 0, 0, time.Local) }
 	box.is(func(n *AnswersNow) { n.Full, n.Missing = false, [2]time.Time{december(3), december(10)} })
 	each("a gap", "Messages between 3 and 10 December are in neither.")
@@ -573,6 +575,25 @@ func TestAWishWaitsForAPress(t *testing.T) {
 	}
 }
 
+// A setting changes no page that is published, so nobody online sees it until
+// it is sent, and that is said.
+func TestASettingIsNotOnlineYet(t *testing.T) {
+	srv, b, _ := customers(t)
+	withSettings(t, srv, nil)
+	save := func() string {
+		w := b.do(http.MethodPost, "/settings/save", url.Values{"key": {"site.name"}, "value": {"Lake Bakery"}})
+		at, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return at
+	}
+	if at := save(); !strings.Contains(at, "Saved. People online see it once you send the changes") {
+		t.Errorf("it says %q", at)
+	}
+	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{}, nil }
+	if at := save(); !strings.Contains(at, "Saved.") || strings.Contains(at, "online") {
+		t.Errorf("with nothing online, it says %q", at)
+	}
+}
+
 // Somebody who connected with a key has that to end, and nothing they allowed.
 func TestChangedLocksSayWhatIsLeft(t *testing.T) {
 	srv, b, _ := customers(t)
@@ -608,6 +629,9 @@ func TestVisitorsSaysWhatWasCounted(t *testing.T) {
 	b.page(t, "/analytics?days=30", "<dt>Messages</dt><dd>2</dd>")
 	box.is(func(n *AnswersNow) { n.Counting = false })
 	b.page(t, "/analytics", "Counting stopped for today.")
+	box.is(func(n *AnswersNow) { n.Problem = "The letterbox was not reached." })
+	b.page(t, "/analytics", "The letterbox was not reached.", "!Counting stopped")
+	box.is(func(n *AnswersNow) { n.Problem = "" })
 	box.is(func(n *AnswersNow) {
 		n.CountedUntil = time.Date(time.Now().Year(), time.Now().Month(), time.Now().Day(), 16, 20, 0, 0, time.Local)
 	})

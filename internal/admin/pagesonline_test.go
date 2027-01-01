@@ -74,7 +74,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1}}
 	page("It is online", "Everybody sees what you published", `value="b1"`, `!value="b2"`, "Take it down", `!Send the changes`, "1 page")
 	now.Changed = true
-	page("Send the changes", "You published something new")
+	page("Send the changes", "You changed something on this computer")
 	now.Run = &PagesRun{Doing: "Sending your pages", Percent: 40}
 	page("Sending your pages", "40%", `value="stop"`, `!value="put"`)
 	now.Run = &PagesRun{Over: true, Problem: "The line was cut."}
@@ -82,7 +82,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
 	page("!The changes are online", "It is online", now.Site, "Send the changes") // something newer waits
 	now.Run.Done, now.Back = "The earlier one is online again", true              // and it was gone back to
-	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You published something new")
+	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You changed something on this computer")
 	now.Run.Done, now.Back = "The changes are online", false
 	page("!<time datetime=\"" + now.Earlier[1].When.Format(time.RFC3339) + "\">" + now.Earlier[1].When.Format("2 January, 15:04:05"))
 	now.Earlier[0].Close, now.Earlier[1].Close = true, true

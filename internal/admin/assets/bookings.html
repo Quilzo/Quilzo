@@ -123,12 +123,12 @@
 <p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
 <fieldset><legend>Hours each week</legend>
 <p class="hint">{{if and $.FromFound (not alone)}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
-{{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<label for="bk-week-{{.Key}}">{{.Label}}</label>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}>
+{{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<div class="week-day"><label for="bk-week-{{.Key}}">{{.Label}}</label><div>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}></div></div>
 {{end}}</fieldset>
 {{if not alone}}{{template "bookings-rest" $}}{{end}}
 <h3>Services</h3>
 <p class="hint">What people can book. A title and the minutes it takes are enough, in fives: 45, not 47. A price is shown{{if or (not alone) $.Deposits}}, and a deposit is asked for when somebody books{{end}}. A service left empty is ignored.</p>
-{{range $i, $s := .Services}}<fieldset class="service-fields"><legend>{{if $s.Title}}{{$s.Title}}{{else}}A new service{{end}}</legend>
+{{range $i, $s := .Services}}{{if not (and alone ($.Form.Last $i))}}<fieldset class="service-fields"><legend>{{if $s.Title}}{{$s.Title}}{{else}}A new service{{end}}</legend>
 <div class="service-grid">
 {{$bad := $.Form.OfService "title" $i}}<p><label for="svc-title-{{$i}}">Title</label>{{template "box-says" $bad}}<input id="svc-title-{{$i}}" name="svc_title" value="{{$s.Title}}" maxlength="80" placeholder="Haircut"{{template "bad-box" $bad}}></p>
 {{$bad = $.Form.OfService "minutes" $i}}<p><label for="svc-minutes-{{$i}}">Minutes</label>{{template "box-says" $bad}}<input id="svc-minutes-{{$i}}" name="svc_minutes" type="number" min="5" max="480" step="5" value="{{$s.Minutes}}"{{template "bad-box" $bad}}></p>
@@ -137,7 +137,7 @@
 {{if or (not alone) $.Deposits}}{{$bad = $.Form.OfService "deposit" $i}}<p><label for="svc-deposit-{{$i}}">Deposit</label>{{template "box-says" $bad}}<input id="svc-deposit-{{$i}}" name="svc_deposit" value="{{$s.Deposit}}" inputmode="decimal" maxlength="16" placeholder="None"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_deposit" value="{{$s.Deposit}}">{{end}}
 {{if or (not alone) (($.Form.OfService "name" $i).Message)}}{{$bad = $.Form.OfService "name" $i}}<p><label for="svc-name-{{$i}}">Short name, for links</label>{{template "box-says" $bad}}<input id="svc-name-{{$i}}" name="svc_name" value="{{$s.Name}}" maxlength="40" placeholder="Made from the title"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_name" value="{{$s.Name}}">{{end}}
 {{$bad = $.Form.OfService "about" $i}}<p class="service-about"><label for="svc-about-{{$i}}">About</label>{{template "box-says" $bad}}<input id="svc-about-{{$i}}" name="svc_about" value="{{$s.About}}" maxlength="300"{{template "bad-box" $bad}}></p>
-</div></fieldset>
+</div></fieldset>{{end}}
 {{end}}
 {{if alone}}{{if not (or (eq .Notice "" "0") (.At "bk-notice").Message)}}<p class="hint">Nobody can book less than {{if eq .Notice "1"}}an hour{{else}}{{.Notice}} hours{{end}} before. You can change that under More.</p>{{end}}
 <details class="pages-more"{{if .FaultIn "bk-closed" "bk-at-once" "bk-notice" "bk-ahead" "bk-keep" "bk-currency" "bk-terms"}} open{{end}}><summary>More: days you are closed, how many at once, how long before<span class="chev">{{icon "expand_more"}}</span></summary>

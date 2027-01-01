@@ -85,6 +85,10 @@ func (f *bookingForm) shown() *bookingForm {
 	return f
 }
 
+// Last is whether a row is the last one, which is always empty. One person has
+// the one before it to fill, and a shorter form.
+func (f *bookingForm) Last(row int) bool { return row == len(f.Services)-1 }
+
 // formOf is the form as a setup fills it.
 func formOf(s *booking.Setup) *bookingForm {
 	f := &bookingForm{Zone: s.Zone, Closed: strings.Join(s.Closed, "\n"), AtOnce: strconv.Itoa(max(s.AtOnce, 1)), Notice: strconv.Itoa(s.NoticeHours),
