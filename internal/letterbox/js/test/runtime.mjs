@@ -1,0 +1,232 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+// Starts a letterbox in Cloudflare's own runtime on this computer, and asks it
+// what a page and the owner's computer ask. QZ_WORKERD says where the runtime
+// is.
+import { spawn } from "node:child_process";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const WORKERD = process.env.QZ_WORKERD;
+export const needsRuntime = WORKERD ? {} : { skip: "QZ_WORKERD does not say where Cloudflare's runtime is" };
+
+export const SHOP = "https://shop.example.workers.dev", APP = "0123456789abcdef01234567";
+export const SECOND = 1000, HOUR = 3600 * SECOND, DAY = 24 * HOUR;
+export const SECRET = "A".repeat(43);
+export const sha = (text) => createHash("sha256").update(text).digest("hex");
+export const newId = () => randomBytes(16).toString("hex");
+// junk is as long as a locked letter and opens with no key.
+export const junk = (size = 1024) => randomBytes(size + 86);
+
+// kathmandu is a shop that is open from nine to five every day, as the computer
+// sends it: one clock that never changes, 5 hours and 45 minutes ahead.
+export function kathmandu(now, { from = -1, to = 200, open = [[540, 1020]] } = {}) {
+  const ahead = 20700, midnight = Math.floor((now / 1000 + ahead) / 86400) * 86400 - ahead, days = [];
+  for (let i = from; i <= to; i++) {
+    const unix = midnight + i * 86400, date = new Date((unix + ahead) * 1000);
+    const words = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+      .format(date).replace(",", "");
+    days.push([date.toISOString().slice(0, 10), words, open, [[unix, 0, 1440, 1]]]);
+  }
+  return days;
+}
+
+export const offerOf = (more = {}) => ({
+  rev: 1, set: "b1", origins: [SHOP],
+  forms: { contact: { ver: ["a".repeat(16), "b".repeat(16)], max: 16384 }, long: { ver: ["c".repeat(16)], max: 65536 }, "-test": { ver: ["0"], max: 1024 } },
+  services: { cut: { title: "Haircut, short", minutes: 45, buffer: 15 }, talk: { title: "Talk", minutes: 30, buffer: 0 } },
+  pages: ["/", "/menu", "/contact"], codes: ["poster"], views: 6000, ...more,
+});
+export const hoursOf = (now, more = {}) => ({
+  rev: 1, zone: "Kathmandu time", notice: 24, ahead: 60, atonce: 1, paused: false, closed: [],
+  feed: sha("quilzo booking feed " + SECRET), setup: '{"zone":"Asia/Kathmandu"}', days: kathmandu(now), ...more,
+});
+
+// Box is one letterbox with its own folder and its own clock.
+export class Box {
+  static async start(t, { ahead = 0, offer = {}, hours = {}, empty = false } = {}) {
+    const box = new Box();
+    box.ahead = ahead;
+    t.after(() => box.end());
+    await box.up();
+    if (!empty) {
+      const got = await box.pc({ offer: offerOf(offer), hours: hoursOf(box.now(), hours) });
+      if (got.status !== 200) throw new Error("the letterbox did not take the offer: " + JSON.stringify(got));
+    }
+    return box;
+  }
+
+  constructor() {
+    this.ahead = 0; // how far its clock is moved, in milliseconds
+    this.lastTime = 0;
+    this.places = 0;
+    this.dir = mkdtempSync(join(tmpdir(), "qz-box-"));
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    this.key = privateKey;
+    const pc = publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("base64");
+    for (const file of ["box.js", "times.js"]) copyFileSync(new URL("../" + file, import.meta.url), join(this.dir, file));
+    copyFileSync(new URL("hook.js", import.meta.url), join(this.dir, "hook.js"));
+    mkdirSync(join(this.dir, "disk"));
+    writeFileSync(join(this.dir, "box.capnp"), `using Workerd = import "/workerd/workerd.capnp";
+const config :Workerd.Config = (
+  services = [(name = "box", worker = .box), (name = "disk", disk = (path = "${join(this.dir, "disk")}", writable = true))],
+  sockets = [(name = "http", address = "127.0.0.1:0", http = (forwardedProtoHeader = "x-forwarded-proto"), service = "box")]);
+const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
+  modules = [${["hook.js", "box.js", "times.js"].map((m) => `(name = "${m}", esModule = embed "${m}")`).join(", ")}],
+  bindings = [(name = "BOX", durableObjectNamespace = "Letterbox"), (name = "APP", text = "${APP}"),
+    (name = "PC", text = "${pc}"), (name = "PLACE", text = "")],
+  durableObjectNamespaces = [(className = "Letterbox", uniqueKey = "letterbox", enableSql = true)],
+  durableObjectStorage = (localDisk = "disk"));
+`);
+  }
+
+  now() {
+    return Date.now() + this.ahead;
+  }
+
+  // up starts the runtime, and waits until it says at which port it listens.
+  async up() {
+    this.run = spawn(WORKERD, ["serve", "--control-fd=3", join(this.dir, "box.capnp")], { stdio: ["ignore", "ignore", "pipe", "pipe"] });
+    this.said = "";
+    this.run.stderr.on("data", (b) => (this.said += b));
+    const port = await new Promise((resolve, reject) => {
+      let heard = "";
+      this.run.stdio[3].on("data", (b) => {
+        heard += b;
+        const line = heard.split("\n").find((l) => l.includes('"listen"'));
+        if (line) resolve(JSON.parse(line).port);
+      });
+      this.run.on("exit", () => reject(new Error("the runtime did not start: " + this.said)));
+      this.run.on("error", reject);
+    });
+    this.at = "http://127.0.0.1:" + port;
+  }
+
+  // kill ends it as a power cut does.
+  async kill() {
+    if (this.run.exitCode !== null || this.run.signalCode) return;
+    const over = new Promise((resolve) => this.run.on("exit", resolve));
+    this.run.kill("SIGKILL");
+    await over;
+  }
+
+  async end() {
+    await this.kill();
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  // place is another house each time.
+  place() {
+    const n = ++this.places;
+    return `10.${n >> 16}.${(n >> 8) & 255}.${n & 255}`;
+  }
+
+  async ask(path, { method = "GET", body, headers = {}, origin = SHOP, from = this.place(), proto = "https" } = {}) {
+    const all = { "x-forwarded-proto": proto, "x-test-ahead": String(this.ahead), ...headers };
+    if (origin) all.origin = origin;
+    if (from) all["cf-connecting-ip"] = from;
+    return fetch(this.at + path, { method, body, headers: all });
+  }
+
+  // post asks as a page does, and answers with the status beside what it said.
+  async post(path, line, sealed = new Uint8Array(0), more = {}) {
+    const body = Buffer.concat([Buffer.from(typeof line === "string" ? line : JSON.stringify(line) + "\n"), sealed]);
+    return read(await this.ask(path, { method: "POST", body, ...more }));
+  }
+
+  async get(path, more) {
+    return read(await this.ask(path, more));
+  }
+
+  // stamp is one that is old enough to send something with.
+  async stamp() {
+    const { stamp } = await this.post("/1/hello", { count: false });
+    this.ahead += 3 * SECOND;
+    return stamp;
+  }
+
+  put(more = {}, sealed = junk(), ask) {
+    return this.post("/1/put", { name: "contact", ver: "a".repeat(16), id: newId(), key: 1, stamp: this.held, ...more }, sealed, ask);
+  }
+
+  book(start, more = {}, sealed = junk(), ask) {
+    const line = { service: "cut", start, id: newId(), code: sha("quilzo booking code"), key: 1, stamp: this.held, ...more };
+    return this.post("/1/book", line, sealed, ask);
+  }
+
+  // ready has a stamp in the hand for put and book.
+  async ready() {
+    this.held = await this.stamp();
+    return this;
+  }
+
+  // times is every time that is free, from one page of days to the next.
+  async times(service = "cut") {
+    const all = [];
+    let from = "";
+    do {
+      const got = await this.get(`/1/free?s=${service}&from=${from}`);
+      all.push(...got.days.flatMap((d) => d.times.map(([at]) => at)));
+      from = got.next;
+    } while (from);
+    return all;
+  }
+
+  // pc asks as the owner's computer does, signed with its key.
+  async pc(asked = {}, sealed = [], { skew = 0, key = this.key, change = (b) => b, app = APP, time } = {}) {
+    const body = Buffer.concat([Buffer.from(JSON.stringify({ v: 1, ...asked }) + "\n"), ...sealed]);
+    time ??= this.lastTime = Math.max(this.now() + skew, this.lastTime + 1);
+    const sent = { time: String(time), sign: sign(null, Buffer.from(["quilzo pc 1", app, time, sha(body)].join("\n")), key).toString("base64") };
+    const answer = await this.ask("/pc", { method: "POST", origin: null, body: change(body),
+      headers: { "x-quilzo-time": sent.time, "x-quilzo-sign": sent.sign } });
+    const all = Buffer.from(await answer.arrayBuffer()), end = all.indexOf(10);
+    const got = JSON.parse(end < 0 ? all : all.subarray(0, end));
+    let at = end + 1;
+    for (const letter of got.letters ?? []) letter.sealed = all.subarray(at, (at += letter.len));
+    return { ...got, status: answer.status, headers: answer.headers, whole: end < 0 || at === all.length, ...counted(answer) };
+  }
+
+  // fetch fetches everything newer than since, in as many rounds as it takes.
+  async fetch(since = 0, more = {}) {
+    const all = { letters: [], books: [], erased: [], rounds: 0, most: 0 };
+    for (let go = true; go;) {
+      const got = await this.pc({ since, ...more });
+      for (const k of ["letters", "books", "erased"]) all[k].push(...got[k]);
+      all.rounds++;
+      all.most = Math.max(all.most, got.read);
+      since = all.last = got.last;
+      go = got.more;
+    }
+    return all;
+  }
+
+  test(what, asked = {}) {
+    return this.ask("/test/" + what, { method: "POST", body: JSON.stringify(asked) }).then((r) => r.json());
+  }
+
+  sql(sql, ...values) {
+    return this.test("sql", { sql, values });
+  }
+
+  // sleep has it forget what is in its memory, as it does after some seconds
+  // in which nobody asks.
+  async sleep() {
+    await this.test("sleep").catch(() => {});
+  }
+}
+
+const counted = (answer) => ({ read: Number(answer.headers.get("x-read")), wrote: Number(answer.headers.get("x-wrote")) });
+
+async function read(answer) {
+  const text = await answer.text();
+  let said = {};
+  try {
+    said = JSON.parse(text);
+  } catch {
+    said = { text };
+  }
+  return { ...said, status: answer.status, headers: answer.headers, ...counted(answer) };
+}
