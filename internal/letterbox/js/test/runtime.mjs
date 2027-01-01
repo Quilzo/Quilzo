@@ -4,6 +4,7 @@
 // Starts a letterbox in Cloudflare's own runtime on this computer, and asks it
 // what a page and the owner's computer ask. QZ_WORKERD says where the runtime
 // is.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -176,7 +177,7 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
   }
 
   // pc asks as the owner's computer does, signed with its key.
-  async pc(asked = {}, sealed = [], { skew = 0, key = this.key, change = (b) => b, app = APP, time } = {}) {
+  async pc(asked = {}, sealed = [], { skew = 0, key = this.key, change = (b) => b, app = APP, time, odd } = {}) {
     const body = Buffer.concat([Buffer.from(JSON.stringify({ v: 1, ...asked }) + "\n"), ...sealed]);
     time ??= this.lastTime = Math.max(this.now() + skew, this.lastTime + 1);
     const sent = { time: String(time), sign: sign(null, Buffer.from(["quilzo pc 1", app, time, sha(body)].join("\n")), key).toString("base64") };
@@ -186,7 +187,8 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
     const got = JSON.parse(end < 0 ? all : all.subarray(0, end));
     let at = end + 1;
     for (const letter of got.letters ?? []) letter.sealed = all.subarray(at, (at += letter.len));
-    return { ...got, status: answer.status, headers: answer.headers, whole: end < 0 || at === all.length, ...counted(answer) };
+    if (answer.status === 200 && !odd) fits({ ...got, rest: all.length - at }, asked.since ?? 0);
+    return { ...got, status: answer.status, headers: answer.headers, ...counted(answer) };
   }
 
   // fetch fetches everything newer than since, in as many rounds as it takes.
@@ -216,6 +218,37 @@ const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
   async sleep() {
     await this.test("sleep").catch(() => {});
   }
+}
+
+// fits holds every answer to what the computer takes (internal/letterbox/
+// wire.go). One that it refuses would keep it from ever fetching again.
+function fits(got, since) {
+  const is = (yes, what) => assert.ok(yes, "the computer would refuse this answer: " + what);
+  const number = /^\d{8}-[0-9a-f]{12}$/, id = /^[0-9a-f]{32}$/, hash = /^[0-9a-f]{64}$/, service = /^[a-z][a-z0-9-]{0,39}$/;
+  const isBooking = (b) => number.test(b.number) && b.number.startsWith(new Date(b.start * 1000).toISOString().slice(0, 10).replaceAll("-", ""));
+  is(got.v === 1 && id.test(got.self) && got.rest === 0 && (!got.more || got.last > since), "its head");
+  is(got.letters.length <= 1000 && got.books.length <= 500, "its length");
+  is(got.letters.length < 2 || got.letters.reduce((n, l) => n + l.len, 0) <= 262144, "its size");
+  const books = new Map(got.books.map((b) => [b.number, b]));
+  is(books.size === got.books.length, "a booking that comes twice");
+  for (const b of got.books) {
+    is(isBooking(b) && id.test(b.id) && b.n > 0 && b.n <= got.last && b.minutes > 0 && b.until >= b.start + b.minutes * 60, "a booking");
+    is([null, "", "visitor", "site"].includes(b.by) && (service.test(b.service) || (b.blocked && !b.service)), "a booking's words");
+    is(hash.test(b.code) || (b.own && !b.code), "a booking's code");
+  }
+  let before = since;
+  for (const l of got.letters) {
+    is(l.n > before && l.n <= got.last && id.test(l.id) && Math.log2(l.len - 86) % 1 === 0, "a letter");
+    before = l.n;
+    if (l.kind === "form") is(!l.start && !l.code && !l.number, "a letter of a form");
+    else {
+      const b = books.get(l.number);
+      is(isBooking(l) && !l.ver && hash.test(l.code) === (l.kind === "book"), "a letter of a booking");
+      is(b && b.id === l.id && b.start === l.start && b.service === l.name, "its booking is not with it");
+    }
+  }
+  is(got.erased.every((x) => id.test(x) || number.test(x)), "what is erased");
+  is(got.seen.every((s) => s.c > 0 && (s.what === "from" ? /^[a-z0-9.-]*$/.test(s.name) : s.name)), "a count");
 }
 
 const counted = (answer) => ({ read: Number(answer.headers.get("x-read")), wrote: Number(answer.headers.get("x-wrote")) });

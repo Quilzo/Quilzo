@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+// What changes as the days go by: the limits at midnight, and what is deleted
+// when. The clock of the letterbox is moved for it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Box, DAY, HOUR, SECOND, hoursOf, junk, needsRuntime, newId } from "./runtime.mjs";
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const count = async (box, table, where = "1") => (await box.sql(`SELECT count(*) c FROM ${table} WHERE ${where}`))[0].c;
+const kept = async (box, k) => JSON.parse((await box.sql("SELECT v FROM set_ WHERE k = ?", k))[0]?.v ?? "null");
+// untilMidnight is how long the day at the shop still is, in Kathmandu.
+const untilMidnight = (now) => DAY - ((now + 20700 * SECOND) % DAY);
+
+test("at midnight where the shop is, the limits begin anew and the marks change", needsRuntime, async (t) => {
+  const box = await Box.start(t), from = "203.0.113.5";
+  box.ahead += untilMidnight(box.now()) - 60 * SECOND;
+  await box.ready();
+  for (let i = 0; i < 10; i++) assert.ok((await box.put({}, junk(), { from })).ok);
+  assert.equal((await box.put({}, junk(), { from })).no, "many");
+  await box.post("/1/hello", { page: "/", count: true });
+  const key = await kept(box, "daykey");
+  box.ahead += 60 * SECOND;
+  assert.ok((await box.put({}, junk(), { from })).ok, "a new day");
+  await box.post("/1/hello", { page: "/", count: true });
+  const marks = await box.sql("SELECT day, who, c FROM src WHERE who <> '*' ORDER BY day");
+  assert.deepEqual(marks.map((m) => m.c), [10, 1]);
+  assert.notEqual(marks[0].who, marks[1].who, "nobody can tell it is the same house");
+  const after = await kept(box, "daykey");
+  assert.ok(after.day > key.day && after.key !== key.key, "the key of yesterday is thrown away");
+  assert.equal(await count(box, "seen", "what = 'page'"), 2, "a line for each day");
+  // Nowhere does it say where somebody was.
+  const everything = JSON.stringify([await box.sql("SELECT * FROM src"), await box.sql("SELECT * FROM set_")]);
+  assert.ok(!everything.includes(from));
+});
+
+test("fetched letters stay for 14 days, and what was never fetched for 180", needsRuntime, async (t) => {
+  const box = await (await Box.start(t, { hours: { ahead: 60 } })).ready(), times = await box.times();
+  await box.put();
+  const soon = await box.book(times[0]), { last } = await box.pc({ since: 0 });
+  await box.pc({ since: last });
+  await box.put(); // not fetched
+  const late = await box.book(times.at(-1)); // and this neither
+
+  box.ahead += 13 * DAY;
+  await box.pc();
+  assert.equal(await count(box, "slip"), 4, "the computer may break, and fetch them once more");
+  assert.equal((await box.pc({ since: 0 })).letters.length, 4);
+  box.ahead += 1 * DAY + HOUR;
+  const got = await box.pc({ since: 0 });
+  assert.deepEqual([got.letters.length, got.swept, got.late], [2, last, 0]);
+  assert.equal(await count(box, "book", `number = '${soon.number}'`), 1, "a booking stays for 14 days after it is over");
+  box.ahead += 3 * DAY;
+  await box.pc();
+  assert.equal(await count(box, "book", `number = '${soon.number}'`), 0);
+  assert.equal(await count(box, "src"), 0, "who sent how much is long forgotten");
+
+  box.ahead += 170 * DAY;
+  const end = await box.pc();
+  assert.deepEqual([end.letters.length, end.late], [0, 2], "it says how many went unread");
+  assert.equal(await count(box, "book", `number = '${late.number}'`), 1, "180 days after it is over");
+  box.ahead += 90 * DAY;
+  await box.pc();
+  assert.equal(await count(box, "book"), 0);
+});
+
+test("a letter for an appointment far ahead stays until then, however late the computer comes", needsRuntime, async (t) => {
+  const box = await Box.start(t), at = Math.floor(box.now() / SECOND / 300) * 300, start = at + 200 * 86400;
+  const number = new Date(start * 1000).toISOString().slice(0, 10).replaceAll("-", "") + "-aaaaaaaaaaaa";
+  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 2700, key: 1, len: 1110 }] }, [junk()]);
+  box.ahead += 190 * DAY;
+  assert.equal((await box.pc()).letters.length, 1);
+  box.ahead += 11 * DAY;
+  const got = await box.pc();
+  assert.deepEqual([got.letters.length, got.late, got.books.length], [0, 1, 1]);
+});
+
+test("what was erased and what was counted goes after 180 days", needsRuntime, async (t) => {
+  const box = await Box.start(t);
+  await box.pc({ erase: [newId()] });
+  await box.post("/1/hello", { page: "/", count: true });
+  box.ahead += 179 * DAY;
+  await box.pc();
+  assert.deepEqual([await count(box, "gone"), await count(box, "seen")], [1, 1]);
+  box.ahead += 2 * DAY;
+  await box.pc();
+  assert.deepEqual([await count(box, "gone"), await count(box, "seen")], [0, 0]);
+});
+
+test("the alarm tidies up by itself, and is set again", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready();
+  await box.put();
+  await box.pc({ since: (await box.pc({ since: 0 })).last });
+  const first = await box.test("alarm");
+  assert.ok(first > box.now() && first <= box.now() + DAY, "it is set for within a day");
+  box.ahead += 14 * DAY + HOUR;
+  await box.test("ring");
+  for (let i = 0; i < 100 && (await count(box, "slip")); i++) await wait(20);
+  assert.equal(await count(box, "slip"), 0);
+  const next = await box.test("alarm");
+  assert.ok(next > box.now() && next <= box.now() + DAY, "and for the next day");
+});
+
+test("an alarm that never came is made up for", needsRuntime, async (t) => {
+  for (const wake of ["the computer asks", "it wakes"]) {
+    const box = await (await Box.start(t)).ready();
+    await box.put();
+    await box.pc({ since: (await box.pc({ since: 0 })).last });
+    await box.test("noalarm");
+    box.ahead += 14 * DAY + HOUR;
+    if (wake === "it wakes") await box.sleep();
+    else await box.pc();
+    assert.equal(await count(box, "slip"), 0, wake);
+    await box.sleep();
+    const next = await box.test("alarm");
+    assert.ok(next > box.now() && next <= box.now() + DAY, "it is set again");
+  }
+});
+
+test("a letterbox that cannot tidy up still takes letters", needsRuntime, async (t) => {
+  const box = await Box.start(t);
+  box.ahead += 2 * DAY;
+  await box.test("breaks", { text: "DELETE FROM src" });
+  assert.equal((await box.pc()).status, 200);
+  await box.ready();
+  assert.ok((await box.put()).ok);
+});
+
+test("a letterbox whose clock went back still numbers upwards", needsRuntime, async (t) => {
+  const box = await Box.start(t, { ahead: 5 * DAY });
+  await box.ready();
+  await box.put();
+  box.ahead -= 2 * HOUR;
+  await box.sleep();
+  await box.ready();
+  await box.put();
+  const numbers = (await box.sql("SELECT n FROM slip ORDER BY at DESC")).map((l) => l.n);
+  assert.equal(numbers.length, 2);
+  assert.ok(numbers[1] > numbers[0], "the later one is the higher");
+});
+
+test("nothing is offered past the days the computer worked out", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), days = hoursOf(box.now()).days.slice(0, 12);
+  await box.pc({ hours: hoursOf(box.now(), { rev: 2, days }) });
+  const times = await box.times(), end = days.at(-1)[3][0][0] + 86400;
+  assert.ok(times.length > 60 && times.every((at) => at < end));
+  assert.equal((await box.book(times.at(-1) + 86400)).no, "taken");
+  box.ahead += 20 * DAY;
+  const { days: none, next } = await box.get("/1/free?s=cut");
+  assert.deepEqual([none, next], [[], ""]);
+});

@@ -62,7 +62,10 @@ export class Letterbox extends Real {
       woke: () => woke,
       alarm: () => storage.getAlarm(),
       noalarm: () => storage.deleteAlarm(),
-      ring: () => this.alarm(),
+      ring: () => storage.setAlarm(now.call(Date) + 20),
+      // Every letter is as large as a test says, since the real limit is 300 MB.
+      heavy: () => void Object.defineProperty(storage.sql, "databaseSize", { configurable: true,
+        get: () => asked.each * this.rows("SELECT count(*) c FROM slip")[0].c }),
       sleep: () => this.ctx.abort("asleep"),
     }[what]();
     settle();
