@@ -4,7 +4,6 @@
 package tidy
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
@@ -67,7 +66,6 @@ type Run struct {
 	Seq   int    `json:"seq,omitempty"`
 	Seen  int    `json:"seen"`
 	Moves []Done `json:"moves"`
-	Left  []Left `json:"left"`
 	// Made are the folders this run made, so putting back takes away the
 	// ones that end up empty.
 	Made []string `json:"made,omitempty"`
@@ -101,7 +99,6 @@ type line struct {
 	Seq   int       `json:"seq,omitempty"`
 	Seen  int       `json:"seen,omitempty"`
 	Count int       `json:"count,omitempty"`
-	Left  []Left    `json:"left,omitempty"`
 	Move  *Move     `json:"move,omitempty"`
 	To    string    `json:"to,omitempty"`
 	Said  string    `json:"said,omitempty"`
@@ -122,11 +119,10 @@ func (f *Folder) begin(p Plan, by string, seq int, now time.Time) (*Run, *os.Fil
 	var tail [4]byte
 	_, _ = rand.Read(tail[:])
 	r := &Run{open: true, ID: now.UTC().Format("20060102-150405-") + hex.EncodeToString(tail[:]),
-		Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen, Left: p.Left}
+		Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen}
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
-	if err := e.Encode(line{Is: "run", V: logVersion, Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen,
-		Count: len(p.Moves), Left: p.Left}); err != nil {
+	if err := e.Encode(line{Is: "run", V: logVersion, Dir: f.dir, At: now, By: by, Seq: seq, Seen: p.Seen, Count: len(p.Moves)}); err != nil {
 		return nil, nil, err
 	}
 	for i, m := range p.Moves {
@@ -143,6 +139,7 @@ func (f *Folder) begin(p Plan, by string, seq int, now time.Time) (*Run, *os.Fil
 	if err := atomicfile.CreateOnce(f.path(r.ID), b.Bytes(), 0o600); err != nil {
 		return nil, nil, err
 	}
+	f.keepLeft(r.ID, p.Left)
 	w, err := os.OpenFile(f.path(r.ID), os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, nil, err
@@ -201,17 +198,19 @@ const (
 	spareSize = 6 << 20
 )
 
-func (f *Folder) keepSpare() {
+func (f *Folder) keepSpare() error {
 	p := filepath.Join(f.log, spare)
 	if fi, err := os.Stat(p); err == nil && fi.Size() == spareSize {
-		return
+		return nil
 	}
 	// Not zeros: a disk that packs its files would keep no room for them.
 	b := make([]byte, spareSize)
 	_, _ = rand.Read(b)
-	if err := os.WriteFile(p, b, 0o600); err != nil {
-		_ = os.Remove(p) // a full disk is told of when the log is written
+	err := os.WriteFile(p, b, 0o600)
+	if err != nil {
+		_ = os.Remove(p)
 	}
+	return err
 }
 
 // take brings a run up to date with one line of its log.
@@ -254,6 +253,49 @@ func (r *Run) take(l line) {
 	}
 }
 
+// What a run left where it was lies beside its log, since there can be
+// thousands of such files every evening and nobody asks for those of a year at
+// once. It is only for looking at, so the oldest go.
+const (
+	leftEnd  = ".left"
+	keptLeft = 40
+)
+
+// keepLeft writes down which files a run leaves, and why. That it cannot is no
+// reason to move none.
+func (f *Folder) keepLeft(id string, left []Left) {
+	old, _ := os.ReadDir(f.log)
+	old = slices.DeleteFunc(old, func(e fs.DirEntry) bool { return !strings.HasSuffix(e.Name(), leftEnd) })
+	for _, e := range old[:max(0, len(old)-keptLeft+1)] {
+		_ = os.Remove(filepath.Join(f.log, e.Name()))
+	}
+	if b, err := json.Marshal(left); err == nil && len(left) > 0 {
+		_ = atomicfile.Write(filepath.Join(f.log, id+leftEnd), b, 0o600)
+	}
+}
+
+// Left gives the files a run looked at and left where they were, and why, as
+// long as that is kept.
+func (f *Folder) Left(id string) []Left {
+	p := filepath.Join(f.log, id+leftEnd)
+	if fi, err := os.Stat(p); !runName.MatchString(id) || err != nil || fi.Size() > maxLog {
+		return nil
+	}
+	var left []Left
+	b, err := atomicfile.Read(p)
+	if err != nil || json.Unmarshal(b, &left) != nil {
+		return nil
+	}
+	same := map[string]string{} // one reason stands with thousands of files
+	for i, one := range left {
+		if _, ok := same[one.Why]; !ok {
+			same[one.Why] = one.Why
+		}
+		left[i].Why = same[one.Why]
+	}
+	return left
+}
+
 // read takes a run's log. A last line cut short by a power cut is not a
 // line; what it would have said is found on the disk.
 func (f *Folder) read(id string) (*Run, error) {
@@ -275,13 +317,10 @@ func (f *Folder) read(id string) (*Run, error) {
 		return nil, err
 	}
 	r := &Run{ID: id}
-	same := map[string]string{} // one reason stands with thousands of files
 	want := -1
-	s := bufio.NewScanner(bytes.NewReader(b))
-	s.Buffer(nil, maxLog)
-	for s.Scan() {
+	for one := range bytes.Lines(b) {
 		var l line
-		if err := json.Unmarshal(s.Bytes(), &l); err != nil {
+		if json.Unmarshal(one, &l) != nil {
 			continue
 		}
 		switch {
@@ -290,13 +329,7 @@ func (f *Folder) read(id string) (*Run, error) {
 				return nil, fmt.Errorf("the log of run %s was written by a newer Quilzo", id)
 			}
 			r.open = true
-			want, r.Dir, r.At, r.By, r.Seq, r.Seen, r.Left = l.Count, l.Dir, l.At, l.By, l.Seq, l.Seen, l.Left
-			for i, one := range r.Left {
-				if _, ok := same[one.Why]; !ok {
-					same[one.Why] = one.Why
-				}
-				r.Left[i].Why = same[one.Why]
-			}
+			want, r.Dir, r.At, r.By, r.Seq, r.Seen = l.Count, l.Dir, l.At, l.By, l.Seq, l.Seen
 		case !l.inside():
 			return nil, fmt.Errorf("the log of run %s speaks of another folder, so somebody else wrote in it", id)
 		case l.Is == "move" && l.Move != nil && l.N == len(r.Moves)+1:
@@ -304,9 +337,6 @@ func (f *Folder) read(id string) (*Run, error) {
 		default:
 			r.take(l)
 		}
-	}
-	if err := s.Err(); err != nil {
-		return nil, err
 	}
 	if want != len(r.Moves) {
 		return nil, fmt.Errorf("the log of run %s is damaged: it speaks of %d moves and has %d", id, want, len(r.Moves))

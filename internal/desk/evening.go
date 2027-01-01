@@ -66,7 +66,7 @@ func (d *Desk) free(ctx context.Context) bool {
 // first.
 func (d *Desk) Evening(ctx context.Context) (title, text string, did bool) {
 	d.mu.Lock()
-	if d.set.Off || !d.free(ctx) {
+	if d.set.Off || !d.free(ctx) || d.closed {
 		d.mu.Unlock()
 		return "", "", false
 	}
@@ -103,9 +103,13 @@ func (d *Desk) Evening(ctx context.Context) (title, text string, did bool) {
 		d.reload()
 		n := r.Count(tidy.Moved)
 		if len(d.talk.Turns) > 0 { // somebody has the window open
-			say := "It is evening, so I put your " + d.o.Name + " in order."
+			why := "It is evening, so "
+			if d.o.Now().Hour() < EveningHour { // the PC was off then, and is on again
+				why = "I could not do it last evening, so now "
+			}
+			say := why + "I put your " + d.o.Name + " in order."
 			if err != nil {
-				say = "It is evening, so I began to put your " + d.o.Name + " in order, and stopped in the middle: " + plain(err) + "."
+				say = why + "I began to put your " + d.o.Name + " in order, and stopped in the middle: " + plain(err) + "."
 			}
 			d.add(turn{Say: say, Card: "done", Run: r.ID})
 		}

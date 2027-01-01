@@ -89,6 +89,32 @@ func TestAnEveningWithTheWindowOpenIsTold(t *testing.T) {
 	p.go_("/").sees("It is evening, so I put your Downloads in order.", "Done. 10 files are put away.")
 }
 
+// TestAnEveningThatWasMissed is a PC that was off at seven. It is not evening
+// when the work is done then.
+func TestAnEveningThatWasMissed(t *testing.T) {
+	p := seated(t)
+	p.d.set.Auto = true
+	p.d.o.Now = func() time.Time { return now.Add(14 * time.Hour) }
+	p.say("hello")
+	if _, _, did := p.d.Evening(context.Background()); !did {
+		t.Fatal("nothing was done")
+	}
+	p.go_("/").sees("I could not do it last evening, so now I put your Downloads in order.").misses("It is evening")
+}
+
+// TestAnEveningWhenTheWindowCloses says nothing at the corner of the screen of
+// a program that is going.
+func TestAnEveningWhenTheWindowCloses(t *testing.T) {
+	p := seated(t)
+	p.d.set.Auto = true
+	if err := p.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if title, text, did := p.d.Evening(context.Background()); title != "" || did {
+		t.Errorf("it says %q, %q", title, text)
+	}
+}
+
 func TestAnEveningSaysWhatWentWrong(t *testing.T) {
 	p := seated(t)
 	if err := os.Rename(p.d.folder.Dir(), filepath.Join(filepath.Dir(p.d.folder.Dir()), "Elsewhere")); err != nil {

@@ -40,6 +40,14 @@ func (f *Folder) alone() (func(), error) {
 		}
 		return nil, err
 	}
+	// A log that was being written when the power went lies there under a name
+	// of its own. Nobody writes one now.
+	es, _ := os.ReadDir(f.log)
+	for _, e := range es {
+		if strings.HasPrefix(e.Name(), ".") {
+			_ = os.Remove(filepath.Join(f.log, e.Name()))
+		}
+	}
 	return func() { atomicfile.UnlockFile(l); l.Close() }, nil
 }
 
@@ -63,9 +71,12 @@ func (f *Folder) Do(ctx context.Context, p Plan, by string, now time.Time) (*Run
 	// What cannot be settled now, such as a log another program holds, is the
 	// next time, and stands in nobody's way.
 	runs, _, _ := f.settled()
-	f.keepSpare()
 	if len(p.Moves) == 0 {
-		return &Run{Dir: f.dir, At: now, By: by, Seen: p.Seen, Left: p.Left}, nil
+		return &Run{Dir: f.dir, At: now, By: by, Seen: p.Seen}, nil
+	}
+	// Without room for it, what is moved now could not be put back.
+	if err := f.keepSpare(); err != nil && isFull(err) {
+		return nil, fmt.Errorf("nothing was moved, because there is no room left to write it down: %w", err)
 	}
 	seq := 1
 	for _, r := range runs {
@@ -232,7 +243,9 @@ func (f *Folder) settled() (runs, cut []*Run, err error) {
 			err = errors.Join(err, e)
 			continue
 		}
-		err = errors.Join(err, f.add(r, w, lines...), f.end(r, w), w.Close())
+		e = f.add(r, w, lines...)
+		f.sweep(r, runs)
+		err = errors.Join(err, e, f.end(r, w), w.Close())
 	}
 	return runs, cut, err
 }
@@ -275,10 +288,14 @@ func (f *Folder) Undo(ctx context.Context, id string, which ...int) (*Run, error
 		return nil, err
 	}
 	defer free()
-	runs, _, _ := f.settled()
+	runs, _, unsettled := f.settled()
 	r, err := f.read(id)
 	if err != nil {
 		return nil, err
+	}
+	// Where its files are could not be written down, as on a full disk.
+	if unsettled != nil && r.Count(Waiting)+r.Count(Going) > 0 {
+		return nil, unsettled
 	}
 	if fold(r.Dir) != fold(f.dir) {
 		return nil, errors.New("this run was in another folder")

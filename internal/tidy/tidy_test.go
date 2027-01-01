@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 	if at := os.Getenv("TIDY_WORKS_IN"); at != "" {
 		workUntilKilled(at)
 	}
+	if at := os.Getenv("TIDY_WORKS_ONCE_IN"); at != "" {
+		workOnce(at, os.Getenv("TIDY_PUTS_BACK"))
+	}
 	os.Exit(m.Run())
 }
 
@@ -157,21 +160,14 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 	})
 	h := how()
 	h.Rules = Starter()
-	if runtime.GOOS == "windows" {
-		h.Now, h.Fresh = time.Now().Add(time.Hour), 0
-	}
 	p, err := f.Look(context.Background(), h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	year := "2026"
-	if runtime.GOOS == "windows" { // there a file is as old as its making
-		year = fmt.Sprint(time.Now().Add(time.Hour).Year())
-	}
 	for name, want := range map[string]string{
-		"invoice_4711.pdf":        "Bills and receipts/" + year + "/invoice_4711.pdf",
-		"InvoiceMarch2026.pdf":    "Bills and receipts/" + year + "/InvoiceMarch2026.pdf",
-		"scan0001.pdf":            "Bills and receipts/" + year + "/scan0001.pdf",
+		"invoice_4711.pdf":        "Bills and receipts/2026/invoice_4711.pdf",
+		"InvoiceMarch2026.pdf":    "Bills and receipts/2026/InvoiceMarch2026.pdf",
+		"scan0001.pdf":            "Bills and receipts/2026/scan0001.pdf",
 		"billion dollar idea.pdf": "stays: " + Unknown,
 		"mobile.pdf":              "stays: " + Unknown,
 		"John_CV_2026.docx":       "Jobs and CVs/John_CV_2026.docx",
@@ -181,8 +177,8 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 		"prices.xlsx":             "stays: " + Unknown,
 		"what.xyz":                "stays: " + Unknown,
 		"noending":                "stays: " + Unknown,
-		"export 8821.pdf":         "Bank and tax/" + year + "/export 8821.pdf",
-		"बिल-पुस.pdf":             "Bills and receipts/" + year + "/बिल-पुस.pdf",
+		"export 8821.pdf":         "Bank and tax/2026/export 8821.pdf",
+		"बिल-पुस.pdf":             "Bills and receipts/2026/बिल-पुस.pdf",
 		"book.pdf":                "stays: " + Unknown,
 	} {
 		if got := where(p, name); got != want {
@@ -971,7 +967,7 @@ func TestALargeFileCanBeStopped(t *testing.T) {
 	put(t, dir, "film.mp4", strings.Repeat("x", 1<<20), now.Add(-240*time.Hour))
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if _, err := f.sum(ctx, "film.mp4"); !errors.Is(err, context.Canceled) {
+	if _, err := f.sum(ctx, "film.mp4", 1<<30); !errors.Is(err, context.Canceled) {
 		t.Errorf("read to the end: %v", err)
 	}
 }

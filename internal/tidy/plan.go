@@ -271,8 +271,10 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 	// A name with one of these beside it is still arriving, or is open in
 	// a program that marks it so.
 	busy := map[string]string{}
+	parts := false
 	for _, e := range all {
 		n := e.Name()
+		parts = parts || needed[ending(n)] && !e.IsDir()
 		if stem := strings.TrimSuffix(n, path.Ext(n)); coming[ending(n)] {
 			busy[fold(stem)] = arriving
 		}
@@ -351,6 +353,8 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			stay("it came a moment ago")
 		case how.Now.Sub(it.arrived) < how.Fresh:
 			stay("it is new, and new files stay where you look for them")
+		case parts && Kind(name) == Program:
+			stay("a part of it may lie beside it, so they stay together")
 		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
 			stay("you put it back here, so it stays")
 		default:
@@ -418,6 +422,9 @@ func (f *Folder) notAFolder(folder string) string {
 		case !fi.IsDir():
 			return fmt.Sprintf("“%s” is not a folder, or is a link to another place", at)
 		}
+		if _, err := f.root.Lstat(path.Join(at, ".git")); err == nil {
+			return fmt.Sprintf("the folder “%s” is somebody's project, so nothing goes into it", at)
+		}
 	}
 	return ""
 }
@@ -443,8 +450,8 @@ func (f *Folder) free(ctx context.Context, folder string, it item, taken map[str
 		case err != nil:
 			return "", "", fmt.Errorf("a name like this cannot be made in “%s”", folder)
 		case twins && fi.Mode().IsRegular() && fi.Size() == it.fi.Size() && it.fi.Size() > 0 && Here(fi) && Here(it.fi):
-			a, errA := f.sum(ctx, it.name)
-			b, errB := f.sum(ctx, to)
+			a, errA := f.sum(ctx, it.name, fi.Size())
+			b, errB := f.sum(ctx, to, fi.Size())
 			if ctx.Err() != nil {
 				return "", "", ctx.Err()
 			}
@@ -480,12 +487,27 @@ func (f *Folder) copiesAmong(ctx context.Context, items []item) (map[string]stri
 			}
 			return a.name < b.name
 		})
+		// Pictures as they come out of a camera, and sound, are often equally
+		// large, and few are the same. Most are told apart by how they begin.
+		begins, same := map[string][32]byte{}, map[[32]byte]int{}
+		for _, it := range group {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if s, err := f.sum(ctx, it.name, beginning); err == nil {
+				begins[it.name] = s
+				same[s]++
+			}
+		}
 		first := map[[32]byte]string{}
 		for _, it := range group {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			s, err := f.sum(ctx, it.name)
+			if s, ok := begins[it.name]; !ok || same[s] < 2 {
+				continue
+			}
+			s, err := f.sum(ctx, it.name, it.fi.Size())
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -531,14 +553,18 @@ func (u until) Read(p []byte) (int, error) {
 	return u.r.Read(p)
 }
 
-func (f *Folder) sum(ctx context.Context, name string) (out [32]byte, err error) {
+// beginning is how much of two equally large files is compared first.
+const beginning = 64 << 10
+
+// sum tells a file's first n bytes from any others.
+func (f *Folder) sum(ctx context.Context, name string, n int64) (out [32]byte, err error) {
 	r, err := f.root.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		return out, err
 	}
 	defer r.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, until{ctx, r}); err != nil {
+	if _, err := io.Copy(h, io.LimitReader(until{ctx, r}, n)); err != nil {
 		return out, err
 	}
 	h.Sum(out[:0])

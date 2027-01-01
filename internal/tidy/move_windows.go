@@ -4,6 +4,7 @@
 package tidy
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -114,6 +115,13 @@ func exact(p string) string {
 	return `\\?\` + p
 }
 
+// isFull reports whether the disk has no room left. Windows has two numbers
+// for it.
+func isFull(err error) bool {
+	return errors.Is(err, syscall.Errno(112)) || errors.Is(err, syscall.Errno(39))
+}
+
+// isOpen reports whether another program has the file.
 func isOpen(err error) bool {
 	if l, ok := err.(*os.LinkError); ok {
 		err = l.Err

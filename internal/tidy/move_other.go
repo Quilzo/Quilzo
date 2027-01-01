@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +36,8 @@ func moveNew(from, to string, want *Move) error {
 }
 
 func isOpen(error) bool { return false }
+
+func isFull(err error) bool { return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) }
 
 // Hidden is a file nobody sees lying there.
 func Hidden(name string, _ fs.FileInfo) bool {

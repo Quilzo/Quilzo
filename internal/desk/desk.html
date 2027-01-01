@@ -171,7 +171,7 @@
         <form method="post" action="/evening">{{template "keys" $}}{{if not .Evenings}}<input type="hidden" name="on" value="1">{{end}}<button id="evening" class="switch" role="switch" aria-checked="{{.Evenings}}" aria-label="Each evening at 7"><i></i></button></form></li>
     </ul>{{end}}
     <h2 class="big">How it tells what goes where</h2>
-    <p class="lead">The first rule that fits decides. A file from the last day stays where it arrived.</p>
+    <p class="lead">The name of a file decides first, then the words inside it, and last what kind of file it is. A file from the last day stays where it arrived.</p>
     <ul class="rules">{{range .Rules}}
       <li class="{{if not .On}}out{{end}}"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Title}}</strong><small>goes to {{.To}}{{if .Own}} · you taught me this{{end}}</small></span>
         <form method="post" action="/rule">{{template "keys" $}}<input type="hidden" name="name" value="{{.Name}}">{{if .Own}}<button class="plain" aria-label="Forget the rule {{.Title}}">Forget it</button>{{else}}{{if not .On}}<input type="hidden" name="on" value="1">{{end}}<button id="{{id "sr" .Name}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Use the rule {{.Title}}"><i></i></button>{{end}}</form>

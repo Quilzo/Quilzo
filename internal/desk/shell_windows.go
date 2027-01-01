@@ -81,6 +81,9 @@ func (Computer) Show(path string) error {
 		}
 		id, _, _ := idFromPath.Call(uintptr(unsafe.Pointer(p)))
 		if id == 0 {
+			if _, err := os.Lstat(path); err == nil {
+				return errors.New("Windows cannot show a file whose name, with those of its folders, is that long")
+			}
 			return errors.New("it is no longer there")
 		}
 		defer idFree.Call(id)

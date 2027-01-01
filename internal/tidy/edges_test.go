@@ -173,24 +173,31 @@ func TestFiftyThousandFiles(t *testing.T) {
 	}
 }
 
-// workUntilKilled sorts and puts back, over and over, and says when it begins
-// with each. It is another program, which the test ends in the middle.
+// workUntilKilled sorts and puts back, over and over, and says when it is at
+// the file it was told to speak up at. It is another program, which the test
+// ends in the middle.
 func workUntilKilled(at string) {
 	f, err := Open(filepath.Join(at, "Downloads"), filepath.Join(at, "log"))
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(3)
 	}
+	files := 0
+	f.step = func(what string) error {
+		if what == "move" || what == "put back" {
+			if files++; fmt.Sprint(files) == os.Getenv("TIDY_SPEAKS_AT") {
+				fmt.Println("now")
+			}
+		}
+		return nil
+	}
 	for {
 		p, err := f.Look(context.Background(), how())
 		if err == nil {
 			var r *Run
-			fmt.Println("sort")
 			if r, err = f.Do(context.Background(), p, "you", now); err == nil && r.ID != "" {
-				fmt.Println("back")
 				_, err = f.Undo(context.Background(), r.ID)
 			}
-			fmt.Println("done")
 		}
 		if err != nil {
 			fmt.Println(err)
@@ -219,7 +226,8 @@ func TestKilledInTheMiddle(t *testing.T) {
 	}
 	for i := range rounds {
 		c := exec.Command(os.Args[0])
-		c.Env = append(os.Environ(), "TIDY_WORKS_IN="+filepath.Dir(dir))
+		// Any file of the sorting, or of the putting back that follows it.
+		c.Env = append(os.Environ(), "TIDY_WORKS_IN="+filepath.Dir(dir), fmt.Sprint("TIDY_SPEAKS_AT=", 1+rnd.Intn(2*len(names))))
 		out, err := c.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -227,21 +235,10 @@ func TestKilledInTheMiddle(t *testing.T) {
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
-		said := bufio.NewScanner(out)
-		say := func(want string) time.Time {
-			if !said.Scan() || said.Text() != want {
-				t.Fatalf("it says %q, want %q", said.Text(), want)
-			}
-			return time.Now()
+		if said := bufio.NewScanner(out); !said.Scan() || said.Text() != "now" {
+			t.Fatalf("it says %q", said.Text())
 		}
-		// The first time says how long each takes, and the second is cut.
-		sort, back, done := say("sort"), say("back"), say("done")
-		took := back.Sub(sort)
-		if say("sort"); i%2 == 1 {
-			say("back")
-			took = done.Sub(back)
-		}
-		time.Sleep(time.Duration(rnd.Int63n(int64(took) + 1)))
+		time.Sleep(time.Duration(rnd.Intn(1000)) * time.Microsecond)
 		_ = c.Process.Kill()
 		if err := c.Wait(); err == nil || strings.Contains(err.Error(), "exit status 4") {
 			t.Fatalf("it ended by itself: %v", err)
@@ -277,9 +274,258 @@ func TestKilledInTheMiddle(t *testing.T) {
 			_ = os.Remove(f.path(r.ID))
 		}
 	}
-	if t.Logf("%d of %d kills came in the middle", cut, rounds); cut < rounds/5 {
+	if t.Logf("%d of %d kills came in the middle", cut, rounds); cut < rounds/4 {
 		t.Error("so few of the kills came in the middle that this proves little")
 	}
+}
+
+// workOnce sorts once, or puts one run back. It is another program, which the
+// test ends at a system call of its choice. Those are counted for each thread,
+// so all of it is done on one.
+func workOnce(at, back string) {
+	runtime.LockOSThread()
+	f, err := Open(filepath.Join(at, "Downloads"), filepath.Join(at, "log"))
+	if err == nil && back != "" {
+		_, err = f.Undo(context.Background(), back)
+	} else if err == nil {
+		var p Plan
+		if p, err = f.Look(context.Background(), how()); err == nil {
+			_, err = f.Do(context.Background(), p, "you", now)
+		}
+	}
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(4)
+	}
+	os.Exit(0)
+}
+
+// TestKilledAtEverySystemCall ends the program before the first thing it asks
+// of the system, before the second, and so on to the last, while it sorts and
+// while it puts back. Whichever it was, no file is lost or there twice, and
+// all of them come home. It needs strace, which ends a program at a call.
+func TestKilledAtEverySystemCall(t *testing.T) {
+	strace, err := exec.LookPath("strace")
+	if err != nil || runtime.GOOS != "linux" {
+		t.Skip("strace is not here")
+	}
+	names := map[string]string{"a.jpg": "1", "invoice.pdf": "4", "invoice (1).pdf": "4", "setup.exe": "5"}
+	want := contents(names)
+	calls := strings.Fields("openat write linkat unlinkat renameat renameat2 mkdirat fsync fchmodat newfstatat fstat getdents64 flock fcntl close")
+	for _, undoing := range []bool{false, true} {
+		cut, ended := 0, 0
+		for what, at := 0, 1; what < len(calls); at++ {
+			call := calls[what]
+			f, dir := desk(t, names)
+			back := ""
+			if undoing {
+				r, err := f.Do(context.Background(), look(t, f), "you", now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				back = r.ID
+			}
+			c := exec.Command(strace, "-f", "-o", "/dev/null", "-e", "trace="+call, "-e", fmt.Sprintf("inject=%s:signal=SIGKILL:when=%d", call, at), os.Args[0])
+			c.Env = append(os.Environ(), "TIDY_WORKS_ONCE_IN="+filepath.Dir(dir), "TIDY_PUTS_BACK="+back)
+			out, err := c.CombinedOutput()
+			if err == nil {
+				f.Close()
+				what, at = what+1, 0 // it came to its end before that many
+				continue
+			}
+			ended++
+			if c.ProcessState.Exited() {
+				t.Fatalf("it ended by itself: %v %s", err, out)
+			}
+			g := again(t, f)
+			runs, err := g.Settle()
+			if err != nil {
+				t.Fatalf("undoing %v, %s %d: %v", undoing, call, at, err)
+			}
+			cut += len(runs)
+			if got := contents(all(t, dir)); !slices.Equal(got, want) {
+				t.Fatalf("undoing %v, %s %d: %v", undoing, call, at, got)
+			}
+			if runs, err = g.Runs(); err != nil {
+				t.Fatalf("undoing %v, %s %d: %v", undoing, call, at, err)
+			}
+			for _, r := range runs {
+				if r.open || r.Count(Waiting)+r.Count(Going)+r.Count(Lost) > 0 {
+					t.Fatalf("undoing %v, %s %d: not settled: %+v", undoing, call, at, r)
+				}
+			}
+			allBack(t, g)
+			if got := all(t, dir); fmt.Sprint(got) != fmt.Sprint(names) || files(t, dir) != len(names) {
+				t.Fatalf("undoing %v, %s %d: not everything came home: %v", undoing, call, at, got)
+			}
+			for _, e := range litter(t, g) {
+				t.Errorf("undoing %v, %s %d: %s was left lying", undoing, call, at, e)
+			}
+			f.Close()
+			g.Close()
+		}
+		if t.Logf("undoing %v: ended at %d calls, %d of them in the middle", undoing, ended, cut); cut < 20 {
+			t.Error("so few came in the middle that this proves little")
+		}
+	}
+}
+
+// litter is what lies beside the logs and is none.
+func litter(t *testing.T, f *Folder) (out []string) {
+	es, err := os.ReadDir(f.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if n := e.Name(); n != "lock" && n != spare && !strings.HasSuffix(n, logEnd) && !strings.HasSuffix(n, leftEnd) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// TestADiskThatIsFull needs a small disk of its own, which TIDY_SMALL_DISK
+// names. Nothing moves when it could not be written down, and what was moved
+// before the disk was full still comes back.
+func TestADiskThatIsFull(t *testing.T) {
+	disk := os.Getenv("TIDY_SMALL_DISK")
+	if disk == "" {
+		t.Skip("TIDY_SMALL_DISK is not set")
+	}
+	dir := filepath.Join(disk, "Downloads")
+	if err := errors.Join(os.RemoveAll(dir), os.RemoveAll(filepath.Join(disk, "log"))); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{"a.jpg": "1", "b.pdf": "2", "c.exe": "3"}
+	for n, s := range names {
+		put(t, dir, n, s, now.Add(-240*time.Hour))
+	}
+	f, err := Open(dir, filepath.Join(disk, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	fill := func() (empty func()) {
+		w, err := os.Create(filepath.Join(disk, "fill"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n := 1 << 20; n > 0; n /= 2 {
+			for err = nil; err == nil; {
+				_, err = w.Write(make([]byte, n))
+			}
+		}
+		t.Logf("full: %v", err)
+		_ = w.Close()
+		return func() {
+			if err := os.Remove(w.Name()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	home := func(what string) {
+		t.Helper()
+		if got := all(t, dir); fmt.Sprint(got) != fmt.Sprint(names) {
+			t.Fatalf("%s: %v", what, got)
+		}
+	}
+	empty := fill()
+	r, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err == nil || r != nil || !isFull(err) {
+		t.Fatalf("on a full disk: %+v %v", r, err)
+	}
+	home("on a full disk")
+	empty()
+	r, err = f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil || r.Count(Moved) != 3 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	empty = fill()
+	r, err = f.Undo(context.Background(), r.ID)
+	if err != nil || r.Count(Back) != 3 {
+		t.Fatalf("on a full disk nothing comes back: %+v %v", r, err)
+	}
+	home("put back on a full disk")
+	empty()
+}
+
+// TestAFullDiskAfterAPowerCut cannot write down where the files of the last
+// time are. Whoever wants them back is told so, and not that all are back.
+func TestAFullDiskAfterAPowerCut(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	lines := 0
+	f.step = func(what string) error {
+		if what == "write a line" {
+			if lines++; lines > 2 { // the folder, the first file, and not the second
+				return errPower
+			}
+		}
+		return nil
+	}
+	r, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err == nil || r.Count(Moved) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	f.step = func(what string) error {
+		if what == "write a line" {
+			return errors.New("the disk is full")
+		}
+		return nil
+	}
+	if r, err := f.Undo(context.Background(), r.ID); err == nil {
+		t.Errorf("it says it put back %d: %+v", r.Count(Back), r)
+	}
+	f.step = nil
+	allBack(t, f)
+	if got := all(t, dir); got["a.jpg"] != "1" || got["b.jpg"] != "2" || files(t, dir) != 2 {
+		t.Fatal(got)
+	}
+}
+
+// TestAYearOfLogs has a time for every evening, each with thousands of files
+// nobody could tell. They are read at each start and after each sorting.
+func TestAYearOfLogs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a year of logs is made for this")
+	}
+	f, _ := desk(t, nil)
+	p := Plan{Dir: f.dir, At: now}
+	for i := range 3000 {
+		p.Left = append(p.Left, Left{fmt.Sprintf("some file with a usual name %d.xyz", i), Unknown})
+	}
+	for i := range 5 {
+		p.Moves = append(p.Moves, Move{From: fmt.Sprint("a", i), To: fmt.Sprint("Pictures/a", i), Rule: "x", Why: "x", Mod: now})
+	}
+	last := ""
+	for i := range 365 {
+		r, w, err := f.begin(p, "evening", i+1, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(f.add(r, w, line{Is: string(Moved), N: 1}), f.end(r, w), w.Close()); err != nil {
+			t.Fatal(err)
+		}
+		last = r.ID
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	runs, err := f.Runs()
+	took := time.Since(start)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	kept := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 10
+	if t.Logf("%v, %d KB kept", took, kept); err != nil || len(runs) != 365 || took > 15*time.Second || kept > 10<<10 {
+		t.Errorf("%d runs in %v with %d KB: %v", len(runs), took, kept, err)
+	}
+	if left := f.Left(last); runs[0].ID != last || len(left) != 3000 || left[7] != p.Left[7] {
+		t.Errorf("%d files stayed the last time", len(left))
+	}
+	if n, _ := filepath.Glob(filepath.Join(f.log, "*"+leftEnd)); len(n) != keptLeft {
+		t.Errorf("what stayed is kept of %d times", len(n))
+	}
+	runtime.KeepAlive(runs)
 }
 
 // TestThePowerGoesAgainWhileItMends cuts at every step, and then cuts the
@@ -767,6 +1013,56 @@ func TestAFolderNobodyMayWriteIn(t *testing.T) {
 	allBack(t, f)
 	if got := all(t, dir); got["a.jpg"] != "1" || got["b.exe"] != "2" || got["Pictures/old.jpg"] != "0" {
 		t.Fatal(got)
+	}
+}
+
+// TestAlmostTheSame are files that are equally large and begin alike, and are
+// the same to the last letter or are not.
+func TestAlmostTheSame(t *testing.T) {
+	long := strings.Repeat("sound", beginning/5+1000)
+	f, _ := desk(t, map[string]string{"one.wav": long + "1", "two.wav": long + "2", "three.wav": long + "1", "four.wav": "4" + long, "five.wav": "5" + long})
+	p := look(t, f)
+	n := 0
+	for _, m := range p.Moves {
+		if m.Rule == "Copies" {
+			n++
+			if m.From != "three.wav" && m.From != "one.wav" {
+				t.Errorf("%+v", m)
+			}
+		}
+	}
+	if n != 1 || len(p.Moves) != 5 {
+		t.Errorf("%d are taken for copies: %+v", n, p.Moves)
+	}
+}
+
+// TestWhatBelongsTogether keeps a program beside what it was unpacked with, and
+// the parts of one large packed file in one place.
+func TestWhatBelongsTogether(t *testing.T) {
+	f, _ := desk(t, map[string]string{"tool.exe": "1", "core.dll": "2", "film.zip": "3", "film.z01": "4", "film.z02": "5", "old.rar": "6", "old.r00": "7", "big.7z.001": "8", "big.7z.002": "9",
+		"draft.v10": "10", "count.000": "11", "year.2024": "12"})
+	p := look(t, f)
+	for name, want := range map[string]string{"tool.exe": "stays: a part of it may lie beside it, so they stay together", "core.dll": "stays: " + Unknown,
+		"film.zip": "Packed files/film.zip", "film.z01": "Packed files/film.z01", "film.z02": "Packed files/film.z02", "old.rar": "Packed files/old.rar", "old.r00": "Packed files/old.r00",
+		"big.7z.001": "Packed files/big.7z.001", "big.7z.002": "Packed files/big.7z.002", "draft.v10": "stays: " + Unknown, "count.000": "stays: " + Unknown, "year.2024": "stays: " + Unknown} {
+		if got := where(p, name); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+}
+
+// TestAProjectIsLeftAlone is a folder with one of the rules' names that
+// somebody keeps a project in.
+func TestAProjectIsLeftAlone(t *testing.T) {
+	f, dir := desk(t, map[string]string{"setup.exe": "1", "Programs/main.go": "2", "Programs/.git/HEAD": "ref"})
+	if got := where(look(t, f), "setup.exe"); !strings.Contains(got, "is somebody's project") {
+		t.Error(got)
+	}
+	if _, err := f.Put(look(t, f), "setup.exe", "Programs"); err == nil {
+		t.Error("it can be put there by hand")
+	}
+	if got := all(t, dir); len(got) != 3 {
+		t.Error(got)
 	}
 }
 

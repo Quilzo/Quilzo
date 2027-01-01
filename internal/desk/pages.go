@@ -785,18 +785,17 @@ func (d *Desk) turn(t turn, last bool) turnView {
 		v.Offer = t.Card == "done" && last && !d.set.Auto && v.Done.Put > 0
 		if t.Card == "done" {
 			why := map[string][]string{}
-			for _, l := range r.Left {
+			left := d.leftBy(r.ID)
+			for _, l := range left {
 				if why[l.Why] = append(why[l.Why], l.Name); l.Why == tidy.Unknown {
 					v.Done.Unknown++
 				}
 			}
-			v.Done.Left, v.Done.LeftN = d.whys(why, "left"+r.ID), len(r.Left)
+			v.Done.Left, v.Done.LeftN = d.whys(why, "left"+r.ID), len(left)
 		}
 	case "canback":
-		if len(d.order) > 0 {
-			if r := d.runs[d.order[0]]; r.Count(tidy.Moved) > 0 {
-				v.Back = d.run(r, 0)
-			}
+		if r := d.lastMoved(); r != nil && r.Count(tidy.Moved) > 0 {
+			v.Back = d.run(r, 0)
 		}
 	case "found":
 		for _, name := range t.Found {
@@ -811,6 +810,17 @@ func (d *Desk) turn(t turn, last bool) turnView {
 		}
 	}
 	return v
+}
+
+// leftBy are the files a run left where they were. They are read once, since
+// the page is drawn again and again.
+func (d *Desk) leftBy(run string) []tidy.Left {
+	left, ok := d.left[run]
+	if !ok && d.folder != nil {
+		left = d.folder.Left(run)
+		d.left[run] = left
+	}
+	return left
 }
 
 func (d *Desk) working() *workView {
@@ -964,7 +974,7 @@ func (d *Desk) unsureView() *unsureView {
 		return v
 	}
 	v.Name = p.asked[p.at]
-	v.Icon, v.Kind = iconFor(v.Name), "a "+tidy.Kind(v.Name)
+	v.Icon, v.Kind = iconFor(v.Name), tidy.KindInWords(tidy.Kind(v.Name))
 	if tidy.Kind(v.Name) == tidy.Other {
 		v.Kind = "a file"
 	}
@@ -990,7 +1000,13 @@ func (d *Desk) ruleViews() []ruleView {
 		v := ruleView{Name: r.Name, Title: strings.NewReplacer("/{year}", "", "/{month}", "", "/", " › ").Replace(r.Name), To: strings.NewReplacer("/{year}", ", a folder for each year", "/", " › ").Replace(r.To),
 			Icon: d.iconOf(strings.Split(r.To, "/")[0]), Called: r.Called, Says: r.Says, On: on, Own: own}
 		if len(r.Called) == 0 && len(r.Says) == 0 {
-			v.Kinds = "Every " + strings.Join(r.Kinds, " and ") + " that is nothing else."
+			for i, k := range r.Kinds {
+				if i > 0 {
+					v.Kinds += ", or "
+				}
+				v.Kinds += tidy.KindInWords(k)
+			}
+			v.Kinds = "Any file that is " + v.Kinds + " and fits no other rule."
 		}
 		out = append(out, v)
 	}

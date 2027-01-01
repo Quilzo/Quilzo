@@ -277,7 +277,7 @@ func init() {
 		Document: "pdf doc docx odt rtf txt md pages epub mobi azw3 xps djvu tex",
 		Table:    "xls xlsx xlsm ods csv tsv numbers",
 		Slides:   "ppt pptx pps ppsx odp key",
-		Packed:   "zip 7z rar tar gz tgz bz2 xz zst cab iso img",
+		Packed:   "zip 7z rar tar gz tgz bz2 xz zst iso img",
 		Program:  "exe msi msix msixbundle appx appxbundle bat cmd ps1 apk dmg pkg deb rpm appimage jar",
 		Code:     "html htm css js ts json xml yaml yml toml py go rs java c cpp h cs php rb sh sql ipynb log",
 	} {
@@ -289,11 +289,21 @@ func init() {
 
 // Kind is what kind of file a name says it is.
 func Kind(name string) string {
-	if k, ok := ends[ending(name)]; ok {
+	end := ending(name)
+	if k, ok := ends[end]; ok {
 		return k
+	}
+	// The parts of one large packed file: .z01, .r00, .001. None can be
+	// opened without the others, so they go where those go.
+	if len(end) == 3 && strings.Trim(end[1:], "0123456789") == "" && (strings.ContainsRune("zr", rune(end[0])) || end[0] == '0' && end != "000") {
+		return Packed
 	}
 	return Other
 }
+
+// needed are the endings of files a program may need beside it: somebody
+// unpacked one right here, and it does not start without them.
+var needed = map[string]bool{"dll": true, "cab": true}
 
 func ending(name string) string {
 	return strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))

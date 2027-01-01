@@ -92,11 +92,12 @@ type Desk struct {
 	talk    talk
 	last    int // the number given to a turn last; none is given twice
 	runs    map[string]*tidy.Run
-	order   []string       // the runs, newest first
-	wrote   string         // the logs of the runs as they were read last
-	unread  bool           // the log of a run could not be read
-	rows    map[string]int // more rows of a list, asked for by name
-	since   int            // the first turn that tells of what was pressed on another page
+	order   []string               // the runs, newest first
+	left    map[string][]tidy.Left // what runs shown in the talk let lie
+	wrote   string                 // the logs of the runs as they were read last
+	unread  bool                   // the log of a run could not be read
+	rows    map[string]int         // more rows of a list, asked for by name
+	since   int                    // the first turn that tells of what was pressed on another page
 	plan    *plan
 	work    *work
 	idle    sync.WaitGroup
@@ -152,7 +153,7 @@ func New(o Options) (*Desk, error) {
 	if o.Name == "" {
 		o.Name = filepath.Base(o.Folder)
 	}
-	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}, rows: map[string]int{}}
+	d := &Desk{o: o, key: rand.Text(), changed: make(chan struct{}), runs: map[string]*tidy.Run{}, left: map[string][]tidy.Left{}, rows: map[string]int{}}
 	// Settings nobody can read are put beside, and the first ones, which ask
 	// before anything moves, are used: a few switches are not worth a
 	// program that does not start.
@@ -446,7 +447,7 @@ func opening(s string) string {
 // do makes the moves the person said yes to. The lock is held.
 func (d *Desk) do() {
 	switch {
-	case d.plan == nil:
+	case d.plan == nil, len(d.plan.base.Moves) == 0: // a yes to nothing: something may have come since
 		d.look(false, nil)
 		return
 	case d.set.Off:
