@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -385,21 +386,42 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 	s.audit("content.save", pageResource(name), map[string]string{"by": p.Name, "commit": shortHash(now), "message": "add the page"})
 	if r.PostFormValue("menu") == "1" {
 		if err := s.inMenu(p, name, title, pages); err != nil {
-			no("The page is made. It could not be put in the menu: " + err.Error())
+			no("The page is made. " + plainOr(err, "It could not be put in the menu. Put it in yourself, under Menus."))
 			return
 		}
 	}
 	http.Redirect(w, r, "/change?page="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
-// inMenu puts a page at the end of the menu at the top.
+// menuTries is how often a menu that somebody else changed meanwhile is read
+// again and changed once more.
+const menuTries = 40
+
+// inMenu puts a page at the end of the menu at the top. A menu changed in
+// another window in the same moment is no reason not to: the page was made,
+// and was missing from the menu.
 func (s *Server) inMenu(p principal, name, label string, pages map[string]any) error {
 	if s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
 		return errors.New("there is no menu here")
 	}
+	var err error
+	for try := range menuTries {
+		if err = s.inMenuOnce(p, name, label, pages); !errors.Is(err, atomicfile.ErrChanged) {
+			return err
+		}
+		time.Sleep(time.Duration(try) * time.Millisecond)
+	}
+	return err
+}
+
+func (s *Server) inMenuOnce(p principal, name, label string, pages map[string]any) error {
 	set, err := s.Structure.Menus()
 	if err != nil {
 		return err
+	}
+	// Read after the menu: what is in it may be a page that was made since.
+	if now := site.PagesOf(s.Store, site.RefDraft); now != nil {
+		pages = now
 	}
 	const top = "main"
 	m, ok := set.Get(top)
@@ -413,8 +435,11 @@ func (s *Server) inMenu(p principal, name, label string, pages map[string]any) e
 	for _, it := range m.Items {
 		order = max(order, it.Order+1)
 	}
+	// A line that leads nowhere already is told of when it is published, and
+	// keeps no other page out.
+	broken := m.Validate(pages) != nil
 	m.Items = append(m.Items, menu.Item{ID: nextID(m), Label: label, Kind: menu.Page, Target: name, Order: order})
-	if err := m.Validate(pages); err != nil {
+	if err := m.Validate(pages); err != nil && !broken {
 		return err
 	}
 	if err := s.Structure.SaveMenus(set); err != nil {
@@ -604,6 +629,9 @@ type deskVersion struct {
 	at               time.Time
 }
 
+// unreadList is said when what was published cannot be listed.
+const unreadList = "The list of what you published could not be read. Close Quilzo and open it again: what is broken is mended then, where it can be."
+
 // deskHistory lists what was published, the newest first. The team's history
 // lists every save, and the last thirty of those can be one afternoon's: what
 // was public before that afternoon was not in it to go back to.
@@ -615,7 +643,7 @@ func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal
 		data["Error"] = e
 	}
 	if err != nil {
-		data["Error"] = "The list of what you published could not be read: " + err.Error()
+		data["Error"] = plainOr(err, unreadList)
 	}
 	// When each became public, and not when it was last worked on: somebody
 	// who publishes on Friday what they wrote on Monday looks for Friday.
@@ -630,7 +658,7 @@ func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal
 	var all []deskVersion
 	if s.AsItWas != nil {
 		if all, err = s.wholeVersions(pubs, since, live); err != nil {
-			data["Error"] = "The list of what you published could not be read: " + err.Error()
+			data["Error"] = plainOr(err, unreadList)
 		}
 		data["Whole"] = true
 		data["Apart"] = len(all) > 0 && !slices.ContainsFunc(all, func(v deskVersion) bool { return v.Live || v.Yours })

@@ -263,6 +263,7 @@ func serveAdmin(root string, run adminRun) error {
 	// no end (scim.Handler.SyncRefused).
 	if run.desk != nil {
 		srv.Desk, srv.SCIM, srv.Signals = run.desk.Desk, nil, nil
+		writable(run.templates)
 	} else if err := scimHandler(root).SyncRefused(time.Now()); err != nil {
 		fmt.Fprintf(os.Stderr, "  %sprovisioning: %v%s\n", noteYellow, err, noteReset)
 	}
@@ -1303,6 +1304,8 @@ func serveAdmin(root string, run adminRun) error {
 	// admin on every interface was opened by name its log said to open
 	// http://localhost:8080, which nothing publishes.
 	if run.desk != nil {
+		// It has read them all by now.
+		go keepGood(root)
 		return serveDesk(run.desk, httpSrv, srv)
 	}
 	browse, renamed := adminAddress(run.addr)
