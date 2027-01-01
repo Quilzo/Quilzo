@@ -74,6 +74,12 @@ func TestPagesGoOnlineAndOnlyWhatChangedGoesAgain(t *testing.T) {
 	if s.Sent != 9 || !s.Scripts["bakery"].Open || on.Version != "v0" || on.Build == "" {
 		t.Errorf("%d files went, open %v, %+v", s.Sent, s.Scripts["bakery"].Open, on)
 	}
+	// Somebody who types the address without https is kept on it from then on.
+	for _, rule := range []string{"\n  Strict-Transport-Security: max-age=31536000\n", "\n  Content-Security-Policy: upgrade-insecure-requests\n", "\n  X-Content-Type-Options: nosniff\n"} {
+		if got := s.Scripts["bakery"].Headers; !strings.Contains(got, rule) {
+			t.Errorf("no %q in the rules:\n%s", rule, got)
+		}
+	}
 	if last := told[len(told)-2]; !strings.HasPrefix(last, PagesOpening) || told[len(told)-1] != PagesLooking+" 0 0" {
 		t.Errorf("it said %q", told)
 	}

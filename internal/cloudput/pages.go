@@ -243,6 +243,13 @@ func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there
 	return false, nil
 }
 
+// overTLS keeps visitors on https. Cloudflare answers http as well, and a host
+// of files cannot send anybody on. So whoever comes that way gets what the page
+// is made of over https, hears there that this address is https from now on,
+// and stays on it with the first link or form.
+const overTLS = "  Strict-Transport-Security: max-age=31536000\n" +
+	"  Content-Security-Policy: upgrade-insecure-requests\n"
+
 // PutPages puts the set online, in the place of the one before. say is told
 // what is being done and how much of it is. With ErrSlow it is online and was
 // not seen yet, and with ErrShut it is there and its address may not open.
@@ -275,7 +282,7 @@ func (c *Cloudflare) PutPages(ctx context.Context, p Pages, say func(what string
 		"assets": map[string]any{"jwt": done, "config": map[string]string{
 			// /about is answered from about/index.html as it is, with no detour.
 			"html_handling": "drop-trailing-slash", "not_found_handling": "404-page",
-			"_headers": p.Headers + "/*\n  " + BuildHeader + ": " + build + "\n", "_redirects": p.Redirects}},
+			"_headers": p.Headers + "/*\n" + overTLS + "  " + BuildHeader + ": " + build + "\n", "_redirects": p.Redirects}},
 	})
 	if err != nil {
 		return Online{}, err
