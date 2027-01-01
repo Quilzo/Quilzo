@@ -626,6 +626,23 @@ func TestWhatCloudflareRefusesIsSaidPlainly(t *testing.T) {
 	}
 }
 
+// As the real Cloudflare answers, tried on 1 January 2027: a key that ended is
+// told 403 as well, and so is one that may not do a thing.
+func TestAnEndedKeyIsNotOneThatMayNot(t *testing.T) {
+	for _, c := range []struct {
+		status, code int
+		ended        bool
+	}{{403, 9109, true}, {401, 10000, true}, {400, 6003, true}, {401, 1000, true}, {403, 0, false}, {403, 10000, false}, {404, 10007, false}, {500, 0, false}} {
+		if p := (&Problem{Status: c.status, Code: c.code}); p.KeyEnded() != c.ended {
+			t.Errorf("%d with code %d: ended %v", c.status, c.code, p.KeyEnded())
+		}
+	}
+	p := &Problem{Status: 403, Said: "No access to the specified resource.", At: "PUT " + asked("/accounts/0123456789abcdef0123456789abcdef/workers/scripts/my-shop?x=y")}
+	if p.Exactly() != "PUT /workers/scripts/my-shop: 403, code 0. No access to the specified resource." {
+		t.Error(p.Exactly())
+	}
+}
+
 func TestAnOfficeThatNeverAnswersIsGivenUp(t *testing.T) {
 	n := 0
 	err := again(t.Context(), 1500*time.Millisecond, func() error { n++; return notYet{errors.New("it answered 404")} })

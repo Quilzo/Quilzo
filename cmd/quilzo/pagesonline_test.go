@@ -383,6 +383,54 @@ func TestWhatWasCutOffIsKnownTheNextTime(t *testing.T) {
 	}
 }
 
+// Somebody may be let into an account and not be allowed to make anything
+// there. They are told that, and the record says at which step.
+func TestAnAccountThatAllowsNothingNewIsSaid(t *testing.T) {
+	o, sky, root := onDesk(t)
+	by := admin.Actor{Name: "me", Role: "admin"}
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
+		t.Fatal(err)
+	}
+	homeIs(t, root, "First words")
+	sky.Editor = true
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); !strings.Contains(run.Problem, "does not allow this") || strings.Contains(run.Problem, "connect it again") {
+		t.Errorf("not allowed: %q", run.Problem)
+	}
+	if n := isNow(t, o); n.Site != "" || n.Unsure || len(sky.Scripts) != 0 {
+		t.Errorf("something is there: %+v", n)
+	}
+	evs, err := audit.Read(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := evs[len(evs)-1].Detail["reason"]; !strings.Contains(why, "POST /workers/scripts/my-shop/assets-upload-session: 403, code 0. No access to the specified resource.") {
+		t.Errorf("the record says %q", why)
+	}
+	// What is there already may be changed, and not taken away.
+	sky.Editor = false
+	goes(t, o, "my-shop", by)
+	over(t, o)
+	sky.Editor = true
+	homeIs(t, root, "Second words")
+	goes(t, o, "", by)
+	if run := over(t, o); run.Problem != "" {
+		t.Errorf("a change: %q", run.Problem)
+	}
+	if err := o.down(by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); !strings.Contains(run.Problem, "does not allow this") || isNow(t, o).Site == "" {
+		t.Errorf("taken down by somebody who may not: %+v", run)
+	}
+	// A key that ended is another thing.
+	sky.Editor, sky.Key = false, "another-key"
+	goes(t, o, "", by)
+	if run := over(t, o); run.Problem == "" || strings.Contains(run.Problem, "does not allow this") {
+		t.Errorf("an ended key: %q", run.Problem)
+	}
+}
+
 // Whatever Cloudflare refuses did not happen, and is not left as a doubt.
 func TestARefusalLeavesNoDoubt(t *testing.T) {
 	o, sky, root := onDesk(t)
@@ -412,7 +460,7 @@ func TestARefusalLeavesNoDoubt(t *testing.T) {
 	homeIs(t, root, "Second words")
 	refuse(http.MethodPut, "/my-shop", 403)
 	goes(t, o, "", by)
-	if run := over(t, o); !strings.Contains(run.Problem, "Disconnect Cloudflare below") {
+	if run := over(t, o); !strings.Contains(run.Problem, "Or disconnect Cloudflare below") {
 		t.Errorf("not allowed: %+v", run)
 	}
 	if n := isNow(t, o); n.Site == "" || n.Unsure || !n.Changed {
