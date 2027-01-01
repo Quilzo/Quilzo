@@ -22,6 +22,9 @@ type Home interface {
 	// has that begin or end.
 	Evenings() bool
 	SetEvenings(on bool) error
+	// Clears says whether what Quilzo keeps for itself is deleted when it is
+	// taken away, as Windows does with a program from the Microsoft Store.
+	Clears() bool
 	// Leave has all of it taken away again, once the person has said yes to
 	// the computer, which asks.
 	Leave() error

@@ -88,7 +88,7 @@ func (s *webs) Made() (there bool, name string) {
 // comes first, and says what is wrong where something is: to find the studio
 // and to see that it is the right one takes a while on an old computer.
 func (s *webs) Open(path string) error {
-	w, err := s.app.Open(window.Options{ID: "web", Title: "Your web app", Group: "desk", Width: 1280, Height: 860, Local: true,
+	w, err := s.app.Open(window.Options{ID: "web", Title: "Your web app", Group: "desk", Entry: winshell.Package(), Width: 1280, Height: 860, Local: true,
 		Handler: s.pages, Path: desk.Coming, Wait: "Opening your web app…", Light: desk.Light, Dark: desk.Dark,
 		Outside: func(u string) { _ = desk.Computer{}.Open(u) }, Downloads: s.downloads, Saved: s.saved,
 		Back: s.back, Lost: s.lost, Closed: s.look})
