@@ -21,7 +21,22 @@ Add-Type -ReferencedAssemblies System.Drawing @'
 using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
 [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IPictures { void GetImage(Size size, int how, out IntPtr bitmap); }
+[ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IKept { void Count(out uint n); void At(uint i, out Key key); void Get(ref Key key, out Held held); }
+public struct Key { public Guid Set; public uint Id; }
+public struct Held { public ushort Kind, A, B, C; public IntPtr Text, Other; }
 public static class Entry {
+  [DllImport("shell32.dll", PreserveSig = false)]
+  static extern void SHGetPropertyStoreForWindow(IntPtr window, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, out IKept kept);
+  // Of is the entry of the Start menu that a window's place in the taskbar
+  // belongs to.
+  public static string Of(IntPtr window) {
+    IKept kept; Held held;
+    SHGetPropertyStoreForWindow(window, typeof(IKept).GUID, out kept);
+    var key = new Key { Set = new Guid("9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3"), Id = 5 };
+    kept.Get(ref key, out held);
+    return held.Kind == 31 ? Marshal.PtrToStringUni(held.Text) : "";
+  }
   [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
   static extern void SHCreateItemFromParsingName(string name, IntPtr none, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, out IPictures item);
   // Icon is what Windows draws for an entry of the Start menu, without a plate.
@@ -125,6 +140,10 @@ function Bill([string]$name) { # as one that came three months ago
     $f = Get-Item $at
     $f.CreationTime = $f.LastWriteTime = (Get-Date).AddDays(-90)
 }
+function Sign([string]$file) {
+    $null = & $signer sign /fd SHA256 /sha1 $cert.Thumbprint $file
+    Check ($LASTEXITCODE -eq 0) 'it is signed, for this machine alone'
+}
 function Sorted([string]$name) { Get-ChildItem $downloads -Recurse -File -Filter "$name.txt" | Where-Object { $_.DirectoryName -ne $downloads } }
 $evening = 'Quilzo, each evening'
 function Planned { Get-ScheduledTask -TaskPath '\' -TaskName $evening -ErrorAction SilentlyContinue }
@@ -177,13 +196,12 @@ try {
     }
 
     # The Store signs it with its own certificate; here one is made.
-    $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+    $signer = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty FullName
     $cert = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
         -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
     $null = Export-Certificate -Cert $cert -FilePath (Join-Path $work 'test.cer')
     $null = Import-Certificate -FilePath (Join-Path $work 'test.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople'
-    $null = & $kit.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $bundle
-    Check ($LASTEXITCODE -eq 0) 'it is signed, for this machine alone'
+    Sign $bundle
 
     # As on a PC that never had Quilzo.
     $kept = Join-Path $env:LOCALAPPDATA 'Quilzo'          # its own folder, as it calls it
@@ -247,6 +265,10 @@ try {
     Check ($studio.Path -eq (Join-Path $got.InstallLocation 'quilzo-studio.exe')) 'from the package'
     Check ([Belongs]::To($studio.Id) -eq $got.PackageFullName) 'and as the package, so the two see the same folders'
     $web = Await 'its page is in a window' 60 { Shown '* ? Quilzo' }
+    foreach ($one in $w, $web) {
+        $of = [Entry]::Of($one.Current.NativeWindowHandle)
+        Check ($of -eq $entries[0].AppID) "in the taskbar '$($one.Current.Name)' is the Quilzo of the Start menu: $of"
+    }
     Reads $web 'What would you like to make?'
     $ports = @(Get-NetTCPConnection -OwningProcess $studio.Id -State Listen)
     Check ($ports.Count -eq 2 -and -not ($ports | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' })) "it answers this PC alone, at $($ports.LocalPort -join ' and ')"
@@ -268,6 +290,7 @@ try {
     Check (-not (Sorted 'Invoice 1')) 'as long as it has to ask, nothing moves by itself'
     Press $w 'Downloads*'
     $null = Await 'the page of the sorter is there' 20 { Shown 'Downloads ? Quilzo' }
+    Reads $w 'my list for putting files back and the connection to Cloudflare are deleted with it'
     Press $w 'Ask me before files are moved'
     Reads $w 'It puts files away at once'
     Press $w 'Each evening at 7'
@@ -291,7 +314,25 @@ try {
     Check ($how.LastTaskResult -eq 0) 'Windows says it went well'
     Check (((Ends) - (Get-Date)).TotalDays -gt 59) "the run moved the end on, to $((Ends).ToString('d MMMM yyyy'))"
 
-    Write-Host '--- it is taken away'
+    Write-Host '--- a newer version, as the Store brings it'
+    $newer = "$($n[0]).$($n[1]).$([int]$n[2] + 1)"
+    & (Join-Path $PSScriptRoot 'store.ps1') -Zips $Bin -Version "v$newer" -Out (Join-Path $work 'newer')
+    Sign (Join-Path $work "newer\Quilzo-$newer.msixbundle")
+    Add-AppxPackage (Join-Path $work "newer\Quilzo-$newer.msixbundle")
+    $before, $got = $got, (Get-AppxPackage $env:STORE_NAME)
+    Check ([version]$got.Version -gt [version]$before.Version -and $got.InstallLocation -ne $before.InstallLocation) "it takes the place of the other, as $($got.PackageFullName)"
+    Bill 'Invoice 3'
+    Start-ScheduledTask -TaskPath '\' -TaskName $evening
+    $null = Await 'the evening and the settings of the one before go on' 60 { Sorted 'Invoice 3' }
+    $null = Await 'and it ends' 60 { (Planned).State -ne 'Running' }
+
+    Write-Host '--- it is taken away, while it is open'
+    Start-Process "shell:AppsFolder\$($entries[0].AppID)"
+    $w = Await 'its window is open' 40 { Shown 'Quilzo' }
+    Press $w 'Open my web app'
+    $null = Await 'and the studio runs' 60 { Get-Process quilzo-studio -ErrorAction SilentlyContinue }
+    $web = Await 'in its window' 60 { Shown '* ? Quilzo' }
+    Reads $web 'Look at it and change it'
     Remove-AppxPackage $got.PackageFullName
     Check (-not (Get-AppxPackage $env:STORE_NAME)) 'Windows takes it away'
     Check (-not (Test-Path (Split-Path (Split-Path (Split-Path $private))))) 'with what it kept for itself: its talks, what it needs to put files back, the connection to Cloudflare'

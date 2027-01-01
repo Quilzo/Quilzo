@@ -39,10 +39,17 @@ $scanner = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*
 if ($scanner) {
     & $scanner.FullName -SignatureUpdate | Select-Object -Last 2
     foreach ($f in $in, (Join-Path $Bin "quilzo-windows-$arch.zip")) {
-        $said = & $scanner.FullName -Scan -ScanType 3 -File $f -DisableRemediation
-        $code = $LASTEXITCODE
-        $said | Select-Object -Last 4
-        if ($code -eq 2) { throw "Windows' scanner found something in $f" }
+        foreach ($i in 1..3) {
+            $said = & $scanner.FullName -Scan -ScanType 3 -File $f -DisableRemediation | Out-String
+            $code = $LASTEXITCODE
+            # It ends with 2 as well when it could not look, and says so.
+            $not = $code -eq 2 -and $said -match 'Failed with hr' -and $said -notmatch 'threat'
+            if (-not $not) { break }
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            Start-Sleep 10
+        }
+        Write-Host $said.Trim()
+        if ($code -eq 2 -and -not $not) { throw "Windows' scanner found something in $f" }
         Write-Host $(if ($code -eq 0) { "ok: Windows' scanner finds nothing in $(Split-Path -Leaf $f)" } else { "Windows' scanner did not look at $(Split-Path -Leaf $f): $code" })
     }
 } else { Write-Host "Windows' scanner is not on this machine" }
