@@ -85,6 +85,10 @@ func (fl Field) accepts() []string {
 	return fl.Accept
 }
 
+// Takings is the kinds a file field takes, for whoever asks somewhere else
+// whether a file is one of them.
+func (fl Field) Takings() []string { return slices.Clone(fl.accepts()) }
+
 // HasFiles reports whether a form takes a file, so is sent as
 // multipart/form-data.
 func (f *Form) HasFiles() bool {

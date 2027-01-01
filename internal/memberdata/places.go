@@ -97,13 +97,22 @@ func (c *Collection) validatePlaces() error {
 }
 
 // spot is what a record's place is counted with: what it says in each field
-// of Per, however it was spaced or capitalised.
+// of Per, however it was spaced or capitalised, each on a line of its own.
 func (p *Places) spot(r Record) string {
-	var b strings.Builder
-	for _, f := range p.Per {
-		b.WriteString(strings.ToLower(strings.Join(strings.Fields(r.Values[f]), " ")) + "\x00")
+	says := make([]string, len(p.Per))
+	for i, f := range p.Per {
+		says[i] = strings.ToLower(strings.Join(strings.Fields(r.Values[f]), " "))
 	}
-	return b.String()
+	return strings.Join(says, "\n")
+}
+
+// Counts is where a record takes places, in a word that is the same for all
+// that share them, and how many it takes: none where there is no limit.
+func (c *Collection) Counts(r Record) (spot string, takes int) {
+	if c.Places == nil {
+		return "", 0
+	}
+	return c.Places.spot(r), c.Places.takes(r)
 }
 
 // takes is how many places a record takes. One that says no whole number
@@ -136,17 +145,28 @@ func (p *Places) taken(recs []Record, except string) map[string]int {
 	return out
 }
 
+// whole refuses a record that says how many places it takes in something else
+// than a whole number. Less than one, or a part of one, would give back a place
+// somebody else has, or take none; and more than any room holds would be taken
+// for a slip, and counted as one.
+func (c *Collection) whole(r Record) error {
+	p := c.Places
+	if p.Of == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(r.Values[p.Of])); err != nil || n < 1 || n > MaxPlaces {
+		fl, _ := c.Field(p.Of)
+		return fmt.Errorf("“%s” is a whole number here, 1 or more", strings.TrimSpace(fl.Label))
+	}
+	return nil
+}
+
 // fits reports whether there is room for r beside what is taken.
 func (c *Collection) fits(taken map[string]int, r Record) error {
-	p := c.Places
-	if p.Of != "" {
-		// Less than one, or a part of one, would give back a place somebody
-		// else has, or take none.
-		if n, err := strconv.Atoi(strings.TrimSpace(r.Values[p.Of])); err != nil || n < 1 {
-			fl, _ := c.Field(p.Of)
-			return fmt.Errorf("“%s” is a whole number here, 1 or more", strings.TrimSpace(fl.Label))
-		}
+	if err := c.whole(r); err != nil {
+		return err
 	}
+	p := c.Places
 	asks := p.takes(r)
 	left := p.Most - taken[p.spot(r)]
 	if asks <= left || asks == 0 {
@@ -168,9 +188,11 @@ func (s *Store) checkPlace(c *Collection, r Record, had *Record) error {
 	if p == nil {
 		return nil
 	}
-	stays := had != nil && p.spot(*had) == p.spot(r) && p.takes(r) <= p.takes(*had)
-	if stays && (p.Of == "" || r.Values[p.Of] == had.Values[p.Of]) {
-		return nil
+	if had != nil && p.spot(*had) == p.spot(r) && p.takes(r) <= p.takes(*had) {
+		if p.Of == "" || r.Values[p.Of] == had.Values[p.Of] {
+			return nil
+		}
+		return c.whole(r)
 	}
 	// One that cannot be read says nothing about where it is. It is
 	// reported wherever records are listed, and stops nobody here.
@@ -178,9 +200,5 @@ func (s *Store) checkPlace(c *Collection, r Record, had *Record) error {
 	if err != nil {
 		return err
 	}
-	taken := p.taken(recs, r.ID)
-	if stays {
-		delete(taken, p.spot(r)) // fewer than before, where they are already
-	}
-	return c.fits(taken, r)
+	return c.fits(p.taken(recs, r.ID), r)
 }

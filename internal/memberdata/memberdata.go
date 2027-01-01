@@ -73,6 +73,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Who is somebody a rule may name.
@@ -393,11 +394,26 @@ func (c *Collection) Decide(allowed []string, values map[string]string) ([]strin
 		named = append(named, name)
 	}
 	sort.Strings(named)
-	sub, err := form.AcceptShare(c.asForm(named), values, "", time.Now())
+	says, err := c.checked(named, values)
 	if err != nil {
 		return nil, nil, err
 	}
-	return named, sub.Values, nil
+	return named, says, nil
+}
+
+// checked holds what somebody wrote for the fields named to what each takes.
+// What turns the text after it round goes first: these are read by other
+// people, and a name or a file that reads as another is how one is fooled.
+func (c *Collection) checked(fields []string, values map[string]string) (map[string]string, error) {
+	plain := maps.Clone(values)
+	for name, v := range plain {
+		switch fl, _ := c.Field(name); fl.Kind {
+		case form.Line, form.Para, form.Email:
+			plain[name] = plaintext.Unturned(v)
+		}
+	}
+	sub, err := form.AcceptShare(c.asForm(fields), plain, "", time.Now())
+	return sub.Values, err
 }
 
 // Set is every collection kept for members.

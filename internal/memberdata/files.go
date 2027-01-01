@@ -68,6 +68,9 @@ type Kept struct {
 	Small  bool `json:"small,omitempty"`
 	Width  int  `json:"width,omitempty"`
 	Height int  `json:"height,omitempty"`
+	// Online is the same file at the letterbox, in a web app whose people
+	// share online (online.go).
+	Online *OnlineFile `json:"online,omitempty"`
 }
 
 // Picture reports whether a browser draws it.
@@ -162,14 +165,14 @@ func (c *Collection) Take(fields []string, sent Sent, had *Record) (Taken, error
 	}
 	now := time.Now()
 	if len(words) > 0 {
-		sub, err := form.AcceptShare(c.asForm(words), values, "", now)
+		says, err := c.checked(words, values)
 		if err != nil {
 			return t, err
 		}
-		if err := c.placed(sub.Values); err != nil {
+		if err := c.placed(says); err != nil {
 			return t, err
 		}
-		t.Fields, t.Values = words, sub.Values
+		t.Fields, t.Values = words, says
 	}
 	var total int64
 	for _, fl := range files {

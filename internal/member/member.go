@@ -83,7 +83,8 @@ type Member struct {
 	// Disabled members cannot sign in, and their sessions end. Set by the
 	// site's staff; a member deletes their own account instead.
 	Disabled bool `json:"disabled,omitempty"`
-	// Passkeys sign the member in. At least one, always.
+	// Passkeys sign the member in. At least one, unless the account was made
+	// where the web app is online (Online): there they are, and not here.
 	Passkeys []webauthn.Credential `json:"passkeys"`
 	// Recovery counts the unused recovery codes; the codes themselves are
 	// kept only as hashes, under recovery/.
@@ -696,6 +697,11 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 	defer done()
+	return s.delete(id)
+}
+
+// delete is Delete, under hold.
+func (s *Store) delete(id string) error {
 	m, err := s.read(id)
 	if errors.Is(err, ErrNotFound) {
 		return err

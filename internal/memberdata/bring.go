@@ -48,11 +48,7 @@ func (c *Collection) Brings() []string {
 // TakeRow checks what a row says for the fields it may fill in, each as its
 // kind, and answers the values to keep.
 func (c *Collection) TakeRow(values map[string]string) (map[string]string, error) {
-	sub, err := form.AcceptShare(c.asForm(c.Brings()), values, "", time.Now())
-	if err != nil {
-		return nil, err
-	}
-	return sub.Values, nil
+	return c.checked(c.Brings(), values)
 }
 
 // Row is a record to bring in: whose it is to be, and what it says, checked

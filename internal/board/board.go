@@ -50,6 +50,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Board is one declared place members may write.
@@ -256,7 +257,7 @@ func (s *Store) now() time.Time {
 // be posted at all.
 //
 // The controls include the ones that turn round the direction of the text
-// after them (see turnsText): "hello \u202egnp.exe" was shown as "hello
+// after them (plaintext.Turns): "hello \u202egnp.exe" was shown as "hello
 // exe.png". And a post with nothing to see is an empty one: zero-width
 // spaces and word joiners were posted, and shown as a blank comment under
 // a member's name. A member's name refuses both already.
@@ -266,7 +267,7 @@ func CleanBody(body string, limit int) (string, error) {
 		if r == '\n' || r == '\t' {
 			return r
 		}
-		if unicode.IsControl(r) || r == ' ' || r == ' ' || turnsText(r) {
+		if unicode.IsControl(r) || r == ' ' || r == ' ' || plaintext.Turns(r) {
 			return -1
 		}
 		return r
@@ -282,16 +283,6 @@ func CleanBody(body string, limit int) (string, error) {
 		return "", fmt.Errorf("that is %d characters; this board takes %d", n, limit)
 	}
 	return body, nil
-}
-
-// turnsText reports the bidirectional controls that open a run of text in
-// a direction of their own, and the ones that close it: embeddings,
-// overrides and isolates. Nobody types them in a comment; a post carries
-// them to make what follows read as something else. The marks that only
-// order the characters beside them (U+200E, U+200F, U+061C) are kept,
-// because Arabic and Hebrew beside Latin and numbers need them.
-func turnsText(r rune) bool {
-	return (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
 }
 
 // invisible reports a character that shows nothing: white space, and what
@@ -491,7 +482,10 @@ func (s *Store) RemoveAuthor(author string) (int, error) {
 
 // -- files ------------------------------------------------------------------
 
-var reID = lazyre.New(`^[0-9a-f]{24}$`)
+// reID is a post's id: 24 letters for one written here, and 32 for one that
+// was written while the web app was online, which the page it was written on
+// named.
+var reID = lazyre.New(`^(?:[0-9a-f]{24}|[0-9a-f]{32})$`)
 
 func randomID() string {
 	b := make([]byte, 12)
