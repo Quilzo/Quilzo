@@ -4,6 +4,24 @@
 // Package pretend is Cloudflare for a rehearsal: it answers as Cloudflare
 // does for what cloudput asks, holds what was sent, and can lose an answer
 // at any step. Nothing in the program has it; tests do.
+//
+//	sky := pretend.New(t)
+//	client := &http.Client{Transport: sky} // for cloudput and letterbox alike
+//
+// A letterbox comes to be by putting one online (cloudput.PutBox), or where a
+// test is not about that, by sky.Put. Either way it answers pages and this
+// computer as the real one does: real_test.go asks both the same. What it
+// keeps is in sky.Box(name), and somebody who writes to it, books and takes
+// back is a Visitor. sky.Now moves its clock, sky.UsedUp ends the free
+// allowance of the day, and sky.Cut breaks the line of any request before it
+// arrives, after it was done, or in the middle of its answer:
+//
+//	sky.Cut = func(r *http.Request) pretend.When {
+//		if r.URL.Path == "/pc" {
+//			return pretend.After
+//		}
+//		return pretend.Never
+//	}
 package pretend
 
 import (
