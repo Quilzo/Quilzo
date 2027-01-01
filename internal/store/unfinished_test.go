@@ -196,3 +196,66 @@ func TestARefThatCannotBeReadIsNotMoved(t *testing.T) {
 		t.Errorf("once it can be read: %v", err)
 	}
 }
+
+// A disk that lost its power can leave the file that says where a ref points
+// empty, or full of zeros, and the last line of its record without an end.
+// The pages are still those it pointed at last, and the record goes on.
+func TestARefThatAPowerCutEmptiedPointsWhereItDid(t *testing.T) {
+	s := newStore(t)
+	var commits []string
+	commit := func(words string) string {
+		blob, err := s.PutBlob(map[string]any{"title": words})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tree, err := s.PutTree(map[string]string{"index": blob})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.PutCommit(Commit{Tree: tree, Message: words, Author: "ana", At: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetRef("draft", c); err != nil {
+			t.Fatal(err)
+		}
+		commits = append(commits, c)
+		return c
+	}
+	commit("one")
+	two := commit("two")
+	file, _ := s.refPath("draft")
+	record, _ := s.refLogPath("draft")
+	for _, left := range []string{"", strings.Repeat("\x00", 64), two[:20]} {
+		if err := os.WriteFile(file, []byte(left), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if at := again(t, s).GetRef("draft"); at != two {
+			t.Errorf("with %q left it points at %q", left, at)
+		}
+	}
+	// Half a line of the record, and then two more moves.
+	f, err := os.OpenFile(record, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(two[:30]); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	commit("three")
+	commit("four")
+	log, err := s.RefLog("draft")
+	if err != nil || len(log) != 4 {
+		t.Fatalf("%d moves are on the record, %v", len(log), err)
+	}
+	for i, e := range log {
+		if e.Commit != commits[i] {
+			t.Errorf("move %d is %s and was %s", i, e.Commit, commits[i])
+		}
+	}
+	// One that never was is still not there, and one with no record is as it is.
+	if at := s.GetRef("live"); at != "" {
+		t.Errorf("live points at %q", at)
+	}
+}

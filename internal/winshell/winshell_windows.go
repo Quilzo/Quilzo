@@ -421,6 +421,20 @@ func Alike(a, b string) bool {
 // lets one be renamed then, but not written over or removed.
 const aside = ".old"
 
+// Patient does something with a file, and again while another program has the
+// file to itself: a virus scanner may keep what is new on the PC for seconds.
+func Patient(do func() error) error {
+	const inUse = syscall.Errno(32)
+	for end := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		if err := do(); err == nil || !errors.Is(err, inUse) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
+// patience is how long such a one is waited for.
+const patience = 20 * time.Second
+
 // Install puts programs into the folder where they stay, from where they lie
 // now, by name. Either all of them are there afterwards or what was there
 // before still is. One that runs is put aside, and goes the next time.
@@ -440,42 +454,57 @@ func Install(dir string, from map[string]string) error {
 		if Same(path, filepath.Join(dir, name)) {
 			continue
 		}
-		b, err := atomicfile.Read(path)
-		if err != nil {
-			return err
-		}
-		if err := atomicfile.Write(filepath.Join(dir, name+coming), b, 0o700); err != nil {
+		if err := Patient(func() error {
+			b, err := atomicfile.Read(path)
+			if err != nil {
+				return err
+			}
+			return atomicfile.Write(filepath.Join(dir, name+coming), b, 0o700)
+		}); err != nil {
 			return err
 		}
 		names = append(names, name)
 	}
 	put := map[string]string{} // what was put aside, by its name
+	var came []string          // what came where nothing was
 	back := func() {
-		for name, old := range put {
+		for _, name := range came {
 			_ = os.Remove(filepath.Join(dir, name))
-			_ = atomicfile.Replace(old, filepath.Join(dir, name))
+		}
+		for name, old := range put {
+			_ = Patient(func() error { return atomicfile.Replace(old, filepath.Join(dir, name)) })
 		}
 	}
 	for _, name := range names {
 		at := filepath.Join(dir, name)
 		if there(at) {
-			old := at + aside
-			for n := 2; there(old); n++ { // one from before still runs
-				old = fmt.Sprintf("%s%s%d", at, aside, n)
-			}
-			if err := atomicfile.Replace(at, old); err != nil {
+			old, err := putAside(at)
+			if err != nil {
 				back()
 				return fmt.Errorf("%s is in use and cannot be replaced; close Quilzo and try again: %w", name, err)
 			}
 			put[name] = old
 		}
-		if err := atomicfile.Replace(at+coming, at); err != nil {
+		if err := Patient(func() error { return atomicfile.Replace(at+coming, at) }); err != nil {
 			back()
 			return err
+		}
+		if put[name] == "" {
+			came = append(came, name)
 		}
 	}
 	Sweep(dir)
 	return nil
+}
+
+// putAside makes room for a program in the place of one that may run, and
+// says what that one is called now.
+func putAside(at string) (string, error) {
+	old := at + aside
+	for n := 2; there(old); n++ { // one from before still runs
+		old = fmt.Sprintf("%s%s%d", at, aside, n)
+	}
+	return old, Patient(func() error { return atomicfile.Replace(at, old) })
 }
 
 func there(path string) bool {
@@ -530,6 +559,7 @@ func Last(args ...string) error {
 	}
 	defer syscall.CloseHandle(h)
 	cmd := exec.Command(at, args...) // #nosec G204 -- this program itself
+	cmd.Dir = filepath.Dir(at)       // a folder somebody works in cannot be removed, and this one's is to go
 	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{h}}
 	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", holds, h))
 	if err := cmd.Start(); err != nil {
@@ -617,11 +647,15 @@ func under(key string, do func(syscall.Handle) error) error {
 }
 
 func words(h syscall.Handle, name, value string) error {
+	return wordsAs(syscall.REG_SZ, h, name, value)
+}
+
+func wordsAs(kind uint32, h syscall.Handle, name, value string) error {
 	v, err := syscall.UTF16FromString(value)
 	if err != nil {
 		return err
 	}
-	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_SZ, uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
+	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), uintptr(kind), uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
 		return syscall.Errno(r)
 	}
 	return nil

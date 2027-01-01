@@ -321,6 +321,29 @@ func TestSyncMakesLinksForPricesAndRetiresTheOldOnes(t *testing.T) {
 	}
 }
 
+// A link goes on selling while a page somewhere shows it still, and is closed
+// by the next sync once none does.
+func TestALinkThatIsShownStillIsNotClosed(t *testing.T) {
+	s, f := stripeAt(t)
+	b := &Book{}
+	dearer := sourdough
+	dearer.Amount += 50
+	shown := true
+	opts := Options{}.WithShown(func(ref string) bool { return shown })
+	if _, _, err := Sync(context.Background(), s, b, []Offer{sourdough}, opts, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	made, retired, err := Sync(context.Background(), s, b, []Offer{dearer}, opts, time.Now())
+	if err != nil || len(made) != 1 || len(retired) != 0 || len(f.retired) != 0 {
+		t.Errorf("a page shows the old price still: made %v, closed %v, %v", made, retired, err)
+	}
+	shown = false
+	made, retired, err = Sync(context.Background(), s, b, []Offer{dearer}, opts, time.Now())
+	if err != nil || len(made) != 0 || len(retired) != 1 || retired[0].Offer != sourdough {
+		t.Errorf("no page shows it any more: made %v, closed %v, %v", made, retired, err)
+	}
+}
+
 // A link is checked against the provider and the key it is made with.
 //
 // The book was the only thing a sync looked at, so a link was selling for

@@ -53,6 +53,20 @@ func TestWhatStandsForThePartFromTheInternet(t *testing.T) {
 	}
 }
 
+func TestABoxFitsOnTheScreen(t *testing.T) {
+	for _, s := range []string{"", "Shall I?", "What goes?\n\nAll of it."} {
+		if brief(s) != s {
+			t.Errorf("%q became %q", s, brief(s))
+		}
+	}
+	for _, s := range []string{strings.Repeat("ज", 5000), strings.Repeat("a\n", 500)} {
+		got := brief(s)
+		if len([]rune(got)) > 1001 || strings.Count(got, "\n") > 15 || !strings.HasSuffix(got, "…") {
+			t.Errorf("%d letters in %d lines", len([]rune(got)), strings.Count(got, "\n")+1)
+		}
+	}
+}
+
 func TestASecondFileOfOneName(t *testing.T) {
 	dir := t.TempDir()
 	at := filepath.Join(dir, "My list.csv")

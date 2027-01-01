@@ -178,20 +178,25 @@ func Fill(body any, values map[string]string) (any, int) {
 // sentence is where one sentence ends and the next begins.
 var sentence = lazyre.New(`([.!?।。！？])[ \t]+`)
 
-// shapes are the fields nobody reads as words: a picture's symbol, where a
-// button goes. A part with nothing else left says nothing.
-var shapes = map[string]bool{"icon": true, "style": true, "surface": true, "id": true, "href": true, "align": true, "size": true, "ratio": true}
+// shapes are the fields nobody reads as words, with how a part looks (IsLook):
+// where a button goes, how large something is. A part with nothing else left
+// says nothing.
+var shapes = map[string]bool{"id": true, "href": true, "size": true, "ratio": true}
 
 // beside are the fields that stand beside what somebody reads: a heading over
-// it, a question before its answer.
-var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, headings: true}
+// it, a question before its answer, "a month" after a price.
+var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, "period": true}
+
+// elsewhere are the parts that draw what is written in another place, and
+// nothing at all while nothing is written there.
+var elsewhere = map[string]bool{"business": true}
 
 // tells is whether words left under a key say something by themselves. A
 // heading the site builder put there for every site does not; one that
 // somebody wrote themselves is theirs, and is never taken from them.
 func tells(key, words string, stock map[string]bool) bool {
 	switch {
-	case words == "" || shapes[key] || strings.HasSuffix(key, "_href"):
+	case words == "" || shapes[key] || IsLook(key) || strings.HasPrefix(key, "backdrop") || strings.HasSuffix(key, "_href"):
 		return false
 	case beside[key] || strings.HasSuffix(key, "_label"):
 		return !stock[words] || blank.MatchString(words)
@@ -220,10 +225,25 @@ func LeaveOut(body any, gone, stock map[string]bool) (any, bool) {
 	parts, had := page[Field].([]any)
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
-	if had && len(parts) == 0 && hero != nil && strings.TrimSpace(lead) == "" {
+	for _, p := range parts {
+		if part, _ := p.(map[string]any); !drawnElsewhere(part) {
+			had = false
+		}
+	}
+	if had && hero != nil && strings.TrimSpace(lead) == "" {
 		hero["lead"] = Soon
 	}
 	return page, true
+}
+
+// drawnElsewhere is whether a part is one of elsewhere.
+func drawnElsewhere(part map[string]any) bool {
+	for kind := range part {
+		if elsewhere[kind] {
+			return true
+		}
+	}
+	return false
 }
 
 // leaveOut is v without them, whether anything went, and whether what is left

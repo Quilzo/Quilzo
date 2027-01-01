@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -108,6 +109,8 @@ func (s *Server) handleBulk(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case s.Desk != nil && slices.Contains(names, "index") && r.FormValue("checked") == "":
+		s.pagesBack(w, r, "", firstPageStays)
 	case r.FormValue("confirm-remove") != "":
 		s.bulkRemove(w, r, p, names)
 	case r.FormValue("remove") != "":
@@ -267,7 +270,8 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 			remaining[k] = v
 		}
 	}
-	if err := s.outOfMenus(p, names, remaining); err != nil {
+	menusBack, err := s.outOfMenus(p, names, remaining)
+	if err != nil {
 		s.pagesBack(w, r, "", err.Error())
 		return
 	}
@@ -308,6 +312,7 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 		msg = fmt.Sprintf("remove %d pages", len(names))
 	}
 	if _, err := s.saveBeside(remaining, msg, p.Name, r.FormValue("base"), names...); err != nil {
+		menusBack()
 		var c *site.Conflict
 		if errors.As(err, &c) {
 			s.pagesBack(w, r, "", "Somebody changed "+strings.Join(c.Touches(names), ", ")+" while you had this open. Nothing was removed. Look at it, and choose again.")
@@ -334,9 +339,13 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	s.audit("page.delete", "/", map[string]string{
 		"by": p.Name, "pages": strings.Join(names, " "),
 	})
+	gone, them := countOf(len(names), "page is", "pages are"), "them"
+	if len(names) == 1 {
+		gone, them = "“"+wordsOf(names[0])+"” is", "it"
+	}
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
 		countOf(len(names), "page is", "pages are")),
-		countOf(len(names), "page is", "pages are")+" taken away. Publish, and your web app is without them."), "")
+		gone+" taken away. Publish, and your web app is without "+them+"."+leadHere(names, remaining)), "")
 }

@@ -48,6 +48,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
@@ -226,10 +227,10 @@ func (p *Package) Validate(c Checks) error {
 	if !reVersion.MatchString(p.Version) {
 		bad("version %q is not usable: one to three numbers separated by dots, such as 1.0.2", p.Version)
 	}
-	if strings.TrimSpace(p.Title) == "" || len(p.Title) > 120 {
+	if strings.TrimSpace(p.Title) == "" || utf8.RuneCountInString(p.Title) > 120 {
 		bad("a title is required, at most 120 characters")
 	}
-	if strings.TrimSpace(p.Purpose) == "" || len(p.Purpose) > 600 {
+	if strings.TrimSpace(p.Purpose) == "" || utf8.RuneCountInString(p.Purpose) > 600 {
 		bad("a purpose is required, one or two sentences of at most 600 characters")
 	}
 	if n := p.Blocks(); n == 0 {

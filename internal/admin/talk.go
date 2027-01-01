@@ -493,6 +493,9 @@ func (r *turnRun) step(words string) {
 }
 
 func (r *turnRun) fail(err error) {
+	if r.s.Desk != nil {
+		err = errors.New(assistantSaid(err))
+	}
 	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(err.Error(), 1000, "…")
 }
 
@@ -713,6 +716,8 @@ func (r *turnRun) answered() {
 		r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
 	case r.t.Rule != nil:
 		r.t.Say = "I wrote that down as a rule. Read what holds it, and keep it if it is right."
+	case len(r.t.Plan) == 0 && len(r.refused) > 0:
+		r.t.Say = "I did not get that done."
 	case len(r.t.Plan) == 0:
 		r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
 	}

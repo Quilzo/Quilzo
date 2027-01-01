@@ -197,6 +197,17 @@ func (st *Site) shop() string {
 // reach is how else to get to it: what the letterbox was given, what the
 // business says of itself, or what a page of the app has to press.
 func (st *Site) reach() business.Details {
+	if m := st.making; m != nil {
+		if m.reach == nil {
+			d := st.findReach()
+			m.reach = &d
+		}
+		return *m.reach
+	}
+	return st.findReach()
+}
+
+func (st *Site) findReach() business.Details {
 	d, _ := st.business()
 	out := business.Details{Phone: d.Phone, Email: d.Email}
 	if b := st.Letterbox; b != nil && (b.Phone != "" || b.Email != "") {
@@ -350,7 +361,7 @@ func (st *Site) allowBox(h http.Header) {
 // it also sets what the script writes apart from the title above it.
 const boxStyle = `<style>[data-box][hidden]{display:none!important}` +
 	`[data-box=mine],h1+[data-box-else]{margin-top:1.5rem;max-width:40rem}` +
-	`[data-box=mine] .booked+.actions{margin-top:1rem;align-items:center}</style>`
+	`[data-box=mine] .booked+.actions{margin-top:1rem;align-items:center}[data-box-trial]{margin-bottom:1rem}</style>`
 
 // intoBox is a page that writes to the letterbox.
 func (st *Site) intoBox(page, path string) string {
@@ -446,7 +457,7 @@ func (st *Site) boxElse(lang string, first ...string) string {
 	}
 	out := ""
 	if st.Letterbox.trial != nil {
-		out = `<p class="notice notice-caution">` + inWords(lang, "This is a trial on this computer. Nothing is kept.") + "</p>\n"
+		out = `<p class="notice notice-caution" data-box-trial>` + inWords(lang, "This is a trial on this computer. Nothing is kept.") + "</p>\n"
 	}
 	out += "<p data-box-else>"
 	for i, s := range first {

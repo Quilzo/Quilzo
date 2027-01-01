@@ -27,11 +27,14 @@ main .btn { max-width: 100%; white-space: normal; text-align: center; }
 :where(.section-head, .hero, .stack) > * { max-width: 100%; }
 .tab-list, .tab, .tab span, .period, .donut-figure { min-width: 0; max-width: 100%; }
 .price { flex-wrap: wrap; }
-.faq summary, .tab span, .section-head > *, :is(p, .actions, .plan) > .btn, .donut-figure { overflow-wrap: anywhere; }
+.faq summary, .tab span, .section-head > *, .hero :is(h1, .lead), .price .amount, :is(p, .actions, .plan) > .btn, .donut-figure { overflow-wrap: anywhere; }
 
 /* A telephone number and a change run their own way whatever way the page
    runs: +44 113 read 113 44+ in an Arabic one, and +18% read 18%+. */
 a[href^="tel:"], .state { unicode-bidi: plaintext; }
+/* Words in Arabic or Hebrew on a page that runs from left to right run their
+   own way, each by its first letter: their full stop stood at the wrong end. */
+html:not([dir="rtl"]) :is(h1, h2, h3, h4, p, li, dt, dd, td, th, summary, figcaption, blockquote, label, .brand) { unicode-bidi: plaintext; }
 /* The hidden field as an earlier release printed it for a template. */
 [style*="left:-9999px"] { left: auto !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 

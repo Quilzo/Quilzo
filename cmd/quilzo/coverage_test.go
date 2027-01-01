@@ -385,6 +385,10 @@ var coverage = map[string]surfaces{
 	// what a visitor told this site about themselves, read behind a
 	// sign-in, and a visitor's own agent books through the page.
 	"booking": {GUI: "/bookings", MCP: []string{"booking_times"}},
+	// Where a web app is online is anybody's to read. What changes it is a
+	// wish that waits for a press in the window, from a command as from a
+	// model, and what visitors wrote is on neither: how many, and no more.
+	"online": {GUI: "/online", MCP: []string{"online_status", "online_look", "online_ask", "answers_count"}},
 	// What the business says of itself is on every page at once, so an agent
 	// changes it only where a person says yes; reading it is anybody's.
 	// Who was written to is on no surface; what the letters say is on all.

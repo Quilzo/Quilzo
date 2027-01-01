@@ -1267,46 +1267,53 @@ func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 	n := 0
 	defer func() { st.erased(n) }()
 	for _, f := range forms.Forms {
-		subs, err := st.List(f.Name)
-		if err != nil {
-			return n, err
-		}
-		cutoff := now.Add(-f.Retention()).Unix()
-		for _, s := range subs {
-			if s.At >= cutoff {
-				continue
-			}
-			// A submission that is already gone is this function's own work,
-			// done by somebody else. Two servers sweep now, and a person can
-			// delete one from the forms screen while a sweep is walking the
-			// directory — reporting that as a failure would abandon the rest
-			// of the sweep over a file that reached the state it was headed
-			// for anyway.
-			if err := st.remove(f.Name, s.ID); err != nil {
-				if errors.Is(err, ErrNoSubmission) {
-					continue
-				}
-				return n, err
-			}
-			n++
-		}
-		// One that cannot be read is as old as its file.
-		read := make(map[string]bool, len(subs))
-		for _, s := range subs {
-			read[s.ID] = true
-		}
-		m, err := st.sweep(f.Name, func(id string) bool { return read[id] }, func(l left) bool {
-			if l.damaged {
-				return l.changed.Unix() < cutoff
-			}
-			return now.Sub(l.changed) > writing
-		})
-		n += m
+		gone, err := st.expire(f.Name, func(Submission) time.Duration { return f.Retention() }, now)
+		n += gone
 		if err != nil {
 			return n, err
 		}
 	}
 	return n, nil
+}
+
+// expire removes what one form has that was kept for as long as keep says.
+func (st *Store) expire(form string, keep func(Submission) time.Duration, now time.Time) (int, error) {
+	subs, err := st.List(form)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, s := range subs {
+		if s.Since() >= now.Add(-keep(s)).Unix() {
+			continue
+		}
+		// A submission that is already gone is this function's own work,
+		// done by somebody else. Two servers sweep now, and a person can
+		// delete one from the forms screen while a sweep is walking the
+		// directory — reporting that as a failure would abandon the rest
+		// of the sweep over a file that reached the state it was headed
+		// for anyway.
+		if err := st.remove(form, s.ID); err != nil {
+			if errors.Is(err, ErrNoSubmission) {
+				continue
+			}
+			return n, err
+		}
+		n++
+	}
+	// One that cannot be read is as old as its file.
+	read := make(map[string]bool, len(subs))
+	for _, s := range subs {
+		read[s.ID] = true
+	}
+	cutoff := now.Add(-keep(Submission{})).Unix()
+	m, err := st.sweep(form, func(id string) bool { return read[id] }, func(l left) bool {
+		if l.damaged {
+			return l.changed.Unix() < cutoff
+		}
+		return now.Sub(l.changed) > writing
+	})
+	return n + m, err
 }
 
 // Purge removes every submission for a form.

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -63,7 +64,7 @@ func draftFeature(ctx context.Context, root, description string, caller *Caller)
 	if description == "" {
 		return out, errors.New("describe the feature you want")
 	}
-	if len(description) > 2000 {
+	if utf8.RuneCountInString(description) > 2000 {
 		return out, errors.New("a description is at most 2,000 characters")
 	}
 	model, why := draftModelFor(root, caller, "studio:feature")
