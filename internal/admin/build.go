@@ -16,11 +16,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -44,7 +46,7 @@ type buildNext struct {
 }
 
 // needsAnswers is the ready beginning that is nothing without somebody to
-// sign people in, whom finished pages do not have (deskmenu.go, noAnswers).
+// sign people in, which does not work online yet (deskmenu.go, deskWaits).
 const needsAnswers = "app"
 
 // deskKinds are the ready beginnings that work as they are once online.
@@ -66,10 +68,14 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p,
+	card := s.answersFor(p, "build", freshNow{none: true})
+	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p, "Card": card,
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Most": feature.MaxBrief}
+	if s.Forms != nil {
+		data["Writes"] = canWrite
+	}
 	data["Model"] = s.hasModel(p)
 	if s.Features == nil || s.Features.Site == nil || s.Features.Install == nil {
 		data["Error"] = "The ready beginnings are not here. Close Quilzo and open it again."
@@ -124,7 +130,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	s.Desk.making.Lock()
 	defer s.Desk.making.Unlock()
 	made = !s.nothingMade()
-	asked := strings.Join([]string{kind.Name, name, say}, "\x00")
+	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
 		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
 	}
@@ -140,7 +146,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		problem = "Tick the box to say that the new one takes the place of what is here."
 	}
 	if problem == "" {
-		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil}
+		b := feature.SiteBrief{Description: say, Name: name, Kind: kind.Name, PagesOnly: s.Desk != nil, Writes: s.Forms != nil && r.PostFormValue("write") == "yes"}
 		if b.Description == "" {
 			b.Description = name
 		}
@@ -168,6 +174,7 @@ func plainBrackets(s string) string {
 // askName is the second question: what it is called.
 func (s *Server) askName(w http.ResponseWriter, r *http.Request, data map[string]any, k feature.SiteKind, made bool) {
 	data["Kind"], data["Made"] = k, made
+	data["AskWrite"], data["Write"] = s.Forms != nil, r.PostFormValue("write")
 	s.render(w, r, "build.html", data)
 }
 
@@ -198,11 +205,26 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			b.InPlaceOf = installed[i].Name
 		}
 	}
-	// Before anything of it is changed: room is made in the draft first.
-	s.keepNow()
 	built, err := s.Features.Site(r.Context(), b, false, p.actor())
 	if err != nil {
 		return err
+	}
+	if s.Desk != nil && s.AsItWas != nil {
+		// What is there is written down whole first, to go back to, and is
+		// there again when the new one stops halfway.
+		s.deskPress.mu.Lock()
+		defer s.deskPress.mu.Unlock()
+		was, kerr := s.AsItWas.Keep()
+		if kerr != nil {
+			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
+		}
+		defer func() {
+			if err != nil && was.ID != "" {
+				if uerr := s.AsItWas.Undo(was.ID, p.actor()); uerr != nil {
+					s.audit("version.undo", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": uerr.Error()})
+				}
+			}
+		}()
 	}
 	if s.Features.Check != nil {
 		if err := s.makeRoomFor(p, built.Body); err != nil {
@@ -231,10 +253,13 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 
 // makeRoomFor takes away the pages somebody wrote by hand that have the names
 // of the ones to come: they said that the new one takes the place of what is
-// here. It keeps everything when anything else is in the way.
+// here. It keeps everything when anything else is in the way. One person's
+// other pages go as well, and are under Go back: a page about the restaurant
+// stayed in the portfolio that took its place, public, with nothing leading to
+// it.
 func (s *Server) makeRoomFor(p principal, body []byte) error {
 	_, _, plan, err := s.Features.Check(body, true)
-	if err != nil || len(plan.Taken) == 0 {
+	if err != nil || len(plan.Taken) == 0 && s.AsItWas == nil {
 		// What Check has against it, Install says.
 		return nil
 	}
@@ -249,9 +274,27 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	if read == "" {
 		read = s.Store.GetRef(site.RefLive)
 	}
+	if read == "" {
+		return nil
+	}
 	now, err := site.PagesAt(s.Store, read)
 	if err != nil {
 		return err
+	}
+	if s.Desk != nil && s.AsItWas != nil && s.Features.Installed != nil {
+		installed, err := s.Features.Installed()
+		if err != nil {
+			return err
+		}
+		for name := range now {
+			page := feature.Ref{Kind: "page", Name: name}
+			if !slices.Contains(pages, name) && !slices.ContainsFunc(installed, func(in feature.Installed) bool { return slices.Contains(in.Owns, page) }) {
+				pages = append(pages, name)
+			}
+		}
+	}
+	if len(pages) == 0 {
+		return nil
 	}
 	was := map[string]bool{}
 	if s.CheckTypes != nil {
@@ -414,7 +457,7 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 		return
 	}
 	pages[name] = map[string]any{"title": title, "hero": map[string]any{"title": title},
-		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"[[what this page says]]"}}}}}
+		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{section.Mark(pageAsks(title))}}}}}
 	if s.CheckTypes != nil {
 		for _, f := range s.CheckTypes(map[string]any{name: pages[name]}) {
 			for _, problem := range f.Problems {
@@ -432,21 +475,42 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 	s.audit("content.save", pageResource(name), map[string]string{"by": p.Name, "commit": shortHash(now), "message": "add the page"})
 	if r.PostFormValue("menu") == "1" {
 		if err := s.inMenu(p, name, title, pages); err != nil {
-			no("The page is made. It could not be put in the menu: " + err.Error())
+			no("The page is made. " + plainOr(err, "It could not be put in the menu. Put it in yourself, under Menus."))
 			return
 		}
 	}
 	http.Redirect(w, r, "/change?page="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
-// inMenu puts a page at the end of the menu at the top.
+// menuTries is how often a menu that somebody else changed meanwhile is read
+// again and changed once more.
+const menuTries = 40
+
+// inMenu puts a page at the end of the menu at the top. A menu changed in
+// another window in the same moment is no reason not to: the page was made,
+// and was missing from the menu.
 func (s *Server) inMenu(p principal, name, label string, pages map[string]any) error {
 	if s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
 		return errors.New("there is no menu here")
 	}
+	var err error
+	for try := range menuTries {
+		if err = s.inMenuOnce(p, name, label, pages); !errors.Is(err, atomicfile.ErrChanged) {
+			return err
+		}
+		time.Sleep(time.Duration(try) * time.Millisecond)
+	}
+	return err
+}
+
+func (s *Server) inMenuOnce(p principal, name, label string, pages map[string]any) error {
 	set, err := s.Structure.Menus()
 	if err != nil {
 		return err
+	}
+	// Read after the menu: what is in it may be a page that was made since.
+	if now := site.PagesOf(s.Store, site.RefDraft); now != nil {
+		pages = now
 	}
 	const top = "main"
 	m, ok := set.Get(top)
@@ -460,8 +524,11 @@ func (s *Server) inMenu(p principal, name, label string, pages map[string]any) e
 	for _, it := range m.Items {
 		order = max(order, it.Order+1)
 	}
+	// A line that leads nowhere already is told of when it is published, and
+	// keeps no other page out.
+	broken := m.Validate(pages) != nil
 	m.Items = append(m.Items, menu.Item{ID: nextID(m), Label: label, Kind: menu.Page, Target: name, Order: order})
-	if err := m.Validate(pages); err != nil {
+	if err := m.Validate(pages); err != nil && !broken {
 		return err
 	}
 	if err := s.Structure.SaveMenus(set); err != nil {
@@ -474,10 +541,12 @@ func (s *Server) inMenu(p principal, name, label string, pages map[string]any) e
 // outOfMenus takes pages that are going out of the menus, for one person: a
 // team is told which menus lead to them, and here the answer was always to go
 // and take them out by hand first. Nothing is taken out for a page that
-// something else still needs, which is refused next.
-func (s *Server) outOfMenus(p principal, names []string, remaining map[string]any) error {
+// something else still needs, which is refused next. back puts the menus as
+// they were, for a page that did not go after all.
+func (s *Server) outOfMenus(p principal, names []string, remaining map[string]any) (back func(), err error) {
+	back = func() {}
 	if s.Desk == nil || s.Structure == nil || s.Structure.Menus == nil || s.Structure.SaveMenus == nil {
-		return nil
+		return back, nil
 	}
 	var types *schema.Store
 	if s.Types != nil && s.Types.Load != nil {
@@ -486,17 +555,19 @@ func (s *Server) outOfMenus(p principal, names []string, remaining map[string]an
 	going := map[string]bool{}
 	for _, name := range names {
 		if len(site.PointingAt(name, remaining, nil, types)) > 0 {
-			return nil
+			return back, nil
 		}
 		going[name] = true
 	}
 	set, err := s.Structure.Menus()
 	if err != nil {
-		return err
+		return back, err
 	}
 	changed := false
+	was := slices.Clone(set.Menus)
 	for i := range set.Menus {
 		m := &set.Menus[i]
+		m.Items = slices.Clone(m.Items)
 		out := map[string]bool{}
 		for _, it := range m.Items {
 			out[it.ID] = it.Kind == menu.Page && going[it.Target]
@@ -509,13 +580,18 @@ func (s *Server) outOfMenus(p principal, names []string, remaining map[string]an
 		}
 	}
 	if !changed {
-		return nil
+		return back, nil
 	}
 	if err := s.Structure.SaveMenus(set); err != nil {
-		return err
+		return back, err
 	}
 	s.auditPub(p, "menu.save", "/", map[string]string{"without": strings.Join(names, " ")})
-	return nil
+	return func() {
+		if set, err := s.Structure.Menus(); err == nil {
+			set.Menus = was
+			_ = s.Structure.SaveMenus(set)
+		}
+	}, nil
 }
 
 // stillUsed is why a page cannot go.
@@ -535,12 +611,29 @@ func (s *Server) stillUsed(name string, by []string, team string) string {
 // empty one is left out.
 func deskFills(r *http.Request) map[string]string {
 	values := writtenIn(r)
+	for what, v := range values {
+		values[what] = asWritten(v)
+	}
 	for i, what := range r.PostForm["what"] {
 		if _, given := values[what]; !given && i < maxFill {
 			values[what] = ""
 		}
 	}
 	return values
+}
+
+// asWritten is what somebody wrote or pasted, as a page can hold it. A letter
+// of Word's ends its lines with a sign of its own and a row of a spreadsheet
+// has tabs in it, and both were refused for "a control character". Two square
+// brackets are how a blank is written, and one says the same.
+func asWritten(v string) string {
+	v = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u2028", "\n", "\u2029", "\n", "\t", " ").Replace(v)
+	for _, b := range []string{"[", "]"} {
+		for strings.Contains(v, b+b) {
+			v = strings.ReplaceAll(v, b+b, b)
+		}
+	}
+	return strings.TrimSpace(plaintext.Clean(v))
 }
 
 // errMovedSince is a draft that is not the one the screen showed.
@@ -618,7 +711,15 @@ type errNotTheirs struct{ error }
 type deskVersion struct {
 	ID, When, Message string
 	Live, WasLive     bool
+	// Was is what it is written down as, whole (aswas.go), and OnlyPages that
+	// it is not. Yours is the one there is now, when it is not public.
+	Was              string
+	OnlyPages, Yours bool
+	at               time.Time
 }
+
+// unreadList is said when what was published cannot be listed.
+const unreadList = "The list of what you published could not be read. Close Quilzo and open it again: what is broken is mended then, where it can be."
 
 // deskHistory lists what was published, the newest first. The team's history
 // lists every save, and the last thirty of those can be one afternoon's: what
@@ -626,25 +727,55 @@ type deskVersion struct {
 func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
 	pubs, err := site.Publications(s.Store)
 	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
-		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Waits": s.newWaits()}
-	if err != nil {
-		data["Error"] = "The list of what you published could not be read: " + err.Error()
+		"Message": r.URL.Query().Get("m")}
+	if e := r.URL.Query().Get("e"); e != "" {
+		data["Error"] = e
 	}
+	if err != nil {
+		data["Error"] = plainOr(err, unreadList)
+	}
+	// When each became public, and not when it was last worked on: somebody
+	// who publishes on Friday what they wrote on Monday looks for Friday.
+	since := map[string]time.Time{}
+	if log, err := s.Store.RefLog(site.RefLive); err == nil {
+		for _, e := range log {
+			if _, before := since[e.Commit]; !before && !e.At.IsZero() {
+				since[e.Commit] = e.At
+			}
+		}
+	}
+	var all []deskVersion
+	if s.AsItWas != nil {
+		if all, err = s.wholeVersions(pubs, since, live); err != nil {
+			data["Error"] = plainOr(err, unreadList)
+		}
+		data["Whole"] = true
+		data["Apart"] = len(all) > 0 && !slices.ContainsFunc(all, func(v deskVersion) bool { return v.Live || v.Yours })
+	}
+	if all == nil {
+		for _, id := range slices.Backward(pubs) {
+			all = append(all, deskVersion{ID: id, at: since[id], Live: id == live, WasLive: true})
+		}
+	}
+	pg := paginate(r, len(all), PageSize)
+	data["Paging"] = pg
 	var list []deskVersion
-	for i := len(pubs) - 1; i >= 0 && len(list) < 100; i-- {
-		c, err := s.Store.GetCommit(pubs[i])
+	start, end := pg.slice(len(all))
+	for _, v := range all[start:end] {
+		c, err := s.Store.GetCommit(v.ID)
 		if err != nil {
 			continue
 		}
-		v := deskVersion{ID: pubs[i], When: time.Unix(c.At, 0).Local().Format("2 January 2006, 15:04"), Live: pubs[i] == live, WasLive: true}
-		if pages, err := site.PageIDsAt(s.Store, pubs[i]); err == nil {
-			v.Message = strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+		if v.at.IsZero() {
+			v.at = time.Unix(c.At, 0)
 		}
-		// By its name: two web apps of five pages are told apart by nothing else.
-		if s.Whole != nil {
-			if name := s.Whole.Called(pubs[i]); name != "" {
-				v.Message = name + ", " + v.Message
+		v.When = v.at.Local().Format("2 January 2006, 15:04")
+		if pages, err := site.PageIDsAt(s.Store, v.ID); err == nil {
+			n := strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+			if v.Message != "" {
+				n = v.Message + ", " + n
 			}
+			v.Message = n
 		}
 		list = append(list, v)
 	}

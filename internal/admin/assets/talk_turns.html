@@ -36,6 +36,7 @@
     {{end}}
     {{if .Say}}<p class="say">{{.Say}}</p>{{end}}
     {{if .Problem}}<p class="notice bad">{{sentence .Problem}}</p>{{end}}
+    {{if and alone (eq .State "said") (eq .Mode "change") (not (or .Changes .Look .Menus .Offer .Plan .Wanted .Keep .Rule .Did .Connect))}}<p class="hint">Nothing in your web app was changed.</p>{{end}}
     {{if eq .State "stopped"}}<p class="hint">Stopped. {{if .Did}}No page was changed.{{else}}Nothing was changed.{{end}}</p>{{end}}
 
     {{if .Plan}}<ol>{{range .Plan}}<li>{{.}}</li>{{end}}</ol>{{end}}

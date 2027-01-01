@@ -1,6 +1,8 @@
 {{template "head" .}}
 <h1>Put it online</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{template "answers-wishes" .Card}}
 
 {{define "pages-when"}}<time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}">{{.Format "2 January, 15:04"}}</time>{{end}}
 {{define "pages-says"}}<ul>{{range .}}<li>{{if .At}}<strong>{{.At}}</strong> {{end}}{{.What}}</li>{{end}}</ul>{{end}}
@@ -9,10 +11,10 @@
 {{if .Stops}}<div class="card bad" role="alert"><p><strong>This has to be mended first</strong></p>{{template "pages-says" .Stops}}</div>{{end}}
 {{if .Looks}}<div class="card warn"><p><strong>Look at this first</strong></p>{{template "pages-says" .Looks}}</div>{{end}}
 {{if .Left}}<div class="card"><p><strong>This stays on your computer</strong></p>
-  <p class="hint">It needs a program that answers, and online there are only finished pages.</p>{{template "pages-says" .Left}}</div>{{end}}
+  <p class="hint">It does not work online yet.</p>{{template "pages-says" .Left}}</div>{{end}}
 <details class="pages-more"><summary>{{if eq (len .Pages) 1}}The one page{{else}}The {{len .Pages}} pages{{end}} everybody will see<span class="chev">{{icon "expand_more"}}</span></summary>
   <ul class="plain-list">{{range .Pages}}<li>{{.Title}} <span class="hint">{{.At}}</span></li>{{end}}</ul>
-  <p class="hint">With their pictures, {{.Files}} files, {{.Size}}. Nothing else leaves this computer.</p></details>
+  <p class="hint">With their pictures, {{.Files}} files, {{.Size}}.</p></details>
 {{end}}
 
 {{with .Now}}
@@ -51,6 +53,7 @@
 {{else if .Several}}
 <form method="post" action="/online/do" class="card">
   <h2>Which account?</h2>
+  {{if .Pasted}}<p class="notice warn">This key opens {{len .Several}} accounts. Make one that opens only this one: whoever finds the key could change everything it opens.</p>{{end}}
   <p>You have more than one at Cloudflare. Your web app goes to the one you choose.</p>
   <input type="hidden" name="do" value="choose">
   <fieldset class="pages-which"><legend>Your accounts {{template "req"}}</legend>
@@ -71,11 +74,22 @@
   <details class="pages-more"><summary>Another way<span class="chev">{{icon "expand_more"}}</span></summary>{{template "pages-token" .}}</details>
   {{else}}{{template "pages-token" .}}{{end}}
 </div>
-<p class="hint">Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer. The key to the account is locked on this computer, and you can take it away at any time.</p>
+<p class="hint">{{template "pages-goes" $}} The key to the account is locked on this computer, and you can take it away at any time.</p>
 
 {{else if .Site}}
-{{if .Unsure}}
-<div class="card warn" role="status">
+{{if .Unread}}<div class="card urgent" role="alert">
+  <h2>{{if .Waits}}{{plural .Waits "message" "messages"}} may still be there{{else}}Messages may still be there{{end}}</h2>
+  <p>Quilzo could not fetch what waits online, so nothing was deleted. Try again, or delete {{if eq .Waits 1}}it{{else}}them{{end}} unread?</p>
+  <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Try again</button></form>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form></div>
+</div>{{end}}
+{{if .NotMine}}<div class="card urgent worst" role="alert">
+  <h2>Your pages online are not the ones you sent</h2>
+  <p>Somebody else may be able to change them. First <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">make a new key at Cloudflare{{template "newtab"}}</a> and delete the old one there. Disconnect below, connect with the new one, and then put yours back.</p>
+  {{with $.Look}}{{if not .Stops}}<form method="post" action="/online/do"><input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}"><p class="actions"><button type="submit">Put mine back</button></p></form>{{end}}{{end}}
+</div>
+{{else if .Unsure}}
+<div class="card urgent" role="status">
   <h2>This was not finished</h2>
   <p>It was cut off, or its address did not open. People may see the new one, the one before, or nothing at <a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a>.</p>
   <p>Send it once more, or take it off the internet below.</p>
@@ -93,7 +107,8 @@
 </div>
 {{end}}
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
-{{with $.Look}}{{if or $.Now.Changed $.Now.Unsure}}
+{{if $.AskReach}}{{template "pages-reach" $}}{{end}}
+{{with $.Look}}{{if and (not $.Now.NotMine) (or $.Now.Changed $.Now.Unsure)}}
 <h2>What is sent</h2>
 {{template "pages-look" .}}
 {{if not .Stops}}<form method="post" action="/online/do">
@@ -102,16 +117,20 @@
 </form>{{end}}{{end}}{{end}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="{{if .Auto}}0{{else}}1{{end}}">
-  <p>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}
+  <p class="pages-so"><span>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}</span>
   <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
 </form>
+{{if $.Letterbox}}{{template "pages-looks" $}}{{end}}
 {{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
-  <ul class="plain-list">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
+  {{if $.Letterbox}}<p>Only the pages change. Messages and bookings stay.</p>{{end}}
+  <ul class="plain-list" id="earlier">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
     {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
     <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
-    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{end}}</li>{{end}}</ul></details>{{end}}
+    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{if .NoBooking}}<p class="hint">Links to see or cancel a booking will not open there.</p>{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
+{{if $.Letterbox}}{{template "pages-lock" $}}{{end}}
 <details class="pages-more"><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
-  <p>Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made stays on this computer, and you can put it online again.</p>
+  {{if $.Letterbox}}<p>First Quilzo fetches what is waiting. Then everything there is deleted.</p>{{end}}
+  <p id="down">Nobody can open <strong>{{.Site}}</strong> any more, and its pages are deleted at Cloudflare. What you made{{if $.Letterbox}}, and what people sent,{{end}} stays on this computer, and you can put it online again.</p>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit" class="btn-danger">Take it down</button></form></details>
 {{template "pages-disconnect" .}}
 
@@ -119,6 +138,7 @@
 <p class="lead">Cloudflare is connected. One press, and anybody can open your web app.</p>
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>
 <p class="actions"><a class="btn" href="/review">Go to Publish</a></p>{{end}}
+{{if $.AskReach}}{{template "pages-reach" $}}{{end}}
 {{with $.Look}}{{if .Stops}}{{template "pages-look" .}}{{else}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
@@ -126,14 +146,37 @@
     <input id="o-name" name="name" value="{{$.Name}}" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" maxlength="40" spellcheck="false" autocapitalize="none" autocomplete="off" aria-describedby="o-name-help">
     <p class="hint" id="o-name-help">Small letters, digits and dashes, like <strong>my-bakery</strong>. The address then begins with it and ends in workers.dev.</p></div>
   {{template "pages-look" .}}
+  <p class="hint">{{template "pages-goes" $}}</p>
   <p class="actions"><button type="submit" class="btn-lg">Put it online</button></p>
+  {{if $.Letterbox}}<p class="hint">While this computer is on, Quilzo looks every 15 minutes, also when it is closed. You can turn that off here afterwards.</p>{{end}}
 </form>
 {{end}}{{end}}
 {{template "pages-disconnect" .}}
 {{end}}
 {{end}}
 {{end}}
+{{template "answers-waits" .Card}}
 {{template "foot" .}}
+
+{{define "pages-goes"}}{{if .Letterbox}}Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here.{{else}}Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer.{{end}}{{end}}
+
+{{define "pages-reach"}}<section class="card" aria-labelledby="reach-h"><h2 id="reach-h">How else can people reach you?</h2>
+  <p>People can write or book in your web app. Where that cannot be taken just then, the page says your telephone number or your email address instead. You are asked this once.</p>
+  {{template "answers-reach" .}}</section>{{end}}
+
+{{define "pages-looks"}}{{with .Card}}{{if and .On (not .Other)}}<form method="post" action="/answers/do">
+  <input type="hidden" name="to" value="online"><input type="hidden" name="do" value="quiet"><input type="hidden" name="off" value="{{if .WhileClosed}}1{{else}}0{{end}}">
+  <p class="pages-so"><span>{{if .WhileClosed}}While this computer is on, Quilzo looks every 15 minutes, also when it is closed.{{else}}Quilzo looks for what people send only while it is open.{{end}}</span>
+  <button type="submit" class="btn-text">{{if .WhileClosed}}Do not look while Quilzo is closed{{else}}Look while it is closed too{{end}}</button></p>
+</form>{{end}}{{end}}{{end}}
+
+{{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p id="lock">What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
+  {{if .OldLock}}<p class="notice">The lock is more than a year old. A new one costs nothing and is made at once.</p>{{end}}
+  <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="renew" class="btn-tonal">Renew the lock</button></form>
+  <h3>My computer or a copy of it was stolen</h3>
+  <p>Then change the locks from a computer you still have. What people send from then on has a new lock, the calendar on your phone needs a new address, and your pages are sent again. After that, make a new key at Cloudflare and delete the old one there.</p>
+  <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="stolen" class="btn-danger">It was stolen, change the locks</button></form></details>{{end}}{{end}}{{end}}
 
 {{define "pages-token"}}
 <ol>

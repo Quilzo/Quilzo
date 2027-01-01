@@ -2,16 +2,21 @@
 <h1>Go back</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-<p>Everything you published is kept. Choose an earlier one, and your web app is that one again. Nothing is lost: what you leave stays in this list.</p>
+{{if .Whole}}<p>Everything you published is kept, and so is what a new web app took the place of. Choose one, and your web app is that one again: its pages, its name, its menus and how it looks. Nothing is lost: what you leave stays in this list.</p>
+<p class="hint">Your pictures and files, and what people sent you, belong to all of them and stay as they are.</p>
+{{if .Apart}}<p class="hint">What you have now is not in the list yet. It comes in when you publish it, and when you go back to another one.</p>{{end}}
+{{else}}<p>Everything you published is kept. Choose an earlier one, and your web app is that one again. Nothing is lost: what you leave stays in this list.</p>
+<p class="hint">The words and the pictures on your pages go back. How it looks, the menus and the settings stay as they are now.</p>{{end}}
 {{if eq .Online "goes"}}<p class="notice"><strong>It is online too.</strong> The one you go back to goes there by itself, and everybody sees it. To look at an old one only here, press <em>Let me send it myself</em> under <a href="/online">Put it online</a> first.</p>
 {{else if eq .Online "waits"}}<p class="hint">Online, people see what is there now until you send it, under <a href="/online">Put it online</a>.</p>{{end}}
-{{if and .Waits .AnyLive}}<p class="notice"><strong>There is something new that is not published.</strong> It goes when you go back. <a href="/review">Publish it</a> first, and it stays in this list.</p>{{end}}
 <ol class="desk-list">
-  {{range $i, $e := .Entries}}{{if or .Live .WasLive}}<li>
-    <div><strong>{{with .When}}{{.}}{{else}}Earlier{{end}}</strong>{{if .Live}} <span class="tag tag-ok">this is the one now</span>{{end}}
-      <div class="hint">{{.Message}}</div></div>
-    {{if and (not .Live) $.CanRollback}}<form method="post" action="/rollback"><input type="hidden" name="commit" value="{{.ID}}">
-      <button type="submit" class="btn-tonal">Go back to this one<span class="visually-hidden">: {{.When}} {{.Message}}</span></button></form>{{end}}</li>{{end}}{{end}}
+  {{range .Entries}}<li>
+    <div><strong>{{.When}}</strong>{{if .Live}} <span class="tag tag-ok">this is the one now</span>{{else if .Yours}} <span class="tag">this is the one now, not published</span>{{else if not .WasLive}} <span class="tag">never published</span>{{end}}
+      <div class="hint">{{.Message}}{{if and .OnlyPages (not .Live)}}. Only its pages come back: the rest was not kept yet{{end}}</div></div>
+    {{if and (not .Live) (not .Yours) $.CanRollback}}<form method="post" action="/rollback">{{with .Was}}<input type="hidden" name="was" value="{{.}}">{{end}}<input type="hidden" name="commit" value="{{.ID}}">
+      <button type="submit" class="btn-tonal">Go back to this one<span class="visually-hidden">: {{.When}} {{.Message}}</span></button></form>{{end}}</li>{{end}}
 </ol>
+{{with .Paging}}{{if .Needed}}<p class="actions">{{if .HasPrev}}<a class="btn tonal" href="{{.Href "/history" .Prev}}">Newer ones</a>{{end}}
+  {{if .HasNext}}<a class="btn tonal" href="{{.Href "/history" .Next}}">Older ones</a>{{end}}</p>{{end}}{{end}}
 {{if not .AnyLive}}<p class="notice">Nothing is published yet. <a href="/review">Publish</a>, and it is listed here from then on.</p>{{end}}
 {{template "foot" .}}

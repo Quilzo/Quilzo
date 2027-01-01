@@ -33,6 +33,8 @@
 //   * a screen about something that changes (what waits, what runs, what
 //     came in) is brought up to date while it is open, without moving
 //     anything somebody is about to press or losing what they typed;
+//   * somebody who says their hours for the first time finds the clock of
+//     their own computer in the box for it, to look at and to change;
 //   * a form that saves is sent once: a second click while the first is on
 //     its way does nothing. Without the script the second is sent, and a
 //     new record's form is saved once all the same, by the server.
@@ -571,6 +573,12 @@
       navbox.scrollTop += hb.top - nb.top - (nb.height - hb.height) / 2;
     }
   }
+
+  // The clock of this computer, where nobody has said which one yet. The
+  // server cannot name it on every system, and a wrong one books everybody
+  // for another time.
+  var clock = document.querySelector("input[data-zone-here]");
+  if (clock) { clock.defaultValue = Intl.DateTimeFormat().resolvedOptions().timeZone || clock.defaultValue; }
 
   // The current tab, in view, where they are too many for the window.
   var tab = document.querySelector('.tabs a[aria-current="page"]');

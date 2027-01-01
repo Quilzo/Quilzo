@@ -673,7 +673,7 @@ var ErrUnknown = errors.New("the contents do not match any accepted format")
 // refused, and a file called photo.txt that is a PNG is accepted as a PNG.
 func Accept(name string, body []byte, now time.Time) (File, error) {
 	if len(body) == 0 {
-		return File{}, fmt.Errorf("the file is empty")
+		return File{}, errEmpty
 	}
 
 	ext := extensionOf(name)
@@ -686,8 +686,8 @@ func Accept(name string, body []byte, now time.Time) (File, error) {
 		return File{}, err
 	}
 	if int64(len(body)) > fm.MaxBytes {
-		return File{}, fmt.Errorf("%s is %s, over the %s limit for %s files",
-			name, human(int64(len(body))), human(fm.MaxBytes), key)
+		return File{}, fmt.Errorf("%s is %s, over the %s %w for %s files",
+			name, human(int64(len(body))), human(fm.MaxBytes), errSize, key)
 	}
 	if err := fm.Verify(body); err != nil {
 		return File{}, fmt.Errorf("%s does not look like a valid %s: %w",
@@ -901,9 +901,8 @@ func verifyImage(b []byte) error {
 	// about twelve gigabytes decoded, so the file-size limit does not see it.
 	if px := int64(cfg.Width) * int64(cfg.Height); px > MaxPixels {
 		return fmt.Errorf(
-			"it is %dx%d, which is %d megapixels — a small file that decodes to "+
-				"gigabytes is a decompression bomb, not a photograph",
-			cfg.Width, cfg.Height, px/1_000_000)
+			"it is %dx%d, which is %d megapixels — %w",
+			cfg.Width, cfg.Height, px/1_000_000, errPixels)
 	}
 	return nil
 }

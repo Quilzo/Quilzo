@@ -132,6 +132,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var card *answersCard
+	if s.Desk != nil {
+		c := s.answersFor(p, "settings", freshNow{none: true})
+		card = &c
+	}
 	s.render(w, r, "settings.html", map[string]any{
 		"Title": "All settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
@@ -143,6 +148,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// links' and buttons' colour, in which scheme, and why not.
 		"BrandAccent": Brand{Colour: cfg.Raw("admin.brand.colour")}.AccentNote(),
 		"Few":         deskFew(cfg.Raw),
+		// What one person decides about what people send (answers.go).
+		"Card": card, "To": "settings", "Reach": s.reached(), "CanLet": s.Answers != nil && s.Answers.Let != nil,
 	})
 }
 

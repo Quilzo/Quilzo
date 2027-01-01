@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/media"
@@ -60,7 +61,7 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	oldID, newID := r.FormValue("id"), r.FormValue("with")
+	oldID, newID := r.FormValue("id"), strings.TrimPrefix(strings.TrimSpace(r.FormValue("with")), "/media/")
 	if newID == "" {
 		s.mediaRedirect(w, r, "", "Choose the picture that replaces it.")
 		return
@@ -108,14 +109,16 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 	if changed == 0 {
 		s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 			"%s now supersedes %s. Nothing in the draft pointed at it, so "+
-				"only the library changed.", next.Name, old.Name), "No page showed “"+old.Name+"”, so no page changed."), "")
+				"only the library changed.", next.Name, old.Name),
+			fmt.Sprintf("No page shows “%s”, so nothing was changed on your pages.", old.Name)), "")
 		return
 	}
 	s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 		"%s now supersedes %s, in %s in the draft. The commit this "+
 			"moved from is still stored, so History undoes it.",
-		next.Name, old.Name, countOf(changed, "place", "places")), fmt.Sprintf(
-		"“%s” is where “%s” was, in %s. Publish, and people see it.", next.Name, old.Name, countOf(changed, "place", "places"))), "")
+		next.Name, old.Name, countOf(changed, "place", "places")),
+		fmt.Sprintf("“%s” is in the place of “%s” now, in %s on your pages. People see it after you publish.",
+			next.Name, old.Name, countOf(changed, "place", "places"))), "")
 }
 
 // checkReplacement refuses a substitution that cannot mean what it looks like.
@@ -171,7 +174,7 @@ func successionStaysAChain(lib *medialib.Library, oldID, newID string) error {
 // than in the template because a template comparing every file to every other
 // file is a template doing a join, and the answer is the same for every row of
 // the same kind.
-func replacementsFor(files []media.File) map[string][]media.File {
+func replacementsFor(files, shown []media.File) map[string][]media.File {
 	byKind := map[media.Kind][]media.File{}
 	for _, f := range files {
 		if f.RenditionOf != "" {
@@ -185,7 +188,7 @@ func replacementsFor(files []media.File) map[string][]media.File {
 		})
 	}
 	out := map[string][]media.File{}
-	for _, f := range files {
+	for _, f := range shown {
 		if f.RenditionOf != "" {
 			continue
 		}

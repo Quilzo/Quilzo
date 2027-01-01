@@ -31,11 +31,11 @@ func onDesk(t *testing.T) (*pagesOnline, *pretend.Cloudflare, string) {
 	if err := cmdDemo(root, []string{"-templates", tpl}); err != nil {
 		t.Fatal(err)
 	}
-	key, was := filepath.Join(t.TempDir(), "k", "cloudflare.key"), cloudKeyFile
 	waits := cloudput.Waits
-	cloudKeyFile = func() (string, error) { return key, nil }
 	cloudput.Waits.Fresh, cloudput.Waits.Look, cloudput.Waits.Pause = 0, 2*time.Second, time.Millisecond
-	t.Cleanup(func() { cloudKeyFile, cloudput.Waits = was, waits })
+	t.Cleanup(func() { cloudput.Waits = waits })
+	keysIn(t, filepath.Join(t.TempDir(), "k"))
+	quickly(t)
 	o, err := newPagesOnline(root, tpl)
 	if err != nil {
 		t.Fatal(err)
@@ -43,8 +43,12 @@ func onDesk(t *testing.T) (*pagesOnline, *pretend.Cloudflare, string) {
 	sky := pretend.New(t)
 	sky.Key = strings.Repeat("k", 40)
 	o.keep.HTTP = &http.Client{Transport: sky}
+	through(t, sky)
 	return o, sky, root
 }
+
+// noLine is that nothing gets anywhere.
+func noLine(*http.Request) pretend.When { return pretend.Before }
 
 // homeIs has the first page say something, and publishes it.
 func homeIs(t *testing.T, root, says string) {
@@ -95,7 +99,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 		t.Errorf("before anything: %+v", n)
 	}
 	look, err := o.look()
-	if err != nil || look.Seen == "" || len(look.Pages) < 10 || len(look.Left) == 0 || len(look.Stops) > 0 {
+	if err != nil || look.Seen == "" || len(look.Pages) < 10 || len(look.Stops) > 0 {
 		t.Fatalf("what would go: %+v %v", look, err)
 	}
 	// Not connected: the press says so, and nothing goes.
@@ -167,9 +171,7 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 
 	// A line that is cut leaves what was there, and the next press mends it.
 	change("Third words")
-	for i := range 12 {
-		sky.LostBefore[sky.Calls+1+i] = true
-	}
+	sky.Cut = noLine
 	look, _ = o.look()
 	if err := o.put("", look.Seen, by); err != nil {
 		t.Fatal(err)
@@ -177,11 +179,11 @@ func TestAWebAppGoesOnlineChangesGoesBackAndComesDown(t *testing.T) {
 	if run := over(t, o); run.Problem == "" || !strings.Contains(page(), "Second words") {
 		t.Errorf("with the line cut: %+v", run)
 	}
-	clear(sky.LostBefore)
+	sky.Cut = nil
 	if err := o.put("another-name", look.Seen, by); err != nil {
 		t.Fatal(err)
 	}
-	if run := over(t, o); run.Problem != "" || !strings.Contains(page(), "Third words") || len(sky.Scripts) != 1 {
+	if run := over(t, o); run.Problem != "" || !strings.Contains(page(), "Third words") || len(sky.Scripts) != 2 {
 		t.Errorf("after it: %+v", run)
 	}
 
@@ -366,7 +368,7 @@ func TestWhatWasCutOffIsKnownTheNextTime(t *testing.T) {
 		t.Errorf("published over what is not known: %s %v", what, err)
 	}
 	goes(t, p, "another-name", by)
-	if run := over(t, p); run.Done != "It is online" || len(sky.Scripts) != 1 {
+	if run := over(t, p); run.Done != "It is online" || len(sky.Scripts) != 2 {
 		t.Errorf("finished: %+v, %d there", run, len(sky.Scripts))
 	}
 	if n := isNow(t, p); n.Unsure || n.Changed || len(n.Earlier) != 1 {
@@ -651,7 +653,7 @@ func TestAnOlderCopyMayHaveItsOwnBack(t *testing.T) {
 	if err := o.mine(look.Seen, by); err != nil {
 		t.Fatal(err)
 	}
-	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Words of the copy") || len(sky.Scripts) != 1 {
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Words of the copy") || len(sky.Scripts) != 2 {
 		t.Errorf("taken over: %+v", run)
 	}
 	if o.mine(look.Seen, by) == nil || isNow(t, o).Other != "" {
@@ -672,14 +674,12 @@ func TestAnOlderCopyMayHaveItsOwnBack(t *testing.T) {
 func TestWhatIsSaidIsPlain(t *testing.T) {
 	o, sky, root, by := isOnline(t)
 	homeIs(t, root, "Second words")
-	for i := range 40 {
-		sky.LostBefore[sky.Calls+1+i] = true
-	}
+	sky.Cut = noLine
 	goes(t, o, "", by)
 	if run := over(t, o); run.Problem != "Cloudflare was not reached. Look whether this computer is online, and try again." {
 		t.Errorf("no line: %q", run.Problem)
 	}
-	clear(sky.LostBefore)
+	sky.Cut = nil
 	if err := changePages(root, nil, func(k *pagesKept) { k.Account = strings.Repeat("9", 32) }); err != nil {
 		t.Fatal(err)
 	}
