@@ -173,6 +173,7 @@
 {{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
   <p id="lock">What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
   {{if .OldLock}}<p class="notice">The lock is more than a year old. A new one costs nothing and is made at once.</p>{{end}}
+  {{if and $.Now.Back $.Now.Changed}}<p class="notice">A new lock goes there with your pages, and those are the ones you published last. They take the place of the earlier one.</p>{{end}}
   <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="renew" class="btn-tonal">Renew the lock</button></form>
   <h3>My computer or a copy of it was stolen</h3>
   <p>Then change the locks from a computer you still have. What people send from then on has a new lock, the calendar on your phone needs a new address, and your pages are sent again.</p>
