@@ -77,6 +77,10 @@ const (
 	boxChange = "v1"
 )
 
+// boxNeeds is what has to be switched on for it at Cloudflare. The signatures
+// that a quantum computer does not forge can be checked there only with it.
+const boxNeeds = "webcrypto_modern_algorithms"
+
 // metadata describes it to Cloudflare. change is the last change made to what
 // it keeps, "" for one that is new.
 func (b Box) metadata(change string) ([]byte, error) {
@@ -87,6 +91,7 @@ func (b Box) metadata(change string) ([]byte, error) {
 	m := struct {
 		Main       string      `json:"main_module"`
 		Date       string      `json:"compatibility_date"`
+		Needs      []string    `json:"compatibility_flags"`
 		Bindings   []any       `json:"bindings"`
 		Migrations *migrations `json:"migrations,omitempty"`
 		// They are on where nobody says so, and keep the addresses of whoever
@@ -95,7 +100,7 @@ func (b Box) metadata(change string) ([]byte, error) {
 			Enabled bool `json:"enabled"`
 		} `json:"observability"`
 		Tags []string `json:"tags"`
-	}{Main: "box.js", Date: "2026-12-01", Tags: []string{"quilzo", Tag(b.App)},
+	}{Main: "box.js", Date: "2026-12-01", Needs: []string{boxNeeds}, Tags: []string{"quilzo", Tag(b.App)},
 		Bindings: []any{
 			binding{Type: "durable_object_namespace", Name: "BOX", Class: boxClass},
 			said{"plain_text", "APP", b.App},

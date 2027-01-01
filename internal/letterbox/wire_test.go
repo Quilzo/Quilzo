@@ -105,7 +105,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 			row("n", answerNow-5000), row("number", "20270102-aaaaaaaaaaaa")},
 		"own": {row("code", CodeHash("x")), row("ver", "x"), row("name", "A"), row("number", nil), row("n", answerNow-4999)},
 		"line": {row("number", "x"), row("number", nil), row("number", "20270104-0123456789ab"), row("number", "20270102-aaaaaaaaaaaa"), row("id", "x"),
-			row("id", "33333333333333333333333333333333"), row("n", 0), row("n", answerNow), row("service", "Cut"), row("service", ""), row("service", "color"),
+			row("id", "33333333333333333333333333333333"), row("n", 0), row("n", 9e17), row("service", "Cut"), row("service", ""), row("service", "color"),
 			row("start", 0), row("start", 1798859760), row("minutes", 0), row("minutes", -45), row("minutes", 1<<40), row("until", 1798859700), row("until", 1798863300000),
 			row("code", ""), row("code", "x"), row("blocked", 2), row("blocked", "no"), row("own", -1), row("by", "me"), row("gone", 1), row("gone", -1)},
 	} {
@@ -147,6 +147,17 @@ func TestAnAnswerThatStopsEarlySaysSo(t *testing.T) {
 				t.Fatalf("%d bytes of %d: %v", i, len(good), err)
 			}
 		}
+	}
+}
+
+// A booking that was changed after what this answer tells comes with its letter
+// all the same.
+func TestABookingMayBeNewerThanTheAnswer(t *testing.T) {
+	top, letters, books, sealed := answerParts()
+	books[0]["n"], books[0]["gone"], books[0]["by"] = answerNow, answerNow, "visitor"
+	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), answerSince)
+	if err != nil || g.Books[0].N != answerNow || g.Last != answerNow-4996 {
+		t.Errorf("read as %+v: %v", g, err)
 	}
 }
 
@@ -238,6 +249,9 @@ func TestBrokenAnswersAreRefused(t *testing.T) {
 // checkGot says what is true of every answer, whatever was sent.
 func checkGot(t *testing.T, g *Got, err error, since int64) {
 	t.Helper()
+	if g != nil && since > max(g.Now, g.Last) {
+		since = 0
+	}
 	if err != nil {
 		if g != nil || !errors.Is(err, errOdd) && !errors.Is(err, ErrCut) {
 			t.Fatalf("refused with %v, and %+v", err, g)

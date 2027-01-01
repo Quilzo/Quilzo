@@ -539,7 +539,7 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		}
 		detail, problem := map[string]string{}, (*cloudput.Problem)(nil)
 		done, err := try()
-		if errors.As(err, &problem) && problem.Status == http.StatusUnauthorized {
+		if errors.As(err, &problem) && problem.KeyEnded() {
 			// The key can end while much is being sent. The next one goes on
 			// where this one was: what is there already is not sent again.
 			done, err = try()
@@ -550,6 +550,9 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 		}
 		if err != nil {
 			out, detail["reason"] = audit.Failure, clip(err.Error(), 300)
+			if errors.As(err, &problem) {
+				detail["reason"] = clip(err.Error()+" ("+problem.Exactly()+")", 500)
+			}
 		}
 		o.note(action, out, detail, by)
 		o.mu.Lock()
@@ -564,8 +567,11 @@ func (o *pagesOnline) begin(action string, by admin.Actor, work func(ctx context
 			run.Problem = "You stopped it halfway, so people may see the new one or the one before."
 		case errors.Is(err, context.Canceled):
 			run.Problem = "You stopped it. What was online before is online still."
-		case errors.As(err, &problem) && (problem.Status == http.StatusUnauthorized || problem.Status == http.StatusForbidden):
-			run.Problem = "Cloudflare did not let Quilzo do this. Disconnect Cloudflare below, and connect it again."
+		case errors.As(err, &problem) && problem.KeyEnded():
+			run.Problem = "Cloudflare does not know this connection any more. Disconnect Cloudflare below, and connect it again."
+		case errors.As(err, &problem) && problem.Status == http.StatusForbidden:
+			run.Problem = "Your account at Cloudflare does not allow this. It may belong to somebody else, who has to let you " +
+				"make and take down Workers there. Or disconnect Cloudflare below, and connect an account of your own."
 		default:
 			run.Problem = plainly(err)
 		}

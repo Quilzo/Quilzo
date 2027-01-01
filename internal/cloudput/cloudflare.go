@@ -64,13 +64,29 @@ func With(token string) (*Cloudflare, error) {
 type Problem struct {
 	Status, Code int
 	Said         string
+	// At is what was asked, without the account.
+	At string
 	// After is how long it asks to be left alone.
 	After time.Duration
 }
 
+// KeyEnded says whether Cloudflare no longer knows the key at all. It says so
+// with 403 as well, the answer to a key it knows that may not do something,
+// and then only the code tells the two apart.
+func (p *Problem) KeyEnded() bool {
+	return p.Status == http.StatusUnauthorized || p.Code == 9109 || p.Code == 1000 || p.Code == 6003 ||
+		p.Code == 10000 && p.Status != http.StatusForbidden
+}
+
+// Exactly is what was asked and answered, for the record: what a person is
+// told does not say at which step Cloudflare refused.
+func (p *Problem) Exactly() string {
+	return strings.TrimSpace(fmt.Sprintf("%s: %d, code %d. %s", p.At, p.Status, p.Code, p.Said))
+}
+
 func (p *Problem) Error() string {
 	switch {
-	case p.Status == http.StatusUnauthorized, p.Code == 9109, p.Code == 10000 && p.Status != http.StatusForbidden, p.Code == 1000, p.Code == 6003:
+	case p.KeyEnded():
 		return "Cloudflare does not accept this key. Make a new one and copy all of it"
 	case p.Status == http.StatusForbidden:
 		return "this token may not do that. Make one with the button above, which chooses what it needs"
@@ -113,7 +129,7 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 		Result json.RawMessage
 	}
 	if json.Unmarshal(raw, &said) != nil || !said.Success || resp.StatusCode/100 != 2 {
-		p := &Problem{Status: resp.StatusCode, After: afterOf(resp.Header)}
+		p := &Problem{Status: resp.StatusCode, After: afterOf(resp.Header), At: method + " " + asked(path)}
 		for i, e := range said.Errors {
 			if i == 0 {
 				p.Code = e.Code
@@ -127,6 +143,17 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 		return nil
 	}
 	return json.Unmarshal(said.Result, out)
+}
+
+// asked is a path without its account and without what follows a "?".
+func asked(path string) string {
+	path, _, _ = strings.Cut(path, "?")
+	if rest, ok := strings.CutPrefix(path, "/accounts/"); ok {
+		if _, after, ok := strings.Cut(rest, "/"); ok {
+			return "/" + after
+		}
+	}
+	return path
 }
 
 func (c *Cloudflare) send(ctx context.Context, method, path string, what, out any) error {
