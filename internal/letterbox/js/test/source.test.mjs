@@ -64,3 +64,7 @@ test("the letterbox holds no secret of the owner, and asks nobody anything", () 
   // A part takes nothing but what is put there with it.
   for (const name of PARTS) assert.ok(imports(read(name)).every((from) => WHOLE.includes(from.slice(2)) && from.startsWith("./")), name);
 });
+
+test("two brackets in a row are a blank somebody has to fill in, so a finished page has none", () => {
+  assert.ok(!page.includes("[["));
+});
