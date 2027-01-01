@@ -446,6 +446,88 @@ func TestChangedMeanwhileWordsStay(t *testing.T) {
 	}
 }
 
+// Wherever a look is stopped, the next one ends it: nothing is there twice,
+// nobody who was erased stays, and what was written here is still beside what
+// took its place.
+func TestALookAtPeopleThatIsStoppedLosesNothing(t *testing.T) {
+	busy := func() *peopleShop {
+		s := joined(t)
+		s.joins(maya, "Maya")
+		s.joins(ben, "Ben")
+		s.claims(id32("1"), maya, map[string]string{"what": "Paint", "amount": "12"})
+		s.claims(id32("2"), ben, map[string]string{"what": "Nails"})
+		s.look()
+		_, _, err := decideMembersRecord(s.root, "expenses", id32("1"), memberdata.Sent{Values: map[string]string{"amount": "15"}}, s.by)
+		s.is(err)
+		s.claims(id32("1"), maya, map[string]string{"what": "Paint and brushes", "amount": "30"})
+		s.erases(ben)
+		s.joins(id32("c"), "Cleo")
+		s.claims(id32("3"), id32("c"), map[string]string{"what": "Wood"})
+		s.posts(id32("4"), id32("c"), "Cleo", "Hello", false)
+		return s
+	}
+	all := func(s *peopleShop) string {
+		h, err := openPeople(s.root)
+		s.is(err)
+		things, _, err := h.things()
+		s.is(err)
+		var here, there []string
+		for _, x := range things {
+			here = append(here, x.ID[:1]+x.Kind)
+		}
+		for _, x := range s.box.Things {
+			if x.Kind != kindTotal {
+				there = append(there, x.ID[:1]+x.Kind)
+			}
+		}
+		slices.Sort(here)
+		slices.Sort(there)
+		p := s.people()
+		r, err := s.record(id32("1"), maya)
+		s.is(err)
+		return fmt.Sprint(here, there, r.Values, p.Meanwhile[id32("1")].Mine, len(p.Meanwhile), p.Lost, len(p.Again))
+	}
+	whole := busy()
+	whole.look()
+	want := all(whole)
+	if !strings.Contains(want, "amount:30") || !strings.Contains(want, "amount:15") || strings.Contains(want, "b"+kindMember) || !strings.Contains(want, "c"+kindMember) {
+		t.Fatalf("what should be: %s", want)
+	}
+
+	errOff := errors.New("the power is gone")
+	was := boxStep
+	t.Cleanup(func() { boxStep = was })
+	seen := map[string]bool{}
+	for stop := 1; ; stop++ {
+		s := busy()
+		steps, where := 0, ""
+		boxStep = func(what string) error {
+			if steps++; steps == stop {
+				where = what
+				return errOff
+			}
+			return nil
+		}
+		_, err := fetchLetters(t.Context(), s.root)
+		boxStep = was
+		if where == "" {
+			s.is(err)
+			break
+		}
+		if seen[where] = true; !errors.Is(err, errOff) {
+			t.Fatalf("stopped before %s: %v", where, err)
+		}
+		s.look()
+		if got := all(s); got != want {
+			t.Errorf("stopped at step %d, before %s, it is\n%s\nand should be\n%s", stop, where, got, want)
+		}
+		s.quiet("stopped before " + where)
+	}
+	if !seen["beside"] || !seen["people"] || !seen["state"] {
+		t.Errorf("it was stopped only before %v", slices.Sorted(maps.Keys(seen)))
+	}
+}
+
 // What an old copy does not know of stays as it is: who was erased since, who
 // was blocked, and who came.
 func TestErasedStaysErasedFromOldCopy(t *testing.T) {

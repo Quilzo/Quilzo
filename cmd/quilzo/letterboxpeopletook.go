@@ -96,6 +96,8 @@ type peopleTaker struct {
 	people []member.Member
 	recs   map[string][]memberdata.Record
 	erased []string
+	// beside is what was written here and gives way to what came.
+	beside map[string]meanwhile
 	// worked is that something was kept or went, and tell what the jobs of the
 	// web app hear once it is.
 	worked bool
@@ -136,7 +138,26 @@ func (t *peopleTaker) take(list []letterbox.Thing, look bool) error {
 	return nil
 }
 
+// keep writes those that were read. What gives way to them is written down
+// before it does, for the power may go between the two.
 func (t *peopleTaker) keep() error {
+	if len(t.beside) > 0 {
+		if err := boxStep("beside"); err != nil {
+			return err
+		}
+		was, err := loadPeople(t.root, t.app)
+		if err != nil {
+			return err
+		}
+		maps.Copy(was.Meanwhile, t.beside)
+		if err := saveJSON(peoplePath(t.root), was); err != nil {
+			return err
+		}
+		t.beside = nil
+	}
+	if err := boxStep("people"); err != nil {
+		return err
+	}
 	if err := t.h.members.Mirror(t.people, nil); err != nil {
 		return err
 	}
@@ -228,7 +249,11 @@ func (t *peopleTaker) record(x letterbox.Thing, was sharedThing, known bool) (st
 		return mark, nil // it is what this computer sent
 	}
 	if mine := differs(c, here, r); err == nil && was.Mark != "" && here.OnlineMark() != was.Mark && len(mine) > 0 {
-		t.p.Meanwhile[x.ID] = meanwhile{Shelf: c.Name, By: t.lastBy(r, v), At: time.Now().UTC(), Mine: mine}
+		if t.beside == nil {
+			t.beside = map[string]meanwhile{}
+		}
+		t.beside[x.ID] = meanwhile{Shelf: c.Name, By: t.lastBy(r, v), At: time.Now().UTC(), Mine: mine}
+		t.p.Meanwhile[x.ID] = t.beside[x.ID]
 	}
 	delete(t.p.Hidden, x.ID)
 	t.recs[c.Name] = append(t.recs[c.Name], r)
