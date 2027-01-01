@@ -8,18 +8,23 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
@@ -233,6 +238,180 @@ func TestOnItsOwnersComputerTheAppIsATrial(t *testing.T) {
 	}
 }
 
+// What somebody tries on their own computer is answered word for word as it is
+// online: the same yes, the same no, with the same number, in the same order.
+func TestATrialAnswersAsTheLetterboxDoes(t *testing.T) {
+	root, tpl := siteStore(t)
+	builtAndInstalled(t, root, feature.SiteBrief{Kind: "business", Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
+	withBookings(t, root, []form.Field{{Name: "name", Label: "Your name", Kind: form.Line, Required: true}}, 0)
+	set, err := loadForms(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Add(form.Form{Name: "shut", Label: "Shut", Notice: "Nobody.", Closed: true, Fields: []form.Field{{Name: "name", Label: "Name", Kind: form.Line}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveForms(root, set); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(deskFile(root), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	design, err := loadDesign(tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := testRun(t, root)
+	if run.box, err = deskBox(root); err != nil {
+		t.Fatal(err)
+	}
+	st, err := run.build(design, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The letterbox is told what the web app has, as this computer tells it.
+	const shop = "https://sample.example"
+	offer := &letterbox.Offer{Rev: 1, Origins: []string{shop}, Forms: map[string]letterbox.FormOffer{}, Services: map[string]letterbox.ServiceOffer{"cut": {Title: "Haircut", Minutes: 45}}}
+	ver := map[string]string{}
+	for _, name := range []string{"asks", "shut"} {
+		f, _ := set.Get(name)
+		ver[name] = f.Version()
+		offer.Forms[name] = letterbox.FormOffer{Ver: []string{f.Version()}, Max: 64 << 10}
+	}
+	sky := pretend.New(t)
+	sky.Soon = 2 * time.Second
+	keys, err := letterbox.NewKeys("0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tell := func(b *pretend.Box) {
+		t.Helper()
+		setup, err := loadBookingSetup(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := letterbox.HoursOf(setup, []string{"shut"}, 1, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Hours = sky.HoursFrom(h)
+	}
+	at, box := sky.Put("sample-letterbox", keys, offer, nil)
+	tell(box)
+
+	type says map[string]any
+	sides := map[string]func(*http.Request) *http.Response{
+		"here": func(r *http.Request) *http.Response {
+			w := httptest.NewRecorder()
+			st.Handler().ServeHTTP(w, r)
+			return w.Result()
+		},
+		"there": func(r *http.Request) *http.Response {
+			r.Header.Set("Origin", shop)
+			r.Header.Set("Cf-Connecting-Ip", "192.0.2.1")
+			w, err := sky.RoundTrip(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return w
+		},
+	}
+	// What each side gave out, which the other does not know.
+	stamp, number := map[string]string{}, map[string]string{}
+	ask := func(name, method, path, line string, sealed int) (out says) {
+		t.Helper()
+		got, status := map[string]says{}, map[string]int{}
+		for side, send := range sides {
+			said := strings.NewReplacer("STAMP", stamp[side], "NUMBER", number[side]).Replace(line)
+			r := httptest.NewRequest(method, at+path, strings.NewReader(said+"\n"+strings.Repeat("s", sealed)))
+			w := send(r)
+			is := says{}
+			if err := json.NewDecoder(w.Body).Decode(&is); err != nil {
+				t.Fatalf("%s, %s: %d, %v", name, side, w.StatusCode, err)
+			}
+			if s, ok := is["stamp"].(string); ok && stamp[side] == "" {
+				stamp[side] = s
+			}
+			if n, ok := is["number"].(string); ok {
+				number[side] = n
+			}
+			for _, own := range []string{"stamp", "number", "heard"} {
+				if _, ok := is[own]; ok {
+					is[own] = "its own"
+				}
+			}
+			got[side], status[side] = is, w.StatusCode
+		}
+		if status["here"] != status["there"] || !reflect.DeepEqual(got["here"], got["there"]) {
+			t.Errorf("%s:\nhere  %d %v\nthere %d %v", name, status["here"], got["here"], status["there"], got["there"])
+		}
+		return got["there"]
+	}
+	const whole = 1<<10 + letterbox.Over
+	letter := func(id int, name, ver string) string {
+		return fmt.Sprintf(`{"id":"%032x","name":%q,"ver":%q,"key":1,"stamp":"STAMP"}`, id, name, ver)
+	}
+	code := letterbox.CodeHash("a private code")
+	book := func(id int, service, code string, start int64) string {
+		return fmt.Sprintf(`{"id":"%032x","service":%q,"code":%q,"start":%d,"key":1,"stamp":"STAMP"}`, id, service, code, start)
+	}
+	ask("hello", "POST", "/1/hello", `{"page":"/","count":false}`, 0)
+	ask("too soon", "POST", "/1/put", letter(1, "asks", ver["asks"]), whole)
+	time.Sleep(3 * time.Second)
+	ask("a letter", "POST", "/1/put", letter(1, "asks", ver["asks"]), whole)
+	ask("the same again", "POST", "/1/put", letter(1, "asks", ver["asks"]), whole)
+	ask("another version", "POST", "/1/put", letter(2, "asks", ver["shut"]), whole)
+	ask("no such form", "POST", "/1/put", letter(3, "nothing", "0"), whole)
+	ask("a closed form", "POST", "/1/put", letter(4, "shut", ver["shut"]), whole)
+	ask("not locked", "POST", "/1/put", letter(5, "asks", ver["asks"]), 7)
+	ask("no key", "POST", "/1/put", strings.Replace(letter(6, "asks", ver["asks"]), `"key":1,`, "", 1), whole)
+	ask("no number", "POST", "/1/put", letter(7, "asks", ver["asks"])[:20]+`"}`, whole)
+	ask("no time", "POST", "/1/put", strings.Replace(letter(8, "asks", ver["asks"]), "STAMP", "17.x", 1), whole)
+	ask("no line", "POST", "/1/put", "hello", whole)
+	ask("a long line", "POST", "/1/put", `{"id":"`+strings.Repeat("x", 3000)+`"}`, whole)
+
+	free := ask("free times", "GET", "/1/free?s=cut", "", 0)
+	next, _ := free["next"].(string)
+	days, _ := free["days"].([]any)
+	if len(days) != 7 || next == "" {
+		t.Fatalf("there is %v", free)
+	}
+	ask("later times", "GET", "/1/free?s=cut&from="+next, "", 0)
+	ask("times after the last", "GET", "/1/free?s=cut&from=2099-01-01", "", 0)
+	ask("no such service", "GET", "/1/free?s=nothing", "", 0)
+	first := int64(days[0].(map[string]any)["times"].([]any)[0].([]any)[0].(float64))
+	ask("a booking", "POST", "/1/book", book(11, "cut", code, first), whole)
+	ask("the same booking again", "POST", "/1/book", book(11, "cut", code, first), whole)
+	ask("its number with another code", "POST", "/1/book", book(11, "cut", letterbox.CodeHash("x"), first), whole)
+	ask("the time is taken", "POST", "/1/book", book(12, "cut", code, first), whole)
+	ask("a time that is not offered", "POST", "/1/book", book(13, "cut", code, first+60), whole)
+	ask("a booking of nothing", "POST", "/1/book", book(14, "nothing", code, first), whole)
+	ask("a booking with no code", "POST", "/1/book", book(15, "cut", "x", first), whole)
+	ask("a booking as long as a book", "POST", "/1/book", book(16, "cut", code, first), 16<<10+letterbox.Over)
+	ask("free times after that", "GET", "/1/free?s=cut", "", 0)
+	ask("their booking", "POST", "/1/mine", `{"number":"NUMBER","code":"a private code"}`, 0)
+	ask("somebody else's", "POST", "/1/mine", `{"number":"NUMBER","code":"another"}`, 0)
+	ask("cancelling somebody else's", "POST", "/1/cancel", `{"number":"NUMBER","code":"another"}`, 0)
+	ask("cancelling", "POST", "/1/cancel", `{"number":"NUMBER","code":"a private code"}`, 0)
+	ask("cancelling twice", "POST", "/1/cancel", `{"number":"NUMBER","code":"a private code"}`, 0)
+	ask("their booking after that", "POST", "/1/mine", `{"number":"NUMBER","code":"a private code"}`, 0)
+	ask("the time is free again", "GET", "/1/free?s=cut", "", 0)
+
+	setup, err := loadBookingSetup(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup.Paused = true
+	if err := saveBookingSetup(root, setup, asAdmin("dana"), "a holiday"); err != nil {
+		t.Fatal(err)
+	}
+	tell(box)
+	ask("hello while it is paused", "POST", "/1/hello", `{"page":"/","count":false}`, 0)
+	ask("free times while it is paused", "GET", "/1/free?s=cut", "", 0)
+	ask("a booking while it is paused", "POST", "/1/book", book(17, "cut", code, first), whole)
+}
+
 // withBookings is a ready beginning whose first page takes bookings and has a
 // form that asks what it is given.
 func withBookings(t *testing.T, root string, fields []form.Field, deposit int64) {
@@ -358,7 +537,7 @@ func TestAWholeShopWritesToTheLetterbox(t *testing.T) {
 	}
 	page := string(fin.Files["wholesale/index.html"])
 	pub := base64.StdEncoding.EncodeToString(box.Pub)
-	for _, want := range []string{`data-box="form" data-name="wholesale"`, "To reach Sample:", pub, "<script>" + js.Page + "</script>"} {
+	for _, want := range []string{`data-box="form" data-name="wholesale"`, "To reach Sample:", pub, `<script defer src="` + js.Write.Path + `"></script>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page of the form has no %.60s", want)
 		}

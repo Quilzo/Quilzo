@@ -60,6 +60,44 @@ func TestEachSentenceStandsOnlyWhereItIsTrue(t *testing.T) {
 	}
 }
 
+// The same of what a later letterbox has.
+func TestEachPartIsSaidWhereItIsOn(t *testing.T) {
+	form := App{Shop: "Hart's Bakery", Forms: true}
+	said := func(a App) string { return "\n" + strings.Join(Sentences(a), "\n") + "\n" }
+	for says, on := range map[string]func(*App){
+		"one cookie remembers it":                              func(a *App) { a.Accounts = true },
+		"on your account page":                                 func(a *App) { a.Accounts = true },
+		"stays until you or Hart's Bakery delete it":           func(a *App) { a.Shared = true },
+		"Files are locked in your browser":                     func(a *App) { a.Files = true },
+		"No words are in the ring":                             func(a *App) { a.Rings = true },
+		"Hart's Bakery sees that you paid, never your card":    func(a *App) { a.Deposits = true },
+		"A machine at Cloudflare reads the question":           func(a *App) { a.Model = true },
+		"it is kept for Hart's Bakery, locked":                 func(a *App) { a.Unanswered = true },
+		"Hart's Bakery keeps your address and when you agreed": func(a *App) { a.News = true },
+		"Hart's Bakery reads comments before they are shown":   func(a *App) { a.Comments = true },
+	} {
+		if strings.Contains(said(form), says) {
+			t.Errorf("it is said without being so: %q", says)
+		}
+		with := form
+		on(&with)
+		if !strings.Contains(said(with), says) {
+			t.Errorf("it is not said: %q", says)
+		}
+		for _, s := range Sentences(with) {
+			if !Ours(s) || !OfLetterbox(s) || strings.Contains(s, "SHOP") {
+				t.Errorf("not known again as one of ours: %q", s)
+			}
+		}
+	}
+	// With accounts there is a cookie, and not all that is kept is locked.
+	in := form
+	in.Accounts = true
+	if got := said(in); strings.Contains(got, "sets no cookies") || strings.Contains(got, "still locked") || !strings.Contains(got, "\nCloudflare can restore deleted data for up to 30 more days.\n") {
+		t.Errorf("with accounts it says %s", got)
+	}
+}
+
 // What the owner wrote stays, word for word, and so does a sentence of ours
 // they changed.
 func TestTheOwnersWordsAreNeverPutAway(t *testing.T) {

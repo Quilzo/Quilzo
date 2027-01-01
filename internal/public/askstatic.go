@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 )
 
 // A chatbot on a static copy of the site.
@@ -186,9 +187,10 @@ func allowScript(h http.Header, source string) {
 		}
 		// A page with two of this site's scripts allows both: a hash added
 		// to a list of hashes joins it, where one added to anything else
-		// replaces it, so 'self' or 'none' never survives beside a hash.
+		// replaces it, so 'self' or 'none' never survives beside a hash. So
+		// does the whole address of a file of the site's own (allowBox).
 		if m := reScriptSrc.FindString(cur); m != "" {
-			if strings.Contains(m, "'sha256-") {
+			if strings.Contains(m, "'sha256-") || strings.Contains(m, js.PathIs) {
 				if !slices.Contains(strings.Fields(m), source) {
 					cur = reScriptSrc.ReplaceAllString(cur, m+" "+source)
 				}

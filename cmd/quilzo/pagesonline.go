@@ -230,7 +230,7 @@ func pagesHooks(ctx context.Context, root, templates string, desk *deskRun) (*ad
 	owner := admin.Actor{Name: desk.owner, Role: auth.RoleAdmin}
 	time.AfterFunc(pagesGoOn, func() { o.goOnAfter(owner) })
 	h := o.hooks()
-	h.Browse = desk.browse
+	h.Browse, h.Parts = desk.browse, partsScreen(root)
 	b := &boxKeeper{root: root, o: o, owner: owner}
 	go b.run(ctx)
 	return h, b.screens(), nil
@@ -713,7 +713,8 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 				return "", err
 			}
 		}
-		fin, err := o.finishAs(making{At: to.Site, Box: box, Commit: of, When: l.When})
+		box.Homes = k.Box.homes(to.Site)
+		fin, err := o.finishAs(making{At: k.Box.mainAddress(to.Site), Box: box, Commit: of, When: l.When})
 		if err != nil {
 			return "", err
 		}

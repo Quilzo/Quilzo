@@ -232,6 +232,9 @@ type inside struct {
 	Took int64  `json:"took"`
 }
 
+// errDamagedLetter is one that opened and holds nothing that can be read.
+var errDamagedLetter = errors.New("there is nothing in it that can be read")
+
 // junkBooked is why a booking was probably made by no person, in the words of
 // a message that was (form.Arrived).
 func (w inside) junkBooked() string {
@@ -302,11 +305,15 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 		}
 		plain, err := letterbox.Open(l.keys, letterbox.About{Kind: x.Kind, Name: x.Name, Ver: x.Ver, ID: x.ID, Code: x.Code, Start: x.Start}, x.Sealed)
 		var w inside
-		if err == nil {
-			err = json.Unmarshal(plain, &w)
-		}
 		at := time.UnixMilli(x.At)
 		part := x.Kind == letterbox.KindForm && letterbox.IsPartForm(x.Name)
+		switch {
+		case err != nil:
+		case !part:
+			err = json.Unmarshal(plain, &w)
+		case !json.Valid(plain): // what stands in it only its part knows
+			err = errDamagedLetter
+		}
 		if err == nil && (!part || takesLetter(x.Name)) {
 			in.opened = append(in.opened, openedLetter{x, plain})
 		}

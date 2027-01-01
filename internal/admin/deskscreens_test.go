@@ -135,6 +135,9 @@ func TestEveryEntrySaysWhetherItWorksOnline(t *testing.T) {
 		places[c.Key] = c.Place != ""
 	}
 	for _, w := range deskWaits {
+		if !public.KnownOnline(w.Part) {
+			t.Errorf("%s waits, and the one list has no %q", w.Says, w.Part)
+		}
 		if w.Says == "" || w.Why == "" || len(w.At) == 0 {
 			t.Errorf("%+v is not said, has no reason, or is said nowhere", w)
 		}
@@ -145,7 +148,7 @@ func TestEveryEntrySaysWhetherItWorksOnline(t *testing.T) {
 			if !places[at] {
 				t.Errorf("%s is said on %q, which one person does not see", w.Says, at)
 			}
-			if !strings.Contains(waitsAt(at), w.Says) {
+			if strings.Contains(waitsAt(at), w.Says) == public.WorksOnline(w.Part) {
 				t.Errorf("%s does not say %q", at, w.Says)
 			}
 		}
@@ -162,6 +165,13 @@ func TestEveryEntrySaysWhetherItWorksOnline(t *testing.T) {
 		}
 		if (c.Online == notYet) != waits[c.Key] {
 			t.Errorf("%s is %q, and the list of what waits says %v", c.Key, c.Online, waits[c.Key])
+		}
+	}
+	for _, c := range deskScreens {
+		for _, w := range deskWaits {
+			if slices.Contains(w.Is, c.Key) && (c.online() == worksThere) != public.WorksOnline(w.Part) {
+				t.Errorf("%s is %s, and the one list says %v", c.Key, c.online(), public.WorksOnline(w.Part))
+			}
 		}
 	}
 	if said := waitsAt("settings"); said != "" {

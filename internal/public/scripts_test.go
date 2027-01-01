@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 )
 
 // Each script this program puts on a page is named on it with what turned
@@ -42,7 +44,7 @@ func TestThePageSaysWhichScriptsItCarries(t *testing.T) {
 func TestEveryScriptThisPackageWritesIsNamed(t *testing.T) {
 	known := map[string]string{"offlineJS": offlineJS, "liveJS": liveJS, "awayJS": awayJS, "remindJS": remindJS, "fieldJS": fieldJS, "agentJS": agentJS,
 		"askVoiceJS": askVoiceJS, "askStaticJS": askStaticJS, "frameSizerJS": frameSizerJS, "frameReportJS": frameReportJS,
-		"nativeJS": nativeJS, "pushJS": pushJS, "offlineFormsJS": offlineFormsJS, "boxJS": boxJS}
+		"nativeJS": nativeJS, "pushJS": pushJS, "offlineFormsJS": offlineFormsJS}
 	bodies, srcs := map[string]bool{}, map[string]bool{}
 	for _, s := range pageScripts {
 		bodies[s.body], srcs[s.src] = true, true
@@ -71,6 +73,13 @@ func TestEveryScriptThisPackageWritesIsNamed(t *testing.T) {
 			if !srcs[m[1]] {
 				t.Errorf("%s puts %s on a page, and ScriptsIn does not name it", f, m[1])
 			}
+		}
+	}
+	// Those of a letterbox are written by their names (intoBox).
+	for _, s := range js.Scripts() {
+		found++
+		if !srcs[s.Path] {
+			t.Errorf("a page may be given %s, and ScriptsIn does not name it", s.Path)
 		}
 	}
 	if found < len(pageScripts) {

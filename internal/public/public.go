@@ -42,6 +42,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +60,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/i18n"
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/marking"
 	"github.com/quilzo/quilzo/internal/media"
@@ -465,8 +467,16 @@ type Pattern struct {
 // pattern added here and not there refuses the publish, and fails a test,
 // rather than going unasked.
 func (st *Site) Patterns() []Pattern {
-	var out []Pattern
-	add := func(pattern string, h http.HandlerFunc) { out = append(out, Pattern{Pattern: pattern, Handler: h}) }
+	var out, first []Pattern
+	if st.Letterbox != nil {
+		first = st.partPatterns()
+		out = slices.Clone(first)
+	}
+	add := func(pattern string, h http.HandlerFunc) {
+		if !servedBy(first, pattern) {
+			out = append(out, Pattern{Pattern: pattern, Handler: h})
+		}
+	}
 	// A subtree, where the site may have a page of the same name, "media" or
 	// "board/rules": the page is what is there. The mux sends /board on to
 	// /board/ unless something is served at /board itself.
@@ -564,9 +574,8 @@ func (st *Site) Patterns() []Pattern {
 	if st.Letterbox != nil {
 		add("GET "+herePath, st.here)
 		add("GET "+lockPath, st.lock)
-		add(BookingPath, st.bookingHere)
-		if st.Letterbox.trial != nil {
-			st.trialPatterns(add)
+		for _, s := range js.Scripts() {
+			add("GET "+s.Path, st.script(s))
 		}
 	}
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)

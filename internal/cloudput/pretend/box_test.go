@@ -82,31 +82,40 @@ func TestThePretendLetterboxForgets(t *testing.T) {
 
 func TestThePretendLetterboxTakesSoMuch(t *testing.T) {
 	sky, b, v, c, pass := aBox(t)
-	v.From = "2001:db8:1:2:3::4"
-	for range 10 {
-		if _, s := v.Write("contact", ver, nil); !s.OK {
-			t.Fatalf("refused: %+v", s)
+	// sends is how many go from one address before it is told that it is enough.
+	sends := func(from string) (n int) {
+		t.Helper()
+		defer func() { v.From = "" }()
+		for v.From = from; ; n++ {
+			if _, s := v.Write("contact", ver, nil); !s.OK {
+				if s.No != "many" || s.Status != 429 {
+					t.Errorf("after %d from %s: %+v", n, from, s)
+				}
+				return n
+			}
 		}
 	}
-	v.From = "2001:db8:1:2:ffff::1"
-	if _, s := v.Write("contact", ver, nil); s.No != "many" || s.Status != 429 {
-		t.Errorf("one house sends as much as it likes: %+v", s)
+	others := func(n int) {
+		for range n {
+			v.Write("contact", ver, nil)
+		}
 	}
-	v.From = ""
-	for range 991 {
-		v.Write("contact", ver, nil)
+	// A school on one connection is not stopped while little comes, and after
+	// that one house sends ten, and its whole network three times as much.
+	if n := sends("2001:db8:1:2:3::4"); n != 100 || sends("2001:db8:1:2:ffff::1") != 0 {
+		t.Errorf("on a quiet day one house sends %d", n)
 	}
-	v.From = "192.0.2.9"
-	_, first := v.Write("contact", ver, nil)
-	if _, s := v.Write("contact", ver, nil); !first.OK || s.No != "many" {
-		t.Errorf("after a thousand one house sends %+v and %+v", first, s)
+	others(100)
+	if a, b, c, d := sends("2001:db8:2:1::1"), sends("2001:db8:2:2::1"), sends("2001:db8:2:3::1"), sends("2001:db8:2:4::1"); a != 10 || b != 10 || c != 10 || d != 0 {
+		t.Errorf("four houses of one network send %d, %d, %d and %d", a, b, c, d)
 	}
-	v.From = ""
-	for range 998 {
-		v.Write("contact", ver, nil)
+	others(470)
+	if n := sends("192.0.2.9"); n != 1 {
+		t.Errorf("after seven hundred one house sends %d", n)
 	}
-	if _, s := v.Write("contact", ver, nil); s.No != "full" {
-		t.Errorf("after two thousand: %+v", s)
+	others(299)
+	if _, s := v.Write("contact", ver, nil); s.No != "full" || s.Status != 503 {
+		t.Errorf("after a thousand: %+v", s)
 	}
 	pass(day)
 	if _, s := v.Write("contact", ver, nil); !s.OK {

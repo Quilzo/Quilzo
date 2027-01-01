@@ -8,20 +8,24 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"html"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
+	"github.com/quilzo/quilzo/internal/letterbox"
 	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/phrase"
@@ -65,7 +69,7 @@ func boxSite(t *testing.T, more map[string]any) *Site {
 	}
 	st.Forms = &Forms{Set: func() (*form.Set, error) { return set, nil }, Store: fs}
 	st.FilesOnly = true
-	st.Letterbox = &Letterbox{At: boxAt, App: "0123456789abcdef", Key: 3, Pub: make([]byte, 1665),
+	st.Letterbox = &Letterbox{At: boxAt, App: "0123456789abcdef", Key: 3, Pub: make([]byte, letterbox.PublicLen),
 		Shop: evil, Phone: "+977 1 5550100", Email: "hello@example.org"}
 	return st
 }
@@ -139,8 +143,18 @@ func TestThePagesWriteToTheLetterbox(t *testing.T) {
 			continue
 		}
 		page, policy := string(body), policyOf(t, string(body))
-		if !strings.Contains(page, "<script>"+boxJS+"</script>") || !strings.Contains(policy["script-src"], boxHash) || !strings.Contains(policy["script-src"], "'"+js.LockSum+"'") {
-			t.Errorf("%s does not run the script: %s", name, policy["script-src"])
+		// It runs the scripts it has a use for, and its policy knows no others.
+		writes := strings.Contains(page, " data-box=")
+		tags, allowed := `<script defer src="`+js.First.Path+`"></script>`+"\n", "salon.example"+js.First.Path
+		if writes {
+			tags += `<script defer src="` + js.Write.Path + `"></script>` + "\n"
+			allowed += " salon.example" + js.Write.Path + " '" + js.LockSum + "'"
+		}
+		if want := slices.Contains([]string{"contact/index.html", "book/index.html", "booking/index.html"}, name); writes != want {
+			t.Errorf("somebody writes on %s: %v", name, writes)
+		}
+		if !strings.Contains(page, "</script>\n"+tags+"\n</head>") || policy["script-src"] != allowed {
+			t.Errorf("%s does not run what it needs and nothing else: %s\n%.3000s", name, policy["script-src"], page)
 		}
 		if policy["connect-src"] != "'self' "+boxAt {
 			t.Errorf("%s may speak to %s", name, policy["connect-src"])
@@ -148,6 +162,11 @@ func TestThePagesWriteToTheLetterbox(t *testing.T) {
 	}
 	if string(files.Files["qz-lock.js"]) != js.Lock {
 		t.Error("what locks a letter is not beside the pages")
+	}
+	for _, s := range js.Scripts() {
+		if string(files.Files[s.Path[1:]]) != string(s.Body) || !strings.Contains(files.Headers, s.Path+"\n  Cache-Control: public, max-age=31536000, immutable\n") {
+			t.Errorf("%s is not beside the pages, or is not kept", s.Path)
+		}
 	}
 	if string(files.Files["qz-here.txt"]) != "here\n" || !strings.Contains(files.Headers, "/qz-here.txt\n  Cache-Control: no-store\n") {
 		t.Error("a page cannot tell no internet from no letterbox")
@@ -185,8 +204,14 @@ func TestNothingTypedBreaksOutOfThePage(t *testing.T) {
 		if err := json.Unmarshal([]byte(m[0][1]), &got); err != nil {
 			t.Fatal(err)
 		}
+		if !strings.Contains(page, js.Write.Path) {
+			if got.V != 1 || got.At != boxAt || got.App+got.Pub+got.Shop != "" || got.Words != nil {
+				t.Errorf("%s, on which nobody writes, says %+v", name, got)
+			}
+			continue
+		}
 		pub, err := base64.StdEncoding.DecodeString(got.Pub)
-		if err != nil || len(pub) != 65 || got.V != 1 || got.At != boxAt || got.App != "0123456789abcdef" || got.Key != 3 ||
+		if err != nil || len(pub) != letterbox.PublicLen || got.V != 1 || got.At != boxAt || got.App != "0123456789abcdef" || got.Key != 3 ||
 			got.Shop != evil || got.Phone != "+977 1 5550100" || got.Email != "hello@example.org" || got.Zone != "Europe/London" || got.Services["cut"] != "Haircut" {
 			t.Errorf("%s says %+v", name, got)
 		}
@@ -243,7 +268,7 @@ func TestWithoutALetterboxNothingIsAdded(t *testing.T) {
 			}
 		}
 	}
-	if files.Files["booking/index.html"] != nil || files.Files["qz-here.txt"] != nil || files.Files["qz-lock.js"] != nil || files.Forms != nil || files.Codes != nil ||
+	if files.Files["booking/index.html"] != nil || files.Files["qz-here.txt"] != nil || files.Files["qz-lock.js"] != nil || files.Files[js.First.Path[1:]] != nil || files.Forms != nil || files.Codes != nil ||
 		strings.Contains(files.Headers, herePath) {
 		t.Error("there is a part of a letterbox")
 	}
@@ -449,13 +474,13 @@ func TestHowToReachTheShop(t *testing.T) {
 	if how, _ := reached(st.reach()); how != "ana@example.org" || st.shop() != "Hart's Salon" {
 		t.Errorf("%s is reached at %q", st.shop(), how)
 	}
-	said := st.boxSays("en", "London time")
+	said := st.boxSays("en", "London time", nil)
 	if !strings.HasSuffix(said["seen"], "opens its computer. To reach Hart's Salon: ana@example.org") {
 		t.Errorf("with no telephone it says %q", said["seen"])
 	}
 	none := boxSite(t, nil)
 	none.Letterbox.Phone, none.Letterbox.Email = "", ""
-	for name, s := range none.boxSays("en", "London time") {
+	for name, s := range none.boxSays("en", "London time", nil) {
 		if strings.HasSuffix(strings.TrimSpace(s), ":") || strings.Contains(s, "REACH") || strings.Contains(s, "PHONE") {
 			t.Errorf("%s: %q", name, s)
 		}
@@ -496,7 +521,18 @@ func TestTheWordsAreInEveryLanguage(t *testing.T) {
 	gaps := regexp.MustCompile(`SHOP|REACH|PHONE|DAY|TIME|\{[a-z]+\}|London`)
 	all := []string{toReach, "Nothing can be sent from here just now.", "This is a trial on this computer. Nothing is kept.", "Your booking",
 		"To see or cancel your booking, open the whole link you were given."}
-	for _, w := range boxWords {
+	words := slices.Clone(boxWords)
+	for _, p := range pageParts {
+		if p, ok := p.(partSays); ok {
+			for _, kind := range slices.Sorted(maps.Keys(js.ForPart)) {
+				words = append(words, p.Says(kind)...)
+			}
+		}
+	}
+	for _, p := range boxSite(t, nil).ownPages() {
+		all = append(all, p.Title)
+	}
+	for _, w := range words {
 		all = append(all, w.says)
 		if w.alone != "" {
 			all = append(all, w.alone)
@@ -526,7 +562,7 @@ func TestAPageWithAScriptIsNeverTheOldOne(t *testing.T) {
 	r.Header.Set("If-None-Match", "*")
 	w := httptest.NewRecorder()
 	st.Handler().ServeHTTP(w, r)
-	if w.Code != 200 || w.Header().Get("ETag") != "" || !strings.Contains(w.Header().Get("Content-Security-Policy"), boxHash) {
+	if w.Code != 200 || w.Header().Get("ETag") != "" || !strings.Contains(w.Header().Get("Content-Security-Policy"), js.Write.Path) {
 		t.Errorf("%d, ETag %q", w.Code, w.Header().Get("ETag"))
 	}
 	r = httptest.NewRequest(http.MethodGet, "/site.css", nil)
@@ -563,16 +599,22 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 	if _, got := ask("POST", "/1/hello", `{"page":"/"}`); got["stamp"] == "" || got["paused"] != false {
 		t.Errorf("hello: %v", got)
 	}
+	// Two seconds ago, for nobody fills in a form at once.
+	stamp := strconv.FormatInt(time.Now().Unix()-3, 10) + ".trial"
+	sealed := strings.Repeat("s", 1<<10+letterbox.Over)
+	put := func(name, ver string, id int) string {
+		return fmt.Sprintf(`{"name":%q,"ver":%q,"id":"%032x","key":1,"stamp":%q}`, name, ver, id, stamp) + "\n" + sealed
+	}
 	ver := st.openForm("contact").Version()
 	for _, c := range []struct {
 		line string
 		code int
 		no   any
 	}{
-		{`{"name":"contact","ver":"` + ver + `"}` + "\nsealed", 200, nil},
-		{`{"name":"contact","ver":"other"}` + "\nsealed", 404, "gone"},
-		{`{"name":"old","ver":""}` + "\nsealed", 503, "closed"},
-		{`{"name":"contact","ver":"` + ver + `"}`, 400, "words"},
+		{put("contact", ver, 1), 200, nil},
+		{put("contact", "other", 2), 404, "gone"},
+		{put("old", st.formNamed("old").Version(), 3), 503, "closed"},
+		{`{"name":"contact","ver":"` + ver + `"}`, 413, "size"},
 		{`nonsense`, 400, "words"},
 		{strings.Repeat("x", 72<<10), 413, "size"},
 	} {
@@ -589,18 +631,18 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 	at, _ := json.Marshal(first["times"].([]any)[0].([]any)[0])
 	code := "a-private-code"
 	hash := sha256.Sum256([]byte("quilzo booking " + code))
-	book := func(id string) string {
-		return `{"id":"` + id + `","service":"cut","start":` + string(at) + `,"code":"` + hex.EncodeToString(hash[:]) + `"}` + "\nsealed"
+	book := func(id int) string {
+		return fmt.Sprintf(`{"id":"%032x","service":"cut","start":%s,"code":%q,"key":1,"stamp":%q}`, id, at, hex.EncodeToString(hash[:]), stamp) + "\n" + sealed
 	}
-	status, got := ask("POST", "/1/book", book("one"))
+	status, got := ask("POST", "/1/book", book(1))
 	number, _ := got["number"].(string)
 	if status != 200 || !booking.ValidID(number) || got["when"] != "Tuesday 3 November at "+first["times"].([]any)[0].([]any)[1].(string) {
 		t.Fatalf("book: %d %v", status, got)
 	}
-	if status, got = ask("POST", "/1/book", book("one")); status != 200 || got["number"] != number {
+	if status, got = ask("POST", "/1/book", book(1)); status != 200 || got["number"] != number {
 		t.Errorf("sent twice, it is booked twice: %d %v", status, got)
 	}
-	if status, got = ask("POST", "/1/book", book("two")); status != 409 || got["no"] != "taken" {
+	if status, got = ask("POST", "/1/book", book(2)); status != 409 || got["no"] != "taken" {
 		t.Errorf("the same time again: %d %v", status, got)
 	}
 	_, later := ask("GET", "/1/free?s=cut&from="+free["next"].(string), "")
@@ -628,5 +670,90 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 	st.Letterbox = &Letterbox{At: boxAt}
 	if w := getPage(st, "/1/free?s=cut"); w.Code != 404 {
 		t.Errorf("without the trial it answers %d", w.Code)
+	}
+}
+
+// A file of scripts is let in by its whole address and no other file with it:
+// at each address the pages are at, and on the owner's own computer wherever
+// they are asked for.
+func TestThePolicyNamesEachScriptAndNoOther(t *testing.T) {
+	st := boxSite(t, nil)
+	st.BaseURL = "https://salon.example"
+	st.Letterbox.Homes = []LetterboxHome{{"https://sample.mine.workers.dev", boxAt}, {"https://salon.example", "https://letters.salon.example"}}
+	want := ""
+	for _, path := range []string{js.First.Path, js.Write.Path} {
+		for _, at := range []string{"salon.example", "sample.mine.workers.dev"} {
+			want += " " + at + path
+		}
+	}
+	page := string(filesOf(t, st).Files["contact/index.html"])
+	if got := policyOf(t, page)["script-src"]; " "+got != want+" '"+js.LockSum+"'" {
+		t.Errorf("the policy lets in %s", got)
+	}
+	// And it speaks to the letterbox of each, which the script is told.
+	if got := policyOf(t, page)["connect-src"]; got != "'self' "+boxAt+" https://letters.salon.example" {
+		t.Errorf("the page may speak to %s", got)
+	}
+	if !strings.Contains(page, `"homes":{"https://salon.example":"https://letters.salon.example","https://sample.mine.workers.dev":"`+boxAt+`"}`) {
+		t.Error("the script is not told which letterbox answers where")
+	}
+	var err error
+	if st.Letterbox, err = Trial(); err != nil {
+		t.Fatal(err)
+	}
+	st.FilesOnly = false
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4173/", nil)
+	w := httptest.NewRecorder()
+	st.Handler().ServeHTTP(w, r)
+	if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, "script-src 127.0.0.1:4173"+js.First.Path+";") {
+		t.Errorf("on the owner's computer it lets in %s", got)
+	}
+	w = httptest.NewRecorder()
+	st.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, js.First.Path, nil))
+	if w.Body.String() != string(js.First.Body) || w.Header().Get("Cache-Control") != forGood || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Errorf("the script is answered %d with %v", w.Code, w.Header())
+	}
+	if got := w.Header().Get("Content-Security-Policy"); strings.Contains(got, js.Write.Path) {
+		t.Errorf("a script of its own has the policy of a page: %s", got)
+	}
+}
+
+// What a page says it needs is what it is given.
+func TestAPageIsGivenTheScriptsItNames(t *testing.T) {
+	first, write := js.First.Path, js.Write.Path
+	for page, want := range map[string][]string{
+		`<p>Nothing</p>`:                             {first},
+		`<p>Write data-box="form" there.</p>`:        {first, write},
+		`<form data-box="form">`:                     {first, write},
+		`<div data-qz="side a">`:                     {first, js.ForPart["side"].Path},
+		`<div data-qz="money cut">`:                  {first, write, js.ForPart["money"].Path},
+		`<a data-qz="ask"><b data-qz="ask">`:         {first, write, js.ForPart["ask"].Path},
+		`<a data-qz="people x"><b data-qz="bell">`:   {first, write, js.ForPart["bell"].Path, js.ForPart["people"].Path},
+		`<a data-qz="nobody-knows"><b data-qzz="x">`: {first},
+	} {
+		if got := needsOf(page).scripts(); !slices.Equal(got, want) {
+			t.Errorf("%s is given %v", page, got)
+		}
+	}
+	for name, s := range js.ForPart {
+		if !strings.HasPrefix(s.Path, js.PathIs) || len(s.Body) == 0 {
+			t.Errorf("%s: %s, %d bytes", name, s.Path, len(s.Body))
+		}
+	}
+}
+
+// The list of what works online is one, and is whole: each has a name of its
+// own, and something to say once it works.
+func TestTheListOfWhatWorksOnline(t *testing.T) {
+	seen := map[string]bool{}
+	for _, l := range online {
+		if l.name == "" || l.called == "" || l.use == "" || seen[l.name] || !KnownOnline(l.name) || WorksOnline(l.name) != l.works {
+			t.Errorf("%+v", l)
+		}
+		seen[l.name] = true
+	}
+	works, not := SaysOnline()
+	if len(works)+len(not) != len(online) || !WorksOnline("form") || !WorksOnline("booking") || WorksOnline("nothing") || KnownOnline("nothing") {
+		t.Errorf("it says %q and %q", works, not)
 	}
 }

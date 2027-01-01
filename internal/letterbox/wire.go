@@ -447,6 +447,14 @@ func (a *Ask) body() ([]byte, error) {
 	if a.Shut || a.Offer != nil {
 		out.Shut = &a.Shut
 	}
+	if a.Offer != nil {
+		// A letter of another version would come back as no letterbox writes it.
+		for name, f := range a.Offer.Forms {
+			if strings.HasPrefix(name, "-") && !slices.Equal(f.Ver, []string{testVer}) {
+				return nil, errors.New("what is sent as " + name + " has no versions, and it is offered with some")
+			}
+		}
+	}
 	if a.Setup {
 		out.Want = []any{"setup"}
 	}
@@ -464,7 +472,7 @@ func (a *Ask) body() ([]byte, error) {
 			return nil, errors.New("a booking made here has no time or no number, so it does not go online")
 		}
 		if o.Len, o.Key = len(o.Sealed), 0; o.Len > 0 {
-			if !isSealedLen(o.Len) {
+			if !IsSealedLen(o.Len) {
 				return nil, errors.New("a booking made here is not locked, so it does not go online")
 			}
 			o.Key = keyOf(o.Sealed)
@@ -748,14 +756,12 @@ func (g *Got) ordered(since int64) bool {
 }
 
 func (l Letter) sane() bool {
-	if !reID.MatchString(l.ID) || !isTime(l.At) || !isSealedLen(l.Len) {
+	if !reID.MatchString(l.ID) || !isTime(l.At) || !IsSealedLen(l.Len) {
 		return false
 	}
 	switch l.Kind {
 	case KindForm:
-		// What a part sends has no versions.
-		return reForm.MatchString(l.Name) && (reVer.MatchString(l.Ver) || strings.HasPrefix(l.Name, "-") && l.Ver == testVer) &&
-			l.Start == 0 && l.Code == "" && l.Number == ""
+		return reForm.MatchString(l.Name) && isVer(l.Name, l.Ver) && l.Start == 0 && l.Code == "" && l.Number == ""
 	case KindBook:
 		return reService.MatchString(l.Name) && l.Ver == "" && isBooking(l.Number, l.Start) && reHash.MatchString(l.Code)
 	case KindOwn:
@@ -763,6 +769,15 @@ func (l Letter) sane() bool {
 		return (l.Name == "" || reService.MatchString(l.Name)) && l.Ver == "" && isBooking(l.Number, l.Start) && l.Code == ""
 	}
 	return false
+}
+
+// isVer says whether a letter of that name can be of that version. What a part
+// sends, and what this computer writes to itself, has none.
+func isVer(name, ver string) bool {
+	if strings.HasPrefix(name, "-") {
+		return ver == testVer
+	}
+	return reVer.MatchString(ver)
 }
 
 func (b Booked) sane() bool {
