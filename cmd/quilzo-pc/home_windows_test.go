@@ -127,6 +127,16 @@ func TestKeptOnThisPC(t *testing.T) {
 	if err := h.Keep(); err != nil || !h.Kept() {
 		t.Errorf("the newer copy did not come: %v", err)
 	}
+	// Without room for the copy that ends it, it can be tried again.
+	temp := os.TempDir()
+	t.Setenv("TMP", filepath.Join(t.TempDir(), "not there"))
+	if os.TempDir() == temp {
+		t.Fatal("the folder for passing things stays the same")
+	}
+	if err := h.off(); err == nil || winshell.VersionListed(h.name) != version {
+		t.Errorf("it cannot be taken off any more: %v, %q", err, winshell.VersionListed(h.name))
+	}
+	t.Setenv("TMP", temp)
 	if err := h.Leave(); err != nil {
 		t.Fatal(err)
 	}

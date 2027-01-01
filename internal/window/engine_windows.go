@@ -4,6 +4,7 @@
 package window
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,7 +80,7 @@ func (e *engine) start() error {
 		e.starting, e.then = false, nil
 		if err := wincom.Result(r); err != nil {
 			if e == e.app.made && e.starts == 0 { // it never ran: the person is told in a box
-				e.app.stop(notStarting(err))
+				e.app.stop(e.notStarting(err))
 				return 0
 			}
 			e.halt()
@@ -100,14 +101,28 @@ func (e *engine) start() error {
 	r, _, _ := syscall.SyscallN(create, 1, installed, uintptr(unsafe.Pointer(wincom.Wide(e.profile))), uintptr(unsafe.Pointer(optionsFor(e.asked))), h.Ptr())
 	if err := wincom.Result(r); err != nil {
 		h.Done()
-		return notStarting(err)
+		return e.notStarting(err)
 	}
 	return nil
 }
 
-func notStarting(err error) error {
+func (e *engine) notStarting(err error) error {
+	if Full(e.profile) {
+		return errors.New(noRoom)
+	}
 	return fmt.Errorf("the part of Windows that shows pages does not start: %w", err)
 }
+
+// notShown says why a window has no page. What Windows gives as its reason
+// is a number; a disk without room is what a person can do something about.
+func (e *engine) notShown() string {
+	if Full(e.profile) {
+		return noRoom
+	}
+	return "Windows could not show this page."
+}
+
+const noRoom = "The disk of this PC is full, and a page needs some room on it. Delete something you do not need."
 
 func (e *engine) windows() []*Window {
 	var out []*Window

@@ -5,6 +5,7 @@ package window
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ var (
 	dwm          = syscall.NewLazyDLL("dwmapi.dll")
 	setFrame     = dwm.NewProc("DwmSetWindowAttribute")
 	createMutex  = kernel32.NewProc("CreateMutexW")
+	freeSpace    = kernel32.NewProc("GetDiskFreeSpaceExW")
 	findWindow   = user32.NewProc("FindWindowExW")
 	allowFront   = user32.NewProc("AllowSetForegroundWindow")
 	messageBox   = user32.NewProc("MessageBoxW")
@@ -75,6 +77,20 @@ func letters() uint32 {
 		return 100
 	}
 	return n
+}
+
+// Full says whether the disk a folder is on has no room for what the web
+// view, or a program, writes while it starts.
+func Full(dir string) bool {
+	for { // the folder itself may not be there yet
+		if _, err := os.Stat(dir); err == nil || dir == filepath.Dir(dir) {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	var free uint64
+	ok, _, _ := freeSpace.Call(uintptr(unsafe.Pointer(wincom.Wide(dir))), uintptr(unsafe.Pointer(&free)), 0, 0)
+	return ok != 0 && free < 20<<20
 }
 
 // back is the colour behind the page, as 0xRRGGBB.
@@ -132,6 +148,7 @@ func (w *Window) draw() {
 	if dc == 0 || w.shown || w.say == "" {
 		return
 	}
+	w.app.step("it is written in the window: " + w.o.ID)
 	dpi, _, _ := dpiOf.Call(w.hwnd)
 	if dpi == 0 {
 		dpi = 96

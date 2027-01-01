@@ -143,8 +143,12 @@ func (h *home) Keep() error {
 	}
 	h.commands()
 	return errors.Join(winshell.Link(scheme, h.exe()),
-		winshell.Put(winshell.Entry{ID: appID, Name: h.name, About: "Put your files in order and make web apps", Exe: h.exe()}),
-		winshell.List(h.name, winshell.Listed{Name: h.name, Version: strings.TrimPrefix(version, "v"), By: "Rashik Adhikari", Folder: h.folder, Exe: h.exe(), Remove: "uninstall"}))
+		winshell.Put(winshell.Entry{ID: appID, Name: h.name, About: "Put your files in order and make web apps", Exe: h.exe()}), h.list())
+}
+
+// list puts it on Windows' list of what is installed.
+func (h *home) list() error {
+	return winshell.List(h.name, winshell.Listed{Name: h.name, Version: strings.TrimPrefix(version, "v"), By: "Rashik Adhikari", Folder: h.folder, Exe: h.exe(), Remove: "uninstall"})
 }
 
 func (h *home) Evenings() bool {
@@ -263,7 +267,8 @@ func (h *home) settle(args []string) (bool, error) {
 		}
 	}
 	window.Pass()
-	return true, exec.Command(h.exe(), args...).Start() // #nosec G204 -- this program, as it is kept
+	// What was just put there is often being looked at by a virus scanner.
+	return true, winshell.Patient(func() error { return exec.Command(h.exe(), args...).Start() }) // #nosec G204 -- this program, as it is kept
 }
 
 // renew puts this program in the place of the one that is kept.
@@ -271,26 +276,32 @@ func (h *home) renew(asks bool) error {
 	if _, err := h.parts(); err != nil { // before anything is closed
 		return err
 	}
-	if !h.quiet(asks) {
-		return errors.New("Quilzo is still open. Close it, and try once more")
+	if err := h.quiet(asks); err != nil {
+		return err
 	}
 	return h.Keep()
 }
+
+// errOpen is a Quilzo that stays open, and errNo one that is to.
+var (
+	errOpen = errors.New("Quilzo is still open. Close it, and try once more")
+	errNo   = fmt.Errorf("%w", errOpen)
+)
 
 // patience is how long an open Quilzo has to close. A page with something
 // unsaved asks the person first.
 const patience = time.Minute
 
-// quiet has every Quilzo that is open close, and says whether none is left.
-// What runs by its name in a command window, or for Claude, is then ended
-// without a question: nobody sees it, and what it writes is whole on the disk
-// at every moment.
-func (h *home) quiet(asks bool) bool {
-	if !h.shut(asks) {
-		return false
+// quiet has every Quilzo that is open close, and says what is wrong where one
+// is left. What runs by its name in a command window, or for Claude, is then
+// ended without a question: nobody sees it, and what it writes is whole on the
+// disk at every moment.
+func (h *home) quiet(asks bool) error {
+	err := h.shut(asks)
+	if err == nil {
+		h.endCommands()
 	}
-	h.endCommands()
-	return true
+	return err
 }
 
 func (h *home) endCommands() {
@@ -305,7 +316,7 @@ func (h *home) endCommands() {
 	}
 }
 
-func (h *home) shut(asks bool) bool {
+func (h *home) shut(asks bool) error {
 	gone := func(within time.Duration) bool {
 		for end := time.Now().Add(within); ; time.Sleep(50 * time.Millisecond) {
 			if len(winshell.Running(h.folder)) == 0 && !window.Runs() {
@@ -316,21 +327,24 @@ func (h *home) shut(asks bool) bool {
 			}
 		}
 	}
-	if gone(0) {
-		return true
-	}
 	// What has no window is the evening's work or a look at what people sent,
 	// and most of the time it is done in a moment.
-	if window.Ask(toEnd) && gone(patience) || gone(10*time.Second) {
-		return true
+	if gone(0) || window.Ask(toEnd) && gone(patience) || gone(10*time.Second) {
+		return nil
 	}
-	if !asks || !window.Agree("Quilzo", "Quilzo is still open. Close it now?\n\nWhat is not saved in it would be lost.") {
-		return false
+	if !asks {
+		return errOpen
+	}
+	if !window.Agree("Quilzo", "Quilzo is still open. Close it now?\n\nWhat is not saved in it would be lost.") {
+		return errNo
 	}
 	for _, pid := range winshell.Running(h.folder) {
 		winshell.End(pid)
 	}
-	return gone(5 * time.Second)
+	if !gone(5 * time.Second) { // one that was started as an administrator cannot be ended from here
+		return errOpen
+	}
+	return nil
 }
 
 // uninstall is what Windows starts from its list of what is installed.
@@ -349,15 +363,26 @@ func uninstall(h *home, work string) error {
 		return nil
 	}
 	window.Pass() // the copy that ends this says the last word
-	if !h.quiet(true) {
+	if err := h.quiet(true); err == errNo {
 		return nil
+	} else if err != nil {
+		return err
 	}
+	return h.off()
+}
+
+// off takes Quilzo off this PC. The programs are for a copy of this one
+// somewhere else, which can remove it. Where that cannot be had, as on a disk
+// that is full, Quilzo stays on Windows' list, from where it can be tried
+// again.
+func (h *home) off() error {
 	if err := h.out(); err != nil {
 		return err
 	}
-	// The rest is for a copy of this program somewhere else, which can remove
-	// this one.
-	return winshell.Last("finish")
+	if err := winshell.Last("finish"); err != nil {
+		return errors.Join(err, h.list())
+	}
+	return nil
 }
 
 // finish removes the programs and what only they need. What the person made,

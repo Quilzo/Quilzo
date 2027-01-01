@@ -101,7 +101,7 @@ jobs:
           sum="$(sha256sum "$at/quilzo-studio.exe" | cut -c1-64)"
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v0.5.0 -X main.studioSum=$sum" -o "$at/Quilzo.exe" ./cmd/quilzo-pc
           ls -l "$at"
-          QUILZO_REAL="$(cygpath -w "$at")" go test -count=1 -timeout=6m -v -run WithTheStudioItself ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
+          QUILZO_REAL="$(cygpath -w "$at")" go test -count=1 -timeout=8m -v -run 'WithTheStudioItself|AFullDisk' ./cmd/quilzo-pc 2>&1 | grep -v '^=== '
       - name: An evening with nobody there
         if: always()
         env:
@@ -147,7 +147,7 @@ jobs:
       - name: The studio, as its window has it
         run: |
           set -o pipefail
-          go test -count=1 -timeout=15m -v -run 'TheStudio|OnePerson|TheSiteRuns|TheClockIs|AStoreOfSeveral|AConversationKeeps|OnlyTheStudio' ./cmd/quilzo 2>&1 | grep -v '^=== '
+          go test -count=1 -timeout=15m -v -run 'TheStudio|OnePerson|TheSiteRuns|TheClockIs|AStoreOfSeveral|AConversationKeeps|OnlyTheStudio|ALibraryBeside' ./cmd/quilzo 2>&1 | grep -v '^=== '
       - name: Ten minutes of use
         if: always()
         env:

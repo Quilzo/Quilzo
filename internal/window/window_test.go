@@ -4,6 +4,7 @@
 package window
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,22 @@ func TestASecondFileOfOneName(t *testing.T) {
 		if err := os.WriteFile(got, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestWhyAFileDidNotCome(t *testing.T) {
+	for why, full := range map[int32]bool{3: false, 1: true, 7: true, 12: true} { // 3 is FILE_NO_SPACE
+		if err := cutOff(why, full); err != ErrFull {
+			t.Error(why, full, err)
+		}
+	}
+	for _, why := range []int32{0, 1, 2, 4, 12, 26} {
+		if err := cutOff(why, false); !errors.Is(err, ErrCutOff) {
+			t.Error(why, err)
+		}
+	}
+	if err := cutOff(26, true); !errors.Is(err, ErrCutOff) { // the person stopped it
+		t.Error(err)
 	}
 }
 

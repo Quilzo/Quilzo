@@ -175,7 +175,7 @@ func run() error {
 	go came.open(ctx, func() bool { return web.keep.Runs() != nil })
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
-			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
+			Path: path, Wait: "Opening Quilzo…", Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
 	}
 	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
 		web.app, a.Stays = a, web.sends

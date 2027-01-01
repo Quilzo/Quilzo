@@ -121,7 +121,7 @@ func (s *webs) lead(w *window.Window, path string) {
 	var sites []string
 	if err == nil {
 		s.keep.Use(exe)
-		door, sites, err = s.keep.Door(path)
+		door, sites, err = s.keep.Door(begins(path))
 	}
 	if err != nil {
 		s.wrong(w, err)
@@ -137,6 +137,8 @@ func (s *webs) wrong(w *window.Window, err error) {
 	why := "Something went wrong: " + desk.Plain(err) + "."
 	var said beside.Said
 	switch {
+	case window.Full(s.dir):
+		why = "The disk of this PC is full, and your web app needs some room on it. Delete something you do not need, and open it again."
 	case errors.As(err, &said):
 		why = string(said)
 	case errors.Is(err, beside.ErrMissing), errors.Is(err, beside.ErrOther):
@@ -253,25 +255,30 @@ type way struct {
 func (s *webs) door(at string) (way, error) {
 	path, ofSite := at, false
 	if u, err := url.Parse(at); err == nil && u.Host != "" {
-		path = u.RequestURI()
-		if r := s.keep.Runs(); r != nil {
-			ofSite = r.Site == u.Scheme+"://"+u.Host
-		} else if had := s.keep.Site(); had != "" {
-			ofSite = had == u.Scheme+"://"+u.Host
-		}
+		path, ofSite = u.RequestURI(), s.keep.OfSite(u.Scheme+"://"+u.Host)
 	}
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.HasPrefix(path, "/desk/") {
 		path = "/"
 	}
 	if ofSite {
-		_, sites, err := s.keep.Door("/") // so that it runs
+		_, sites, err := s.keep.Door(path) // so that it runs
 		if err != nil {
 			return way{}, err
 		}
 		return way{sites[1] + path, sites}, nil
 	}
-	door, sites, err := s.keep.Door(path)
+	door, sites, err := s.keep.Door(begins(path))
 	return way{door, sites}, err
+}
+
+// begins is the page the studio is opened at where none is named: the one
+// that says what can be done with the web app. Its own first page is a list
+// of the pages.
+func begins(path string) string {
+	if path == "/" {
+		return "/build"
+	}
+	return path
 }
 
 // back is asked for when the web view was started anew and is not signed in.
@@ -290,6 +297,9 @@ func (s *webs) saved(file string, err error) {
 	n := winshell.Notice{Title: "“" + name + "” is in your Downloads", Link: savedLink, Button: "Show it"}
 	if err != nil {
 		n = winshell.Notice{Title: "“" + name + "” did not come", Text: "Press it once more in your web app."}
+		if errors.Is(err, window.ErrFull) {
+			n.Text = "The disk of this PC is full. Delete something you do not need, and press it once more."
+		}
 	} else {
 		s.mu.Lock()
 		s.last = file
@@ -300,7 +310,9 @@ func (s *webs) saved(file string, err error) {
 	}
 	if err == nil {
 		_ = desk.Computer{}.Show(file)
+		return
 	}
+	window.Say("Quilzo", n.Title+".\n\n"+n.Text)
 }
 
 // show shows the file that came last, or the folder it is in: a notice can be

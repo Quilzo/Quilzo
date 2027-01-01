@@ -4,7 +4,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +23,8 @@ import (
 	"unsafe"
 
 	"github.com/quilzo/quilzo/internal/desk"
+	"github.com/quilzo/quilzo/internal/wincom"
+	"github.com/quilzo/quilzo/internal/window"
 	"github.com/quilzo/quilzo/internal/winshell"
 )
 
@@ -354,6 +361,13 @@ func TestTheWholeOfIt(tt *testing.T) {
 			if err := winshell.Patient(func() error { return os.WriteFile(damaged, []byte("MZ"), 0o700) }); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if damaged == "" { // and the scanner is still at the other
+			h, err := syscall.CreateFile(wincom.Wide(t.h.exe()), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.AfterFunc(4*time.Second, func() { _ = syscall.CloseHandle(h) })
 		}
 		open(first)
 		w = t.window("Quilzo", 30*time.Second)
@@ -729,6 +743,18 @@ func TestWithTheStudioItself(tt *testing.T) {
 	t.picture("real-5")
 	t.memory("with the site open as well", 600)
 	t.nothingBlack()
+	t.Log("— closed by mistake, and opened again while the studio still runs")
+	for _, o := range windowsOf(w.pid) {
+		if o.hwnd != w.hwnd {
+			t.shut(o)
+		}
+	}
+	t.until("only the talk is open", 15*time.Second, func() bool { return len(windowsOf(w.pid)) == 1 })
+	t.reads(w, "Open my web app") // it offered to make one while it was behind
+	t.press(w, "Open my web app")
+	web = t.other(w, 10*time.Second)
+	t.reads(web, "Look at it and change it")
+	t.picture("real-6")
 	for _, o := range windowsOf(w.pid) {
 		t.shut(o)
 	}
@@ -790,3 +816,177 @@ func windowsOf(pid int) (out []top) {
 	}
 	return out
 }
+
+// small gives the folder of a disk of its own, with so many megabytes, and
+// what fills it and empties it again.
+func (t *whole) small(mb int) (root string, fill func(left int64), empty func()) {
+	t.Helper()
+	disk := filepath.Join(os.TempDir(), "small.vhdx")
+	part := func(lines ...string) {
+		t.Helper()
+		cmd := exec.Command("diskpart")
+		cmd.Stdin = strings.NewReader(strings.Join(lines, "\r\n") + "\r\nexit\r\n")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("no small disk: %v\n%s", err, out)
+		}
+	}
+	pick := `select vdisk file="` + disk + `"`
+	part(fmt.Sprintf(`create vdisk file="%s" maximum=%d type=expandable`, disk, mb), pick, "attach vdisk", "create partition primary", "format quick fs=ntfs label=small", "assign letter=Q")
+	t.Cleanup(func() { part(pick, "detach vdisk"); _ = os.Remove(disk) })
+	root = `Q:\`
+	t.until("the small disk is there", 20*time.Second, func() bool { _, err := os.Stat(root); return err == nil })
+	var full []string
+	return root, func(left int64) {
+			t.Helper()
+			full = append(full, filepath.Join(root, fmt.Sprintf("full-%d.bin", len(full))))
+			t.until("the small disk is filled", 20*time.Second, func() bool { // others write on it meanwhile
+				var free int64
+				_, _, _ = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(wincom.Wide(root))), uintptr(unsafe.Pointer(&free)), 0, 0)
+				return free <= left || exec.Command("fsutil", "file", "createnew", full[len(full)-1], strconv.FormatInt(free-left, 10)).Run() == nil
+			})
+		}, func() {
+			for _, f := range full {
+				_ = os.Remove(f)
+			}
+		}
+}
+
+// TestAFullDisk is somebody whose disk has no room left: Quilzo opens, says
+// so where it matters, and goes on once there is some.
+func TestAFullDisk(tt *testing.T) {
+	built := os.Getenv("QUILZO_REAL")
+	if built == "" {
+		tt.Skip("QUILZO_REAL is not set")
+	}
+	t := &whole{T: tt, pictures: os.Getenv("PICTURES"), h: here(nil)}
+	root, fill, empty := t.small(400)
+	downloads := filepath.Join(root, "Downloads")
+	if err := os.MkdirAll(downloads, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fill(1 << 20)
+	cmd := exec.Command(filepath.Join(built, "Quilzo.exe"))
+	cmd.Env = append(os.Environ(), "QUILZO_PC_FOLDER="+downloads, "QUILZO_PC_STATE="+filepath.Join(root, "Quilzo"), "QUILZO_PC_WORK="+filepath.Join(root, "work"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { winshell.End(cmd.Process.Pid); _ = cmd.Wait() })
+	const says = "The disk of this PC is full, and a page needs some room on it. Delete something you do not need."
+	w := t.window(says, 20*time.Second)
+	t.picture("full")
+	empty()
+	click(w.hwnd) // as it says to
+	t.reads(w, "Make a web app")
+	fill(1 << 20)
+	t.press(w, "Make a web app")
+	web := t.window(says, 20*time.Second)
+	t.picture("full-web")
+	empty()
+	click(web.hwnd)
+	// The studio had no room either, or had just enough.
+	t.until("it opens", 30*time.Second, func() bool {
+		s := t.hand(web, "-Read")
+		if strings.Contains(s, "This did not open.") {
+			if !strings.Contains(s, "The disk of this PC is full") {
+				t.Errorf("it does not say why: %s", s)
+			}
+			t.press(web, "Open again")
+		}
+		return strings.Contains(s, "What would you like to make?")
+	})
+	t.reads(web, "What would you like to make?")
+	t.hand(web, "-Name", "Say it in your own words", "-Text", "a website for Asha’s bakery")
+	fill(512 << 10)
+	t.press(web, "Start")
+	t.reads(web, "What is it called?")
+	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.press(web, "Make it")
+	t.reads(web, "Look at it and change it") // it takes little
+	t.press(web, "Publish it on this computer")
+	t.reads(web, "This puts your changes into the web app on this computer.")
+	fill(0)
+	t.hand(web, "-Button", "-Name", "Publish")
+	t.until("the studio says it as well", 30*time.Second, func() bool {
+		s := t.hand(web, "-Read")
+		return strings.Contains(s, "There is not enough space on the disk.") || strings.Contains(s, "no room left")
+	})
+	t.picture("full-2")
+	empty()
+	// Nothing is lost. Who wrote the pages found no room either, so it asks.
+	t.hand(web, "-Tick", "-Name", "I read what is said above*")
+	t.hand(web, "-Button", "-Name", "Publish")
+	t.reads(web, "Open it")
+	t.picture("full-3")
+	t.shut(web)
+	t.shut(w)
+	t.no("Quilzo")
+	t.until("the studio has ended", 20*time.Second, func() bool { return t.count(studioExe) == 0 })
+	t.noDoors(filepath.Join(root, "Quilzo"), filepath.Join(root, "work"))
+
+	fill(8 << 20)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="everything.zip"`)
+		_, _ = io.CopyN(w, zeros{}, 40<<20)
+	})}
+	go func() { _ = srv.Serve(l) }()
+	defer srv.Close()
+	at := fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)
+	came := make(chan error, 1)
+	if err := window.Run(filepath.Join(t.TempDir(), "view"), func(a *window.App) error {
+		w, err := a.Open(window.Options{ID: "files", Title: "Files", Handler: http.NotFoundHandler(), Local: true, Downloads: downloads,
+			Saved: func(_ string, err error) { came <- err }})
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer w.Close()
+			_ = w.Lead(at+"/", at)
+			select {
+			case err := <-came:
+				if !errors.Is(err, window.ErrFull) {
+					t.Errorf("a file there is no room for: %v", err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Error("nobody is told of a file there is no room for")
+			}
+		}()
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+}
+
+// noDoors looks for an address that opens the studio in every file that is
+// kept. The web view's own history has the ones it went to, which are used up
+// by then, and nothing else may have any.
+func (t *whole) noDoors(dirs ...string) {
+	t.Helper()
+	door := regexp.MustCompile(`localhost:\d+/desk/[A-Za-z0-9_-]{20,}`)
+	read := 0
+	for _, dir := range dirs {
+		_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil { // the web view ends a little later
+				return nil
+			}
+			if read++; door.Match(b) && !strings.Contains(path, `\EBWebView\`) {
+				t.Errorf("an address that opens the studio stands in %s", path)
+			}
+			return nil
+		})
+	}
+	if read < 20 {
+		t.Errorf("only %d files were looked through", read)
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) { clear(b); return len(b), nil }

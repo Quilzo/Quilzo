@@ -4,6 +4,7 @@
 package beside
 
 import (
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -175,6 +176,34 @@ func TestOneThatFellIsToldOfAndStartedAgain(t *testing.T) {
 	}
 	if k.Runs() == first || k.Runs() == nil {
 		t.Error("no new one was started")
+	}
+}
+
+// A number that is somebody else's meanwhile is not had again, and a page of
+// the site is still known as one.
+func TestTheSiteIsKnownWhereItWas(t *testing.T) {
+	k, _ := keep(t, time.Hour)
+	_, was, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.Renew()
+	for _, at := range was {
+		l, err := net.Listen("tcp", "127.0.0.1:"+at[strings.LastIndex(at, ":")+1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+	}
+	_, now, err := k.Door("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if was[1] == now[1] {
+		t.Fatalf("it is where somebody else is: %v", now)
+	}
+	if !k.OfSite(was[1]) || !k.OfSite(now[1]) || k.OfSite(now[0]) || k.OfSite("http://localhost:1") {
+		t.Errorf("the site was at %s and is at %s", was[1], now[1])
 	}
 }
 

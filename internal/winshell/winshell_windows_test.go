@@ -224,6 +224,28 @@ func TestACopyThatGoesWhenItEnds(t *testing.T) {
 	}
 }
 
+// TestAFileAScannerHas is the last copy of the program, which a virus scanner
+// wants to see first.
+func TestAFileAScannerHas(t *testing.T) {
+	at := write(t, filepath.Join(t.TempDir(), "Quilzo.exe"), "new")
+	h, err := syscall.CreateFile(wincom.Wide(at), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(time.Second, func() { _ = syscall.CloseHandle(h) })
+	g, err := going(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !there(at) {
+		t.Error("it went before it was let go of")
+	}
+	_ = syscall.CloseHandle(g)
+	if there(at) {
+		t.Error("it did not go")
+	}
+}
+
 // The trial writes into the Start menu and the planner of the computer it
 // runs on and takes it out again, so it runs only where it is asked to.
 func asked(t *testing.T) {
