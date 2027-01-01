@@ -77,6 +77,7 @@
         {{if or (eq .Card "web") (eq .Card "webwish")}}{{with $.Web}}<div class="asks"><form method="post" action="/web">{{template "keys" $}}{{if eq $t.Card "webwish"}}<input type="hidden" name="wish" value="{{$t.Find}}"><button class="soft" name="to" value="make">{{icon "language"}}Make it as a web app</button>{{else}}<button class="soft" name="to" value="{{if .There}}open{{else}}make{{end}}">{{icon "language"}}{{if .There}}Open my web app{{else}}Make a web app{{end}}</button>{{end}}</form></div>{{end}}{{end}}
         {{if eq .Card "away"}}<form method="post" action="/look">{{template "keys" $}}<button class="soft">Try again</button></form>{{end}}
         {{if eq .Card "mine"}}<div class="asks"><a class="soft" href="/sorter">{{icon "folder"}}See what I may do, and change it</a></div>{{end}}
+        {{if eq .Card "fresh"}}<form method="post" action="/look">{{template "keys" $}}<button class="soft" name="also" value="new">{{icon "folder"}}Sort the new ones now too</button></form>{{end}}
         {{if eq .Card "did"}}<p>All of it is written down.</p><div class="asks"><a class="soft" href="/did">{{icon "history"}}See what I did</a></div>{{end}}
         {{if eq .Card "off"}}{{if $.Off}}<p>The sorter is on hold, so I leave your {{$.Name}} alone.</p>
           <form method="post" action="/hold">{{template "keys" $}}<button class="do">Let it work again</button></form>
@@ -85,7 +86,7 @@
           <form method="post" action="/back">{{template "keys" $}}<button class="soft" name="run" value="{{.ID}}">Put {{if eq .Put 1}}that one file{{else}}these {{.Put}}{{end}} back</button></form>{{end}}<div class="asks"><a class="plain" href="/did">See all I did</a></div>{{end}}
         {{with .Work}}<div class="work"><span class="load" aria-hidden="true"><i></i></span><p>{{.Say}} <span class="quiet" aria-live="off">{{if .N}}{{if eq .N 1}}1 paper{{else}}{{.N}} papers{{end}} read so far.{{end}}</span></p>
           <form method="post" action="/stop">{{template "keys" $}}<button class="plain">Stop</button></form></div>{{end}}
-        {{with .Plan}}
+        {{with .Plan}}{{$some := .Groups}}
           {{if .Groups}}<h3>I would put away {{files .Count}}. Nothing has moved yet.</h3>
           <ul class="groups">{{range .Groups}}
             <li class="group{{if not .On}} out{{end}}">
@@ -100,11 +101,12 @@
               </details>
             </li>{{end}}
           </ul>
-          {{else}}<h3>There is nothing to put away in your {{.Name}}.</h3>{{if .New}}<p>{{files .New}} came in the last day. New files stay where you look for them, and their turn comes a day later.</p>{{end}}{{end}}
+          {{else}}<h3>There is nothing to put away in your {{.Name}}.</h3>{{if .New}}<p>{{files .New}} came in the last day. New files stay where you look for them, and their turn comes a day later.</p>
+            <form method="post" action="/look">{{template "keys" $}}<button class="soft" name="also" value="new">Sort {{if eq .New 1}}it{{else}}them{{end}} now</button></form>{{end}}{{end}}
           {{if .Unknown}}<div class="note"><p>I could not tell what <strong>{{files .Unknown}}</strong> {{if eq .Unknown 1}}is, so it stays{{else}}are, so they stay{{end}}.</p>
             <form method="post" action="/unsure">{{template "keys" $}}<button class="soft">{{if eq .Unknown 1}}Look at it with me{{else}}Go through them with me{{end}}</button></form></div>{{end}}
           {{if .Stay}}<details id="why" class="why"{{if .Open}} open{{end}}><summary>{{files .Stay}} {{if eq .Stay 1}}stays{{else}}stay{{end}} where {{if eq .Stay 1}}it is{{else}}they are{{end}}{{template "chev"}}</summary>
-            {{range .Why}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{if .PutBack}}<form method="post" action="/look">{{template "keys" $}}<button class="plain" name="again" value="1">Sort {{if eq (len .Names) 1}}it{{else}}them{{end}} after all</button></form>{{end}}{{end}}</details>{{end}}
+            {{range .Why}}<h4>{{len .Names | add .More | files}}: {{.Why}}</h4><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul>{{if eq .Also "back"}}<form method="post" action="/look">{{template "keys" $}}<button class="plain" name="also" value="back">Sort {{if eq (len .Names) 1}}it{{else}}them{{end}} after all</button></form>{{else if and $some .Also}}<form method="post" action="/look">{{template "keys" $}}<button class="plain" name="also" value="new">Sort {{if eq (len .Names) 1}}it{{else}}them{{end}} now</button></form>{{end}}{{end}}</details>{{end}}
           <div class="acts stick">{{if .Count}}<form method="post" action="/do">{{template "keys" $}}<button class="do">Put away {{files .Count}}</button></form>{{end}}
             <form method="post" action="/drop">{{template "keys" $}}<button class="plain">{{if .Count}}Not now{{else}}All right{{end}}</button></form></div>
         {{end}}
@@ -119,7 +121,7 @@
           {{if .Newest}}{{else if .More}}<p class="quiet">{{files .More}} more {{if eq .More 1}}fits{{else}}fit{{end}}. Say one word more, and I find the right one.</p>{{else if .Full}}<p class="quiet">There may be more. Say one word more, and I find the right one.</p>{{end}}
           {{else if .Found}}<p>What I found for “{{.Find}}” is somewhere else now.</p><form method="post" action="/find">{{template "keys" $}}<button class="soft" name="words" value="{{.Find}}">Look again</button></form>
           {{else if .Inside}}<p>{{if .Short}}I stopped after {{papers .Read}}. Nothing so far says “{{.Find}}”.{{else if .Read}}{{if eq .Read 1}}The one paper I could read does not say{{else}}None of the {{.Read}} papers I could read says{{end}} “{{.Find}}” on its first pages.{{else}}I found no paper I can read.{{end}}{{if .Unread}} {{papers .Unread}} I could not read, such as scans, so it may still be there.{{end}}</p>
-          {{else if not .Short}}<p>No file in your {{$.Name}} is called “{{.Find}}”.</p>{{end}}
+          {{else if not .Short}}<p>No file in your {{$.Name}} is called “{{.Find}}”. If it is somewhere else on this PC, press the Windows key and write its name. Windows looks everywhere.</p>{{end}}
           {{if and .Short (not .Inside)}}<p>You have so many files that I did not get through all of them. Windows can: press the Windows key, and write the name.</p>{{end}}
           {{if and (not .Inside) (not .Newest) (or .Hits (not .Found))}}<form method="post" action="/find">{{template "keys" $}}<input type="hidden" name="words" value="{{.Find}}"><button class="{{if .Hits}}plain{{else}}soft{{end}}" name="inside" value="1">Look inside the papers too</button></form>{{end}}
         {{end}}

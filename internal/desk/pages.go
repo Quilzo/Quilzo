@@ -195,8 +195,9 @@ type whyView struct {
 	Names []string
 	More  int
 	List  string // its name, to ask for more of it
-	// PutBack are files somebody wanted back, who may want them sorted now.
-	PutBack bool
+	// Also is how to ask for them to be sorted all the same: those somebody
+	// wanted back, and those of the last day.
+	Also string
 }
 
 type workView struct {
@@ -388,7 +389,7 @@ func (d *Desk) acts() map[string]func(url.Values) error {
 			return nil
 		},
 		"talk":  func(f url.Values) error { return d.open(f.Get("id")) },
-		"look":  func(f url.Values) error { d.look(f.Get("again") != "", nil); return nil },
+		"look":  func(f url.Values) error { d.look(f.Get("also"), nil); return nil },
 		"do":    func(url.Values) error { d.do(); return nil },
 		"drop":  func(url.Values) error { d.drop(); return nil },
 		"group": func(f url.Values) error { return d.flip(f.Get("folder"), "") },
@@ -502,7 +503,7 @@ func (d *Desk) unsure() {
 		begin(d.plan)
 		return
 	}
-	d.look(false, begin)
+	d.look("", begin)
 }
 
 func (d *Desk) put(name, folder string) error {
@@ -914,7 +915,7 @@ func (d *Desk) planView() *planView {
 func (d *Desk) whys(m map[string][]string, of string) []whyView {
 	var out []whyView
 	for w, names := range m {
-		v := whyView{Why: w, Names: names, List: ident(of, w), PutBack: w == tidy.PutBack}
+		v := whyView{Why: w, Names: names, List: ident(of, w), Also: map[string]string{tidy.PutBack: alsoBack, tidy.StillNew: alsoNew}[w]}
 		if n := d.room(v.List); len(names) > n {
 			v.Names, v.More = names[:n], len(names)-n
 		}
