@@ -227,7 +227,7 @@ try {
   const must = (is, what) => { if (!is) note(where, what); };
   // spot is where words or a thing of the page are, on the screen.
   const spot = async (find) => {
-    const p = await js(`(()=>{const f=${held},d=f.contentDocument,t=d.createTreeWalker(d.body,4),w=${JSON.stringify(find)};let e=/^[.#a-z]+$/.test(w)&&d.querySelector(w),n;while(!e&&(n=t.nextNode()))if(n.data.includes(w))e=n.parentElement;if(!e)return null;
+    const p = await js(`(()=>{const f=${held},d=f.contentDocument,t=d.createTreeWalker(d.body,4),w=${JSON.stringify(find)};let e=/^[.#a-z-]+$/.test(w)&&d.querySelector(w),n;while(!e&&(n=t.nextNode()))if(n.data.includes(w))e=n.parentElement;if(!e)return null;
       let r=e.getBoundingClientRect();if(r.top<70||r.bottom>f.contentWindow.innerHeight-70){e.scrollIntoView({block:'center',behavior:'instant'});r=e.getBoundingClientRect()}const q=f.getBoundingClientRect(),s=q.width/f.offsetWidth;return [q.left+(r.left+r.width/2)*s,q.top+(r.top+r.height/2)*s]})()`);
     if (!p) throw new Error(`no "${find}" on the page that is changed`);
     return p;
