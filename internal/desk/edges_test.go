@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -374,6 +375,63 @@ func TestNothingCanBeWrittenDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.press("Sort my Downloads").press("Put away 10 files").sees("Done. 10 files are put away. None is missing.")
+}
+
+// TestTheFoldersToChooseFrom offers no folder that would refuse the file, and
+// takes what somebody writes as a name and as nothing else.
+func TestTheFoldersToChooseFrom(t *testing.T) {
+	p := seated(t)
+	dir := p.d.folder.Dir()
+	put(t, dir, "My project/.git/HEAD", "ref", old)
+	put(t, dir, "{month}/a.txt", "1", old)
+	put(t, dir, "My letters/a.txt", "1", old)
+	put(t, dir, "\u202egpj.exe/a.txt", "1", old)
+	p.press("Show me").press("Go through them with me").sees("Where does this one belong?", "My letters").misses("My project", "{month}")
+	if strings.Contains(regexp.MustCompile(`value="[^"]*"`).ReplaceAllString(p.page, ""), "\u202e") {
+		t.Error("the name of a folder turns the page round")
+	}
+	file := p.d.plan.asked[0]
+	for wrote, want := range map[string]string{"Work/": "Work", "/Work": "Work", "bills and receipts": "Bills and receipts/2026", "My letters ": "My letters", "{year}": "", "Work/{month}": "", "{": ""} {
+		p.send("/put", url.Values{"key": {p.d.key}, "name": {file}, "folder": {wrote}})
+		got := ""
+		for _, m := range p.d.plan.base.Moves {
+			if m.From == file {
+				got = path.Dir(m.To)
+			}
+		}
+		if got != want {
+			t.Errorf("%q: it goes to %q, want %q", wrote, got, want)
+		}
+		if last := p.d.talk.Turns[len(p.d.talk.Turns)-1]; want == "" && !strings.Contains(last.Say, "cannot have “{” or “}” in it") {
+			t.Errorf("%q: %+v", wrote, last)
+		}
+		p.say("sort").press("Go through them with me")
+	}
+}
+
+// TestTheFolderIsElsewhereNow is somebody who has Windows keep the folder on
+// another disk. What was moved in the old one cannot be put back in the new
+// one, and nobody is told that there never was anything.
+func TestTheFolderIsElsewhereNow(t *testing.T) {
+	p := seated(t)
+	was, state := p.d.folder.Dir(), p.d.o.State
+	p.say("sort").say("yes").sees("Done. 10 files are put away.")
+	if err := p.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "Downloads")
+	put(t, dir, "a.jpg", "1", old)
+	q := sit(t, dir, state)
+	for _, say := range []string{"undo", "can you put them back?", "where are my files?"} {
+		q.say(say).misses("I have moved no file").sees("were in another place", shown(was))
+	}
+	q.go_("/did").sees("were in another place", shown(was)).misses("Nothing yet")
+	q.say("sort").say("yes").say("undo").sees("It is back where it was.")
+	if err := q.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p = sit(t, was, state)
+	p.say("undo").sees("All 10 are back where they were.")
 }
 
 // TestAYesToNothing is a list with no file to put away. Nobody switched

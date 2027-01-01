@@ -90,9 +90,9 @@
           <ul class="groups">{{range .Groups}}
             <li class="group{{if not .On}} out{{end}}">
               <span class="disc">{{icon .Icon}}</span>
-              <span class="what"><strong>{{.Folder}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}</span>
-              <form method="post" action="/group">{{template "keys" $}}<input type="hidden" name="folder" value="{{.Folder}}"><button id="{{id "sw" .Folder}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Put {{.Folder}} away"><i></i></button></form>
-              <details id="{{id "d" .Folder}}"><summary aria-label="See {{.Folder}}, {{files .Count}}"><span class="quiet">{{if .On}}{{files .Count}}{{else}}these stay{{end}}</span>See them{{template "chev"}}</summary>
+              <span class="what"><strong>{{shown .Folder}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}</span>
+              <form method="post" action="/group">{{template "keys" $}}<input type="hidden" name="folder" value="{{.Folder}}"><button id="{{id "sw" .Folder}}" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Put {{shown .Folder}} away"><i></i></button></form>
+              <details id="{{id "d" .Folder}}"><summary aria-label="See {{shown .Folder}}, {{files .Count}}"><span class="quiet">{{if .On}}{{files .Count}}{{else}}these stay{{end}}</span>See them{{template "chev"}}</summary>
                 <ul class="names">{{range .Files}}
                   <li{{if .Stay}} class="out"{{end}}><span><b>{{shown .Name}}</b><small>{{if .Stay}}stays where it is{{else}}{{shown .Why}}{{end}}</small></span>
                     <form method="post" action="/stay">{{template "keys" $}}<button class="plain" id="{{id "st" .Name}}" name="name" value="{{.Name}}" aria-label="{{if .Stay}}Put {{shown .Name}} away after all{{else}}Leave {{shown .Name}} here{{end}}">{{if .Stay}}Put it away{{else}}Leave it here{{end}}</button></form></li>{{end}}
@@ -135,11 +135,12 @@
 {{else if eq .Screen "did"}}
   <div class="scroll" id="scroll"><div class="paper" id="paper">
     <h1>What I did</h1>
+    {{with .Was}}<div class="note"><p>{{shown .}}</p></div>{{end}}
     {{if .Unread}}<div class="note bad"><p>I cannot read all that I wrote down, so one time or more is not here. Its files are safe: they are where I put them, in the folders of your {{.Name}}.</p></div>{{end}}
     {{if .Runs}}<p class="lead">Each time, newest first. You can put any file back, now or in a year, as long as it is where I put it.</p>
     {{range .Runs}}<section class="run" id="r{{.ID}}"><h2>{{.When}}</h2>{{template "ran" (pair $ .)}}</section>{{end}}
     {{if .Before}}<form method="post" action="/more">{{template "keys" .}}<button class="soft" name="list" value="runs">Show what was before that</button></form>{{end}}
-    {{else}}<p class="lead">Nothing yet. When I put files away, every one is written here.</p>{{end}}
+    {{else if not (or .Was .Unread)}}<p class="lead">Nothing yet. When I put files away, every one is written here.</p>{{end}}
     {{with .Talks}}<section class="earlier"><h2 class="big">Earlier talks</h2><ul class="talks">{{range .}}
       <li><form method="post" action="/talk"><input type="hidden" name="key" value="{{$.Key}}"><button class="row" name="id" value="{{.ID}}"><span>{{shown .Title}}</span><small>{{.When}}</small></button></form></li>{{end}}</ul></section>{{end}}
   </div></div>
@@ -213,9 +214,9 @@
 {{define "ran"}}{{$ := .Page}}{{with .It}}{{template "gone" .}}
   {{range .Stays}}<div class="note"><p>{{len .Names | add .More | files}} stayed: {{shown .Why}}.</p><ul class="names">{{range .Names}}<li><b>{{shown .}}</b></li>{{end}}{{if .More}}<li>{{template "more" (pair $ (list .List .More))}}</li>{{end}}</ul></div>{{end}}
   <ul class="groups">{{$run := .ID}}{{range .Groups}}
-    <li class="group"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{.Folder}}</strong></span>
-      {{if .Count}}<form method="post" action="/folder">{{template "keys" $}}<button class="plain" name="name" value="{{.Folder}}" aria-label="Open the folder {{.Folder}}">Open</button></form>{{end}}
-      <details id="{{id $run .Folder}}"><summary aria-label="See {{.Folder}}, {{files .Count}}"><span class="quiet">{{if .Count}}{{files .Count}}{{else}}all back{{end}}</span>See them{{template "chev"}}</summary><ul class="names">{{range .Files}}
+    <li class="group"><span class="disc">{{icon .Icon}}</span><span class="what"><strong>{{shown .Folder}}</strong></span>
+      {{if .Count}}<form method="post" action="/folder">{{template "keys" $}}<button class="plain" name="name" value="{{.Folder}}" aria-label="Open the folder {{shown .Folder}}">Open</button></form>{{end}}
+      <details id="{{id $run .Folder}}"><summary aria-label="See {{shown .Folder}}, {{files .Count}}"><span class="quiet">{{if .Count}}{{files .Count}}{{else}}all back{{end}}</span>See them{{template "chev"}}</summary><ul class="names">{{range .Files}}
         <li><span><b>{{shown (base .To)}}</b><small>{{if .Moved}}{{with .Said}}{{shown .}}{{end}}{{else}}back where it was{{with .Said}}; {{shown .}}{{end}}{{end}}</small></span>{{if .Moved}}<form method="post" action="/back">{{template "keys" $}}<input type="hidden" name="run" value="{{$run}}"><button class="plain" name="n" value="{{.N}}" aria-label="Put {{shown (base .To)}} back">Put it back</button></form>{{end}}</li>{{end}}
         {{if .More}}<li>{{template "more" (pair $ (list (id $run .Folder) .More))}}</li>{{end}}</ul></details></li>{{end}}
   </ul>

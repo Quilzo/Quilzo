@@ -366,15 +366,23 @@ func (l line) inside() bool {
 // Runs gives the runs of this folder, newest first. One whose log cannot
 // be read is named in the error, beside the others.
 func (f *Folder) Runs() ([]*Run, error) {
+	out, _, err := f.History()
+	return out, err
+}
+
+// History gives the runs as Runs does, and the folder files were moved in
+// last, where that is another one: Windows can keep a person's folder in
+// another place from one day to the next.
+func (f *Folder) History() (out []*Run, elsewhere string, err error) {
 	list, err := os.ReadDir(f.log)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil // a program that cleans up took it, or there was no run yet
+		return nil, "", nil // a program that cleans up took it, or there was no run yet
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var out []*Run
 	var bad []error
+	var then time.Time
 	for _, e := range list {
 		id, ok := strings.CutSuffix(e.Name(), logEnd)
 		if !ok || !runName.MatchString(id) {
@@ -387,6 +395,8 @@ func (f *Folder) Runs() ([]*Run, error) {
 		}
 		if fold(r.Dir) == fold(f.dir) {
 			out = append(out, r)
+		} else if r.At.After(then) && r.Count(Moved) > 0 && len(r.Dir) < 1000 {
+			elsewhere, then = r.Dir, r.At
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -395,7 +405,7 @@ func (f *Folder) Runs() ([]*Run, error) {
 		}
 		return out[i].At.After(out[j].At)
 	})
-	return out, errors.Join(bad...)
+	return out, elsewhere, errors.Join(bad...)
 }
 
 // Written says in short which logs there are and how long they are, so that

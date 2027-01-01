@@ -96,6 +96,7 @@ type Desk struct {
 	left    map[string][]tidy.Left // what runs shown in the talk let lie
 	wrote   string                 // the logs of the runs as they were read last
 	unread  bool                   // the log of a run could not be read
+	was     string                 // where the folder was when files were moved last, if elsewhere
 	rows    map[string]int         // more rows of a list, asked for by name
 	since   int                    // the first turn that tells of what was pressed on another page
 	plan    *plan
@@ -297,8 +298,8 @@ func (d *Desk) news() {
 // reload reads the runs again.
 func (d *Desk) reload() {
 	d.wrote = d.folder.Written()
-	runs, err := d.folder.Runs()
-	d.unread = err != nil
+	runs, was, err := d.folder.History()
+	d.unread, d.was = err != nil, was
 	d.order = d.order[:0]
 	for _, r := range runs {
 		d.runs[r.ID] = r
@@ -637,8 +638,12 @@ func (d *Desk) folders(when time.Time) []string {
 		}
 	}
 	sort.Slice(there, func(i, j int) bool { return strings.ToLower(there[i]) < strings.ToLower(there[j]) })
-	for _, s := range there[:min(len(there), 12)] {
-		add(s)
+	n := 0
+	for _, s := range there {
+		if n < 12 && !strings.ContainsAny(s, "{}") && d.folder.Takes(s) {
+			add(s)
+			n++
+		}
 	}
 	return out
 }

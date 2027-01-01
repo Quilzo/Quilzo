@@ -407,6 +407,12 @@ func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) s
 	return read(it.name, r, it.fi.Size())
 }
 
+// Takes says whether a file could go to a folder of this name.
+func (f *Folder) Takes(name string) bool {
+	to, err := place(name)
+	return err == nil && to == name && f.notAFolder(name) == ""
+}
+
 // notAFolder says why files cannot go to a folder that is there already,
 // or "" when they can. A link is refused: it would lead them elsewhere.
 func (f *Folder) notAFolder(folder string) string {

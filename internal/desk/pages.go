@@ -70,6 +70,11 @@ func shown(s string) string {
 	}, s)
 }
 
+// placed is a folder a rule names, as it stands on a button.
+func placed(s string) string {
+	return shown(strings.NewReplacer("/{year}", "", "/{month}", "", "/", " › ").Replace(s))
+}
+
 var page = template.Must(template.New("desk").Funcs(template.FuncMap{
 	"shown": shown,
 	"icon":  func(name string) template.HTML { return template.HTML(icons.SVG(name, "rounded")) }, // #nosec G203 -- the program's own drawings
@@ -90,10 +95,8 @@ var page = template.Must(template.New("desk").Funcs(template.FuncMap{
 			It   any
 		}{page, it}
 	},
-	"place": func(s string) string {
-		return strings.NewReplacer("/{year}", "", "/{month}", "", "/", " › ").Replace(s)
-	},
-	"id": ident,
+	"place": placed,
+	"id":    ident,
 	"list": func(name string, more int) any {
 		return struct {
 			Name string
@@ -134,6 +137,7 @@ type view struct {
 	Runs              []*runView
 	Before            int // times that are not shown yet
 	Unread            bool
+	Was               string
 	Rules             []ruleView
 	Talking           bool
 	Home              *homeView
@@ -501,7 +505,17 @@ func (d *Desk) put(name, folder string) error {
 	if d.plan == nil {
 		return errors.New("that list is no longer open; look again")
 	}
-	folder = strings.TrimSpace(folder)
+	folder = strings.Trim(folder, ` /\`)
+	known := false
+	for _, s := range d.folders(time.Time{}) { // somebody may write what is on a button
+		if s == folder || strings.EqualFold(placed(s), folder) {
+			folder, known = s, true
+			break
+		}
+	}
+	if !known && strings.ContainsAny(folder, "{}") {
+		return errors.New("a folder’s name cannot have “{” or “}” in it here")
+	}
 	next, err := d.folder.Put(d.plan.base, name, folder)
 	if err != nil {
 		return err
@@ -687,7 +701,7 @@ func (d *Desk) see(at string) *view {
 	}
 	switch at {
 	case "/did":
-		v.At, v.Screen, v.Unread = at, "did", d.unread
+		v.At, v.Screen, v.Unread, v.Was = at, "did", d.unread, d.before()
 		most := min(len(d.order), someRuns*(1+d.rows["runs"]/maxRows))
 		for _, id := range d.order[:most] {
 			v.Runs = append(v.Runs, d.run(d.runs[id], 0))
@@ -968,7 +982,7 @@ func (d *Desk) run(r *tidy.Run, one int) *runView {
 
 func (d *Desk) unsureView() *unsureView {
 	p := d.plan
-	v := &unsureView{N: p.at + 1, Of: len(p.asked), Put: p.put, To: strings.ReplaceAll(p.to, "/{year}", ""), PutTo: p.to, Words: p.words, Learned: p.learned}
+	v := &unsureView{N: p.at + 1, Of: len(p.asked), Put: p.put, To: placed(p.to), PutTo: p.to, Words: p.words, Learned: p.learned}
 	if p.at >= len(p.asked) {
 		v.End, v.Count = true, len(p.now().Moves)
 		return v

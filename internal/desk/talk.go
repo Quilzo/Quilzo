@@ -294,6 +294,9 @@ func (d *Desk) said(s string) {
 		}
 		d.add(turn{Say: "I open the folder."})
 	case "lost":
+		if d.elsewhere() {
+			return
+		}
 		d.add(turn{Say: "I never delete a file. What I moved is written down, and can be put back.", Card: "canback"})
 	case "yes":
 		// A yes is to what was asked last. "Ok" after another answer is only
@@ -304,6 +307,9 @@ func (d *Desk) said(s string) {
 		}
 		d.do()
 	case "canback":
+		if d.elsewhere() {
+			return
+		}
 		if d.lastMoved() == nil && !d.unread {
 			d.add(turn{Say: "I have moved no file in this folder yet. When I do, every one can be put back.", Card: "jobs"})
 			return
@@ -323,6 +329,9 @@ func (d *Desk) said(s string) {
 			default:
 				d.add(turn{Say: "What I moved last is no longer where I put it, so I cannot put it back.", Card: "did"})
 			}
+			return
+		}
+		if d.elsewhere() {
 			return
 		}
 		if d.unread {
@@ -363,6 +372,23 @@ func (d *Desk) lastMoved() *tidy.Run {
 		}
 	}
 	return nil
+}
+
+// elsewhere tells whoever wants files back that they were moved while the
+// folder was in another place, and says whether that is so.
+func (d *Desk) elsewhere() bool {
+	if d.was == "" || d.lastMoved() != nil {
+		return false
+	}
+	d.add(turn{Say: d.before(), Card: "jobs"})
+	return true
+}
+
+func (d *Desk) before() string {
+	if d.was == "" {
+		return ""
+	}
+	return "Your " + d.o.Name + " were in another place when I moved files there: " + d.was + ". Those files are in the folders I put them in, and I can put them back when your " + d.o.Name + " are there again."
 }
 
 // asksForYes says whether the last thing Quilzo said was the list, or the end
