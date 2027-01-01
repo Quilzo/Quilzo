@@ -65,7 +65,7 @@
 </div>
 {{if or .Message .Undo}}<div class="look-said">
   <p role="status">{{if .Message}}{{.Message}}{{else}}The last thing you changed: {{.Undo}}.{{end}}</p>
-  {{with .Undo}}<form method="post" action="/design/undo"><button type="submit" data-undo title="Undo, Ctrl+Z"{{if not $.Pressed}}{{if $.Message}} autofocus{{end}}{{end}}>Undo<span class="visually-hidden">: {{.}}</span></button></form>{{end}}
+  {{with .Undo}}<form method="post" action="/design/undo"><button type="submit" data-takes-back title="Undo, Ctrl+Z"{{if not $.Pressed}}{{if $.Message}} autofocus{{end}}{{end}}>Undo<span class="visually-hidden">: {{.}}</span></button></form>{{end}}
 </div>{{end}}
 {{end}}
 {{template "foot" .}}

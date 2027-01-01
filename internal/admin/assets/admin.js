@@ -217,7 +217,7 @@
   // Ctrl+Z presses the Undo on the screen, where there is one and nobody is
   // writing.
   document.addEventListener("keydown", function (e) {
-    var undo = document.querySelector("[data-undo]");
+    var undo = document.querySelector("[data-takes-back]");
     if (!undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || e.target.closest("input, textarea, select")) return;
     e.preventDefault();
     undo.click();

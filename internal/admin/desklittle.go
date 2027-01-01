@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -73,8 +74,9 @@ func drawSample(name string) (*sampleDrawn, error) {
 		pages[pg.Name] = pg.Body
 	}
 	body := pages["index"]
-	ctx, err := render.Sources{Name: p.Site.Name, IconStyle: th.IconStyle(), Scheme: th.Scheme(),
-		Menus: &menu.Set{Menus: p.Menus}, Pages: pages}.For("index", body, nil)
+	site := &public.Site{Name: p.Site.Name, IconStyle: th.IconStyle(), Scheme: th.Scheme(),
+		Menus: func() (*menu.Set, error) { return &menu.Set{Menus: p.Menus}, nil }}
+	ctx, err := site.Sources(pages).For("index", body, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -86,9 +88,11 @@ func drawSample(name string) (*sampleDrawn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Nobody presses anything in it, and its other pages are nowhere.
+	out = reLeads.ReplaceAllString(out, "$1")
 	at := samplePath + name
 	out = strings.ReplaceAll(out, siteCSSPath, at+".css")
-	return &sampleDrawn{page: smallPictures(out, at), css: starter.Stylesheet(th), theme: th}, nil
+	return &sampleDrawn{page: smallPictures(out, at), css: starter.Stylesheet(th) + littleCSS, theme: th}, nil
 }
 
 var (
@@ -96,6 +100,8 @@ var (
 	// of other widths.
 	reImages = lazyre.New(`<img[^>]*>`)
 	reCopies = lazyre.New(` srcset="[^"]*"| sizes="[^"]*"`)
+	// reLeads is where a link leads.
+	reLeads = lazyre.New(`(<a\b[^>]*) href="[^"]*"`)
 	// reArt is the address of a picture that comes with the program.
 	reArt = lazyre.New(`/art/[a-z0-9.-]+\.jpg`)
 )
@@ -153,9 +159,7 @@ func framed(w http.ResponseWriter) {
 // look asked for, when it is one they do not wear yet, and with what is still
 // to be written as a soft line and not in the brackets it is kept in.
 func asPicture(page string, r *http.Request) string {
-	if look := lookAsked(r); look != "" {
-		page = strings.ReplaceAll(page, `"`+siteCSSPath+`"`, `"`+siteCSSPath+"?"+look+`"`)
-	}
+	page = strings.ReplaceAll(page, `"`+siteCSSPath+`"`, `"`+siteCSSPath+"?little=1"+lookAsked(r)+`"`)
 	return softBlanks(smallPictures(page, ""))
 }
 
@@ -183,6 +187,10 @@ func softBlanks(page string) string {
 }
 
 // littleCSS comes after the site's own stylesheet in a picture of a page.
+// Nothing moves in a picture, and what is below its edge is not drawn: with
+// six or twelve of them on a screen a slow computer had its hands full.
 const littleCSS = `
+*, *::before, *::after { animation: none !important; transition: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+main > :nth-child(n+6), main ~ * { display: none !important; }
 .to-write { border: 2px dashed currentColor; border-radius: .3em; padding: 0 .3em; opacity: .6; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 `

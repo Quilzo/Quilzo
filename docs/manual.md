@@ -149,8 +149,8 @@ with, also when your web app is online already.
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
 **Open my web app**.
 
-Quilzo keeps one web app at a time. **Make something else** puts a new one in its place. The
-one you had stays whole under [Earlier versions](#earlier-versions).
+Quilzo keeps one web app at a time. **Make something else instead** puts a new one in its
+place. The one you had stays whole under [Earlier versions](#earlier-versions).
 
 ## Your card
 

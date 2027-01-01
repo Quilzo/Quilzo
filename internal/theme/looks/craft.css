@@ -22,6 +22,7 @@ img { background: transparent; }
    at the top lie over the opening and hid it, so it stands below them. */
 .hero:has(> .chip + .hero-split) { position: relative; }
 .hero:not(.hero-plain) > .chip:has(+ .hero-split) { position: absolute; z-index: 2; inset-block-start: 5.25rem; inset-inline: var(--edge); width: fit-content; max-width: calc(100% - 2 * var(--edge)); margin: 0; }
+.hero:not(.hero-plain) > .chip + .hero-split { margin-top: 3rem; }
 /* Cards of different sizes, so the eye has somewhere to start. */
 .grid-3, .grid-4 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(.75rem, 1.4vw, 1.25rem); }
 .grid-3 > *, .grid-4 > * { grid-column: span 2; }
