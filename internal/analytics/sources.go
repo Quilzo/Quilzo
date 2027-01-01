@@ -79,6 +79,11 @@ func Source(r *http.Request) string {
 	if from == "" {
 		return ""
 	}
+	return kindOf(from)
+}
+
+// kindOf is the kind of place a name in small letters stands for.
+func kindOf(from string) string {
 	switch from {
 	case "letter", "newsletter", "email", "e-mail", "mail":
 		return FromLetters

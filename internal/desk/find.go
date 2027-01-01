@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/tidy"
 )
 
@@ -50,7 +51,7 @@ var kindOf = map[string]string{"picture": tidy.Picture, "photo": tidy.Picture, "
 	"music": tidy.Sound, "song": tidy.Sound, "program": tidy.Program}
 
 // newest are words for what came last.
-var newest = []string{"newest", "latest", "last", "recent", "new", "download", "downloads", "downloaded", "yesterday", "today"}
+var newest = []string{"newest", "latest", "last", "recent", "recently", "just", "new", "download", "downloads", "downloaded", "yesterday", "today"}
 
 // named finds files as names does. "My latest ticket" is a ticket, where none
 // is called so, and "the last file I downloaded" is whichever that was.
@@ -84,10 +85,10 @@ func (d *Desk) names(want []string) turn {
 	}
 	var hits []hit
 	for _, o := range files {
-		name, dir := strings.ToLower(path.Base(o.name)), strings.ToLower(path.Dir(o.name))
+		name, dir := search.FoldLetters(path.Base(o.name)), search.FoldLetters(path.Dir(o.name))
 		score, all, part := 0, true, false
 		for _, w := range want {
-			stem := single(w)
+			stem := single(search.FoldLetters(w))
 			switch {
 			case number(w) && strings.Contains(name, w):
 				score += 3
@@ -150,8 +151,8 @@ func (d *Desk) within(want []string) bool {
 	}
 	es, _ := os.ReadDir(d.folder.Dir())
 	for _, e := range es {
-		name := strings.ToLower(e.Name())
-		if !e.IsDir() || slices.ContainsFunc(rest, func(w string) bool { return !strings.Contains(name, single(w)) }) {
+		name := search.FoldLetters(e.Name())
+		if !e.IsDir() || slices.ContainsFunc(rest, func(w string) bool { return !strings.Contains(name, single(search.FoldLetters(w))) }) {
 			continue
 		}
 		if err := d.shell(e.Name(), false); err != nil {
@@ -227,13 +228,13 @@ func (d *Desk) find(want string, inside bool) {
 				t.Unread++
 				continue
 			}
-			s := strings.ToLower(read(o.name, f, o.size))
+			s := search.FoldLetters(read(o.name, f, o.size))
 			if s == "" && o.size > 0 {
 				t.Unread++
 			} else {
 				t.Read++
 			}
-			if s != "" && !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, w) }) {
+			if s != "" && !slices.ContainsFunc(ws, func(w string) bool { return !strings.Contains(s, search.FoldLetters(w)) }) {
 				out = append(out, o.name)
 			}
 			_ = f.Close()

@@ -105,7 +105,10 @@ func personForms(q *personQuery) (personKept, error) {
 			h := personHeld{What: "a form submission", Ref: s.Form + "/" + s.ID, At: at}
 			if declared {
 				h.Kept = inDays(f.Retention()) + " after it was sent"
-				h.Until = keptUntil(at.Add(f.Retention()))
+				if s.Came > 0 {
+					h.Kept = inDays(f.Retention()) + " after it was fetched"
+				}
+				h.Until = keptUntil(time.Unix(s.Since(), 0).Add(f.Retention()))
 				h.Why = strings.TrimSpace(f.Purpose)
 				if h.Why == "" {
 					h.Why = strings.TrimSpace(f.Notice)
@@ -114,7 +117,12 @@ func personForms(q *personQuery) (personKept, error) {
 					h.Why += " (lawful basis: " + f.Basis + ")"
 				}
 			} else {
-				h.Kept = "until it is erased: the form is no longer declared, and nothing sweeps it"
+				keep := form.LongestKept()
+				if was := formSent(q.root, s.Ver); was != nil {
+					keep = was.Retention()
+				}
+				h.Kept = inDays(keep) + " after it came, as its form said"
+				h.Until = keptUntil(time.Unix(s.Since(), 0).Add(keep))
 				h.Why = "it was sent to the form " + s.Form + ", which the site no longer has"
 			}
 			if q.values {

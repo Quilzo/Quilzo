@@ -10,7 +10,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 
 <p class="lead">
   Pictures, recordings and documents for your pages:
-  {{plural (len .Files) "file" "files"}}, {{bytes .Total}} in all.
+  {{plural .Count "file" "files"}}, {{bytes .Total}} in all.
 </p>
 {{if .Hidden}}<p class="hint">{{if .All}}With the {{plural .Hidden "narrower copy" "narrower copies"}}
   made for phones, each a file of its own. <a href="/media">List each picture once</a>{{else}}And
@@ -47,7 +47,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   <button type="submit">Upload</button>
 </form>
 <p class="hint">
-  Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.
+  {{if alone}}Pictures (JPG, PNG, GIF, WebP, AVIF), films (MP4, WebM), sound (MP3, OGG, WAV) and documents (PDF).{{else}}Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.{{end}}
   Images are resized{{if alone}}, and where and when they were taken is removed from them{{else}} and their hidden metadata removed{{end}}.
   {{if not (or .HaveWebP alone)}}WebP conversion is not installed here.{{end}}
 </p>
@@ -65,7 +65,16 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 {{end}}
 {{end}}
 
-{{if not .Files}}
+{{if or .Find .Paging.Needed}}
+<form method="get" action="/media" class="inline">
+  <span class="pair"><label for="m-find">Find one by its name or description</label>
+    <input id="m-find" type="search" name="find" value="{{.Find}}"></span>
+  <button type="submit" class="btn-tonal">Find</button>{{if .Find}} <a class="btn btn-text" href="/media">Show all</a>{{end}}
+</form>
+{{end}}
+{{if and (not .Files) .Find}}
+<p>None of your files is called that.</p>
+{{else if not .Files}}
 <p>Nothing has been uploaded yet.</p>
 {{else}}
 {{/*
@@ -147,25 +156,28 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
           <input id="addr-{{.ID}}" readonly value="/media/{{.ID}}" spellcheck="false">
         </div>
         {{if $r.State}}
-        <p class="hint">{{if .Rights.Licence}}{{.Rights.Licence}}{{if .Rights.Holder}} · {{.Rights.Holder}}{{end}}{{else}}No rights recorded.{{end}}</p>
+        <p class="hint">{{if .Rights.Licence}}{{with index $.WhyKnown .Rights.Licence}}{{.}}{{else}}{{.Rights.Licence}}{{end}}{{if .Rights.Holder}} · {{.Rights.Holder}}{{end}}{{else if alone}}You can note here whose picture it is. Nobody else sees it.{{else}}No rights recorded.{{end}}</p>
         {{if $.CanWrite}}
         <form method="post" action="/media/rights" class="media-form">
-          <h3>Rights</h3>
+          <h3>{{if alone}}Whose it is{{else}}Rights{{end}}</h3>
           <input type="hidden" name="id" value="{{.ID}}">
-          <p><label for="lic-{{.ID}}">What permits publishing this</label>
-            <input id="lic-{{.ID}}" name="licence" value="{{.Rights.Licence}}"
+          <p><label for="lic-{{.ID}}">{{if alone}}Why you may show it{{else}}What permits publishing this{{end}}</label>
+            {{if alone}}{{$l := .Rights.Licence}}<select id="lic-{{.ID}}" name="licence"><option value="">Choose</option>
+              {{range $.Whys}}<option value="{{.Value}}"{{if eq .Value $l}} selected{{end}}>{{.Label}}</option>{{end}}
+              {{if and $l (not (index $.WhyKnown $l))}}<option value="{{$l}}" selected>{{$l}}</option>{{end}}</select>
+            {{else}}<input id="lic-{{.ID}}" name="licence" value="{{.Rights.Licence}}"
                    placeholder="own-work, commissioned, CC-BY-4.0">
-            <span class="hint">A short name. The terms go in the note.</span></p>
-          <p><label for="hold-{{.ID}}">Who owns the underlying work</label>
+            <span class="hint">A short name. The terms go in the note.</span>{{end}}</p>
+          <p><label for="hold-{{.ID}}">{{if alone}}Who made it{{else}}Who owns the underlying work{{end}}</label>
             <input id="hold-{{.ID}}" name="holder" value="{{.Rights.Holder}}"></p>
-          <p><label for="until-{{.ID}}">Permission ends</label>
+          <p><label for="until-{{.ID}}">{{if alone}}The last day you may show it{{else}}Permission ends{{end}}</label>
             <input id="until-{{.ID}}" name="until" type="date" value="{{$r.Until}}">
-            <span class="hint">Empty means it does not end.</span></p>
-          <p><label for="note-{{.ID}}">Anything that does not fit a field</label>
+            <span class="hint">{{if alone}}Leave it empty if there is none.{{else}}Empty means it does not end.{{end}}</span></p>
+          <p><label for="note-{{.ID}}">{{if alone}}Anything else{{else}}Anything that does not fit a field{{end}}</label>
             <input id="note-{{.ID}}" name="note" value="{{.Rights.Note}}"
-                   placeholder="territory, medium, the campaign it is tied to"></p>
+                   {{if not alone}}placeholder="territory, medium, the campaign it is tied to"{{end}}></p>
           <p class="media-buttons">
-            <button type="submit">Record</button>
+            <button type="submit">{{if alone}}Save{{else}}Record{{end}}</button>
             <button type="submit" name="clear" value="1" class="danger">Clear</button>
           </p>
         </form>
@@ -181,21 +193,21 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
           stylesheet.
         */}}
         <form method="post" action="/media/focus" class="media-form">
-          <h3>Crop from</h3>
+          <h3>{{if alone}}What must be seen{{else}}Crop from{{end}}</h3>
           <input type="hidden" name="id" value="{{.ID}}">
           <input type="hidden" name="back" value="{{$.Here}}">
           <fieldset class="focusgrid">
-            <legend class="sr">Which part of {{.Name}} must survive a crop</legend>
+            <legend class="sr">{{if alone}}Which part of {{.Name}} must be seen{{else}}Which part of {{.Name}} must survive a crop{{end}}</legend>
             {{range index $.Spots .ID}}
             <label><input type="radio" name="at" value="{{.Value}}"
                    {{if .On}}checked{{end}}> {{.Label}}</label>
             {{end}}
           </fieldset>
           <p class="media-buttons">
-            <button type="submit">Crop from here</button>
+            <button type="submit">{{if alone}}Show this part{{else}}Crop from here{{end}}</button>
             <button type="submit" name="clear" value="1" class="btn-text">Back to the centre</button>
           </p>
-          <p class="hint">Every layout that already crops this picture uses it. Nothing else changes, and nothing is re-encoded.</p>
+          <p class="hint">{{if alone}}Where a page has room for only a part of this picture, it shows this one. The picture itself stays whole.{{else}}Every layout that already crops this picture uses it. Nothing else changes, and nothing is re-encoded.{{end}}</p>
         </form>
         {{end}}
         {{/*
@@ -209,11 +221,15 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <form method="post" action="/media/replace" class="media-form">
           <h3>Replace it everywhere</h3>
           <input type="hidden" name="id" value="{{.ID}}">
-          <label for="with-{{.ID}}">Replace {{.Name}} with</label>
+          {{if gt (len $others) 100}}{{/* Named by its address: a list of a thousand names on every card is a hundred thousand of them. */}}
+          <label for="with-{{.ID}}">The address of the one to show instead of {{.Name}}</label>
+          <input id="with-{{.ID}}" name="with" placeholder="/media/…" spellcheck="false" aria-describedby="with-{{.ID}}-h">
+          <span class="hint" id="with-{{.ID}}-h">Find that one, open its Details, and copy its address.</span>
+          {{else}}<label for="with-{{.ID}}">Replace {{.Name}} with</label>
           <select id="with-{{.ID}}" name="with">
             <option value="">Replace with…</option>
             {{range $others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-          </select>
+          </select>{{end}}
           <p class="media-buttons"><button type="submit">Replace</button></p>
         </form>
         {{end}}
@@ -222,6 +238,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   </li>
   {{end}}
 </ul>
+{{template "paging" .}}
 {{end}}
 
 <p class="hint">

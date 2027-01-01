@@ -1,15 +1,29 @@
 {{template "head" .}}
 <h1>Settings</h1>
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
-{{if .Message}}<p class="notice ok" role="status">Saved.</p>{{end}}
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{range .Few}}<form method="post" action="/settings/save" class="desk-setting">
   <input type="hidden" name="key" value="{{.Key}}">
   <label for="s-{{.ID}}">{{.Label}}</label>
   {{if .Choices}}{{$now := .Value}}<select id="s-{{.ID}}" name="value" aria-describedby="s-{{.ID}}-help">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $now}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-  {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}>{{end}}
+  {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}{{if .Among}} list="s-{{.ID}}-list"{{end}}>{{if .Among}}<datalist id="s-{{.ID}}-list">{{range .Among}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}{{end}}
   <p class="hint" id="s-{{.ID}}-help">{{.Help}}</p>
   <p><button type="submit" class="btn-tonal">Save<span class="visually-hidden">: {{.Label}}</span></button></p>
+</form>{{end}}
+{{if .Reach.Can}}<h2 id="reach">How people reach you</h2>
+<p>Your pages say it where a message or a booking cannot be taken just then.</p>
+{{template "answers-reach" .}}{{end}}
+{{if .CanLet}}<h2 id="let">Commands and Claude</h2>
+<form method="post" action="/answers/do" class="desk-setting"><input type="hidden" name="to" value="settings"><input type="hidden" name="do" value="let">
+{{if .Card.Let}}<input type="hidden" name="on" value="0">
+  <p><span class="tag tag-ok">On</span> Commands and Claude can work here, on this computer.</p>
+  <p class="hint">They can read what is here and change your draft. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
+  <p><button type="submit" class="btn-outlined">Let them work here no more</button></p>
+{{else}}<input type="hidden" name="on" value="1">
+  <p>Commands you type on this computer, and Claude if you use it here, cannot work on your web app yet.</p>
+  <p class="hint">If you let them, they can read what is here and change your draft. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
+  <p><button type="submit" class="btn-tonal">Let commands and Claude work here</button></p>{{end}}
 </form>{{end}}
 <h2>More that you can set</h2>
 <ul class="desk-list">

@@ -3,7 +3,10 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Saved}}<p class="notice ok" role="status">Saved. It is public after you publish.</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{if and .Nothing (not .LookWaits)}}
+{{if .Unmade}}
+<p>There is nothing to publish yet. Make your web app first, and come back here.</p>
+<p class="actions"><a class="btn" href="/build">Start here</a></p>
+{{else if and .Nothing (not .LookWaits)}}
 <p>Everything you made is published on this computer. There is nothing new.</p>
 <p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}
   <a class="btn tonal" href="/online">Put it online</a> <a class="btn btn-text" href="/change?page=index">Change it</a></p>
@@ -22,17 +25,22 @@
 <div class="card warn"><p><strong>{{$said.Title}}</strong>{{with .Under}}, under “{{.}}”{{end}}. {{$said.Why}}</p>
   {{with $mend}}<p><a href="{{.}}">Mend it<span class="sr">: {{$said.Title}}</span></a></p>{{end}}</div>
 {{end}}{{end}}{{end}}
-{{if .BrokenLinks}}<div class="card warn"><p><strong>The menu leads to a page that is not there.</strong> People who press it see an empty page.</p>
-  <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul><p><a href="/structure">Mend the menu</a></p></div>{{end}}
-{{if .DeadEnds}}<div class="card warn"><p><strong>Something leads to a page that you took away.</strong> People who press it find nothing.</p>
-  <ul>{{range .DeadEnds}}<li>{{with .Words}}“{{.}}” on {{end}}<a href="/change?page={{.Page}}">{{pageSaid .Page}}</a></li>{{end}}</ul></div>{{end}}
-{{if .Expired}}<div class="card warn"><p><strong>These pages are past the day they stop being shown.</strong></p>
-  <ul>{{range .Expired}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{with .Stop}}<div class="card warn"><p><strong>{{.Title}}</strong> {{.Then}}</p>
+  {{if .On}}<ul>{{range .On}}<li>{{with .Says}}“{{.}}”. {{end}}<a href="{{.At}}">{{.Mend}}<span class="sr">{{with .Says}}: {{.}}{{end}}</span></a></li>{{end}}</ul>{{end}}
+  {{with .Help}}<p class="hint">For somebody who helps you: {{.}}</p>{{end}}</div>{{end}}
+{{with .Nowhere}}<div class="card warn"><p><strong>Something on your pages leads to a page that is not there.</strong> People who press it find nothing there.</p>
+  <ul>{{range .}}<li>On “{{pageSaid .Page}}” it leads to “{{pageSaid .To}}”. <a href="/change?page={{.Page}}">Mend it<span class="sr">: {{pageSaid .Page}}</span></a></li>{{end}}</ul></div>{{end}}
+{{with .Samples}}<div class="card warn"><p><strong>Some words on your pages are still an example.</strong> Write your own, or take that part away. People read them as they are.</p>
+  <ul>{{range .}}<li>On “{{pageSaid .Page}}” it says “{{.What}}”. <a href="/change?page={{.Page}}">Mend it<span class="sr">: {{.What}}</span></a></li>{{end}}</ul></div>{{end}}
 {{if .Unmarked}}<div class="card warn"><p><strong>Nothing says who wrote these pages, you or an assistant.</strong> Read them before other people do.</p>
   <ul>{{range .Unmarked}}<li>{{pageSaid .}}</li>{{end}}</ul></div>
 {{else if .AIActRefused}}<div class="card warn"><p>Some pages do not say yet that an assistant wrote them. Publishing writes down that you read them.</p></div>{{end}}
-{{with .AccessibilityUnavailable}}<p class="notice bad" role="alert">The pages could not be checked: {{.}}</p>{{end}}
-{{with .NavigationUnavailable}}<p class="notice bad" role="alert">The menu could not be checked: {{.}}</p>{{end}}
+{{with .AccessibilityUnavailable}}<p class="notice bad" role="alert">The pages could not be checked. Close Quilzo and open it again. For somebody who helps you: {{.}}</p>{{end}}
+{{with .NavigationUnavailable}}<p class="notice bad" role="alert">The menu could not be checked. Close Quilzo and open it again. For somebody who helps you: {{.}}</p>{{end}}
+{{if .Stop}}
+<p>It can be published when that is mended.</p>
+<p class="actions"><a class="btn" href="/change?page=index">Change it by hand</a></p>
+{{else}}
 <form method="post" action="/publish" class="desk-publish">
   <input type="hidden" name="shown" value="{{.Shown}}">
   {{if .Blanks}}
@@ -41,14 +49,15 @@
   {{range $i, $b := .Blanks}}<div class="field">
     <input type="hidden" name="what" value="{{$b.What}}">
     <label for="fill-{{$i}}">{{$b.Label}}</label>
-    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000"></textarea></div>
+    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000">{{$b.Value}}</textarea></div>
   {{end}}
   {{end}}
-  {{if or (gt .Blocking 0) .Unmarked .Expired .BrokenLinks}}
+  {{if or (gt .Blocking 0) .Unmarked .Nowhere .Samples}}
   <p class="check"><input id="p-anyway" type="checkbox" name="reason" value="The owner read what was found and chose to publish" required>
     <label for="p-anyway">I read what is said above. Publish it all the same.{{template "req"}}</label></p>
   {{end}}
   <p class="actions"><button type="submit">Publish</button> <a class="btn btn-text" href="/change?page=index">Change something first</a></p>
 </form>
+{{end}}
 {{end}}
 {{template "foot" .}}

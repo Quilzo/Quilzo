@@ -491,7 +491,7 @@ func serveDesk(desk *deskRun, httpSrv *http.Server, srv *admin.Server) error {
 const deskEnds = 4500 * time.Millisecond
 
 // deskWork is what is done by the clock at one person's computer.
-func deskWork(ctx context.Context, root string) {
+func deskWork(ctx context.Context, root, templates string) {
 	select {
 	case <-ctx.Done():
 		return
@@ -501,15 +501,15 @@ func deskWork(ctx context.Context, root string) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  %s%s: %v%s\n", noteDim, j.Name, err, noteReset)
 		}
-	}, deskJobs(root)...)
+	}, deskJobs(root, templates)...)
 }
 
 // deskJobs is what still has to be done by the clock at one person's computer:
 // what visitors sent goes when its form says it goes, and a copy is made where
 // somebody asked for one. The rest of upkeepJobs is a server's, on the
 // internet, for a team.
-func deskJobs(root string) []upkeep.Job {
-	jobs := []upkeep.Job{backupJob(root), membersJob(root)}
+func deskJobs(root, templates string) []upkeep.Job {
+	jobs := []upkeep.Job{backupJob(root, templates), membersJob(root)}
 	if job, ok := retentionJob(root); ok {
 		jobs = append(jobs, job)
 	}

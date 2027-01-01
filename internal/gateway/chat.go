@@ -112,7 +112,7 @@ func (g *Gateway) chatOnce(ctx context.Context, consumers []string, p pick, req 
 			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
 		case g.cutOff(r.Name) != "":
-			errs = append(errs, r.Name+": "+g.cutOff(r.Name))
+			errs, last = append(errs, r.Name+": "+g.cutOff(r.Name)), errCut
 			continue
 		case req.Images() > 0 && !r.Personal:
 			errs, last = append(errs, r.Name+": "+ErrPictureNotAllowed.Error()), ErrPictureNotAllowed
@@ -173,6 +173,17 @@ func (g *Gateway) chatOnce(ctx context.Context, consumers []string, p pick, req 
 
 // errResting is a route that is not asked for now.
 var errResting = &assist.StatusError{Code: http.StatusServiceUnavailable, Body: "resting"}
+
+// Resting is whether err is that nobody was asked, because whoever would be
+// failed several times just before.
+func Resting(err error) bool { return errors.Is(err, errResting) }
+
+// errCut is a route the shield holds back.
+var errCut = errors.New("held back")
+
+// HeldBack is whether err is that nobody was asked, because whoever would be
+// refused the key or the account some time before.
+func HeldBack(err error) bool { return errors.Is(err, errCut) }
 
 // unanswered is a call no route answered: ErrNoRoute, saying what
 // each said, with the newest failure inside it.

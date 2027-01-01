@@ -120,6 +120,8 @@ const check = async (name) => {
 let presses = 0;
 const at = (name) => js(`(()=>{const b=[...document.querySelectorAll('main button,main a:not(.tabs a),main summary,main input[type=checkbox]')].find(e=>e.checkVisibility()&&((e.labels?.[0]?.textContent||e.getAttribute('aria-label')||[...e.childNodes].map(n=>n.textContent).join('')).trim().replace(/\\s+/g,' ')).startsWith(${JSON.stringify(name)}));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+Math.min(r.height/2,60)]})()`);
 const press = async (name) => {
+  // What is asked beside the name of a new web app needs an answer.
+  if (name === "Make it") await js("document.querySelector('main input[type=radio][name=write][value=yes]')?.click()");
   const p = await at(name);
   if (!p) throw new Error(`no "${name}" on ${await js("location.pathname")}:\n${(await js("document.querySelector('main').innerText")).slice(0, 600)}`);
   presses++;
@@ -207,7 +209,9 @@ try {
   where = "with the keyboard"; await go(ready.studio + "/build");
   await focusOn("Make something else instead"); await enter(); await sleep(150);
   await focusOn("A business"); let n = loads; await enter(); await settled(n);
-  await type("Second Try"); await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
+  await type("Second Try");
+  if (await js("!!document.querySelector('main input[type=radio][name=write]')")) { await focusOn("Yes"); await key(" ", "Space", 32, " "); }
+  await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);
   await focusOn("Publish it on this computer"); n = loads; await enter(); await settled(n);
   await focusOn("Publish"); n = loads; await enter(); await settled(n);
@@ -217,7 +221,7 @@ try {
   // Changing a page on the page itself: what is pressed, written, dragged and
   // dropped on it, where it is drawn smaller than it is.
   await size(1280, 860);
-  where = "a page to change"; await go(ready.studio + "/build"); await press("Make something else instead"); await press("A café, restaurant or bar");
+  where = "a page to change"; await go(ready.studio + "/build"); await press("Make something else"); await press("A café, restaurant or bar");
   await type("Hill Bakery"); await press("Put it in the place"); await press("Make it");
   const open = async (page) => { await go(ready.studio + "/change?view=page&page=" + page); await until("!!document.querySelector('[data-row]')"); };
   const held = "document.querySelector('[data-frame] iframe:not(.coming)')";
@@ -268,19 +272,19 @@ try {
   await touch("£4.20"); must(await now() === "The price of Country loaf", "a box of a table is called " + await now());
   await press("Add one more"); await changed("two of that row"); await shot("16-one-more"); await check(where);
 
-  where = "dragging a part"; await open("index"); const before = await parts();
+  where = "dragging a part"; await open("index"); const order = await parts();
   await mouse("mouseMoved", await spot("Hungry?")); await sleep(300);
   const top = "/^First/.test(" + held + ".contentDocument.querySelector('.qz-say')?.textContent)", high = await js("document.querySelector('[data-frame]').getBoundingClientRect().top+20");
   let grip = await spot(".qz-grip"); await pull(grip, [grip[0], high], top); await shot("17-dragging");
   must(await inPage("(()=>{const r=d.querySelector('.qz-land').getBoundingClientRect();return r.top>=0&&r.bottom<=w.innerHeight})()"), "the line is not in sight");
   await key("Escape", "Escape", 27); await sleep(200); await mouse("mouseReleased", [grip[0], high], true); await sleep(600);
-  must(await parts() === before, "Escape did not put it back");
+  must(await parts() === order, "Escape did not put it back");
   await mouse("mouseMoved", await spot("Hungry?")); await sleep(300); grip = await spot(".qz-grip"); await pull(grip, [grip[0], high], top); await mouse("mouseReleased", [grip[0], high], true); await changed("is moved.");
   must((await parts()).startsWith("Hungry?"), "the part is not first: " + await parts());
   await press("All parts"); await sleep(800);
   const row = (n) => js(`(()=>{const r=document.querySelector('[data-n="${n}"]');r.scrollIntoView({block:'nearest'});const q=r.getBoundingClientRect();return [q.x+q.width/2,q.y+q.height/2]})()`);
   const first = await row(0), last = await row(2); await pull(first, [last[0], last[1] + 18], "!!document.querySelector('.change-land')"); await shot("18-pulling-a-row"); await mouse("mouseReleased", [last[0], last[1] + 18], true); await changed("is moved.");
-  must(await parts() === before, "a row that was pulled is not where it was let go: " + await parts());
+  must(await parts() === order, "a row that was pulled is not where it was let go: " + await parts());
 
   where = "a photo from the computer";
   const photo = fileURLToPath(new URL("../../internal/art/shelf/arches.jpg", import.meta.url));

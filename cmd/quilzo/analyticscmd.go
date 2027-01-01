@@ -50,7 +50,7 @@ func cmdAnalytics(root string, args []string) error {
 		if i == 10 {
 			break
 		}
-		w.Human("  %6d  %s\n", p.Count, p.Name)
+		w.Human("  %6d  %s\n", p.Count, printable(p.Name))
 	}
 	for _, b := range buyers {
 		w.Human("  %sfrom%s %s  %d, of whom %d booked, wrote or went to pay\n", dim, reset, printable(b.Title), b.Visitors, b.Did)

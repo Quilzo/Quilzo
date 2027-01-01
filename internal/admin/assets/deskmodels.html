@@ -8,7 +8,8 @@
 <h2>Connected</h2>
 <ul class="desk-list">
   {{range $i, $h := .Health}}<li>
-    <div><strong>{{with index $.Known $h.Route.Provider}}{{if .Name}}{{.Name}}{{else}}{{$h.Route.Name}}{{end}}{{else}}{{$h.Route.Name}}{{end}}</strong> <span class="tag {{if $h.Resting}}tag-warn">having a rest{{else}}tag-ok">ready{{end}}</span>
+    <div><strong>{{with index $.Known $h.Route.Provider}}{{if .Name}}{{.Name}}{{else}}{{$h.Route.Name}}{{end}}{{else}}{{$h.Route.Name}}{{end}}</strong> <span class="tag {{if $h.Cut}}tag-warn">said no{{else if $h.Resting}}tag-warn">having a rest{{else}}tag-ok">ready{{end}}</span>
+      {{if $h.Cut}}<div>It does not take its key any more, or its account has nothing left in it. Put that right, and then press “Try it”.</div>{{end}}
       <div class="hint">{{$h.Route.Model}}{{with index $.Known $h.Route.Provider}}{{with .Where}}, answers from: {{.}}{{end}}{{end}}{{if $i}}. Used when the one before it does not answer{{end}}</div></div>
     <div class="btn-group">
       {{if $.Checks}}<form method="post" action="/models/check"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="btn-text" type="submit">Try it<span class="visually-hidden">: {{$h.Route.Name}}</span></button></form>{{end}}

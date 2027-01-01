@@ -205,9 +205,29 @@ func TestARuleSwitchedOffClosesTheList(t *testing.T) {
 	// And while it looks.
 	q := seated(t)
 	q.d.set.Auto = true
-	q.meanwhile(func() { q.d.look(false, nil) }, func() { _ = q.d.rule("Pictures", false) })
+	q.meanwhile(func() { q.d.look("", nil) }, func() { _ = q.d.rule("Pictures", false) })
 	if tree(t, q.d.folder.Dir())["IMG_0002.jpg"] != "2" {
 		t.Error("a picture was moved by a rule that was off")
+	}
+	// Also when it has read the rules by then, and is at the papers.
+	for i := range 400 {
+		put(t, q.d.folder.Dir(), fmt.Sprintf("letter %d.txt", i), strings.Repeat("Dear Asha. ", 2000)+fmt.Sprint(i), old)
+	}
+	q.d.mu.Lock()
+	q.d.look("", nil)
+	for q.d.work != nil && q.d.work.n == 0 {
+		q.d.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		q.d.mu.Lock()
+	}
+	if q.d.work == nil || q.d.work.kind != "look" {
+		t.Error("it was done before the rule was off, so this proves nothing")
+	}
+	_ = q.d.rule("Films", false)
+	q.d.mu.Unlock()
+	q.d.idle.Wait()
+	if tree(t, q.d.folder.Dir())["holiday.mp4"] != "film" {
+		t.Error("a film was moved by a list of the old rules")
 	}
 }
 
@@ -409,6 +429,29 @@ func TestTheFoldersToChooseFrom(t *testing.T) {
 		}
 		p.say("sort").press("Go through them with me")
 	}
+}
+
+// TestAFolderWhoseNameTurnsRound is one somebody has files put into. Its name
+// stands on the list and among what was done, and turns neither round.
+func TestAFolderWhoseNameTurnsRound(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Downloads")
+	put(t, dir, "\u202egpj.exe/a.txt", "1", old)
+	put(t, dir, "odd.xyz", "2", old)
+	p := sit(t, dir, t.TempDir())
+	see := func(what string) {
+		t.Helper()
+		if p.sees("gpj.exe"); strings.Contains(regexp.MustCompile(`value="[^"]*"`).ReplaceAllString(p.page, ""), "\u202e") {
+			t.Errorf("%s: the name of a folder turns the page round", what)
+		}
+	}
+	p.press("Show me").press("Look at it with me").press("gpj.exe")
+	see("the list")
+	p.press("Put away 1 file").sees("Done. 1 file is put away.")
+	see("what was done")
+	p.go_("/did")
+	see("the page of all that was done")
+	p.say("open the folder gpj.exe").sees("I open the folder")
+	see("the answer")
 }
 
 // TestAFolderFarAway is one on a disk in another place that does not answer.

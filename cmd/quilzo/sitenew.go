@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
@@ -241,7 +242,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 	if b.Description == "" && b.Name == "" {
 		return out, errors.New("say what the site is for")
 	}
-	if len(b.Description) > feature.MaxBrief {
+	if utf8.RuneCountInString(b.Description) > feature.MaxBrief {
 		return out, fmt.Errorf("a description is at most %d characters", feature.MaxBrief)
 	}
 	if len([]rune(b.Name)) > feature.MaxSiteName || strings.IndexFunc(b.Name, unicode.IsControl) >= 0 {
@@ -482,7 +483,8 @@ func siteKindsCmd() error {
 }
 
 // builderBlanks is every blank the installed packages' pages were written
-// with, and every one the assistant left, which is what the publish gate, `site fill` and Fill in look for.
+// with, every one the assistant left and every one a page just made by hand
+// begins with, which is what the publish gate, `site fill` and Fill in look for.
 // Two square brackets are not a blank on their own: a page about shell
 // scripts says [[ -f file ]], and a page somebody wrote is theirs.
 func builderBlanks(root string) (map[string]bool, error) {
@@ -506,6 +508,17 @@ func builderBlanks(root string) (map[string]bool, error) {
 	}
 	for _, what := range talked {
 		out[what] = true
+	}
+	pages, err := draftPages(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, page := range pages {
+		for _, b := range section.Unfilled(page) {
+			if admin.AsksPage(b.What) {
+				out[b.What] = true
+			}
+		}
 	}
 	return out, nil
 }
@@ -590,10 +603,12 @@ func siteBlanks(pages map[string]any, known map[string]bool) (whats []string, on
 	return whats, on
 }
 
-// checkFill refuses a value that could not stand in a page as written.
+// checkFill refuses a value that could not stand in a page as written. It is
+// counted in letters, as the box it is written in does: a paragraph of Nepali
+// was refused as too long at a third of that.
 func checkFill(what, value string) error {
 	switch {
-	case len(value) > 2000:
+	case utf8.RuneCountInString(value) > 2000:
 		return fmt.Errorf("what goes in [[%s]] is over 2,000 characters", what)
 	case strings.Contains(value, "[[") || strings.Contains(value, "]]"):
 		return fmt.Errorf("what goes in [[%s]] has [[ or ]] in it, which is how a blank is written", what)
@@ -652,6 +667,7 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 			return 0, nil, err
 		}
 		details = b != nil
+		pages = feature.Unreached(pages, empty)
 	}
 	total := 0
 	var changed []string

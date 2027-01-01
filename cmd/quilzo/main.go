@@ -16,6 +16,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -847,6 +848,18 @@ log transparency
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
 
   quilzo mcp [--list]                      the agent interface, over stdio
+
+online (a web app you put online from the Quilzo window; a command only looks, or asks you there)
+  quilzo online [status]                   where it is, when this computer last looked, what is new, what waits for you
+  quilzo online look                       what would go online now, and what stops it (then it ends with 3)
+  quilzo online fetch                      bring the messages and bookings that wait there to this computer, now
+  quilzo online test                       send a message the way a visitor does, and see it arrive
+  quilzo online put [--why TEXT]           ask to put online what is published. Open Quilzo and press Yes
+  quilzo online back [N] [--why TEXT]      ask to go back: N as status lists them, 1 is the one before
+  quilzo online down [--why TEXT]          ask to take it off the internet
+  quilzo online auto on|off [--why TEXT]   ask that what you publish goes by itself, or waits for your press
+  quilzo online pause|resume [--why TEXT]  ask to take no bookings for now, or to take them again
+  quilzo online backup [--why TEXT]        ask for a copy of everything
   quilzo __sandbox --allow DIR -- CMD       run CMD confined to DIR. Not a
                                             command you type: this program
                                             re-executes itself as this to put
@@ -1017,10 +1030,20 @@ func commandLine() {
 	if isHelpFlag(cmd) {
 		cmd = "--help"
 	}
-	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	// Before anything asks about the store, since this decides which one.
+	if !rootSaid && !isStore(root) && aboutAStore(cmd, cmdArgs) {
+		if theirs, ok := personsStore(); ok {
+			root = theirs
+		}
+	}
+	designBeside(root)
+	invoked.cmd, invoked.args, invoked.root, invoked.rootSaid = cmd, cmdArgs, root, rootSaid
 	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
-		if err := goToStart(rootSaid); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = goToStart(rootSaid)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1103,6 +1126,15 @@ func commandLine() {
 	// fails is said, and the commands go on with what is where.
 	if err := moveSiteState(root); err != nil {
 		fmt.Fprintf(os.Stderr, "%s%v%s\n", noteYellow, err, noteReset)
+	}
+
+	// What one person's studio needs to open, before the first of it is read.
+	if cmd == "studio" && forOneDesk(cmdArgs) {
+		writable(root)
+		if mended := mendSmall(root); len(mended) > 0 {
+			record(root, audit.Record{Action: "store.mended", Resource: "/", Outcome: audit.Success, Principal: "quilzo studio",
+				Kind: audit.KindService, Verified: true, Detail: map[string]string{"files": strings.Join(mended, " ")}})
+		}
 	}
 
 	// The network boundary, applied once for every command before any of them
@@ -1369,6 +1401,8 @@ func commandLine() {
 		err = cmdTypes(root, cmdArgs)
 	case "mcp":
 		err = cmdMCP(root, cmdArgs)
+	case "online":
+		err = cmdOnline(root, cmdArgs)
 	case "timestamp", "stamp":
 		err = cmdTimestamp(root, cmdArgs)
 	case "studio":
@@ -1506,7 +1540,7 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = nearestSubcommand(err)
+		err = overInTheirWords(root, cmd, nearestSubcommand(err))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.
@@ -1562,6 +1596,9 @@ func needStore(root string) error {
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the store at %s cannot be looked into: %w", root, err)
+	}
+	if err := noneYet(invoked.rootSaid, besideWindow(), root); err != nil {
+		return err
 	}
 	return fmt.Errorf("%w at %s; quilzo --root %s init makes one", errNoStore, root, root)
 }
@@ -3036,7 +3073,7 @@ func writeRendered(out *os.File, html string) {
 }
 
 func cmdAudit(args []string) error {
-	dir := "templates"
+	dir := cmp.Or(templatesAt, "templates")
 	pos, err := positionals(args, 1)
 	if err != nil {
 		return err

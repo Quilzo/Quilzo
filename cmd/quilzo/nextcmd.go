@@ -136,6 +136,23 @@ func whatNext(root string, now time.Time) (whatnext.Now, error) {
 	return out, err
 }
 
+// stepFor is this week's step for whoever asks. Two kinds are called by what a
+// visitor typed, and a key is not given that (windowsTools).
+func stepFor(root string, caller *Caller, n whatnext.Now) whatnext.Now {
+	if n.Step == nil || !byKey(root, caller) {
+		return n
+	}
+	s := *n.Step
+	switch kind, _, _ := strings.Cut(s.ID, ":"); kind {
+	case "missing":
+		s.ID, s.Title = kind, "Send an address that has no page somewhere"
+	case "search":
+		s.ID, s.Title, s.Ask = kind, "Say something about what visitors search for and do not find", ""
+	}
+	n.Step = &s
+	return n
+}
+
 // notForUs leaves a suggestion out for three months.
 func notForUs(root, id string, now time.Time, caller *Caller) error {
 	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
@@ -175,12 +192,12 @@ func cmdNext(root string, args []string) error {
 		if err := notForUs(root, n.Step.ID, now, caller); err != nil {
 			return err
 		}
-		w.Human("Left out for three months: %s\n", printable(n.Step.Title))
+		w.Human("Left out for three months: %s\n", printable(stepFor(root, caller, n).Step.Title))
 		if n, err = whatNext(root, now); err != nil {
 			return err
 		}
 	}
-	if w.JSON(n) {
+	if n = stepFor(root, caller, n); w.JSON(n) {
 		return nil
 	}
 	if n.Step == nil {
