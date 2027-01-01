@@ -3,13 +3,9 @@
 {{if .Kind}}
 <h1>What is it called?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{if .Nearest}}<p class="notice" role="status">No assistant is connected yet, so nobody here can read your words and write the pages from them.
-  The ready beginning nearest to what you wrote is <strong>{{.Kind.Title}}</strong>. You can change every word of it.
-  Or <a href="/models">connect an assistant</a> first.</p>{{end}}
 <form method="post" action="/build" class="build-name">
   <input type="hidden" name="kind" value="{{.Kind.Name}}"><input type="hidden" name="say" value="{{.Say}}">
-  <div class="build-pick">{{if .Kind.Picture}}<img src="{{artSmall .Kind.Picture}}" alt="" width="640" height="400">{{end}}
-    <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{.Kind.Summary}}</span></p></div>
+  <div class="build-ask">
   <label for="b-name">The name people will see{{template "req"}}</label>
   <input id="b-name" name="name" type="text" maxlength="80" required autofocus autocomplete="off" value="{{.Name}}">
   {{if .AskWrite}}<fieldset class="build-write"><legend>Should people be able to write to you here?{{template "req"}}</legend>
@@ -19,49 +15,67 @@
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
     <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
   <p class="hint">What is here now stays under Go back, whole.</p>{{end}}
-  <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build">Choose something else</a></p>
+  <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build{{if .Say}}?choose=1&say={{.Say}}{{end}}">Choose something else</a></p>
+  </div>
+  <div class="build-pick">{{template "little" dict "At" (print "/build/sample/" .Kind.Name) "W" 1000 "H" 760}}
+    <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{if .Nearest}}This one is nearest to what you wrote. You can change every word and picture. An <a href="/models">assistant</a> could write the pages from your words.{{else}}It looks like this at first. You can change every word and picture.{{end}}</span></p></div>
 </form>
-{{else}}
-{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{else if .Which}}
+<h1>Which is nearest?</h1>
+<p class="build-said">You wrote: “{{.Say}}”. Choose what comes closest. You can change every word and picture of it.</p>
+{{if .Near}}{{template "kinds" dict "Of" .Near "Say" .Say "Large" true}}
+<h2>Or one of these</h2>{{end}}
+{{template "kinds" dict "Of" .Kinds "Say" .Say}}
+<p class="hint">An <a href="/models">assistant</a> could write the pages from your words. Without one, a ready beginning is the way.</p>
+{{else if and .Next (not .Say)}}
 {{with .Next}}
-<h1>Your web app</h1>
+<h1>{{.Name}}</h1>
 {{if $.Error}}<p class="notice bad" role="alert">{{$.Error}}</p>{{end}}
-<ol class="build-steps">
-  <li><a class="btn tonal" href="/change?page=index">Look at it and change it</a>
-    <span class="hint">{{plural .Pages "page" "pages"}}. Press any words to change them.</span></li>
-  <li><a class="btn tonal" href="/assist">Ask for changes</a>
-    <span class="hint">{{if $.Model}}Say it in your own words.{{else}}Say it in your own words. This needs an assistant, and shows you how to connect one.{{end}}</span></li>
-  <li>{{if or .Changed (not .Live)}}<a class="btn" href="/review">Publish it on this computer</a>
-    <span class="hint">{{if .Blanks}}{{plural .Blanks "thing" "things"}} only you know can be written in first.{{else}}You see what is new before it happens.{{end}}</span>
-    {{else}}<span class="tag tag-ok">Published</span> {{with .Site}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}{{end}}</li>
-  <li><a class="btn tonal" href="/online">Put it online</a>
-    <span class="hint">So that other people can open it.</span></li>
-</ol>
-<details class="build-other"><summary><h2>Make something else instead</h2><span class="chev">{{icon "expand_more"}}</span></summary>
-  {{template "buildkinds" $}}
+{{if $.Message}}<p class="notice ok" role="status">{{$.Message}}</p>{{end}}
+<div class="made">
+  {{if .Shown}}<a class="made-page" href="/change?page=index">{{template "little" dict "At" (print "/preview/index?picture=1&v=" .Draft) "W" 1000 "H" 940}}<span class="visually-hidden">Open {{.Name}} and change it</span></a>{{end}}
+  <ul class="do-list">
+    <li><a class="do-first" href="/change?page=index">{{screenicon "change"}}<strong>Change it</strong>
+      <span class="hint">{{if .Blanks}}{{plural .Blanks "thing" "things"}} only you know can be written in.{{else}}Press any words or picture on the page.{{end}}</span></a></li>
+    {{if $.Model}}<li><a href="/assist">{{screenicon "assist"}}<strong>Ask for changes</strong>
+      <span class="hint">Say it in your own words.</span></a></li>{{end}}
+    <li><a href="/design">{{screenicon "design"}}<strong>Colours and look</strong>
+      <span class="hint">See your page in other clothes.</span></a></li>
+    {{if or .Changed (not .Live)}}<li><a href="/review">{{screenicon "review"}}<strong>Publish it on this computer</strong>
+      <span class="hint">You see what is new before it happens.</span></a></li>
+    {{else if .Site}}<li><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{icon "check_circle"}}<strong>Published on this computer</strong>
+      <span class="hint">Open it in your browser.</span>{{template "newtab"}}</a></li>{{end}}
+    <li><a href="/online">{{screenicon "online"}}<strong>Put it online</strong>
+      <span class="hint">So that other people can open it.</span></a></li>
+  </ul>
+</div>
+{{end}}
+<details class="build-other"><summary><h2>Make something else</h2><span class="chev">{{icon "expand_more"}}</span></summary>
+  {{template "buildkinds" .}}
 </details>
 {{else}}
 <h1>What would you like to make?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Next}}<p class="build-said">You have <a href="/build">{{.Name}}</a> already. A new one takes its place, and {{.Name}} stays under Go back.</p>{{end}}
 {{template "buildkinds" .}}
-{{end}}
 {{end}}
 {{template "foot" .}}
 
 {{define "buildkinds"}}
 <form method="post" action="{{if .Model}}/assist{{else}}/build{{end}}" class="build-say">
   <label for="b-say">Say it in your own words</label>
-  <textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="3" maxlength="{{.Most}}"
-    placeholder="My cakes for birthdays and weddings, with pictures and prices"{{if .Say}} autofocus{{end}}>{{.Say}}</textarea>
+  <div class="build-box"><textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="2" maxlength="{{.Most}}"
+    placeholder="A page for my bakery, with pictures and prices"{{if .Say}} autofocus{{end}}>{{.Say}}</textarea><button type="submit">Start</button></div>
   {{if .Model}}<input type="hidden" name="mode" value="change">
   {{if .Writes}}<p class="check"><input id="b-write" type="checkbox" name="write" value="yes">
     <label for="b-write">{{.Writes}}</label></p>{{end}}{{end}}
-  <p class="actions"><button type="submit">Start</button></p>
 </form>
-<h2 id="b-ready">Or choose a ready one</h2>
-<ul class="build-kinds" aria-labelledby="b-ready">
-  {{range .Kinds}}<li><a href="/build?kind={{.Name}}">{{if .Picture}}<img src="{{artSmall .Picture}}" alt="" width="640" height="400">{{else}}<span class="build-blank" aria-hidden="true">{{icon "check_circle"}}</span>{{end}}
-    <strong>{{.Title}}</strong><span class="hint">{{.Summary}}</span></a></li>
-  {{end}}
-</ul>
+<h2>Or choose what it is like</h2>
+{{template "kinds" dict "Of" .Kinds "Say" .Say}}
 {{end}}
+
+{{define "kinds"}}<ul class="build-kinds{{if .Large}} large{{end}}">
+  {{range .Of}}<li><a href="/build?kind={{.Name}}{{with $.Say}}&say={{.}}{{end}}">{{template "little" dict "At" (print "/build/sample/" .Name) "W" 1000 "H" 620}}
+    <strong>{{.Title}}</strong>{{with .Names}}<span class="build-names">{{range $i, $n := .}}{{if $i}}, {{end}}<span>{{$n}}</span>{{end}}</span>{{end}}</a></li>
+  {{end}}
+</ul>{{end}}

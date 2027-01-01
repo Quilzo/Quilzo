@@ -162,7 +162,7 @@ func WithLayer(th *theme.Theme, layer string) string {
 	// query cannot read a custom property.
 	// The style's layer sits between: after the components it adjusts,
 	// before the arrangement that has to win over both.
-	css := th.CSS() + "\n" + Components() + th.Preset() + th.Responsive() + th.Designed() + Readers()
+	css := th.CSS() + "\n" + Components() + th.Preset() + th.Responsive() + th.Designed() + th.LettersCSS() + Readers()
 	if layer == "" {
 		return css
 	}

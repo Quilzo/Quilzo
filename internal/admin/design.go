@@ -59,6 +59,13 @@ type Design struct {
 	Tokens func() (map[string]string, error)
 	// Save replaces them.
 	Save func(map[string]string) error
+	// In is the stylesheet and the theme as they would be with other tokens,
+	// for a picture of a look before it is chosen.
+	In func(tokens map[string]string) (css string, th *theme.Theme, err error)
+	// Steps are the changes of look that can be taken back, the newest last,
+	// and SaveSteps keeps them (desklook.go).
+	Steps     func() ([]LookStep, error)
+	SaveSteps func([]LookStep) error
 	// Layouts lists the layouts a page may name.
 	Layouts func() []string
 	// Fonts lists the typefaces served from this origin.
@@ -255,11 +262,7 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		}
 	}
 
-	type choice struct {
-		Name, Label, Words string
-		On                 bool
-	}
-	var styles, motions, schemes, levels []choice
+	var styles, motions, schemes, levels []lookChoice
 	// Each choice is named once. Style, motion and colour scheme all had an
 	// option called Expressive, and the default style was called Classic
 	// while this admin is drawn in Material 3 Expressive, so the look a
@@ -271,34 +274,34 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		if label == "" {
 			label = strings.ToUpper(st[:1]) + st[1:]
 		}
-		styles = append(styles, choice{Name: st, Label: label, Words: theme.StyleWords[st], On: th.Style() == st})
+		styles = append(styles, lookChoice{Name: st, Label: label, Words: theme.StyleWords[st], On: th.Style() == st})
 	}
 	motionLabels := map[string]string{"subtle": "Subtle", "expressive": "Springy", "none": "None"}
 	motionWords := map[string]string{"subtle": "Short, gentle transitions. The default.", "expressive": "Movement that overshoots a little and settles, as Material 3 Expressive's springs do.", "none": "Nothing moves."}
 	for _, m := range theme.Motions {
-		motions = append(motions, choice{Name: m, Label: motionLabels[m], Words: motionWords[m], On: th.Motion() == m})
+		motions = append(motions, lookChoice{Name: m, Label: motionLabels[m], Words: motionWords[m], On: th.Motion() == m})
 	}
 	schemeLabels := map[string]string{"tonal": "Tonal", "vibrant": "Vibrant", "expressive": "Playful", "neutral": "Neutral", "monochrome": "Monochrome"}
 	schemeWords := map[string]string{"tonal": "Calm. The one it starts with.", "vibrant": "Fuller colours, close to yours.",
 		"expressive": "Yours with others beside it.", "neutral": "Only a little colour.", "monochrome": "Only greys."}
 	for i, sc := range theme.Schemes {
-		schemes = append(schemes, choice{Name: sc, Label: schemeLabels[sc], Words: schemeWords[sc], On: i == 0})
+		schemes = append(schemes, lookChoice{Name: sc, Label: schemeLabels[sc], Words: schemeWords[sc], On: i == 0})
 	}
 	levelWords := map[string]string{"standard": "Easy to read for most people. Publishing needs at least this.", "medium": "Stronger.", "high": "The strongest, for tired eyes and bright sun."}
 	for i, l := range theme.ContrastLevels {
-		levels = append(levels, choice{Name: l, Label: strings.ToUpper(l[:1]) + l[1:], Words: levelWords[l], On: i == 0})
+		levels = append(levels, lookChoice{Name: l, Label: strings.ToUpper(l[:1]) + l[1:], Words: levelWords[l], On: i == 0})
 	}
 	data["Styles"], data["Motions"], data["Schemes"], data["Levels"] = styles, motions, schemes, levels
 	// The corner and the colour schemes the site is drawn in. "Schemes" is
 	// already the palette generator's, so these are named for what they
 	// choose.
-	var corners, drawn []choice
+	var corners, drawn []lookChoice
 	for _, c := range theme.Corners {
-		corners = append(corners, choice{Name: c, Label: strings.ToUpper(c[:1]) + c[1:], Words: theme.CornerWords[c], On: th.Corner() == c})
+		corners = append(corners, lookChoice{Name: c, Label: strings.ToUpper(c[:1]) + c[1:], Words: theme.CornerWords[c], On: th.Corner() == c})
 	}
 	drawnLabels := map[string]string{"both": "Both", "dark": "Dark only", "light": "Light only"}
 	for _, sc := range theme.SchemeChoices {
-		drawn = append(drawn, choice{Name: sc, Label: drawnLabels[sc], Words: theme.SchemeWords[sc], On: th.Scheme() == sc})
+		drawn = append(drawn, lookChoice{Name: sc, Label: drawnLabels[sc], Words: theme.SchemeWords[sc], On: th.Scheme() == sc})
 	}
 	data["Corners"], data["DrawnIn"] = corners, drawn
 	// What a backdrop's veil leaves readable, which refuses only a page with a
@@ -324,6 +327,9 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 			b.WriteString(icons.SVG(n, st))
 		}
 		label := strings.ToUpper(st[:1]) + strings.ReplaceAll(st[1:], "-", ", ")
+		if s.Desk != nil {
+			label = plainIcons[st]
+		}
 		// Path data from the generated set only: see internal/icons.
 		iconChoices = append(iconChoices, iconChoice{Name: st, Label: label,
 			Preview: template.HTML(b.String()), On: th.IconStyle() == st})
@@ -347,6 +353,15 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 		data["FontNotes"] = s.DesignSet.FontNotes()
 	}
 	data["Starters"] = starter.All()
+	var letters []lookChoice
+	for _, l := range theme.Letters {
+		letters = append(letters, lookChoice{Name: l, Label: capital(l), Words: theme.LettersWords[l], On: th.Letters() == l})
+	}
+	data["Letters"] = letters
+	if s.Desk != nil {
+		s.deskLook(data, overrides, th)
+		data["Pressed"] = r.URL.Query().Get("now")
+	}
 	data["Own"] = s.DesignSet.OwnStylesheet != nil && s.DesignSet.OwnStylesheet()
 	// The Install buttons likewise. An author was shown one for every
 	// starter and each answered with a page saying the credential could not
@@ -439,7 +454,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 		delete(next, token)
 		delete(next, token+".light")
 		delete(next, token+".dark")
-		if err := s.DesignSet.Save(next); err != nil {
+		if err := s.wear(next, wornAs(token, "")); err != nil {
 			s.designRedirect(w, r, "", err.Error())
 			return
 		}
@@ -500,11 +515,15 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := s.DesignSet.Save(next); err != nil {
+	if err := s.wear(next, wornAs(token, light)); err != nil {
 		s.designRedirect(w, r, "", err.Error())
 		return
 	}
 	s.auditPub(p, "theme.set", "/", map[string]string{"setting": token})
+	if s.Desk != nil {
+		s.worn(w, r, wornAs(token, light))
+		return
+	}
 	s.designRedirect(w, r, "“"+designLabel(token)+"” is saved", "")
 }
 
@@ -561,7 +580,7 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 		s.designRedirect(w, r, "", "the generated palette did not pass the checks; nothing was changed")
 		return
 	}
-	if err := s.DesignSet.Save(next); err != nil {
+	if err := s.wear(next, colourSaid(seed)); err != nil {
 		s.designRedirect(w, r, "", err.Error())
 		return
 	}
@@ -571,7 +590,8 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 		said += ", with a veil of " + next["scrim-strength"] + " over a backdrop, as strong as the words on it need"
 	}
 	if s.Desk != nil {
-		said = "Your colour is in place. Publish, and your web app has it."
+		s.worn(w, r, colourSaid(seed))
+		return
 	}
 	s.designRedirect(w, r, said, "")
 }
@@ -817,6 +837,11 @@ func (s *Server) handleSiteFont(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, found := s.DesignSet.FontFile(name)
+	if !found && s.Desk != nil {
+		// A look that is not worn yet is drawn in its own letters.
+		b, err := webfont.Shelf(name)
+		body, found = b, err == nil
+	}
 	if !found {
 		http.NotFound(w, r)
 		return

@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,11 +33,17 @@ import (
 //
 // A ready beginning needs no model and is there in seconds, so somebody who
 // has connected none makes a whole web app all the same. Their own words go to
-// the chat when there is one, and otherwise to the nearest beginning, which
-// says that this is what it is.
+// the chat when there is one, and otherwise to the nearest beginnings, which
+// say that this is what they are.
 
-// buildNext is what the screen offers somebody who has made something.
+// buildNext is what the screen offers somebody who has made something: their
+// web app by its name, as a picture of its first page.
 type buildNext struct {
+	Name string
+	// Draft is which draft the picture is of, and Shown whether there is a
+	// first page to have one of.
+	Draft   string
+	Shown   bool
 	Pages   int
 	Blanks  int
 	Changed int
@@ -60,6 +67,10 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := s.requireAuth(w, r)
 	if !ok {
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, samplePath) {
+		s.handleSample(w, r)
 		return
 	}
 	if r.URL.Path != "/build" {
@@ -93,6 +104,12 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 			s.askName(w, r, data, k, made)
 			return
 		}
+		// Words that came from Quilzo's first window, where somebody has
+		// pressed Enter on them once already.
+		if say, _ := data["Say"].(string); strings.TrimSpace(say) != "" && !made && data["Model"] == false && r.URL.Query().Get("choose") == "" {
+			s.nearest(w, r, data, strings.TrimSpace(plainBrackets(say)), made)
+			return
+		}
 		s.render(w, r, "build.html", data)
 		return
 	}
@@ -111,13 +128,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 			s.render(w, r, "build.html", data)
 			return
 		}
-		// The nearest beginning to their own words, and no more is said of it.
-		data["Say"], data["Nearest"] = say, true
-		near := feature.GuessSiteKind(say)
-		if near.Name == needsAnswers {
-			near = deskKinds()[0]
-		}
-		s.askName(w, r, data, near, made)
+		s.nearest(w, r, data, say, made)
 		return
 	}
 	data["Say"], data["Nearest"] = say, say != ""
@@ -131,7 +142,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	made = !s.nothingMade()
 	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
-		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
+		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Press the picture and write in what only you know."), http.StatusSeeOther)
 	}
 	if made && s.Desk.made == [2]string{asked, s.Store.GetRef(site.RefDraft)} {
 		done()
@@ -159,6 +170,23 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Error"], data["Status"] = problem, http.StatusUnprocessableEntity
 	s.askName(w, r, data, kind, made)
+}
+
+// nearest goes on from somebody's own words: to the name of what they mean,
+// when there is no doubt, and otherwise to the few it could be.
+func (s *Server) nearest(w http.ResponseWriter, r *http.Request, data map[string]any, say string, made bool) {
+	near, sure := feature.NearKinds(say)
+	data["Say"] = say
+	if sure {
+		data["Nearest"] = true
+		s.askName(w, r, data, near[0], made)
+		return
+	}
+	data["Which"], data["Near"] = true, near
+	data["Kinds"] = slices.DeleteFunc(deskKinds(), func(k feature.SiteKind) bool {
+		return slices.ContainsFunc(near, func(n feature.SiteKind) bool { return n.Name == k.Name })
+	})
+	s.render(w, r, "build.html", data)
 }
 
 // plainBrackets is what somebody wrote with each pair of square brackets made
@@ -385,7 +413,13 @@ func (s *Server) lookWaits() bool {
 // buildNextFor is what is made, and what is left to do with it.
 func (s *Server) buildNextFor(p principal) buildNext {
 	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
-	n := buildNext{Live: live != "", Site: s.siteAddress()}
+	n := buildNext{Name: "Your web app", Live: live != "", Site: s.siteAddress()}
+	if s.Settings != nil && s.Settings.Load != nil {
+		if cfg, err := s.Settings.Load(); err == nil {
+			n.Name = cmp.Or(cfg.Raw("site.name"), n.Name)
+		}
+	}
+	n.Draft, n.Shown = s.firstPage()
 	at := draft
 	if at == "" {
 		at = live

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -121,6 +122,38 @@ type keptRecord struct {
 	Invalid map[string]bool
 }
 
+// listNames are the collections there are, and those a type is bound to that
+// hold nothing yet: one set up a moment ago, such as events, is where the
+// first record is written, and a screen listing only collections with records
+// offered nowhere to write it.
+func (s *Server) listNames(tree string) []string {
+	names, _ := collection.Names(s.Store, tree)
+	if s.Types == nil || s.Types.Load == nil {
+		return names
+	}
+	st, err := s.Types.Load()
+	if err != nil || st == nil {
+		return names
+	}
+	for n := range st.Collections {
+		if !slices.Contains(names, n) && collection.ValidName(n) == nil {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// hasLists is whether there is a list, and true where that cannot be told:
+// the screen says what is wrong then.
+func (s *Server) hasLists() bool {
+	if s.Data == nil {
+		return true
+	}
+	tree, err := s.Data.Tree(s.Store)
+	return err != nil || len(s.listNames(tree)) > 0
+}
+
 // recordsScreen is the Records screen, for the collection and record the
 // address names, with a record that could not be saved when there is one.
 func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p principal, kept *keptRecord) {
@@ -140,25 +173,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 		return
 	}
 
-	names, _ := collection.Names(s.Store, tree)
-	// And the collections a type is bound to that hold nothing yet: one set
-	// up a moment ago, such as events, is where the first record is written,
-	// and a screen listing only collections with records offered nowhere to
-	// write it.
-	if s.Types != nil && s.Types.Load != nil {
-		if st, err := s.Types.Load(); err == nil && st != nil {
-			have := map[string]bool{}
-			for _, n := range names {
-				have[n] = true
-			}
-			for n := range st.Collections {
-				if !have[n] && collection.ValidName(n) == nil {
-					names = append(names, n)
-				}
-			}
-			sort.Strings(names)
-		}
-	}
+	names := s.listNames(tree)
 	type collRow struct {
 		Name  string
 		Count int

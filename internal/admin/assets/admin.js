@@ -134,13 +134,29 @@
     });
   }
 
+  // One person's computer knows everyday words: "price" and "telephone" lead
+  // to where they are changed, a moment after typing them (deskfind.go).
+  var alone = document.body.hasAttribute("data-alone"), asked, places = [], placesFor = "";
+  function askPlaces(q) {
+    clearTimeout(asked);
+    if (!q || q === placesFor) return;
+    asked = setTimeout(function () {
+      fetch("/find?few=1&q=" + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : []; }).then(function (found) {
+        if (input.value.trim() !== q) return;
+        places = found; placesFor = q;
+        render();
+      }).catch(function () { /* the search below is still there */ });
+    }, 120);
+  }
+
   function render() {
-    var q = input.value;
+    var q = input.value, first = alone && placesFor === q.trim() ? places : [];
     var all = destinations().map(function (d) {
       return { d: d, s: Math.max(score(d.label, q), score(d.section, q) > 2 ? 1 : 0) };
-    }).filter(function (x) { return x.s > 0; });
+    }).filter(function (x) { return x.s > (alone && q.trim() ? 1 : 0) && !first.some(function (f) { return f.href === x.d.href; }); });
     all.sort(function (a, b) { return b.s - a.s; });
-    items = all.slice(0, 12).map(function (x) { return x.d; });
+    items = first.concat(all.slice(0, 12).map(function (x) { return x.d; }));
+    if (alone) askPlaces(q.trim());
     if (q.trim()) {
       items.push({ label: "Search for “" + q.trim() + "”", section: "Search",
                    href: "/find?q=" + encodeURIComponent(q.trim()) });
@@ -186,6 +202,7 @@
     // Closed first: a page left with a modal dialog open makes the
     // cross-fade between pages give up, with an error in the console.
     dialog.close();
+    if (d.outside) { window.open(d.href, "_blank", "noopener"); return; }
     window.location.assign(d.href);
   }
 
@@ -196,6 +213,15 @@
     dialog.showModal();
     input.focus();
   }
+
+  // Ctrl+Z presses the Undo on the screen, where there is one and nobody is
+  // writing.
+  document.addEventListener("keydown", function (e) {
+    var undo = document.querySelector("[data-undo]");
+    if (!undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || e.target.closest("input, textarea, select")) return;
+    e.preventDefault();
+    undo.click();
+  });
 
   document.addEventListener("keydown", function (e) {
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) ||

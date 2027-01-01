@@ -47,6 +47,9 @@ const maxAsItWas = 4000
 
 func asItWasPath(root string) string { return filepath.Join(root, "as-it-was.json") }
 
+// looksPath is how it looked before each change of look, for Undo.
+func looksPath(root string) string { return filepath.Join(root, "looks.json") }
+
 // besidePages is what makes a web app what it is, besides its pages.
 type besidePages struct {
 	App *keptApp `json:"app"`

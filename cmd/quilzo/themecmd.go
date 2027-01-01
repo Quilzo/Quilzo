@@ -77,6 +77,7 @@ func cmdTheme(root string, args []string) error {
 			"corners": namedChoices(theme.Corners, theme.CornerWords),
 			"schemes": namedChoices(theme.SchemeChoices, theme.SchemeWords),
 			"motions": theme.Motions,
+			"letters": namedChoices(theme.Letters, theme.LettersWords),
 		}) {
 			return nil
 		}
@@ -92,6 +93,7 @@ func cmdTheme(root string, args []string) error {
 			w.Human("  %s%-11s%s %s\n", bold, sc, reset, theme.SchemeWords[sc])
 		}
 		w.Human("\n  quilzo theme set style NAME; quilzo theme set motion subtle|expressive|none\n")
+		w.Human("  quilzo theme set letters normal|thin|thick\n")
 		w.Human("  quilzo theme set corner round|chamfer; quilzo theme set scheme both|dark|light\n")
 		return nil
 	case "layer":

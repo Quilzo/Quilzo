@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>{{if alone}}Look{{else}}Design{{end}}</h1>
+<h1>Design</h1>
 
 {{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>{{else}}
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
@@ -8,7 +8,7 @@
   {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused. <a href="#layer">What was
   refused, with your text kept</a>.</p>{{end}}
 
-{{if not alone}}<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
+<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
   <a href="#layouts">Layouts</a>, <a href="#install-design">A design from a file</a>, <a href="#design-fonts">Typefaces</a>,
   <a href="#every-setting">Every colour and size</a></p>
 <p class="hint">
@@ -17,7 +17,7 @@
   serves it from its next publish, when the publish checks have read it.
 </p>
 
-{{end}}{{if .Own}}
+{{if .Own}}
 <div class="card bad">
   <p><strong>Your own stylesheet is in use, so the settings below are switched off.</strong></p>
   <p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
@@ -62,11 +62,11 @@
 {{end}}
 
 <h2 id="your-colour">Your colour</h2>
-<p class="hint">{{if alone}}Pick one, and your web app is drawn in colours that go with it and are easy to read.{{else}}Pick one, and the site is drawn in colours that go with it. Every colour made passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.{{end}}</p>
+<p class="hint">Pick one, and the site is drawn in colours that go with it. Every colour made passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.</p>
 <form method="post" action="/design/generate" class="design-look">
   <div class="field"><label for="seed">Your colour</label>
     <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
-  <fieldset><legend>{{if alone}}How strong{{else}}Scheme{{end}}</legend>
+  <fieldset><legend>Scheme</legend>
     {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
   </fieldset>
   <fieldset><legend>Contrast</legend>
@@ -89,6 +89,13 @@
     </div>
   </fieldset>
   <button type="submit">Use this style</button>
+</form>
+<form method="post" action="/design/save" class="design-look">
+  <input type="hidden" name="token" value="letters">
+  <fieldset><legend>Letters</legend>
+    {{range .Letters}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+  </fieldset>
+  <button type="submit">Use these letters</button>
 </form>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="motion">
@@ -130,7 +137,7 @@
 </form>
 </fieldset>
 
-{{if not alone}}<h2 id="layouts">Layouts</h2>
+<h2 id="layouts">Layouts</h2>
 <p class="hint">
   A page uses the layout named in its <code>layout</code> field, or
   <code>page</code> when it names none.
@@ -375,6 +382,5 @@
   The settings named here are under <a href="/settings">Settings</a>.</p>
 {{end}}
 
-{{end}}{{/* not alone */}}
 {{end}}
 {{template "foot" .}}

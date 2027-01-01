@@ -18,6 +18,10 @@ img { background: transparent; }
 .site-header .wrap { min-height: 4.25rem; padding-block: .5rem; }
 .brand { font-family: var(--font-display); font-size: 1.1875rem; font-weight: 650; letter-spacing: -.02em; }
 .nav a { font-size: .9375rem; font-weight: 500; }
+/* The line above the name, such as the day and the place of an event. The links
+   at the top lie over the opening and hid it, so it stands below them. */
+.hero:has(> .chip + .hero-split) { position: relative; }
+.hero:not(.hero-plain) > .chip:has(+ .hero-split) { position: absolute; z-index: 2; inset-block-start: 5.25rem; inset-inline: var(--edge); width: fit-content; max-width: calc(100% - 2 * var(--edge)); margin: 0; }
 /* Cards of different sizes, so the eye has somewhere to start. */
 .grid-3, .grid-4 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(.75rem, 1.4vw, 1.25rem); }
 .grid-3 > *, .grid-4 > * { grid-column: span 2; }

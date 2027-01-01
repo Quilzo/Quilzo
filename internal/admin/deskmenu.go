@@ -141,7 +141,7 @@ var deskIcons = map[string]string{"Make": "make", "Online": "online", "Customers
 	"build": "start", "forms": "inbox"}
 
 // deskBuild is the first screen, which only one person at their computer has.
-var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+var deskBuild = destination{"build", "Your web app", "/build", "Make", "", "make", auth.ActUseModels}
 
 // deskScreens is the decision for every entry.
 var deskScreens = []deskScreen{
@@ -150,14 +150,13 @@ var deskScreens = []deskScreen{
 	{Key: "change", Place: "Make", Label: "Change it by hand", Online: worksThere},
 	{Key: "pages", Place: "Make", Beside: "change", Online: worksThere},
 	{Key: "structure", Place: "Make", Beside: "change", Label: "Links at the top", Online: worksThere},
-	{Key: "design", Place: "Make", Label: "Look", Online: worksThere},
+	{Key: "design", Place: "Make", Label: "Colours and look", Online: worksThere},
 	{Key: "media", Place: "Make", Label: "Pictures and files", Online: worksThere},
 	{Key: "records", Place: "Make", Label: "Lists", Online: worksThere},
 
 	{Key: "review", Place: "Online", Label: "Publish", Online: worksThere},
 	{Key: "history", Place: "Online", Beside: "review", Label: "Go back", Online: worksThere},
 	{Key: "online", Place: "Online", Online: worksThere},
-	{Key: "transfer", Place: "Online", Label: "Backup", Online: staysHere},
 
 	// What people send, and what came of the pages (answers.go).
 	{Key: "forms", Place: "Customers", Label: "Messages", Online: worksThere},
@@ -167,6 +166,7 @@ var deskScreens = []deskScreen{
 	{Key: "pay", Place: "Customers", Online: worksThere},
 
 	{Key: "models", Place: "Settings", Label: "Your assistant", Online: staysHere},
+	{Key: "transfer", Place: "Settings", Label: "Backup", Online: staysHere},
 	{Key: "settings", Place: "Settings", Label: "Settings", Online: staysHere},
 
 	{Key: "members", Not: "nobody signs in to it while it is online", Online: notYet},
@@ -247,7 +247,7 @@ var deskOpens = map[string]bool{
 	"/": true, "/page/": true, "/save": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
 	"/sections/edit": true, "/sections/fields": true, "/structure/menu": true, "/structure/menu/item/remove": true,
 	// the look
-	"/design/save": true, "/design/generate": true, "/design/install": true, "/design/layer": true, "/design/font": true,
+	"/design/save": true, "/design/generate": true, "/design/undo": true, "/design/install": true, "/design/layer": true, "/design/font": true,
 	// pictures and files
 	uploadPath: true, "/media/delete": true, "/media/replace": true, "/media/rights": true, "/media/focus": true,
 	"/media/captions": true, "/media/pick": true, "/media/edit": true, "/media/edit/preview": true, "/media/file/": true, "/media/": true,
@@ -331,7 +331,7 @@ var deskPages = map[string]string{
 	"review.html": "deskpublish.html", "history.html": "deskhistory.html", "structure.html": "deskmenus.html",
 	"forms.html": "deskforms.html", "models.html": "deskmodels.html", "settings.html": "desksettings.html",
 	"transfer.html": "deskbackup.html", "copy.html": "deskcopy.html", "bookings.html": "deskbookings.html",
-	"analytics.html": "visitors.html", "links.html": "desklinks.html",
+	"analytics.html": "visitors.html", "links.html": "desklinks.html", "design.html": "deskdesign.html", "find.html": "deskfind.html",
 }
 
 // deskSetting is one of the few settings one person has a use for.

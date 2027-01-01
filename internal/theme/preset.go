@@ -319,6 +319,8 @@ func choiceOK(name, v string) bool {
 		return slices.Contains(Corners, v)
 	case "scheme":
 		return slices.Contains(SchemeChoices, v)
+	case "letters":
+		return slices.Contains(Letters, v)
 	}
 	return false
 }
@@ -335,6 +337,8 @@ func choiceList(name string) string {
 		return strings.Join(Corners, ", ")
 	case "scheme":
 		return strings.Join(SchemeChoices, ", ")
+	case "letters":
+		return strings.Join(Letters, ", ")
 	}
 	return ""
 }

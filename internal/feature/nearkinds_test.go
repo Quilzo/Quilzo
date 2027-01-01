@@ -1,0 +1,181 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package feature
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// What people of every age and trade say when somebody asks what they would
+// like to make, the way they say it and the way they spell it, by the
+// beginning that is right for them.
+var saidBy = map[string][]string{
+	"restaurant": {
+		"A web app for my small bakery", "a website for my bakery with the opening hours", "I run a little cafe by the sea",
+		"we have a pub and want people to see the menu", "my mums resturant", "website for our restuarant in Pokhara",
+		"cakes for birthdays and weddings", "my cakes for birthdays and weddings, with pictures and prices",
+		"I bake bread and sell it on saturdays", "pizza place", "a page for our food truck", "food van menu", "icecream shop",
+		"my momo shop", "an online page for a tea room", "fish and chips shop", "kebab takeaway with prices",
+		"I make lunch for offices", "the coffe shop on the corner", "our wine bar needs a site", "sandwich shop webpage",
+		"a beer garden", "a bakry", "we cook for parties", "sushi",
+		"my grandmas pancake house", "we sell hot dogs at the station", "Pizzaria Roma", "a place to eat in the old town",
+		"vegetarian lunch place", "our family restaurant since 1970", "cheese cakes to order", "chocolates I make by hand",
+		"I have a small coffe roastery", "we bring hot meals to old people", "a bar with live music", "cup cakes", "chinese food",
+		"a brewery", "tea house on the trek to Everest", "donuts", "grandads fish restaurant", "soup kitchen menu",
+		"my dumpling stall", "we roast coffee", "I make jam and pickles", "wedding cakes", "a canteen for a school",
+		"the village inn", "a steak house", "salads and wraps", "a juice bar in the gym", "restorant italiano",
+	},
+	"business": {
+		"a website for my hairdressing salon", "hairdreser", "I cut hair at home", "a plumber needs a website", "plummer",
+		"I walk dogs in my area", "dog walker", "a web page for my window cleaning", "I mend bikes", "bike repair shop",
+		"my dad fixes cars", "garage", "an app for my taxi", "I teach piano", "piano lessons for children", "maths tutor",
+		"my nail studio", "a massage practice", "yoga classes in the village hall", "babysitting", "I look after children",
+		"gardening for old people", "I mow lawns", "an electrican", "a homepage for a carpenter", "removals and storage",
+		"I do peoples tax", "a law firm", "a dentist", "a vet for small animals", "our flower shop", "florist",
+		"a shop that sells shoes", "I sell honey from my bees", "secondhand clothes shop", "a tailor", "my sewing repairs",
+		"guest house with three rooms", "bed and breakfast", "a holiday flat to rent", "driving school", "a farm shop",
+		"cleaning lady", "computer help for seniors", "I paint houses", "handyman", "roofing", "translation services",
+		"tattoo studio", "a barber", "a small hotel in the mountains", "trekking guide in Nepal", "photocopy and print shop",
+		"pet sitter", "I sell eggs", "a pharmacy", "bookshop", "physio", "swimming lessons",
+		"I repair watches", "my shop for wool", "I sharpen knives", "a laundry", "ice skating lessons", "I clean swimming pools",
+		"shoe mender", "sowing machine repairs", "I give english lessons", "my hair salon in Lagos", "car wash", "rent a boat",
+		"a campsite by the lake", "I drive people to the airport", "a small building company", "I fix phones",
+		"marriage counselling", "a wool shop", "fire wood for sale", "horse riding lessons", "we rent out a cottage", "an optician",
+		"solar panels", "an estate agent", "house keeping", "I do nails", "a tyre shop", "I wash cars", "sewing and alterations",
+		"a locksmith 24 hours", "a homestay in Nepal", "physiotherapist", "I groom poodles", "lawn mowing", "my toy shop",
+		"a nursing home", "chimney sweep", "moving company", "goat milk and cheese from our farm", "used furniture",
+		"I install kitchens", "a nail bar", "bicycle rental", "I fix roofs", "electrical work", "tyres and oil change",
+		"math teacher", "guitar teacher", "a pony yard", "wedding dresses to hire", "gold shop", "a mobile hairdresser",
+		"antique clocks for sale", "I clean houses", "my vegetable stand", "interior decorating", "mobile phone shop",
+		"a travel agent", "a print shop for t-shirts", "horse shoeing", "dog training", "cat hotel", "childcare at home",
+		"my uncles farm", "fitting curtains", "delivering parcels", "a small factory for bricks", "computer lessons for old people",
+	},
+	"portfolio": {
+		"my paintings", "I want to show my drawings", "a site for my photos", "photografer", "wedding photographer",
+		"I take pictures of animals", "pots that I make", "a potter", "I knit jumpers and want to show them", "my poems",
+		"a page for my short stories", "I am an artist", "artist portfolio", "website for an illustrator", "my wood carvings",
+		"jewellery that I make myself", "my art from school", "I write books", "architect", "graphic designer",
+		"a place to show the quilts I sewed", "my films", "fotos of my garden", "my lego models", "a blog about my travels",
+		"my music and my songs", "a cv", "my resume for jobs", "I make videos",
+		"water colours", "a place for my photographs", "my sketchbook", "I do calligraphy", "the book I wrote", "I play the violin",
+		"my band", "my crochet animals", "wooden toys that I carve", "pictures of birds", "pictures of my travels to India",
+		"show my school project", "a diary", "songs I wrote", "tapestries", "my stamp collection", "photos of my grandchildren",
+		"recipes from my grandmother", "my knitting patterns", "interior designer", "a dancer", "stained glass windows",
+		"minecraft buildings I made", "my daughters drawings", "portraits in oil", "I sing", "stories for children I wrote",
+		"my photo album from the army", "funny pictures", "pottery", "hand made bags", "things I made from wood",
+		"my garden through the year", "my life story", "trains I build", "dolls clothes that I sew", "graffiti",
+		"my job application", "a street photographer", "my baking photos",
+	},
+	"community": {
+		"our choir", "a website for the village choir", "the football club", "my sons football team", "a church page",
+		"our school class", "scout group", "the allotment association", "chess club", "neighbours helping each other",
+		"a charity for street dogs", "animal rescue", "a page for our village", "parents group", "a mother and baby group",
+		"the volunteer fire brigade", "our monastery", "a temple", "a mosque", "gardening club", "senior citizens group",
+		"a knitting circle", "the local history society", "help for refugees", "nursery school", "the tenants in our house",
+		"a book club", "self help group", "a youth club", "a womens group in my town",
+		"the womens choir of Leeds", "our running club", "the parish council", "a residents association", "a dog rescue",
+		"the brownies", "basketball team", "an amateur theatre group", "our street", "friends of the library", "a cat shelter",
+		"bell ringers", "a model railway club", "a food bank", "prayer group", "the rotary club", "class 4b", "help the homeless",
+		"the hunting club", "bowling club", "the over sixties club", "womens football", "brass band", "friends of the park",
+		"our local church", "a support group for widows", "a carnival club", "the beekeepers association", "the school parents",
+		"a group of hikers", "tennis club", "a buddhist centre", "a sewing circle", "villagers for a new bridge", "sunday school",
+		"sikh temple", "a tree planting group",
+	},
+	"event": {
+		"our wedding", "my daughters wedding in june", "a birthday party", "grandpas 80th birthday", "the school fair",
+		"summer festival", "a concert in the church", "our family reunion", "a fun run", "a christmas market",
+		"a quiz night", "a flea market on sunday", "invitation to my party", "an exhibition opening", "open day at the farm",
+		"a jazz festival", "the village fete", "a conference about bees", "a charity run", "class reunion 1975",
+		"a baby shower", "our golden wedding anniversary", "theatre play", "funeral of my uncle",
+		"my sisters hen party", "moms 60th", "wedding of Anna and Tom", "a village festival", "the garden party", "a car boot sale",
+		"gradution party", "our silver wedding", "the big run on sunday", "a science fair", "the carol concert", "a poetry evening",
+		"christening of our baby", "a bike race", "retirement party", "a sponsored walk", "halloween party", "easter egg hunt",
+		"our house warming", "a dance night", "my moms surprise party", "the spring fair", "our engagement", "street party",
+		"a charity dinner", "the dog show", "the wedding of my son", "a swimming race", "a talk about birds", "harvest festival",
+		"our big day", "pensioners christmas party", "open garden weekend", "baby naming ceremony", "a film night",
+	},
+	"product": {
+		"a game I made", "my computer game", "an app that counts steps", "I invented a bottle opener", "software for dentists",
+		"a phone app for learning words", "my invention", "a new kind of bicycle lamp", "a program that sorts photos",
+		"a gadget for the kitchen", "a board game I invented", "a plugin for music programs",
+		"my mobile game", "I made a game with my brother", "an app to remember my pills", "a robot I built", "a timer app",
+		"my new mouse trap", "an alarm clock that makes coffee", "a quiz app", "a tool for knitters", "our software",
+		"an app for shopping lists", "my science invention", "a puzzle game", "a smart lamp", "a chess program",
+		"a computer program for shops", "card game", "a chrome extension", "an online tool to split bills",
+	},
+}
+
+// What none of the beginnings is for. What is near is offered all the same,
+// and every beginning is one press away: nobody is told that theirs is found.
+var fitsNone = []string{
+	"a web app", "a website", "something nice", "hello", "I do not know", "my homepage please", "for my grandchildren",
+	"an online page", "I want to make a web site", "asdf", "", "a page", "internet", "खुल्ने समय",
+	"my cat", "my family tree", "the weather", "my grandmother", "holidays", "a shopping list", "homework",
+}
+
+func TestTheRightBeginningIsGuessedOrOffered(t *testing.T) {
+	total, first, sureOnes := 0, 0, 0
+	for want, all := range saidBy {
+		for _, said := range all {
+			total++
+			near, sure := NearKinds(said)
+			var names []string
+			for _, k := range near {
+				names = append(names, k.Name)
+			}
+			if len(names) > 3 || sure && len(names) != 1 {
+				t.Errorf("%q: %v offered, sure is %v", said, names, sure)
+			}
+			if sure {
+				sureOnes++
+			}
+			if len(names) > 0 && names[0] == want {
+				first++
+			}
+			if !slices.Contains(names, want) {
+				t.Errorf("%q is for %s: offered %v, sure is %v", said, want, names, sure)
+			}
+		}
+	}
+	if total < 120 {
+		t.Errorf("only %d sentences", total)
+	}
+	t.Logf("%d sentences: %d have the right one first, %d are sure", total, first, sureOnes)
+	for _, said := range fitsNone {
+		if near, sure := NearKinds(said); sure {
+			t.Errorf("%q is taken for %s", said, near[0].Name)
+		}
+	}
+}
+
+// Each beginning is found by every name it is offered under, as the person
+// reads it there, and the word alone is enough to be sure.
+func TestABeginningIsFoundByItsNames(t *testing.T) {
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		if len(k.Names) < 3 {
+			t.Errorf("%s has %d names", k.Name, len(k.Names))
+		}
+		for _, name := range k.Names {
+			for _, said := range []string{name, strings.ToUpper(name), "a web app for my " + strings.ToLower(name), "website: " + name + "!"} {
+				if near, sure := NearKinds(said); !sure || near[0].Name != k.Name {
+					t.Errorf("%q is not sure to be %s: %v, %v", said, k.Name, near, sure)
+				}
+			}
+		}
+	}
+}
+
+// What a web app is called everywhere says nothing of what it is for.
+func TestTheWordsForAWebAppSayNothing(t *testing.T) {
+	for _, said := range []string{"web app", "a webapp", "a web-app", "a website", "a web site", "my home page", "an internet page", "a page online", "an app for the internet"} {
+		if near, sure := NearKinds(said); sure || slices.ContainsFunc(near, func(k SiteKind) bool { return k.Name == "product" }) && !strings.Contains(said, "app") {
+			t.Errorf("%q: %v, %v", said, near, sure)
+		}
+	}
+}

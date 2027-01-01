@@ -410,6 +410,13 @@ func adminDesignHooks(dir string, dw *designWatch) *admin.Design {
 			_ = dw.Reload()
 			return nil
 		},
+		In: func(tokens map[string]string) (string, *theme.Theme, error) {
+			d, err := loadDesignIn(dir, tokens)
+			if err != nil {
+				return "", nil, err
+			}
+			return d.Stylesheet, d.Theme, nil
+		},
 		Layouts: func() []string { return dw.Current().Layouts.Names() },
 		Fonts:   func() []string { return dw.Current().Fonts.Names() },
 		FontNotes: func() []string {

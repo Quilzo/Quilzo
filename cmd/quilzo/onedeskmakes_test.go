@@ -337,10 +337,8 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 		}
 		t.Run(k.Name, func(t *testing.T) {
 			r := insideStudio(t, t.TempDir())
-			if _, _, page := r.get("/build?say=A+shop+for+tea"); !strings.Contains(page, ">A shop for tea</textarea>") {
+			if _, _, page := r.get("/build?choose=1&say=A+shop+for+tea"); !strings.Contains(page, ">A shop for tea</textarea>") {
 				t.Error("what they said is not in the box")
-			} else if !strings.Contains(page, `src="/art/table-640.jpg"`) || strings.Contains(page, `src="/art/table.jpg"`) {
-				t.Error("the first screen paints its pictures larger than it shows them")
 			}
 			code, at, page := r.press("/build", url.Values{"kind": {k.Name}, "name": {"Momo House"}, "say": {""}})
 			if code != http.StatusOK || !strings.HasPrefix(at, "/build") || !strings.Contains(page, "Momo House is made.") {
