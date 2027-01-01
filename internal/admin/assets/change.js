@@ -1047,9 +1047,9 @@
     heading.textContent = bar ? "This is on every page" : own ? "This is a form" : words ? "This is kept somewhere else" : "This is the page itself";
     show(
       el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
-        : own ? "What it asks, and what it says, is kept with your forms."
+        : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
         : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
-      own && !alone ? el("p", {}, el("a", { "class": "btn btn-tonal", href: "/forms", text: "Open your forms" })) : null,
+      own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
       alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });
   }

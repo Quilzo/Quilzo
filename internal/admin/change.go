@@ -392,7 +392,12 @@ func (s *Server) waitingElsewhere(p principal, name string, pages map[string]any
 			}
 		}
 	}
-	for _, page := range slices.Sorted(maps.Keys(pages)) {
+	names := slices.Sorted(maps.Keys(pages))
+	if s.Desk != nil && pages["index"] != nil {
+		// The first page first, and each thing counted where it comes first.
+		names = append([]string{"index"}, slices.DeleteFunc(names, func(n string) bool { return n == "index" })...)
+	}
+	for _, page := range names {
 		if slices.Contains(here, page) {
 			continue
 		}
@@ -404,6 +409,9 @@ func (s *Server) waitingElsewhere(p principal, name string, pages map[string]any
 		}
 		if len(asks) > 0 && s.allows(p, auth.ActEditDraft, pageResource(page)) {
 			out = append(out, waits{page, len(asks), called(page)})
+			if s.Desk != nil {
+				maps.Copy(asked, asks)
+			}
 		}
 	}
 	return out
