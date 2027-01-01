@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"html"
 	"maps"
 	"net/http"
@@ -26,9 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/phrase"
 	"github.com/quilzo/quilzo/internal/privacy"
-	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
-	"github.com/quilzo/quilzo/internal/tmpl"
 )
 
 // Letterbox is where what people send goes from pages that are files, when
@@ -40,6 +37,9 @@ type Letterbox struct {
 	// Key is the number of the key and Pub the key, letterbox.PublicLen bytes.
 	Key uint32
 	Pub []byte
+	// Homes are all the addresses the pages are at, each with the one of the
+	// letterbox that answers it, where there is more than one.
+	Homes []LetterboxHome
 	// Shop is who reads it, and Phone and Email how else to reach them:
 	// what stands there without a script, or when nothing can be taken.
 	Shop, Phone, Email string
@@ -48,6 +48,10 @@ type Letterbox struct {
 	// nothing (trial.go).
 	trial *trial
 }
+
+// LetterboxHome is one address of the pages and the letterbox's own for it, both
+// https://…, for a letterbox answers no page of another address.
+type LetterboxHome struct{ Page, Box string }
 
 // # What the pages say to the script
 //
@@ -63,29 +67,85 @@ type Letterbox struct {
 // BookingPath has an empty <div data-box="mine" hidden>, where somebody who
 // comes with their number and code sees what they booked. What all of them need
 // to know is in <script type="application/json" id="qz-box">.
+//
+// What another part of a web app puts on a page says so with data-qz, and
+// never with data-box: its first word is which script of js.ForPart it needs.
 
-// online is every part of an app that needs somebody to answer it, and there
-// is nobody where its pages are files: what its owner calls it, and whether
-// the letterbox answers it. It is the one list of it. What a later letterbox
-// answers is one word here.
-var online = map[string]struct {
+// onlineLine is one thing a web app can have that needs somebody to answer it,
+// and there is nobody where its pages are files.
+type onlineLine struct {
+	name string
+	// called is what its owner calls it.
 	called string
-	// section is that it is a kind of section on a page.
+	// section is that it is a kind of section on a page, by that name.
 	section bool
-	works   bool
-}{
-	"form":       {"the form", false, true},
-	"booking":    {"bookings", true, true},
-	"file":       {"files sent with a form", false, false},
-	"deposit":    {"a deposit paid when booking", false, false},
-	"comments":   {"comments", true, false},
-	"newsletter": {"the newsletter sign-up", true, false},
-	"app_data":   {"what people keep in the app", true, false},
+	// works is whether the letterbox answers it. What a later letterbox
+	// answers is one word here, and everything that says so follows.
+	works bool
+	// use is what the chat is told of it once it works: when it is asked for,
+	// and what has to be true of it.
+	use string
+}
+
+// online is the one list of them, in the order it is said.
+var online = []onlineLine{
+	{"form", "the form", false, true, "a form, whose messages come to this computer. It never asks for a card number, a password or anybody's health"},
+	{"booking", "bookings", true, true, "booking a time, which the owner sets up under Bookings"},
+	{"file", "files sent with a form", false, false, "a file sent with a form, up to 10 MB, which comes to this computer"},
+	{"answers", "answers to people who wrote", false, false, "an answer to somebody who wrote or booked, which they read at their own link"},
+	{"comments", "comments", true, false, "comments under a page, which the owner reads before anybody else does"},
+	{"reviews", "reviews", false, false, "a review from somebody who was there, which the owner reads before anybody else does"},
+	{"chatbot", "a chatbot that answers with a model", false, false, "a chatbot, which answers with sentences that stand on the pages and no others"},
+	{"unanswered", "questions the chatbot could not answer", false, false, "what the chatbot found no answer to, kept for the owner"},
+	{"reminders", "reminders on a visitor's device", false, false, "a reminder on a visitor's device, which they turn on themselves"},
+	{"deposit", "a deposit paid when booking", false, false, "a deposit that holds a booked time, which the owner sets up under Payments"},
+	{"accounts", "accounts for visitors", false, false, "an account for a visitor, opened with their device and no password"},
+	{"app_data", "what people keep in the app", true, false, "a list that people with an account keep and share"},
+	{"boards", "boards", false, false, "a board on which people with an account write to each other"},
+	{"newsletter", "the newsletter sign-up", true, false, "asking for news; the owner sends it from this computer"},
+	{"letters", "letters that Quilzo sends by itself", false, false, "letters to people who wrote or booked, sent from the owner's own mailbox while this computer is on"},
+	{"minute", "a page that comes or goes at a minute", false, false, "a page that is shown from a minute on, or until one"},
+	{"scripts", "other companies' scripts", false, false, "another company's code in a closed frame, once a visitor said yes"},
+	{"trials", "two versions of a page tried against each other", false, false, "two versions of a page, tried against each other"},
+	{"personalise", "pages that differ from visitor to visitor", false, false, "a part of a page that only some visitors are shown; anybody can find it"},
+	{"doors", "doors for other programs", false, false, "pages and free times that other programs may read"},
+	{"fediverse", "the web app's posts in the fediverse", false, false, "posts that people follow in the fediverse"},
+	{"domain", "a web address of its own", false, false, "a web address of its own, which the owner sets up under Online"},
+}
+
+func lineOf(part string) (onlineLine, bool) {
+	at := slices.IndexFunc(online, func(l onlineLine) bool { return l.name == part })
+	if at < 0 {
+		return onlineLine{}, false
+	}
+	return online[at], true
 }
 
 // WorksOnline says whether a part of an app works where its pages are files
 // with a letterbox beside them.
-func WorksOnline(part string) bool { return online[part].works }
+func WorksOnline(part string) bool {
+	l, _ := lineOf(part)
+	return l.works
+}
+
+// KnownOnline says whether the one list has such a part, for whoever names one.
+func KnownOnline(part string) bool {
+	_, ok := lineOf(part)
+	return ok
+}
+
+// SaysOnline is the whole list for somebody who helps to make a web app: what
+// they can use, and what is not there yet.
+func SaysOnline() (works, not []string) {
+	for _, l := range online {
+		if l.works {
+			works = append(works, l.use)
+		} else {
+			not = append(not, l.called)
+		}
+	}
+	return works, not
+}
 
 // takes is whether this site's letterbox answers a part of it.
 func (st *Site) takes(part string) bool { return st.Letterbox != nil && WorksOnline(part) }
@@ -97,29 +157,28 @@ func (st *Site) takes(part string) bool { return st.Letterbox != nil && WorksOnl
 // the letterbox is not to blame.
 const (
 	BookingPath = "/booking"
-	bookingPage = "booking"
 	herePath    = "/qz-here.txt"
 	// lockPath is what locks a letter. A page fetches it once somebody begins
 	// to write, and asks for it by this name (js/page.js).
 	lockPath = "/qz-lock.js"
 )
 
-// boxJS is the script that writes to the letterbox, and boxHash its source
-// expression for script-src. lockHash is the one of what it fetches.
-var (
-	boxJS    = js.Page
-	boxHash  = hashSource(boxJS)
-	lockHash = hashSource(js.Lock)
-)
+// lockHash is the source expression for script-src of what locks a letter,
+// which a page puts into itself (js/bring.js).
+var lockHash = hashSource(js.Lock)
+
+// boxWord is one thing a script says.
+type boxWord struct{ name, says, alone string }
 
 // boxWords is what a visitor reads that the script says, by its name there.
 // SHOP is who runs the app, REACH how else to get to it and PHONE its
 // telephone. What stands in curly brackets, and DAY and TIME, the script fills
 // in. Where there is no other way to reach the shop the second sentence is said.
-var boxWords = []struct{ name, says, alone string }{
+var boxWords = []boxWord{
 	{"sending", "Sending…", ""},
 	{"sent", "Thank you. SHOP reads this when it opens its computer.", ""},
 	{"offline", "This device has no internet just now. What you wrote is still here.", ""},
+	{"line", "This device has no internet just now.", ""},
 	{"failed", "That did not go through. What you wrote is still here. Press Send once more, or reach SHOP: REACH",
 		"That did not go through. What you wrote is still here. Press Send once more."},
 	{"many", "Many messages came from your internet connection today. Please reach SHOP: REACH",
@@ -165,7 +224,7 @@ var boxWords = []struct{ name, says, alone string }{
 const toReach = "To reach SHOP:"
 
 // boxSays is those in a language, said of this shop.
-func (st *Site) boxSays(lang, zone string) map[string]string {
+func (st *Site) boxSays(lang, zone string, kinds []string) map[string]string {
 	d, shop := st.reach(), st.shop()
 	how, _ := reached(d)
 	say := func(s string) string {
@@ -174,7 +233,15 @@ func (st *Site) boxSays(lang, zone string) map[string]string {
 			"DAY", "{day}", "TIME", "{time}").Replace(s)
 	}
 	out := map[string]string{}
-	for _, w := range boxWords {
+	words := slices.Clone(boxWords)
+	for _, p := range pageParts {
+		if p, ok := p.(partSays); ok {
+			for _, kind := range kinds {
+				words = append(words, p.Says(kind)...)
+			}
+		}
+	}
+	for _, w := range words {
 		switch {
 		case strings.Contains(w.says, "REACH") && how == "", strings.Contains(w.says, "PHONE") && how == "":
 			out[w.name] = say(w.alone)
@@ -279,8 +346,24 @@ func reached(d business.Details) (words, links string) {
 // boxData is what the script is told, as it stands in a page. The encoder
 // writes <, > and & as their numbers, so nothing somebody typed ends the
 // element it stands in.
-func (st *Site) boxData(lang string) string {
-	b, reach := st.Letterbox, st.reach()
+func (st *Site) boxData(lang string, writes bool, kinds []string) string {
+	b := st.Letterbox
+	var homes map[string]string
+	for _, h := range b.Homes {
+		if homes == nil {
+			homes = map[string]string{}
+		}
+		homes[h.Page] = h.Box
+	}
+	if !writes {
+		out, _ := json.Marshal(struct {
+			V     int               `json:"v"`
+			At    string            `json:"at"`
+			Homes map[string]string `json:"homes,omitempty"`
+		}{1, b.At, homes})
+		return string(out)
+	}
+	reach := st.reach()
 	// What the letterbox says by its short name, and which clock it means.
 	services, zone, clock := map[string]string{}, "", ""
 	if setup := st.calendar(); setup != nil {
@@ -292,6 +375,7 @@ func (st *Site) boxData(lang string) string {
 	out, _ := json.Marshal(struct {
 		V        int               `json:"v"`
 		At       string            `json:"at"`
+		Homes    map[string]string `json:"homes,omitempty"`
 		App      string            `json:"app"`
 		Key      uint32            `json:"key"`
 		Pub      string            `json:"pub"`
@@ -302,7 +386,7 @@ func (st *Site) boxData(lang string) string {
 		Zone     string            `json:"zone,omitempty"`
 		Services map[string]string `json:"services,omitempty"`
 		Words    map[string]string `json:"words"`
-	}{1, b.At, b.App, b.Key, base64.StdEncoding.EncodeToString(b.Pub), js.LockSum, st.shop(), reach.Phone, reach.Email, zone, services, st.boxSays(lang, clock)})
+	}{1, b.At, homes, b.App, b.Key, base64.StdEncoding.EncodeToString(b.Pub), js.LockSum, st.shop(), reach.Phone, reach.Email, zone, services, st.boxSays(lang, clock, kinds)})
 	return string(out)
 }
 
@@ -328,8 +412,12 @@ func (st *Site) boxed(next http.Handler) http.Handler {
 				return page, nil // the line a browser is sent on with
 			}
 			w.Header().Del("ETag")
-			st.allowBox(w.Header())
-			return []byte(st.intoBox(string(page), r.URL.Path)), nil
+			out, needs, err := st.intoBox(string(page), r.URL.Path)
+			if err != nil {
+				return nil, err
+			}
+			st.allowBox(w.Header(), r.Host, needs)
+			return []byte(out), nil
 		}}
 		next.ServeHTTP(bw, r)
 		if !bw.wroteHeader {
@@ -346,14 +434,79 @@ func takesBox(path string) bool {
 	return !strings.HasPrefix(path, componentPath) && !strings.HasPrefix(path, "/ask/") && path != "/offline"
 }
 
-// allowBox lets a page run the script and speak to the letterbox, and to
-// nothing else but the files beside it.
-func (st *Site) allowBox(h http.Header) {
-	allowScript(h, boxHash)
-	allowScript(h, lockHash)
+// boxNeeds is what a page needs of the scripts.
+type boxNeeds struct {
+	// writes is that somebody can send something from it, or look at what they
+	// sent, and kinds which parts it has something of (js.ForPart).
+	writes bool
+	kinds  []string
+}
+
+// reNeeds finds what on a page is the letterbox's. In a text that only shows
+// such a mark it finds one too many, which costs that page a file.
+var reNeeds = lazyre.New(`\sdata-(box|qz)="([a-z]+)`)
+
+func needsOf(page string) (n boxNeeds) {
+	for _, m := range reNeeds.FindAllStringSubmatch(page, -1) {
+		if m[1] == "box" {
+			n.writes = true
+		} else if _, known := js.ForPart[m[2]]; known && !slices.Contains(n.kinds, m[2]) {
+			n.kinds = append(n.kinds, m[2])
+			// Which of two pages somebody sees is asked with the visit.
+			n.writes = n.writes || m[2] != "side"
+		}
+	}
+	slices.Sort(n.kinds)
+	return n
+}
+
+// scripts are the paths of its files, in the order they run.
+func (n boxNeeds) scripts() []string {
+	out := []string{js.First.Path}
+	if n.writes {
+		out = append(out, js.Write.Path)
+	}
+	for _, kind := range n.kinds {
+		out = append(out, js.ForPart[kind].Path)
+	}
+	return out
+}
+
+// scriptHosts is where this site's own scripts are: where its pages are. On the
+// owner's own computer that is wherever they were asked for.
+func (st *Site) scriptHosts(host string) []string {
+	var out []string
+	for _, h := range append([]LetterboxHome{{Page: st.BaseURL}}, st.Letterbox.Homes...) {
+		if u, err := url.Parse(h.Page); err == nil && u.Host != "" && !slices.Contains(out, u.Host) {
+			out = append(out, u.Host)
+		}
+	}
+	if st.Letterbox.trial != nil || len(out) == 0 {
+		return []string{host}
+	}
+	return out
+}
+
+// allowBox lets a page run the scripts it has, and no other file of the site:
+// each by its whole address, for a browser of some years ago knows a file by
+// its sum only where it stands in the page. Without the scheme it is right also
+// for somebody who came over http://, whom the script sends on to https://.
+// And it lets the page speak to the letterbox, and to nothing else but the
+// files beside it.
+func (st *Site) allowBox(h http.Header, host string, n boxNeeds) {
+	for _, path := range n.scripts() {
+		for _, at := range st.scriptHosts(host) {
+			allowScript(h, at+path)
+		}
+	}
+	if n.writes {
+		allowScript(h, lockHash)
+	}
 	to := "connect-src 'self'"
-	if o, err := site.ConnectOrigin(st.Letterbox.At); err == nil {
-		to += " " + o
+	for _, home := range append([]LetterboxHome{{Box: st.Letterbox.At}}, st.Letterbox.Homes...) {
+		if o, err := site.ConnectOrigin(home.Box); err == nil && !strings.Contains(to+" ", " "+o+" ") {
+			to += " " + o
+		}
 	}
 	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
 		if cur := h.Get(name); cur != "" {
@@ -369,17 +522,31 @@ const boxStyle = `<style>[data-box][hidden]{display:none!important}` +
 	`[data-box=mine],h1+[data-box-else]{margin-top:1.5rem;max-width:40rem}` +
 	`[data-box=mine] .booked+.actions{margin-top:1rem;align-items:center}[data-box-trial]{margin-bottom:1rem}</style>`
 
-// intoBox is a page that writes to the letterbox.
-func (st *Site) intoBox(page, path string) string {
+// intoBox is a page that writes to the letterbox, and which scripts it needs.
+func (st *Site) intoBox(page, path string) (string, boxNeeds, error) {
 	lang := langOf(page)
 	page = st.boxForms(page, lang)
 	if path == BookingPath && st.takes("booking") && !strings.Contains(page, mineMark) {
 		page = boxMine(page)
 	}
-	if strings.Contains(page, " data-box=") {
-		page = insertBeforeHead(page, boxStyle)
+	page, err := st.partsInto(page, lang)
+	if err != nil {
+		return "", boxNeeds{}, err
 	}
-	return insertBeforeBodyEnd(page, `<script type="application/json" id="qz-box">`+st.boxData(lang)+"</script>\n<script>"+boxJS+"</script>\n")
+	n, head := needsOf(page), ""
+	if strings.Contains(page, " data-box=") {
+		head = boxStyle + "\n"
+	}
+	head += `<script type="application/json" id="qz-box">` + st.boxData(lang, n.writes, n.kinds) + "</script>\n"
+	for _, path := range n.scripts() {
+		head += `<script defer src="` + path + `"></script>` + "\n"
+	}
+	if asciifold.Index(page, "</head>") < 0 {
+		// A layout need not say where its head ends. A script that waits for
+		// the whole page is as good at its end.
+		return insertBeforeBodyEnd(page, head), n, nil
+	}
+	return insertBeforeHead(page, head), n, nil
 }
 
 // boxForms turns each form that posts to this site into one that writes to
@@ -543,6 +710,14 @@ var rePageLang = lazyre.New(`(?i)<html\b[^>]*?\slang\s*=\s*["']?([a-z0-9-]+)`)
 
 // openForm is a form that takes answers now, and nil for any other.
 func (st *Site) openForm(name string) *form.Form {
+	if f := st.formNamed(name); f != nil && !f.Closed {
+		return f
+	}
+	return nil
+}
+
+// formNamed is a form whether it takes answers or not.
+func (st *Site) formNamed(name string) *form.Form {
 	if st.Forms == nil || st.Forms.Set == nil || name == "" {
 		return nil
 	}
@@ -550,7 +725,7 @@ func (st *Site) openForm(name string) *form.Form {
 	if err != nil || set == nil {
 		return nil
 	}
-	if f, ok := set.Get(name); ok && !f.Closed {
+	if f, ok := set.Get(name); ok {
 		return f
 	}
 	return nil
@@ -568,59 +743,10 @@ func (st *Site) service(name string) (booking.Service, bool) {
 	return setup.Service(name)
 }
 
-// bookingHere answers BookingPath: the owner's own page of that name, or one
-// drawn as the app's other pages are, which says what the link is for.
-func (st *Site) bookingHere(w http.ResponseWriter, r *http.Request) {
-	pages, _, err := st.pages()
-	if err != nil || pages[bookingPage] != nil || !st.takes("booking") {
-		st.page(w, r)
-		return
-	}
-	title := "Your booking"
-	if st.Locales != nil {
-		title, _ = phrase.Say(string(st.Locales.Default), title)
-	}
-	page, err := st.drawBooking(w, r, title)
-	if err != nil {
-		st.plain(w, r, http.StatusOK, plainPage{title: title, more: st.boxOpen(langOf(""))})
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Robots-Tag", "noindex")
-	_, _ = w.Write([]byte(page))
-}
-
 // boxOpen is what stands on the page of a booking: for somebody who came
 // without its number, or without a script, what the link is for.
 func (st *Site) boxOpen(lang string) string {
 	return st.boxElse(lang, "To see or cancel your booking, open the whole link you were given.") + "<div" + mineMark + "></div>\n"
-}
-
-func (st *Site) drawBooking(w http.ResponseWriter, r *http.Request, title string) (string, error) {
-	body := map[string]any{"title": title, seo.NoIndexField: true}
-	ctx, err := st.sourcesFor(r).For(bookingPage, body, nil)
-	if err != nil {
-		return "", err
-	}
-	_, layout, err := st.Layouts.For(body)
-	if err != nil {
-		return "", err
-	}
-	page, err := tmpl.Render(layout, ctx)
-	if err != nil {
-		return "", err
-	}
-	page = st.injectHead(st.languageOf(bookingPage, bookingPage, nil).in(page), bookingPage, "", body)
-	end := asciifold.LastIndex(page, "</main")
-	if end < 0 {
-		return "", errors.New("the layout has no main part to put it in")
-	}
-	head := ""
-	if asciifold.Index(page, "<h1") < 0 {
-		head = "<h1>" + title + "</h1>\n"
-	}
-	page = page[:end] + `<section class="section"><div class="wrap">` + "\n" + head + st.boxOpen(langOf(page)) + "</div></section>\n" + page[end:]
-	return InItsWords(st.native(r, page, BookingPath, st.ownTabs(w, r))), nil
 }
 
 // here is the small file by which a page tells no internet from no letterbox.
@@ -629,6 +755,19 @@ func (st *Site) here(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte("here\n"))
 }
+
+// script answers one of the files the pages name (js.Scripts). Its name is what
+// is in it, so it is the same for ever.
+func (st *Site) script(s js.Script) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", forGood)
+		_, _ = w.Write(s.Body)
+	}
+}
+
+// forGood is how long something may be kept whose name says what is in it.
+const forGood = "public, max-age=31536000, immutable"
 
 // lock is what locks a letter.
 func (st *Site) lock(w http.ResponseWriter, r *http.Request) {
@@ -665,6 +804,9 @@ func (st *Site) privacyNow(pages map[string]any) []string {
 		}
 		onPage, _ := pageScriptsFor(name, body, run, consent{static: true}, st.guarded(body))
 		a.Others = a.Others || len(st.aloneOnly(onPage)) > 0
+	}
+	for _, p := range pageParts {
+		p.Tells(st, &a)
 	}
 	return privacy.Sentences(a)
 }

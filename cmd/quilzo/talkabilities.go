@@ -22,6 +22,7 @@ import (
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/memberdata"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/websearch"
@@ -334,7 +335,8 @@ func aboutPagesAlone(a *admin.Assist) {
 	facts, abilities := a.Facts, a.Abilities
 	a.Facts = func() buildchat.Facts {
 		f := facts()
-		f.OnlyPages = true
+		works, not := public.SaysOnline()
+		f.Online = &buildchat.Online{Works: works, Not: not}
 		return f
 	}
 	a.Abilities = func(by admin.Actor, reads bool) []buildchat.Ability {

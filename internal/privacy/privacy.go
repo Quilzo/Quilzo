@@ -29,6 +29,27 @@ type App struct {
 	// Others is that something on its pages comes from somebody else, or runs
 	// a script of the owner's: whether that sets a cookie is not known here.
 	Others bool
+
+	// The rest is off until the part of the web app that has it says so
+	// (internal/public, pagePart.Tells).
+
+	// Accounts is that people sign in there, and Shared that members keep
+	// things there that others read.
+	Accounts, Shared bool
+	// Comments is that what people write is shown on the pages once it was
+	// read, and Files that something can be sent along.
+	Comments, Files bool
+	// Model is that one answers questions, and Unanswered that those it finds
+	// no answer to are kept.
+	Model, Unanswered bool
+	// Rings is that a device can be rung, Deposits that somebody can pay, and
+	// News that they can ask for letters.
+	Rings, Deposits, News bool
+}
+
+// letters is whether anything is sent there locked.
+func (a App) letters() bool {
+	return a.Forms || a.Bookings || a.Comments || a.Unanswered || a.News
 }
 
 // The sentences. SHOP stands for who runs the app.
@@ -42,6 +63,19 @@ const (
 	restored = "Cloudflare can restore deleted data for up to 30 more days. It is still locked then."
 	kept     = "Cloudflare keeps these pages and sees the internet address of your device while it gives them to you."
 	mark     = "To see how much one connection sends, we keep a mark made from its address for two days. The address itself is not kept."
+
+	oneCookie = "If you sign in, one cookie remembers it. It is for nothing else."
+	shared    = "What you share with other members is kept at Cloudflare and is not locked. It stays until you or SHOP delete it."
+	yours     = "You can download or delete everything kept about you, at any time, on your account page."
+	// Of somebody with an account more is kept than what is locked.
+	restoredOpen = "Cloudflare can restore deleted data for up to 30 more days."
+	files        = "Files are locked in your browser like the message they belong to."
+	rings        = "To ring your device we keep the address your browser gives for it. No words are in the ring."
+	deposits     = "Payments are made at Stripe. SHOP sees that you paid, never your card."
+	model        = "A machine at Cloudflare reads the question you ask here. We do not keep it."
+	unanswered   = "If the pages cannot answer your question, it is kept for SHOP, locked."
+	news         = "If you ask for news, SHOP keeps your address and when you agreed, until you leave."
+	comments     = "SHOP reads comments before they are shown. You can report one where it stands."
 )
 
 // Before are the sentences for finished pages with nothing behind them.
@@ -70,19 +104,30 @@ func Sentences(a App) []string {
 	case !a.Forms:
 		where = "a booking"
 	}
-	sends := a.Forms || a.Bookings
-	say(!a.Others, noCookies)
+	say(!a.Others && !a.Accounts, noCookies)
+	say(!a.Others && a.Accounts, oneCookie)
 	say(true, counted)
-	say(sends, strings.Replace(locked, "WHERE", where, 1))
+	say(a.Forms || a.Bookings, strings.Replace(locked, "WHERE", where, 1))
+	say(a.Files, files)
 	say(a.Bookings, openTime)
-	say(sends, deleted)
-	say(sends, restored)
+	say(a.Comments, comments)
+	say(a.Model, model)
+	say(a.Unanswered, unanswered)
+	say(a.Deposits, deposits)
+	say(a.News, news)
+	say(a.Rings, rings)
+	say(a.Shared, shared)
+	say(a.Accounts, yours)
+	say(a.letters(), deleted)
+	say(a.letters() && !a.Accounts, restored)
+	say(a.Accounts, restoredOpen)
 	say(true, kept)
-	say(sends, mark)
+	say(a.letters() || a.Accounts || a.Model, mark)
 	return out
 }
 
-var ofLetterbox = []string{noCookies, counted, locked, openTime, deleted, restored, kept, mark}
+var ofLetterbox = []string{noCookies, counted, locked, openTime, deleted, restored, kept, mark, oneCookie, shared, yours, restoredOpen, files, rings,
+	deposits, model, unanswered, news, comments}
 
 // ours and boxed are any of them, whoever ran the app when it was written.
 var (

@@ -79,7 +79,7 @@ test("what the page's policy does not know is not run", needsChrome, async (t) =
 test("what fetches the lock keeps to what a telephone of 2020 knows", () => {
   const code = bring.replace(/^\s*\/\/.*$/gm, "");
   assert.doesNotMatch(code, /\?\?=|\|\|=|&&=|\.at\(|hasOwn|AbortSignal|innerHTML|\beval\b|new Function|localStorage|sessionStorage/);
-  assert.ok(gzipSync(bring + read("page.js"), { level: 9 }).length <= 12 * 1024, "and fits into the page with its script");
+  assert.ok(gzipSync(bring + read("write.js"), { level: 9 }).length <= 12 * 1024, "and fits before the script that sends");
 });
 
 // inside puts the file into a page past its policy, so that it can be measured

@@ -6,17 +6,18 @@ package public
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/letterbox"
 )
 
@@ -28,11 +29,16 @@ import (
 // and the markup they have online, this answers it with the same words as the
 // letterbox does, and none of it is kept: not in a file, and not past the
 // moment Quilzo is closed.
+//
+// It answers in the same order as well: what is refused first there is refused
+// first here (cmd/quilzo, TestATrialAnswersAsTheLetterboxDoes). Only how much
+// one place may send in a day is not counted.
 
-// trial is what was booked while it runs, so that the link somebody is given
-// shows them what they did.
+// trial is what was sent and booked while it runs, so that what comes twice is
+// there once, and the link somebody is given shows them what they did.
 type trial struct {
 	mu     sync.Mutex
+	sent   []string
 	booked []tried
 }
 
@@ -43,7 +49,7 @@ type tried struct {
 	id, code string
 }
 
-// trialMost is how many bookings it remembers, the newest.
+// trialMost is how many of each it remembers, the newest.
 const trialMost = 50
 
 // Trial is a letterbox for the owner's own computer. Its key is thrown away as
@@ -77,6 +83,9 @@ func trialSays(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// mostLine is the longest line of JSON that the letterbox reads.
+const mostLine = 2 << 10
+
 func trialNo(w http.ResponseWriter, code int, why string) {
 	trialSays(w, code, map[string]string{"no": why})
 }
@@ -90,11 +99,31 @@ func trialAsked(w http.ResponseWriter, r *http.Request, line any) (locked []byte
 		return nil, false
 	}
 	said, locked, _ := bytes.Cut(body, []byte("\n"))
-	if err := json.Unmarshal(said, line); err != nil {
+	if err := json.Unmarshal(said, line); err != nil || len(said) > mostLine {
 		trialNo(w, http.StatusBadRequest, "words")
 		return nil, false
 	}
 	return locked, true
+}
+
+// trialStamp is the time a page was opened. Nobody here needs to be kept from
+// writing one.
+func trialStamp(at time.Time) string { return strconv.FormatInt(at.Unix(), 10) + ".trial" }
+
+// trialStale is what is wrong with one: a form is not filled in within two
+// seconds, and a page of yesterday may ask other things by now.
+func trialStale(stamp string) string {
+	n, ours := strings.CutSuffix(stamp, ".trial")
+	unix, err := strconv.ParseInt(n, 10, 64)
+	switch age := time.Since(time.Unix(unix, 0)); {
+	case !ours || err != nil:
+		return "stamp"
+	case age < 2*time.Second:
+		return "soon"
+	case age > 24*time.Hour+time.Second:
+		return "old"
+	}
+	return ""
 }
 
 func (st *Site) trialHello(w http.ResponseWriter, r *http.Request) {
@@ -102,11 +131,21 @@ func (st *Site) trialHello(w http.ResponseWriter, r *http.Request) {
 	if _, ok := trialAsked(w, r, &asked); !ok {
 		return
 	}
-	paused := false
+	paused, closed, now := false, []string{}, time.Now()
 	if setup := st.calendar(); setup != nil {
 		paused = setup.Paused
 	}
-	trialSays(w, http.StatusOK, map[string]any{"stamp": "trial", "closed": []string{}, "paused": paused, "away": 0})
+	if st.Forms != nil && st.Forms.Set != nil {
+		if set, err := st.Forms.Set(); err == nil && set != nil {
+			for _, f := range set.Forms {
+				if f.Closed {
+					closed = append(closed, f.Name)
+				}
+			}
+		}
+	}
+	slices.Sort(closed)
+	trialSays(w, http.StatusOK, map[string]any{"stamp": trialStamp(now), "closed": closed, "paused": paused, "away": 0, "heard": now.Unix()})
 }
 
 // calendar is how the owner's calendar is set up, nil where there is none.
@@ -192,29 +231,83 @@ func (st *Site) trialTold(w http.ResponseWriter, x tried, now time.Time) {
 	trialSays(w, http.StatusOK, out)
 }
 
+var (
+	reTrialID   = lazyre.New(`^[0-9a-f]{32}$`)
+	reTrialCode = lazyre.New(`^[0-9a-f]{64}$`)
+)
+
+// bookingLetter is the longest letter with a booking in it.
+const bookingLetter = 8<<10 + letterbox.Over
+
 func (st *Site) trialPut(w http.ResponseWriter, r *http.Request) {
-	var asked struct{ Name, Ver string }
-	locked, ok := trialAsked(w, r, &asked)
-	switch f := st.openForm(asked.Name); {
-	case !ok:
-	case f == nil:
-		trialNo(w, http.StatusServiceUnavailable, "closed")
-	case asked.Ver != f.Version():
-		trialNo(w, http.StatusNotFound, "gone")
-	case len(locked) == 0:
-		trialNo(w, http.StatusBadRequest, "words")
-	default:
-		trialSays(w, http.StatusOK, map[string]any{"ok": true})
+	var asked struct {
+		ID, Name, Ver, Stamp string
+		Key                  *uint32
 	}
+	locked, ok := trialAsked(w, r, &asked)
+	if !ok {
+		return
+	}
+	if !reTrialID.MatchString(asked.ID) || asked.Key == nil || !letterbox.IsSealedLen(len(locked)) {
+		trialNo(w, http.StatusRequestEntityTooLarge, "size")
+		return
+	}
+	t := st.Letterbox.trial
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if slices.Contains(t.sent, asked.ID) {
+		trialSays(w, http.StatusOK, map[string]any{"ok": true, "again": true})
+		return
+	}
+	if stale := trialStale(asked.Stamp); stale != "" {
+		trialNo(w, http.StatusBadRequest, stale)
+		return
+	}
+	f := st.formNamed(asked.Name)
+	switch {
+	case f == nil || asked.Ver != f.Version():
+		trialNo(w, http.StatusNotFound, "gone")
+		return
+	case f.Closed:
+		trialNo(w, http.StatusServiceUnavailable, "closed")
+		return
+	}
+	if len(t.sent) == trialMost {
+		t.sent = slices.Clone(t.sent[1:])
+	}
+	t.sent = append(t.sent, asked.ID)
+	trialSays(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (st *Site) trialBook(w http.ResponseWriter, r *http.Request) {
 	var asked struct {
-		ID, Service, Code string
-		Start             int64
+		ID, Service, Code, Stamp string
+		Start                    int64
+		Key                      *uint32
 	}
 	locked, ok := trialAsked(w, r, &asked)
 	if !ok {
+		return
+	}
+	if !reTrialID.MatchString(asked.ID) || !reTrialCode.MatchString(asked.Code) || asked.Key == nil ||
+		!letterbox.IsSealedLen(len(locked)) || len(locked) > bookingLetter {
+		trialNo(w, http.StatusRequestEntityTooLarge, "size")
+		return
+	}
+	t, start := st.Letterbox.trial, time.Unix(asked.Start, 0)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	// What came twice is there once.
+	if at := slices.IndexFunc(t.booked, func(x tried) bool { return x.id == asked.ID }); at >= 0 {
+		if t.booked[at].code != asked.Code {
+			trialNo(w, http.StatusRequestEntityTooLarge, "size")
+			return
+		}
+		st.trialTold(w, t.booked[at], st.bookingNow())
+		return
+	}
+	if stale := trialStale(asked.Stamp); stale != "" {
+		trialNo(w, http.StatusBadRequest, stale)
 		return
 	}
 	setup := st.calendar()
@@ -225,18 +318,6 @@ func (st *Site) trialBook(w http.ResponseWriter, r *http.Request) {
 	}
 	if setup.Paused {
 		trialNo(w, http.StatusConflict, "paused")
-		return
-	}
-	if len(locked) == 0 || len(asked.Code) < 32 {
-		trialNo(w, http.StatusBadRequest, "words")
-		return
-	}
-	t, start := st.Letterbox.trial, time.Unix(asked.Start, 0)
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	// What came twice is there once.
-	if at := slices.IndexFunc(t.booked, func(x tried) bool { return asked.ID != "" && x.id == asked.ID && x.code == asked.Code }); at >= 0 {
-		st.trialTold(w, t.booked[at], st.bookingNow())
 		return
 	}
 	busy, err := st.trialBusy(setup)
@@ -266,8 +347,7 @@ func (st *Site) trialMine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The page sends the code itself, and what is kept is what it is known by.
-	sum := sha256.Sum256([]byte("quilzo booking " + asked.Code))
-	code := hex.EncodeToString(sum[:])
+	code := letterbox.CodeHash(asked.Code)
 	t, now := st.Letterbox.trial, st.bookingNow()
 	t.mu.Lock()
 	defer t.mu.Unlock()

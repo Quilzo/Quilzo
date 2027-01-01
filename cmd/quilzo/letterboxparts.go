@@ -55,7 +55,8 @@ type (
 	// makesReady is called before the letterbox is put there, while there is a
 	// connection to Cloudflare. It makes the secret a part needs, where there is
 	// none yet (changeBoxKeys, letterbox.More), and may ask another company for
-	// it. Without it the part's place in the offer waits.
+	// it. Where that fails the person is told, the part's place in the offer
+	// waits, and it is tried again with each look.
 	makesReady interface {
 		Ready(ctx context.Context, root string, k *pagesKept) error
 	}
@@ -96,6 +97,15 @@ type boxThing struct {
 	// to see later whether it is another now.
 	N    int64  `json:"n"`
 	Mark string `json:"m,omitempty"`
+}
+
+// partsScreen is what the screens ask of them.
+func partsScreen(root string) *admin.OnlineParts {
+	out := &admin.OnlineParts{}
+	for _, p := range onlineParts {
+		p.Screen(root, out)
+	}
+	return out
 }
 
 // takesLetter is whether a part keeps letters of that name.
@@ -189,16 +199,17 @@ func goesOn(ask letterbox.Ask, got *letterbox.Got) bool {
 	return full || slices.ContainsFunc(got.Pieces, func(p letterbox.GotPiece) bool { return len(p.Sealed) > 0 })
 }
 
-// partsReady has every part make the secrets it needs.
-func partsReady(ctx context.Context, root string, k *pagesKept) error {
+// partsReady has every part make the secrets it needs. It answers with the
+// first thing that could not be made, when all were asked.
+func partsReady(ctx context.Context, root string, k *pagesKept) (first error) {
 	for _, p := range onlineParts {
 		if r, ok := p.(makesReady); ok {
-			if err := r.Ready(ctx, root, k); err != nil {
-				return err
+			if err := r.Ready(ctx, root, k); err != nil && first == nil {
+				first = err
 			}
 		}
 	}
-	return nil
+	return first
 }
 
 // secretsOf is a mark of the secrets a letterbox is given, by which it is seen

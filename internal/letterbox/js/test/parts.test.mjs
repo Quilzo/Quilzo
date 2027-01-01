@@ -37,6 +37,18 @@ test("a part answers at its own addresses, and only to our pages", needsRuntime,
   for (const origin of [null, "https://evil.example"]) assert.deepEqual(await raw({ method: "POST", origin }), { method: "POST", origin: null, cookie: "" });
 });
 
+test("a part may leave a line open, which tells and does not listen", needsRuntime, async (t) => {
+  const box = await Box.start(t, { part });
+  const line = new WebSocket(box.at.replace("http", "ws") + "/1/line", { headers: { origin: SHOP, cookie: "x=1", "x-forwarded-proto": "https", "x-test-ahead": String(box.ahead) } });
+  const next = (what) => new Promise((resolve) => line.addEventListener(what, resolve, { once: true }));
+  await next("open");
+  const told = next("message"), over = next("close");
+  assert.equal((await box.pc({ do: [{ q: q(), a: "tell" }] })).did[0].no, undefined);
+  assert.equal((await told).data, "x=1");
+  line.send("hello");
+  assert.equal((await over).code, 1008);
+});
+
 test("a part has limits of its own, and its marks say nothing of who it was", needsRuntime, async (t) => {
   const box = await (await Box.start(t, { part })).ready(), from = "2001:db8:1:1::1";
   const knock = (i, more) => box.post("/1/knock", { id: "k" + i }, new Uint8Array(0), more);

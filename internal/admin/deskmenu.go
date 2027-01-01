@@ -49,7 +49,8 @@ type whenOnline string
 const (
 	worksThere whenOnline = "works online"
 	staysHere  whenOnline = "stays on this computer"
-	// notYet has its reason in deskWaits.
+	// notYet is for what the one list says does not work online yet
+	// (internal/public, online). Its reason is in deskWaits.
 	notYet whenOnline = "not online yet"
 )
 
@@ -57,9 +58,11 @@ const (
 var deskPlaces = []string{"Make", "Online", "Customers", "Settings"}
 
 // deskWait is something a web app can have that does not work yet once it is
-// online. What works there then is the whole of deskScreens without these, so
-// one that is built goes by taking its line away here and by its answer above.
+// online. One that is built goes by its word in the one list (Part).
 type deskWait struct {
+	// Part is its name in the one list of what works online. Once that says it
+	// works, it waits no longer, and the entries of Is work there.
+	Part string
 	// Is are the entries of the menu it is, none for a part of a screen.
 	Is []string
 	// Says is what it is called in a sentence, and Why what it waits for.
@@ -70,25 +73,25 @@ type deskWait struct {
 
 // deskWaits is all that waits, in the order it is said.
 var deskWaits = []deskWait{
-	{Says: "files sent with a form", At: []string{"forms", "online"},
+	{Part: "file", Says: "files sent with a form", At: []string{"forms", "online"},
 		Why: "a file from a stranger has to be kept there and looked at here without opening it"},
-	{Says: "comments under a page", At: []string{"forms", "online"},
+	{Part: "comments", Says: "comments under a page", At: []string{"forms", "online"},
 		Why: "somebody has to read each before everybody does"},
-	{Is: []string{"reviews"}, Says: "reviews", At: []string{"forms", "online"},
+	{Part: "reviews", Is: []string{"reviews"}, Says: "reviews", At: []string{"forms", "online"},
 		Why: "they are asked for by letter"},
-	{Is: []string{"newsletter"}, Says: "newsletters", At: []string{"forms", "online"},
+	{Part: "newsletter", Is: []string{"newsletter"}, Says: "newsletters", At: []string{"forms", "online"},
 		Why: "the free account sends no letters to other people"},
-	{Is: []string{"letters", "mail"}, Says: "letters to people who wrote or booked", At: []string{"forms", "bookings", "online"},
+	{Part: "letters", Is: []string{"letters", "mail"}, Says: "letters to people who wrote or booked", At: []string{"forms", "bookings", "online"},
 		Why: "the free account sends no letters to other people"},
-	{Says: "deposits for bookings", At: []string{"bookings", "pay", "online"},
+	{Part: "deposit", Says: "deposits for bookings", At: []string{"bookings", "pay", "online"},
 		Why: "what asks the payment company runs on this computer, and a paid time could be given away while it is off"},
-	{Is: []string{"members", "memberrecords", "boards"}, Says: "accounts for visitors and what they keep", At: []string{"analytics", "online"},
+	{Part: "accounts", Is: []string{"members", "memberrecords", "boards"}, Says: "accounts for visitors and what they keep", At: []string{"analytics", "online"},
 		Why: "who may read what has to be decided there, while this computer is off"},
-	{Is: []string{"assistants", "inbox"}, Says: "a chatbot that answers in words of its own", At: []string{"online"},
+	{Part: "chatbot", Is: []string{"assistants", "inbox"}, Says: "a chatbot that answers in words of its own", At: []string{"online"},
 		Why: "a key that costs money would have to lie there"},
-	{Is: []string{"experiments", "personalise"}, Says: "pages that differ from visitor to visitor", At: []string{"online"},
+	{Part: "trials", Is: []string{"experiments", "personalise"}, Says: "pages that differ from visitor to visitor", At: []string{"online"},
 		Why: "every visitor is given the same file"},
-	{Is: []string{"scripts"}, Says: "other companies\u2019 scripts in the pages", At: []string{"online"},
+	{Part: "scripts", Is: []string{"scripts"}, Says: "other companies\u2019 scripts in the pages", At: []string{"online"},
 		Why: "they could read what somebody writes before it is locked"},
 }
 
@@ -97,7 +100,7 @@ var deskWaits = []deskWait{
 func waitsAt(screen string) string {
 	var says []string
 	for _, w := range deskWaits {
-		if slices.Contains(w.At, screen) {
+		if slices.Contains(w.At, screen) && !public.WorksOnline(w.Part) {
 			says = append(says, w.Says)
 		}
 	}
@@ -105,6 +108,17 @@ func waitsAt(screen string) string {
 		return ""
 	}
 	return "Not online yet: " + listed(says) + "."
+}
+
+// online is how it stands with an entry just now: one that waits does so until
+// the one list says that it works.
+func (c deskScreen) online() whenOnline {
+	if c.Online == notYet && slices.ContainsFunc(deskWaits, func(w deskWait) bool {
+		return slices.Contains(w.Is, c.Key) && public.WorksOnline(w.Part)
+	}) {
+		return worksThere
+	}
+	return c.Online
 }
 
 // listed is "a, b and c".
@@ -351,9 +365,6 @@ var deskSettings = []deskSetting{
 	{Key: "site.timezone", Label: "The clock where you are", Help: "For the times on your pages. Write a large city near you, in English, or choose one from the list.",
 		Hint: "Kathmandu"},
 }
-
-// deskNameMost is the longest name, as the first screen has it.
-const deskNameMost = 80
 
 // deskFew is those settings with what each is now.
 func deskFew(value func(key string) string) []deskSetting {

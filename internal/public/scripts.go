@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 )
 
 // The scripts a page of this site can carry, and what turns each on.
@@ -46,7 +47,14 @@ var pageScripts = []struct {
 	{body: askStaticJS, PageScript: PageScript{"answers questions on a static copy of the site", "an assistant, in a static copy"}},
 	{src: "/ask-live.js", PageScript: PageScript{"hands a conversation with the assistant to a person", "handoff"}},
 	{src: "/account.js", PageScript: PageScript{"a member's passkey sign-in and account", "site.members"}},
-	{body: boxJS, PageScript: PageScript{"locks what somebody writes or books in their browser and sends it to the letterbox", "a web app that is online, or tried on its owner's computer"}},
+	{src: js.First.Path, PageScript: PageScript{"counts a visit without keeping anything in the browser, and asks the letterbox how it is", "a web app that is online, or tried on its owner's computer"}},
+	{src: js.Write.Path, PageScript: PageScript{"locks what somebody writes or books in their browser and sends it to the letterbox", "a page of such a web app that somebody writes on"}},
+	{src: js.ForPart["people"].Path, PageScript: PageScript{"signs somebody in with their device, and shows what people with an account share", "a web app with accounts"}},
+	{src: js.ForPart["side"].Path, PageScript: PageScript{"shows one of two versions of a part of the page", "a trial, or a part that only some visitors are shown"}},
+	{src: js.ForPart["letters"].Path, PageScript: PageScript{"locks and sends files, comments and reviews, and opens an answer", "a page that takes one of them"}},
+	{src: js.ForPart["ask"].Path, PageScript: PageScript{"asks the chatbot, and shows the sentences it picked from the pages", "a chatbot that a model answers"}},
+	{src: js.ForPart["money"].Path, PageScript: PageScript{"leads somebody to the payment company, and says when their time is held", "a service that asks for a deposit"}},
+	{src: js.ForPart["bell"].Path, PageScript: PageScript{"asks a device to be rung, when somebody presses the button", "reminders"}},
 	{body: frameSizerJS, PageScript: PageScript{"sizes each component's frame to what it holds", "site.scripts, on a page with a component"}},
 	{body: frameReportJS, PageScript: PageScript{"tells the page how tall a component is", "site.scripts, in a component's frame"}},
 }
