@@ -5724,7 +5724,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 			says += " What you changed and did not publish yet is kept: it is under Change it by hand, on top of the one you left."
 		}
 		if s.leadsNowhere() {
-			says += " The menu still has a page that this one has not: take it out under Menus."
+			says += " A link at the top or the bottom still opens a page that this one has not: take it out under Links at the top."
 		}
 		http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
 		return

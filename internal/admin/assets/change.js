@@ -72,10 +72,12 @@
   // tell says what happened, where it is seen and where it is heard. Over the
   // page, good news goes by itself: it stands beside Undo as well.
   var quiet = 0;
+  // saidThere is for what stands at the box it is about: seen there, and heard.
+  function saidThere() { said.classList.add("beside"); }
   function tell(words, bad) {
     said.textContent = words;
     said.classList.toggle("bad", !!bad);
-    said.classList.remove("gone");
+    said.classList.remove("gone", "beside");
     clearTimeout(quiet);
     if (alone && !bad) quiet = setTimeout(function () { said.classList.add("gone"); }, 7000);
     document.dispatchEvent(new CustomEvent("quilzo:told", { detail: bad ? "look" : "done" }));
@@ -554,6 +556,7 @@
       ask.why.hidden = false;
       qs[0].input.setAttribute("aria-invalid", "true");
       qs[0].input.focus();
+      saidThere();
     }
     if (next) {
       // What is asked next is what comes after this on the page.
@@ -1044,9 +1047,9 @@
     heading.textContent = bar ? "This is on every page" : own ? "This is a form" : words ? "This is kept somewhere else" : "This is the page itself";
     show(
       el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
-        : own ? "What it asks, and what it says, is kept with your forms."
+        : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
         : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
-      own && !alone ? el("p", {}, el("a", { "class": "btn btn-tonal", href: "/forms", text: "Open your forms" })) : null,
+      own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
       alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });
   }
@@ -1840,6 +1843,7 @@
     if (to && !to.parentNode.hidden) input = to;
     at.textContent = why;
     at.hidden = !why;
+    if (why && input.checkVisibility()) saidThere();
     if (why) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
     var go = at.parentNode.querySelector(".change-let-go"), can = why && k in waiting && waiting[k].refused !== undefined;
     if (go) go.remove();

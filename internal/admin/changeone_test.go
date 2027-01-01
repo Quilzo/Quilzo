@@ -146,6 +146,33 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	}
 }
 
+// How much is left to fill in is the same number, seen from any page.
+func TestEachThingIsCountedOnceAcrossThePages(t *testing.T) {
+	srv, _ := bakery(t)
+	pages, all := draftPages(t, srv), map[string]bool{}
+	for _, body := range pages {
+		for _, b := range section.Unfilled(body) {
+			all[srv.oneAsk(b.What)] = true
+		}
+	}
+	for page := range pages {
+		here := map[string]bool{}
+		for _, b := range section.Unfilled(pages[page]) {
+			here[srv.oneAsk(b.What)] = true
+		}
+		st, n := changeStateNow(t, srv, page), len(here)
+		for i, w := range st.Waits {
+			n += w.N
+			if w.Page == "index" && i > 0 {
+				t.Errorf("from %s the first page is not the first to go on with", page)
+			}
+		}
+		if n != len(all) {
+			t.Errorf("from %s there are %d things to fill in, and there are %d", page, n, len(all))
+		}
+	}
+}
+
 // The opening hours are one question. Three days fill the table, and the
 // sentence on the first page says the same as the table for as long as nobody
 // writes another.
