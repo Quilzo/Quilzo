@@ -32,7 +32,7 @@
 <p class="hint">Then {{or .Name "nobody"}} is not asked how it was.</p>{{end}}
 {{if not .Cancelled}}{{if not .Past}}<details><summary>Cancel<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="{{.ID}}">
-<p><label><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
+<p><label class="check"><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
 <button type="submit" class="btn-danger">Cancel this booking</button></form>
 {{if .DepositPaid}}<p class="hint">Their deposit is paid. Cancelled by you, it goes back to them: do that at your payment company.</p>{{end}}
 <p class="hint">{{if not .Email}}Tell {{or .Name "them"}} yourself: there is no email address to write to.{{else if $.Told}}{{.Name}} is told by letter.{{else}}Tell {{.Name}} yourself: nothing is sent to the person who booked. <a href="/letters">Letters</a> can do it for you.{{end}}</p></details>{{end}}{{end}}</td>{{end}}
@@ -96,7 +96,7 @@
 <input id="block-from" name="from" type="time" value="{{.From}}"{{template "bad-box" (.At "block-from")}}>
 <label for="block-to">To</label>{{template "kit-field-error" (.At "block-to")}}
 <input id="block-to" name="to" type="time" value="{{.To}}"{{template "bad-box" (.At "block-to")}}>
-<p><label><input type="checkbox" name="all" value="1"{{if .All}} checked{{end}}> The whole day</label></p>
+<p><label class="check"><input type="checkbox" name="all" value="1"{{if .All}} checked{{end}}> The whole day</label></p>
 <label for="block-why">Why, for you to remember</label>{{template "kit-field-error" (.At "block-why")}}
 <input id="block-why" name="why" value="{{.Why}}" maxlength="200" autocomplete="off"{{template "bad-box" (.At "block-why")}}>
 <div class="auto-controls"><button type="submit">Block it</button></div>
@@ -123,9 +123,32 @@
 <p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
 <fieldset><legend>Hours each week</legend>
 <p class="hint">{{if and $.FromFound (not alone)}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
-{{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<label for="bk-week-{{.Key}}">{{.Label}}</label>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}>
+{{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<div class="week-day"><label for="bk-week-{{.Key}}">{{.Label}}</label><div>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}></div></div>
 {{end}}</fieldset>
-<label for="bk-closed">Also closed on</label>{{template "kit-field-error" (.At "bk-closed")}}
+{{if not alone}}{{template "bookings-rest" $}}{{end}}
+<h3>Services</h3>
+<p class="hint">What people can book. A title and the minutes it takes are enough, in fives: 45, not 47. A price is shown{{if or (not alone) $.Deposits}}, and a deposit is asked for when somebody books{{end}}. A service left empty is ignored.</p>
+{{range $i, $s := .Services}}{{if not (and alone ($.Form.Last $i))}}<fieldset class="service-fields"><legend>{{if $s.Title}}{{$s.Title}}{{else}}A new service{{end}}</legend>
+<div class="service-grid">
+{{$bad := $.Form.OfService "title" $i}}<p><label for="svc-title-{{$i}}">Title</label>{{template "box-says" $bad}}<input id="svc-title-{{$i}}" name="svc_title" value="{{$s.Title}}" maxlength="80" placeholder="Haircut"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "minutes" $i}}<p><label for="svc-minutes-{{$i}}">Minutes</label>{{template "box-says" $bad}}<input id="svc-minutes-{{$i}}" name="svc_minutes" type="number" min="5" max="480" step="5" value="{{$s.Minutes}}"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "buffer" $i}}<p><label for="svc-buffer-{{$i}}">{{if alone}}Minutes free afterwards{{else}}Then leave, in minutes{{end}}</label>{{template "box-says" $bad}}<input id="svc-buffer-{{$i}}" name="svc_buffer" type="number" min="0" max="240" step="5" value="{{$s.Buffer}}"{{template "bad-box" $bad}}></p>
+{{$bad = $.Form.OfService "price" $i}}<p><label for="svc-price-{{$i}}">Price</label>{{template "box-says" $bad}}<input id="svc-price-{{$i}}" name="svc_price" value="{{$s.Price}}" maxlength="40" placeholder="£30"{{template "bad-box" $bad}}></p>
+{{if or (not alone) $.Deposits}}{{$bad = $.Form.OfService "deposit" $i}}<p><label for="svc-deposit-{{$i}}">Deposit</label>{{template "box-says" $bad}}<input id="svc-deposit-{{$i}}" name="svc_deposit" value="{{$s.Deposit}}" inputmode="decimal" maxlength="16" placeholder="None"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_deposit" value="{{$s.Deposit}}">{{end}}
+{{if or (not alone) (($.Form.OfService "name" $i).Message)}}{{$bad = $.Form.OfService "name" $i}}<p><label for="svc-name-{{$i}}">Short name, for links</label>{{template "box-says" $bad}}<input id="svc-name-{{$i}}" name="svc_name" value="{{$s.Name}}" maxlength="40" placeholder="Made from the title"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_name" value="{{$s.Name}}">{{end}}
+{{$bad = $.Form.OfService "about" $i}}<p class="service-about"><label for="svc-about-{{$i}}">About</label>{{template "box-says" $bad}}<input id="svc-about-{{$i}}" name="svc_about" value="{{$s.About}}" maxlength="300"{{template "bad-box" $bad}}></p>
+</div></fieldset>{{end}}
+{{end}}
+{{if alone}}{{if not (or (eq .Notice "" "0") (.At "bk-notice").Message)}}<p class="hint">Nobody can book less than {{if eq .Notice "1"}}an hour{{else}}{{.Notice}} hours{{end}} before. You can change that under More.</p>{{end}}
+<details class="pages-more"{{if .FaultIn "bk-closed" "bk-at-once" "bk-notice" "bk-ahead" "bk-keep" "bk-currency" "bk-terms"}} open{{end}}><summary>More: days you are closed, how many at once, how long before<span class="chev">{{icon "expand_more"}}</span></summary>
+<div class="param-form">{{template "bookings-rest" $}}</div></details>{{end}}
+<div class="auto-controls"><button type="submit">Save</button></div>
+</form>{{end}}
+<p class="hint">One calendar: every service shares the same hours, and is booked at the same times.</p>
+</section>{{end}}{{end}}
+
+{{/* What is set once and seldom changed. */}}
+{{define "bookings-rest"}}{{with .Form}}<label for="bk-closed">Also closed on</label>{{template "kit-field-error" (.At "bk-closed")}}
 <textarea id="bk-closed" name="closed" rows="3" placeholder="2026-12-25"{{template "bad-box" (.At "bk-closed")}}>{{.Closed}}</textarea>
 <p class="hint">One date a line, such as 2026-12-25.{{if not alone}} The days that are different under <a href="/found">Get found</a> hold here already: a day closed there cannot be booked.{{end}}</p>
 <label for="bk-at-once">How many at once</label>{{template "kit-field-error" (.At "bk-at-once")}}<input id="bk-at-once" name="at_once" type="number" min="1" max="50" value="{{.AtOnce}}"{{template "bad-box" (.At "bk-at-once")}}>
@@ -139,21 +162,4 @@
 <label for="bk-currency">Deposits are in</label>{{template "kit-field-error" (.At "bk-currency")}}<input id="bk-currency" name="currency" value="{{.Currency}}" maxlength="3" autocapitalize="characters"{{template "bad-box" (.At "bk-currency")}}>
 <label for="bk-terms">When a deposit comes back</label>{{template "kit-field-error" (.At "bk-terms")}}<input id="bk-terms" name="deposit_terms" value="{{.Terms}}" maxlength="200" placeholder="It comes back if you cancel a day before."{{template "bad-box" (.At "bk-terms")}}>
 <p class="hint">Said to everybody before they pay. The law where you are may give them more than this.</p>
-{{else}}<input type="hidden" name="currency" value="{{.Currency}}"><input type="hidden" name="deposit_terms" value="{{.Terms}}">{{end}}
-<h3>Services</h3>
-<p class="hint">What people can book. A title and the minutes it takes are enough, in fives: 45, not 47. A price is shown{{if or (not alone) $.Deposits}}, and a deposit is asked for when somebody books{{end}}. A service left empty is ignored.</p>
-{{range $i, $s := .Services}}<fieldset class="service-fields"><legend>{{if $s.Title}}{{$s.Title}}{{else}}A new service{{end}}</legend>
-<div class="service-grid">
-{{$bad := $.Form.OfService "title" $i}}<p><label for="svc-title-{{$i}}">Title</label>{{template "box-says" $bad}}<input id="svc-title-{{$i}}" name="svc_title" value="{{$s.Title}}" maxlength="80" placeholder="Haircut"{{template "bad-box" $bad}}></p>
-{{$bad = $.Form.OfService "minutes" $i}}<p><label for="svc-minutes-{{$i}}">Minutes</label>{{template "box-says" $bad}}<input id="svc-minutes-{{$i}}" name="svc_minutes" type="number" min="5" max="480" step="5" value="{{$s.Minutes}}"{{template "bad-box" $bad}}></p>
-{{$bad = $.Form.OfService "buffer" $i}}<p><label for="svc-buffer-{{$i}}">Then leave, in minutes</label>{{template "box-says" $bad}}<input id="svc-buffer-{{$i}}" name="svc_buffer" type="number" min="0" max="240" step="5" value="{{$s.Buffer}}"{{template "bad-box" $bad}}></p>
-{{$bad = $.Form.OfService "price" $i}}<p><label for="svc-price-{{$i}}">Price</label>{{template "box-says" $bad}}<input id="svc-price-{{$i}}" name="svc_price" value="{{$s.Price}}" maxlength="40" placeholder="£30"{{template "bad-box" $bad}}></p>
-{{if or (not alone) $.Deposits}}{{$bad = $.Form.OfService "deposit" $i}}<p><label for="svc-deposit-{{$i}}">Deposit</label>{{template "box-says" $bad}}<input id="svc-deposit-{{$i}}" name="svc_deposit" value="{{$s.Deposit}}" inputmode="decimal" maxlength="16" placeholder="None"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_deposit" value="{{$s.Deposit}}">{{end}}
-{{if or (not alone) (($.Form.OfService "name" $i).Message)}}{{$bad = $.Form.OfService "name" $i}}<p><label for="svc-name-{{$i}}">Short name, for links</label>{{template "box-says" $bad}}<input id="svc-name-{{$i}}" name="svc_name" value="{{$s.Name}}" maxlength="40" placeholder="Made from the title"{{template "bad-box" $bad}}></p>{{else}}<input type="hidden" name="svc_name" value="{{$s.Name}}">{{end}}
-{{$bad = $.Form.OfService "about" $i}}<p class="service-about"><label for="svc-about-{{$i}}">About</label>{{template "box-says" $bad}}<input id="svc-about-{{$i}}" name="svc_about" value="{{$s.About}}" maxlength="300"{{template "bad-box" $bad}}></p>
-</div></fieldset>
-{{end}}
-<div class="auto-controls"><button type="submit">Save</button></div>
-</form>{{end}}
-<p class="hint">One calendar: every service shares the same hours, and is booked at the same times.</p>
-</section>{{end}}{{end}}
+{{else}}<input type="hidden" name="currency" value="{{.Currency}}"><input type="hidden" name="deposit_terms" value="{{.Terms}}">{{end}}{{end}}{{end}}

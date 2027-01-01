@@ -254,7 +254,12 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
-	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), "Saved."))
+	saved := "Saved."
+	if s.Desk != nil && s.onlineAt() != "" {
+		// No publishing comes of it, and only publishing sends by itself.
+		saved += " People online see it once you send the changes, under Put it online."
+	}
+	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), saved))
 }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {

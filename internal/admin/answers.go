@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -133,8 +134,9 @@ type wish struct {
 	// Asks is the whole of it in one sentence, Then what a yes does, and Look
 	// the screen that shows what it is about.
 	Asks, Then, Look string
-	// Ends is that a yes takes something away.
-	Ends bool
+	// Ends is that a yes takes something away, and Sees that it begins on that
+	// screen: the first time, a name is chosen there.
+	Ends, Sees bool
 }
 
 // answersScreens are the screens a press in the card may come back to.
@@ -190,6 +192,16 @@ func (s *Server) onlineAt() string {
 		return ""
 	}
 	return now.Site
+}
+
+// pastedKey is whether Cloudflare was connected with a key that somebody made
+// there, and not by signing in.
+func (s *Server) pastedKey() bool {
+	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
+		return false
+	}
+	now, err := s.PagesOnline.Now()
+	return err == nil && now.Pasted
 }
 
 // answersOnline is whether a letterbox is online, for what is said after
@@ -293,7 +305,11 @@ func (s *Server) wishes() []wish {
 			who = "A command"
 		}
 		a.Why = plaintext.Clip(strings.Join(strings.Fields(plaintext.Clean(a.Why)), " "), maxWishWhy, "…")
-		out = append(out, wish{Wish: a, Asks: sentenceCase(who) + " " + says.asks, Then: says.then, Look: says.look, Ends: says.ends})
+		w := wish{Wish: a, Asks: sentenceCase(who) + " " + says.asks, Then: says.then, Look: says.look, Ends: says.ends}
+		if a.Do == "put" && s.onlineAt() == "" {
+			w.Sees, w.Then = true, "Look at what goes there, choose its name, and press Put it online."
+		}
+		out = append(out, w)
 	}
 	return out
 }
@@ -587,7 +603,12 @@ func (s *Server) answersDo(p principal, v url.Values) (said string, err error) {
 	case do == "renew" && on.Renew != nil:
 		return "There is a new lock. What people send from now on is locked with it, and older messages still open.", on.Renew(false, by)
 	case do == "stolen" && on.Renew != nil:
-		return "The locks are changed. Now make a new key at Cloudflare and delete the old one there: with the old one, whoever has the computer could still change your pages.", on.Renew(true, by)
+		// The same words as on the screen (pagesonline.html, pages-old-way).
+		now := "Now open your profile at Cloudflare, find Quilzo among the apps you allowed, and take it away. Then connect here again. Until you do,"
+		if s.pastedKey() {
+			now = "Now make a new key at Cloudflare and delete the old one there. Then disconnect here, and connect with the new one. With the old one,"
+		}
+		return "The locks are changed. " + now + " whoever has the computer could still change your pages.", on.Renew(true, by)
 	case do == "hours" && on.Hours != nil:
 		keep := v.Get("keep") != "copy"
 		said := "The hours that are online stay."
@@ -621,8 +642,9 @@ func (s *Server) answersDo(p principal, v url.Values) (said string, err error) {
 
 // reach is how somebody is reached where a form or a booking cannot be taken.
 type reach struct {
-	// Can is that it can be written down here.
-	Can          bool
+	// Can is that it can be written down here, and Set that something about
+	// the business is.
+	Can, Set     bool
 	Phone, Email string
 }
 
@@ -634,7 +656,7 @@ func (s *Server) reached() reach {
 		return reach{}
 	}
 	now, err := s.Found.Look()
-	return reach{Can: err == nil && now.Broken == "", Phone: now.Texts["phone"], Email: now.Texts["email"]}
+	return reach{Can: err == nil && now.Broken == "", Set: now.Set, Phone: now.Texts["phone"], Email: now.Texts["email"]}
 }
 
 // takesAnswers is whether people can write or book in what was made here.
@@ -652,13 +674,20 @@ func (s *Server) takesAnswers() bool {
 }
 
 func (s *Server) keepReach(p principal, phone, email string) (string, error) {
-	if !s.reached().Can {
+	is := s.reached()
+	if !is.Can {
 		return "", errors.New("that could not be written down here")
 	}
 	if phone == "" && email == "" {
 		return "", errors.New("write a telephone number or an email address")
 	}
-	if err := s.Found.Save(map[string]string{"phone": phone, "email": email}, p.actor()); err != nil {
+	pieces := map[string]string{"phone": phone, "email": email}
+	if !is.Set {
+		// The first thing that is written down of a business needs this too.
+		// Without an address it says nothing to anybody, and Be found asks it.
+		pieces["reach"] = business.Visit
+	}
+	if err := s.Found.Save(pieces, p.actor()); err != nil {
 		return "", err
 	}
 	return "Saved. It is online once you send your web app the next time.", nil

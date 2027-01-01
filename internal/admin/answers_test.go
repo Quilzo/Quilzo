@@ -186,8 +186,10 @@ func TestTheCardSaysHowItStandsOnEveryScreen(t *testing.T) {
 	each("junk", "14 could not be read, and are probably junk.", "3 messages were too old before this computer was on.")
 	box.is(func(n *AnswersNow) { n.Problem = "Your letterbox did not answer." })
 	each("no answer", "Your letterbox did not answer.", "Last looked at ", "What came before is here", "Look now")
-	box.is(func(n *AnswersNow) { n.Problem, n.Full = "", true })
-	each("full", "the letterbox takes nothing more", "It takes something again at ")
+	box.is(func(n *AnswersNow) { n.Problem, n.Full = "The free allowance for today is used up.", true })
+	each("full", "the letterbox takes nothing more", "It takes something again at ", "!waits online, locked")
+	b.page(t, "/analytics", "Until then no visits are counted either.", "!Counting stopped")
+	box.is(func(n *AnswersNow) { n.Problem = "" })
 	december := func(day int) time.Time { return time.Date(2026, time.December, day, 12, 0, 0, 0, time.Local) }
 	box.is(func(n *AnswersNow) { n.Full, n.Missing = false, [2]time.Time{december(3), december(10)} })
 	each("a gap", "Messages between 3 and 10 December are in neither.")
@@ -519,7 +521,7 @@ func TestEveryPressAboutWhatPeopleSend(t *testing.T) {
 		{url.Values{"do": {"clear"}, "number": {a, c, "../../etc"}}, "clear " + a + " " + c, "2 bookings are cleared.", false},
 		{url.Values{"do": {"clear"}, "number": {"nonsense"}}, "", "Tick the ones to clear first", false},
 		{url.Values{"do": {"renew"}}, "renew false", "There is a new lock", false},
-		{url.Values{"do": {"stolen"}}, "renew true", "make a new key at Cloudflare", false},
+		{url.Values{"do": {"stolen"}}, "renew true", "find Quilzo among the apps you allowed", false},
 		{url.Values{"do": {"hours"}, "keep": {"online"}}, "hours true", "The hours that are online stay", false},
 		{url.Values{"do": {"hours"}, "keep": {"copy"}}, "hours false", "The hours of the copy", false},
 		{url.Values{"do": {"yes"}, "id": {"w1"}}, "answer w1 true", "Yes.", false},
@@ -564,6 +566,44 @@ func TestAWishWaitsForAPress(t *testing.T) {
 		}
 	}
 	b.page(t, "/settings", "!asks to put")
+
+	// The first time a name is chosen, so it begins on the screen for that.
+	box.wishes = box.wishes[:1]
+	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{Connected: true}, nil }
+	if body := b.page(t, "/build", "Claude asks to put this online.", "press Put it online"); strings.Contains(body, `name="do" value="yes"`) || !strings.Contains(body, `name="do" value="no"`) {
+		t.Error("a yes is offered for what a yes cannot do")
+	}
+}
+
+// A setting changes no page that is published, so nobody online sees it until
+// it is sent, and that is said.
+func TestASettingIsNotOnlineYet(t *testing.T) {
+	srv, b, _ := customers(t)
+	withSettings(t, srv, nil)
+	save := func() string {
+		w := b.do(http.MethodPost, "/settings/save", url.Values{"key": {"site.name"}, "value": {"Lake Bakery"}})
+		at, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return at
+	}
+	if at := save(); !strings.Contains(at, "Saved. People online see it once you send the changes") {
+		t.Errorf("it says %q", at)
+	}
+	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{}, nil }
+	if at := save(); !strings.Contains(at, "Saved.") || strings.Contains(at, "online") {
+		t.Errorf("with nothing online, it says %q", at)
+	}
+}
+
+// Somebody who connected with a key has that to end, and nothing they allowed.
+func TestChangedLocksSayWhatIsLeft(t *testing.T) {
+	srv, b, _ := customers(t)
+	srv.PagesOnline.Now = func() (PagesNow, error) {
+		return PagesNow{Connected: true, Pasted: true, Site: "https://bakery.example.workers.dev"}, nil
+	}
+	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"stolen"}, "to": {"online"}})
+	if at, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(at, "make a new key at Cloudflare and delete the old one there") || strings.Contains(at, "allowed") {
+		t.Errorf("it says %q", at)
+	}
 }
 
 // On a desk whose letterbox counts, Visitors says what was counted there and
@@ -589,6 +629,9 @@ func TestVisitorsSaysWhatWasCounted(t *testing.T) {
 	b.page(t, "/analytics?days=30", "<dt>Messages</dt><dd>2</dd>")
 	box.is(func(n *AnswersNow) { n.Counting = false })
 	b.page(t, "/analytics", "Counting stopped for today.")
+	box.is(func(n *AnswersNow) { n.Problem = "The letterbox was not reached." })
+	b.page(t, "/analytics", "The letterbox was not reached.", "!Counting stopped")
+	box.is(func(n *AnswersNow) { n.Problem = "" })
 	box.is(func(n *AnswersNow) {
 		n.CountedUntil = time.Date(time.Now().Year(), time.Now().Month(), time.Now().Day(), 16, 20, 0, 0, time.Local)
 	})

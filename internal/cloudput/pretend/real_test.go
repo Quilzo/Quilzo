@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/cloudput"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 	"github.com/quilzo/quilzo/internal/letterbox"
 	"github.com/quilzo/quilzo/internal/letterbox/js"
@@ -34,26 +36,69 @@ import (
 // it and of the real program, in Cloudflare's own runtime, and both have to
 // answer alike. QZ_WORKERD says where that runtime is.
 
-// theReal starts the real letterbox and answers with its address.
+// theReal starts the real letterbox and answers with its address. What it
+// starts is what Cloudflare is sent, in the words it is sent with: what is not
+// switched on there is not switched on here.
 func theReal(t *testing.T, k *letterbox.Keys) string {
 	t.Helper()
 	runtime := os.Getenv("QZ_WORKERD")
 	if runtime == "" {
 		t.Skip("QZ_WORKERD does not say where Cloudflare's runtime is")
 	}
-	dir := t.TempDir()
+	sky := pretend.New(t)
+	sky.Home = "mine"
+	c, err := cloudput.With(sky.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Client = &http.Client{Transport: sky}
 	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	for name, text := range map[string]string{"box.js": js.Box, "times.js": js.Times, "box.capnp": `using Workerd = import "/workerd/workerd.capnp";
+	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: pub, Main: js.Box, Times: js.Times},
+		func(string, int64, int64) {}); err != nil {
+		t.Fatal(err)
+	}
+	sent := sky.Scripts["bakery-letterbox"].Programs[0]
+	var as struct {
+		Main     string   `json:"main_module"`
+		Date     string   `json:"compatibility_date"`
+		Flags    []string `json:"compatibility_flags"`
+		Bindings []struct {
+			Name, Text string
+			Class      string `json:"class_name"`
+		}
+	}
+	if err := json.Unmarshal(sent.Metadata, &as); err != nil {
+		t.Fatal(err)
+	}
+	// The one that is run comes first.
+	const module = "(name = %[1]q, esModule = embed %[1]q)"
+	modules := []string{fmt.Sprintf(module, as.Main)}
+	for name := range sent.Modules {
+		if name != as.Main {
+			modules = append(modules, fmt.Sprintf(module, name))
+		}
+	}
+	var bindings []string
+	for _, b := range as.Bindings {
+		if b.Class != "" {
+			bindings = append(bindings, fmt.Sprintf("(name = %q, durableObjectNamespace = %q)", b.Name, b.Class))
+			continue
+		}
+		bindings = append(bindings, fmt.Sprintf("(name = %q, text = %q)", b.Name, b.Text))
+	}
+	dir := t.TempDir()
+	files := maps.Clone(sent.Modules)
+	files["box.capnp"] = `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [(name = "box", worker = .box), (name = "disk", disk = (path = "` + filepath.ToSlash(dir) + `/disk", writable = true))],
   sockets = [(name = "http", address = "127.0.0.1:0", http = (forwardedProtoHeader = "x-forwarded-proto"), service = "box")]);
-const box :Workerd.Worker = (compatibilityDate = "2026-12-01",
-  modules = [(name = "box.js", esModule = embed "box.js"), (name = "times.js", esModule = embed "times.js")],
-  bindings = [(name = "BOX", durableObjectNamespace = "Letterbox"), (name = "APP", text = "` + k.App + `"),
-    (name = "PC", text = "` + base64.StdEncoding.EncodeToString(pub) + `"), (name = "PLACE", text = "")],
+const box :Workerd.Worker = (compatibilityDate = "` + as.Date + `", compatibilityFlags = ["` + strings.Join(as.Flags, `", "`) + `"],
+  modules = [` + strings.Join(modules, ", ") + `],
+  bindings = [` + strings.Join(bindings, ", ") + `],
   durableObjectNamespaces = [(className = "Letterbox", uniqueKey = "letterbox", enableSql = true)],
   durableObjectStorage = (localDisk = "disk"));
-`} {
+`
+	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -277,6 +322,9 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.page("cancelling again", "/1/cancel", "10.0.0.3", line{"number": first, "code": code}, nil)
 	a.page("cancelling another's", "/1/cancel", "10.0.0.3", line{"number": first, "code": "x"}, nil)
 	a.pc("what is new", line{"since": all}, nil)
+	// The booking comes with its letter, though it was changed after that.
+	a.pc("a letter whose booking is newer", line{"since": number(a.pc("the first two", line{"since": 0, "max": 3000}, nil), "last"), "max": 5000}, nil)
+	a.pc("a number there never was", line{"since": time.Now().Add(time.Hour).UnixMilli()}, nil)
 
 	date := time.Unix(day, 0).Add(14 * time.Hour).UTC().Format("20060102")
 	own := letterbox.Own{Number: date + "-aaaaaaaaaaaa", ID: id(200), Service: "cut", Start: day + 14*3600, Minutes: 45, Until: day + 15*3600, Key: 1, Len: 1110}

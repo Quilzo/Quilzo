@@ -102,7 +102,10 @@ const (
 
 // Now is the moment Upcoming and Past compare with, on the site's clock
 // (site.timezone), as YYYY-MM-DDTHH:MM. A variable so a test can fix it.
-var Now = func() string { return time.Now().In(zone()).Format("2006-01-02T15:04") }
+var Now = func() string { return At(time.Now()) }
+
+// At is another moment as Now says it.
+func At(t time.Time) string { return t.In(zone()).Format("2006-01-02T15:04") }
 
 var (
 	zoneMu  sync.RWMutex
@@ -213,6 +216,9 @@ type Listing struct {
 	// the rows it shows. See agg.go for why this is a closed set of named
 	// operations rather than anything that could be called a formula.
 	Agg []Agg `json:"agg,omitempty"`
+	// Clock is the moment Upcoming and Past compare with when this is read,
+	// as Now says it. Empty is now.
+	Clock string `json:"-"`
 }
 
 // Set is every listing a site has.
@@ -498,8 +504,8 @@ func (l *Listing) query(args map[string]string) (collection.Query, bool, error) 
 		Equals: map[string]any{}, Contains: map[string]string{},
 		Sort: l.Sort, Descending: l.Descending,
 	}
-	now := ""
-	if l.Timed() {
+	now := l.Clock
+	if now == "" && l.Timed() {
 		now = Now()
 	}
 	for _, c := range l.Where {

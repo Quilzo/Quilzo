@@ -34,7 +34,7 @@
   <input id="q" name="q" value="{{.Query}}" size="32"></span>
   <button type="submit" class="btn-tonal">Find</button>
 </form>
-<h2>Your forms</h2>
+<div data-fresh id="your-forms"><h2>Your forms</h2>
 <ul class="desk-list">
   {{range .Forms}}{{if not .Gone}}<li>
     <div><strong>{{.Title}}</strong> {{if .Closed}}<span class="tag tag-warn">takes no messages</span>{{end}}
@@ -43,7 +43,7 @@
       <form method="post" action="/forms/close"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">{{if .Closed}}Take messages again{{else}}Take no more messages{{end}}<span class="visually-hidden">: {{.Title}}</span></button></form>
       {{if .Count}}<form method="post" action="/forms/export"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">Download them<span class="visually-hidden">: {{.Title}}</span></button></form>{{end}}
     </div></li>{{end}}{{end}}
-</ul>
+</ul></div>
 {{end}}
 <details class="pages-more"{{if not .Forms}} open{{end}}><summary>{{if .Forms}}Make a form, or add a question to one{{else}}Make a form{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/forms/save" class="param-form" id="make">

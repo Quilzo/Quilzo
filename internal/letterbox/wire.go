@@ -482,6 +482,8 @@ func readLetter(d *json.Decoder) (Letter, error) {
 const (
 	timeFrom = 1_577_836_800_000
 	timeTo   = 7_258_118_400_000
+	// aheadMost is how far its numbers may be ahead of its clock: a day.
+	aheadMost = 24 * 60 * 60 * 1000
 )
 
 func isTime(ms int64) bool { return ms >= timeFrom && ms < timeTo }
@@ -497,19 +499,23 @@ func (g *Got) sane(since int64) bool {
 			return false
 		}
 	}
-	// More without a step further would be asked for without an end.
-	return g.V >= 1 && isTime(g.Now) && reID.MatchString(g.Self) && g.Last < timeTo && len(g.Setup) <= mostSetup &&
+	// Last is a time there. Were one of next year believed and kept, nothing that
+	// is sent before then would ever be fetched. More without a step further
+	// would be asked for without an end.
+	return g.V >= 1 && isTime(g.Now) && reID.MatchString(g.Self) && g.Last <= max(since, g.Now+aheadMost) && len(g.Setup) <= mostSetup &&
 		(!g.More || g.Last > since)
 }
 
 // ordered says whether the letters and the bookings are what they can be, and
-// belong together.
+// belong together. A booking comes with its letter as it is now: when it was
+// changed after this answer's last, its number is beyond that, and it comes
+// again in its turn.
 func (g *Got) ordered(since int64) bool {
 	before, ids := since, map[string]bool{}
 	byNumber := make(map[string]*Booked, len(g.Books))
 	for i := range g.Books {
 		b := &g.Books[i]
-		if !b.sane() || b.N > g.Last || byNumber[b.Number] != nil {
+		if !b.sane() || byNumber[b.Number] != nil {
 			return false
 		}
 		byNumber[b.Number] = b
@@ -545,7 +551,7 @@ func (l Letter) sane() bool {
 
 func (b Booked) sane() bool {
 	flag := func(n int) bool { return n == 0 || n == 1 }
-	return isBooking(b.Number, b.Start) && reID.MatchString(b.ID) && b.N > 0 && isLong(b.Start, b.Minutes, b.Until) &&
+	return isBooking(b.Number, b.Start) && reID.MatchString(b.ID) && b.N > 0 && b.N < timeTo && isLong(b.Start, b.Minutes, b.Until) &&
 		flag(b.Blocked) && flag(b.Own) && (b.By == "" || b.By == "visitor" || b.By == "site") &&
 		(reService.MatchString(b.Service) || b.Service == "" && b.Blocked == 1) &&
 		(reHash.MatchString(b.Code) || b.Code == "" && b.Own == 1) && (b.Gone == 0 || isTime(b.Gone))

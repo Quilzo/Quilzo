@@ -33,6 +33,7 @@ const (
 	mostAsked     = 600_000 // of this computer's
 	mostSent      = 256 << 10
 	mostRows      = 250 // of one answer to this computer
+	mostCounts    = 5000
 	bookingMost   = 8<<10 + 86
 	dayMS         = 24 * 60 * 60 * 1000
 	keptFetched   = 14 * dayMS
@@ -678,8 +679,11 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 			books = append(books, x)
 		}
 	}
+	// What was counted takes its rows from the same allowance.
+	seen := b.counts(q.SeenFrom)
+	counted := min(len(seen), mostRows-50)
 	for i, r := range all {
-		if i == mostRows || r.letter != nil && len(letters) > 0 && size+r.letter.Len > most {
+		if counted+i == mostRows || r.letter != nil && len(letters) > 0 && size+r.letter.Len > most {
 			more, last = true, all[i-1].n
 			break
 		}
@@ -703,20 +707,11 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 			"start": orNull(l.Start), "code": code, "number": orNull(l.Number)})
 		sealed = append(sealed, l.Sealed...)
 	}
-	lines, seen := []any{}, []letterbox.Seen{}
+	lines := []any{}
 	for _, x := range books {
 		lines = append(lines, map[string]any{"number": x.Number, "id": x.ID, "n": min(x.N, last), "service": x.Service, "start": x.Start, "minutes": x.Minutes,
 			"until": x.Until, "code": x.Code, "blocked": x.Blocked, "own": x.Own, "by": orNull(x.By), "gone": orNull(x.Gone)})
 	}
-	for s, c := range b.Seen {
-		if q.SeenFrom != "" && s.Day >= q.SeenFrom {
-			s.C = c
-			seen = append(seen, s)
-		}
-	}
-	slices.SortFunc(seen, func(x, y letterbox.Seen) int {
-		return cmp.Or(cmp.Compare(x.Day, y.Day), cmp.Compare(x.What, y.What), cmp.Compare(x.Name, y.Name))
-	})
 	out := map[string]any{"v": js.Version, "now": now, "self": b.Self, "born": b.Born, "size": 4096 + size, "last": last, "more": more, "old": old,
 		"swept": b.Swept, "late": b.Late, "offer": 0, "hours": 0, "setup": "", "letters": rows, "books": lines, "erased": erased, "seen": seen}
 	if b.Offer != nil {
@@ -734,6 +729,29 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = w.Write(append(append(line, '\n'), sealed...))
+}
+
+// counts are the visits of whole days from a day on, the oldest first, as many
+// days as go in one answer.
+func (b *Box) counts(from string) []letterbox.Seen {
+	out := []letterbox.Seen{}
+	if from == "" {
+		return out
+	}
+	for s, c := range b.Seen {
+		if s.Day >= from {
+			s.C = c
+			out = append(out, s)
+		}
+	}
+	slices.SortFunc(out, func(x, y letterbox.Seen) int {
+		return cmp.Or(cmp.Compare(x.Day, y.Day), cmp.Compare(x.What, y.What), cmp.Compare(x.Name, y.Name))
+	})
+	if len(out) < mostCounts {
+		return out
+	}
+	cut := out[mostCounts-1].Day
+	return slices.DeleteFunc(out, func(s letterbox.Seen) bool { return s.Day >= cut })
 }
 
 // orNull is v, and nothing at all where it is empty, as a table has it.

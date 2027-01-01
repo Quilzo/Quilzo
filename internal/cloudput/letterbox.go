@@ -77,6 +77,11 @@ const (
 	boxChange = "v1"
 )
 
+// boxFlag gives the program the newer cryptography of Cloudflare's runtime.
+// Without it there is no ML-DSA there, and the letterbox would take nobody for
+// this computer (internal/letterbox/js/sign2.js).
+const boxFlag = "webcrypto_modern_algorithms"
+
 // metadata describes it to Cloudflare. change is the last change made to what
 // it keeps, "" for one that is new.
 func (b Box) metadata(change string) ([]byte, error) {
@@ -87,6 +92,7 @@ func (b Box) metadata(change string) ([]byte, error) {
 	m := struct {
 		Main       string      `json:"main_module"`
 		Date       string      `json:"compatibility_date"`
+		Flags      []string    `json:"compatibility_flags"`
 		Bindings   []any       `json:"bindings"`
 		Migrations *migrations `json:"migrations,omitempty"`
 		// They are on where nobody says so, and keep the addresses of whoever
@@ -95,7 +101,7 @@ func (b Box) metadata(change string) ([]byte, error) {
 			Enabled bool `json:"enabled"`
 		} `json:"observability"`
 		Tags []string `json:"tags"`
-	}{Main: "box.js", Date: "2026-12-01", Tags: []string{"quilzo", Tag(b.App)},
+	}{Main: "box.js", Date: "2026-12-01", Flags: []string{boxFlag}, Tags: []string{"quilzo", Tag(b.App)},
 		Bindings: []any{
 			binding{Type: "durable_object_namespace", Name: "BOX", Class: boxClass},
 			said{"plain_text", "APP", b.App},

@@ -138,15 +138,15 @@ func (l *boxLook) differs(got *letterbox.Got) (parts, error) {
 		return tell, err
 	}
 	offerSum, hoursSum := sumOf(offer), sumOf(hours)
-	newer := got.Hours > l.st.Hours.Rev
+	newer := got.Hours > l.st.Hours.Rev && !l.anew
 	change := func(had boxPart, there int64, sum string, over bool) bool {
 		return (had.Sum != sum || there < had.Rev) && (there <= had.Rev || over)
 	}
-	if change(l.st.Offer, got.Offer, offerSum, l.mine) {
+	if change(l.st.Offer, got.Offer, offerSum, l.mine || l.anew) {
 		offer.Rev = max(now.UnixMilli(), l.st.Offer.Rev+1, got.Offer+1)
 		tell.offer = offer
 	}
-	if !newer && change(l.st.Hours, got.Hours, hoursSum, false) {
+	if !newer && change(l.st.Hours, got.Hours, hoursSum, l.anew) {
 		hours.Rev = max(now.UnixMilli(), l.st.Hours.Rev+1, got.Hours+1)
 		tell.hours = hours
 	}

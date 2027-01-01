@@ -37,6 +37,13 @@ func TestTheFirstSetupGivesADaysNotice(t *testing.T) {
 	srv, b, _ := customers(t)
 	body := b.page(t, "/bookings", "Nobody can book with you yet", `name="notice" type="number" min="0" max="720" value="24"`, "!Deposits are in", "!under <a href=\"/found\"", "Not online yet: letters to people who wrote or booked and deposits for bookings.")
 	whole(t, body)
+	// What everybody has to say comes first, and the rest is folded away.
+	if hours, first, fold, rest := strings.Index(body, `id="bk-week-mon"`), strings.Index(body, `id="svc-title-0"`), strings.Index(body, "<summary>More: days you are closed"), strings.Index(body, `id="bk-closed"`); hours < 0 || first < hours || fold < first || rest < fold {
+		t.Errorf("the hours are at %d, the first service at %d, the fold at %d and what is in it at %d", hours, first, fold, rest)
+	}
+	if !strings.Contains(body, "Nobody can book less than 24 hours before.") {
+		t.Error("the notice is folded away, and nothing says it")
+	}
 	if strings.Contains(body, "svc-name-") {
 		t.Error("one person is asked for a short name for links")
 	}
@@ -54,6 +61,14 @@ func TestTheFirstSetupGivesADaysNotice(t *testing.T) {
 	w := b.do(http.MethodPost, "/bookings/act", url.Values{"do": {"setup"}, "zone": {"Mars/Base"}})
 	if strings.Contains(w.Body.String(), guess) {
 		t.Errorf("what somebody typed is replaced: %d", w.Code)
+	}
+	const open = `<details class="pages-more" open><summary>More: days`
+	if strings.Contains(w.Body.String(), open) {
+		t.Error("what is folded away is open, and nothing is wrong in it")
+	}
+	w = b.do(http.MethodPost, "/bookings/act", url.Values{"do": {"setup"}, "zone": {"UTC"}, "closed": {"at Christmas"}})
+	if body := w.Body.String(); !strings.Contains(body, open) || !strings.Contains(body, `id="bk-closed-error"`) {
+		t.Errorf("what is wrong is folded away: %d", w.Code)
 	}
 }
 
