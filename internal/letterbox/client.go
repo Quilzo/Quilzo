@@ -231,7 +231,7 @@ type refusal struct {
 
 // reCode finds that number: "error code: 1027", or on a page for people
 // "Error" and "1027" with what makes them look so between.
-var reCode = lazyre.New(`(?i)\berror(?:\s+code)?:?\s*(?:<[^<>]{0,300}>\s*){0,8}(1\d{3})\b`)
+var reCode = lazyre.New(`(?i)\berror(?:\s+code)?:?\s*(?:<[^<>]{0,100}>\s*){0,8}(1\d{3})\b`)
 
 func readRefusal(resp *http.Response) refusal {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))

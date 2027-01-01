@@ -54,6 +54,11 @@ func smallApp(t *testing.T) string {
 	seedPolicy(t, root, [2]string{"dana", "admin"}, [2]string{"sam", "admin"})
 	builtAndInstalled(t, root, feature.SiteBrief{Kind: "business", Name: "Sample", Description: "A small place by the lake", PagesOnly: true}, false)
 	publishNow(t, root)
+	// Its icon is a small picture, for a letter would be drawn anew in all
+	// sizes each time the pages are made, and that is most of the work.
+	if err := cmdConfig(root, []string{"set", "site.icon", addIcon(t, root, 64)}); err != nil {
+		t.Fatal(err)
+	}
 	if err := errors.Join(saveBookingSetup(root, allDay(), asAdmin("dana"), "test"), saveForms(root, &form.Set{Forms: []form.Form{contactForm()}})); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +90,7 @@ func (d boxDesk) from(app string) *boxDesk {
 	}
 	key := filepath.Join(dir, "k", "cloudflare.key")
 	cloudKeyFile = func() (string, error) { return key, nil }
-	d.sky, d.root, d.by = pretend.New(d.T), filepath.Join(dir, "st"), admin.Actor{Name: "me", Role: "admin"}
+	d.sky, d.root, d.by = pretend.New(d.T), filepath.Join(dir, "st"), admin.Actor{Name: "dana", Role: "admin"}
 	d.sky.Key = strings.Repeat("k", 40)
 	boxHTTP = &http.Client{Transport: d.sky}
 	d.again()
