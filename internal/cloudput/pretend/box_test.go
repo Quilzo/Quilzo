@@ -4,6 +4,7 @@
 package pretend_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -100,6 +101,33 @@ func TestThePretendLetterboxKeepsABookingWithItsLetter(t *testing.T) {
 	pass(13 * day)
 	if _, err := c.Call(t.Context(), letterbox.Ask{}); err != nil || len(b.Books)+len(b.Letters) != 0 {
 		t.Errorf("%d bookings and %d letters are left: %v", len(b.Books), len(b.Letters), err)
+	}
+}
+
+// After a flood the real one deletes so many letters at once, and the next an
+// hour later.
+func TestThePretendLetterboxForgetsHourByHour(t *testing.T) {
+	_, b, _, c, pass := aBox(t)
+	got, err := c.Call(t.Context(), letterbox.Ask{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range int64(4500) {
+		b.Letters = append(b.Letters, letterbox.Letter{N: got.Last - 4500 + i, ID: fmt.Sprintf("%032x", i), Kind: letterbox.KindForm})
+	}
+	ask := func(since int64, want int) {
+		t.Helper()
+		if _, err := c.Call(t.Context(), letterbox.Ask{Since: since}); err != nil || len(b.Letters) != want {
+			t.Errorf("%d letters are there, and not %d: %v", len(b.Letters), want, err)
+		}
+	}
+	ask(got.Last, 4500)
+	pass(14*day + time.Hour)
+	for _, want := range []int{2500, 500, 0} {
+		ask(got.Last, want)
+		pass(time.Minute)
+		ask(got.Last, want)
+		pass(time.Hour)
 	}
 }
 
