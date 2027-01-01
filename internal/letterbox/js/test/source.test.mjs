@@ -54,3 +54,7 @@ test("the letterbox holds no secret of the owner, and asks nobody anything", () 
   const imports = [...code(box).matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
   assert.deepEqual(imports, ["cloudflare:workers", "./times.js"]);
 });
+
+test("two brackets in a row are a blank somebody has to fill in, so a finished page has none", () => {
+  assert.ok(!page.includes("[["));
+});
