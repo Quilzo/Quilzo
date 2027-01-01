@@ -923,7 +923,7 @@ func TestAFullDisk(tt *testing.T) {
 	t.hand(web, "-Button", "-Name", "Publish")
 	t.until("the studio says it as well", 30*time.Second, func() bool {
 		s := t.hand(web, "-Read")
-		return strings.Contains(s, "There is not enough space on the disk.") || strings.Contains(s, "no room left")
+		return strings.Contains(s, "The disk of this computer is full, so this could not be finished.")
 	})
 	t.picture("full-2")
 	empty()
