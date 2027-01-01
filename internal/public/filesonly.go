@@ -454,6 +454,7 @@ func (st *Site) fileRoutes(pages map[string]any, src render.Sources) ([]route, e
 	}
 	if st.Letterbox != nil {
 		out = append(out, route{path: herePath, file: herePath[1:], required: true},
+			route{path: lockPath, file: lockPath[1:], required: true},
 			route{path: BookingPath, file: bookingPage + "/index.html", required: true})
 	}
 	return out, nil

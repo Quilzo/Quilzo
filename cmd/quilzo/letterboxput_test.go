@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -656,10 +657,10 @@ func TestANewLock(t *testing.T) {
 	}
 	now, err := loadBoxKeys(d.root, k.App)
 	d.is(err)
-	if now.Sign.Equal(before.Sign) || len(now.Letters) != 3 {
+	if bytes.Equal(listening(now), listening(before)) || len(now.Letters) != 3 {
 		t.Error("it listens to the key that was stolen")
 	}
-	if !d.sky.Box("my-shop-letterbox").PC.Equal(listening(now)) {
+	if !bytes.Equal(d.sky.Box("my-shop-letterbox").PC, listening(now)) {
 		t.Error("and was not told of the new one")
 	}
 	if set, err := loadBookingSetup(d.root); err != nil || set.Feed != "" {

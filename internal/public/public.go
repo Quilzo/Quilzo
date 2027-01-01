@@ -563,6 +563,7 @@ func (st *Site) Patterns() []Pattern {
 	}
 	if st.Letterbox != nil {
 		add("GET "+herePath, st.here)
+		add("GET "+lockPath, st.lock)
 		add(BookingPath, st.bookingHere)
 		if st.Letterbox.trial != nil {
 			st.trialPatterns(add)

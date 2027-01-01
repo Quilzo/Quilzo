@@ -5,8 +5,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -25,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
+	"github.com/quilzo/quilzo/internal/letterbox"
 	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
@@ -34,11 +33,15 @@ const letterboxAt = "https://sample-letterbox.example.workers.dev"
 
 func aLetterbox(t *testing.T) *public.Letterbox {
 	t.Helper()
-	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	k, err := letterbox.NewKeys("0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &public.Letterbox{At: letterboxAt, App: "0123456789abcdef", Key: 2, Pub: k.PublicKey().Bytes(),
+	_, pub, err := k.Public()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &public.Letterbox{At: letterboxAt, App: "0123456789abcdef", Key: 2, Pub: pub,
 		Shop: "Sample", Phone: "+977 1 5550100", Email: "hello@example.org"}
 }
 

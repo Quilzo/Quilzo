@@ -6,12 +6,9 @@ package letterbox
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -66,16 +63,24 @@ const farApart = 5 * time.Minute
 // Call asks once. Where the clocks are apart it asks once more by the clock
 // there, and answers ErrClock with the answer when they are far apart.
 //
-// What of Own and Erase is too much for one question goes before, in
-// questions of its own. Everything may be asked again that had no answer.
+// What of Own, Erase and Do is too much for one question goes before, in
+// questions of its own, and so do the words of the pages. Everything may be
+// asked again that had no answer.
 func (c *Client) Call(ctx context.Context, a Ask) (*Got, error) {
 	parts := a.parts()
+	var did []Did
 	for _, p := range parts[:len(parts)-1] {
-		if _, err := c.call(ctx, p); err != nil && !errors.As(err, new(ErrClock)) {
+		g, err := c.call(ctx, p)
+		if err != nil && !errors.As(err, new(ErrClock)) {
 			return nil, err
 		}
+		did = append(did, g.Did...)
 	}
-	return c.call(ctx, parts[len(parts)-1])
+	g, err := c.call(ctx, parts[len(parts)-1])
+	if g != nil {
+		g.Did = append(did, g.Did...)
+	}
+	return g, err
 }
 
 func (c *Client) call(ctx context.Context, a Ask) (*Got, error) {
@@ -143,18 +148,17 @@ func (c *Client) signedAt(later time.Duration) int64 {
 }
 
 func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duration) (*Got, error) {
-	if len(c.Keys.Sign) != ed25519.PrivateKeySize {
+	at := c.signedAt(later)
+	sign, err := c.Keys.Sign.Question(c.Keys.App, at, body)
+	if err != nil {
 		return nil, errors.New("there is no key here to ask the letterbox with")
 	}
-	at := c.signedAt(later)
-	sum := sha256.Sum256(body)
-	words := "quilzo pc 1\n" + c.Keys.App + "\n" + strconv.FormatInt(at, 10) + "\n" + hex.EncodeToString(sum[:])
 	ctx, stop := context.WithTimeout(ctx, askFor)
 	defer stop()
 	resp, err := c.send(ctx, http.MethodPost, "/pc", body, http.Header{
 		"Content-Type":  {"application/octet-stream"},
 		"X-Quilzo-Time": {strconv.FormatInt(at, 10)},
-		"X-Quilzo-Sign": {base64.StdEncoding.EncodeToString(ed25519.Sign(c.Keys.Sign, []byte(words)))}})
+		"X-Quilzo-Sign": {sign}})
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +173,7 @@ func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duratio
 	c.mu.Lock()
 	c.signed = max(c.signed, at)
 	c.mu.Unlock()
-	return readGot(resp.Body, a.Since)
+	return readGot(resp.Body, a)
 }
 
 // send makes one request. It follows no detour: a letterbox makes none, and

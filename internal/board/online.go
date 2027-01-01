@@ -145,3 +145,57 @@ func (s *Store) keptAt(dir, id string) (string, error) {
 	}
 	return "", nil
 }
+
+// everyDir is what one thread's folder held when it was read.
+type everyDir struct {
+	mod   time.Time
+	posts []Post
+	bad   []string
+}
+
+// sureAfter is how old a folder's last change has to be before what was read of
+// it is good for the next time: two changes within one tick of the disk's clock
+// leave it saying the same.
+const sureAfter = 2 * time.Second
+
+// Every is every post of every board, and the numbers of those that cannot be
+// read. A folder that did not change since the last time is not read again, for
+// this is asked with each look at what is online.
+func (s *Store) Every() (posts []Post, unread []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, now := map[string]everyDir{}, time.Now()
+	folder := func(at string) []os.DirEntry {
+		list, ferr := os.ReadDir(at)
+		if ferr != nil && !errors.Is(ferr, os.ErrNotExist) {
+			err = errors.Join(err, ferr)
+		}
+		return list
+	}
+	for _, b := range folder(s.Dir) {
+		if !b.IsDir() || !reName.MatchString(b.Name()) {
+			continue
+		}
+		for _, t := range folder(filepath.Join(s.Dir, b.Name())) {
+			dir := filepath.Join(s.Dir, b.Name(), t.Name())
+			fi, serr := os.Stat(dir)
+			if serr != nil || !fi.IsDir() {
+				continue // gone since it was listed
+			}
+			had, known := s.every[dir]
+			if !known || !had.mod.Equal(fi.ModTime()) || now.Sub(had.mod) < sureAfter {
+				had = everyDir{mod: fi.ModTime()}
+				var damaged []string
+				var rerr error
+				had.posts, damaged, rerr = s.readDir(dir)
+				had.bad, err = idsOf(damaged), errors.Join(err, rerr)
+			}
+			if now.Sub(had.mod) >= sureAfter {
+				next[dir] = had
+			}
+			posts, unread = append(posts, had.posts...), append(unread, had.bad...)
+		}
+	}
+	s.every = next
+	return posts, unread, err
+}

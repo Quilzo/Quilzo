@@ -208,6 +208,8 @@ type Store struct {
 	Dir string
 	Now func() time.Time
 	mu  sync.Mutex
+	// every is what Every read last, by folder.
+	every map[string]everyDir
 }
 
 // Open returns the store under dir.

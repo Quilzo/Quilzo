@@ -79,6 +79,8 @@ type boxLook struct {
 	came   admin.Looked
 	junk   int
 	clock  error
+	// orders are those of the question that goes just now.
+	orders orderedBy
 	// told is for when it is written down that what it is about is here.
 	told []webhook.Event
 }
@@ -167,7 +169,7 @@ func (l *boxLook) run(ctx context.Context) error {
 		if l.st.Self != "" && l.st.Self != got.Self {
 			// It was made anew there, and knows nothing of what is here.
 			if err := changeBox(l.root, l.k.App, l.st, func(st *boxState) {
-				*st = boxState{App: st.App, Self: got.Self, Last: st.Last, New: st.New, Shown: st.Shown}
+				*st = boxState{App: st.App, Self: got.Self, Last: st.Last, New: st.New, Shown: st.Shown, Lost: st.Lost + len(st.Things)}
 			}); err != nil {
 				return err
 			}
@@ -180,7 +182,7 @@ func (l *boxLook) run(ctx context.Context) error {
 		if tell, err = l.differs(got); err != nil {
 			return err
 		}
-		if !got.More && tell.none() {
+		if !got.More && tell.none() && !goesOn(ask, got) {
 			return nil
 		}
 	}
@@ -204,8 +206,10 @@ func (l *boxLook) ask(first bool, tell parts) (letterbox.Ask, error) {
 	if l.shut {
 		return a, nil // nobody looks at its calendar any more
 	}
-	a.Own, err = l.own()
-	return a, err
+	if a.Own, err = l.own(); err != nil {
+		return a, err
+	}
+	return a, l.partsAsk(&a)
 }
 
 // days are from which day on the counts are wanted, and before which they may
@@ -244,6 +248,8 @@ type brought struct {
 	letters       map[string]boxLetter
 	// named are the bookings whose letter says who it is for.
 	named map[string]bool
+	// opened are all letters that opened, for the parts.
+	opened []openedLetter
 }
 
 // take keeps what one answer brought.
@@ -256,6 +262,7 @@ func (l *boxLook) take(ask letterbox.Ask, got *letterbox.Got) error {
 		{"unreadable", func() error { return l.keepClosed(in.closed) }},
 		{"messages", func() error { return l.keepMessages(in.messages) }},
 		{"bookings", func() error { return l.keepBookings(in) }},
+		{"parts", func() error { return l.partsTook(ask, got, in) }},
 		{"erased", func() error { return l.forget(got.Erased) }},
 		{"counts", func() error { return l.count(in.days) }},
 		{"state", func() error { return l.isHere(ask, got, in) }},
@@ -287,7 +294,7 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 	sent := map[string]*form.Form{}
 	now := l.now()
 	for _, x := range got.Letters {
-		if x.Kind == letterbox.KindForm && strings.HasPrefix(x.Name, "-") {
+		if x.Kind == letterbox.KindForm && letterbox.IsTestForm(x.Name) {
 			// The one this computer sent to see whether any comes. It is not
 			// kept, so it is taken away there with the next question.
 			in.letters[x.ID] = boxLetter{Form: x.Name, N: x.N}
@@ -299,9 +306,15 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 			err = json.Unmarshal(plain, &w)
 		}
 		at := time.UnixMilli(x.At)
+		part := x.Kind == letterbox.KindForm && letterbox.IsPartForm(x.Name)
+		if err == nil && (!part || takesLetter(x.Name)) {
+			in.opened = append(in.opened, openedLetter{x, plain})
+		}
 		switch {
-		case err != nil:
+		case err != nil, part && !takesLetter(x.Name):
+			// One for a part that only a newer Quilzo has is kept closed too.
 			in.closed[x.ID] = asItCame(x)
+		case part:
 		case x.Kind == letterbox.KindForm:
 			f, known := sent[x.Ver]
 			if !known {
@@ -452,7 +465,7 @@ func (l *boxLook) forget(ids []string) error {
 			in = forms
 		}
 		for _, name := range in {
-			if err := l.subs.Delete(name, id); err != nil && !errors.Is(err, form.ErrNoSubmission) && !strings.HasPrefix(name, "-") {
+			if err := l.subs.Delete(name, id); err != nil && !errors.Is(err, form.ErrNoSubmission) && !letterbox.IsTestForm(name) {
 				return err
 			}
 		}
@@ -474,7 +487,7 @@ func (l *boxLook) count(days map[string]*analytics.Day) error {
 func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) error {
 	gap := !l.st.Anew && got.Swept > l.st.Since && (l.st.Since > 0 || got.Born < got.Swept)
 	now := l.now()
-	return changeBox(l.root, l.k.App, l.st, func(st *boxState) {
+	return changeBoxIf(l.root, l.k.App, l.st, func(st *boxState) error {
 		if gap {
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
@@ -530,6 +543,7 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 			l.came.Late += got.Late - st.Late
 		}
 		st.Late = got.Late
+		return l.partsDid(st, got)
 	})
 }
 
