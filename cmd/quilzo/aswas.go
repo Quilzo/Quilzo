@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -51,6 +52,28 @@ func asItWasPath(root string) string { return filepath.Join(root, "as-it-was.jso
 // takes: a computer that is switched off in the middle of it finishes at the
 // next start, and nobody has the pages of one with the menu of another.
 func goingBack(root string) string { return filepath.Join(root, "going-back") }
+
+// backRoom is how much room is kept to put a web app back in: its settings, its
+// menus and its design are less.
+const backRoom = 3 << 20
+
+func roomFile(root string) string { return filepath.Join(root, "room-to-go-back") }
+
+// roomToGoBack takes it, and give gives it back. It is a file that is there
+// for its size alone; one that was left when the computer went off is gone at
+// the next start.
+func roomToGoBack(root string) (give func(), err error) {
+	at := roomFile(root)
+	// Not zeros: a disk that packs its files would keep no room for them.
+	b := make([]byte, backRoom)
+	_, _ = rand.Read(b)
+	give = func() { _ = atomicfile.Remove(at) }
+	if err := atomicfile.Write(at, b, 0o600); err != nil {
+		give()
+		return nil, err
+	}
+	return give, nil
+}
 
 // besidePages is what makes a web app what it is, besides its pages.
 type besidePages struct {
@@ -179,12 +202,16 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 		return went, err
 	}
 	now, from, err := webAppNow(root, dir, s)
+	give := func() {}
 	if err == nil && !half {
-		_, err = keepAsItWas(root, dir, s)
+		if _, err = keepAsItWas(root, dir, s); err == nil {
+			give, err = roomToGoBack(root)
+		}
 	}
 	if err != nil {
 		return went, err
 	}
+	defer give()
 	if err := atomicfile.Write(goingBack(root), []byte(id), 0o600); err != nil {
 		return went, err
 	}
@@ -197,6 +224,7 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 		return went, admin.ErrWasMoved
 	}
 	undo := func() {
+		give()
 		_ = from.putBack(root, dir, s, now.Commit, caller)
 		_ = s.CompareAndSwapRef(site.RefDraft, went.Commit, now.Commit)
 		done()
@@ -222,6 +250,7 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 
 // finishGoingBack finishes what a start finds begun.
 func finishGoingBack(root, dir string) error {
+	_ = atomicfile.Remove(roomFile(root))
 	b, err := atomicfile.Read(goingBack(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -365,5 +394,6 @@ func asItWasHooks(root, dir string, s *store.Store) *admin.AsItWas {
 			_, err := goBackTo(root, dir, s, id, true, sessionCaller(by))
 			return err
 		},
+		Room: func() (func(), error) { return roomToGoBack(root) },
 	}
 }

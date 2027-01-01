@@ -30,6 +30,10 @@ type AsItWas struct {
 	// Undo is Return when what is there now is half of something, which is
 	// not worth going back to.
 	Undo func(id string, by Actor) error
+	// Room keeps the room on the disk that Undo needs, until give is called.
+	// A new web app that stops because the disk is full had none to be undone
+	// in: the old pages stayed under the menu of the new one.
+	Room func() (give func(), err error)
 }
 
 // Was is one web app to go back to.
