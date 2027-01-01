@@ -23,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -188,6 +189,23 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			return err
 		}
 	}
+	if s.Desk != nil && s.AsItWas != nil {
+		// What is there is written down whole first, to go back to, and is
+		// there again when the new one stops halfway.
+		s.deskPress.mu.Lock()
+		defer s.deskPress.mu.Unlock()
+		was, kerr := s.AsItWas.Keep()
+		if kerr != nil {
+			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
+		}
+		defer func() {
+			if err != nil && was.ID != "" {
+				if uerr := s.AsItWas.Undo(was.ID, p.actor()); uerr != nil {
+					s.audit("version.undo", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": uerr.Error()})
+				}
+			}
+		}()
+	}
 	if s.Features.Check != nil {
 		if err := s.makeRoomFor(p, built.Body); err != nil {
 			return err
@@ -239,10 +257,13 @@ func withMessages(body []byte) ([]byte, error) {
 
 // makeRoomFor takes away the pages somebody wrote by hand that have the names
 // of the ones to come: they said that the new one takes the place of what is
-// here. It keeps everything when anything else is in the way.
+// here. It keeps everything when anything else is in the way. One person's
+// other pages go as well, and are under Go back: a page about the restaurant
+// stayed in the portfolio that took its place, public, with nothing leading to
+// it.
 func (s *Server) makeRoomFor(p principal, body []byte) error {
 	_, _, plan, err := s.Features.Check(body, true)
-	if err != nil || len(plan.Taken) == 0 {
+	if err != nil || len(plan.Taken) == 0 && s.AsItWas == nil {
 		// What Check has against it, Install says.
 		return nil
 	}
@@ -257,9 +278,27 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	if read == "" {
 		read = s.Store.GetRef(site.RefLive)
 	}
+	if read == "" {
+		return nil
+	}
 	now, err := site.PagesAt(s.Store, read)
 	if err != nil {
 		return err
+	}
+	if s.Desk != nil && s.AsItWas != nil && s.Features.Installed != nil {
+		installed, err := s.Features.Installed()
+		if err != nil {
+			return err
+		}
+		for name := range now {
+			page := feature.Ref{Kind: "page", Name: name}
+			if !slices.Contains(pages, name) && !slices.ContainsFunc(installed, func(in feature.Installed) bool { return slices.Contains(in.Owns, page) }) {
+				pages = append(pages, name)
+			}
+		}
+	}
+	if len(pages) == 0 {
+		return nil
 	}
 	was := map[string]bool{}
 	if s.CheckTypes != nil {
@@ -364,7 +403,7 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 		return
 	}
 	pages[name] = map[string]any{"title": title, "hero": map[string]any{"title": title},
-		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"[[what this page says]]"}}}}}
+		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{section.Mark(pageAsks(title))}}}}}
 	if s.CheckTypes != nil {
 		for _, f := range s.CheckTypes(map[string]any{name: pages[name]}) {
 			for _, problem := range f.Problems {
@@ -485,12 +524,29 @@ func (s *Server) stillUsed(name string, by []string, team string) string {
 // empty one is left out.
 func deskFills(r *http.Request) map[string]string {
 	values := writtenIn(r)
+	for what, v := range values {
+		values[what] = asWritten(v)
+	}
 	for i, what := range r.PostForm["what"] {
 		if _, given := values[what]; !given && i < maxFill {
 			values[what] = ""
 		}
 	}
 	return values
+}
+
+// asWritten is what somebody wrote or pasted, as a page can hold it. A letter
+// of Word's ends its lines with a sign of its own and a row of a spreadsheet
+// has tabs in it, and both were refused for "a control character". Two square
+// brackets are how a blank is written, and one says the same.
+func asWritten(v string) string {
+	v = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u2028", "\n", "\u2029", "\n", "\t", " ").Replace(v)
+	for _, b := range []string{"[", "]"} {
+		for strings.Contains(v, b+b) {
+			v = strings.ReplaceAll(v, b+b, b)
+		}
+	}
+	return strings.TrimSpace(plaintext.Clean(v))
 }
 
 // errMovedSince is a draft that is not the one the screen showed.
@@ -568,6 +624,11 @@ type errNotTheirs struct{ error }
 type deskVersion struct {
 	ID, When, Message string
 	Live, WasLive     bool
+	// Was is what it is written down as, whole (aswas.go), and OnlyPages that
+	// it is not. Yours is the one there is now, when it is not public.
+	Was              string
+	OnlyPages, Yours bool
+	at               time.Time
 }
 
 // deskHistory lists what was published, the newest first. The team's history
@@ -577,18 +638,54 @@ func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal
 	pubs, err := site.Publications(s.Store)
 	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
 		"Message": r.URL.Query().Get("m")}
+	if e := r.URL.Query().Get("e"); e != "" {
+		data["Error"] = e
+	}
 	if err != nil {
 		data["Error"] = "The list of what you published could not be read: " + err.Error()
 	}
+	// When each became public, and not when it was last worked on: somebody
+	// who publishes on Friday what they wrote on Monday looks for Friday.
+	since := map[string]time.Time{}
+	if log, err := s.Store.RefLog(site.RefLive); err == nil {
+		for _, e := range log {
+			if _, before := since[e.Commit]; !before && !e.At.IsZero() {
+				since[e.Commit] = e.At
+			}
+		}
+	}
+	var all []deskVersion
+	if s.AsItWas != nil {
+		if all, err = s.wholeVersions(pubs, since, live); err != nil {
+			data["Error"] = "The list of what you published could not be read: " + err.Error()
+		}
+		data["Whole"] = true
+		data["Apart"] = len(all) > 0 && !slices.ContainsFunc(all, func(v deskVersion) bool { return v.Live || v.Yours })
+	}
+	if all == nil {
+		for _, id := range slices.Backward(pubs) {
+			all = append(all, deskVersion{ID: id, at: since[id], Live: id == live, WasLive: true})
+		}
+	}
+	pg := paginate(r, len(all), PageSize)
+	data["Paging"] = pg
 	var list []deskVersion
-	for i := len(pubs) - 1; i >= 0 && len(list) < 100; i-- {
-		c, err := s.Store.GetCommit(pubs[i])
+	start, end := pg.slice(len(all))
+	for _, v := range all[start:end] {
+		c, err := s.Store.GetCommit(v.ID)
 		if err != nil {
 			continue
 		}
-		v := deskVersion{ID: pubs[i], When: time.Unix(c.At, 0).Local().Format("2 January 2006, 15:04"), Live: pubs[i] == live, WasLive: true}
-		if pages, err := site.PageIDsAt(s.Store, pubs[i]); err == nil {
-			v.Message = strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+		if v.at.IsZero() {
+			v.at = time.Unix(c.At, 0)
+		}
+		v.When = v.at.Local().Format("2 January 2006, 15:04")
+		if pages, err := site.PageIDsAt(s.Store, v.ID); err == nil {
+			n := strconv.Itoa(len(pages)) + " page" + plural(len(pages))
+			if v.Message != "" {
+				n = v.Message + ", " + n
+			}
+			v.Message = n
 		}
 		list = append(list, v)
 	}

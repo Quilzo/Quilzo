@@ -76,6 +76,12 @@ const relists = 50
 // KeySize is a backup key's length.
 const KeySize = 32
 
+// version is how a backup is laid out, and ErrNewer one a later Quilzo laid
+// out otherwise. Read as one of ours it could open with something missing.
+const version = 1
+
+var ErrNewer = errors.New("this backup is from a newer Quilzo: update this one first, and open it then")
+
 // NewKey is a fresh backup key.
 func NewKey() ([]byte, error) {
 	k := make([]byte, KeySize)
@@ -212,7 +218,7 @@ func Write(w io.Writer, key []byte, sources []Source, note string, now time.Time
 	}
 	s := &sealer{w: w, aead: aead, aad: header, buf: make([]byte, 0, chunkSize)}
 	tw := tar.NewWriter(s)
-	m := Manifest{Version: 1, Created: now.UTC(), Note: note}
+	m := Manifest{Version: version, Created: now.UTC(), Note: note}
 	seen := map[string]bool{}
 	take := func(src Source) error {
 		if err := checkPath(src.Path); err != nil {
@@ -407,6 +413,9 @@ func walk(r io.Reader, key []byte, put func(File, io.Reader) error) (Manifest, e
 			var mm Manifest
 			if err := json.NewDecoder(io.LimitReader(tr, 512<<20)).Decode(&mm); err != nil {
 				return Manifest{}, fmt.Errorf("the manifest is unreadable: %w", err)
+			}
+			if mm.Version > version {
+				return mm, ErrNewer
 			}
 			m = &mm
 			continue

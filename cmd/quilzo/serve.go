@@ -782,6 +782,7 @@ func serveAdmin(root string, run adminRun) error {
 		if srv.PagesOnline, srv.Answers, err = pagesHooks(upkeepCtx, root, run.templates, run.desk); err != nil {
 			return err
 		}
+		srv.AsItWas = asItWasHooks(root, run.templates, s)
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {

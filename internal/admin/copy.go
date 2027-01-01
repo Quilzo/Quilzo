@@ -39,8 +39,10 @@ type Copy struct {
 // restoredAfter is how long the page that says so is there first.
 const restoredAfter = 1500 * time.Millisecond
 
-// MaxCopy bounds a copy that is brought back.
-const MaxCopy = 1 << 30
+// MaxCopy bounds a copy that is brought back, on the computer it is on: more
+// than anybody's pictures and films. It was a gigabyte, and a copy larger than
+// that was made without a word and could not be opened again.
+const MaxCopy = 64 << 30
 
 // handleRestore takes a copy to open again.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +64,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	listen.Receive(r)
 	r.Body = http.MaxBytesReader(w, r.Body, MaxCopy+1<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		back("The file could not be read. It may be too large.")
+		back(plainOr(err, "The file did not arrive whole. Choose it once more."))
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
@@ -108,7 +110,7 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 	if err := s.Copy.Write(out, key, p.actor()); err != nil {
 		if !out.begun {
 			w.Header().Del("Content-Disposition")
-			http.Redirect(w, r, "/transfer?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, "/transfer?"+url.Values{"e": {plainOr(err, asNotice(err.Error()))}}.Encode(), http.StatusSeeOther)
 			return
 		}
 		// Half a file must not pass for one: the line is cut, and the browser

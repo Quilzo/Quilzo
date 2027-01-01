@@ -703,6 +703,9 @@ func gatewayCapability(root, addr string) *admin.Models {
 				Resource: "/gateway/" + name, Outcome: audit.Success, Principal: by,
 				Kind: audit.KindHuman, Verified: true,
 				Detail: map[string]string{"name": name}})
+			if change == "route-add" {
+				askedAgain(root, name, by)
+			}
 			return nil
 		},
 	}

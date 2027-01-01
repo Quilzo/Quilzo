@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,55 @@ func TestABackupWrittenIntoItsStoreHoldsNotItself(t *testing.T) {
 	for _, f := range m.Files {
 		if strings.HasPrefix(f.Path, "store/kept") {
 			t.Errorf("it holds %s, %d bytes", f.Path, f.Size)
+		}
+	}
+}
+
+// A copy from a Quilzo that made one while a page was saved, whose newest pages
+// are not in it, opens at the save before that one: it opened with nothing.
+func TestACopyWithoutItsNewestPagesOpensAtTheOneBefore(t *testing.T) {
+	at := t.TempDir()
+	root, templates := filepath.Join(at, ".quilzo"), filepath.Join(at, "templates")
+	if _, err := deskStore(root, templates); err != nil {
+		t.Fatal(err)
+	}
+	homeIs(t, root, "The first")
+	before := map[string]bool{}
+	first, err := backupSources(root, templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range first {
+		before[src.Path] = true
+	}
+	homeIs(t, root, "The second")
+	all, err := backupSources(root, templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	torn := slices.DeleteFunc(all, func(src backup.Source) bool {
+		return strings.HasPrefix(src.Path, "store/objects/") && !before[src.Path]
+	})
+	key, err := backup.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	if _, err := backup.Write(&file, key, torn, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	there := filepath.Join(t.TempDir(), ".quilzo")
+	if _, err := unpackCopy(&file, key, there, filepath.Join(filepath.Dir(there), "templates")); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{site.RefDraft, site.RefLive} {
+		pages, err := site.PagesAt(s, s.GetRef(ref))
+		if home, _ := pages["index"].(map[string]any); err != nil || home["title"] != "The first" {
+			t.Errorf("%s opens as %v, %v", ref, home, err)
 		}
 	}
 }

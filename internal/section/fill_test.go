@@ -140,6 +140,11 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			map[string]any{"icon": "star", "title": "Fast", "body": "[[a quote]]"}, map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}}),
 			page(map[string]any{"id": "f", "features": map[string]any{"title": "Why", "items": []any{
 				map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}})},
+		"a plan nobody named, with what stood after its price": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
+			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "period": "Sunday", "featured": "featured", "cta_label": "Dish", "cta_href": "/contact"}}}}, prose("By hand.")),
+			page(prose("By hand."))},
+		"pictures nobody gave, whatever their shape": {page(map[string]any{"id": "g", "gallery": map[string]any{"title": "Ours", "shape": "square", "tone": "soft",
+			"backdrop_image": "/art/arches.jpg", "items": []any{map[string]any{"image": "", "caption": "[[a dish]]"}}}}, prose("By hand.")), page(prose("By hand."))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before, _ := json.Marshal(c.in)
@@ -163,6 +168,12 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", g, w)
 			}
 		})
+	}
+	// A page with nothing left but a part that is drawn from elsewhere, where
+	// nothing may be written, says that it is coming.
+	find := map[string]any{"id": "b", "business": map[string]any{"title": "Ours"}}
+	if got, _ := LeaveOut(page(prose("Made by [[your name]]."), find), gone, stock); got.(map[string]any)["hero"].(map[string]any)["lead"] != Soon {
+		t.Errorf("a page with nothing to read says nothing: %v", got)
 	}
 	// A blank somebody did write for is not touched, nor one that is still to
 	// be asked about, and a page with none of these is the same page.

@@ -349,7 +349,7 @@
       {% for p in s.pricing.items %}
       <div class="plan {{ p.featured }}">
         <h3>{{ p.name }}</h3>
-        <p class="price"><span class="amount">{{ p.price }}</span>{% if p.period %}<span class="period">{{ p.period }}</span>{% end %}</p>
+        {% if p.price %}<p class="price"><span class="amount">{{ p.price }}</span>{% if p.period %}<span class="period">{{ p.period }}</span>{% end %}</p>{% end %}
         {% if p.body %}<p>{{ p.body }}</p>{% end %}
         {% if p.features %}<ul>{% for f in p.features %}<li>{{ f }}</li>{% end %}</ul>{% end %}
         {% if p.cta_href %}<a class="btn" href="{{ p.cta_href }}">{{ p.cta_label }}</a>{% end %}

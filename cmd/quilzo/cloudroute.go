@@ -190,7 +190,7 @@ type routeCheck = admin.RouteCheck
 func checkRoute(ctx context.Context, root string, r gateway.Route) routeCheck {
 	out := routeCheck{Route: r.Name}
 	fail := func(err error, cloud string) routeCheck {
-		out.Error = onOneLine(err.Error())
+		out.Error, out.Why = onOneLine(err.Error()), err
 		out.Hint = checkHint(root, err, cloud, r)
 		return out
 	}
@@ -389,6 +389,9 @@ func checkRouteNamed(ctx context.Context, root, name, by string) routeCheck {
 			if r.Name == name {
 				c := checkRoute(ctx, root, r)
 				recordCheck(root, c, by, audit.KindHuman, "", true)
+				if c.Error == "" && c.Asked {
+					askedAgain(root, name, by)
+				}
 				return c
 			}
 		}

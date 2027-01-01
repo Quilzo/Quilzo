@@ -344,7 +344,14 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			late = true
 			r.step("The model did not answer. Asking once more")
 		case assist.Passing(err) && try < len(assist.Waits):
-			r.step("The model is busy. Asking again")
+			if r.s.Desk == nil {
+				r.step("The model is busy. Asking again")
+			} else if isAway(err) && try > 1 {
+				// Nobody is there, and the person who waits can look why.
+				return reply, err
+			} else {
+				r.step("It has too much to do, or has some trouble. Asking again in a while")
+			}
 			select {
 			case <-time.After(assist.Waits[try]):
 			case <-l.ctx.Done():
