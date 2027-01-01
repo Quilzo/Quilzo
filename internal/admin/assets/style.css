@@ -3877,6 +3877,7 @@ td.job-notes { background: var(--surface-container-low); }
 .change-alone .change-said:empty { visibility: hidden; }
 .change-alone .change-said.gone { animation: screen-out .4s forwards; }
 .change-alone .change-panel { border-color: transparent; }
+.change-alone .change-links { display: grid; justify-items: start; gap: 0; margin: 4px 0 12px; }
 .change-alone .change-gap { width: 100%; min-height: 48px; margin: 0; padding: 10px 16px; border: 1.5px dashed var(--outline); border-radius: var(--shape-sm); background: var(--surface-container-low); color: var(--on-surface-variant);
   font: var(--body-lg); text-align: start; justify-content: start; white-space: normal; }
 .change-into { position: relative; display: grid; justify-items: center; gap: 4px; padding: 32px 16px; border: 2px dashed var(--outline); border-radius: var(--shape-lg); background: var(--surface-container-low); color: var(--on-surface-variant); text-align: center; cursor: pointer; }
@@ -4183,6 +4184,9 @@ details > [id] { scroll-margin-top: 6rem; }
 .build-box button { min-height: 56px; padding-inline: 2rem; font-size: 1.125rem; }
 .build-say textarea, .build-name input[type="text"] { width: 100%; max-width: 42rem; font-size: 1.125rem; }
 .build-other summary { padding-block: 12px; margin-block: 0; }
+.build-other summary :is(h2, h3) { display: inline; }
+.desk-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.desk-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--outline-variant); }
 .desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .desk-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
 .desk-messages dl { margin: .5rem 0 .5rem; }
