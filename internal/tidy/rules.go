@@ -252,6 +252,9 @@ var kindWords = map[string]string{
 	Code: "a file for a program or a web page", Other: "of no kind I know",
 }
 
+// KindInWords is a kind of file, as a person says it.
+func KindInWords(kind string) string { return kindWords[kind] }
+
 // Starter is a set of rules to begin with. They are the person's to change.
 func Starter() []Rule {
 	paper := []string{Document, Table, Slides}

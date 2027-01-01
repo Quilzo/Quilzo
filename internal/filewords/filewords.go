@@ -12,6 +12,7 @@ package filewords
 import (
 	"archive/zip"
 	"encoding/xml"
+	"errors"
 	"io"
 	"path"
 	"sort"
@@ -30,6 +31,8 @@ const (
 	maxXML   = 4 << 20
 	maxParts = 12
 	maxNames = 20_000
+	// maxList is how much of a zip is read to know what is in it.
+	maxList = 4 << 20
 )
 
 // Read gives the words a file starts with, or "" for one it cannot read.
@@ -54,9 +57,9 @@ func Read(name string, r io.ReaderAt, size int64) (text string) {
 			return ""
 		}
 		return short(t)
-	case ".docx":
+	case ".docx", ".docm", ".dotx":
 		return office(r, size, "word/document.xml", "")
-	case ".pptx", ".ppsx":
+	case ".pptx", ".pptm", ".ppsx":
 		return office(r, size, "ppt/slides/slide", ".xml")
 	case ".xlsx", ".xlsm":
 		return office(r, size, "xl/sharedStrings.xml", "")
@@ -112,10 +115,12 @@ func plain(b []byte) string {
 // office reads the text of the parts of an Office file whose names start
 // and end so, in the order a person meets them.
 func office(r io.ReaderAt, size int64, start, end string) string {
-	z, err := zip.NewReader(r, size)
+	few := &purse{r, maxList}
+	z, err := zip.NewReader(few, size)
 	if err != nil || len(z.File) > maxNames {
 		return ""
 	}
+	few.left = size + maxXML // the parts have limits of their own
 	var parts []*zip.File
 	for _, f := range z.File {
 		if f.Name == start || end != "" && strings.HasPrefix(f.Name, start) && strings.HasSuffix(f.Name, end) {
@@ -140,6 +145,21 @@ func office(r io.ReaderAt, size int64, start, end string) string {
 		p.Close()
 	}
 	return short(out.String())
+}
+
+// purse gives as much of a file as is left in it. The list a zip ends with is
+// read whole before anybody can count it, and one with a million names in it
+// takes ten times its own size of memory.
+type purse struct {
+	io.ReaderAt
+	left int64
+}
+
+func (p *purse) ReadAt(b []byte, at int64) (int, error) {
+	if p.left -= int64(len(b)); p.left < 0 {
+		return 0, errors.New("too much of this is a list of names")
+	}
+	return p.ReaderAt.ReadAt(b, at)
 }
 
 // xmlText adds the text of one part. In Word, Excel and PowerPoint it

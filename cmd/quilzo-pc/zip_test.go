@@ -40,15 +40,20 @@ func TestOpenedInsideAZipFolder(t *testing.T) {
 	pack(t, filepath.Join(downloads, "flat.zip"), map[string]string{"Quilzo.exe": "the first", studioExe: "flat"})
 	pack(t, filepath.Join(downloads, "other.zip"), map[string]string{"Quilzo.exe": "somebody else's", studioExe: "bad"})
 	pack(t, filepath.Join(downloads, "apart.zip"), map[string]string{"a/Quilzo.exe": "the first", "b/" + studioExe: "bad"})
+	if err := os.Mkdir(filepath.Join(downloads, "Packed files"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pack(t, filepath.Join(downloads, "Packed files", "sorted.zip"), map[string]string{"Quilzo.exe": "the first", studioExe: "sorted away"})
 	for in, want := range map[string]string{
-		"Temp1_quilzo_0.5.0.zip/quilzo_0.5.0/Quilzo.exe":                                    "the second",
-		"Temp12_flat.zip/Quilzo.exe":                                                        "flat",
+		"Temp1_sorted.zip/Quilzo.exe":                    "sorted away",
+		"Temp1_quilzo_0.5.0.zip/quilzo_0.5.0/Quilzo.exe": "the second",
+		"Temp12_flat.zip/Quilzo.exe":                     "flat",
 		"5b0d2a7e-2f7e-4c5e-9e65-6a4c1d1f0a11_quilzo_0.5.0.zip.a11/quilzo_0.5.0/Quilzo.exe": "the second",
-		"Temp1_other.zip/Quilzo.exe":                                                        "",
-		"Temp1_apart.zip/a/Quilzo.exe":                                                      "",
-		"Temp1_gone.zip/Quilzo.exe":                                                         "",
-		"flat.zip/Quilzo.exe":                                                               "",
-		"Quilzo.exe":                                                                        "",
+		"Temp1_other.zip/Quilzo.exe":   "",
+		"Temp1_apart.zip/a/Quilzo.exe": "",
+		"Temp1_gone.zip/Quilzo.exe":    "",
+		"flat.zip/Quilzo.exe":          "",
+		"Quilzo.exe":                   "",
 	} {
 		self := filepath.Join(temp, filepath.FromSlash(in))
 		if err := os.MkdirAll(filepath.Dir(self), 0o700); err != nil {

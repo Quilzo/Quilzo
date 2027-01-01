@@ -24,6 +24,12 @@ var now = time.Date(2026, 12, 31, 20, 0, 0, 0, time.UTC)
 
 func TestMain(m *testing.M) {
 	keptBySystem = func() []string { return nil }
+	if at := os.Getenv("TIDY_WORKS_IN"); at != "" {
+		workUntilKilled(at)
+	}
+	if at := os.Getenv("TIDY_WORKS_ONCE_IN"); at != "" {
+		workOnce(at, os.Getenv("TIDY_PUTS_BACK"))
+	}
 	os.Exit(m.Run())
 }
 
@@ -158,12 +164,10 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The year of the file, which put gives it, whenever this is run.
-	const year = "2026"
 	for name, want := range map[string]string{
-		"invoice_4711.pdf":        "Bills and receipts/" + year + "/invoice_4711.pdf",
-		"InvoiceMarch2026.pdf":    "Bills and receipts/" + year + "/InvoiceMarch2026.pdf",
-		"scan0001.pdf":            "Bills and receipts/" + year + "/scan0001.pdf",
+		"invoice_4711.pdf":        "Bills and receipts/2026/invoice_4711.pdf",
+		"InvoiceMarch2026.pdf":    "Bills and receipts/2026/InvoiceMarch2026.pdf",
+		"scan0001.pdf":            "Bills and receipts/2026/scan0001.pdf",
 		"billion dollar idea.pdf": "stays: " + Unknown,
 		"mobile.pdf":              "stays: " + Unknown,
 		"John_CV_2026.docx":       "Jobs and CVs/John_CV_2026.docx",
@@ -173,8 +177,8 @@ func TestEachFileFindsItsPlace(t *testing.T) {
 		"prices.xlsx":             "stays: " + Unknown,
 		"what.xyz":                "stays: " + Unknown,
 		"noending":                "stays: " + Unknown,
-		"export 8821.pdf":         "Bank and tax/" + year + "/export 8821.pdf",
-		"बिल-पुस.pdf":             "Bills and receipts/" + year + "/बिल-पुस.pdf",
+		"export 8821.pdf":         "Bank and tax/2026/export 8821.pdf",
+		"बिल-पुस.pdf":             "Bills and receipts/2026/बिल-पुस.pdf",
 		"book.pdf":                "stays: " + Unknown,
 	} {
 		if got := where(p, name); got != want {
@@ -201,17 +205,20 @@ func TestLookingChangesNothing(t *testing.T) {
 func TestFilesThatStay(t *testing.T) {
 	f, dir := desk(t, map[string]string{
 		"film.mp4": "", "film.mp4.part": "half", "big.zip.crdownload": "half",
-		"letter.docx": "l", "~$letter.docx": "o", "longname.docx": "l2", "~$ngname.docx": "o",
-		"desktop.pdf": "d",
+		"letter.docx": "l", "letters.docx": "l3", "longname.docx": "l2",
+		"desktop.pdf": "d", "fell.docx": "f1", "~$fell.docx": "o",
 	})
+	for _, n := range []string{"~$letter.docx", "~$etters.docx", "~$ngname.docx"} {
+		put(t, dir, n, "o", now.Add(-time.Hour))
+	}
 	put(t, dir, "today.pdf", "t", now.Add(-3*time.Hour))
 	put(t, dir, "moment.pdf", "m", now.Add(-10*time.Second))
 	put(t, dir, "future.pdf", "f", now.Add(72*time.Hour))
 	put(t, dir, ".hidden.pdf", "h", now.Add(-240*time.Hour))
 	put(t, dir, "project/inside.pdf", "i", now.Add(-240*time.Hour))
 	stays := map[string]string{
-		"film.mp4": "arriving", "film.mp4.part": "arriving", "big.zip.crdownload": "arriving",
-		"letter.docx": "open in another", "longname.docx": "open in another",
+		"film.mp4": "not arrived whole", "film.mp4.part": "not arrived whole", "big.zip.crdownload": "not arrived whole",
+		"letter.docx": "open in another", "letters.docx": "open in another", "longname.docx": "open in another",
 		"today.pdf": "it is new", "moment.pdf": "a moment ago", "future.pdf": "future",
 	}
 	if err := os.Symlink(filepath.Join(dir, "desktop.pdf"), filepath.Join(dir, "link.pdf")); err == nil {
@@ -231,8 +238,9 @@ func TestFilesThatStay(t *testing.T) {
 			t.Errorf("%s is in the plan: %s", name, got)
 		}
 	}
-	if len(p.Moves) != 1 {
-		t.Errorf("moves %v, want only desktop.pdf", p.Moves)
+	// What Word left beside fell.docx when it fell, days ago, says nothing now.
+	if len(p.Moves) != 2 || where(p, "fell.docx") != "Notes/fell.docx" {
+		t.Errorf("moves %v, want only desktop.pdf and fell.docx", p.Moves)
 	}
 }
 
@@ -959,7 +967,7 @@ func TestALargeFileCanBeStopped(t *testing.T) {
 	put(t, dir, "film.mp4", strings.Repeat("x", 1<<20), now.Add(-240*time.Hour))
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if _, err := f.sum(ctx, "film.mp4"); !errors.Is(err, context.Canceled) {
+	if _, err := f.sum(ctx, "film.mp4", 1<<30); !errors.Is(err, context.Canceled) {
 		t.Errorf("read to the end: %v", err)
 	}
 }

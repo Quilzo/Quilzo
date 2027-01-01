@@ -28,6 +28,7 @@ const (
 	scheme    = "quilzo"
 	didLink   = scheme + ":did"
 	savedLink = scheme + ":saved"
+	talkLink  = scheme + ":talk" // which only opens Quilzo, as any link of its scheme does
 )
 
 // missing is said when the studio is not beside this program, or another
