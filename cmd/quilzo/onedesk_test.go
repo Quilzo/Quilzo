@@ -220,8 +220,8 @@ func TestOnePersonOpensACopyAgain(t *testing.T) {
 		if bad == nil {
 			t.Errorf("%s opened it", what)
 		}
-		if err := openWaitingCopy(root, templates); err != nil || says() != "The second" {
-			t.Errorf("after %s it says %q, %v", what, says(), err)
+		if why, err := openWaitingCopy(root, templates); err != nil || why != "" || says() != "The second" {
+			t.Errorf("after %s it says %q, %q, %v", what, says(), why, err)
 		}
 	}
 	if err := c.Restore(bytes.NewReader(file.Bytes()), key, by); err != nil {
@@ -230,8 +230,8 @@ func TestOnePersonOpensACopyAgain(t *testing.T) {
 	if says() != "The second" {
 		t.Error("it changed while it was in use")
 	}
-	if err := openWaitingCopy(root, templates); err != nil {
-		t.Fatal(err)
+	if why, err := openWaitingCopy(root, templates); err != nil || why != "" {
+		t.Fatal(why, err)
 	}
 	if says() != "The first" {
 		t.Errorf("the copy is opened, and it says %q", says())
@@ -243,7 +243,7 @@ func TestOnePersonOpensACopyAgain(t *testing.T) {
 	if _, err := deskStore(root, templates); err != nil {
 		t.Errorf("it does not open: %v", err)
 	}
-	if err := openWaitingCopy(root, templates); err != nil || says() != "The first" {
-		t.Errorf("opened once more: %q, %v", says(), err)
+	if why, err := openWaitingCopy(root, templates); err != nil || why != "" || says() != "The first" {
+		t.Errorf("opened once more: %q, %q, %v", says(), why, err)
 	}
 }

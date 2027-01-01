@@ -135,7 +135,7 @@ var closedToOnePerson = strings.Fields(`
 /agents/learning /agents/learning/act /agents/new /agents/output/ /agents/prove/ /agents/run/ /agents/runs /agents/unused/
 /api/ /approvals /apps /apps/act /apps/receipt /assistants /assistants/ /assistants/action /assistants/gaps
 /assistants/remove /assistants/save /auth/callback /boards /boards/act /bookings /bookings/act /bookings/calendar.ics /checked/own /checked/set
-/connections /connections/service
+/connections /connections/service /connections/change /connections/callback /connections/callback/ /connections/client.json /connections/client/
 /decentralised /decentralised/bundle /decentralised/verify /decisions /decisions/ /decisions/remove /decisions/save
 /enrol/ /experiments /experiments/change /features/check /features/install
 /forms /forms/close /forms/expire /forms/export /forms/file /forms/purge /forms/save /forms/submission/delete /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry

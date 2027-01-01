@@ -60,6 +60,14 @@ type Desk struct {
 	now   func() time.Time
 	// word is what went wrong as this started, until somebody has read it.
 	word string
+	// titles are what the pages of titlesAt are called (titlesNow).
+	titles   map[string]string
+	titlesAt [2]string
+
+	// making is held while a web app is made, and made is the answers the last
+	// one was made from and the draft it is, for a button that is pressed twice.
+	making sync.Mutex
+	made   [2]string
 }
 
 type deskLink struct {

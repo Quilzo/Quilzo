@@ -98,7 +98,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "build.html", data)
 		return
 	}
-	say := strings.TrimSpace(r.PostFormValue("say"))
+	say := strings.TrimSpace(plainBrackets(r.PostFormValue("say")))
 	kind, known := feature.SiteKindNamed(r.PostFormValue("kind"))
 	if !known {
 		if say == "" {
@@ -116,8 +116,22 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Say"], data["Nearest"] = say, say != ""
-	name := strings.TrimSpace(r.PostFormValue("name"))
+	name := strings.TrimSpace(plainBrackets(r.PostFormValue("name")))
 	data["Name"] = name
+	// One at a time. A button pressed again on a slow computer asked for the
+	// same web app twice, and the screen that stayed was the second answer:
+	// that every page of it is there already.
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	made = !s.nothingMade()
+	asked := strings.Join([]string{kind.Name, name, say}, "\x00")
+	done := func() {
+		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
+	}
+	if made && s.Desk.made == [2]string{asked, s.Store.GetRef(site.RefDraft)} {
+		done()
+		return
+	}
 	problem := ""
 	switch {
 	case name == "":
@@ -132,13 +146,23 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		}
 		err := s.startFrom(r, p, b)
 		if err == nil {
-			http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Look at it, then put in what only you know."), http.StatusSeeOther)
+			s.Desk.made = [2]string{asked, s.Store.GetRef(site.RefDraft)}
+			done()
 			return
 		}
 		problem = err.Error()
 	}
 	data["Error"], data["Status"] = problem, http.StatusUnprocessableEntity
 	s.askName(w, r, data, kind, made)
+}
+
+// plainBrackets is what somebody wrote with each pair of square brackets made
+// one: a pair marks what a page still waits for.
+func plainBrackets(s string) string {
+	for strings.Contains(s, "[[") || strings.Contains(s, "]]") {
+		s = strings.NewReplacer("[[", "[", "]]", "]").Replace(s)
+	}
+	return s
 }
 
 // askName is the second question: what it is called.
@@ -237,12 +261,62 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 	if s.CheckTypes != nil {
 		for _, f := range s.CheckTypes(now) {
 			if !was[f.Page] {
-				return fmt.Errorf("%s needs a page that would go, so nothing was changed. Take that one away first", wordsOf(f.Page))
+				return fmt.Errorf("%s needs a page that would go, so nothing was changed. Take that one away first", s.called(f.Page))
 			}
 		}
 	}
 	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
 	return err
+}
+
+// called is a page as the person knows it: by the title they gave it, and by
+// its address where it has none. An address has Latin letters only, and
+// somebody who called a page "खुल्ने समय" read "Page 6" on every list but one.
+func (s *Server) called(name string) string {
+	if s.Desk != nil && name != "index" {
+		if t := s.titlesNow()[name]; t != "" {
+			return t
+		}
+	}
+	return wordsOf(name)
+}
+
+// titlesNow are the titles of every page there is, by its address: of the
+// draft, and for one that is taken away, of what is published.
+func (s *Server) titlesNow() map[string]string {
+	at := [2]string{s.Store.GetRef(site.RefLive), s.Store.GetRef(site.RefDraft)}
+	d := s.Desk
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.titles != nil && d.titlesAt == at {
+		return d.titles
+	}
+	d.titles, d.titlesAt = map[string]string{}, at
+	for _, commit := range at {
+		if commit == "" {
+			continue
+		}
+		pages, err := site.PagesAt(s.Store, commit)
+		if err != nil {
+			continue
+		}
+		for name, body := range pages {
+			if t := titleOf(body); t != "" {
+				d.titles[name] = t
+			}
+		}
+	}
+	return d.titles
+}
+
+// titleOf is a page's title, when it is one somebody wrote.
+func titleOf(body any) string {
+	fields, _ := body.(map[string]any)
+	t, _ := fields["title"].(string)
+	if t = strings.Join(strings.Fields(t), " "); strings.Contains(t, "[[") {
+		return ""
+	}
+	return plaintext.Clip(t, 80, "…")
 }
 
 // wordsOf is an address as somebody would say it: "opening-hours" is Opening
@@ -315,6 +389,14 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 			return
 		}
 	}
+	// By its name and not by its address, which two names may share and which
+	// a name without a Latin letter has none of.
+	for at, body := range pages {
+		if at != "index" && strings.EqualFold(titleOf(body), strings.Join(strings.Fields(title), " ")) {
+			no("There is a page called " + title + " already. Give this one another name, or change that one.")
+			return
+		}
+	}
 	name := sheet.Slug(title)
 	if name == "" {
 		for n := len(pages) + 1; name == "" || pages[name] != nil; n++ {
@@ -322,7 +404,7 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 		}
 	}
 	if pages[name] != nil {
-		no("There is a page called " + wordsOf(name) + " already. Give this one another name, or change that one.")
+		no("There is a page called " + s.called(name) + " already. Give this one another name, or change that one.")
 		return
 	}
 	if store.CheckPath(name) != nil || !store.ValidPageName(name) {
@@ -436,7 +518,7 @@ func (s *Server) outOfMenus(p principal, names []string, remaining map[string]an
 
 // stillUsed is why a page cannot go.
 func (s *Server) stillUsed(name string, by []string, team string) string {
-	return s.says(team, "“"+wordsOf(name)+"” is still used by "+strings.Join(by, ", ")+". Take it out there first, so that nobody presses something that leads nowhere.")
+	return s.says(team, "“"+s.called(name)+"” is still used by "+strings.Join(by, ", ")+". Take it out there first, so that nobody presses something that leads nowhere.")
 }
 
 // Publishing, for one person.

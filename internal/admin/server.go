@@ -780,7 +780,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
-		"pageSaid": wordsOf,
+		"pageSaid": func(name string) string { return srv.called(name) },
 		"artSmall": art.Small,
 		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
@@ -3129,9 +3129,16 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	changed := map[string]bool{}
-	if draft != "" && live != "" && draft != live {
+	// One person is told which pages nobody has seen, before the first
+	// publish too. A team reads that the draft is not what is live.
+	fresh := map[string]bool{}
+	if draft != "" && (live != "" || s.Desk != nil) && draft != live {
 		if diffs, err := site.Diff(s.Store, live, draft); err == nil {
 			for _, c := range diffs {
+				if s.Desk != nil && c.Kind == "added" {
+					fresh[c.Path] = true
+					continue
+				}
 				changed[c.Path] = true
 			}
 		}
@@ -3183,7 +3190,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Error":     r.URL.Query().Get("e"),
 		"Title":     "Pages", "Principal": p, "Names": names,
 		"Depth":   depth,
-		"Changed": changed, "Draft": draft, "Live": live,
+		"Changed": changed, "New": fresh, "Draft": draft, "Live": live,
 		"Unpublished": draft != "" && draft != live,
 		"CanEdit":     s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,

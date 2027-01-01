@@ -163,6 +163,11 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Desk != nil && key == "site.name" && (value == "" || len([]rune(value)) > deskNameMost) {
+		s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters.", deskNameMost))
+		return
+	}
+
 	cfg, err := s.Settings.Load()
 	if err != nil {
 		s.settingsProblem(w, r, err.Error())
