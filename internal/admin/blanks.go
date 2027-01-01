@@ -30,6 +30,8 @@ type fillBlank struct {
 	// Leaves are the sentences that lose a part of themselves when it is left
 	// out, as they would read then.
 	Leaves []string
+	// Value is what they wrote for it already, when it could not be taken.
+	Value string
 }
 
 // blanksFor is what the draft still needs, for somebody who may write it
@@ -64,6 +66,23 @@ func (s *Server) blanksFor(p principal) ([]fillBlank, error) {
 		list = append(list, fillBlank{What: what, Label: label, On: pages, Leaves: leaves})
 	}
 	return list, nil
+}
+
+// pageAsks is what a page somebody just made asks them for: by its name, so
+// that two new pages are two things to write.
+func pageAsks(title string) string {
+	return "what the page “" + strings.Map(func(r rune) rune {
+		if strings.ContainsRune("[]“”\n", r) {
+			return -1
+		}
+		return r
+	}, title) + "” says"
+}
+
+// AsksPage is whether a blank is a new page's own (pageAsks). No package was
+// built with it, so nothing else knows that somebody was to write there.
+func AsksPage(what string) bool {
+	return strings.HasPrefix(what, "what the page “") && strings.HasSuffix(what, "” says")
 }
 
 // maxFill bounds one form of them: far past any site the builder makes.

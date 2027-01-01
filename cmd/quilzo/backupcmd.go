@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,8 +63,9 @@ func backupKey() ([]byte, error) {
 }
 
 // backupSources are the files a backup of this store holds: the store, its
-// history's objects last (after the pointers to them, so every pointer
-// taken points at an object taken too), and the layouts beside it.
+// history's objects last, and the layouts beside it. What is saved while they
+// are written is found by listing them again (sourcesAgain), so every pointer
+// taken points at an object taken too.
 //
 // Not a backup kept among them, which is no part of the store. Each was
 // collected with the rest, so with backup.dir inside the store, or a backup
@@ -78,6 +80,8 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 			// The key beside what it seals. A backup with both is a way into
 			// everybody's connected accounts for whoever it reaches.
 			return true
+		case copiedKeys:
+			return true // given by keysForCopy, and never as a file of the store
 		}
 		// The browser agents use is downloaded, and is again where it is
 		// wanted; who may use it for what was decided here, and is kept.
@@ -92,10 +96,20 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		// and are not opened twice to be told so.
 		return !strings.HasPrefix(rel, "objects/") && isBackupFile(filepath.Join(root, filepath.FromSlash(rel)))
 	}
-	srcs, err := backup.Collect(root, "store", skip, "objects")
+	// What is large and never changes comes last: it takes longest to be
+	// sent, and all that names it is then read at one time.
+	srcs, err := backup.Collect(root, "store", skip, "media", "objects")
 	if err != nil {
 		return nil, err
 	}
+	// What the letterbox was told is here goes before what is here. The other
+	// way round, a message that comes while the copy is made would be said to
+	// be in it, and would not be.
+	if i := slices.IndexFunc(srcs, func(s backup.Source) bool { return s.Path == "store/letterbox/state.json" }); i > 0 {
+		state := srcs[i]
+		srcs = slices.Insert(slices.Delete(srcs, i, i+1), 0, state)
+	}
+	srcs = append(srcs, keysForCopy(root)...)
 	if templates != "" {
 		if fi, err := os.Stat(templates); err == nil && fi.IsDir() {
 			more, err := backup.Collect(templates, "templates", func(rel string) bool {
@@ -108,6 +122,24 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		}
 	}
 	return srcs, nil
+}
+
+// sourcesAgain lists the sources of a backup once more while it is written
+// (backup.Write), but for the file it is written to.
+func sourcesAgain(root, templates, file string) func() ([]backup.Source, error) {
+	return func() ([]backup.Source, error) {
+		srcs, err := backupSources(root, templates)
+		if file == "" || err != nil {
+			return srcs, err
+		}
+		for prefix, dir := range map[string]string{"store": root, "templates": templates} {
+			if rel, err := filepath.Rel(absPath(dir), absPath(file)); err == nil {
+				own := prefix + "/" + filepath.ToSlash(rel)
+				srcs = slices.DeleteFunc(srcs, func(s backup.Source) bool { return s.Path == own })
+			}
+		}
+		return srcs, nil
+	}
 }
 
 // isBackupFile reports whether the file at p is a backup: named as one,
@@ -203,7 +235,7 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 	}
 	defer os.Remove(tmp)
 	h := sha256.New()
-	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now)
+	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now, sourcesAgain(root, templates, tmp))
 	if err == nil {
 		// On the disk before it has its name and an earlier one is let go.
 		err = out.Sync()
@@ -385,6 +417,9 @@ func cmdBackup(root string, args []string) error {
 				checked = n
 			}
 		}
+		if err := openedCopy(restored); err != nil {
+			return err
+		}
 		w.Human("%srestored and checked%s: %d files, %d objects of history\n", green, reset, len(m.Files), checked)
 		w.Human("  the store is %s, the layouts %s: stop Quilzo, move them into place, start it\n",
 			restored, filepath.Join(*into, "templates"))
@@ -395,54 +430,67 @@ func cmdBackup(root string, args []string) error {
 
 // backupJob makes a backup a day into backup.dir, checks it, and keeps the
 // newest backup.keep, when backup.dir is set and a backup key is given.
-func backupJob(root string) upkeep.Job {
+func backupJob(root, templates string) upkeep.Job {
 	return upkeep.Job{
 		Name: "backup",
 		Do: func(now time.Time) (int, error) {
-			cfg := mustConfig(root)
-			dir := strings.TrimSpace(cfg.Raw("backup.dir"))
+			dir := strings.TrimSpace(mustConfig(root).Raw("backup.dir"))
 			if dir == "" {
 				return 0, nil
 			}
-			if _, err := backupKey(); err != nil {
-				return 0, err
-			}
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				return 0, err
-			}
-			kept, _ := filepath.Glob(filepath.Join(dir, "quilzo-*.qzb"))
-			sort.Strings(kept)
 			// Any of them made in the last day, and not only the last by name:
 			// one made while the clock ran ahead is dated in the future, sorts
 			// last, and stopped every backup until its day came.
-			for _, k := range kept {
+			for _, k := range backupsIn(dir) {
 				if fi, err := os.Stat(k); err == nil {
 					if age := now.Sub(fi.ModTime()); age > -time.Hour && age < 23*time.Hour {
 						return 0, nil
 					}
 				}
 			}
-			file := filepath.Join(dir, "quilzo-"+now.UTC().Format("20060102-150405")+".qzb")
-			m, _, sum, err := makeBackup(root, "templates", file, now)
-			if err != nil {
-				record(root, audit.Record{Action: "backup.failed", Resource: "/", Outcome: audit.Failure,
-					Principal: "quilzo", Kind: audit.KindService, Verified: true,
-					Detail: map[string]string{"error": clip(err.Error(), 200)}})
+			if err := backupNow(root, templates, dir, now); err != nil {
 				return 0, err
-			}
-			record(root, audit.Record{Action: "backup.created", Resource: "/", Outcome: audit.Success,
-				Principal: "quilzo", Kind: audit.KindService, Verified: true,
-				Detail: map[string]string{"files": strconv.Itoa(len(m.Files)), "bytes": strconv.FormatInt(m.Bytes, 10), "sha256": sum}})
-			kept = append(kept, file)
-			keep := cfg.Int("backup.keep")
-			if keep < 1 {
-				keep = 7
-			}
-			for len(kept) > keep {
-				_ = os.Remove(kept[0])
-				kept = kept[1:]
 			}
 			return 1, nil
 		},
 	}
+}
+
+func backupsIn(dir string) []string {
+	kept, _ := filepath.Glob(filepath.Join(dir, "quilzo-*.qzb"))
+	sort.Strings(kept)
+	return kept
+}
+
+// backupNow makes one into dir, and lets go of the oldest there are too many
+// of.
+func backupNow(root, templates, dir string, now time.Time) error {
+	if _, err := backupKey(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	kept := backupsIn(dir)
+	file := filepath.Join(dir, "quilzo-"+now.UTC().Format("20060102-150405")+".qzb")
+	m, _, sum, err := makeBackup(root, templates, file, now)
+	if err != nil {
+		record(root, audit.Record{Action: "backup.failed", Resource: "/", Outcome: audit.Failure,
+			Principal: "quilzo", Kind: audit.KindService, Verified: true,
+			Detail: map[string]string{"error": clip(err.Error(), 200)}})
+		return err
+	}
+	record(root, audit.Record{Action: "backup.created", Resource: "/", Outcome: audit.Success,
+		Principal: "quilzo", Kind: audit.KindService, Verified: true,
+		Detail: map[string]string{"files": strconv.Itoa(len(m.Files)), "bytes": strconv.FormatInt(m.Bytes, 10), "sha256": sum}})
+	kept = append(kept, file)
+	keep := mustConfig(root).Int("backup.keep")
+	if keep < 1 {
+		keep = 7
+	}
+	for len(kept) > keep {
+		_ = os.Remove(kept[0])
+		kept = kept[1:]
+	}
+	return nil
 }

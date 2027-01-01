@@ -4,7 +4,9 @@
 package tidy
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -41,8 +43,15 @@ func closeToWriting(t *testing.T, dir string) func() {
 		}
 	}
 	t.Cleanup(let)
+	if probe := filepath.Join(dir, "probe"); os.WriteFile(probe, nil, 0o600) == nil {
+		_ = os.Remove(probe)
+		t.Skip("this disk knows no rules, as a stick does not")
+	}
 	return let
 }
+
+// whole writes a full name as Windows takes it whatever is in it.
+func whole(dir string) string { return exact(dir) }
 
 // onlyToRead has nobody write in a file, until it is let, as a program does
 // that makes a copy of it.

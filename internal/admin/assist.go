@@ -98,8 +98,12 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		talk.ShowFirst = r.PostFormValue("show_first") == "1"
+		asked := r.PostFormValue("asked")
+		if r.PostFormValue("write") == "yes" && strings.TrimSpace(asked) != "" {
+			asked = strings.TrimSpace(asked) + "\n\n" + canWrite
+		}
 		var t *buildchat.Turn
-		if t, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), "", nil, 0, talk.Started); err == nil {
+		if t, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), asked, "", nil, 0, talk.Started); err == nil {
 			talk.Bring(t, own)
 		}
 	}
@@ -660,7 +664,7 @@ func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest str
 	if err != nil {
 		return err
 	}
-	s.keepLive()
+	s.keepLive(p)
 	waiting, _, err := s.Features.Install([]byte(o.Body), "", false, p.actor())
 	if err != nil {
 		return err

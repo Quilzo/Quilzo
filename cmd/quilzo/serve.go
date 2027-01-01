@@ -263,6 +263,7 @@ func serveAdmin(root string, run adminRun) error {
 	// no end (scim.Handler.SyncRefused).
 	if run.desk != nil {
 		srv.Desk, srv.SCIM, srv.Signals = run.desk.Desk, nil, nil
+		writable(run.templates)
 	} else if err := scimHandler(root).SyncRefused(time.Now()); err != nil {
 		fmt.Fprintf(os.Stderr, "  %sprovisioning: %v%s\n", noteYellow, err, noteReset)
 	}
@@ -711,7 +712,7 @@ func serveAdmin(root string, run adminRun) error {
 	upkeepCtx, stopUpkeep := context.WithCancel(context.Background())
 	defer stopUpkeep()
 	if run.desk != nil {
-		go deskWork(upkeepCtx, root)
+		go deskWork(upkeepCtx, root, run.templates)
 	} else {
 		serverWork(upkeepCtx, root, run)
 	}
@@ -776,15 +777,13 @@ func serveAdmin(root string, run adminRun) error {
 		// reviewers are between people. There is one.
 		srv.Notes, srv.Checked = nil, nil
 		srv.Copy = deskCopyHooks(root, srv.Copy, run.desk.again)
-		srv.Whole = keptAppHooks(root, run.templates)
 	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
-		online, err := pagesHooks(root, run.templates, run.desk)
-		if err != nil {
+		if srv.PagesOnline, srv.Answers, err = pagesHooks(upkeepCtx, root, run.templates, run.desk); err != nil {
 			return err
 		}
-		srv.PagesOnline = online
+		srv.AsItWas = asItWasHooks(root, run.templates, s)
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {
@@ -1303,6 +1302,8 @@ func serveAdmin(root string, run adminRun) error {
 	// admin on every interface was opened by name its log said to open
 	// http://localhost:8080, which nothing publishes.
 	if run.desk != nil {
+		// It has read them all by now.
+		go keepGood(root)
 		return serveDesk(run.desk, httpSrv, srv)
 	}
 	browse, renamed := adminAddress(run.addr)
@@ -1602,7 +1603,7 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// And an agent or app that keeps trying what it was refused.
 	jobs = append(jobs, agentwatchJob(root))
 	// And a backup a day, when backup.dir is set.
-	jobs = append(jobs, backupJob(root))
+	jobs = append(jobs, backupJob(root, tplDir))
 	// And the identity provider's security event stream asked, once a
 	// day, to prove it still reaches here.
 	jobs = append(jobs, signalsJob(root))
@@ -1695,8 +1696,17 @@ func retentionJob(root string) (upkeep.Job, bool) {
 				return gone, rerr
 			}
 			set, lerr := loadForms(root)
-			if lerr != nil || set == nil || len(set.Forms) == 0 {
+			if lerr != nil {
 				return gone, nil
+			}
+			if set == nil {
+				set = &form.Set{}
+			}
+			// What was sent to a form that is gone goes when that form said.
+			others, err := st.ExpireOthers(set, func(ver string) *form.Form { return formSent(root, ver) }, now)
+			gone += others + sweepUnreadable(root, now)
+			if err != nil || len(set.Forms)+others == 0 {
+				return gone, err
 			}
 			n, err := st.Expire(set, now)
 			// What the public site's own sweep took, it may not say to the

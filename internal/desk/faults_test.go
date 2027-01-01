@@ -38,7 +38,7 @@ func seated(t *testing.T) *person {
 
 func TestALookThatOutlivesItsTalkOpensNothing(t *testing.T) {
 	p := seated(t)
-	p.meanwhile(func() { p.d.look(false, nil) }, func() {
+	p.meanwhile(func() { p.d.look("", nil) }, func() {
 		p.d.leave()
 		p.d.shut()
 		p.d.talk = talk{At: now}
@@ -60,7 +60,7 @@ func TestATalkFromBeforeKeepsItsCards(t *testing.T) {
 	p = sit(t, dir, state)
 	p.was = tree(t, dir)
 	id := p.d.talks()[0].ID
-	p.meanwhile(func() { p.d.look(false, nil) }, func() {
+	p.meanwhile(func() { p.d.look("", nil) }, func() {
 		if err := p.d.open(id); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func TestATalkFromBeforeKeepsItsCards(t *testing.T) {
 func TestAskMeFirstHoldsAtOnce(t *testing.T) {
 	p := seated(t)
 	p.d.set.Auto = true
-	p.meanwhile(func() { p.d.look(false, nil) }, func() { p.d.set.Auto = false })
+	p.meanwhile(func() { p.d.look("", nil) }, func() { p.d.set.Auto = false })
 	if p.moved() {
 		t.Error("files moved after the person asked to be asked")
 	}

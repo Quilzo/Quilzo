@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Every file the studio keeps beside the pages, emptied, cut in half and
+// taken away: a computer that went off while it wrote, a disk that lost
+// something, somebody who tidied. It opens each time, visitors see every page,
+// and no screen tells of it in words for somebody else. One that was broken is
+// whole again, but for the look, whose own file comes back with Go back.
+func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
+	if testing.Short() {
+		t.Skip("it starts it some hundred and fifty times")
+	}
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	r.sendsFile("/media/upload", url.Values{"alt": {"A picture"}}, "file", map[string][]byte{"photo.jpg": fromAPhone(t, 60, 40)})
+	r.press("/design/generate", url.Values{"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}})
+	r.press("/settings/save", url.Values{"key": {"site.timezone"}, "value": {"Asia/Kathmandu"}})
+	r.press("/forms/save", url.Values{"label": {"Write to us"}, "notice": {"We answer you and do nothing else with it."}, "field_label": {"Your name"}, "field_kind": {"text"}})
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %s", code, said)
+	}
+	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Begun."}})
+	want := r.seen(t)
+	r.end(t)
+	// What was good is kept as it opens, and as it is published.
+	insideStudio(t, dir).end(t)
+
+	var files []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(dir, p)
+		switch {
+		case err != nil || d.IsDir() && (d.Name() == "objects" || d.Name() == lastGoodDir):
+			return fs.SkipDir
+		case !d.IsDir():
+			files = append(files, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	slices.Sort(files)
+	if len(files) < 30 {
+		t.Fatalf("only %d files: %s", len(files), files)
+	}
+	for _, f := range files {
+		for _, how := range []string{"emptied", "cut", "gone"} {
+			at := t.TempDir()
+			if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(at, filepath.FromSlash(f))
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = os.Chmod(p, 0o600)
+			switch how {
+			case "emptied":
+				err = os.WriteFile(p, nil, 0o600)
+			case "cut":
+				err = os.WriteFile(p, b[:len(b)/2], 0o600)
+			case "gone":
+				err = os.Remove(p)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := runDesk(t, at)
+			if !r.ready.Ready {
+				t.Errorf("%s %s: it does not open, and says %.300s", f, how, r.ready.Error)
+				_ = r.in.Close()
+				<-r.ended
+				continue
+			}
+			resp, _ := opened(t, r.ready.Open)
+			r.tab = &tab{t: t, origin: r.ready.Studio, client: &http.Client{Transport: keeps{resp.Cookies()[0]}}}
+			odd := ""
+			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist"} {
+				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) {
+					odd += " " + path + "=" + http.StatusText(code) + " " + strings.Join(strings.Fields(wordsIn(page)), " ")[:min(200, len(strings.Join(strings.Fields(wordsIn(page)), " ")))] + ";"
+				}
+			}
+			got, differs := r.seen(t), ""
+			for path := range want {
+				if got[path] != want[path] {
+					differs += " " + path
+				}
+			}
+			_, _, page := r.get("/change?page=index")
+			if !strings.Contains(page, "Begun.") {
+				differs += " (what was begun)"
+			}
+			// Gone on purpose or not, nobody can tell, and nothing puts the
+			// two that say which version it is back.
+			lost := how == "gone" && slices.Contains([]string{".quilzo/config.json", ".quilzo/menus.json", ".quilzo/refs/draft", ".quilzo/refs/live"}, f) || strings.HasPrefix(f, "templates/")
+			if (odd != "" || differs != "") && !lost {
+				t.Errorf("%s %s: visitors see something else at%s; and %.700s", f, how, differs, odd)
+			}
+			_ = r.in.Close()
+			<-r.ended
+			_ = os.RemoveAll(at)
+		}
+	}
+}
+
+// Opened twice at once, as a person does who looks for the window they have,
+// both work and both save: nothing of one is lost by the other, and a page
+// that one changed while the other had it open is not written over unsaid.
+func TestTheStudioIsOpenedTwice(t *testing.T) {
+	dir := t.TempDir()
+	a := insideStudio(t, dir)
+	a.press("/build", url.Values{"kind": {"business"}, "name": {"Tea House"}})
+	b := insideStudio(t, dir)
+	if a.ready.Studio == b.ready.Studio || a.ready.Site == b.ready.Site {
+		t.Fatalf("both are at %s", a.ready.Studio)
+	}
+	var all sync.WaitGroup
+	for i, r := range []*oneDeskRun{a, b} {
+		for n := range 12 {
+			all.Go(func() {
+				title := fmt.Sprintf("Page %d of %d", n, i)
+				// Told to do it once more, a person does.
+				var said []string
+				for range 20 {
+					_, at, _ := r.press("/pages/new", url.Values{"title": {title}, "menu": {"1"}})
+					u, err := url.Parse(at)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					e := u.Query().Get("e")
+					if e == "" {
+						return
+					}
+					said = append(said, e)
+				}
+				t.Errorf("%s is not made: %.400q", title, said)
+			})
+		}
+	}
+	all.Wait()
+	for i := range 2 {
+		for n := range 12 {
+			for _, r := range []*oneDeskRun{a, b} {
+				if code, _, _ := r.get(fmt.Sprintf("/change?page=page-%d-of-%d", n, i)); code != http.StatusOK {
+					t.Errorf("page %d of %d is lost: %d", n, i, code)
+				}
+			}
+			if _, _, page := a.get("/structure"); !strings.Contains(page, fmt.Sprintf("Page %d of %d", n, i)) {
+				t.Errorf("page %d of %d is not in the menu", n, i)
+			}
+		}
+	}
+	// One publishes what the other has made, and both show it.
+	if code, said := a.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		t.Errorf("%d %.300s", code, said)
+	}
+	for _, r := range []*oneDeskRun{a, b} {
+		if code, _, _ := newTab(t, r.ready.Site).get("/page-3-of-1"); code != http.StatusOK {
+			t.Errorf("a visitor of %s finds %d", r.ready.Site, code)
+		}
+	}
+	a.end(t)
+	b.end(t)
+	insideStudio(t, dir).end(t)
+}
+
+// Files that came back from a memory stick or a backup program can only be
+// read. They are the person's own, and are written all the same.
+func TestTheStudioWritesFilesThatCouldOnlyBeRead(t *testing.T) {
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %s", code, said)
+	}
+	r.end(t)
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			_ = os.Chmod(p, 0o400)
+		}
+		return nil
+	})
+	r = insideStudio(t, dir)
+	if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Written all the same."}}) {
+		t.Error("it does not save")
+	}
+	for path, form := range map[string]url.Values{
+		"/pages/new":       {"title": {"Today"}, "menu": {"1"}},
+		"/settings/save":   {"key": {"site.description"}, "value": {"The best momo."}},
+		"/design/generate": {"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}},
+	} {
+		if code, at, page := r.press(path, form); code != http.StatusOK || strings.Contains(page, `role="alert"`) {
+			t.Errorf("%s: %d %s %.300s", path, code, at, wordsIn(page))
+		}
+	}
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		t.Errorf("%d %.300s", code, said)
+	}
+	if _, _, page := newTab(t, r.ready.Site).get("/"); !strings.Contains(page, "Written all the same.") || !strings.Contains(page, "/today") {
+		t.Errorf("visitors read %.300s", wordsIn(page))
+	}
+	r.press("/build", url.Values{"kind": {"event"}, "name": {"Big Day"}, "replace": {"1"}})
+	r.backTo("Momo House")
+	r.end(t)
+}

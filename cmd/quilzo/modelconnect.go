@@ -25,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provider"
+	"github.com/quilzo/quilzo/internal/shield"
 )
 
 // A model connected from the admin in one go: who answers, and their key.
@@ -268,6 +269,13 @@ func saysNo(p provider.Provider, model, key string, err error) error {
 	}
 	var se *assist.StatusError
 	if !errors.As(err, &se) {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			if p.Local {
+				return fmt.Errorf("%s does not answer. Look whether it is open on this computer, and try again", p.Name)
+			}
+			return fmt.Errorf("%s does not answer. Look whether this computer is on the internet, and try again", p.Name)
+		}
 		return fmt.Errorf("%s could not be reached: %s", p.Name, onOneLine(withoutKey(err.Error(), key)))
 	}
 	its := itsWords(withoutKey(se.Body, key))
@@ -404,7 +412,26 @@ func addModel(ctx context.Context, root string, in admin.ModelAdd) (admin.ModelA
 	}
 	record(root, audit.Record{Action: "gateway.route-add", Resource: "/gateway/" + r.Name, Outcome: audit.Success,
 		Principal: in.By, Kind: audit.KindHuman, Verified: true, Detail: map[string]string{"name": r.Name}})
+	askedAgain(root, r.Name, in.By)
 	return out, nil
+}
+
+// askedAgain ends what the shield put on a route by itself, when somebody has
+// seen to it: connected it again, or tried it and had an answer. It was held
+// back for hours after that, and the studio for one person has no screen to
+// end it on. What a person put on it themselves stays.
+func askedAgain(root, route, by string) {
+	now := time.Now()
+	p, on := shield.Find(root, shield.Route, route, now)
+	if !on || !p.Auto {
+		return
+	}
+	if _, err := shield.Lift(root, p.ID, by, now); err != nil {
+		fmt.Fprintf(os.Stderr, "  %s is still held back: %v\n", route, err)
+		return
+	}
+	record(root, audit.Record{Action: "shield.lifted", Resource: "/security/shield", Outcome: audit.Success,
+		Principal: by, Kind: audit.KindHuman, Verified: true, Detail: map[string]string{"id": p.ID, "what": shield.Describe(p), "why": "connected or tried again"}})
 }
 
 // placeRoute puts a connection's route in the gateway, last or where one

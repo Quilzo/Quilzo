@@ -43,7 +43,7 @@ var box = struct {
 	fetch func(ctx context.Context, root string) (admin.Looked, error)
 	hooks func(root string, o *pagesOnline) *admin.Answers
 	ask   func(root string, a admin.Wish) error
-}{fetchLetters, letterboxHooks, ask}
+}{lookWhileClosed, letterboxHooks, ask}
 
 // wishLasts is how long a wish waits for its press.
 const wishLasts = 24 * time.Hour

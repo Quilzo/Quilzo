@@ -14,6 +14,9 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/ical"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Configuration in the admin.
@@ -132,6 +135,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var card *answersCard
+	if s.Desk != nil {
+		c := s.answersFor(p, "settings", freshNow{none: true})
+		card = &c
+	}
 	s.render(w, r, "settings.html", map[string]any{
 		"Title": "All settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
@@ -143,6 +151,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// links' and buttons' colour, in which scheme, and why not.
 		"BrandAccent": Brand{Colour: cfg.Raw("admin.brand.colour")}.AccentNote(),
 		"Few":         deskFew(cfg.Raw),
+		// What one person decides about what people send (answers.go).
+		"Card": card, "To": "settings", "Reach": s.reached(), "CanLet": s.Answers != nil && s.Answers.Let != nil,
 	})
 }
 
@@ -166,6 +176,25 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	if s.Desk != nil && key == "site.name" && (value == "" || len([]rune(value)) > deskNameMost) {
 		s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters.", deskNameMost))
 		return
+	}
+
+	if s.Desk != nil {
+		// On one line, as a page prints it. With no name at all every page
+		// was headed "quilzo site", and the screen said that it was saved.
+		value = strings.Join(strings.Fields(plaintext.Clean(value)), " ")
+		if key == "site.name" && (value == "" || len([]rune(value)) > feature.MaxSiteName) {
+			s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters. People see it at the top of every page.", feature.MaxSiteName))
+			return
+		}
+	}
+
+	if s.Desk != nil && key == "site.timezone" {
+		// A city as people write it. They were told to choose from a list,
+		// and there was none.
+		if value = ical.ClockOf(value); value == "" {
+			s.settingsProblem(w, r, "No clock is called that. Write a large city near you, such as Kathmandu or London, or choose one from the list.")
+			return
+		}
 	}
 
 	cfg, err := s.Settings.Load()
@@ -213,11 +242,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.Desk != nil {
-			said := strings.TrimPrefix(err.Error(), key+": ")
-			if key == "site.timezone" {
-				said = "There is no clock of that name. Write the first letters of your city, and choose from the list."
-			}
-			s.settingsProblem(w, r, said)
+			s.settingsProblem(w, r, strings.TrimPrefix(err.Error(), key+": "))
 			return
 		}
 		s.settingsProblem(w, r, err.Error())
@@ -247,7 +272,12 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
-	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), "Saved."))
+	saved := "Saved."
+	if s.Desk != nil && s.onlineAt() != "" {
+		// No publishing comes of it, and only publishing sends by itself.
+		saved += " People online see it once you send the changes, under Put it online."
+	}
+	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), saved))
 }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {

@@ -71,6 +71,9 @@
    "chatbots",
    "forms"
   ],
+  "crypto/hpke": [
+   "*"
+  ],
   "crypto/mldsa": [
    "*"
   ],
@@ -363,8 +366,7 @@
   ],
   "path": [
    "*",
-   "api",
-   "uploads"
+   "api"
   ],
   "path/filepath": [
    "*",
@@ -452,6 +454,9 @@
    "*"
   ],
   "syscall/js": [
+   "*"
+  ],
+  "testing/iotest": [
    "*"
   ],
   "text/template": [

@@ -179,20 +179,21 @@ func Fill(body any, values map[string]string) (any, int) {
 // sentence is where one sentence ends and the next begins.
 var sentence = lazyre.New(`([.!?।。！？])[ \t]+`)
 
-// shapes are the fields nobody reads as words: a picture's symbol, where a
-// button goes. A part with nothing else left says nothing.
-var shapes = map[string]bool{"icon": true, "style": true, "surface": true, "id": true, "href": true, "align": true, "size": true, "ratio": true}
+// shapes are the fields nobody reads as words, with how a part looks (IsLook):
+// where a button goes, how large something is. A part with nothing else left
+// says nothing.
+var shapes = map[string]bool{"id": true, "href": true, "size": true, "ratio": true}
 
 // beside are the fields that stand beside what somebody reads: a heading over
-// it, a question before its answer.
-var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, headings: true}
+// it, a question before its answer, "a month" after a price.
+var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, "period": true}
 
 // tells is whether words left under a key say something by themselves. A
 // heading the site builder put there for every site does not; one that
 // somebody wrote themselves is theirs, and is never taken from them.
 func tells(key, words string, stock map[string]bool) bool {
 	switch {
-	case words == "" || shapes[key] || strings.HasSuffix(key, "_href"):
+	case words == "" || shapes[key] || IsLook(key) || strings.HasPrefix(key, "backdrop") || strings.HasSuffix(key, "_href"):
 		return false
 	case beside[key] || strings.HasSuffix(key, "_label"):
 		return !stock[words] || blank.MatchString(words)

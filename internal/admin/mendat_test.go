@@ -57,7 +57,7 @@ func TestReviewSaysWhatIsWrongAndLeadsToIt(t *testing.T) {
 	for _, want := range []string{
 		"1 thing shuts somebody out, and has to be mended before this goes live.",
 		`<strong>A video has no captions</strong>, under “Our film”`, "Somebody who cannot hear it misses what is said.",
-		`<a href="/media#captions-` + film.ID + `">Mend it`,
+		`<a href="/media?show=` + film.ID + `#captions-` + film.ID + `">Mend it`,
 		`<strong>A picture&#39;s description says nothing</strong>`, `<a href="/change?page=fr%2Fabout">Mend it`,
 		`Rule <code>video-has-no-captions</code>, WCAG 1.2.2`, "Must be mended", "Worth mending",
 	} {

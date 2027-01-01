@@ -13,12 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
-
-var goBackTo = regexp.MustCompile(`(?s)name="commit" value="([0-9a-f]+)">.*?<span class="visually-hidden">: ([^<]*)`)
 
 // Somebody who tried another web app and goes back has the one they had: its
 // pages, its name, its menu and its look, to see and to change. And the other
@@ -46,19 +43,6 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 			t.Fatalf("%d %.300s", code, said)
 		}
 	}
-	back := func(which string) string {
-		t.Helper()
-		_, _, page := r.get("/history")
-		for _, one := range goBackTo.FindAllStringSubmatch(page, -1) {
-			if strings.Contains(one[2], which) {
-				_, _, page = r.press("/rollback", url.Values{"commit": {one[1]}})
-				return wordsIn(page)
-			}
-		}
-		t.Fatalf("there is no %q to go back to: %.400s", which, wordsIn(page))
-		return ""
-	}
-
 	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
 	// A page of their own, with the name of one that the other brings.
 	r.press("/pages/new", url.Values{"title": {"Register"}, "menu": {"1"}})
@@ -67,7 +51,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	r.press("/settings/save", url.Values{"key": {"site.name"}, "value": {"Momo Ghar"}})
 	momo := seen()
 	r.press("/build", url.Values{"kind": {"event"}, "name": {"Our fair"}, "replace": {"1"}})
-	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "There is something new that is not published") {
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "What you have now is not in the list yet") {
 		t.Error("the one that waits is not spoken of")
 	}
 	publish()
@@ -79,7 +63,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 		t.Errorf("the list does not name them: %.400s", wordsIn(page))
 	}
 
-	if said := back("Momo Ghar, 7 pages"); !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "its pages") {
+	if said := r.backTo("Momo Ghar, 7 pages"); !strings.Contains(said, "Your web app is that one again.") {
 		t.Errorf("gone back: %.300s", said)
 	}
 	if got := seen(); got != momo {
@@ -104,19 +88,20 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 
 	// And forward to the fair, which is the same as it was. The one just made
 	// was never published, and does not come along.
-	back("Our fair")
+	r.backTo("Our fair")
 	if got := seen(); got != fair {
 		t.Errorf("gone on it is\n%s\nand it was\n%s", got, fair)
 	}
 
 	// One published before any of this was written down: its pages go back,
 	// and that it is those alone is said.
-	if err := os.RemoveAll(filepath.Join(root, "published-apps")); err != nil {
+	if err := os.Remove(asItWasPath(root)); err != nil {
 		t.Fatal(err)
 	}
-	if said := back("7 pages"); !strings.Contains(said, "That is its pages.") {
-		t.Errorf("with nothing written down: %.300s", said)
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "Only its pages come back") {
+		t.Errorf("with nothing written down: %.300s", wordsIn(page))
 	}
+	r.backTo("7 pages")
 	r.end(t)
 }
 
@@ -138,19 +123,11 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	momo, fair := "", s.GetRef(site.RefLive)
-	pubs, err := site.Publications(s)
-	if err != nil {
-		t.Fatal(err)
+	list, err := loadAsItWas(root)
+	if err != nil || len(list) < 2 || list[0].Name != "Momo House" || list[len(list)-1].Name != "Our fair" {
+		t.Fatalf("they are not both written down: %v %v", list, err)
 	}
-	for _, at := range pubs {
-		if keptName(keptAppPath(root, at)) == "Momo House" {
-			momo = at
-		}
-	}
-	if momo == "" || keptName(keptAppPath(root, fair)) != "Our fair" {
-		t.Fatalf("they are not both written down: %v", pubs)
-	}
+	momo, fair := list[0], s.GetRef(site.RefLive)
 	menus := func() string {
 		b, err := os.ReadFile(menuPath(root))
 		if err != nil {
@@ -169,11 +146,11 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	}
 
 	// The note is there, and the menu is the only thing that was.
-	var k keptApp
-	if err := loadJSON(keptAppPath(root, momo), &k); err != nil {
+	var beside besidePages
+	if err := s.GetBlob(momo.Beside, &beside); err != nil {
 		t.Fatal(err)
 	}
-	for path, b := range map[string][]byte{goingBack(root): []byte(momo), menuPath(root): k.Files["menus.json"]} {
+	for path, b := range map[string][]byte{goingBack(root): []byte(momo.ID), menuPath(root): beside.App.Files["menus.json"]} {
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -183,8 +160,8 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	if !strings.Contains(page, "<title>Momo House") || !strings.Contains(page, `href="/menu"`) || strings.Contains(page, "/programme") {
 		t.Errorf("after the start it is %.600s", wordsIn(page))
 	}
-	if s.GetRef(site.RefLive) != momo || s.GetRef(site.RefDraft) != momo || fileExists(goingBack(root)) {
-		t.Errorf("published %s and changed %s, of %s", s.GetRef(site.RefLive), s.GetRef(site.RefDraft), momo)
+	if s.GetRef(site.RefLive) != momo.Commit || s.GetRef(site.RefDraft) != momo.Commit || fileExists(goingBack(root)) {
+		t.Errorf("published %s and changed %s, of %s", s.GetRef(site.RefLive), s.GetRef(site.RefDraft), momo.Commit)
 	}
 	r.end(t)
 }
@@ -197,18 +174,15 @@ func TestOnlyAWebAppIsPutBack(t *testing.T) {
 	if _, err := deskStore(root, templates); err != nil {
 		t.Fatal(err)
 	}
+	s, err := store.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	policy, err := os.ReadFile(policyPath(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := strings.Repeat("a", 64)
-	hooks := keptAppHooks(root, templates)
-	if err := hooks.Keep(id); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _, err := hooks.Back(strings.Repeat("b", 64), admin.Actor{Name: "me"}); ok || err != nil {
-		t.Errorf("one nobody wrote down: %v %v", ok, err)
-	}
+	me := resolveCaller(root, "")
 	for _, bad := range []keptApp{
 		{Files: map[string][]byte{"policy.json": []byte("{}")}},
 		{Files: map[string][]byte{"features/installed/../../policy.json": []byte("{}")}},
@@ -216,14 +190,8 @@ func TestOnlyAWebAppIsPutBack(t *testing.T) {
 		{Look: map[string][]byte{"../.quilzo/policy.json": []byte("{}")}},
 		{Look: map[string][]byte{"/etc/outside": []byte("{}")}},
 	} {
-		if err := saveJSON(keptAppPath(root, id), bad); err != nil {
-			t.Fatal(err)
-		}
-		if ok, _, err := hooks.Back(id, admin.Actor{Name: "me"}); ok || err == nil {
+		if err := bad.put(root, templates, me); err == nil {
 			t.Errorf("%v is put back", bad)
-		}
-		if fileExists(goingBack(root)) {
-			t.Errorf("%v: it is left as one that is being put back", bad)
 		}
 	}
 	// One that cannot be put back whole is not put back in part.
@@ -233,14 +201,23 @@ func TestOnlyAWebAppIsPutBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(templates, "fonts"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveJSON(keptAppPath(root, id), keptApp{Files: map[string][]byte{"menus.json": []byte(`{"menus":{}}`)},
-		Look: map[string][]byte{"fonts": []byte("a file where a folder is"), "page.html": []byte("another")}}); err != nil {
+	half := keptApp{Files: map[string][]byte{"menus.json": []byte(`{"menus":{}}`)},
+		Look: map[string][]byte{"fonts": []byte("a file where a folder is"), "page.html": []byte("another")}}
+	commit, err := site.SaveDraft(s, map[string]any{"index": map[string]any{"title": "Mine"}}, "mine", me.Name)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, _, err := hooks.Back(id, admin.Actor{Name: "me"}); ok || err == nil {
+	beside, err := s.PutBlob(besidePages{App: &half})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveJSON(asItWasPath(root), []asItWas{{ID: "half", Commit: commit, Beside: beside}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := goBackTo(root, templates, s, "half", false, me); err == nil {
 		t.Error("half of one is put back")
 	}
-	if b, _ := os.ReadFile(menuPath(root)); string(b) != "{}\n" || fileExists(goingBack(root)) {
+	if b, _ := os.ReadFile(menuPath(root)); string(b) != "{}\n" {
 		t.Errorf("after half of one the menu is %s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(templates, "page.html")); string(b) == "another" {
