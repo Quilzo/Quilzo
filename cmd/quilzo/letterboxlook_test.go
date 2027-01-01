@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -388,7 +387,7 @@ func busyBoxShop(t *testing.T) *boxShop {
 		}
 	}
 	s.box.Letters = append(s.box.Letters, letterbox.Letter{N: s.box.Letters[len(s.box.Letters)-1].N + 1, ID: strings.Repeat("e", 32), Kind: letterbox.KindForm,
-		Name: "contact", Ver: s.ver, Key: 1, At: time.Now().UnixMilli(), Len: 1110, Sealed: bytes.Repeat([]byte{7}, 1110)})
+		Name: "contact", Ver: s.ver, Key: 1, At: time.Now().UnixMilli(), Len: 2710, Sealed: bytes.Repeat([]byte{7}, 2710)})
 	time.Sleep(2 * time.Millisecond) // the one put in has a later number than is given next
 	subs, err := openSubmissions(s.root)
 	s.is(err)
@@ -753,7 +752,4 @@ func TestHoursGoThereWhenTheyChange(t *testing.T) {
 }
 
 // listening is the key that the letterbox is given to listen to.
-func listening(k *letterbox.Keys) ed25519.PublicKey {
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	return pub
-}
+func listening(k *letterbox.Keys) []byte { return k.Sign.Public() }

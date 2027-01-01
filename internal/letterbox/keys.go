@@ -5,9 +5,6 @@ package letterbox
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,10 +30,15 @@ type LetterKey struct {
 // Keys are what one web app's letters are opened with, the newest last, and
 // what this computer signs its questions to the letterbox with.
 type Keys struct {
-	App     string             `json:"app"`
-	Letters []LetterKey        `json:"letters"`
-	Sign    ed25519.PrivateKey `json:"sign"`
+	// V is which locks they are for. A key of version 1 is as long as one of
+	// this, and would be taken for it.
+	V       int         `json:"v"`
+	App     string      `json:"app"`
+	Letters []LetterKey `json:"letters"`
+	Sign    SignKey     `json:"sign"`
 }
+
+const keysAre = 2
 
 const veil = "(the keys of a letterbox are not shown)"
 
@@ -45,6 +47,8 @@ func (Keys) Format(f fmt.State, _ rune)      { _, _ = io.WriteString(f, veil) }
 func (Keys) LogValue() slog.Value            { return slog.StringValue(veil) }
 func (LetterKey) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, veil) }
 func (LetterKey) LogValue() slog.Value       { return slog.StringValue(veil) }
+func (SignKey) Format(f fmt.State, _ rune)   { _, _ = io.WriteString(f, veil) }
+func (SignKey) LogValue() slog.Value         { return slog.StringValue(veil) }
 
 // KeysFile is where the keys of a web app are, in the folder dir: a file of
 // its own for each, so that none is in the way of another.
@@ -55,7 +59,7 @@ func NewKeys(app string) (*Keys, error) {
 	if !isApp(app) {
 		return nil, errors.New("that is not the mark of a web app")
 	}
-	k := &Keys{App: app}
+	k := &Keys{V: keysAre, App: app}
 	return k, k.Renew(time.Now(), true)
 }
 
@@ -67,7 +71,7 @@ func isApp(app string) bool {
 // whole says whether they are keys this can use. The numbers rise, so that
 // none was ever given to two.
 func (k *Keys) whole() bool {
-	if !isApp(k.App) || len(k.Letters) == 0 || len(k.Sign) != ed25519.PrivateKeySize {
+	if k.V != keysAre || !isApp(k.App) || len(k.Letters) == 0 || k.Sign.Public() == nil {
 		return false
 	}
 	var last uint32
@@ -75,14 +79,13 @@ func (k *Keys) whole() bool {
 		if l.N <= last {
 			return false
 		}
-		if _, err := ecdh.P256().NewPrivateKey(l.Private); err != nil {
+		kem, _, _ := theLock()
+		if _, err := kem.NewPrivateKey(l.Private); err != nil {
 			return false
 		}
 		last = l.N
 	}
-	// Its second half is made from its first, and a file that was put together
-	// wrongly would sign what nobody can check.
-	return k.Sign.Equal(ed25519.NewKeyFromSeed(k.Sign.Seed()))
+	return true
 }
 
 func (k *Keys) newest() uint32 { return k.Letters[len(k.Letters)-1].N }
@@ -99,9 +102,10 @@ func (k *Keys) letterKey(n uint32) []byte {
 // The file is this line and then the keys, sealed. Nothing else is in it that
 // could be read.
 const (
-	fileIs   = "quilzo-letterbox "
-	fileHead = fileIs + "1\n"
-	fileMost = 256 << 10
+	fileIs    = "quilzo-letterbox "
+	fileHead  = fileIs + "2\n"
+	fileHead1 = fileIs + "1\n"
+	fileMost  = 256 << 10
 )
 
 // LoadKeys reads them from a file that lock sealed. fs.ErrNotExist is that
@@ -118,6 +122,9 @@ func LoadKeys(file string, lock Locker) (*Keys, error) {
 	}
 	sealed, ok := bytes.CutPrefix(b, []byte(fileHead))
 	switch {
+	case !ok && bytes.HasPrefix(b, []byte(fileHead1)):
+		return nil, errors.New("the key for what people send is from a trial, before Quilzo had its lock of today. " +
+			"Take your web app down and put it online once more")
 	case !ok && bytes.HasPrefix(b, []byte(fileIs)):
 		return nil, errors.New("the key for what people send was kept by a newer Quilzo than this one. Get the newest Quilzo")
 	case !ok, len(b) > fileMost:
@@ -177,13 +184,14 @@ func (k *Keys) Save(file string, lock Locker) error {
 	return nil
 }
 
-// Public is the key in use, as a browser is given it.
+// Public is the key in use, as a browser is given it: 1,665 bytes.
 func (k *Keys) Public() (n uint32, pub []byte, err error) {
 	if len(k.Letters) == 0 {
 		return 0, nil, errors.New("there is no key to lock with")
 	}
 	last := k.Letters[len(k.Letters)-1]
-	key, err := ecdh.P256().NewPrivateKey(last.Private)
+	kem, _, _ := theLock()
+	key, err := kem.NewPrivateKey(last.Private)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -196,12 +204,18 @@ func (k *Keys) Public() (n uint32, pub []byte, err error) {
 // does an earlier version of the web app that is gone back to. They go with
 // Forget.
 func (k *Keys) Renew(now time.Time, signToo bool) error {
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	kem, _, _ := theLock()
+	key, err := kem.GenerateKey()
+	if err != nil {
+		return err
+	}
+	// Both halves are made from these 32 bytes, and only they are kept.
+	private, err := key.Bytes()
 	if err != nil {
 		return err
 	}
 	if signToo {
-		if _, k.Sign, err = ed25519.GenerateKey(rand.Reader); err != nil {
+		if k.Sign, err = newSignKey(); err != nil {
 			return err
 		}
 	}
@@ -209,16 +223,16 @@ func (k *Keys) Renew(now time.Time, signToo bool) error {
 	if len(k.Letters) > 0 {
 		n = k.newest() + 1
 	}
-	k.Letters = append(k.Letters, LetterKey{N: n, Private: key.Bytes(), Made: now.UTC()})
+	k.Letters = append(k.Letters, LetterKey{N: n, Private: private, Made: now.UTC()})
 	return nil
 }
 
 // Forget takes the keys before number n away. It is how this is told that
 // nothing locked with them can come any more, which is so when all of this
 // is: no version of the web app that can be gone back to has one of them, the
-// last that had one went offline more than a day ago (a page that was open
-// longer has to be opened anew before it can send), and all that waited in
-// the letterbox was fetched since. The one in use always stays.
+// letterbox was told that it takes none of them (Offer.Key), for a page that
+// somebody left open for weeks still sends, and all that waited there was
+// fetched since. The one in use always stays.
 func (k *Keys) Forget(before uint32) {
 	if len(k.Letters) > 0 {
 		before = min(before, k.newest())
@@ -228,6 +242,7 @@ func (k *Keys) Forget(before uint32) {
 
 // inBackup is what of them goes into a copy.
 type inBackup struct {
+	V       int         `json:"v"`
 	App     string      `json:"app"`
 	Letters []LetterKey `json:"letters"`
 }
@@ -238,7 +253,7 @@ func (k *Keys) ForBackup() ([]byte, error) {
 	if !k.whole() {
 		return nil, errors.New("these are not whole keys, so they go into no copy")
 	}
-	return json.Marshal(inBackup{k.App, k.Letters})
+	return json.Marshal(inBackup{k.V, k.App, k.Letters})
 }
 
 // FromBackup reads that, with a new key to sign with.
@@ -247,11 +262,11 @@ func FromBackup(b []byte) (*Keys, error) {
 	if len(b) > fileMost || json.Unmarshal(b, &in) != nil {
 		return nil, errNoKeysInCopy
 	}
-	_, sign, err := ed25519.GenerateKey(rand.Reader)
+	sign, err := newSignKey()
 	if err != nil {
 		return nil, err
 	}
-	k := &Keys{App: in.App, Letters: in.Letters, Sign: sign}
+	k := &Keys{V: in.V, App: in.App, Letters: in.Letters, Sign: sign}
 	if !k.whole() {
 		return nil, errNoKeysInCopy
 	}

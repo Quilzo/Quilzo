@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -644,6 +645,9 @@ func TestANewLock(t *testing.T) {
 		t.Error("a message from before it does not open")
 	}
 	d.works("with a new lock")
+	if got := d.sky.Box("my-shop-letterbox").Offer.Key; got != 1 {
+		t.Errorf("a page that was open before is sent away: only keys from %d on are taken", got)
+	}
 	old := k.Sets[0].Build
 	d.is(d.o.back(old, d.by))
 	if run := d.ends(); run.Problem != "" {
@@ -654,12 +658,15 @@ func TestANewLock(t *testing.T) {
 	if run := d.ends(); run.Problem != "" {
 		t.Fatalf("stolen: %+v", run)
 	}
+	if got := d.sky.Box("my-shop-letterbox").Offer.Key; got != 3 {
+		t.Errorf("a page that was left open still locks with key %d, which somebody else has", got)
+	}
 	now, err := loadBoxKeys(d.root, k.App)
 	d.is(err)
-	if now.Sign.Equal(before.Sign) || len(now.Letters) != 3 {
+	if bytes.Equal(listening(now), listening(before)) || len(now.Letters) != 3 {
 		t.Error("it listens to the key that was stolen")
 	}
-	if !d.sky.Box("my-shop-letterbox").PC.Equal(listening(now)) {
+	if !bytes.Equal(d.sky.Box("my-shop-letterbox").PC, listening(now)) {
 		t.Error("and was not told of the new one")
 	}
 	if set, err := loadBookingSetup(d.root); err != nil || set.Feed != "" {

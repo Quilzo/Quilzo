@@ -68,7 +68,7 @@ test("fetched letters stay for 14 days, and what was never fetched for 180", nee
 test("a letter for an appointment far ahead stays until then, however late the computer comes", needsRuntime, async (t) => {
   const box = await Box.start(t), at = Math.floor(box.now() / SECOND / 300) * 300, start = at + 200 * 86400;
   const number = new Date(start * 1000).toISOString().slice(0, 10).replaceAll("-", "") + "-aaaaaaaaaaaa";
-  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 2700, key: 1, len: 1110 }] }, [junk()]);
+  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 2700, key: 1, len: 2710 }] }, [junk()]);
   box.ahead += 190 * DAY;
   assert.equal((await box.pc()).letters.length, 1);
   box.ahead += 11 * DAY;

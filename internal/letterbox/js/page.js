@@ -169,9 +169,13 @@
     return say(wrote ? "offline" : "line");
   }
 
+  // bring fetches what locks a letter. That begins when somebody begins to
+  // write, so that it is there when they send.
+  const bring = () => quilzoBring("/qz-lock.js", box.lock);
+
   async function lock(about, letter) {
-    const pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
-    return quilzoSeal(pub, box.app, box.key, about, JSON.stringify(letter));
+    const seal = await bring(), pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
+    return seal(pub, box.app, box.key, about, JSON.stringify(letter));
   }
 
   // ---- What a form and a calendar have in common
@@ -220,6 +224,7 @@
     const note = make("div", { role: "status" }), opened = Date.now();
     let busy = false;
     form.setAttribute("novalidate", "");
+    form.addEventListener("focusin", () => bring().catch(() => {}), { once: true });
     form.appendChild(note);
     const button = form.querySelector('[type="submit"], button:not([type])');
     const tell = (...inside) => {
@@ -241,8 +246,10 @@
         if (got && got.ok) done(got);
         else if (got && got.no === "said") tell();
         else tell(notice(await failed(got), "critical"));
-      } catch {
-        tell(notice(say("failed"), "critical"));
+      } catch (e) {
+        // The lock did not come, or another one (bring.js), or this browser
+        // cannot put it on.
+        tell(notice(await failed(e.no ? e : null), "critical"));
       }
       busy = false;
       if (button) button.removeAttribute("aria-disabled");

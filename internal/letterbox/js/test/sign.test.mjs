@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Who the letterbox takes for the owner's computer: testdata/signs2.json, in
+// Who the letterbox takes for the owner's computer: testdata/signs.json, in
 // Node and in Cloudflare's own runtime.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,11 +9,11 @@ import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { signed } from "../sign2.js";
-import { change } from "./open2.mjs";
+import { signed } from "../sign.js";
+import { change } from "./open.mjs";
 import { needsRuntime, WORKERD } from "./runtime.mjs";
 
-const v = JSON.parse(readFileSync(new URL("../../testdata/signs2.json", import.meta.url), "utf8"));
+const v = JSON.parse(readFileSync(new URL("../../testdata/signs.json", import.meta.url), "utf8"));
 // FLAG is what Cloudflare has to be told for it to have ML-DSA.
 const FLAG = ["webcrypto_modern_algorithms"];
 const right = new Uint8Array(Buffer.from(v.sign, "base64"));
@@ -34,8 +34,8 @@ test("only the right one of the vectors is taken", async () => {
 // serve runs the module in Cloudflare's runtime behind a front of a few lines.
 async function serve(t, flags) {
   const dir = mkdtempSync(join(tmpdir(), "qz-sign-"));
-  copyFileSync(new URL("../sign2.js", import.meta.url), join(dir, "sign2.js"));
-  writeFileSync(join(dir, "front.js"), `import { signed } from "./sign2.js";
+  copyFileSync(new URL("../sign.js", import.meta.url), join(dir, "sign.js"));
+  writeFileSync(join(dir, "front.js"), `import { signed } from "./sign.js";
 export default { async fetch(request) {
   const h = (name) => request.headers.get(name) ?? "", body = new Uint8Array(await request.arrayBuffer());
   if (h("x-nothing")) return new Response("nothing");
@@ -44,7 +44,7 @@ export default { async fetch(request) {
   writeFileSync(join(dir, "front.capnp"), `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (services = [(name = "front", worker = .front)], sockets = [(name = "http", address = "127.0.0.1:0", http = (), service = "front")]);
 const front :Workerd.Worker = (compatibilityDate = "2026-12-01", compatibilityFlags = [${flags.map((f) => `"${f}"`).join(", ")}],
-  modules = [(name = "front.js", esModule = embed "front.js"), (name = "sign2.js", esModule = embed "sign2.js")]);
+  modules = [(name = "front.js", esModule = embed "front.js"), (name = "sign.js", esModule = embed "sign.js")]);
 `);
   const run = spawn(WORKERD, ["serve", "--control-fd=3", join(dir, "front.capnp")], { stdio: ["ignore", "ignore", "pipe", "pipe"] });
   t.after(async () => {

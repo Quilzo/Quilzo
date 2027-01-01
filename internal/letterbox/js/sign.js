@@ -4,7 +4,7 @@
 // Says whether a question came from the owner's computer, and from nobody else.
 // There are two signatures on each and both have to be right: one of P-384,
 // and one of ML-DSA-87, which a quantum computer does not forge either.
-// internal/letterbox/sign2.go makes them, and testdata/signs2.json holds both
+// internal/letterbox/sign.go makes them, and testdata/signs.json holds both
 // to the same bytes.
 //
 // Cloudflare has ML-DSA-87 for a program that is put there with the flag

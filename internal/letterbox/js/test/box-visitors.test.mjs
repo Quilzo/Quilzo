@@ -104,6 +104,14 @@ test("every refusal", needsRuntime, async (t) => {
       no(await box.put(more), "gone", 404);
     }
     for (const service of ["other", "toString", 1, undefined]) no(await box.book(start, { service }), "gone", 404);
+    // A page that was left open until its key was lost or stolen.
+    await box.pc({ offer: offerOf({ key: 3 }) });
+    for (const key of [0, 1, 2]) {
+      no(await box.put({ key }), "gone", 404);
+      no(await box.book(start, { key }), "gone", 404);
+    }
+    for (const key of [3, 4]) assert.ok((await box.put({ key })).ok, `key ${key}`);
+    await box.pc({ offer: offerOf() });
     for (const path of ["/1/free", "/1/free?s=other", "/1/free?s=__proto__", "/", "/1/put", "/1/toString", "/1/hello"]) no(await box.get(path), "gone", 404);
     for (const path of ["/1/free", "/1/fetch", "/2/hello"]) no(await box.post(path, {}), "gone", 404);
     for (const method of ["PUT", "DELETE", "OPTIONS"]) assert.equal((await box.ask("/1/put", { method })).status, 404);

@@ -5,7 +5,6 @@ package pretend
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -175,9 +174,8 @@ func (s *Cloudflare) Put(name string, k *letterbox.Keys, offer *letterbox.Offer,
 	if hours != nil {
 		b.Hours = s.HoursFrom(hours)
 	}
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
 	it := &Script{Tags: []string{"quilzo", "quilzo-app-" + k.App}, Open: true, Migration: "v1", Box: b, Versions: []map[string]string{nil}, Build: []string{""},
-		Programs: []Program{{Metadata: []byte("{}"), Vars: map[string]string{"APP": k.App, "PC": base64.StdEncoding.EncodeToString(pub)}}}}
+		Programs: []Program{{Metadata: []byte("{}"), Flags: []string{modern}, Vars: map[string]string{"APP": k.App, "PC": base64.StdEncoding.EncodeToString(k.Sign.Public())}}}}
 	it.runs(0)
 	s.Scripts[name] = it
 	return "https://" + name + "." + s.Home + ".workers.dev", b

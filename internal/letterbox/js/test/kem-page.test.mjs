@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { App, CHROME } from "./browser.mjs";
-import { open, source, vectors } from "./open2.mjs";
+import { open, source, vectors } from "./open.mjs";
 
 const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const needsChrome = CHROME ? {} : { skip: "QZ_CHROME does not say where the browser is" };

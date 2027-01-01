@@ -11,14 +11,15 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { vectors } from "./open.mjs";
+import { source, vectors } from "./open.mjs";
 import { Box, hoursOf, offerOf } from "./runtime.mjs";
 
 export const CHROME = process.env.QZ_CHROME;
 export const needsBrowser = CHROME && process.env.QZ_WORKERD ? {} : { skip: "QZ_CHROME and QZ_WORKERD do not say where the browser and the runtime are" };
 
 const file = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-export const SCRIPT = file("../seal.js") + file("../page.js");
+export const SCRIPT = file("../bring.js") + file("../page.js");
+const sumOf = (text) => "sha256-" + createHash("sha256").update(text).digest("base64");
 const styles = new URL("../../../starter/assets/", import.meta.url);
 const css = readdirSync(styles).filter((f) => f.endsWith(".css")).sort().map((f) => readFileSync(new URL(f, styles), "utf8")).join("\n");
 
@@ -61,7 +62,7 @@ export class App {
     app.site = await app.listen((req, res) => app.page(req, res));
     app.near = await app.listen((req, res) => app.carry(req, res));
     app.box = await Box.start(t, { empty: true });
-    app.data = { v: 1, at: app.near, app: vectors.app, key: 1, pub: Buffer.from(vectors.recipient_public, "hex").toString("base64"),
+    app.data = { v: 1, at: app.near, app: vectors.app, key: 1, pub: vectors.public, lock: sumOf(source),
       shop: "Maya’s Salon", phone: "01 555", email: "maya@example.com", zone: "Asia/Kathmandu", services: { cut: "Haircut, short" }, words: {}, ...data };
     await app.box.pc({ offer: offerOf({ origins: [app.site], pages: ["/", "/contact", "/book"], ...offer }), hours: hoursOf(app.box.now(), { ahead: 30, ...hours }) });
     await app.browse();
@@ -78,6 +79,10 @@ export class App {
     const { pathname } = new URL(req.url, this.site), body = this.pages[pathname];
     if (pathname === "/site.css") return res.writeHead(200, { "content-type": "text/css" }).end(css);
     if (pathname === "/qz-here.txt") return res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end("here\n");
+    if (pathname === "/qz-lock.js") {
+      this.locks = (this.locks ?? 0) + 1; // how often the lock was asked for
+      return this.noLock ? res.writeHead(503).end() : res.writeHead(200, { "content-type": "text/javascript" }).end(this.newLock ?? source);
+    }
     if (pathname.startsWith("/1/")) {
       // On the owner's own computer the pages' own address answers, and there
       // the browser does not say which page asks.
@@ -86,9 +91,8 @@ export class App {
     }
     if (body === undefined) return res.writeHead(404).end();
     const data = JSON.stringify(this.data).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
-    const hash = createHash("sha256").update(SCRIPT).digest("base64");
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy": `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'sha256-${hash}'; connect-src 'self' ${this.near}; form-action 'self'; require-trusted-types-for 'script'` });
+      "content-security-policy": `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src '${sumOf(SCRIPT)}' '${sumOf(source)}'; connect-src 'self' ${this.near}; form-action 'self'; require-trusted-types-for 'script'` });
     res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Maya’s Salon</title><meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/site.css"><style>[data-box][hidden]{display:none!important}</style></head><body><main>${body}</main>
 <script type="application/json" id="qz-box">${data}</script>\n<script>${SCRIPT}</script>\n</body></html>`);

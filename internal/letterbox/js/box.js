@@ -14,6 +14,7 @@
 // changed, because old pages and an older Quilzo go on asking.
 
 import { DurableObject } from "cloudflare:workers";
+import { signed } from "./sign.js";
 import { dayOf, label, offered, shown, wallAt } from "./times.js";
 
 const SECOND = 1000, HOUR = 3600 * SECOND, DAY = 24 * HOUR;
@@ -39,10 +40,12 @@ const NAMES = { page: 300, from: 100, code: 300 };
 const OTHER = { page: "(other)", from: "other", code: "(other)" };
 
 const MOST_KEPT = 300e6; // bytes of the whole database
-const MOST_ASKED = 600000, MOST_SENT = 2048 + 1 + 65536 + 86; // bytes of a question
-const MOST_LINE = 2048, MOST_BOOKING = 8192 + 86;
+// OVER is how much longer a letter is once it is locked (kem.js).
+const OVER = 1686;
+const MOST_LINE = 2048, MOST_BOOKING = 8192 + OVER;
+const MOST_ASKED = 600000, MOST_SENT = MOST_LINE + 1 + 65536 + OVER; // bytes of a question
 const MOST_TOLD = 262144, MOST_ROWS = 250, MOST_COUNTS = 5000; // of one answer to the computer
-const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + 86));
+const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + OVER));
 
 // shape tells what somebody sent apart from anything else, also from what only
 // reads like it.
@@ -77,7 +80,6 @@ const BOOK = "number, id, n, service, start, minutes, until, code, blocked, own,
 const utf8 = (text) => new TextEncoder().encode(text);
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 const unhex = (text) => Uint8Array.from(text.match(/../g), (two) => parseInt(two, 16));
-const unbase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const random = (bytes) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -358,9 +360,11 @@ export class Letterbox extends DurableObject {
       if (this.rows("SELECT n FROM slip WHERE id = ?", id).length) return { ok: true, again: true };
       if (stale) return { no: stale };
       const { offer, hours } = this.s, form = named(offer.forms, name);
-      if (!form?.ver.includes(ver)) return { no: "gone" };
+      // A page that is older than the oldest key has to be opened anew: what it
+      // locks opens nowhere any more, or for somebody else as well.
+      if (!form?.ver.includes(ver) || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now) || hours?.closed.includes(name)) return { no: "closed" };
-      if (sealed.length > form.max + 86) return { no: "size" };
+      if (sealed.length > form.max + OVER) return { no: "size" };
       const kind = name === TEST ? "test" : "form", over = this.over(kind, day, who);
       if (over) return { no: over };
       this.take(kind, day, who, { n: this.next(), id, kind: "form", name, ver, key, at: now, box: sealed });
@@ -400,7 +404,7 @@ export class Letterbox extends DurableObject {
       }
       if (stale) return { no: stale };
       const { offer, hours } = this.s, service = named(offer.services, name);
-      if (!service || !hours) return { no: "gone" };
+      if (!service || !hours || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now)) return { no: "closed" };
       if (hours.paused) return { no: "paused" };
       const standing = this.standing(now);
@@ -494,7 +498,7 @@ export class Letterbox extends DurableObject {
     const body = new Uint8Array(await request.arrayBuffer());
     const time = request.headers.get("x-quilzo-time") ?? "", sign = request.headers.get("x-quilzo-sign") ?? "";
     const no = (why) => say({ no: why, now });
-    if (!(await this.signed(time, sign, body))) return no("sign");
+    if (!(await signed(this.env, time, sign, body))) return no("sign");
     if (!(Math.abs(Number(time) - now) <= 60 * SECOND && Number(time) > (this.s.last ?? 0))) return no("time");
     const question = cut(body);
     if (!question) return say({ no: "words" });
@@ -506,16 +510,6 @@ export class Letterbox extends DurableObject {
       return left;
     });
     return older ? this.tell(asked, older, now) : say({ no: "words" });
-  }
-
-  async signed(time, sign, body) {
-    try {
-      const key = await crypto.subtle.importKey("raw", unbase64(this.env.PC), "Ed25519", false, ["verify"]);
-      const said = ["quilzo pc 1", this.env.APP, time, await sha256(body)].join("\n");
-      return await crypto.subtle.verify("Ed25519", key, unbase64(sign), utf8(said));
-    } catch {
-      return false; // a signature that is none
-    }
   }
 
   // obey does what the computer says, and answers with the parts that were
@@ -630,7 +624,7 @@ export class Letterbox extends DurableObject {
     }
     if (!more) last = Math.max(this.n, since);
     const line = {
-      v: 1, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more,
+      v: 2, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more,
       old: older, swept: s.swept ?? 0, late: s.late ?? 0, offer: s.offer?.rev ?? 0, hours: s.hours?.rev ?? 0,
       setup: (asked.want ?? []).includes("setup") ? s.hours?.setup ?? "" : "",
       // One that was changed after this answer's last comes again in its turn.

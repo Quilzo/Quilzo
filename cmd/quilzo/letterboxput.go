@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -78,7 +77,7 @@ func (k *pagesKept) openStill(s *pagesSet, now time.Time) {
 
 // listensTo is the mark of the key this computer asks with.
 func listensTo(k *letterbox.Keys) string {
-	sum := sha256.Sum256(k.Sign.Public().(ed25519.PublicKey))
+	sum := sha256.Sum256(k.Sign.Public())
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -88,7 +87,7 @@ func listensTo(k *letterbox.Keys) string {
 var (
 	boxBefore = strings.Replace(beforeAddress, "https://", "https://letterbox-", 1)
 	appBefore = strings.Repeat("0", 24)
-	pubBefore = make([]byte, 65)
+	pubBefore = make([]byte, letterbox.PublicLen)
 )
 
 func boxStandIn(k *pagesKept) *public.Letterbox {
@@ -185,7 +184,7 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 	}
 	o.say("Making the letterbox ready", 0, 0)
 	at, err := c.PutBox(ctx, cloudput.Box{Account: k.Account, Name: name, App: k.App, Place: now.Place,
-		Sign: keys.Sign.Public().(ed25519.PublicKey), Main: js.Box, Times: js.Times}, o.say)
+		Sign: keys.Sign.Public(), Main: js.Box, Check: js.Sign, Times: js.Times}, o.say)
 	if err != nil {
 		if stops(ctx, err) {
 			return nil, err
