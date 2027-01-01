@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/section"
 )
 
 // A button that leads to a page that is not there.
@@ -119,4 +120,20 @@ func leadHere(names []string, pages map[string]any) string {
 		return " Something on " + on[0] + " still leads there. Change that before you publish."
 	}
 	return " Something on " + strings.Join(on[:len(on)-1], ", ") + " and " + on[len(on)-1] + " still leads there. Change that before you publish."
+}
+
+// sample is a part of a page that still says what it came with.
+type sample struct{ Page, What string }
+
+// samplesOn is every part on these pages that nobody has written their own
+// words in yet. A part comes with an example, to show what goes where, and the
+// example was published as it stood: "A sentence about it."
+func samplesOn(pages map[string]any) []sample {
+	var out []sample
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		for _, s := range section.Samples(pages[name]) {
+			out = append(out, sample{Page: name, What: s.What})
+		}
+	}
+	return out
 }
