@@ -220,6 +220,8 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .offer { grid-template-columns: auto minmax(0, 1fr); } .offer .acts { grid-column: 2; justify-content: flex-start; }
   .names li { flex-wrap: wrap; } .names li > span { flex: 1 1 12rem; }
 }
+/* Windows' letters at twice their size leave this much on a small screen. */
+@media (max-width: 36rem) { .side { scrollbar-width: thin; padding-block: 0; gap: .1rem; } .side .row { padding-inline: .6rem; } .side .row small:not(.now) { display: none; } }
 /* On a small screen all that can be begun is seen at once. */
 @media (max-height: 58rem) { .hero { display: none; } .fresh.talk .ask { padding-bottom: 1.35rem; } .fresh.talk .scroll { padding-top: 1.4rem; } .hello { gap: .9rem; } }
 @media (max-height: 46rem) { .hello h1 { font: var(--headline-lg); font-weight: var(--weight-medium); } .hello p { font: var(--title-md); font-weight: var(--weight-regular); } .hello button.do { min-height: 48px; } .offer { padding-block: .6rem; } }

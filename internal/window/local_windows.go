@@ -52,7 +52,8 @@ func (w *Window) Own(path string) {
 // there; one that is still coming goes there by itself.
 func (w *Window) arrive() {
 	if w.halted {
-		w.retry()
+		w.anew = false
+		w.resume()
 		return
 	}
 	if w.view != nil && w.adopt == nil {
@@ -356,7 +357,9 @@ func (w *Window) downloads() {
 			w.saving--
 			var err error
 			if state != 2 {
-				err = errors.New("it was cut off")
+				var why int32
+				_ = op.Call(17, uintptr(unsafe.Pointer(&why)))
+				err = cutOff(why, Full(filepath.Dir(to)))
 			}
 			go w.o.Saved(cmp.Or(op.Text(15), to), err)
 			w.app.later(op.Release)

@@ -23,7 +23,7 @@ type Keeper struct {
 	do      sync.Mutex // starting and stopping, one after the other
 	mu      sync.Mutex
 	runs    *Running
-	site    string // where the site was last
+	sites   map[string]bool // where the site was, each time
 	idle    *time.Timer
 	idleAt  int // counts the times it was wanted, so that an old wait ends nothing
 	closing bool
@@ -89,7 +89,11 @@ func (k *Keeper) start() (*Running, error) {
 		return nil, err
 	}
 	k.mu.Lock()
-	k.runs, k.stop, k.site = r, nil, r.Site
+	k.runs, k.stop = r, nil
+	if k.sites == nil {
+		k.sites = map[string]bool{}
+	}
+	k.sites[r.Site] = true
 	k.mu.Unlock()
 	go func() {
 		<-r.Done()
@@ -118,11 +122,13 @@ func (k *Keeper) Use(exe string) {
 	k.Studio.Exe = exe
 }
 
-// Site is where the site was the last time one ran.
-func (k *Keeper) Site() string {
+// OfSite says whether an address like http://localhost:8080 was the site's,
+// now or with one that ran before: a number can be taken meanwhile, and the
+// next one has another.
+func (k *Keeper) OfSite(at string) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.site
+	return k.sites[at]
 }
 
 // Runs gives the one that runs, or nothing.
