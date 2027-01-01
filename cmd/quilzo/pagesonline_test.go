@@ -423,11 +423,16 @@ func TestAnAccountThatAllowsNothingNewIsSaid(t *testing.T) {
 	if run := over(t, o); !strings.Contains(run.Problem, "does not allow this") || isNow(t, o).Site == "" {
 		t.Errorf("taken down by somebody who may not: %+v", run)
 	}
-	// A key that ended is another thing.
+	// A key that ended is another thing: there, to connect again does help, and
+	// that is what the screen then offers.
 	sky.Editor, sky.Key = false, "another-key"
 	goes(t, o, "", by)
-	if run := over(t, o); run.Problem == "" || strings.Contains(run.Problem, "does not allow this") {
-		t.Errorf("an ended key: %q", run.Problem)
+	n := isNow(t, o)
+	for end := time.Now().Add(20 * time.Second); n.Again == "" && time.Now().Before(end); n = isNow(t, o) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !strings.Contains(n.Again, "connect again") || n.Run != nil || n.Site == "" || n.Unsure {
+		t.Errorf("an ended key: %+v", n)
 	}
 }
 
