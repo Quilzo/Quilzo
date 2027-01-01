@@ -334,6 +334,8 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 		if x.Own != 0 {
 			in.own = append(in.own, e)
 		} else {
+			came := now.UTC()
+			e.Came = &came
 			in.visitors = append(in.visitors, e)
 		}
 	}

@@ -261,11 +261,17 @@ func (o *pagesOnline) goOnAfter(by admin.Actor) {
 }
 
 func (o *pagesOnline) hooks() *admin.PagesOnline {
-	return &admin.PagesOnline{Now: o.now, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
+	return &admin.PagesOnline{Now: o.now, Brief: o.brief, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
 		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, DownUnread: o.downUnread, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
 }
 
-func (o *pagesOnline) now() (admin.PagesNow, error) {
+func (o *pagesOnline) now() (admin.PagesNow, error) { return o.stands(true) }
+
+// brief is now without whether something changed here since: to know that, the
+// whole web app is made, and most screens only say where it is.
+func (o *pagesOnline) brief() (admin.PagesNow, error) { return o.stands(false) }
+
+func (o *pagesOnline) stands(changed bool) (admin.PagesNow, error) {
 	k, err := loadPages(o.root)
 	if err != nil {
 		return admin.PagesNow{}, err
@@ -297,7 +303,7 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 	n.Unsure, n.NotMine = k.Unsure && still, k.Strange
 	if live := k.live(); live != nil {
 		n.Since = live.When.Local()
-		if still && n.Connected {
+		if changed && still && n.Connected {
 			// What cannot be made ready is not what is online either.
 			switch fin, err := o.finish(); {
 			case err != nil:
