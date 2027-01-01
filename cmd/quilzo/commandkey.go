@@ -199,6 +199,7 @@ var windowsOwn = map[string]string{
 	"booking list": theirWords, "inbox": theirWords, "assistant gaps": theirWords,
 	"board held": theirWords, "board recent": theirWords, "reviews list": theirWords,
 	"newsletter list": theirWords, "newsletter export": theirWords,
+	"memberdata records": theirWords, "memberdata show": theirWords,
 
 	"booking cancel": windowsPress, "booking missed": windowsPress, "form expire": windowsPress,
 	"form erase":    windowsPress,
@@ -208,11 +209,20 @@ var windowsOwn = map[string]string{
 }
 
 const (
-	theirWords   = "What people wrote is read in the Quilzo window, and not by a command."
+	theirWords   = "What people wrote is read in the Quilzo window, and not from here."
 	windowsPress = "That is a press in the Quilzo window, and not a command."
 	// windowIsServer is said of the program's own servers.
 	windowIsServer = "This web app opens in the Quilzo window: open Quilzo."
 )
+
+// windowsTools are the tools that give what people wrote.
+var windowsTools = map[string]bool{"reviews_read": true, "list_chatbot_gaps": true, opFormAnswers: true, opMemberRecords: true}
+
+// byKey is whether somebody came with a key to a web app that opens in the
+// window, and not with the press there or as an administrator.
+func byKey(root string, c *Caller) bool {
+	return c.Credential != "" && !c.Role.AtLeast(auth.RoleAdmin) && openedInWindow(root)
+}
 
 // asTheWindow is a refusal for somebody whose web app opens in the window, in
 // their words: they were never told of a policy, a role or a token.

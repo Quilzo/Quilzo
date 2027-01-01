@@ -23,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/letterbox"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
+	"github.com/quilzo/quilzo/internal/whatnext"
 )
 
 // pretendBox is a letterbox that is a file: the wishes written down, and the
@@ -482,6 +483,28 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 	}
 	if got, _ := callTool(t, srv, "quilzo_read", "booking_times", nil); !strings.Contains(got, "online_last_looked") {
 		t.Errorf("the times do not say how old they are: %s", got)
+	}
+
+	for op := range windowsTools {
+		if got, bad := callTool(t, srv, "quilzo_read", op, map[string]any{"name": "x", "collection": "x", "form": "x"}); bad == nil || !strings.Contains(bad.Message, theirWords) {
+			t.Errorf("%s gives %q, %v", op, got, bad)
+		}
+	}
+	// What to do this week is called by what a visitor typed. The key is told
+	// what it is about, and the person which it was.
+	for _, kind := range []string{"missing", "search"} {
+		for _, words := range hostile {
+			n := whatnext.Now{Step: &whatnext.Step{ID: kind + ":" + words, Title: "About " + words, Why: "3 times", Where: "/analytics", Ask: words}}
+			if kind == "missing" {
+				n.Step.Ask = ""
+			}
+			if b, err := json.Marshal(stepFor(root, resolveCaller(root, ""), n)); err != nil || strings.Contains(string(b), strings.Fields(words)[0]) || !strings.Contains(string(b), "3 times") {
+				t.Errorf("%s, %v", b, err)
+			}
+			if got := stepFor(root, sessionCaller(by), n); got.Step.ID != n.Step.ID || got.Step.Title != n.Step.Title {
+				t.Errorf("the person is not told which: %+v", got.Step)
+			}
+		}
 	}
 
 	got, bad := callTool(t, srv, "quilzo_read", "site_analytics", nil)
