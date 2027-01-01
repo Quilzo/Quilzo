@@ -84,12 +84,19 @@ func TestWhatWasBookedElsewhereIsTakenOnce(t *testing.T) {
 func TestACancellationOfEitherSideStands(t *testing.T) {
 	b := openBook(t)
 	there, here := online(tuesday, "1", "Maya"), online(tuesday.Add(2*time.Hour), "2", "Bo")
-	take(t, b, there, here)
+	heard := func(x Elsewhere, at time.Time) Elsewhere { x.Heard = at; return x }
+	first, then := monday.Add(time.Hour), monday.Add(9*time.Hour)
+	take(t, b, heard(there, first), here)
 	at := tuesday.Add(-time.Minute)
-	if added, changed := take(t, b, cancelledBy(there, "visitor", at)); added != 0 || changed != 1 {
+	take(t, b, heard(there, then))
+	if x, _ := b.Find(there.ID); !x.Heard.Equal(first) {
+		t.Errorf("one that came again was heard of at %v", x.Heard)
+	}
+	if added, changed := take(t, b, heard(cancelledBy(there, "visitor", at), then)); added != 0 || changed != 1 {
 		t.Errorf("cancelled there: %d new, %d changed", added, changed)
 	}
-	if x, _ := b.Find(there.ID); x.Live() || x.By != "visitor" || !x.Cancelled.Equal(at) {
+	take(t, b, heard(cancelledBy(there, "visitor", at), then.Add(time.Hour)))
+	if x, _ := b.Find(there.ID); x.Live() || x.By != "visitor" || !x.Cancelled.Equal(at) || !x.Heard.Equal(then) {
 		t.Errorf("cancelled there, and here it is %+v", x)
 	}
 	if _, err := b.Cancel(here.ID, "", "site", monday); err != nil {

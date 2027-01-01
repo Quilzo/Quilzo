@@ -40,6 +40,11 @@ func openedCopy(root string) error {
 	if err != nil || k.Site == "" {
 		return err
 	}
+	if k.Box != nil {
+		if err := changeBox(root, k.App, nil, func(st *boxState) { st.Behind = true }); err != nil {
+			return err
+		}
+	}
 	return changePages(root, nil, func(k *pagesKept) { k.Copied = true })
 }
 

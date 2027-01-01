@@ -157,6 +157,13 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 	}
 	// What is locked with a key that is lost opens nowhere.
 	now.Key, now.Safe = n, max(now.Safe, keys.Letters[0].N)
+	if anothers(o.root, k.App) {
+		// It listens to another computer, and with this press to this one.
+		now.Listens = ""
+		if err := changeBox(o.root, k.App, nil, func(st *boxState) { st.Behind = true }); err != nil {
+			return nil, err
+		}
+	}
 	to := &public.Letterbox{At: now.At, App: k.App, Key: n, Pub: pub}
 	name := cloudput.BoxName(k.Name)
 	if now.At != "" && now.Version >= js.Version && now.Listens == listensTo(keys) {
@@ -200,6 +207,13 @@ func (o *pagesOnline) boxUp(ctx context.Context, c *cloudput.Cloudflare, k *page
 	now.At, now.Version, now.Listens = at, js.Version, listensTo(keys)
 	to.At = at
 	return to, changePages(o.root, k, func(k *pagesKept) { k.Box = &now })
+}
+
+// anothers is whether another computer looked after the web app at the last
+// look from here.
+func anothers(root, app string) bool {
+	st, err := loadBox(root, app)
+	return err == nil && st.Other
 }
 
 // stops is whether a letterbox that was not put there keeps the pages back as

@@ -74,6 +74,11 @@ type boxState struct {
 	// another computer now.
 	Full  bool `json:"full,omitempty"`
 	Other bool `json:"other,omitempty"`
+	// Behind is that another computer may have looked after it since what is
+	// here was written: this came out of a copy, or the letterbox was taken
+	// back. What was deleted there meanwhile is then deleted here, and at no
+	// other time.
+	Behind bool `json:"behind,omitempty"`
 	// Missing is the time from which messages are neither there nor here, and
 	// HoursOlder that the opening hours here are older than those there. Both
 	// are of an old copy that was opened.

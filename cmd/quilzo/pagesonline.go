@@ -937,9 +937,10 @@ func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	if busy {
 		return admin.ItGoes, nil
 	}
-	// What is online may be newer than a copy that was opened here, and is not
-	// taken away by a press that only publishes.
-	if k.Unsure || k.Copied || k.live() == nil {
+	// What is online may be newer than a copy that was opened here, or come from
+	// another computer by now, and is not taken away by a press that only
+	// publishes.
+	if k.Unsure || k.Copied || k.live() == nil || anothers(o.root, k.App) {
 		return admin.ItWaits, nil
 	}
 	l, err := o.finish()

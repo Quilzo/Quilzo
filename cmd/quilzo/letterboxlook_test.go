@@ -278,6 +278,10 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 		t.Errorf("who came: %+v", day)
 	}
 
+	if x.Heard.Before(who.At) || time.Since(x.Heard) > time.Minute {
+		t.Errorf("it is not known when this computer heard of it: %v", x.Heard)
+	}
+
 	// The visitor takes one back, and here the other is cancelled, a message is
 	// deleted, somebody rings, and a morning is kept free.
 	if said := s.who.Cancel(number, code); said.State != "cancelled" {
@@ -424,6 +428,14 @@ func (s *boxShop) all() map[string]any {
 	}
 	slices.Sort(books)
 	out["bookings"] = books
+	events, _, err := adminEvents(s.root).Read(0, 1000)
+	s.is(err)
+	var told []string
+	for _, e := range events {
+		told = append(told, string(e.Type)+" "+e.Subject)
+	}
+	slices.Sort(told)
+	out["told"] = told
 	closed, _ := os.ReadDir(unreadableDir(s.root))
 	out["unreadable"] = len(closed)
 	out["views"] = s.today().Views
@@ -448,6 +460,24 @@ func (s *boxShop) same(want map[string]any, when string) {
 		if !reflect.DeepEqual(want[k], got[k]) {
 			s.Errorf("%s, %s: %v, and it should be %v", when, k, got[k], want[k])
 		}
+	}
+}
+
+// A letterbox that somebody else got hold of deletes nothing here.
+func TestTheLetterboxDeletesNothingHere(t *testing.T) {
+	s := openBoxShop(t)
+	id := s.writes("the first")
+	number, _ := s.books(tenIn(2), "Ann")
+	s.look()
+	n := s.state().Since
+	s.box.Erased = append(s.box.Erased, pretend.Erased{N: n + 1, ID: id}, pretend.Erased{N: n + 2, ID: number})
+	s.writes("the second")
+	s.look()
+	if all := s.messages(); len(all) != 2 {
+		t.Errorf("%d messages of 2", len(all))
+	}
+	if who, err := s.book().ReadDetails(number); err != nil || who.Name != "Ann" {
+		t.Errorf("who booked: %+v %v", who, err)
 	}
 }
 

@@ -493,6 +493,9 @@ type Busy struct {
 	// the site.
 	Cancelled *time.Time `json:"cancelled,omitempty"`
 	By        string     `json:"by,omitempty"`
+	// Heard is when this computer heard of it, or of its being cancelled, where
+	// that was done online (elsewhere.go): hours after it, when it was off.
+	Heard time.Time `json:"heard,omitzero"`
 	// Blocked is a time nobody can book, put there by the business itself.
 	Blocked bool `json:"blocked,omitempty"`
 	// Hold is until when it is kept with its deposit not paid, and Paid when

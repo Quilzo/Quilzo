@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ type boxLook struct {
 	came   admin.Looked
 	junk   int
 	clock  error
-	// told is for when it is written down that what it is about is here.
+	// told is what came that somebody waits to hear of (tell).
 	told []webhook.Event
 }
 
@@ -263,21 +264,31 @@ func (l *boxLook) take(ask letterbox.Ask, got *letterbox.Got) error {
 		if err := boxStep(step.what); err != nil {
 			return err
 		}
-		if err := step.do(); err != nil {
+		err := step.do()
+		l.tell()
+		if err != nil {
 			return err
 		}
 	}
-	for _, ev := range l.told {
+	return nil
+}
+
+// tell says what came, to the letters to the owner and to the jobs that begin
+// with it. It does so as soon as that is on the disk, also where there was no
+// room for the rest: the next look finds it here, and takes it for old.
+func (l *boxLook) tell() {
+	told := l.told
+	if l.told = nil; len(told) == 0 {
+		return
+	}
+	for _, ev := range told {
 		noteWebhookEvent(l.root, ev)
 	}
-	told := l.told
 	inBackground(func() {
 		for _, ev := range told {
 			postWebhookEvent(l.root, ev)
 		}
 	})
-	l.told = nil
-	return nil
 }
 
 // sort opens the letters, and puts each thing with its like.
@@ -326,7 +337,7 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 	}
 	for _, x := range got.Books {
 		e := booking.Elsewhere{Busy: booking.Busy{ID: x.Number, Service: x.Service, Start: time.Unix(x.Start, 0).UTC(), Minutes: x.Minutes,
-			Until: time.Unix(x.Until, 0).UTC(), Token: x.Code, Blocked: x.Blocked != 0}, Who: who[x.Number]}
+			Until: time.Unix(x.Until, 0).UTC(), Token: x.Code, Blocked: x.Blocked != 0, Heard: now.UTC()}, Who: who[x.Number]}
 		if x.Gone > 0 {
 			at := time.UnixMilli(x.Gone).UTC()
 			e.Cancelled, e.By = &at, x.By
@@ -401,11 +412,18 @@ func (l *boxLook) keepBookings(in brought) error {
 		}
 	}
 	added, changed, err := l.takeBookings(in.visitors)
+	l.came.Bookings, l.came.Cancelled = l.came.Bookings+added, l.came.Cancelled+changed
+	if err != nil {
+		// Those of one month may be here, and those of the next not.
+		tell = slices.DeleteFunc(tell, func(ev webhook.Event) bool {
+			x, ferr := l.book.Find(ev.Ref)
+			return ferr != nil || x.Live() != (ev.Type == "booked")
+		})
+	}
+	l.told = append(l.told, tell...)
 	if err != nil {
 		return err
 	}
-	l.came.Bookings, l.came.Cancelled = l.came.Bookings+added, l.came.Cancelled+changed
-	l.told = append(l.told, tell...)
 	// What was written down here before this copy was made, or on the computer
 	// before this one, is nothing new.
 	_, _, err = l.takeBookings(in.own)
@@ -421,9 +439,14 @@ func (l *boxLook) takeBookings(list []booking.Elsewhere) (added, changed int, er
 	return added, changed, err
 }
 
-// forget takes away here what was taken away there: by this computer, or since
-// this copy of the web app was made.
+// forget takes away here what was taken away there by another computer, or
+// after this copy of the web app was made. At any other time it was this one
+// that had it taken away, and then nothing of it is here: whoever got into the
+// account at Cloudflare deletes nothing on this computer.
 func (l *boxLook) forget(ids []string) error {
+	if !l.st.Behind && !l.anew {
+		return nil
+	}
 	byLetter := map[string]string{}
 	for number, b := range l.st.Books {
 		if b.Letter != "" {
@@ -479,6 +502,7 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
 		st.Self, st.Since, st.Anew = got.Self, max(st.Since, got.Last), false
+		st.Behind = st.Behind && got.More
 		if ask.Shut {
 			st.Offer.Sum = "" // what opens it again has to be told anew
 		}

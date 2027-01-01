@@ -679,6 +679,9 @@ func TestANewComputerTakesOver(t *testing.T) {
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)
 	}
+	old, _, _ := d.writes()
+	_, err := fetchLetters(t.Context(), d.root)
+	d.is(err)
 	file, key := copied(t, d.root)
 	id, _, _ := d.writes()
 
@@ -706,6 +709,47 @@ func TestANewComputerTakesOver(t *testing.T) {
 	other.works("on the new computer")
 	if k := other.kept(); k.Copied || len(d.sky.Scripts) != 2 {
 		t.Errorf("%+v", k)
+	}
+
+	// The first computer says so, and sends nothing by itself. Something is
+	// written, and something is forgotten, on the second meanwhile.
+	sits := func(there string) {
+		cloudKeyFile = func() (string, error) { return filepath.Join(there, "k", "cloudflare.key"), nil }
+	}
+	sits(filepath.Dir(d.root))
+	if _, err := fetchLetters(t.Context(), d.root); !errors.Is(err, letterbox.ErrOther) {
+		t.Fatalf("the first one is let in still: %v", err)
+	}
+	d.asks("Another word")
+	if what, err := d.o.published(d.by); err != nil || what != admin.ItWaits {
+		t.Errorf("publishing on the first went over the pages of the second: %v %v", what, err)
+	}
+	ids := func(root string) map[string]bool {
+		t.Helper()
+		subs, err := openSubmissions(root)
+		d.is(err)
+		all, err := subs.IDs("contact")
+		d.is(err)
+		return all
+	}
+	sits(dir)
+	since, _, _ := other.writes()
+	d.is(subs.Delete("contact", old))
+	_, err = fetchLetters(t.Context(), other.root)
+	d.is(err)
+
+	// And with a press it looks after it again.
+	sits(filepath.Dir(d.root))
+	if run := d.puts(); run.Problem != "" || run.Note != "" {
+		t.Fatalf("taking it back: %+v", run)
+	}
+	if got := ids(d.root); !got[id] || !got[since] || got[old] {
+		t.Errorf("here are %v; %s and %s came meanwhile, and %s was forgotten", got, id, since, old)
+	}
+	d.works("on the first computer once more")
+	sits(dir)
+	if _, err := fetchLetters(t.Context(), other.root); !errors.Is(err, letterbox.ErrOther) {
+		t.Errorf("two computers look after it: %v", err)
 	}
 }
 

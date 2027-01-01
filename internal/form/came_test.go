@@ -4,12 +4,15 @@
 package form
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 var came = time.Date(2027, 1, 5, 9, 0, 0, 0, time.UTC)
@@ -110,6 +113,21 @@ func TestManyAreWrittenOnce(t *testing.T) {
 	_ = os.Remove(at)
 	if fresh, err := st.PutMany([]Submission{three}); err != nil || len(fresh) != 1 {
 		t.Errorf("after it: %d %v", len(fresh), err)
+	}
+	// It ends halfway: those that are there are told of now, and the others
+	// when they come again.
+	four, five := Arrived(contact(), letter("d", answers(nil))), Arrived(contact(), letter("e", answers(nil)))
+	was := writeMany
+	t.Cleanup(func() { writeMany = was })
+	writeMany = func(files []atomicfile.One, mode os.FileMode) error {
+		return errors.Join(was(files[:1], mode), errors.New("the disk is gone"))
+	}
+	if fresh, err := st.PutMany([]Submission{four, five}); err == nil || len(fresh) != 1 || fresh[0].ID != four.ID {
+		t.Errorf("halfway: %+v %v", fresh, err)
+	}
+	writeMany = was
+	if fresh, err := st.PutMany([]Submission{four, five}); err != nil || len(fresh) != 1 || fresh[0].ID != five.ID {
+		t.Errorf("and the rest: %+v %v", fresh, err)
 	}
 }
 
