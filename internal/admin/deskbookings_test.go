@@ -84,7 +84,9 @@ func TestBookingsSayWhatACalendarDoesNot(t *testing.T) {
 	gone := booked(5, 5, 10, "Anil", 40*time.Hour)
 	when := time.Now().Add(-time.Minute)
 	gone.When.Cancelled, gone.When.By = &when, "visitor"
-	list := []booking.Booking{late, early, mine, block, gone}
+	day := booked(6, 6, 0, "", time.Hour)
+	day.Who.Source, day.When.Blocked, day.When.Minutes = booking.Here, true, 24*60
+	list := []booking.Booking{late, early, mine, block, gone, day}
 	srv.Bookings.Setup = func() (*booking.Setup, error) { return setup, nil }
 	srv.Bookings.List = func(back, ahead int) ([]booking.Booking, error) {
 		if back < 30 || ahead < 365 {
@@ -104,10 +106,10 @@ func TestBookingsSayWhatACalendarDoesNot(t *testing.T) {
 		"Two people have 18:00 on ", "Call one of them",
 		"1 booking made before is outside your new hours.", "outside your hours",
 		"Kept here. It goes online when there is internet. Until then people can still book it.", "Online too.",
-		"Dentist", "Nobody can book this", "they cancelled", "Tell Ravi yourself: nothing is sent to them.",
+		"Dentist", "Nobody can book this", "12:00 <span>to 12:30</span>", ">All day</p>", "they cancelled", "Tell Ravi yourself: nothing is sent to them.",
 		"Add a booking yourself", "Block a time", "The last 30 days", "Your hours, and what people can book", "!bookings came very fast")
 	whole(t, body)
-	if strings.Count(body, "Online too.") != 1 || strings.Count(body, "Kept here.") != 1 {
+	if strings.Count(body, "Online too.") != 2 || strings.Count(body, "Kept here.") != 1 {
 		t.Error("what was made online is said to be there too, or what was made here is said twice")
 	}
 	// Nothing is claimed of what nobody can know.

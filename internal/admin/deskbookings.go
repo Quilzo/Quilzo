@@ -38,6 +38,8 @@ type deskBooked struct {
 	Outside bool
 	// Write opens the person's own mail program.
 	Write string
+	// Until is when a blocked time ends, where that is not the whole day.
+	Until string
 }
 
 // bookedDay is the bookings of one day.
