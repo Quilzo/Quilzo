@@ -147,7 +147,12 @@ jobs:
       - name: The studio, as its window has it
         run: |
           set -o pipefail
-          go test -count=1 -timeout=15m -v -run 'TheStudio|OnePerson|TheSiteRuns|TheClockIs|AStoreOfSeveral|AConversationKeeps|OnlyTheStudio' ./cmd/quilzo 2>&1 | grep -v '^=== '
+          go test -count=1 -timeout=15m -v -run 'TheStudio|OnePerson|TheSiteRuns|TheClockIs|AStoreOfSeveral|AConversationKeeps|OnlyTheStudio|CutOffFinishes|ACopyThat|AWebAppIsMade|WentWrongAtTheStart' ./cmd/quilzo 2>&1 | grep -v '^=== '
+      - name: A file another program has open
+        if: always()
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout=5m -v ./internal/atomicfile 2>&1 | grep -v '^=== '
       - name: Ten minutes of use
         if: always()
         env:
