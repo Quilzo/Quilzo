@@ -34,4 +34,8 @@ var (
 	ErrNotThere = errors.New("the letterbox does not answer yet")
 	// ErrFull is that the free allowance of the day is used up.
 	ErrFull = errors.New("the free allowance for today is used up")
+	// ErrCut is an answer that stopped before its end, or that was more than
+	// the letterbox could give at once. Nothing is lost: asked for half as
+	// much (Ask.Max), it comes in smaller pieces.
+	ErrCut = errors.New("the letterbox's answer did not come through whole")
 )

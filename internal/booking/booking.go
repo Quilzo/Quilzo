@@ -627,11 +627,10 @@ func Free(s *Setup, svc Service, busy []Busy, now time.Time) ([]Day, error) {
 	}
 	earliest := now.Add(time.Duration(s.NoticeHours) * time.Hour)
 	local := now.In(loc)
-	first := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 	need := time.Duration(svc.Minutes+svc.Buffer) * time.Minute
 	var days []Day
 	for i := 0; i <= s.Ahead(); i++ {
-		date := first.AddDate(0, 0, i)
+		date := noon(local, i)
 		var slots []Slot
 		for _, sp := range s.Hours(date) {
 			step := max(svc.Minutes+svc.Buffer, 5)
@@ -661,6 +660,14 @@ func Free(s *Setup, svc Service, busy []Busy, now time.Time) ([]Day, error) {
 		}
 	}
 	return days, nil
+}
+
+// noon stands for the day so many days after that of t. Every day has one,
+// and not every day has a midnight: where the clocks go on from there, as in
+// Santiago, what was asked for as the beginning of Sunday was Saturday at
+// eleven, and Saturday was offered twice.
+func noon(t time.Time, later int) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day()+later, 12, 0, 0, 0, t.Location())
 }
 
 // onWall is a time of a day by the clock on the wall, not by adding hours to
@@ -715,9 +722,9 @@ func Offered(s *Setup, svc Service, busy []Busy, now, start time.Time) bool {
 	if err != nil {
 		return false
 	}
-	at, today := start.In(loc), now.In(loc)
-	last := time.Date(today.Year(), today.Month(), today.Day()+s.Ahead()+1, 0, 0, 0, 0, loc)
-	if at.Before(now.Add(time.Duration(s.NoticeHours)*time.Hour)) || !at.Before(last) {
+	at := start.In(loc)
+	last := noon(now.In(loc), s.Ahead()).Format(time.DateOnly)
+	if at.Before(now.Add(time.Duration(s.NoticeHours)*time.Hour)) || at.Format(time.DateOnly) > last {
 		return false
 	}
 	if !s.open(svc, at) {
