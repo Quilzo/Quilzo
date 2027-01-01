@@ -6,6 +6,7 @@ package desk
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,6 +28,37 @@ func TestEverythingIsOfToday(t *testing.T) {
 	}
 	p.d.o.Now = func() time.Time { return now.Add(25 * time.Hour) }
 	p.say("sort").sees("I would put away 2 files.").misses("came in the last day")
+}
+
+// TestTheNewOnesNow is a new PC that was given all files of the old one today,
+// or anybody who does not want to wait for tomorrow.
+func TestTheNewOnesNow(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Downloads")
+	for i := range 30 {
+		put(t, dir, fmt.Sprintf("holiday %d.jpg", i), fmt.Sprint(i), now.Add(-3*time.Hour))
+	}
+	put(t, dir, "came just now.jpg", "x", now.Add(-time.Minute))
+	p := sit(t, dir, t.TempDir())
+	p.was = tree(t, dir)
+	p.press("Show me").sees("There is nothing to put away in your Downloads.", "30 files came in the last day.")
+	p.press("Sort them now").sees("I would put away 30 files.", "1 file: it came a moment ago")
+	if p.moved() {
+		t.Fatal("it moved what it was only to show")
+	}
+	p.say("no").say("why do the new files stay").press("Sort the new ones now too").sees("I would put away 30 files.")
+	p.say("no")
+	p.d.set.Auto = true
+	if p.say("can you sort the new ones too?").sees("I would put away 30 files."); p.moved() {
+		t.Fatal("a question moved files")
+	}
+	p.say("yes").sees("Done. 30 files are put away.")
+	// Where there are others to put away, the new ones are asked for in the
+	// list of those that stay. What was put back stays all the same.
+	p.d.set.Auto = false
+	put(t, dir, "older.jpg", "o", old)
+	put(t, dir, "new.jpg", "n", now.Add(-time.Hour))
+	p.press("Put holiday 7.jpg back").say("sort").sees("I would put away 1 file.")
+	p.press("Sort them now").sees("I would put away 2 files.", "older.jpg", "new.jpg", "1 file: you put it back here, so it stays")
 }
 
 // TestOneFileIsOne speaks of one file as of one.
@@ -116,7 +148,7 @@ func TestFindingAsPeopleSayIt(t *testing.T) {
 			at = i
 		}
 	}
-	for _, s := range []string{"show me my newest files", "where is the file i downloaded yesterday", "what did i download today?", "open the latest file"} {
+	for _, s := range []string{"show me my newest files", "where is the file i downloaded yesterday", "where is the file I just downloaded?", "what did i download today?", "open the latest file"} {
 		p.say(s).sees("These files came last, the newest first.")
 		first("terms.pdf", "beach.jpg", "IMG_0001.jpg")
 	}
@@ -135,6 +167,62 @@ func TestFindingAsPeopleSayIt(t *testing.T) {
 	// A kind is no part of a name, so half a match is none.
 	p.say("where is the picture of Bhaktapur").sees("No file in your Downloads is called “picture bhaktapur”.")
 	p.say("where are my videos").sees("No file in your Downloads is called “videos”.")
+}
+
+// TestLettersWithMarks are names from a Mac or an iPhone, where "é" is an "e"
+// and a mark, and somebody who types neither.
+func TestLettersWithMarks(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Downloads")
+	put(t, dir, "Re\u0301sume\u0301 Asha.txt", "1", old)
+	put(t, dir, "Caf\u00e9 menu.txt", "the cr\u00e8me", old)
+	put(t, dir, "Rechnung fu\u0308r Mai.txt", "3", old)
+	put(t, dir, "\u092c\u093f\u0932 \u092e\u0908.txt", "4", old)
+	p := sit(t, dir, t.TempDir())
+	p.say("sort").sees("Jobs and CVs", "Bills and receipts")
+	for s, want := range map[string]string{"find resume": "Re\u0301sume\u0301 Asha.txt", "find R\u00c9SUM\u00c9": "Re\u0301sume\u0301 Asha.txt", "where is the cafe menu": "Caf\u00e9 menu.txt", "find cafe\u0301": "Caf\u00e9 menu.txt",
+		"where is the rechnung f\u00fcr mai": "Rechnung fu\u0308r Mai.txt", "find \u092c\u093f\u0932": "\u092c\u093f\u0932 \u092e\u0908.txt"} {
+		if a := inWords(p.say(s).answer()); !strings.Contains(a, "I found this for") || !strings.Contains(a, want) {
+			t.Errorf("%q: %s", s, a)
+		}
+	}
+	if a := inWords(p.press("New talk").say("find creme").press("Look inside the papers too").answer()); !strings.Contains(a, "Caf\u00e9 menu.txt") {
+		t.Errorf("a word inside a paper: %s", a)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "Fac\u0327ade"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p.say("open the folder facade").sees("I open the folder")
+}
+
+// TestAFolderCarriedAway is somebody who takes the folder with the pictures to
+// where they keep pictures. That is no fault, and they are told where to look.
+func TestAFolderCarriedAway(t *testing.T) {
+	p := seated(t)
+	p.say("sort").say("yes")
+	dir := p.d.folder.Dir()
+	if err := os.Rename(filepath.Join(dir, "Pictures"), filepath.Join(filepath.Dir(dir), "My pictures")); err != nil {
+		t.Fatal(err)
+	}
+	p.say("where is holiday in Rome").say("find beach").sees("No file in your Downloads is called “beach”. If it is somewhere else on this PC, press the Windows key and write its name.")
+	p.press("New talk").say("undo").sees("8 files are back where they were. 2 files could not be put back.", "it is no longer where I put it")
+	put(t, dir, "another.jpg", "a", old)
+	p.say("sort").sees("Pictures").say("yes").sees("Done.")
+	if got := tree(t, dir)["Pictures/another.jpg"]; got != "a" {
+		t.Errorf("%q", got)
+	}
+}
+
+// TestIsItDone is what somebody asks who is not sure whether to wait.
+func TestIsItDone(t *testing.T) {
+	p := seated(t)
+	p.say("is it done?").sees("I am not doing anything right now, and I have moved no file yet.")
+	p.press("Sort my Downloads").say("is it done?").sees("Nothing has moved yet. Shall I put them away?")
+	if p.moved() {
+		t.Fatal("a question moved files")
+	}
+	p.say("yes").say("is it done?").sees("Yes. I am not doing anything right now.", "See what I did")
+	p.meanwhile(func() { p.d.look("", nil) }, func() { p.d.said("are you done") })
+	p.go_("/").sees("Not yet. I am still at it")
 }
 
 // TestAPathIsNoName is somebody who means the Documents folder of the PC. No

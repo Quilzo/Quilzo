@@ -15,8 +15,9 @@ import (
 )
 
 // Put it online, for one person at their own computer: the finished pages go
-// to their own account at Cloudflare, and nothing else does. This program and
-// all it keeps stay where they are.
+// to their own account at Cloudflare, with a small letterbox that keeps what
+// people send until this computer fetches it. This program and all it keeps
+// stay where they are.
 //
 // Before the press the screen says what everybody will see, what stays
 // behind, and what was found that somebody might not want to show.
@@ -45,6 +46,9 @@ type PagesOnline struct {
 	Mine func(seen string, by Actor) error
 	Back func(build string, by Actor) error
 	Down func(by Actor) error
+	// DownUnread is Down where what waits there could not be fetched, and may
+	// be deleted unread. Nil where nothing ever waits.
+	DownUnread func(by Actor) error
 	// Auto has each publishing go online by itself.
 	Auto func(on bool, by Actor) error
 	// Published is told after each publishing, and says what comes of it.
@@ -142,8 +146,17 @@ type PagesNow struct {
 	// the line was cut, or the program ended meanwhile.
 	Unsure bool
 	// Pasted is that the key was made at Cloudflare and pasted, so it goes on
-	// working there until it is deleted there.
+	// working there until it is deleted there. Said with Several too, one that
+	// opens more accounts than it should.
 	Pasted bool
+	// NotMine is that what answers at the address is not what was sent from
+	// here: somebody else can change it there.
+	NotMine bool
+	// Unread is that taking it down stopped, because what waits there could
+	// not be fetched, and Waits how many messages that may be, 0 where nobody
+	// knows.
+	Unread bool
+	Waits  int
 	// Other is the name of a web app that was put there with Quilzo before,
 	// which may be this one (Mine).
 	Other   string
@@ -163,6 +176,9 @@ type PagesSet struct {
 	// Close is that another was sent in the same minute, so that the time is
 	// told to the second.
 	Close bool
+	// NoBooking is that it has no page to see or cancel a booking, where the
+	// one that is online has.
+	NoBooking bool
 }
 
 // PagesLook is what would go.
@@ -213,11 +229,17 @@ func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p princ
 	}
 	data := map[string]any{"Nav": "online", "Title": "Put it online", "Principal": p, "Now": now, "Error": problem, "Name": now.Name}
 	if problem == "" {
-		data["Error"] = r.URL.Query().Get("e")
+		data["Message"], data["Error"] = r.URL.Query().Get("m"), r.URL.Query().Get("e")
 	}
 	if name != "" {
 		data["Name"] = name
 	}
+	card := s.answersFor(p, "online", freshNow{none: true})
+	data["Card"], data["Letterbox"] = card, s.Answers != nil && s.Answers.Now != nil
+	// A letterbox that is full, or that cannot be reached, has the page say how
+	// else somebody is reached: asked once, before the first one goes.
+	reach := s.reached()
+	data["Reach"], data["To"], data["AskReach"] = reach, "online", reach.Can && !reach.Known() && s.takesAnswers()
 	working := now.Run != nil && !now.Run.Over
 	switch {
 	case working:
@@ -269,6 +291,12 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 		err = on.Back(v("build"), by)
 	case "down":
 		err = on.Down(by)
+	case "unread":
+		if on.DownUnread == nil {
+			err = errors.New("nothing waits there")
+			break
+		}
+		err = on.DownUnread(by)
 	case "auto":
 		err = on.Auto(v("on") == "1", by)
 	case "stop":

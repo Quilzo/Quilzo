@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package pretend_test
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/cloudput/pretend"
+	"github.com/quilzo/quilzo/internal/letterbox"
+)
+
+const ver = "5f0c1b2a3d4e5f60"
+
+// aBox is a letterbox whose time a test moves.
+func aBox(t *testing.T) (sky *pretend.Cloudflare, b *pretend.Box, v *pretend.Visitor, c *letterbox.Client, pass func(time.Duration)) {
+	t.Helper()
+	k, err := letterbox.NewKeys("0123456789abcdef01234567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2027, 1, 4, 3, 0, 0, 0, time.UTC)
+	sky = pretend.New(t)
+	sky.Now = func() time.Time { return now }
+	week := map[string][]booking.Span{}
+	for _, d := range booking.Days {
+		week[d] = []booking.Span{{From: "00:00", To: "24:00"}}
+	}
+	hours, err := letterbox.HoursOf(&booking.Setup{Zone: "Asia/Kathmandu", AheadDays: 365, Week: week}, nil, 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, b := sky.Put("bakery-letterbox", k, &letterbox.Offer{Rev: 1, Origins: []string{shop}, Views: 3, Pages: []string{"/"},
+		Forms:    map[string]letterbox.FormOffer{"contact": {Ver: []string{ver}, Max: 1024}},
+		Services: map[string]letterbox.ServiceOffer{"cut": {Title: "Cut", Minutes: 30}}}, hours)
+	return sky, b, &pretend.Visitor{Sky: sky, At: at, Origin: shop, Keys: k}, &letterbox.Client{At: at, Keys: k, HTTP: &http.Client{Transport: sky}, Now: sky.Now},
+		func(d time.Duration) { now = now.Add(d) }
+}
+
+const day = 24 * time.Hour
+
+func TestThePretendLetterboxForgets(t *testing.T) {
+	_, b, v, c, pass := aBox(t)
+	call := func(a letterbox.Ask) *letterbox.Got {
+		t.Helper()
+		got, err := c.Call(t.Context(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	v.Write("contact", ver, nil)
+	_, soon := v.Book("cut", time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC).Unix(), nil)
+	_, late := v.Book("cut", time.Date(2027, 12, 1, 0, 0, 0, 0, time.UTC).Unix(), nil)
+	if soon.No+late.No != "" {
+		t.Fatalf("refused: %+v %+v", soon, late)
+	}
+	since := call(letterbox.Ask{}).Last
+	pass(time.Minute)
+	v.Write("contact", ver, nil)
+	call(letterbox.Ask{Since: since})
+	pass(13 * day)
+	if call(letterbox.Ask{Since: since}); len(b.Letters) != 4 || len(b.Books) != 2 {
+		t.Errorf("after 13 days %d letters and %d bookings are there", len(b.Letters), len(b.Books))
+	}
+	pass(3 * day)
+	// The last letter was sent and never said to be here.
+	if got := call(letterbox.Ask{Since: since}); len(b.Letters) != 1 || b.Books[soon.Number] != nil || b.Books[late.Number] == nil || got.Swept != since {
+		t.Errorf("after 16 days %d letters are there, and it is swept up to %d of %d", len(b.Letters), got.Swept, since)
+	}
+	for range 4 {
+		pass(50 * day)
+		call(letterbox.Ask{Since: since})
+	}
+	if got := call(letterbox.Ask{Since: since}); len(b.Letters) != 0 || got.Late != 1 {
+		t.Errorf("after half a year %d letters are there, and %d went", len(b.Letters), got.Late)
+	}
+}
+
+func TestThePretendLetterboxTakesSoMuch(t *testing.T) {
+	sky, b, v, c, pass := aBox(t)
+	v.From = "2001:db8:1:2:3::4"
+	for range 10 {
+		if _, s := v.Write("contact", ver, nil); !s.OK {
+			t.Fatalf("refused: %+v", s)
+		}
+	}
+	v.From = "2001:db8:1:2:ffff::1"
+	if _, s := v.Write("contact", ver, nil); s.No != "many" || s.Status != 429 {
+		t.Errorf("one house sends as much as it likes: %+v", s)
+	}
+	v.From = ""
+	for range 991 {
+		v.Write("contact", ver, nil)
+	}
+	v.From = "192.0.2.9"
+	_, first := v.Write("contact", ver, nil)
+	if _, s := v.Write("contact", ver, nil); !first.OK || s.No != "many" {
+		t.Errorf("after a thousand one house sends %+v and %+v", first, s)
+	}
+	v.From = ""
+	for range 998 {
+		v.Write("contact", ver, nil)
+	}
+	if _, s := v.Write("contact", ver, nil); s.No != "full" {
+		t.Errorf("after two thousand: %+v", s)
+	}
+	pass(day)
+	if _, s := v.Write("contact", ver, nil); !s.OK {
+		t.Errorf("the next day: %+v", s)
+	}
+
+	for range 5 {
+		v.Open("/", "", "")
+	}
+	got, err := c.Call(t.Context(), letterbox.Ask{SeenFrom: "2027-01-01"})
+	if err != nil || len(got.Seen) != 2 || got.Seen[1].C != 3 {
+		t.Errorf("%+v is counted: %v", got.Seen, err)
+	}
+
+	sky.Soon = 2 * time.Second
+	if _, s := v.Write("contact", ver, nil); s.No != "soon" {
+		t.Errorf("at once: %+v", s)
+	}
+	sky.Soon = 0
+	pass(59 * day)
+	if s := v.Open("/", "", ""); s.No != "" || s.Away != 59 {
+		t.Errorf("after 59 days: %+v", s)
+	}
+	pass(day)
+	if s := v.Open("/", "", ""); s.No != "closed" {
+		t.Errorf("after 60 days: %+v", s)
+	}
+	if _, err := c.Call(t.Context(), letterbox.Ask{}); err != nil || b.Shut {
+		t.Fatal(err)
+	}
+	if s := v.Open("/", "", ""); s.No != "" {
+		t.Errorf("once this computer is back: %+v", s)
+	}
+}

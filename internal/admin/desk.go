@@ -217,7 +217,7 @@ const methodDesk = "desk"
 type deskKey struct{}
 
 // deskWords has a screen say in words for one person what the system says of
-// its disk, whichever handler it came through.
+// its disk, whichever handler it came through, and an error as a sentence.
 func (s *Server) deskWords(data map[string]any) {
 	for _, k := range []string{"Message", "Body"} {
 		if said, ok := data[k].(string); ok {

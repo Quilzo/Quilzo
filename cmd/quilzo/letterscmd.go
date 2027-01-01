@@ -224,7 +224,9 @@ func (p *postman) booked(now time.Time) ([]letters.About, error) {
 		// Nobody is written to about a time that is only held, nor one let go
 		// for want of its deposit: neither was ever theirs.
 		// One the business called off is told of, whoever was paying for it.
-		if b.When.Blocked || b.When.NeverPaid() && (b.When.Live() || b.When.By != "site") {
+		// And whoever booked online typed the address where nobody checks it,
+		// and was told on the page that no letter comes.
+		if b.When.Blocked || b.When.NeverPaid() && (b.When.Live() || b.When.By != "site") || b.Who.Source == booking.Online {
 			continue
 		}
 		out = append(out, p.aboutBooking(setup, b))
@@ -494,7 +496,7 @@ func sayCancelled(root, id string, now time.Time) (bool, error) {
 		return false, nil
 	}
 	who, err := book.ReadDetails(id)
-	if err != nil || who.Email == "" {
+	if err != nil || who.Email == "" || who.Source == booking.Online {
 		return false, nil
 	}
 	setup, err := loadBookingSetup(root)

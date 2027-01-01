@@ -36,6 +36,10 @@ var notForAgents = map[string]string{
 	"site_report":    "an administrator's report",
 	"verify_store":   "an administrator's report",
 	"export_site":    "the whole site at once; a run reads it page by page",
+	"online_status":  "for whoever the web app is of, and an assistant they ask; a job ends at a draft or a proposal",
+	"online_look":    "as online_status",
+	"online_ask":     "as online_status, and nobody would know that it was a job that asked",
+	"answers_count":  "as online_status; a job reads what people sent through form_answers",
 	"site_import":    "reaches another site, which a run does through the browser or the web it declares",
 }
 

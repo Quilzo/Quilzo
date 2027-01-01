@@ -352,6 +352,8 @@ type Site struct {
 	// FilesOnly is a site made to be put online as files, where nothing
 	// answers (filesonly.go).
 	FilesOnly bool
+	// at is the moment it is drawn as it is at (AsOf). Zero is now.
+	at time.Time
 	// Letterbox is what takes the forms and bookings of such a site. Nil is
 	// a site that asks nobody for anything.
 	Letterbox *Letterbox
@@ -1311,7 +1313,7 @@ func (st *Site) published() (map[string]any, map[string]string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	out, visible := set.visibleAt(time.Now())
+	out, visible := set.visibleAt(st.moment())
 	return out, visible, nil
 }
 
@@ -1325,7 +1327,7 @@ func (st *Site) membersOnlyPages() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, _ := set.membersAt(time.Now())
+	out, _ := set.membersAt(st.moment())
 	return out, nil
 }
 
@@ -1342,7 +1344,7 @@ func (st *Site) memberPage(name string) (any, string, bool) {
 	if err != nil {
 		return nil, "", false
 	}
-	pages, ids := set.membersAt(time.Now())
+	pages, ids := set.membersAt(st.moment())
 	body, ok := pages[name]
 	return body, ids[name], ok
 }

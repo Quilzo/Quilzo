@@ -1,4 +1,5 @@
 {{template "head" .}}
+{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{if .Kind}}
 <h1>What is it called?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -11,6 +12,10 @@
     <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{.Kind.Summary}}</span></p></div>
   <label for="b-name">The name people will see{{template "req"}}</label>
   <input id="b-name" name="name" type="text" maxlength="80" required autofocus autocomplete="off" value="{{.Name}}">
+  {{if .AskWrite}}<fieldset class="build-write"><legend>Should people be able to write to you here?{{template "req"}}</legend>
+    <label><input type="radio" name="write" value="yes" required{{if ne .Write "no"}} checked{{end}}> Yes <span class="hint">There is a form on it. What they send comes to this computer, under Messages.</span></label>
+    <label><input type="radio" name="write" value="no"{{if eq .Write "no"}} checked{{end}}> No <span class="hint">It shows your telephone number or your email address instead. You can add a form later.</span></label>
+  </fieldset>{{end}}
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
     <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
   <p class="hint">What is here now stays under Go back, whole.</p>{{end}}
@@ -48,7 +53,9 @@
   <label for="b-say">Say it in your own words</label>
   <textarea id="b-say" name="{{if .Model}}asked{{else}}say{{end}}" rows="3" maxlength="{{.Most}}"
     placeholder="My cakes for birthdays and weddings, with pictures and prices"{{if .Say}} autofocus{{end}}>{{.Say}}</textarea>
-  {{if .Model}}<input type="hidden" name="mode" value="change">{{end}}
+  {{if .Model}}<input type="hidden" name="mode" value="change">
+  {{if .Writes}}<p class="check"><input id="b-write" type="checkbox" name="write" value="yes">
+    <label for="b-write">{{.Writes}}</label></p>{{end}}{{end}}
   <p class="actions"><button type="submit">Start</button></p>
 </form>
 <h2 id="b-ready">Or choose a ready one</h2>

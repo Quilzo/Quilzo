@@ -19,6 +19,9 @@
     if ($env:OS -ne 'Windows_NT') { throw 'Quilzo is a program for Windows 10 and 11.' }
     $cpu = $env:PROCESSOR_ARCHITEW6432
     if (-not $cpu) { $cpu = $env:PROCESSOR_ARCHITECTURE }
+    # Started by a program for the other kind of processor, a window for
+    # commands says that it has that kind.
+    if ((Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).OSArchitecture -like 'ARM*') { $cpu = 'ARM64' }
     $arch = switch ($cpu) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { throw "Quilzo needs a 64-bit Windows, and this one is $cpu." } }
     $name = "quilzo-windows-$arch.zip"
     $from = $env:QUILZO_FROM
@@ -60,7 +63,11 @@
             Start-Sleep -Milliseconds 300
         }
     }
-    Write-Host 'Quilzo is in your Start menu.'
+    # A window for commands that is opened from now on knows the word quilzo,
+    # and this one learns it here.
+    $bin = Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\bin'
+    if (($env:Path -split ';') -notcontains $bin) { $env:Path = $env:Path.TrimEnd(';') + ";$bin" }
+    Write-Host 'Quilzo is in your Start menu. For commands, type: quilzo help'
     if ($env:QUILZO_INSTALL -ne 'only') {
         Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\Quilzo.exe')
     }

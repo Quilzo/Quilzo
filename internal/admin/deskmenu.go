@@ -38,10 +38,83 @@ type deskScreen struct {
 	Beside string
 	// Not is why it is left out.
 	Not string
+	// Online is how it stands with it once the web app is online.
+	Online whenOnline
 }
 
+// whenOnline is whether something works for the people who open a web app that
+// is online, by day and by night, while this computer is off.
+type whenOnline string
+
+const (
+	worksThere whenOnline = "works online"
+	staysHere  whenOnline = "stays on this computer"
+	// notYet has its reason in deskWaits.
+	notYet whenOnline = "not online yet"
+)
+
 // deskPlaces are the places, in order.
-var deskPlaces = []string{"Make", "Online", "Settings"}
+var deskPlaces = []string{"Make", "Online", "Customers", "Settings"}
+
+// deskWait is something a web app can have that does not work yet once it is
+// online. What works there then is the whole of deskScreens without these, so
+// one that is built goes by taking its line away here and by its answer above.
+type deskWait struct {
+	// Is are the entries of the menu it is, none for a part of a screen.
+	Is []string
+	// Says is what it is called in a sentence, and Why what it waits for.
+	Says, Why string
+	// At are the screens somebody looks for it on.
+	At []string
+}
+
+// deskWaits is all that waits, in the order it is said.
+var deskWaits = []deskWait{
+	{Says: "files sent with a form", At: []string{"forms", "online"},
+		Why: "a file from a stranger has to be kept there and looked at here without opening it"},
+	{Says: "comments under a page", At: []string{"forms", "online"},
+		Why: "somebody has to read each before everybody does"},
+	{Is: []string{"reviews"}, Says: "reviews", At: []string{"forms", "online"},
+		Why: "they are asked for by letter"},
+	{Is: []string{"newsletter"}, Says: "newsletters", At: []string{"forms", "online"},
+		Why: "the free account sends no letters to other people"},
+	{Is: []string{"letters", "mail"}, Says: "letters to people who wrote or booked", At: []string{"forms", "bookings", "online"},
+		Why: "the free account sends no letters to other people"},
+	{Says: "deposits for bookings", At: []string{"bookings", "pay", "online"},
+		Why: "what asks the payment company runs on this computer, and a paid time could be given away while it is off"},
+	{Is: []string{"members", "memberrecords", "boards"}, Says: "accounts for visitors and what they keep", At: []string{"analytics", "online"},
+		Why: "who may read what has to be decided there, while this computer is off"},
+	{Is: []string{"assistants", "inbox"}, Says: "a chatbot that answers in words of its own", At: []string{"online"},
+		Why: "a key that costs money would have to lie there"},
+	{Is: []string{"experiments", "personalise"}, Says: "pages that differ from visitor to visitor", At: []string{"online"},
+		Why: "every visitor is given the same file"},
+	{Is: []string{"scripts"}, Says: "other companies\u2019 scripts in the pages", At: []string{"online"},
+		Why: "they could read what somebody writes before it is locked"},
+}
+
+// waitsAt is what somebody looks for on a screen and does not find yet, in one
+// sentence, and "" where nothing waits.
+func waitsAt(screen string) string {
+	var says []string
+	for _, w := range deskWaits {
+		if slices.Contains(w.At, screen) {
+			says = append(says, w.Says)
+		}
+	}
+	if len(says) == 0 {
+		return ""
+	}
+	return "Not online yet: " + listed(says) + "."
+}
+
+// listed is "a, b and c".
+func listed(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	last := len(words) - 1
+	return strings.Join(words[:last], ", ") + " and " + words[last]
+}
 
 // deskHelp is where help with a screen is, for one person: the part of the
 // manual of the program they have, and not that of the server it can be.
@@ -59,105 +132,102 @@ var deskParts = map[string]string{
 	"structure": "change-it", "design": "change-it", "media": "pictures",
 	"review": "change-it", "history": "earlier-versions", "online": "put-it-online",
 	"transfer": "back-up-and-move-to-a-new-computer", "models": "connect-a-model",
+	"forms": "messages", "bookings": "bookings", "analytics": "visitors", "links": "visitors", "pay": "payments",
 }
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
-var deskIcons = map[string]string{"Make": "make", "Online": "online", "Settings": "settings",
-	"build": "start"}
+var deskIcons = map[string]string{"Make": "make", "Online": "online", "Customers": "members", "Settings": "settings",
+	"build": "start", "forms": "inbox"}
 
 // deskBuild is the first screen, which only one person at their computer has.
 var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
 
-// noAnswers is why somebody is not shown a list that stays empty.
-const noAnswers = "what visitors send and do, and what is online takes no answers yet"
-
 // deskScreens is the decision for every entry.
 var deskScreens = []deskScreen{
-	{Key: "build", Place: "Make"},
-	{Key: "assist", Place: "Make", Label: "Ask for changes"},
-	{Key: "change", Place: "Make", Label: "Change it by hand"},
-	{Key: "pages", Place: "Make", Beside: "change"},
-	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus"},
-	{Key: "design", Place: "Make", Label: "Look"},
-	{Key: "media", Place: "Make", Label: "Pictures and files"},
-	{Key: "records", Place: "Make", Label: "Lists"},
+	{Key: "build", Place: "Make", Online: staysHere},
+	{Key: "assist", Place: "Make", Label: "Ask for changes", Online: staysHere},
+	{Key: "change", Place: "Make", Label: "Change it by hand", Online: worksThere},
+	{Key: "pages", Place: "Make", Beside: "change", Online: worksThere},
+	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus", Online: worksThere},
+	{Key: "design", Place: "Make", Label: "Look", Online: worksThere},
+	{Key: "media", Place: "Make", Label: "Pictures and files", Online: worksThere},
+	{Key: "records", Place: "Make", Label: "Lists", Online: worksThere},
 
-	// What goes online is finished pages, and nothing there takes an answer
-	// or counts a visitor. They come back with the part that does.
-	{Key: "forms", Not: noAnswers},
-	{Key: "bookings", Not: noAnswers},
-	{Key: "pay", Not: noAnswers},
-	{Key: "members", Not: noAnswers},
-	{Key: "analytics", Not: noAnswers},
+	{Key: "review", Place: "Online", Label: "Publish", Online: worksThere},
+	{Key: "history", Place: "Online", Beside: "review", Label: "Go back", Online: worksThere},
+	{Key: "online", Place: "Online", Online: worksThere},
+	{Key: "transfer", Place: "Online", Label: "Backup", Online: staysHere},
 
-	{Key: "review", Place: "Online", Label: "Publish"},
-	{Key: "history", Place: "Online", Beside: "review", Label: "Go back"},
-	{Key: "online", Place: "Online"},
-	{Key: "transfer", Place: "Online", Label: "Backup"},
+	// What people send, and what came of the pages (answers.go).
+	{Key: "forms", Place: "Customers", Label: "Messages", Online: worksThere},
+	{Key: "bookings", Place: "Customers", Online: worksThere},
+	{Key: "analytics", Place: "Customers", Label: "Visitors", Online: worksThere},
+	{Key: "links", Place: "Customers", Beside: "analytics", Label: "Codes to print", Online: worksThere},
+	{Key: "pay", Place: "Customers", Online: worksThere},
 
-	{Key: "models", Place: "Settings", Label: "Your assistant"},
-	{Key: "settings", Place: "Settings", Label: "Settings"},
+	{Key: "models", Place: "Settings", Label: "Your assistant", Online: staysHere},
+	{Key: "settings", Place: "Settings", Label: "Settings", Online: staysHere},
 
-	{Key: "sections", Not: "the parts of a page are put in order on the page itself, under Change it by hand"},
-	{Key: "skills", Not: "written with the chat, which keeps what it is told"},
-	{Key: "research", Not: "a study with sources, for somebody who answers for one"},
-	{Key: "decisions", Not: "rules that decide for an organisation"},
-	{Key: "make", Not: "the first screen makes a web app, and the chat adds to it"},
-	{Key: "listings", Not: "a question asked of the lists, which the chat writes"},
-	{Key: "languages", Not: "translations are read by a second person"},
-	{Key: "scripts", Not: "other companies' code in the pages"},
-	{Key: "agents", Not: "work done while nobody is there, which needs a computer that is always on"},
-	{Key: "assistants", Not: "answers visitors, who come once it is online"},
-	{Key: "publishing", Not: "stages between a draft and the public, for a team"},
-	{Key: "notes", Not: "remarks to each other"},
-	{Key: "decentralised", Not: "a second way online, for somebody who knows they want it"},
-	{Key: "types", Not: "how a list is built, which the chat decides"},
-	{Key: "memberrecords", Not: "what the app's people keep in it, worked on by staff"},
-	{Key: "letters", Not: "letters go once it is online, and are set up there"},
-	{Key: "reviews", Not: "asked for by the letters"},
-	{Key: "newsletter", Not: "sent once it is online"},
-	{Key: "people", Not: "there is one person"},
-	{Key: "access", Not: "there is one person"},
-	{Key: "sso", Not: "there is one person"},
-	{Key: "provisioning", Not: "there is one person"},
-	{Key: "inbox", Not: "conversations handed to staff"},
-	{Key: "boards", Not: "work shared out among people"},
-	{Key: "today", Not: "what waits for a team; the first screen says what is next"},
-	{Key: "approvals", Not: "there is nobody else to approve, and the chat asks where it is"},
-	{Key: "found", Not: "for a site that is online"},
-	{Key: "links", Not: "for a site that is online"},
-	{Key: "experiments", Not: "needs many visitors"},
-	{Key: "personalise", Not: "needs many visitors"},
-	{Key: "logs", Not: "who did what, where there is one person"},
-	{Key: "provenance", Not: "a record for an auditor; it is kept all the same"},
-	{Key: "security", Not: "a server's; this answers nobody but this computer"},
-	{Key: "shield", Not: "a server's"},
-	{Key: "signins", Not: "there is no sign-in"},
-	{Key: "mail", Not: "letters go once it is online"},
-	{Key: "accounts", Not: "a service is signed in to in the browser, which does not come back to the window, and finished pages use none"},
-	{Key: "integrations", Not: "doors for other people's programs"},
-	{Key: "profile", Not: "there is one person"},
-	{Key: "passkeys", Not: "there is no sign-in"},
-	{Key: "apps", Not: "other programs that sign in here"},
-	{Key: "memory", Not: "what jobs remember"},
-	{Key: "start", Not: "the first screen is where to start"},
-	{Key: "playground", Not: "for people who write programs"},
-	{Key: "find", Not: "the box is on every screen; it is not a place"},
-	{Key: "meetings", Not: "an organisation's"},
-	{Key: "register", Not: "an organisation's"},
-	{Key: "signoff", Not: "an organisation's"},
-	{Key: "evidence", Not: "an auditor's"},
-	{Key: "sources", Not: "an auditor's"},
-	{Key: "programme-posture", Not: "an organisation's"},
-	{Key: "programme-risks", Not: "an organisation's"},
-	{Key: "programme-exceptions", Not: "an organisation's"},
-	{Key: "programme-decisions", Not: "an organisation's"},
-	{Key: "programme-metrics", Not: "an organisation's"},
-	{Key: "requirements", Not: "an organisation's"},
-	{Key: "applicability", Not: "an organisation's"},
-	{Key: "control-tests", Not: "an organisation's"},
-	{Key: "populations", Not: "an organisation's"},
+	{Key: "members", Not: "nobody signs in to it while it is online", Online: notYet},
+	{Key: "sections", Not: "the parts of a page are put in order on the page itself, under Change it by hand", Online: worksThere},
+	{Key: "skills", Not: "written with the chat, which keeps what it is told", Online: staysHere},
+	{Key: "research", Not: "a study with sources, for somebody who answers for one", Online: staysHere},
+	{Key: "decisions", Not: "rules that decide for an organisation", Online: staysHere},
+	{Key: "make", Not: "the first screen makes a web app, and the chat adds to it", Online: staysHere},
+	{Key: "listings", Not: "a question asked of the lists, which the chat writes", Online: worksThere},
+	{Key: "languages", Not: "translations are read by a second person", Online: worksThere},
+	{Key: "scripts", Not: "other companies' code in the pages", Online: notYet},
+	{Key: "agents", Not: "work done while nobody is there, which needs a computer that is always on", Online: staysHere},
+	{Key: "assistants", Not: "the one that quotes the pages goes with them, and needs no screen", Online: notYet},
+	{Key: "publishing", Not: "stages between a draft and the public, for a team", Online: staysHere},
+	{Key: "notes", Not: "remarks to each other", Online: staysHere},
+	{Key: "decentralised", Not: "a second way online, for somebody who knows they want it", Online: staysHere},
+	{Key: "types", Not: "how a list is built, which the chat decides", Online: worksThere},
+	{Key: "memberrecords", Not: "what the app's people keep in it, worked on by staff", Online: notYet},
+	{Key: "letters", Not: "nothing sends them while this computer is off", Online: notYet},
+	{Key: "reviews", Not: "asked for by the letters", Online: notYet},
+	{Key: "newsletter", Not: "nothing sends it while this computer is off", Online: notYet},
+	{Key: "people", Not: "there is one person", Online: staysHere},
+	{Key: "access", Not: "there is one person", Online: staysHere},
+	{Key: "sso", Not: "there is one person", Online: staysHere},
+	{Key: "provisioning", Not: "there is one person", Online: staysHere},
+	{Key: "inbox", Not: "conversations handed to staff", Online: notYet},
+	{Key: "boards", Not: "work shared out among people", Online: notYet},
+	{Key: "today", Not: "what waits for a team; the first screen says what is next", Online: staysHere},
+	{Key: "approvals", Not: "there is nobody else to approve, and the chat asks where it is", Online: staysHere},
+	{Key: "found", Not: "what search engines are told is made from the pages, and how else people reach them is asked where that matters", Online: worksThere},
+	{Key: "experiments", Not: "needs many visitors", Online: notYet},
+	{Key: "personalise", Not: "needs many visitors", Online: notYet},
+	{Key: "logs", Not: "who did what, where there is one person", Online: staysHere},
+	{Key: "provenance", Not: "a record for an auditor; it is kept all the same", Online: staysHere},
+	{Key: "security", Not: "a server's; this answers nobody but this computer", Online: staysHere},
+	{Key: "shield", Not: "a server's", Online: staysHere},
+	{Key: "signins", Not: "there is no sign-in", Online: staysHere},
+	{Key: "mail", Not: "no letters go from here", Online: notYet},
+	{Key: "accounts", Not: "a service is signed in to in the browser, which does not come back to the window, and finished pages use none", Online: staysHere},
+	{Key: "integrations", Not: "doors for other people's programs", Online: staysHere},
+	{Key: "profile", Not: "there is one person", Online: staysHere},
+	{Key: "passkeys", Not: "there is no sign-in", Online: staysHere},
+	{Key: "apps", Not: "other programs that sign in here", Online: staysHere},
+	{Key: "memory", Not: "what jobs remember", Online: staysHere},
+	{Key: "start", Not: "the first screen is where to start", Online: staysHere},
+	{Key: "playground", Not: "for people who write programs", Online: staysHere},
+	{Key: "find", Not: "the box is on every screen; it is not a place", Online: staysHere},
+	{Key: "meetings", Not: "an organisation's", Online: staysHere},
+	{Key: "register", Not: "an organisation's", Online: staysHere},
+	{Key: "signoff", Not: "an organisation's", Online: staysHere},
+	{Key: "evidence", Not: "an auditor's", Online: staysHere},
+	{Key: "sources", Not: "an auditor's", Online: staysHere},
+	{Key: "programme-posture", Not: "an organisation's", Online: staysHere},
+	{Key: "programme-risks", Not: "an organisation's", Online: staysHere},
+	{Key: "programme-exceptions", Not: "an organisation's", Online: staysHere},
+	{Key: "programme-decisions", Not: "an organisation's", Online: staysHere},
+	{Key: "programme-metrics", Not: "an organisation's", Online: staysHere},
+	{Key: "requirements", Not: "an organisation's", Online: staysHere},
+	{Key: "applicability", Not: "an organisation's", Online: staysHere},
+	{Key: "control-tests", Not: "an organisation's", Online: staysHere},
+	{Key: "populations", Not: "an organisation's", Online: staysHere},
 }
 
 // deskOpens is every address one person's admin answers at, as the router
@@ -183,6 +253,9 @@ var deskOpens = map[string]bool{
 	"/media/captions": true, "/media/pick": true, "/media/edit": true, "/media/edit/preview": true, "/media/file/": true, "/media/": true,
 	// lists
 	"/records/save": true, "/records/delete": true, recordUploadPath: true, "/records/export": true,
+	// what people send, and what came of the pages
+	"/answers/do": true, "/forms/save": true, "/forms/close": true, "/forms/purge": true, "/forms/export": true, "/forms/file": true,
+	"/forms/submission/delete": true, "/bookings/act": true, "/bookings/calendar.ics": true, "/links/do": true, "/links/code": true, "/pay/act": true,
 	// live, online and kept
 	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
 	// settings
@@ -257,7 +330,8 @@ func (s *Server) deskGate(mux *http.ServeMux) http.Handler {
 var deskPages = map[string]string{
 	"review.html": "deskpublish.html", "history.html": "deskhistory.html", "structure.html": "deskmenus.html",
 	"forms.html": "deskforms.html", "models.html": "deskmodels.html", "settings.html": "desksettings.html",
-	"transfer.html": "deskbackup.html", "copy.html": "deskcopy.html",
+	"transfer.html": "deskbackup.html", "copy.html": "deskcopy.html", "bookings.html": "deskbookings.html",
+	"analytics.html": "visitors.html", "links.html": "desklinks.html",
 }
 
 // deskSetting is one of the few settings one person has a use for.
