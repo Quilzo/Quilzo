@@ -47,6 +47,9 @@ type Daily struct {
 	Name, About  string
 	Exe, Args    string
 	Hour, Minute int
+	// Every is how often it starts again from then on, through the day; 0 is
+	// once a day.
+	Every time.Duration
 }
 
 // Listed is a program on Windows' list of what is installed.
