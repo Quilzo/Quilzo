@@ -149,7 +149,7 @@ var deskScreens = []deskScreen{
 	{Key: "assist", Place: "Make", Label: "Ask for changes", Online: staysHere},
 	{Key: "change", Place: "Make", Label: "Change it by hand", Online: worksThere},
 	{Key: "pages", Place: "Make", Beside: "change", Online: worksThere},
-	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus", Online: worksThere},
+	{Key: "structure", Place: "Make", Beside: "change", Label: "Links at the top", Online: worksThere},
 	{Key: "design", Place: "Make", Label: "Look", Online: worksThere},
 	{Key: "media", Place: "Make", Label: "Pictures and files", Online: worksThere},
 	{Key: "records", Place: "Make", Label: "Lists", Online: worksThere},
