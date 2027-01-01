@@ -1,0 +1,3 @@
+# What the pages say of people who sign in: joining, their account, lists, boards,
+# comments under a page and consent.
+# It is written as in words.txt, and a phrase stands in one of the files only.

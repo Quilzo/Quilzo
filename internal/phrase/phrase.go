@@ -19,7 +19,7 @@
 package phrase
 
 import (
-	_ "embed"
+	"embed"
 	"html"
 	"regexp"
 	"strings"
@@ -31,8 +31,26 @@ import (
 	"github.com/quilzo/quilzo/internal/markup"
 )
 
-//go:embed words.txt
-var words string
+// words are the phrases, in one table. What came with a part of a web app that
+// is online is in that part's own file.
+//
+//go:embed words*.txt
+var words embed.FS
+
+var wordFiles = []string{"words.txt", "words-people.txt", "words-letters.txt", "words-money.txt", "words-mail.txt"}
+
+// lines are all of a table's, and a blank one before each file's first.
+func lines() []string {
+	var out []string
+	for _, name := range wordFiles {
+		b, err := words.ReadFile(name)
+		if err != nil {
+			panic(err) // it is named above
+		}
+		out = append(append(out, ""), strings.Split(string(b), "\n")...)
+	}
+	return out
+}
 
 // said is one phrase: where it stands, how to find it and how it is said.
 type said struct {
@@ -61,7 +79,7 @@ type table struct {
 var all = sync.OnceValue(func() table {
 	t := table{whole: map[string][]*said{}}
 	var s *said
-	for _, line := range strings.Split(words, "\n") {
+	for _, line := range lines() {
 		switch {
 		case strings.HasPrefix(line, "#"):
 		case strings.TrimSpace(line) == "":
