@@ -189,7 +189,7 @@ func (d *Desk) web(what, said string) {
 	there, name := d.o.Studio.Made()
 	open := func(page, say string) {
 		if err := d.o.Studio.Open(page); err != nil {
-			d.add(turn{Say: "That did not work: " + plain(err) + "."})
+			d.add(turn{Say: "That did not work: " + Plain(err) + ".", Card: "web"})
 			return
 		}
 		d.add(turn{Say: say, Card: "web"})

@@ -45,6 +45,8 @@
     </div>
     {{template "showdesign" .}}
     {{if alone}}{{with .Model}}<p class="hint">What you write goes to {{.}}, with the pages of your web app.</p>{{end}}
+    <p class="hint"><a href="https://github.com/Quilzo/Quilzo/issues/new" target="_blank" rel="noopener noreferrer">Report something bad{{template "newtab"}}</a> that the assistant wrote.
+      Everybody can read a report, so write nothing private in it.</p>
     {{else if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>

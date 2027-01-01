@@ -19,13 +19,19 @@
   </Dependencies>
   <Applications>
     <Application Id="Quilzo" Executable="Quilzo.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="{{xml .Product}}" Description="{{xml .Does}}" BackgroundColor="transparent"
+      <!-- The colour is for the places where Windows 10 puts a plate behind
+           the mark. With none it takes the person's own colour, which is blue
+           from the start, as the mark is. -->
+      <uap:VisualElements DisplayName="{{xml .Product}}" Description="{{xml .Does}}" BackgroundColor="#FFFFFF"
                           Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>
       <Extensions>
-        <!-- What a notice opens, and the name its evening is started by. -->
-        <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="quilzo"/>
-        </uap:Extension>
+        <!-- What a notice opens. The link is the program's one argument, as it
+             is where Quilzo puts itself on a PC. -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="quilzo" Parameters="&quot;%1&quot;"/>
+        </uap3:Extension>
+        <!-- The name its evening is started by, which stays the same when the
+             Store brings a new version. -->
         <uap3:Extension Category="windows.appExecutionAlias" Executable="Quilzo.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="Quilzo.exe"/>

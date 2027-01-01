@@ -15,12 +15,10 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
-	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
-	"github.com/quilzo/quilzo/internal/theme"
 )
 
 // A web app as it was, to go back to whole.
@@ -49,45 +47,30 @@ const maxAsItWas = 4000
 
 func asItWasPath(root string) string { return filepath.Join(root, "as-it-was.json") }
 
-// besidePages is what makes a web app what it is, besides its pages. A file
-// that is not there is nil.
+// goingBack names the web app that is being put back, for as long as that
+// takes: a computer that is switched off in the middle of it finishes at the
+// next start, and nobody has the pages of one with the menu of another.
+func goingBack(root string) string { return filepath.Join(root, "going-back") }
+
+// besidePages is what makes a web app what it is, besides its pages.
 type besidePages struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Menus       []byte `json:"menus"`
-	Theme       []byte `json:"theme"`
-	Layer       []byte `json:"layer"`
-	// Feature is the record of the package that made it, and Prior what was
-	// there before the first one: by these the next one knows what to replace.
-	Feature []byte `json:"feature"`
-	Prior   []byte `json:"prior"`
+	keptApp
 	// Forms and Wrote do not make it another web app: the forms, of which one
 	// it shows may be gone by then, and who wrote each page.
-	Forms []byte                       `json:"forms"`
-	Wrote map[string]provenance.Record `json:"wrote"`
+	Forms []byte                       `json:"forms,omitempty"`
+	Wrote map[string]provenance.Record `json:"wrote,omitempty"`
 }
 
 // besideNow reads it as it is now, for the pages of a commit.
 func besideNow(root, dir string, s *store.Store, commit string) (besidePages, error) {
 	var b besidePages
-	cfg, err := loadConfig(root)
+	kept, err := readKeptApp(root, dir)
 	if err != nil {
 		return b, err
 	}
-	b.Name, b.Description = cfg.Raw("site.name"), cfg.Raw("site.description")
-	installed, err := loadInstalledFeatures(root)
-	if err != nil {
+	b.keptApp = *kept
+	if b.Forms, err = atomicfile.Read(formsPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return b, err
-	}
-	files := map[string]*[]byte{menuPath(root): &b.Menus, filepath.Join(dir, themeFile): &b.Theme, filepath.Join(dir, theme.LayerFile): &b.Layer,
-		sitePriorPath(root): &b.Prior, formsPath(root): &b.Forms}
-	if name := siteOwner(installed); name != "" {
-		files[featureInstalledPath(root, name)] = &b.Feature
-	}
-	for path, into := range files {
-		if *into, err = atomicfile.Read(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return b, err
-		}
 	}
 	idx, err := loadProvenance(root)
 	if err != nil {
@@ -106,21 +89,10 @@ func besideNow(root, dir string, s *store.Store, commit string) (besidePages, er
 	return b, nil
 }
 
-// siteOwner is the package that made the web app, "" when none did.
-func siteOwner(installed map[string]*feature.Installed) string {
-	for name, in := range installed {
-		if slices.Contains(in.Owns, feature.SiteRef) {
-			return name
-		}
-	}
-	return ""
-}
-
 // is names a web app by what it is: the same pages with the same things beside
 // them are the same one.
 func (b besidePages) is(commit string) (string, error) {
-	b.Forms, b.Wrote = nil, nil
-	all, err := json.Marshal(b)
+	all, err := json.Marshal(b.keptApp)
 	if err != nil {
 		return "", err
 	}
@@ -147,7 +119,7 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 		return now, b, err
 	}
 	was := publishedDesign(root)
-	now.Name, now.Public = b.Name, now.Commit == live && (was == "" || was == designNow(dir))
+	now.Name, now.Public = b.Settings["site.name"], now.Commit == live && (was == "" || was == designNow(dir))
 	return now, b, nil
 }
 
@@ -185,21 +157,25 @@ func loadAsItWas(root string) ([]asItWas, error) {
 	return list, loadJSON(asItWasPath(root), &list)
 }
 
+// wasCalled is the one of that name, with what is beside its pages.
+func wasCalled(root string, s *store.Store, id string) (went asItWas, to besidePages, err error) {
+	list, err := loadAsItWas(root)
+	if err != nil {
+		return went, to, err
+	}
+	i := slices.IndexFunc(list, func(w asItWas) bool { return w.ID == id })
+	if i < 0 {
+		return went, to, admin.ErrNoSuchWas
+	}
+	return list[i], to, s.GetBlob(list[i].Beside, &to)
+}
+
 // goBackTo makes the web app the one it was. It is written down as it is now
 // first, unless what is there is half of something, and is that again when
 // this stops halfway.
 func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Caller) (went asItWas, err error) {
-	list, err := loadAsItWas(root)
+	went, to, err := wasCalled(root, s, id)
 	if err != nil {
-		return went, err
-	}
-	i := slices.IndexFunc(list, func(w asItWas) bool { return w.ID == id })
-	if i < 0 {
-		return went, admin.ErrNoSuchWas
-	}
-	went = list[i]
-	var to besidePages
-	if err := s.GetBlob(went.Beside, &to); err != nil {
 		return went, err
 	}
 	now, from, err := webAppNow(root, dir, s)
@@ -209,82 +185,84 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 	if err != nil {
 		return went, err
 	}
+	if err := atomicfile.Write(goingBack(root), []byte(id), 0o600); err != nil {
+		return went, err
+	}
+	done := func() { _ = atomicfile.Remove(goingBack(root)) }
 	// The pages first, and only over those that were written down: nothing
 	// else is changed when somebody saved meanwhile.
 	draft := s.GetRef(site.RefDraft)
-	if draft != "" && draft != now.Commit {
-		return went, admin.ErrWasMoved
-	}
-	if s.CompareAndSwapRef(site.RefDraft, draft, went.Commit) != nil {
+	if draft != "" && draft != now.Commit || s.CompareAndSwapRef(site.RefDraft, draft, went.Commit) != nil {
+		done()
 		return went, admin.ErrWasMoved
 	}
 	undo := func() {
 		_ = from.putBack(root, dir, s, now.Commit, caller)
 		_ = s.CompareAndSwapRef(site.RefDraft, went.Commit, now.Commit)
+		done()
 	}
 	if err := to.putBack(root, dir, s, went.Commit, caller); err != nil {
 		undo()
 		return went, err
 	}
-	if !went.Public || half && s.GetRef(site.RefLive) == went.Commit {
-		return went, nil
+	if went.Public && site.WasLive(s, went.Commit) && !(half && s.GetRef(site.RefLive) == went.Commit) {
+		_, undoDesign, err := markDesignPublished(root, dir, "")
+		if err == nil {
+			_, err = site.Publish(s, went.Commit)
+		}
+		if err != nil {
+			undoDesign()
+			undo()
+			return went, err
+		}
 	}
-	_, undoDesign, err := markDesignPublished(root, dir, "")
-	if err == nil {
-		_, err = site.Publish(s, went.Commit)
+	done()
+	return went, nil
+}
+
+// finishGoingBack finishes what a start finds begun.
+func finishGoingBack(root, dir string) error {
+	b, err := atomicfile.Read(goingBack(root))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
 	if err != nil {
-		undoDesign()
-		undo()
-		return went, err
+		return err
 	}
-	return went, nil
+	s, err := store.Open(root)
+	if err != nil {
+		return err
+	}
+	went, to, err := wasCalled(root, s, string(b))
+	if errors.Is(err, admin.ErrNoSuchWas) {
+		// Nobody was going there: the note may have come with a copy.
+		return atomicfile.Remove(goingBack(root))
+	}
+	if err != nil {
+		return err
+	}
+	if err := to.putBack(root, dir, s, went.Commit, resolveCaller(root, "")); err != nil {
+		return err
+	}
+	if err := s.SetRef(site.RefDraft, went.Commit); err != nil {
+		return err
+	}
+	// Only what was published: the list may have come with a copy.
+	if went.Public && site.WasLive(s, went.Commit) {
+		if _, _, err := markDesignPublished(root, dir, ""); err != nil {
+			return err
+		}
+		if _, err := site.Publish(s, went.Commit); err != nil {
+			return err
+		}
+	}
+	return atomicfile.Remove(goingBack(root))
 }
 
 // putBack puts what is beside the pages of a commit in its place again.
 func (b besidePages) putBack(root, dir string, s *store.Store, commit string, caller *Caller) error {
-	cfg, err := loadConfig(root)
-	if err != nil {
+	if err := b.put(root, dir, caller); err != nil {
 		return err
-	}
-	for key, was := range map[string]string{"site.name": b.Name, "site.description": b.Description} {
-		if was == "" {
-			err = cfg.Unset(key)
-		} else {
-			err = cfg.Set(key, was, "as it was in the web app gone back to", caller.Name)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if err := saveConfig(root, cfg); err != nil {
-		return err
-	}
-	installed, err := loadInstalledFeatures(root)
-	if err != nil {
-		return err
-	}
-	files := map[string][]byte{menuPath(root): b.Menus, filepath.Join(dir, themeFile): b.Theme, filepath.Join(dir, theme.LayerFile): b.Layer,
-		sitePriorPath(root): b.Prior}
-	if name := siteOwner(installed); name != "" {
-		files[featureInstalledPath(root, name)] = nil
-	}
-	if b.Feature != nil {
-		var in feature.Installed
-		if err := json.Unmarshal(b.Feature, &in); err != nil {
-			return err
-		}
-		files[featureInstalledPath(root, in.Name)] = b.Feature
-	}
-	for path, body := range files {
-		if body == nil {
-			err = os.Remove(path)
-		} else {
-			err = atomicfile.Write(path, body, 0o600)
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
 	}
 	if err := b.formsAgain(root, s, commit); err != nil {
 		return err

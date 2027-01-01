@@ -63,7 +63,7 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 	}
 	oldID, newID := r.FormValue("id"), strings.TrimPrefix(strings.TrimSpace(r.FormValue("with")), "/media/")
 	if newID == "" {
-		s.mediaRedirect(w, r, "", "choose the picture that replaces it")
+		s.mediaRedirect(w, r, "", "Choose the picture that replaces it.")
 		return
 	}
 	old, err := lib.Stat(oldID)

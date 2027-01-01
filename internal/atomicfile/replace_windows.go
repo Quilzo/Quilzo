@@ -64,16 +64,21 @@ const (
 	errorInvalidParameter syscall.Errno = 87
 )
 
-// patience is how long a file somebody else has open is waited for.
-const patience = 2 * time.Second
+// patience is how long a file somebody else has open is waited for, and
+// folderPatience a folder, in which each of many files may be.
+const patience, folderPatience = 2 * time.Second, 10 * time.Second
 
 // waiting tries again, with a growing pause, while the error is one that
 // passes.
 func waiting(passes func(error) bool, try func() error) error {
+	return waitingFor(patience, passes, try)
+}
+
+func waitingFor(most time.Duration, passes func(error) bool, try func() error) error {
 	start := time.Now()
 	for pause := time.Millisecond; ; pause = min(2*pause, 50*time.Millisecond) {
 		err := try()
-		if err == nil || !passes(err) || time.Since(start) > patience {
+		if err == nil || !passes(err) || time.Since(start) > most {
 			return err
 		}
 		time.Sleep(pause)
@@ -101,6 +106,16 @@ func Replace(from, to string) error {
 func heldOpen(err error) bool {
 	e, ok := err.(*os.LinkError)
 	return ok && (inUse(e.Err) || e.Err == syscall.ERROR_ACCESS_DENIED)
+}
+
+// Move gives a folder another name, which nothing has.
+//
+// Windows refuses that for as long as anybody has any file in it open, however
+// they opened it, and a virus scanner opens each file of a folder that was
+// just written. It says access is denied, as it does where it always will be,
+// so it is asked again for a while.
+func Move(from, to string) error {
+	return waitingFor(folderPatience, heldOpen, func() error { return os.Rename(from, to) })
 }
 
 // ReplaceIn is Replace for two names inside a folder, neither of which can

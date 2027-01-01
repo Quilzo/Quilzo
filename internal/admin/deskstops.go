@@ -23,7 +23,9 @@ import (
 // stop is one of them: what is wrong, what to do, and where.
 type stop struct {
 	Title, Then string
-	On          []stopOn
+	// Lines are what is wrong, each a sentence, and On the places.
+	Lines []string
+	On    []stopOn
 	// Help is what the check itself says, for somebody who helps.
 	Help string
 }
@@ -89,6 +91,9 @@ func (s *Server) stopsFor(draft string, stale map[string]string, broken []string
 			Then: "Take away what you changed last, or ask somebody to look at it.", Help: refused.Error()}
 	}
 	out := &stop{Title: w.title, Then: w.then}
+	if refused.Check.Name == "navigation" {
+		out.Lines = broken
+	}
 	for _, f := range refused.Findings {
 		on := stopOn{Mend: w.mend, At: w.lead}
 		switch {
@@ -96,7 +101,7 @@ func (s *Server) stopsFor(draft string, stale map[string]string, broken []string
 			on.Says = f.Page
 			on.At = "/media?find=" + url.QueryEscape(f.Page)
 		case f.Page != "":
-			on.Says = s.pageSaid(f.Page)
+			on.Says = s.called(f.Page)
 			if on.At == "" {
 				on.At = "/change?page=" + url.QueryEscape(f.Page)
 			}

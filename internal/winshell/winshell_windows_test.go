@@ -11,9 +11,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/quilzo/quilzo/internal/wincom"
 )
 
 func TestMain(m *testing.M) {
@@ -107,6 +110,63 @@ func TestProgramsAreReplacedTogether(t *testing.T) {
 	}
 }
 
+// held has a file open as a virus scanner may, which lets nobody move it, for
+// longer than one try waits.
+func held(t *testing.T, at string, within time.Duration) {
+	t.Helper()
+	h, err := syscall.CreateFile(wincom.Wide(at), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(within, func() { _ = syscall.CloseHandle(h) })
+}
+
+func TestAFileAVirusScannerHoldsIsWaitedFor(t *testing.T) {
+	from, dir := t.TempDir(), filepath.Join(t.TempDir(), "Quilzo")
+	old, next := write(t, filepath.Join(from, "old"), "old"), write(t, filepath.Join(from, "next"), "next")
+	if err := Install(dir, map[string]string{"A.exe": old}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	held(t, next, 3*time.Second)
+	held(t, filepath.Join(dir, "A.exe"), 6*time.Second)
+	if err := Install(dir, map[string]string{"A.exe": next}); err != nil {
+		t.Error(err)
+	}
+	t.Logf("it took %v", time.Since(start).Round(time.Millisecond))
+	if got := names(t, dir); got != "A.exe=next" {
+		t.Error(got)
+	}
+	// What is wrong for good is said at once.
+	start = time.Now()
+	if err := Patient(func() error { _, err := os.Open(filepath.Join(from, "none")); return err }); !errors.Is(err, os.ErrNotExist) || time.Since(start) > time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
+// Of two programs one cannot come, and leaves nothing of the other where
+// neither was.
+func TestHalfOfItIsNotLeft(t *testing.T) {
+	from, dir := t.TempDir(), filepath.Join(t.TempDir(), "Quilzo")
+	if err := os.MkdirAll(filepath.Join(dir, "B.exe"), 0o700); err != nil { // a folder of that name,
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, "B.exe", "open")) // which cannot be moved
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	parts := map[string]string{"A.exe": write(t, filepath.Join(from, "a"), "a"), "B.exe": write(t, filepath.Join(from, "b"), "b")}
+	for range 12 { // whichever of them comes first
+		if err := Install(dir, parts); err == nil {
+			t.Fatal("it says that both came")
+		}
+		if got := names(t, dir); got != "B.exe=" {
+			t.Fatalf("half of it is there: %s", got)
+		}
+	}
+}
+
 func TestTheListOfWhatIsInstalled(t *testing.T) {
 	asked(t)
 	const key = "QuilzoTrial"
@@ -161,6 +221,28 @@ func TestACopyThatGoesWhenItEnds(t *testing.T) {
 	if there(at) {
 		t.Errorf("%s stayed", at)
 		_ = os.Remove(at)
+	}
+}
+
+// TestAFileAScannerHas is the last copy of the program, which a virus scanner
+// wants to see first.
+func TestAFileAScannerHas(t *testing.T) {
+	at := write(t, filepath.Join(t.TempDir(), "Quilzo.exe"), "new")
+	h, err := syscall.CreateFile(wincom.Wide(at), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(time.Second, func() { _ = syscall.CloseHandle(h) })
+	g, err := going(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !there(at) {
+		t.Error("it went before it was let go of")
+	}
+	_ = syscall.CloseHandle(g)
+	if there(at) {
+		t.Error("it did not go")
 	}
 }
 
@@ -256,6 +338,29 @@ func TestADailyStart(t *testing.T) {
 		}
 	}
 	t.Logf("it ran after %d ms", time.Since(begin).Milliseconds())
+	// The evening's run asks for the next ones while it is running.
+	d.Args = `/d /c ping -n 4 127.0.0.1 > nul & echo it ran on> "` + said + `"`
+	if err := errors.Join(Each(d), Now(trial)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if err := Each(d); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if b, _ := os.ReadFile(said); bytes.Contains(b, []byte("it ran on")) {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("asking for the next ones ended the run that asked")
+		}
+	}
+	planned, err := exec.Command("schtasks", "/query", "/xml", "/tn", trial).Output()
+	if err != nil || !strings.Contains(string(planned), "<DeleteExpiredTaskAfter>PT0S<") ||
+		!strings.Contains(string(planned), "<EndBoundary>"+time.Now().AddDate(0, 0, dailyDays).Format("2006-01-")) &&
+			!strings.Contains(string(planned), "<EndBoundary>"+time.Now().AddDate(0, 0, dailyDays+1).Format("2006-01-")) {
+		t.Errorf("Windows has no end for it: %v\n%s", err, planned)
+	}
 	if err := Never(trial); err != nil || IsEach(trial) {
 		t.Errorf("it is still planned: %v", err)
 	}

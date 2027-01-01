@@ -102,9 +102,15 @@ func evening(o desk.Options) error {
 func tell(d *desk.Desk) {
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer stop()
-	if title, text := d.Evening(ctx); title != "" {
-		_ = winshell.Tell(called(), winshell.Notice{Title: title, Text: text, Link: didLink, Button: "See what I did"})
+	title, text, did := d.Evening(ctx)
+	if title == "" {
+		return
 	}
+	n := winshell.Notice{Title: title, Text: text, Link: talkLink, Button: "Open Quilzo"}
+	if did {
+		n.Link, n.Button = didLink, "See what I did"
+	}
+	_ = winshell.Tell(called(), n)
 }
 
 func run() error {
@@ -127,6 +133,9 @@ func run() error {
 	case toFinish:
 		return finish(h, at.state, at.work)
 	case toEvening:
+		if !at.trial {
+			h.goOn()
+		}
 	default:
 		if at.trial || h.store != "" {
 			break
@@ -161,10 +170,10 @@ func run() error {
 	defer web.keep.Close()
 	open := func(a *window.App, path string) (*window.Window, error) {
 		return a.Open(window.Options{ID: "desk", Title: "Quilzo", Width: 1180, Height: 800, Handler: d.Handler(),
-			Path: path, Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
+			Path: path, Wait: "Opening Quilzo…", Entry: winshell.Package(), Light: desk.Light, Dark: desk.Dark})
 	}
 	return window.Run(filepath.Join(at.state, "view"), func(a *window.App) error {
-		web.app = a
+		web.app, a.Stays = a, web.sends
 		a.Again = func(what int) {
 			switch what {
 			case toEvening:
@@ -190,6 +199,9 @@ func run() error {
 		w, err := open(a, path)
 		if err == nil {
 			opened(a, w)
+		}
+		if what == toSaved {
+			go web.show()
 		}
 		return err
 	})

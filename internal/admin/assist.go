@@ -57,7 +57,7 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		// Another screen's suggestion, for the person to read, change and
 		// send: nothing is asked by opening the address.
-		"Asked": clip(r.URL.Query().Get("asked"), 600),
+		"Asked": clip(r.URL.Query().Get("asked"), buildchat.MaxAsked),
 	}
 	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
 	data["MayMake"] = s.Features != nil && s.Features.Site != nil && s.allows(p, auth.ActInstall, "/")
@@ -521,7 +521,7 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 	// shown again, where a mistake is said beside what was typed.
 	problem := ""
 	if err != nil {
-		problem = err.Error()
+		problem = s.fault(err)
 	}
 	if r.Header.Get("X-Quilzo-Turns") == "1" {
 		now, gerr := s.Assist.Talks.Get(p.Name, id)
@@ -660,6 +660,7 @@ func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest str
 	if err != nil {
 		return err
 	}
+	s.keepFirst(p)
 	waiting, _, err := s.Features.Install([]byte(o.Body), "", false, p.actor())
 	if err != nil {
 		return err

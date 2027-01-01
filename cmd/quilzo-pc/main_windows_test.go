@@ -144,6 +144,33 @@ func TestTheProgram(t *testing.T) {
 			if m, _ := filepath.Glob(filepath.Join(files, "*.*")); len(m) != 200 {
 				t.Errorf("%d files are where they were, of 200", len(m))
 			}
+			// What is written while the last thing is on its way stays written.
+			if got := js(`(()=>{const t=document.getElementById('text'),f=t.form;f.dataset.sent='1';t.value='and the next';f.requestSubmit();const v=t.value;delete f.dataset.sent;t.value='';return v})()`); got != `"and the next"` {
+				t.Errorf("what was written is %s", got)
+			}
+			// Windows' large letters leave a small screen about as much room as
+			// this. All that can be opened is in sight, and so is the greeting.
+			press("New talk")
+			until("document.getElementById('hello')")
+			for _, o := range windowsOf(os.Getpid()) {
+				if r, _, err := user32.NewProc("MoveWindow").Call(o.hwnd, 0, 0, 480, 360, 1); r == 0 {
+					t.Error(err)
+				}
+			}
+			until("innerWidth < 500")
+			look("desk-small")
+			if got := js(`(()=>{const s=document.getElementById('side'),a=[...s.querySelectorAll(':scope > a, :scope > form, :scope > ul')].filter(e=>e.offsetWidth);return [s.scrollWidth<=s.clientWidth,a.length,a.every(e=>e.getBoundingClientRect().right<=innerWidth)].join()})()`); got != `"true,5,true"` {
+				t.Errorf("the bar of a small window, whether nothing runs out of it, how much is there and whether it is in sight: %s", got)
+			}
+			press("Show me")
+			until("document.querySelector('.stick')")
+			if got := js(`getComputedStyle(document.querySelector('.stick')).position`); got != `"static"` {
+				t.Errorf("the buttons lie over the list: %s", got)
+			}
+			js(`document.getElementById('scroll').scrollTop=9999`)
+			press("New talk")
+			until("document.getElementById('hello')")
+			until("document.getElementById('scroll').scrollTop === 0")
 			// The memory of all of it, as somebody would count it.
 			out, _ := exec.Command("powershell", "-NoProfile", "-Command", fmt.Sprintf(`$v = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*quilzo-trial-*' }; $m = ($v | ForEach-Object { (Get-Process -Id $_.ProcessId).PrivateMemorySize64 } | Measure-Object -Sum).Sum; "{0} processes of the web view, {1:n0} MB; this program {2:n0} MB; asked to listen: {3}" -f @($v).Count, ($m / 1MB), ((Get-Process -Id %d).PrivateMemorySize64 / 1MB), (@($v | Where-Object { $_.CommandLine -like '*remote-debugging-port*' }).Count)`, os.Getpid())).Output()
 			t.Logf("%s", strings.TrimSpace(string(out)))

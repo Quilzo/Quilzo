@@ -505,7 +505,7 @@ func (s *Server) brokenLinks(pages map[string]any) ([]string, error) {
 	}
 	var out []string
 	for _, p := range set.Broken(pages) {
-		out = append(out, p.String())
+		out = append(out, s.says(p.String(), "“"+p.Item+"” opens “"+s.called(p.Target)+"”, which is not there."))
 	}
 	return out, nil
 }

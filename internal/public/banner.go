@@ -48,9 +48,10 @@ import (
 // reader leaves, never arrived at all.
 type bannerWriter struct {
 	http.ResponseWriter
-	banner string
-	buf    bytes.Buffer
-	code   int
+	// mark is what is done to the page before it goes.
+	mark func(page []byte) ([]byte, error)
+	buf  bytes.Buffer
+	code int
 	// wroteHeader records that the handler set a status, so it is preserved
 	// rather than replaced with 200 when the body is flushed.
 	wroteHeader bool
@@ -141,7 +142,7 @@ func (b *bannerWriter) flush() {
 		_, _ = b.ResponseWriter.Write(b.buf.Bytes())
 		return
 	}
-	marked, err := insertBanner(b.buf.Bytes(), b.banner)
+	marked, err := b.mark(b.buf.Bytes())
 	if err != nil {
 		// Deliberately not the unmarked page. See the note above.
 		b.ResponseWriter.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -231,7 +232,8 @@ func (st *Site) marked(next http.Handler) http.Handler {
 			return
 		}
 		top, _ := policy.BannerHTML()
-		bw := &bannerWriter{ResponseWriter: w, banner: top, code: http.StatusOK}
+		bw := &bannerWriter{ResponseWriter: w, code: http.StatusOK,
+			mark: func(page []byte) ([]byte, error) { return insertBanner(page, top) }}
 		next.ServeHTTP(bw, r)
 		if !bw.wroteHeader {
 			bw.WriteHeader(http.StatusOK)

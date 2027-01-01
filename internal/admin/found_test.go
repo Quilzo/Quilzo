@@ -137,6 +137,12 @@ func TestAnotherScreensSuggestionIsOnlyTyped(t *testing.T) {
 		}
 	}
 	is("with a model")
+	// Quilzo's first screen takes 2,000 letters of a wish, in any script, and
+	// says that what was said is there.
+	long := strings.Repeat("ज", 1999) + "ञ"
+	if page := get(t, srv, "/assist?asked="+url.QueryEscape(long), admin).Body.String(); !strings.Contains(page, long+"</textarea>") {
+		t.Error("a long wish loses its end")
+	}
 	aConnector(srv)
 	b.Assist.Model = func(string) (assist.Model, error) { return nil, nil }
 	is("with nobody to answer yet")

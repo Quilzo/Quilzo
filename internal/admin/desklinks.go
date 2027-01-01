@@ -24,15 +24,16 @@ import (
 // button on their first page that led to it stayed and was public: whoever
 // pressed it read that there is nothing at that address.
 
-// firstPageStays is why the first page cannot be taken away.
-const firstPageStays = "The first page stays: it is what people see when they open your web app. Change what is on it, or make another web app under Start here."
+// firstStays is why one person cannot take the first page away: whoever opens
+// the web app is there first, and found nothing.
+const firstStays = "The first page is what people see when they open your web app, so it stays. You can change every word of it, or make another web app under Start here."
 
-// nowhere is one link that leads to no page: the page it is on, and where it
-// says that it goes.
-type nowhere struct{ Page, To string }
+// nowhere is one link that leads to no page: the words people press, where
+// they are known, the page it is on, and where it says that it goes.
+type nowhere struct{ Words, Page, To string }
 
 // inText is a link in the middle of what somebody wrote.
-var inText = regexp.MustCompile(`\]\((/[^)\s]*)\)`)
+var inText = regexp.MustCompile(`\[([^\]\n]{1,200})\]\((/[^)\s]*)\)`)
 
 // ownAddresses are the addresses a web app answers at beside its pages: its
 // calendar, its search, its pictures.
@@ -45,41 +46,48 @@ var ownAddresses = sync.OnceValue(func() *http.ServeMux {
 })
 
 // leadNowhere is every link on these pages to a page that is not among them,
-// once for each page it is on.
+// once for the same words on the same page.
 func leadNowhere(pages map[string]any) []nowhere {
 	var out []nowhere
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
-		to := map[string]bool{}
-		linksOn(pages[name], "", func(link string) {
-			if at, is := missingPage(link, pages); is {
-				to[at] = true
+		linksOn(pages[name], func(words, link string) {
+			if to, is := missingPage(link, pages); is {
+				if n := (nowhere{words, name, to}); !slices.Contains(out, n) {
+					out = append(out, n)
+				}
 			}
 		})
-		for _, at := range slices.Sorted(maps.Keys(to)) {
-			out = append(out, nowhere{Page: name, To: at})
-		}
 	}
 	return out
 }
 
-// linksOn gives each link to somewhere in this web app in a part of a page.
-func linksOn(v any, key string, each func(link string)) {
+// linksOn gives each link to somewhere in this web app in a part of a page,
+// with the words people press to go there.
+func linksOn(v any, each func(words, link string)) {
 	switch v := v.(type) {
 	case map[string]any:
-		for k, x := range v {
-			linksOn(x, k, each)
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			to, ok := v[k].(string)
+			button := strings.HasSuffix(k, "_href")
+			if !ok || !strings.HasPrefix(to, "/") || !button && k != "href" && k != "link" {
+				linksOn(v[k], each)
+				continue
+			}
+			words := ""
+			for _, k := range []string{strings.TrimSuffix(k, "_href") + "_label", "label", "text", "title"} {
+				if words, _ = v[k].(string); words != "" || button {
+					break
+				}
+			}
+			each(strings.Join(strings.Fields(words), " "), to)
 		}
 	case []any:
 		for _, x := range v {
-			linksOn(x, key, each)
+			linksOn(x, each)
 		}
 	case string:
-		if (key == "href" || strings.HasSuffix(key, "_href") || key == "link") && strings.HasPrefix(v, "/") {
-			each(v)
-			return
-		}
 		for _, m := range inText.FindAllStringSubmatch(v, -1) {
-			each(m[1])
+			each(m[1], m[2])
 		}
 	}
 }
@@ -106,20 +114,20 @@ func missingPage(link string, pages map[string]any) (string, bool) {
 }
 
 // leadHere says on which pages something still leads to the ones taken away.
-func leadHere(names []string, pages map[string]any) string {
+func (s *Server) leadHere(names []string, pages map[string]any) string {
 	var on []string
 	for _, n := range leadNowhere(pages) {
-		if slices.Contains(names, n.To) && !slices.Contains(on, "“"+calledIn(pages, n.Page)+"”") {
-			on = append(on, "“"+calledIn(pages, n.Page)+"”")
+		if said := "“" + s.called(n.Page) + "”"; slices.Contains(names, n.To) && !slices.Contains(on, said) {
+			on = append(on, said)
 		}
 	}
 	switch len(on) {
 	case 0:
 		return ""
 	case 1:
-		return " Something on " + on[0] + " still leads there. Change that before you publish."
+		return " Something on " + on[0] + " still leads to it. Change that before you publish."
 	}
-	return " Something on " + strings.Join(on[:len(on)-1], ", ") + " and " + on[len(on)-1] + " still leads there. Change that before you publish."
+	return " Something on " + strings.Join(on[:len(on)-1], ", ") + " and " + on[len(on)-1] + " still leads to it. Change that before you publish."
 }
 
 // sample is a part of a page that still says what it came with.

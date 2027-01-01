@@ -51,10 +51,10 @@
       <div class="conn-head"><span class="conn-mark" aria-hidden="true">{{initial .Title}}</span>
         <div><h4>{{.Title}}</h4>{{if .What}}<p class="hint">{{.What}}</p>{{end}}{{if .Address}}<p class="hint"><code>{{.Address}}</code></p>{{end}}</div>
         {{if .Done}}<span class="pill ok">Connected</span>
-        {{else if .Press}}<form method="post" action="/connections/change" data-leaves>
+        {{else if .Press}}{{if not alone}}<form method="post" action="/connections/change" data-leaves>
           <input type="hidden" name="op" value="connect"><input type="hidden" name="service" value="{{.Name}}"><input type="hidden" name="address" value="{{.Address}}">
           <input type="hidden" name="back" value="/assist/{{$t.ID}}">
-          <button type="submit">Connect<span class="visually-hidden"> {{.Title}}</span></button></form>{{end}}</div>
+          <button type="submit">Connect<span class="visually-hidden"> {{.Title}}</span></button></form>{{end}}{{end}}</div>
       {{if and (not alone) (not (or .Done .Press))}}<p class="hint">An administrator connects it to the site first.</p>{{end}}
     </div>
     {{end}}

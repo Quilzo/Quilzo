@@ -39,6 +39,7 @@ import (
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -63,6 +64,7 @@ import (
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/search"
@@ -353,6 +355,8 @@ type Site struct {
 	// Letterbox is what takes the forms and bookings of such a site. Nil is
 	// a site that asks nobody for anything.
 	Letterbox *Letterbox
+	// making is what is worked out once while the files are made (ForFiles).
+	making *making
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
@@ -555,6 +559,13 @@ func (st *Site) Patterns() []Pattern {
 	if st.FilesOnly {
 		add("GET "+findPath, st.findIn)
 	}
+	if st.Letterbox != nil {
+		add("GET "+herePath, st.here)
+		add(BookingPath, st.bookingHere)
+		if st.Letterbox.trial != nil {
+			st.trialPatterns(add)
+		}
+	}
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
 	add("GET /go/{name}", st.orPage(st.followLink))
 	add("GET /buy/{end}", st.orPage(st.goToPay))
@@ -590,7 +601,7 @@ func (st *Site) Handler() http.Handler {
 	// the gate has decided whether there is one. See internal/compress for
 	// why gzip only, why the ETag comes back weak, and why this is applied
 	// here and not to the admin.
-	return compress.Responses(st.securityHeaders(st.crawlGate(st.marked(st.counted(mux)))))
+	return compress.Responses(st.securityHeaders(st.crawlGate(st.marked(st.boxed(st.counted(mux))))))
 }
 
 // orPage is a handler of the site's own that gives way to a page: what
@@ -1258,6 +1269,9 @@ const defaultCSP = "default-src 'none'; img-src 'self' data:; " +
 // pages returns the live content and the tree that names each page's hash:
 // for a site of files alone, without what needs an answer (filesonly.go).
 func (st *Site) pages() (map[string]any, map[string]string, error) {
+	if m := st.making; m != nil && m.pages != nil {
+		return maps.Clone(m.pages), m.hashes, nil
+	}
 	pages, tree, err := st.published()
 	if err != nil || !st.FilesOnly {
 		return pages, tree, err
@@ -1265,6 +1279,20 @@ func (st *Site) pages() (map[string]any, map[string]string, error) {
 	out := make(map[string]any, len(pages))
 	for name, body := range pages {
 		out[name], _ = st.withoutAnswers(body)
+	}
+	// What a page says of what happens with what people do on it was true of
+	// another app: of this one on the owner's computer, or as it began.
+	was, now := privacy.Ours, []string(nil)
+	if st.Letterbox == nil {
+		was, now = privacy.OfLetterbox, privacy.Before
+	} else {
+		now = st.privacyNow(out)
+	}
+	for name, body := range out {
+		out[name], _ = privacy.Retold(body, was, now)
+	}
+	if st.making != nil {
+		st.making.pages, st.making.hashes = maps.Clone(out), tree
 	}
 	return out, tree, nil
 }
@@ -1482,6 +1510,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	asked := consentAsked(run)
 	visitor := visitorConsent(r, asked)
 	onPage, boxed := pageScriptsFor(name, body, run, visitor, st.guarded(body))
+	onPage = st.aloneOnly(onPage)
 	if t := scriptsTag(onPage, boxed); t != "" {
 		from += "-" + t
 	}
@@ -1541,7 +1570,8 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(forDevice(r.Context()))
 		}
 	}
-	if launch {
+	copied := r.Header.Get(CopyHeader) != ""
+	if launch && !copied {
 		allowScript(w.Header(), agentHash)
 		allowFrameSelf(w.Header())
 	}
@@ -1641,7 +1671,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		html = WithApp(html, body)
 		if launch {
 			html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
-			html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+			html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path, copied))
 		}
 		// The question, to a visitor who has one to answer, and the way back to
 		// it, to one who answered. Neither in a static copy, which asks nobody.

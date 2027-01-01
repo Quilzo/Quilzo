@@ -3,10 +3,10 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 <p class="lead">The menu is the row of links people press to go from page to page. A change here is seen at once.</p>
-{{if .WouldBreak}}<div class="card warn"><p><strong>A menu leads to a page that is not published.</strong> It is marked below. Publish the page, or take it out of the menu.</p></div>{{end}}
+{{if .WouldBreak}}<p class="notice" role="status">Something in a menu opens a page that is not published yet. It is there for other people after you <a href="/review">publish</a>.</p>{{end}}
 {{if not .Menus}}<p>There is no menu yet. Put a first page in one here.</p>{{end}}
 {{range $m := .Menus}}
-<h2>{{if eq $m.Name "main"}}The menu at the top{{else if or (eq $m.Name "footer") (eq $m.Name "foot")}}The menu at the bottom{{else if $m.Label}}{{$m.Label}}{{else}}{{pageSaid $m.Name}}{{end}}</h2>
+<h2>{{if eq $m.Name "main"}}The menu at the top{{else if or (eq $m.Name "foot") (eq $m.Name "footer")}}The menu at the bottom{{else if $m.Label}}{{$m.Label}}{{else}}{{pageSaid $m.Name}}{{end}}</h2>
 <ul class="desk-list">
   {{range $it := $m.Items}}<li>
     <div><strong>{{if $it.Depth}}<span class="hint">under it: </span>{{end}}{{$it.Label}}</strong>
@@ -20,7 +20,7 @@
 <h2>Put something in a menu</h2>
 <form method="post" action="/structure/menu" class="param-form">
   <label for="m-name">Which menu</label>
-  <select id="m-name" name="menu">{{range .Menus}}<option value="{{.Name}}"{{if eq .Name "main"}} selected{{end}}>{{if eq .Name "main"}}At the top{{else if or (eq .Name "footer") (eq .Name "foot")}}At the bottom{{else if .Label}}{{.Label}}{{else}}{{pageSaid .Name}}{{end}}</option>{{else}}<option value="main">At the top</option>{{end}}</select>
+  <select id="m-name" name="menu">{{range .Menus}}<option value="{{.Name}}"{{if eq .Name "main"}} selected{{end}}>{{if eq .Name "main"}}At the top{{else if or (eq .Name "foot") (eq .Name "footer")}}At the bottom{{else if .Label}}{{.Label}}{{else}}{{pageSaid .Name}}{{end}}</option>{{else}}<option value="main">At the top</option>{{end}}</select>
   <label for="m-ilabel">The words people press{{template "req"}}</label>
   <input id="m-ilabel" name="item_label" required maxlength="80" placeholder="About us">
   <input type="hidden" name="kind" value="page">

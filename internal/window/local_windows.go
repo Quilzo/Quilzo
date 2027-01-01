@@ -52,7 +52,8 @@ func (w *Window) Own(path string) {
 // there; one that is still coming goes there by itself.
 func (w *Window) arrive() {
 	if w.halted {
-		w.retry()
+		w.anew = false
+		w.resume()
 		return
 	}
 	if w.view != nil && w.adopt == nil {
@@ -110,6 +111,37 @@ func (w *Window) leave() bool {
 	return w.view.Call(viewNavigate, uintptr(unsafe.Pointer(wincom.Wide(blank)))) == nil
 }
 
+// letsGo is how long a page has to let go of its window, and after that how
+// long the web view has.
+const letsGo = 5 * time.Second
+
+// surely has a window that is being closed close in the end. A page that is
+// stuck lets go of nothing. A web view that is stuck holds up every window of
+// this program, for Windows waits for it; it is ended, and comes back where
+// another window needs it.
+func (w *Window) surely() {
+	if !w.leaving {
+		w.leaves++
+	}
+	which, cut := w.leaves, w.eng.cut
+	time.AfterFunc(letsGo, func() {
+		done := make(chan struct{})
+		w.app.do(func() {
+			if w.ctx.Err() == nil && w.leaving && w.leaves == which && !w.asking {
+				_, _, _ = destroyWindow.Call(w.hwnd)
+			}
+			close(done)
+		})
+		select {
+		case <-done:
+		case <-time.After(letsGo):
+			if cut != nil {
+				cut()
+			}
+		}
+	})
+}
+
 // dialog asks what a page asks in a box, in one of Windows' own over its
 // window. The web view would do it in words of its own, and could not be told
 // to go on where there is nobody to ask.
@@ -121,7 +153,7 @@ func (w *Window) dialog(args *wincom.Object) {
 		_ = args.Call(6)
 		return
 	}
-	text, wait := args.Text(5), args.Get(10)
+	text, wait := brief(args.Text(5)), args.Get(10)
 	if wait == nil {
 		return
 	}
@@ -131,6 +163,8 @@ func (w *Window) dialog(args *wincom.Object) {
 		defer wait.Release()
 		const yesNo, warns, second = 0x4, 0x30, 0x100
 		yes := false
+		w.asking = true
+		defer func() { w.asking = false }()
 		// A page that asks without end is not let have its way.
 		if w.asked = lately(w.asked); w.ctx.Err() == nil && len(w.asked) <= 20 {
 			switch kind {
@@ -323,7 +357,9 @@ func (w *Window) downloads() {
 			w.saving--
 			var err error
 			if state != 2 {
-				err = errors.New("it was cut off")
+				var why int32
+				_ = op.Call(17, uintptr(unsafe.Pointer(&why)))
+				err = cutOff(why, Full(filepath.Dir(to)))
 			}
 			go w.o.Saved(cmp.Or(op.Text(15), to), err)
 			w.app.later(op.Release)

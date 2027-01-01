@@ -4,6 +4,7 @@
 package section
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -187,10 +188,6 @@ var shapes = map[string]bool{"id": true, "href": true, "size": true, "ratio": tr
 // it, a question before its answer, "a month" after a price.
 var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, "period": true}
 
-// elsewhere are the parts that draw what is written in another place, and
-// nothing at all while nothing is written there.
-var elsewhere = map[string]bool{"business": true}
-
 // tells is whether words left under a key say something by themselves. A
 // heading the site builder put there for every site does not; one that
 // somebody wrote themselves is theirs, and is never taken from them.
@@ -213,37 +210,31 @@ const Soon = "Coming soon."
 // which is right for somebody who reads the page after; a page that went
 // public the same moment said "The site is run by." over a table of empty
 // boxes. A page with nothing left says that it is coming, because others lead
-// to it. stock is the words the site builder wrote: what somebody wrote
-// themselves beside a blank stays, whatever becomes of the blank. The page
-// passed in is not changed, and the answer is whether anything was left out.
-func LeaveOut(body any, gone, stock map[string]bool) (any, bool) {
+// to it: also where the builder's own sentence led to what is gone, as "This
+// is how to get in touch." does. stock is the words the site builder wrote:
+// what somebody wrote themselves beside a blank stays, whatever becomes of the
+// blank. The page passed in is not changed, and the answer is whether anything
+// was left out.
+//
+// details is whether the business's own details are known. The part that draws
+// them draws nothing without, so a page with that one part has nothing on it.
+func LeaveOut(body any, gone, stock map[string]bool, details bool) (any, bool) {
 	out, left, _ := leaveOut(body, "", gone, stock)
 	page, ok := out.(map[string]any)
 	if !left || !ok {
 		return body, false
 	}
 	parts, had := page[Field].([]any)
+	bare := !slices.ContainsFunc(parts, func(part any) bool {
+		m, _ := part.(map[string]any)
+		return details || m["business"] == nil
+	})
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
-	for _, p := range parts {
-		if part, _ := p.(map[string]any); !drawnElsewhere(part) {
-			had = false
-		}
-	}
-	if had && hero != nil && strings.TrimSpace(lead) == "" {
+	if had && bare && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
 		hero["lead"] = Soon
 	}
 	return page, true
-}
-
-// drawnElsewhere is whether a part is one of elsewhere.
-func drawnElsewhere(part map[string]any) bool {
-	for kind := range part {
-		if elsewhere[kind] {
-			return true
-		}
-	}
-	return false
 }
 
 // leaveOut is v without them, whether anything went, and whether what is left

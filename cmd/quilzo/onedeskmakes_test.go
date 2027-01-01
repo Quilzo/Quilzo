@@ -437,6 +437,10 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 		t.Errorf("a page with nothing on it: %.500s", wordsIn(menu))
 	}
 
+	if _, _, contact := visitor.get("/contact"); strings.Contains(wordsIn(contact), "how to get in touch") || !strings.Contains(contact, "Coming soon.") {
+		t.Errorf("it says how to get in touch, and there is no way: %.500s", wordsIn(contact))
+	}
+
 	// A new page, by its title alone.
 	code, at, page := r.press("/pages/new", url.Values{"title": {"Our story"}, "menu": {"1"}})
 	if code != http.StatusOK || !strings.HasPrefix(at, "/change?") {

@@ -56,6 +56,17 @@ type Desk struct {
 	// order is the same, oldest first.
 	order [][32]byte
 	now   func() time.Time
+	// word is what went wrong as this started, until somebody has read it.
+	word string
+	// titles are what the pages of titlesAt are called (titlesNow).
+	titles   map[string]string
+	titlesAt [2]string
+
+	// making is held while a web app is made, published, written down or put
+	// back (aswas.go), and made is the answers the last one was made from and the
+	// draft it is, for a button that is pressed twice.
+	making sync.Mutex
+	made   [2]string
 }
 
 type deskLink struct {
@@ -94,6 +105,20 @@ func NewDesk(ln net.Listener, owner string) (*Desk, error) {
 		// the port, so the name says whose this is.
 		cookie: "quilzo_desk_" + port,
 		links:  map[[32]byte]deskLink{}, inside: map[[32]byte]bool{}, now: time.Now}, nil
+}
+
+// Tell leaves a sentence about the start for the first screen to say, once.
+func (d *Desk) Tell(word string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.word = word
+}
+
+func (d *Desk) told() (word string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	word, d.word = d.word, ""
+	return word
 }
 
 // Address is where the admin answers.
@@ -185,6 +210,28 @@ func (d *Desk) principal(r *http.Request) (principal, error) {
 const methodDesk = "desk"
 
 type deskKey struct{}
+
+// deskWords has a screen say in words for one person what the system says of
+// its disk, whichever handler it came through.
+func (s *Server) deskWords(data map[string]any) {
+	for _, k := range []string{"Message", "Body"} {
+		if said, ok := data[k].(string); ok {
+			data[k], _ = troubleSaid(said)
+		}
+	}
+	if said, ok := data["Error"].(string); ok && said != "" {
+		data["Error"] = deskSaid(said)
+	}
+}
+
+// fault is what a screen's script, or a conversation, is told of an error.
+func (s *Server) fault(err error) string {
+	if s.Desk == nil {
+		return err.Error()
+	}
+	said, _ := troubleSaid(err.Error())
+	return said
+}
 
 // says is what is told after something was done: to a team in the words its
 // screens use, and to one person at their own computer in theirs.

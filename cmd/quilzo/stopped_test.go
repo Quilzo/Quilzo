@@ -56,7 +56,7 @@ func TestWhatKeepsItFromBeingPublishedIsSaidAndMended(t *testing.T) {
 			t.Fatal(err)
 		}
 		m, _ := set.Get("main")
-		if m.Items = append(m.Items, menu.Item{ID: "x", Label: "Old", Kind: menu.Page, Target: target}); target == "" {
+		if m.Items = append(m.Items, menu.Item{ID: "x", Label: "Of before", Kind: menu.Page, Target: target}); target == "" {
 			m.Items = m.Items[:len(m.Items)-2]
 		}
 		if err := saveMenus(root, set); err != nil {

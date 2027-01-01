@@ -361,9 +361,7 @@ type Server struct {
 	// Desk makes this the admin of one person at their own computer: they
 	// come in by a link the program hands their window, and are shown what
 	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
-	Desk      *Desk
-	deskPress deskPress
-	titles    titles
+	Desk *Desk
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -784,7 +782,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// Whether one person at their own computer is looking (desk.go), whom
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
-		"pageSaid": srv.pageSaid,
+		"pageSaid": func(name string) string { return srv.called(name) },
 		"artSmall": art.Small,
 		"kindSaid": kindSaid,
 		// A part of a page, drawn small; every shape is this program's own.
@@ -1445,10 +1443,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if _, ok := data["Nav"]; !ok {
 		data["Nav"] = ""
 	}
-	if said, ok := data["Error"].(string); ok && s.Desk != nil {
-		data["Error"] = deskSaid(said)
-	}
 	navKey, _ := data["Nav"].(string)
+	if s.Desk != nil {
+		s.deskWords(data)
+	}
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
@@ -3133,9 +3131,16 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	changed := map[string]bool{}
-	if draft != "" && live != "" && draft != live {
+	// One person is told which pages nobody has seen, before the first
+	// publish too. A team reads that the draft is not what is live.
+	fresh := map[string]bool{}
+	if draft != "" && (live != "" || s.Desk != nil) && draft != live {
 		if diffs, err := site.Diff(s.Store, live, draft); err == nil {
 			for _, c := range diffs {
+				if s.Desk != nil && c.Kind == "added" {
+					fresh[c.Path] = true
+					continue
+				}
 				changed[c.Path] = true
 			}
 		}
@@ -3187,7 +3192,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Error":     r.URL.Query().Get("e"),
 		"Title":     "Pages", "Principal": p, "Names": names,
 		"Depth":   depth,
-		"Changed": changed, "Draft": draft, "Live": live,
+		"Changed": changed, "New": fresh, "Draft": draft, "Live": live,
 		"Unpublished": draft != "" && draft != live,
 		"CanEdit":     s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
@@ -4712,27 +4717,26 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	press := deskForm(r.PostForm)
 	if s.Desk != nil {
-		s.deskPress.mu.Lock()
-		defer s.deskPress.mu.Unlock()
-		at, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
+		// One press after another, and with a new web app and going back.
+		s.Desk.making.Lock()
+		defer s.Desk.making.Unlock()
+	}
+	// The draft as it is now goes live, and one person's screen says which it
+	// showed them: their press is a yes to that one.
+	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is published.
+			s.saidPublished(w, r, p, true)
+			return
+		}
 		if at == "" {
 			http.Redirect(w, r, "/review", http.StatusSeeOther)
 			return
 		}
-		// Unless the look was changed in between: then the same form is a new
-		// press, and it was answered with "published" over the old look.
-		if s.deskPress.form == press && s.deskPress.live == live && live == at && !s.lookWaits() {
-			s.saidPublished(w, r, p, false)
-			return
-		}
-		// The draft as it is now goes live, and one person's screen says which
-		// it showed them: their press is a yes to that one.
-		if r.PostForm.Get("shown") != at {
-			s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
-			return
-		}
+		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+		return
 	}
 	values := writtenIn(r)
 	if s.Desk != nil {
@@ -4809,7 +4813,6 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
 		_ = s.keepWas(p)
-		s.deskPress.form, s.deskPress.live, s.deskPress.then = press, pub.Published, s.thenOnline(p)
 		s.saidPublished(w, r, p, len(pub.Changes) == 0 && !designChanged)
 		return
 	}
@@ -5638,6 +5641,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := r.FormValue("commit")
+	if s.Desk != nil {
+		s.goBackPages(w, r, p, target)
+		return
+	}
 	if target == "" {
 		http.Error(w, "no commit given", http.StatusBadRequest)
 		return
@@ -5652,12 +5659,8 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "message.html", map[string]any{
 			"Title": "Not rolled back", "Principal": p, "Heading": "That version was never live",
 			"Body": "Going back only returns to a version the public has already seen. " +
-				"This one was saved and never published, so it goes through " + s.says("Review", "Publish") + ", where it is checked.",
+				"This one was saved and never published, so it goes through Review, where it is checked.",
 		})
-		return
-	}
-	if err := s.keepWas(p); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	pub, err := site.Publish(s.Store, target)
@@ -5672,18 +5675,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
-	then := s.thenOnline(p)
-	if s.Desk != nil {
-		says := wentBack[then]
-		if s.deskGoesBack(pub.Previous, target) {
-			says += " What you changed and did not publish yet is kept: it is under Change it by hand, on top of the one you left."
-		}
-		if s.leadsNowhere() {
-			says += " The menu still has a page that this one has not: take it out under Menus."
-		}
-		http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
-		return
-	}
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+

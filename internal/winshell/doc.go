@@ -38,7 +38,11 @@ type Notice struct {
 	Button string
 }
 
-// Daily is a program started once a day.
+// Daily is a program started once a day, until it has not been asked for
+// again in sixty days. Windows forgets it then by itself: a program can be
+// taken off a PC in ways that never tell it, as the Microsoft Store does, and
+// nobody should have a task for ever that starts what is no longer there. So
+// a program that is started asks again.
 type Daily struct {
 	Name, About  string
 	Exe, Args    string
@@ -84,20 +88,32 @@ func (n Notice) xml() string {
 		`</text></binding></visual>` + button + `<audio silent="true"/></toast>`
 }
 
+// dailyDays is how long a daily program is kept without being asked for
+// again. Somebody away for a long holiday still finds it when they are back.
+const dailyDays = 60
+
 // xml is the task as Windows' own planner takes it: as the person and with
 // no more rights than they have, only while they are signed in, once more
 // when the computer was off at the time, never waking it, on battery too,
 // and ended after half an hour.
+//
+// It begins at the next such time and not at today's when that is over, which
+// Windows would take for one it missed. Without a zone the times are those
+// on the person's clock, in summer and in winter.
 func (d Daily) xml(from time.Time) string {
-	at := time.Date(from.Year(), from.Month(), from.Day(), d.Hour, d.Minute, 0, 0, time.UTC).Format("2006-01-02T15:04:05")
+	at := time.Date(from.Year(), from.Month(), from.Day(), d.Hour, d.Minute, 0, 0, time.UTC)
+	if h, m, _ := from.Clock(); h > d.Hour || h == d.Hour && m >= d.Minute {
+		at = at.AddDate(0, 0, 1)
+	}
+	const clock = "2006-01-02T15:04:05"
 	return fmt.Sprintf(`<?xml version="1.0"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Description>%s</Description></RegistrationInfo>
-<Triggers><CalendarTrigger><StartBoundary>%s</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
+<Triggers><CalendarTrigger><StartBoundary>%s</StartBoundary><EndBoundary>%s</EndBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
 <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT30M</ExecutionTimeLimit><Priority>7</Priority></Settings>
+<Settings><DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT30M</ExecutionTimeLimit><Priority>7</Priority></Settings>
 <Actions Context="Author"><Exec><Command>%s</Command><Arguments>%s</Arguments></Exec></Actions>
-</Task>`, esc(d.About), at, esc(d.Exe), esc(d.Args))
+</Task>`, esc(d.About), at.Format(clock), at.AddDate(0, 0, dailyDays).Format(clock), esc(d.Exe), esc(d.Args))
 }
 
 // fileName is a name Windows takes for a file.

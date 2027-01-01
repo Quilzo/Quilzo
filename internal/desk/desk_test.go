@@ -124,8 +124,14 @@ func (p *person) go_(at string) *person {
 		p.t.Fatalf("%s: %d %s", at, w.Code, w.Body)
 	}
 	p.page, p.at = w.Body.String(), at
+	// Whatever a test does, no page speaks as programs do among themselves.
+	if s := ofPrograms.FindString(p.text()); s != "" {
+		p.t.Errorf("%s says %q:\n…%s", at, s, end(p.text()))
+	}
 	return p
 }
+
+var ofPrograms = regexp.MustCompile(`(?i)%!|<nil>|\bnil\b|context (canceled|deadline)|no such file|file does not exist|invalid argument|permission denied|access is denied|the system cannot|errno|0x[0-9a-f]+|\.go:|goroutine|\{(year|month)\}|unexpected end of JSON`)
 
 // press finds a button by what it says, or is called, and presses it with
 // all its form holds. It waits for the work that begins.
@@ -184,8 +190,10 @@ func (p *person) say(s string) *person {
 }
 
 // text is what the page says, without how.
-func (p *person) text() string {
-	s := regexp.MustCompile(`(?s)<svg.*?</svg>|<(style|script).*?</(style|script)>`).ReplaceAllString(p.page, " ")
+func (p *person) text() string { return inWords(p.page) }
+
+func inWords(page string) string {
+	s := regexp.MustCompile(`(?s)<svg.*?</svg>|<(style|script).*?</(style|script)>`).ReplaceAllString(page, " ")
 	s = regexp.MustCompile(`(?s)<[^>]*>`).ReplaceAllString(s, " ")
 	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
 }
@@ -505,7 +513,7 @@ func TestUnderstanding(t *testing.T) {
 		"open my cv": "find", "show me pictures of asha": "find",
 		"undo": "back", "put them back": "back", "please put everything back": "back", "undo that": "back",
 		"what did you do?": "did", "what can you do": "help", "hello": "help", "help": "help", "where": "help",
-		"stop": "stop", "no": "no", "not now": "no", "yes": "", "the weather": "", "": "", "?": "",
+		"stop": "stop", "no": "no", "not now": "no", "yes": "nothing", "the weather": "", "": "", "?": "help",
 	} {
 		if got, _ := understand(s, false); got != want {
 			t.Errorf("%q is %q, not %q", s, got, want)
@@ -546,7 +554,7 @@ func TestServe(t *testing.T) {
 		n := i % len(names)
 		put(t, dir, fmt.Sprintf("%s %d%s", names[n], i, ext[n]), fmt.Sprint("made up ", i), now.Add(-time.Duration(i+2)*24*time.Hour))
 	}
-	d, err := New(Options{State: t.TempDir(), Folder: dir, Now: time.Now, Shell: &person{t: t}, Home: &house{}})
+	d, err := New(Options{State: t.TempDir(), Folder: dir, Now: time.Now, Shell: &person{t: t}, Home: &house{}, Studio: &maker{}})
 	if err != nil {
 		t.Fatal(err)
 	}

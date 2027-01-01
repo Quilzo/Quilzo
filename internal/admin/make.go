@@ -700,6 +700,7 @@ func (s *Server) handleMakeAct(w http.ResponseWriter, r *http.Request) {
 			makeBack(w, r, "", err)
 			return
 		}
+		s.keepFirst(p)
 		id, secrets, err := s.Features.Install(body, rows, r.FormValue("take_site") == "1", p.actor())
 		if err == nil {
 			err = let()

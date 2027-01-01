@@ -181,4 +181,21 @@ func TestCollectTakesTheStoreInOrder(t *testing.T) {
 	if _, err := DecodeKey(EncodeKey([]byte("short"))); err == nil {
 		t.Error("a short key")
 	}
+	// A key goes over paper and through letters, and is known however it was
+	// written down.
+	k, err := NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := EncodeKey(k)
+	for _, as := range []string{e, " " + e + "\n", strings.TrimRight(e, "="), e[:20] + " " + e[20:], e[:22] + "\r\n  " + e[22:43]} {
+		if got, err := DecodeKey(as); err != nil || !bytes.Equal(got, k) {
+			t.Errorf("%q: %v", as, err)
+		}
+	}
+	for _, not := range []string{"", "=", e[:42], e + "A", "my password"} {
+		if _, err := DecodeKey(not); err == nil {
+			t.Errorf("%q is taken for a key", not)
+		}
+	}
 }

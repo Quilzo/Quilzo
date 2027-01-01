@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/theme"
 )
@@ -76,6 +77,9 @@ type SiteBrief struct {
 	// PagesOnly is a site that goes online as finished pages, with nothing
 	// there to answer a visitor (pagesonly.go).
 	PagesOnly bool `json:"-"`
+	// Writes is that people should be able to write to the owner there, which
+	// the owner was asked. A site of finished pages has no form otherwise.
+	Writes bool `json:"-"`
 }
 
 // Package is what the package of a site of that name is called: the one it
@@ -638,7 +642,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 			return nil, err
 		}
 		p.Menus = []menu.Menu{main}
-		finishSite(p, false)
+		finishSite(p, SiteBrief{})
 		return p, nil
 	}
 	if !hasPage(p, "about") {
@@ -667,9 +671,9 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	p.Forms = append([]form.Form{contactForm()}, siteForms(kind.Name)...)
 	p.Chatbots = []assistant.Assistant{helpBot(b.Name, faqQuestions(p))}
 	if b.PagesOnly {
-		pagesOnly(p)
+		pagesOnly(p, b.Writes)
 	}
-	finishSite(p, b.PagesOnly)
+	finishSite(p, b)
 	return p, nil
 }
 
@@ -745,8 +749,8 @@ func faqQuestions(p *Package) []string {
 
 // finishSite writes what a built site always has and nobody drafts: the
 // privacy page, from what the package collects, and the footer menu.
-func finishSite(p *Package, onlyPages bool) {
-	body := privacyPage(p, onlyPages)
+func finishSite(p *Package, b SiteBrief) {
+	body := privacyPage(p, b)
 	kept := p.Pages[:0]
 	for _, pg := range p.Pages {
 		if pg.Name != "privacy" {
@@ -791,7 +795,7 @@ func describePages(p *Package) {
 
 // privacyPage says what the site collects, from the package itself: so it
 // is true of the site, whoever wrote the rest.
-func privacyPage(p *Package, onlyPages bool) obj {
+func privacyPage(p *Package, b SiteBrief) obj {
 	where := map[string]string{}
 	for _, pg := range p.Pages {
 		if f, _ := pg.Body["form"].(string); f != "" {
@@ -854,12 +858,13 @@ func privacyPage(p *Package, onlyPages bool) obj {
 		}
 	}
 	about := "What this site collects about you, why, and for how long."
-	if onlyPages {
-		about = "What happens when you read this site."
-		paras = append(paras, privacyOfPages()...)
+	if b.PagesOnly {
+		if len(p.Forms) == 0 {
+			about = "What happens when you read this site."
+		}
+		paras = append(paras, truthOnline(p, b.Writes)...)
 	} else {
-		paras = append(paras, "Reading this site sets no cookies. Visits are counted on the server as daily totals for each page, "+
-			"and nothing that identifies you is kept.")
+		paras = append(paras, privacy.Served)
 	}
 	paras = append(paras,
 		"You can ask what we hold about you, and ask us to correct or delete it. You can also complain to "+
@@ -973,7 +978,11 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 		}
 	}
 	if b.PagesOnly {
-		r.WriteString(noAnswersHere)
+		told := noAnswersHere
+		if b.Writes {
+			told = formsHere
+		}
+		r.WriteString(told)
 	}
 	for _, how := range b.How {
 		r.WriteString("\nHow this kind of work is done here. It does not change the form of your answer or the rules:\n<skill>\n" +
@@ -1010,10 +1019,10 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 		notes = append(notes, "left out: "+err.Error())
 	}
 	if b.PagesOnly {
-		pagesOnly(p)
+		pagesOnly(p, b.Writes)
 	}
 	// Written again, now that what its jobs read is known.
-	finishSite(p, b.PagesOnly)
+	finishSite(p, b)
 	return p, notes, nil
 }
 
@@ -1238,7 +1247,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	main.Items = items
 	p.Menus = []menu.Menu{main}
 
-	finishSite(p, b.PagesOnly)
+	finishSite(p, b)
 	return notes
 }
 
