@@ -111,6 +111,12 @@ func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 			record(root, audit.Record{Action: action, Resource: "/account",
 				Outcome: outcome, Principal: principal, Kind: audit.KindUnknown,
 				Detail: map[string]string{"source": source}})
+			if action == "member.deleted" && ok {
+				// By themselves, here. What is online hears of it as well.
+				if err := noteErased(root, id); err != nil {
+					fmt.Fprintf(os.Stderr, "an account was deleted, and may come back from an old copy: %v\n", err)
+				}
+			}
 		},
 	}
 }
@@ -163,7 +169,7 @@ func membersHooks(root string) *admin.MembersAdmin {
 		List:     store.List,
 		Sessions: store.Sessions,
 		SetDisabled: func(id string, disabled bool, by string) error {
-			if err := store.SetDisabled(id, disabled); err != nil {
+			if err := blockMember(root, store, id, disabled); err != nil {
 				return err
 			}
 			action := "member.enabled"
@@ -256,6 +262,15 @@ func inviteLink(root, code string) string {
 	return base + "/account" + next + "#invite=" + url.QueryEscape(code)
 }
 
+// blockMember keeps an account from signing in, or lets it again, and writes
+// that down where no old copy takes it back.
+func blockMember(root string, store *member.Store, id string, off bool) error {
+	if err := store.SetDisabled(id, off); err != nil {
+		return err
+	}
+	return noteBlocked(root, id, off)
+}
+
 // removeMember deletes an account with everything that pointed at it, its
 // posts and the records it kept first, and records that it did with done.
 // It is the one way an account is removed by the site's staff: `quilzo member remove`, the
@@ -293,7 +308,7 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 		return err
 	}
 	places := memberLockout(root).Forget(id)
-	if derr := done(id); derr != nil {
+	if derr := errors.Join(done(id), noteErased(root, id)); derr != nil {
 		return derr
 	}
 	if places != nil {

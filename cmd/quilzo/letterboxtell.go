@@ -306,7 +306,7 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 			take(b.Form, ver)
 		}
 	}
-	return o, wishes(root, k, o)
+	return o, partsOffer(root, k, o)
 }
 
 // longestOf is how many bytes a filled-in form can take before it is locked.

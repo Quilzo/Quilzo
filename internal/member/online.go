@@ -25,6 +25,9 @@ type Online struct {
 	Roles []string `json:"roles"`
 	// Off is that the owner has blocked it.
 	Off bool `json:"off"`
+	// Alone is that it has no passkey, so that only a link lets its person in
+	// again. The letterbox alone knows that, and says it.
+	Alone bool `json:"alone,omitempty"`
 }
 
 // Online is the account as it is to be kept there.
@@ -111,4 +114,11 @@ func (s *Store) Mirror(list []Member, gone []string) error {
 		}
 	}
 	return nil
+}
+
+// NewCode is a code like that of an invitation, for the letterbox, which knows
+// it by its hash as this store does.
+func NewCode() (code, hash string, err error) {
+	code, err = newCode()
+	return code, hashOf([]byte(normaliseCode(code))), err
 }

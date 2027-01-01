@@ -98,6 +98,26 @@ func TestEveryKindOfFieldGoesUpAndComesBackTheSame(t *testing.T) {
 	}
 }
 
+// What was kept here before such a thing was refused goes up without it, and
+// says the same on the way back, or it would go up again for ever.
+func TestWhatWasKeptLongAgoGoesUpClean(t *testing.T) {
+	c := everything()
+	r := Record{ID: strings.Repeat("d", 32), Owner: ana, Created: time.UnixMilli(5).UTC(), Updated: time.UnixMilli(5).UTC(),
+		Values: map[string]string{"line": "hello \u202egnp.exe", "para": "one\r\ntwo\x00\xff", "choice": "\u202e"},
+		Files:  []Kept{{FileRef: form.FileRef{Field: "photo", Name: "a\u202eb"}, Online: &OnlineFile{Name: "a\u202eb", Key: "k", Count: 1}}},
+		Log:    []Step{{At: time.UnixMilli(5).UTC(), By: ByMember(ana), Said: []Said{{Field: "line", Was: "\u202ex", Now: "y\a"}}}}}
+	v := there(t, &c, r)
+	if want := map[string]string{"line": "hello gnp.exe", "para": "one\ntwo"}; !reflect.DeepEqual(v.Say, want) {
+		t.Errorf("it says %q", v.Say)
+	}
+	if got := asMirror(t, &c, r, v); got.OnlineMark() != r.OnlineMark() {
+		t.Error("what comes back says something else than what went")
+	}
+	if r.Log[0].Said[0].Was != "\u202ex" || r.Files[0].Online.Name != "a\u202eb" {
+		t.Error("the record here was changed by sending it")
+	}
+}
+
 // A long history gives way to what the record says, and the newest of it stays.
 func TestAHistoryFitsBesideItsRecord(t *testing.T) {
 	c := everything()

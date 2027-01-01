@@ -79,6 +79,36 @@ func TestWhoReadsMoreThanBefore(t *testing.T) {
 	}
 }
 
+// A rule that gives to one and takes from another takes at once.
+func TestWhatARuleTakesAwayGoesAtOnce(t *testing.T) {
+	c := *judged["tasks"]
+	was := shelfOf(t, &c)
+	if same := was.Within(was); !reflect.DeepEqual(same, was) {
+		t.Errorf("nothing was taken, and it is another: %+v", same)
+	}
+	c.Rules = slices.Clone(c.Rules)
+	c.Rules[4].Fields = []string{"title", "details"} // members no longer read state, nor change it
+	c.Rules = slices.Delete(c.Rules, 5, 6)
+	now := shelfOf(t, &c)
+	got := was.Within(now)
+	if !slices.Equal(got.See["member"], []string{"title"}) || got.Change["member"] != nil || !reflect.DeepEqual(got.See["owner"], was.See["owner"]) {
+		t.Errorf("members read %v and change %v, and its owner reads %v", got.See["member"], got.Change["member"], got.See["owner"])
+	}
+	if len(got.Wider(was)) != 0 || len(got.Wider(now)) != 0 || got.Mark == was.Mark || got.Mark == now.Mark || got.Mark == "" {
+		t.Errorf("it is wider than one of them, or called like one: %q, %q, %q", was.Mark, now.Mark, got.Mark)
+	}
+	if again := got.Within(now); again.Mark != got.Mark {
+		t.Errorf("asked again it is called %q and not %q", again.Mark, got.Mark)
+	}
+	c.Fields, c.Review = slices.Delete(slices.Clone(c.Fields), 2, 3), true
+	for i := range c.Rules {
+		c.Rules[i].Fields = slices.DeleteFunc(slices.Clone(c.Rules[i].Fields), func(f string) bool { return f == "details" })
+	}
+	if got = was.Within(shelfOf(t, &c)); !got.Hold || len(got.Fields) != 4 || slices.Contains(got.Add["owner"], "details") {
+		t.Errorf("a field that is no more, and that somebody looks first: %+v", got)
+	}
+}
+
 // What the letterbox is told is whole: nothing in it is null that it goes
 // through, and a list that cannot be is not told.
 func TestAShelfIsWhole(t *testing.T) {

@@ -93,8 +93,10 @@ func (c *Collection) Weighed() []string { return c.weighed() }
 func (c *Collection) Online(r Record, name func(by string) string) Online {
 	v := Online{Say: map[string]string{}, Open: map[string][]string{}, Brought: r.Brought, Up: r.Updated.UnixMilli()}
 	for f, says := range r.Values {
-		if fl, _ := c.Field(f); says != "" && fl.Kind != form.Formula {
-			v.Say[f] = says
+		if fl, _ := c.Field(f); fl.Kind != form.Formula {
+			if says = saying(says); says != "" {
+				v.Say[f] = says
+			}
 		}
 	}
 	for who, fields := range r.Open {
@@ -108,13 +110,19 @@ func (c *Collection) Online(r Record, name func(by string) string) Online {
 		if v.Files == nil {
 			v.Files = map[string]OnlineFile{}
 		}
-		v.Files[k.Field] = *k.Online
+		x := *k.Online
+		x.Name = saying(x.Name)
+		v.Files[k.Field] = x
 	}
 	if c.Signed {
 		v.By = name(ByMember(r.Owner))
 	}
 	for _, s := range r.Log {
-		x := OnlineStep{At: s.At.UnixMilli(), Said: s.Said, Closed: s.Closed}
+		x := OnlineStep{At: s.At.UnixMilli(), Closed: s.Closed}
+		for _, one := range s.Said {
+			one.Was, one.Now = saying(one.Was), saying(one.Now)
+			x.Said = append(x.Said, one)
+		}
 		if x.By, _, _ = strings.Cut(s.By, ":"); x.By == Member {
 			x.By, x.Name = s.By, name(s.By)
 		}
@@ -195,6 +203,24 @@ func sayable(s string) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 && r != '\n' && r != '\t' || r == 0x7f || plaintext.Turns(r) })
 }
 
+// saying is an answer as it goes there: without what none is taken with any
+// more, which one that was kept here long ago may have.
+func saying(s string) string {
+	if sayable(s) {
+		return s
+	}
+	s = strings.Map(func(r rune) rune {
+		if !sayable(string(r)) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > maxOnline {
+		s = string(r[:maxOnline])
+	}
+	return s
+}
+
 // OnlineMark is what a record says that goes up, in a word: another one than
 // when it was last the same there and here is a change made here.
 func (r Record) OnlineMark() string {
@@ -204,9 +230,18 @@ func (r Record) OnlineMark() string {
 			files[k.Field] = k.Online.Key
 		}
 	}
-	values := maps.Clone(r.Values)
-	maps.DeleteFunc(values, func(_, says string) bool { return says == "" })
-	b, _ := json.Marshal([]any{r.Owner, values, files, r.Open, r.Held}) // words, which always encode
+	values := map[string]string{}
+	for f, says := range r.Values {
+		if says = saying(says); says != "" {
+			values[f] = says
+		}
+	}
+	open := maps.Clone(r.Open)
+	maps.DeleteFunc(open, func(_ string, fields []string) bool { return len(fields) == 0 })
+	if len(open) == 0 {
+		open = nil
+	}
+	b, _ := json.Marshal([]any{r.Owner, values, files, open, r.Held}) // words, which always encode
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:16]
 }
@@ -252,6 +287,10 @@ func (s *Store) Mirror(c *Collection, recs []Record, gone []string) error {
 	}
 	return s.without(c.Name, gone)
 }
+
+// Fresh has the next Look read all that changed, also what another store of this
+// program wrote a moment ago.
+func (s *Store) Fresh() { s.seen.stale() }
 
 // unreadable is a file that was read and is no record: what is there is put in
 // its place.
@@ -363,6 +402,15 @@ func (s *Store) Arrived(c *Collection, r Record, field, key string, data []byte)
 type OnlineTotal struct {
 	For string `json:"for"`
 	Answer
+}
+
+// OnlineTotalOf is an answer as it goes there. One that shows nothing says
+// nothing of when that was: it is the same a minute later.
+func OnlineTotalOf(who string, a Answer) OnlineTotal {
+	if !a.shows() {
+		a.AsOf = time.Time{}
+	}
+	return OnlineTotal{For: who, Answer: a}
 }
 
 // OnlineTotalID is what the answer to a question is called there.

@@ -804,20 +804,40 @@ func memberDataShow(root, name, id string, c *Caller) error {
 		return err
 	}
 	shown := rec.Shown(fields)
-	if w.JSON(map[string]any{"id": rec.ID, "collection": rec.Collection, "owner": rec.Owner,
-		"created": rec.Created, "updated": rec.Updated, "fields": shown}) {
+	// What was written here while somebody else changed the same online, in the
+	// fields that may be read.
+	also, err := wroteMeanwhile(root, rec.ID)
+	if err != nil {
+		return err
+	}
+	mine := memberdata.Record{Values: also.Mine}.Shown(slices.DeleteFunc(slices.Clone(fields), func(f string) bool { _, ok := also.Mine[f]; return !ok }))
+	says := map[string]any{"id": rec.ID, "collection": rec.Collection, "owner": rec.Owner,
+		"created": rec.Created, "updated": rec.Updated, "fields": shown}
+	if len(mine) > 0 {
+		says["written_meanwhile"] = mine
+	}
+	if w.JSON(says) {
 		return nil
 	}
 	w.Human("%s%s%s in %s, account %s, sent %s, changed %s\n", bold, rec.ID, reset, coll.Name, rec.Owner,
 		rec.Created.Format("2006-01-02"), rec.Updated.Format("2006-01-02"))
-	for _, v := range shown {
+	showValues(coll, shown)
+	if len(mine) > 0 {
+		w.Human("\n%s\n", onOneLine(changedMeanwhile(also.By)))
+		showValues(coll, mine)
+		w.Human("  %squilzo memberdata decide %s %s FIELD=VALUE puts it in its place%s\n", dim, coll.Name, rec.ID, reset)
+	}
+	return nil
+}
+
+func showValues(coll *memberdata.Collection, list []memberdata.Value) {
+	for _, v := range list {
 		label, says := v.Field, v.Value
 		if f, ok := coll.Field(v.Field); ok {
 			label, says = f.Label, memberdata.Written(f, says, "en")
 		}
 		w.Human("  %s%s%s\n    %s\n", dim, label, reset, says)
 	}
-	return nil
 }
 
 // memberDataLet lets a record that waits be seen, or keeps one from being.
@@ -834,6 +854,7 @@ func memberDataLet(root, name, id string, let bool, c *Caller) error {
 	} else {
 		w.Human("%s is shown to nobody but its writer and the staff: quilzo memberdata let %s %s undoes it\n", rec.ID, rec.Collection, rec.ID)
 	}
+	goesUp(root)
 	return nil
 }
 
@@ -885,6 +906,19 @@ func waitingRecords(recs []memberdata.Record) []memberdata.Record {
 // it last read of a collection is what makes looking again cheap.
 var lookedAt sync.Map
 
+// lookedStore is that one, with its folder made where nothing was ever kept.
+func lookedStore(root string) (*memberdata.Store, error) {
+	if at, known := lookedAt.Load(root); known {
+		return at.(*memberdata.Store), nil
+	}
+	st, err := openMemberData(root)
+	if err != nil {
+		return nil, err
+	}
+	at, _ := lookedAt.LoadOrStore(root, st)
+	return at.(*memberdata.Store), nil
+}
+
 // recordsWaiting is every collection with records that wait for a person,
 // for the one list of what does (internal/waiting).
 func recordsWaiting(root string) func() ([]waitlist.Kept, error) {
@@ -896,15 +930,13 @@ func recordsWaiting(root string) func() ([]waitlist.Kept, error) {
 		if !slices.ContainsFunc(set.Collections, func(c memberdata.Collection) bool { return len(c.Others()) > 0 }) {
 			return nil, nil
 		}
-		at, known := lookedAt.Load(root)
-		if !known {
-			st, err := heldMemberData(root)
-			if st == nil || err != nil {
-				return nil, err
-			}
-			at, _ = lookedAt.LoadOrStore(root, st)
+		if !fileExists(memberDataDir(root)) {
+			return nil, nil
 		}
-		st := at.(*memberdata.Store)
+		st, err := lookedStore(root)
+		if err != nil {
+			return nil, err
+		}
 		var out []waitlist.Kept
 		for i := range set.Collections {
 			c := &set.Collections[i]
@@ -948,6 +980,7 @@ func memberDataDecide(root, name, id string, sets []string, c *Caller) error {
 		return nil
 	}
 	w.Human("%s: %s set\n", rec.ID, strings.Join(named, ", "))
+	goesUp(root)
 	return nil
 }
 
@@ -1120,6 +1153,9 @@ func memberDataErase(root string, args []string, c *Caller) error {
 // never what they said.
 func eraseMemberRecords(root string, st *memberdata.Store, found []memberdata.Record, c *Caller) (int, error) {
 	n, err := st.Erase(found)
+	if err == nil {
+		err = noteErased(root, recordIDs(found)...)
+	}
 	if c != nil && (n > 0 || err != nil) {
 		colls := map[string]bool{}
 		for _, r := range found {
@@ -1143,6 +1179,14 @@ func eraseMemberRecords(root string, st *memberdata.Store, found []memberdata.Re
 	return n, nil
 }
 
+func recordIDs(recs []memberdata.Record) []string {
+	var out []string
+	for _, r := range recs {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
 // eraseMemberOwner erases everything an account keeps in a collection,
 // or in every one when coll is empty: its directories whole, so a record
 // that could not be read goes too. On the record as c, as
@@ -1151,11 +1195,18 @@ func eraseMemberOwner(root string, st *memberdata.Store, coll, owner string, c *
 	var n int
 	var err error
 	names := coll
+	// Those that cannot be read are gone here as well. Online they go by
+	// themselves, for they are missed here.
+	all, _ := st.OfOwners(owner)
 	if coll == "" {
 		n, err = st.EraseOwner(owner)
 		names = "every"
 	} else {
 		n, err = st.EraseOwned(coll, owner)
+		all = slices.DeleteFunc(all, func(r memberdata.Record) bool { return r.Collection != coll })
+	}
+	if err == nil {
+		err = noteErased(root, recordIDs(all)...)
 	}
 	if c != nil && (n > 0 || err != nil) {
 		outcome := audit.Success

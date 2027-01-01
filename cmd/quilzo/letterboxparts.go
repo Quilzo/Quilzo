@@ -211,9 +211,9 @@ func secretsOf(k *letterbox.Keys) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// wishes is what the letterbox is to be told of what the parts have switched
+// partsOffer is what the letterbox is to be told of what the parts have switched
 // on, also what it has not got the modules or the secrets for yet.
-func wishes(root string, k *pagesKept, o *letterbox.Offer) error {
+func partsOffer(root string, k *pagesKept, o *letterbox.Offer) error {
 	for _, p := range onlineParts {
 		if err := p.Offer(root, k, o); err != nil {
 			return err

@@ -206,3 +206,30 @@ func (s Shelf) Wider(was Shelf) []string {
 	slices.Sort(out)
 	return out
 }
+
+// Within is the shelf without what by takes away from anybody: a rule that
+// gives something to one and takes it from another takes at once, and gives
+// when somebody has agreed. Where nothing goes it is the same, mark and all.
+func (s Shelf) Within(by Shelf) Shelf {
+	out := s
+	less := func(mine, theirs map[string][]string) map[string][]string {
+		left := map[string][]string{}
+		for who, fields := range mine {
+			fields = slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return !slices.Contains(theirs[who], f) })
+			if len(fields) > 0 {
+				left[who] = fields
+			}
+		}
+		return left
+	}
+	out.See, out.Add, out.Change, out.Decide = less(s.See, by.See), less(s.Add, by.Add), less(s.Change, by.Change), less(s.Decide, by.Decide)
+	out.Fields = slices.DeleteFunc(slices.Clone(s.Fields), func(f ShelfField) bool {
+		return !slices.ContainsFunc(by.Fields, func(x ShelfField) bool { return x.N == f.N })
+	})
+	out.Hold, out.Erase = s.Hold || by.Hold, s.Erase || by.Erase
+	if out.mark("") == s.mark("") {
+		return s
+	}
+	out.Mark = out.mark(s.Mark)
+	return out
+}

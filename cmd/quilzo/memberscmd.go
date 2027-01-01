@@ -64,9 +64,7 @@ func cmdMember(root string, args []string) error {
 			if m.Disabled {
 				state = "  disabled"
 			}
-			w.Human("  %s  %-20s %d passkey(s), joined %s, seen %s%s\n", m.ID,
-				onOneLine(m.Name), len(m.Passkeys), m.Created.Format("2 Jan 2006"),
-				m.LastSeen.Format("2 Jan 2006"), state)
+			w.Human("  %s  %-20s %s, joined %s%s\n", m.ID, onOneLine(m.Name), memberSignsIn(m), m.Created.Format("2 Jan 2006"), state)
 		}
 		return err
 	case "show":
@@ -81,9 +79,13 @@ func cmdMember(root string, args []string) error {
 			return nil
 		}
 		w.Human("%s%s%s  %s\n", bold, onOneLine(m.Name), reset, m.ID)
-		w.Human("  joined %s, last seen %s, %d session(s), %d unused recovery code(s)\n",
-			m.Created.Format("2 Jan 2006 15:04 UTC"), m.LastSeen.Format("2 Jan 2006 15:04 UTC"),
-			store.Sessions(m.ID), m.Recovery)
+		if m.LastSeen.IsZero() {
+			w.Human("  joined %s, %s\n", m.Created.Format("2 Jan 2006 15:04 UTC"), memberSignsIn(m))
+		} else {
+			w.Human("  joined %s, last seen %s, %d session(s), %d unused recovery code(s)\n",
+				m.Created.Format("2 Jan 2006 15:04 UTC"), m.LastSeen.Format("2 Jan 2006 15:04 UTC"),
+				store.Sessions(m.ID), m.Recovery)
+		}
 		for _, c := range m.Passkeys {
 			used := "never used"
 			if c.LastUsed > 0 {
@@ -103,12 +105,13 @@ func cmdMember(root string, args []string) error {
 		if len(args) != 2 {
 			return memberUsage()
 		}
-		if err := store.SetDisabled(args[1], args[0] == "disable"); err != nil {
+		if err := blockMember(root, store, args[1], args[0] == "disable"); err != nil {
 			return err
 		}
 		w.Human("%sd %s; %s\n", args[0], args[1], map[string]string{
 			"disable": "its sessions are ended and it cannot sign in",
 			"enable":  "it can sign in again"}[args[0]])
+		goesUp(root)
 		return done("member."+args[0]+"d", args[1])
 	case "roles":
 		if len(args) != 2 && len(args) != 3 {
@@ -122,6 +125,7 @@ func cmdMember(root string, args []string) error {
 			if err := giveRoles(root, store, args[1], roles, func(action, _, id string) error { return done(action, id) }, caller.Name); err != nil {
 				return err
 			}
+			goesUp(root)
 		}
 		m, err := store.Get(args[1])
 		if err != nil {
@@ -154,6 +158,7 @@ func cmdMember(root string, args []string) error {
 			return err
 		}
 		w.Human("removed %s, with its passkeys, recovery codes, sessions, posts and records\n", args[1])
+		goesUp(root)
 		return nil
 	case "invite":
 		fs := flag.NewFlagSet("member invite", flag.ContinueOnError)
@@ -206,6 +211,24 @@ func cmdMember(root string, args []string) error {
 		return done("member.invite-revoked", args[1])
 	}
 	return memberUsage()
+}
+
+// memberSignsIn is how somebody signs in: with passkeys that are kept here, or
+// online, where theirs are.
+func memberSignsIn(m member.Member) string {
+	if m.LastSeen.IsZero() && len(m.Passkeys) == 0 {
+		return "signs in online"
+	}
+	return fmt.Sprintf("%d passkey(s), seen %s", len(m.Passkeys), m.LastSeen.Format("2 Jan 2006"))
+}
+
+// goesUp says, after a change of what people share, when that is so online too.
+// It says nothing of a web app that shares nothing there.
+func goesUp(root string) {
+	if sharesOnline(root) {
+		n := w.Notes()
+		n.Human("  %sonline this is so with the next look, within five minutes%s\n", n.Dim(), n.Reset())
+	}
 }
 
 func rolesOr(roles []string, none string) string {

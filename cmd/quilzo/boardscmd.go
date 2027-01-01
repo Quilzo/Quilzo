@@ -171,15 +171,25 @@ func cmdBoard(root string, args []string) error {
 		if args[0] == "approve" {
 			err = posts.Approve(args[1])
 		} else {
-			err = posts.Remove(args[1], "")
+			err = removePost(root, posts, args[1])
 		}
 		if err != nil {
 			return err
 		}
 		w.Human("%sd %s\n", map[string]string{"approve": "approve", "delete": "delete"}[args[0]], args[1])
+		goesUp(root)
 		return note("board.post-"+args[0]+"d", args[1])
 	}
 	return boardUsage()
+}
+
+// removePost deletes a post, and writes down that it is gone, so that no old copy
+// brings it back.
+func removePost(root string, posts *board.Store, id string) error {
+	if err := posts.Remove(id, ""); err != nil {
+		return err
+	}
+	return noteErased(root, id)
 }
 
 // boardsHooks is the admin's Boards screen.
@@ -230,7 +240,7 @@ func boardsHooks(root string) *admin.BoardsAdmin {
 			return note("board.post-approved", by, id)
 		},
 		Delete: func(id, by string) error {
-			if err := posts.Remove(id, ""); err != nil {
+			if err := removePost(root, posts, id); err != nil {
 				return err
 			}
 			return note("board.post-deleted", by, id)
