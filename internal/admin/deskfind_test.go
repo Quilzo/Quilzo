@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/config"
+	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // everydayWords are what people type, and where it is done. They are as people
@@ -111,6 +113,70 @@ func TestOnePersonsSearchFindsNothingOfTheServer(t *testing.T) {
 	}
 	if page := b.page(t, "/find?q=zzzzqqqq"); !strings.Contains(page, `href="/change?page=index"`) || !strings.Contains(page, "https://quilzo.io/manual/") {
 		t.Error("where nothing is found, nothing says where to go")
+	}
+}
+
+// A word that stands on a page leads to that page, with the line it stands in,
+// and a whole sentence to the page that has most of it. A page called what was
+// typed comes before everything.
+func TestAWordLeadsToThePageItStandsOn(t *testing.T) {
+	srv, b := atTheDesk(t)
+	if _, err := site.SaveDraft(srv.Store, map[string]any{
+		"index": map[string]any{"title": "Hill Bakery", "sections": []any{}},
+		"menu": map[string]any{"title": "Menu", "sections": []any{map[string]any{"table": map[string]any{
+			"title": "Cakes", "columns": []any{"Cake", "Price"}, "rows": []any{map[string]any{"cells": []any{"Plum cake", "[[its price]]"}}}}}}},
+		"visit": map[string]any{"title": "Visit", "description": "We are closed on Monday, and on the first of May."},
+	}, "pages", "test"); err != nil {
+		t.Fatal(err)
+	}
+	p := principal{Name: "editor"}
+	for said, want := range map[string][2]string{
+		"change the price of the plum cake": {"/change?page=menu", "Plum cake"},
+		"we are closed on monday":           {"/change?page=visit", "We are closed on Monday, and on the first of May."},
+		"menu":                              {"/change?page=menu", "Your page"},
+		"the MENU":                          {"/change?page=menu", "Your page"},
+	} {
+		places, pages, _ := srv.deskFind(p, said)
+		if len(places) == 0 || places[0].Path != want[0] || !strings.Contains(places[0].Says, want[1]) || strings.Contains(places[0].Says, "[[") {
+			t.Errorf("%q leads first to %+v", said, places)
+			continue
+		}
+		for _, h := range pages {
+			if h.Path == want[0] {
+				t.Errorf("%q leads to %s twice", said, h.Path)
+			}
+		}
+	}
+	if page := b.page(t, "/find?q=plum"); !strings.Contains(page, "Plum cake") {
+		t.Error("the line the word stands in is not shown")
+	}
+}
+
+// Before anything is made the menu has what can be done then, and the search
+// says what comes first.
+func TestBeforeThereIsAWebAppNothingLeadsNowhere(t *testing.T) {
+	srv, b := atTheDesk(t)
+	empty, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Store = empty
+	p := principal{Name: "editor"}
+	for _, d := range visibleTo(srv, p) {
+		if !deskBefore[d.Key] {
+			t.Errorf("the menu has %s before there is a web app", d.Label)
+		}
+	}
+	for _, said := range []string{"price", "picture", "colour", "messages", "put it online"} {
+		if places, _, _ := srv.deskFind(p, said); len(places) != 1 || places[0].Path != "/build" {
+			t.Errorf("%q leads to %+v", said, places)
+		}
+	}
+	if places, _, _ := srv.deskFind(p, "backup"); len(places) == 0 || places[0].Path != "/transfer" {
+		t.Errorf("a copy from another computer is not found: %+v", places)
+	}
+	if page := b.page(t, "/build"); strings.Contains(page, `href="/change"`) {
+		t.Error("the first screen leads to a page that is not there")
 	}
 }
 

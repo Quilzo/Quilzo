@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -360,7 +361,9 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 	data["Letters"] = letters
 	if s.Desk != nil {
 		s.deskLook(data, overrides, th)
-		data["Pressed"] = r.URL.Query().Get("now")
+		// What was pressed a moment ago, and whether it is behind "More".
+		pressed := r.URL.Query().Get("now")
+		data["Pressed"], data["More"] = pressed, slices.Contains([]string{"scheme", "motion", "corner", "icons"}, pressed)
 	}
 	data["Own"] = s.DesignSet.OwnStylesheet != nil && s.DesignSet.OwnStylesheet()
 	// The Install buttons likewise. An author was shown one for every
@@ -521,7 +524,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "theme.set", "/", map[string]string{"setting": token})
 	if s.Desk != nil {
-		s.worn(w, r, wornAs(token, light))
+		s.worn(w, r, token, wornAs(token, light))
 		return
 	}
 	s.designRedirect(w, r, "“"+designLabel(token)+"” is saved", "")
@@ -590,7 +593,7 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 		said += ", with a veil of " + next["scrim-strength"] + " over a backdrop, as strong as the words on it need"
 	}
 	if s.Desk != nil {
-		s.worn(w, r, colourSaid(seed))
+		s.worn(w, r, "colour", colourSaid(seed))
 		return
 	}
 	s.designRedirect(w, r, said, "")

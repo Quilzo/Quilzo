@@ -208,8 +208,13 @@ var siteKinds = []SiteKind{
 			"languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki hypnotherapy nutritionist " +
 			"dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting pashmina sari vegbox " +
 			"hairextensions barbers nailtechnician coworking photobooth bouncycastle midwives install nailbar travelagent factory " +
-			"brick decorating interiordecorator pony dresses",
-		hints: "sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
+			"brick decorating interiordecorator pony dresses " +
+			"teach teaches nursery funeraldirector tailoring scaffolder acupuncturist eyebrow eyebrows lashes eyelashes waxing " +
+			"manicure pedicure facials reflexology drainage driveways bricklayer towing scrapyard skiphire notary adviser " +
+			"advisor pianotuner beekeeper farrier shoemaker tuition academy personaltrainer psychotherapist optometrist " +
+			"surgery hospital rickshaw typist pictureframing framer clockmaker ironmonger dealer merchant wholesaler importer " +
+			"exporter workshop",
+		hints: "fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
 			"cheese clothes shoe phone computer tv help paint book appointment visit area local town band dj play wedding party " +
@@ -256,7 +261,8 @@ var siteKinds = []SiteKind{
 		words: "software saas platform product startup api tool plugin extension device gadget subscription dashboard automation " +
 			"integration game computergame videogame boardgame cardgame puzzle invention invented invent inventor phoneapp " +
 			"mobileapp program programme robot prototype timer reminder calculator drone sensor patent chatbot quizapp gameapp " +
-			"mousetrap",
+			"mousetrap " +
+			"mod spreadsheet planner scanner simulator converter generator electronics jigsaw",
 		hints: "app apps learn count sort phone computer machine new kind code works clock alarm lamp trap quiz kit engine remember " +
 			"built mobile",
 		pages: func(name string, _ []string) []sitePage {
@@ -316,8 +322,11 @@ var siteKinds = []SiteKind{
 			"sandwichshop burger kebab sushi noodle momo curry tapas pancake waffle crepe chips fishandchips chippy beer beergarden " +
 			"cocktail juice smoothie canteen buffet menu dish cook chef soup pie pastry bread loaf snack snackbar steak grill " +
 			"barbecue bbq meal hotdog donut doughnut roastery cupcake cheesecake chocolatier chocolates vegetarian vegan " +
-			"pancakehouse cookery dumpling dumplings salad wrap roast pickles",
-		hints: "cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
+			"pancakehouse cookery dumpling dumplings salad wrap roast pickles " +
+			"creperie cafeteria samosa tuckshop biryani tandoori ramen bagel muffin scone gingerbread toffee fudge candy " +
+			"sweetshop roti taco burrito falafel seafood tavern taverna trattoria gastropub distillery vineyard winery cider " +
+			"cakeshop cakemaker marmalade chutney thukpa breakfastplace",
+		hints: "lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -380,7 +389,9 @@ var siteKinds = []SiteKind{
 			"journal cv curriculum resume résumé gallery tattooist stylist actor actress model models lego collection calligraphy " +
 			"sketchbook watercolour watercolor tapestry band dancer magician clown juggler comedian podcast vlog youtube essay " +
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
-			"interiordesigner fashiondesigner webdesigner portrait graffiti",
+			"interiordesigner fashiondesigner webdesigner portrait graffiti " +
+			"knitted lyrics playwright journalist violinist pianist guitarist drummer rapper linocut printmaker engraver " +
+			"goldsmith silversmith glassblower basketry leatherwork scrapbook photoalbum portraits doodles",
 		hints: "picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
 			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
 			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
@@ -428,8 +439,10 @@ var siteKinds = []SiteKind{
 			"chess ngo campaign petition council library museum federation rotary ringers bellringers brownies cubs prayer bible " +
 			"sangha gurdwara shrine ashram mission ministry homeless amateur footballteam footballers ourschool villagehall " +
 			"schoolclub university students alumni friends committee supportgroup helpers carers residents orphanage orphans " +
-			"buddhist hindu muslim christian jewish sikh centre center",
-		hints: "we our us together meet join member help mother father family people town street history old donate sport sports dog " +
+			"buddhist hindu muslim christian jewish sikh centre center " +
+			"ramblers rambling masjid mandir pagoda cadets guild legion veterans fanclub supporters samaj guthi sisterhood " +
+			"twinning",
+		hints: "save we our us together meet join member help mother father family people town street history old donate sport sports dog " +
 			"animal school class classroom football rugby cricket netball hockey basketball tennis golf running cycling sailing " +
 			"rowing bowling judo karate theatre village homes woman women men bridge",
 		pages: func(name string, _ []string) []sitePage {
@@ -477,8 +490,10 @@ var siteKinds = []SiteKind{
 			"quiznight openday openevening tournament carnival parade theatreplay premiere screening fundraiser charityrun " +
 			"jumblesale bazaar hen stag night evening openhouse bootsale carbootsale housewarming disco ball prom pantomime recital " +
 			"competition contest championship rally procession mela jatra puja tihar holi eid barmitzvah communion seminar webinar " +
-			"lecture summercamp egghunt treasurehunt sponsoredwalk sponsoredrun sportsday racenight farewell",
-		hints: "run guest june july august market sunday saturday programme ticket date opening play theatre christmas easter dashain " +
+			"lecture summercamp egghunt treasurehunt sponsoredwalk sponsoredrun sportsday racenight farewell " +
+			"picnic bikeride bonfire fireworks gala sleepover bachelorette wake vigil expo ceilidh karaoke mehndi sangeet " +
+			"bratabandha pasni teej losar reception",
+		hints: "100 ride turning turns run guest june july august market sunday saturday programme ticket date opening play theatre christmas easter dashain " +
 			"diwali show class quiz race day walk sponsored sale camp dinner dance performance reading talk warming hunt cup carol " +
 			"weekend open 18th 21st 30th 40th 50th 60th 70th 75th 80th 90th 100th",
 		pages: func(name string, _ []string) []sitePage {

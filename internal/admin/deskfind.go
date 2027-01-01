@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/find"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -46,10 +48,10 @@ var deskFinds = []deskPlace{
 	{Does: "Change a price, your opening hours or your address", Says: "Your card has them: written once, they are on every page.", Path: cardAt, Key: "found",
 		Words: "price prices price-list cost costs telephone phone phone-number telephone-number number mobile address street opening-hours opening-times open-hours hours times opening closed closing open holiday holidays menu-card dish dishes food cake cakes email email-address mail-address card your-card",
 		Verbs: "write edit change correct wrong update add"},
-	{Does: "Change the words on a page", Says: "Press any words on the page and write.", Path: "/change", Key: "change", Page: true,
+	{Does: "Change the words", Says: "Press any words on the page and write.", Path: "/change", Key: "change", Page: true,
 		Words: "text words word sentence sentences spelling mistake typo title heading headline table about about-us paragraph writing offer discount news question-and-answer",
 		Verbs: "write edit change correct wrong rewrite update type fix"},
-	{Does: "Change a picture on a page", Says: "Press the picture on the page and choose another.", Path: "/change", Key: "change", Page: true,
+	{Does: "Change a picture", Says: "Press the picture on the page and choose another.", Path: "/change", Key: "change", Page: true,
 		Words: "picture pictures photo photos photograph photographs image images background-picture", Verbs: "change swap replace"},
 	{Does: "Put pictures and files in", Says: "Your photographs, your logo, a price list to download.", Path: "/media", Key: "media",
 		Words: "logo file files pdf document documents video film videos upload gallery album download add-a-picture add-a-photo add-picture add-photo my-pictures my-photos", Verbs: "add put insert upload picture pictures photo photos image images"},
@@ -184,45 +186,119 @@ type deskHit struct {
 	Outside bool   `json:"outside,omitempty"`
 }
 
-// deskFind is what a word leads to: places, and then the person's own pages
-// and pictures that have it.
-func (s *Server) deskFind(p principal, query string) (places, pages, pictures []deskHit) {
-	src := find.Sources{Commit: s.Store.GetRef(site.RefDraft)}
-	if all, err := site.PagesAt(s.Store, site.RefDraft); err == nil {
-		src.Pages = all
+// smallWords say nothing of what is looked for: what stands around it in a
+// sentence, and what somebody wants to do with it.
+var smallWords = strings.Fields("the an of my our your to in on at is are was it we do does did how what where when can who for and or with this that from " +
+	"me us be not want would like need have has change edit write add delete remove make new put find show see page pages")
+
+// thingsIn are the words of a query that name something.
+func thingsIn(query string) []string {
+	said := search.Tokenise(search.FoldLetters(query))
+	things := slices.DeleteFunc(slices.Clone(said), func(w string) bool { return slices.Contains(smallWords, w) })
+	if len(things) == 0 {
+		things = said
 	}
-	if s.Media != nil && s.Media.Library != nil {
-		if lib, err := s.Media.Library(); err == nil && lib != nil {
-			files, _ := lib.List()
-			for _, f := range files {
-				src.Media = append(src.Media, find.File{ID: f.ID, Alt: f.Alt})
+	return things[:min(len(things), 8)]
+}
+
+// pagesWith are the pages that have those words, the one with most of them
+// first, each with what it says there.
+func (s *Server) pagesWith(words []string) []deskHit {
+	pages, err := site.PagesAt(s.Store, site.RefDraft)
+	if err != nil || len(pages) == 0 {
+		return nil
+	}
+	idx := search.Build(s.Store.GetRef(site.RefDraft), pages)
+	var names []string
+	has := map[string]int{}
+	for _, w := range words {
+		for _, r := range idx.Search(w, len(pages)) {
+			if has[r.Page]++; has[r.Page] == 1 {
+				names = append(names, r.Page)
 			}
 		}
 	}
-	for _, h := range find.Search(query, src, 20) {
-		switch h.Kind {
-		case find.Page:
-			name := strings.TrimPrefix(h.Path, "/page/")
-			pages = append(pages, deskHit{Does: s.called(name), Says: "On your pages", Path: "/change?page=" + url.QueryEscape(name)})
-		case find.Media:
-			pictures = append(pictures, deskHit{Does: h.Title, Says: "A picture of yours", Path: h.Path})
+	slices.SortStableFunc(names, func(a, b string) int { return has[b] - has[a] })
+	hits := make([]deskHit, len(names))
+	for i, name := range names {
+		hits[i] = deskHit{Does: s.called(name), Says: saidThere(pages[name], words), Key: "change", Path: "/change?page=" + url.QueryEscape(name)}
+	}
+	return hits
+}
+
+// saidThere is the line of a page that has most of those words. It reads each
+// part of the page by itself, as the index does: as deep, and no deeper.
+func saidThere(page any, words []string) string {
+	var lines []string
+	parts, _ := page.(map[string]any)
+	for _, part := range slices.Sorted(maps.Keys(parts)) {
+		lines = append(lines, search.Strings(parts[part])...)
+	}
+	best, most := "", 0
+	for _, line := range lines {
+		folded, n := search.FoldLetters(line), 0
+		for _, w := range words {
+			if strings.Contains(folded, w) {
+				n++
+			}
+		}
+		if n > most {
+			best, most = line, n
 		}
 	}
-	made, shown := len(src.Pages) > 0, visibleTo(s, p)
+	return plaintext.Clip(strings.Join(strings.Fields(reAnyBlank.ReplaceAllString(best, "$1")), " "), 110, "…")
+}
+
+// deskFind is what a word leads to: places, and then the person's own pages
+// and pictures that have it.
+func (s *Server) deskFind(p principal, query string) (places, pages, pictures []deskHit) {
+	words := thingsIn(query)
+	pages = s.pagesWith(words)
+	if s.Media != nil && s.Media.Library != nil {
+		if lib, err := s.Media.Library(); err == nil && lib != nil {
+			files, _ := lib.List()
+			var src find.Sources
+			for _, f := range files {
+				src.Media = append(src.Media, find.File{ID: f.ID, Alt: f.Alt})
+			}
+			for _, h := range find.Search(strings.Join(words, " "), src, 20) {
+				pictures = append(pictures, deskHit{Does: h.Title, Says: "A picture of yours.", Key: "media", Path: h.Path})
+			}
+		}
+	}
+	shown := visibleTo(s, p)
+	menuOf := func(key string) (string, bool) {
+		i := slices.IndexFunc(shown, func(d destination) bool { return d.Key == key })
+		if i < 0 {
+			return "", false
+		}
+		return shown[i].Label, true
+	}
+	// A page called what was typed is what was meant: in a café the menu is a
+	// page, before it is the links at the top.
+	called := strings.Join(words, " ")
+	if i := slices.IndexFunc(pages, func(h deskHit) bool { return search.FoldLetters(h.Does) == called }); i >= 0 {
+		hit := pages[i]
+		hit.Does, hit.Says = "Open “"+hit.Does+"”", "Your page. Press the words and pictures on it to change them."
+		hit.In, _ = menuOf(hit.Key)
+		places, pages = append(places, hit), slices.Delete(pages, i, i+1)
+	}
 	for _, pl := range placesFor(query) {
-		at := slices.IndexFunc(shown, func(d destination) bool { return d.Key == pl.Key })
-		if pl.Key != "" && at < 0 {
-			continue
-		}
-		hit := deskHit{Does: pl.Does, Says: pl.Says, Key: pl.Key, Path: pl.Path, Outside: pl.Outside}
-		if at >= 0 {
-			hit.In = shown[at].Label
-		}
+		in, there := menuOf(pl.Key)
+		hit := deskHit{Does: pl.Does, Says: pl.Says, In: in, Key: pl.Key, Path: pl.Path, Outside: pl.Outside}
 		switch {
-		case pl.Page && !made:
-			hit = deskHit{Does: "Make your web app first", Says: "Then you press the words and pictures on it to change them.", Key: deskBuild.Key, In: deskBuild.Label, Path: deskBuild.Path}
+		case pl.Key != "" && !there && s.nothingMade():
+			hit = deskHit{Does: "Make your web app first", Says: "Then this can be done with it.", Key: deskBuild.Key, In: deskBuild.Label, Path: deskBuild.Path}
+		case pl.Key != "" && !there:
+			continue
+		case pl.Page && len(places) > 0 && places[0].Key == pl.Key:
+			continue
 		case pl.Page && len(pages) > 0:
-			hit.Path, hit.Says = pages[0].Path, "On “"+pages[0].Does+"”. "+pl.Says
+			hit.Does, hit.Path, hit.Says = "Change it on “"+pages[0].Does+"”", pages[0].Path, pl.Says
+			if pages[0].Says != "" {
+				hit.Says = "It says “" + pages[0].Says + "” there. Press it and write."
+			}
+			pages = pages[1:]
 		case pl.Page:
 			hit.Path = "/change?page=index"
 		}
