@@ -41,9 +41,9 @@ import (
 var ClientID = "c850196dfeed25ece90d21d3e8e23b59"
 
 const (
-	// SignInScopes is what Quilzo asks to be allowed: to put pages there and
-	// take them down again, to read which accounts and which own addresses
-	// there are, and to stay connected. They are the names Cloudflare shows
+	// SignInScopes is what Quilzo asks to be allowed: to put pages and their
+	// letterbox there and take them down again, to read which accounts and
+	// which own addresses there are, and to stay connected. They are the names Cloudflare shows
 	// beside the ClientID, and one that is not registered there ends every
 	// sign-in. With workers-scripts.edit only what is there already can be
 	// changed: a new web app is refused, tried on 1 January 2027.
