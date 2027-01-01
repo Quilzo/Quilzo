@@ -129,9 +129,15 @@ func (l *boxLook) differs(got *letterbox.Got) (parts, error) {
 		return tell, nil
 	}
 	now := l.now()
-	offer, err := offerOf(l.root, l.k, now)
+	offer, held, err := offerNow(l.root, l.k, now)
 	if err != nil {
 		return tell, err
+	}
+	if held != l.k.Box.Anew {
+		// It is put there anew when this computer is next at Cloudflare.
+		if err := changePages(l.root, l.k, func(k *pagesKept) { k.Box.Anew = held }); err != nil {
+			return tell, err
+		}
 	}
 	hours, at, err := l.hoursNow(offer)
 	if err != nil {
@@ -228,8 +234,27 @@ const (
 	stillOpen = 24 * time.Hour
 )
 
-// offerOf is what the letterbox takes: for the pages that are online, for those
-// that are on their way there, and for a day for those before them.
+// offerNow is what the letterbox takes just now: offerOf without what it has
+// not got the modules or the secrets for, and whether it lacks any or has one
+// that it no longer needs. It hears of the rest when it was put there with them.
+func offerNow(root string, k *pagesKept, now time.Time) (o *letterbox.Offer, anew bool, err error) {
+	if o, err = offerOf(root, k, now); err != nil {
+		return nil, false, err
+	}
+	with := letterbox.Needs{}
+	if k.Box != nil {
+		with = k.Box.With
+	}
+	wants := o.Needs()
+	o.Hold(with)
+	// The modules stay once they were there: what they keep has to be fetched
+	// and swept.
+	wants.Parts = wants.Parts || with.Parts
+	return o, k.Box != nil && k.Box.Version != 0 && wants != with, nil
+}
+
+// offerOf is what the letterbox is to take: for the pages that are online, for
+// those that are on their way there, and for a day for those before them.
 func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error) {
 	o := &letterbox.Offer{Forms: map[string]letterbox.FormOffer{testedForm: {Ver: []string{"0"}, Max: 1024}},
 		Services: map[string]letterbox.ServiceOffer{}, Views: countedADay}
@@ -241,6 +266,9 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 		// A page whose address is not known yet takes nothing.
 		if at := strings.TrimSuffix(s.Site, "/"); at != "" && !slices.Contains(o.Origins, at) {
 			o.Origins = append(o.Origins, at)
+			if k.Box != nil && k.Box.At != "" {
+				o.Home = append(o.Home, letterbox.Home{Page: at, Box: strings.TrimSuffix(k.Box.At, "/")})
+			}
 		}
 		if o.Set == "" {
 			o.Set = s.Build
@@ -278,7 +306,7 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 			take(b.Form, ver)
 		}
 	}
-	return o, nil
+	return o, wishes(root, k, o)
 }
 
 // longestOf is how many bytes a filled-in form can take before it is locked.

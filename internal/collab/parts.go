@@ -364,7 +364,7 @@ func mergeOrder(base, mine, theirs []string) ([]string, bool) {
 			return nil, false
 		}
 	}
-	out := make([]string, 0, len(into)+len(from))
+	out := make([]string, 0, len(into))
 	for _, id := range into {
 		if slices.Contains(from, id) || !slices.Contains(base, id) {
 			out = append(out, id)

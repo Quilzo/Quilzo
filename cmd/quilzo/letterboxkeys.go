@@ -121,7 +121,33 @@ func addKeys(k, other *letterbox.Keys) (more bool) {
 		}
 	}
 	slices.SortFunc(k.Letters, func(a, b letterbox.LetterKey) int { return int(a.N) - int(b.N) })
+	// Links in letters that were sent from the other one go on working here.
+	if len(k.Leave) == 0 && len(other.Leave) > 0 {
+		k.Leave, more = other.Leave, true
+	}
 	return more
+}
+
+// changeBoxKeys changes one thing in the keys of a web app, and leaves what
+// else was written meanwhile. Where change fails nothing is written.
+func changeBoxKeys(root, app string, change func(k *letterbox.Keys) error) error {
+	file, _, err := boxKeysAt(app)
+	if err != nil {
+		return err
+	}
+	unlock, err := atomicfile.Lock(file + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	k, err := loadBoxKeys(root, app)
+	if err != nil {
+		return err
+	}
+	if err := change(k); err != nil {
+		return err
+	}
+	return saveBoxKeys(k)
 }
 
 // keysForCopy is the file of a copy that holds them. None where this web app

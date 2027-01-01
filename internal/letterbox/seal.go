@@ -4,7 +4,6 @@
 package letterbox
 
 import (
-	"crypto/ecdh"
 	"crypto/hpke"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -17,20 +16,30 @@ import (
 	"strings"
 )
 
-// A locked letter is one byte for the kind of lock, four for the number of the
-// key, the 65 of a key made for this letter alone, and then the letter itself
-// (RFC 9180, base mode: P-256, HKDF-SHA256, AES-256-GCM).
+// A locked letter is one byte for the kind of lock, four for the number
+// of the key, 1,665 that only whoever has the key can make use of, and then
+// the letter itself (RFC 9180, base mode, with HKDF-SHA384 and AES-256-GCM).
+//
+// Two locks are on it, P-384 and ML-KEM-1024, and it stays closed as long as
+// either of them holds. The first is what has been trusted for twenty years.
+// The second is there for the day a quantum computer opens the first: whoever
+// keeps a letter until then still cannot read it.
 //
 // Its length says nothing but roughly how long it is: what is written is
 // filled up to the next of a few sizes before it is locked.
 const (
-	lockKind = 1
-	headLen  = 5 + 65
-	// over is how much longer a letter is once it is locked.
-	over = headLen + 16
+	lockKind = 2
+	headLen  = 5 + PublicLen
+	// PublicLen is how long the public key is, and so is what a letter brings
+	// for it: 1,568 bytes for ML-KEM-1024 and 97 for a point of P-384.
+	PublicLen = 1568 + 97
+	// Over is how much longer a letter is once it is locked.
+	Over = headLen + 16
 
 	leastLetter = 1 << 10
 	mostLetter  = 64 << 10
+	// MostWritten is the most a page sends at once: a line of JSON and a letter.
+	MostWritten = 2<<10 + 1 + mostLetter + Over
 )
 
 // The kinds of letters.
@@ -71,9 +80,14 @@ func (a About) words() ([]byte, error) {
 	return []byte(strings.Join(lines, "\n")), nil
 }
 
+// theLock is both locks together, as the three parts of HPKE.
+func theLock() (hpke.KEM, hpke.KDF, hpke.AEAD) {
+	return hpke.MLKEM1024P384(), hpke.HKDFSHA384(), hpke.AES256GCM()
+}
+
 // boundTo is what ties a lock to one web app and one of its keys.
 func boundTo(app string, n uint32) []byte {
-	return []byte("quilzo letter 1\n" + app + "\n" + strconv.FormatUint(uint64(n), 10))
+	return []byte("quilzo letter 2\n" + app + "\n" + strconv.FormatUint(uint64(n), 10))
 }
 
 // CodeHash is how the code of whoever booked is known outside of the lock. It
@@ -83,7 +97,7 @@ func CodeHash(code string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Seal locks a letter as a browser does.
+// Seal locks a letter as a browser does (js/kem.js).
 func Seal(k *Keys, a About, plain []byte) ([]byte, error) {
 	words, err := a.words()
 	if err != nil {
@@ -100,11 +114,12 @@ func Seal(k *Keys, a About, plain []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	to, err := hpke.DHKEM(ecdh.P256()).NewPublicKey(pub)
+	kem, kdf, aead := theLock()
+	to, err := kem.NewPublicKey(pub)
 	if err != nil {
 		return nil, err
 	}
-	enc, with, err := hpke.NewSender(to, hpke.HKDFSHA256(), hpke.AES256GCM(), boundTo(k.App, n))
+	enc, with, err := hpke.NewSender(to, kdf, aead, boundTo(k.App, n))
 	if err != nil {
 		return nil, err
 	}
@@ -135,12 +150,13 @@ func Open(k *Keys, a About, sealed []byte) ([]byte, error) {
 	if private == nil {
 		return nil, ErrLocked
 	}
-	key, err := hpke.DHKEM(ecdh.P256()).NewPrivateKey(private)
+	kem, kdf, aead := theLock()
+	key, err := kem.NewPrivateKey(private)
 	if err != nil {
 		return nil, ErrLocked
 	}
 	// Never the one step hpke.Open: it asks for no words the lock is tied to.
-	with, err := hpke.NewRecipient(sealed[5:headLen], key, hpke.HKDFSHA256(), hpke.AES256GCM(), boundTo(k.App, n))
+	with, err := hpke.NewRecipient(sealed[5:headLen], key, kdf, aead, boundTo(k.App, n))
 	if err != nil {
 		return nil, ErrLocked
 	}
@@ -176,7 +192,7 @@ func keyOf(sealed []byte) uint32 { return binary.BigEndian.Uint32(sealed[1:5]) }
 // sizes.
 func isSealedLen(n int) bool {
 	for full := leastLetter; full <= mostLetter; full *= 2 {
-		if n == full+over {
+		if n == full+Over {
 			return true
 		}
 	}

@@ -85,7 +85,8 @@
   // put writes a text, in which the telephone and the e-mail can be pressed.
   function put(el, text) {
     el.textContent = "";
-    const ways = [[box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
+    // Two brackets in a row are a blank somebody has to fill in, all over Quilzo.
+    const ways = [ [box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
     for (;;) {
       const [next] = ways.filter(([shown]) => shown && text.includes(shown)).sort((a, b) => text.indexOf(a[0]) - text.indexOf(b[0]));
       if (!next) break;
@@ -168,9 +169,13 @@
     return say(wrote ? "offline" : "line");
   }
 
+  // bring fetches what locks a letter. That begins when somebody begins to
+  // write, so that it is there when they send.
+  const bring = () => quilzoBring("/qz-lock.js", box.lock);
+
   async function lock(about, letter) {
-    const pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
-    return quilzoSeal(pub, box.app, box.key, about, JSON.stringify(letter));
+    const seal = await bring(), pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
+    return seal(pub, box.app, box.key, about, JSON.stringify(letter));
   }
 
   // ---- What a form and a calendar have in common
@@ -219,6 +224,7 @@
     const note = make("div", { role: "status" }), opened = Date.now();
     let busy = false;
     form.setAttribute("novalidate", "");
+    form.addEventListener("focusin", () => bring().catch(() => {}), { once: true });
     form.appendChild(note);
     const button = form.querySelector('[type="submit"], button:not([type])');
     const tell = (...inside) => {
@@ -241,7 +247,8 @@
         else if (got && got.no === "said") tell();
         else tell(notice(await failed(got), "critical"));
       } catch {
-        tell(notice(say("failed"), "critical"));
+        // The lock did not come, or this browser cannot put it on.
+        tell(notice(await failed(null), "critical"));
       }
       busy = false;
       if (button) button.removeAttribute("aria-disabled");
@@ -419,7 +426,7 @@
     const plain = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\s+/g, " ");
     // A line is at most 75 bytes, and a letter at most 4.
     const fold = (text) => (bytes(text).length > 75 ? text.match(/.{1,18}/gu).join("\r\n ") : text);
-    return new Blob([["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
+    return new Blob([ ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
       "DTSTAMP:" + moment(Date.now() / 1000), "DTSTART:" + moment(got.start), ...(got.minutes ? ["DTEND:" + moment(got.start + got.minutes * 60)] : []),
       "SUMMARY:" + plain(`${title(got)}, ${box.shop}`), "DESCRIPTION:" + plain(say("keep")) + "\\n" + link, "URL:" + link,
       "END:VEVENT", "END:VCALENDAR", ""].map(fold).join("\r\n")], { type: "text/calendar" });

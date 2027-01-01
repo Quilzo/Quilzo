@@ -72,7 +72,7 @@ func TestKeysAreKeptSealedAndOneFileForEachApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Equal(a.Sign, b.Sign) || bytes.Equal(a.Letters[0].Private, b.Letters[0].Private) {
+	if bytes.Equal(a.Sign.P384, b.Sign.P384) || bytes.Equal(a.Sign.MLDSA, b.Sign.MLDSA) || bytes.Equal(a.Letters[0].Private, b.Letters[0].Private) {
 		t.Error("two web apps have the same keys")
 	}
 	if _, err := LoadKeys(KeysFile(dir, testApp), person("me")); !errors.Is(err, fs.ErrNotExist) {
@@ -96,7 +96,7 @@ func TestKeysAreKeptSealedAndOneFileForEachApp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range [][]byte{k.Sign.Seed(), k.Letters[0].Private} {
+		for _, secret := range [][]byte{k.Sign.P384, k.Sign.MLDSA, k.Letters[0].Private} {
 			if bytes.Contains(raw, secret) || bytes.Contains(raw, []byte(base64.StdEncoding.EncodeToString(secret))) {
 				t.Error("a key is in the file as it is")
 			}
@@ -122,7 +122,7 @@ func TestKeysAreNotLost(t *testing.T) {
 			t.Errorf("%s: the keys are not the ones that were kept: %v", what, err)
 		}
 	}
-	newer := &Keys{App: old.App, Letters: old.Letters, Sign: old.Sign}
+	newer := &Keys{V: old.V, App: old.App, Letters: old.Letters, Sign: old.Sign}
 	if err := newer.Renew(time.Now(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestKeysAreNotLost(t *testing.T) {
 	still("a keeper that is broken", old)
 
 	// Half a file beside it, as a power cut leaves one, is nothing.
-	if err := os.WriteFile(file+".tmp", []byte("quilzo-letterbox 1\nhalf of"), 0o600); err != nil {
+	if err := os.WriteFile(file+".tmp", []byte("quilzo-letterbox 2\nhalf of"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	still("a power cut", old)
@@ -155,7 +155,7 @@ func TestKeysAreNotLost(t *testing.T) {
 	}
 	still("an old copy", newer)
 
-	if err := (&Keys{App: testApp}).Save(file, person("me")); err == nil {
+	if err := (&Keys{V: 2, App: testApp}).Save(file, person("me")); err == nil {
 		t.Error("no keys at all were kept")
 	}
 	still("no keys", newer)
@@ -190,15 +190,16 @@ func TestAFileOfKeysThatIsNotWholeSaysSo(t *testing.T) {
 	for _, c := range []struct {
 		b   []byte
 		who person
-	}{{whole, "somebody else"}, {[]byte("quilzo-letterbox 2\nsealed in another way"), "me"}, {nil, "me"}} {
+	}{{whole, "somebody else"}, {[]byte("quilzo-letterbox 3\nsealed in another way"), "me"},
+		{[]byte("quilzo-letterbox 1\nsealed in yet another"), "me"}, {nil, "me"}} {
 		err := read(c.b, c.who)
 		if err == nil {
 			t.Fatal("it was read")
 		}
 		said[err.Error()] = true
 	}
-	if len(said) != 3 {
-		t.Errorf("three faults are told apart by %d texts", len(said))
+	if len(said) != 4 {
+		t.Errorf("four faults are told apart by %d texts", len(said))
 	}
 	for i := 0; i < len(whole); i += 7 {
 		if read(whole[:i], "me") == nil {
@@ -216,8 +217,11 @@ func TestAFileOfKeysThatIsNotWholeSaysSo(t *testing.T) {
 		"the same number": func(k *Keys) { k.Letters = append(k.Letters, k.Letters[0]) },
 		"no number":       func(k *Keys) { k.Letters = []LetterKey{{Private: k.Letters[0].Private}} },
 		"half a key":      func(k *Keys) { k.Letters = []LetterKey{{N: 1, Private: k.Letters[0].Private[:16]}} },
-		"no key to sign":  func(k *Keys) { k.Sign = nil },
-		"two halves":      func(k *Keys) { k.Sign = append(bytes.Clone(k.Sign[:32]), make([]byte, 32)...) },
+		"no key to sign":  func(k *Keys) { k.Sign = SignKey{} },
+		"half of one":     func(k *Keys) { k.Sign.MLDSA = nil },
+		"the other half":  func(k *Keys) { k.Sign.P384 = nil },
+		"of before":       func(k *Keys) { k.V = 1 },
+		"of no version":   func(k *Keys) { k.V = 0 },
 		"another mark":    func(k *Keys) { k.App = "me" },
 	} {
 		bad := testKeys(t)
@@ -247,7 +251,7 @@ func TestANewKeyKeepsTheOldOnesUntilToldOtherwise(t *testing.T) {
 	}
 	about := letters()[0]
 	var sealed [][]byte
-	sign := bytes.Clone(k.Sign)
+	sign := k.Sign.Public()
 	for i := range 3 {
 		b, err := Seal(k, about, []byte("hello"))
 		if err != nil {
@@ -260,7 +264,7 @@ func TestANewKeyKeepsTheOldOnesUntilToldOtherwise(t *testing.T) {
 		if err := k.Renew(time.Now(), i == 1); err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Equal(k.Sign, sign) != (i < 1) {
+		if bytes.Equal(k.Sign.Public(), sign) != (i < 1) {
 			t.Errorf("after renewal %d the key to sign with is the same: %v", i, i >= 1)
 		}
 	}
@@ -306,7 +310,7 @@ func TestTheKeyToSignWithIsInNoCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, half := range [][]byte{k.Sign, k.Sign.Seed(), k.Sign[32:]} {
+	for _, half := range [][]byte{k.Sign.P384, k.Sign.MLDSA} {
 		if bytes.Contains(b, []byte(base64.StdEncoding.EncodeToString(half)[:40])) {
 			t.Error("the key to sign with is in the copy")
 		}
@@ -318,15 +322,16 @@ func TestTheKeyToSignWithIsInNoCopy(t *testing.T) {
 	if plain, err := Open(again, about, sealed); err != nil || string(plain) != "hello" {
 		t.Errorf("a letter does not open with the copy: %v", err)
 	}
-	if again.App != k.App || bytes.Equal(again.Sign, k.Sign) || !again.whole() {
+	if again.App != k.App || bytes.Equal(again.Sign.Public(), k.Sign.Public()) || !again.whole() {
 		t.Error("the keys from the copy are not whole, or sign as the old computer")
 	}
-	for _, bad := range []string{"", "{}", "null", "[]", `{"app":"` + testApp + `","letters":[]}`, `{"app":"` + testApp + `","letters":[{"n":1,"private":"AA=="}]}`} {
+	for _, bad := range []string{"", "{}", "null", "[]", `{"v":2,"app":"` + testApp + `","letters":[]}`,
+		`{"v":2,"app":"` + testApp + `","letters":[{"n":1,"private":"AA=="}]}`, strings.Replace(string(b), `"v":2`, `"v":1`, 1), strings.Replace(string(b), `"v":2,`, ``, 1)} {
 		if _, err := FromBackup([]byte(bad)); err == nil {
 			t.Errorf("%s was taken for a copy", bad)
 		}
 	}
-	if _, err := (&Keys{App: testApp}).ForBackup(); err == nil {
+	if _, err := (&Keys{V: 2, App: testApp}).ForBackup(); err == nil {
 		t.Error("a copy was made of no keys")
 	}
 }
@@ -336,12 +341,13 @@ func TestPrintingKeysShowsNoneOfThem(t *testing.T) {
 	var out bytes.Buffer
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x", "%q"} {
 		fmt.Fprintf(&out, verb+verb+verb+verb, k, *k, k.Letters, k.Letters[0])
+		fmt.Fprintf(&out, verb+verb, k.Sign, &k.Sign)
 	}
 	log := slog.New(slog.NewJSONHandler(&out, nil))
-	log.Info("x", "keys", k, "one", k.Letters[0])
+	log.Info("x", "keys", k, "one", k.Letters[0], "sign", k.Sign)
 	log = slog.New(slog.NewTextHandler(&out, nil))
-	log.Info("x", "keys", *k, "one", k.Letters[0])
-	for _, secret := range [][]byte{k.Sign.Seed(), k.Letters[0].Private} {
+	log.Info("x", "keys", *k, "one", k.Letters[0], "sign", k.Sign)
+	for _, secret := range [][]byte{k.Sign.P384, k.Sign.MLDSA, k.Letters[0].Private} {
 		for _, form := range []string{fmt.Sprintf("%x", secret[:8]), fmt.Sprintf("%X", secret[:8]), fmt.Sprint(secret[:8])[1:20], base64.StdEncoding.EncodeToString(secret)[:10]} {
 			if strings.Contains(out.String(), form) {
 				t.Errorf("a key was printed: %s", form)

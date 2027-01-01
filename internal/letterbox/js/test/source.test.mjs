@@ -6,10 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
+import { PLAIN, WHOLE } from "./runtime.mjs";
 
 const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
-const box = read("box.js"), page = read("seal.js") + read("page.js");
+const box = read("box.js"), page = read("bring.js") + read("page.js");
 const code = (text) => text.replace(/^\s*\/\/.*$/gm, "");
+
+const PARTS = WHOLE.filter((name) => !PLAIN.includes(name));
 
 // body is what stands in the brackets that open at a place.
 function body(text, at) {
@@ -27,14 +30,19 @@ test("the page's script is at most 12 KB packed", (t) => {
 });
 
 test("nothing waits between looking and writing", () => {
-  const all = [...code(box).matchAll(/this\.within\(\(\) => \{/g)];
-  assert.ok(all.length >= 6, "the lock is found");
-  for (const m of all) assert.doesNotMatch(body(code(box), m.index + m[0].length - 1), /\bawait\b|\basync\b|\.then\(/);
   assert.equal(code(box).match(/transactionSync/g).length, 1, "there is one lock");
-  // What is called in there is no function that waits either.
   const slow = [...code(box).matchAll(/async (\w+)\(/g)].map((m) => m[1]);
-  for (const m of all) {
-    for (const name of slow) assert.doesNotMatch(body(code(box), m.index + m[0].length - 1), new RegExp(`this\\.${name}\\(`), name);
+  for (const name of ["box.js", ...PARTS]) {
+    const text = code(read(name)), all = [...text.matchAll(/\.within\(\(\) => \{/g)];
+    if (name === "box.js") assert.ok(all.length >= 6, "the lock is found");
+    else assert.doesNotMatch(text, /transactionSync|\.sql\.exec/, `${name} goes through box.within and box.rows`);
+    const own = [...text.matchAll(/async (?:function )?(\w+)\(/g)].map((m) => m[1]);
+    for (const m of all) {
+      const inside = body(text, m.index + m[0].length - 1);
+      assert.doesNotMatch(inside, /\bawait\b|\basync\b|\.then\(/, name);
+      // What is called in there is no function that waits either.
+      for (const waits of new Set([...slow, ...own])) assert.doesNotMatch(inside, new RegExp(`\\b(this|box)\\.${waits}\\(`), `${name}: ${waits}`);
+    }
   }
 });
 
@@ -51,6 +59,12 @@ test("the page keeps to what a telephone of 2020 knows", () => {
 
 test("the letterbox holds no secret of the owner, and asks nobody anything", () => {
   assert.doesNotMatch(code(box), /\bfetch\("|decrypt|deriveBits|console\./);
-  const imports = [...code(box).matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ["cloudflare:workers", "./times.js"]);
+  const imports = (text) => [...code(text).matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
+  assert.deepEqual(imports(box), ["cloudflare:workers", "./sign.js", "./times.js"]);
+  // A part takes nothing but what is put there with it.
+  for (const name of PARTS) assert.ok(imports(read(name)).every((from) => WHOLE.includes(from.slice(2)) && from.startsWith("./")), name);
+});
+
+test("two brackets in a row are a blank somebody has to fill in, so a finished page has none", () => {
+  assert.ok(!page.includes("[["));
 });

@@ -6,12 +6,13 @@ package cloudput
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -25,11 +26,38 @@ type Box struct {
 	// Place is where it keeps things: "eu", or empty for wherever is near. It
 	// is chosen once.
 	Place string
-	// Sign is the public half of the key this computer signs with.
-	Sign ed25519.PublicKey
-	// Main and Times are the program.
-	Main, Times string
+	// Sign is the public half of the key this computer signs with, for both of
+	// its signatures (letterbox.SignKey).
+	Sign []byte
+	// Run is the module that is run, and Modules all there are, by name.
+	Run     string
+	Modules map[string]string
+	// Pay is the secret that the payment company signs its word with, Push the
+	// key that rings are signed with, and Model that it may ask a model. Each is
+	// given to it only while it is needed.
+	Pay, Push string
+	Model     bool
 }
+
+// boxModules are those that every letterbox has.
+var boxModules = []string{"box.js", "sign.js", "times.js"}
+
+// whole is whether it is one that can be put there.
+func (b Box) whole() bool {
+	if b.Place != "" && b.Place != "eu" || len(b.Sign) != boxKey || b.Modules[b.Run] == "" {
+		return false
+	}
+	for _, name := range boxModules {
+		if b.Modules[name] == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// boxKey is how long the key is that a letterbox knows this computer by: a
+// point of P-384, and a key of ML-DSA-87.
+const boxKey = 97 + 2592
 
 // BoxSending is the step of putting it there, told to whoever waits.
 const BoxSending = "Sending the letterbox"
@@ -79,7 +107,7 @@ const (
 
 // boxFlag gives the program the newer cryptography of Cloudflare's runtime.
 // Without it there is no ML-DSA there, and the letterbox would take nobody for
-// this computer (internal/letterbox/js/sign2.js).
+// this computer (internal/letterbox/js/sign.js).
 const boxFlag = "webcrypto_modern_algorithms"
 
 // metadata describes it to Cloudflare. change is the last change made to what
@@ -101,13 +129,21 @@ func (b Box) metadata(change string) ([]byte, error) {
 			Enabled bool `json:"enabled"`
 		} `json:"observability"`
 		Tags []string `json:"tags"`
-	}{Main: "box.js", Date: "2026-12-01", Flags: []string{boxFlag}, Tags: []string{"quilzo", Tag(b.App)},
+	}{Main: b.Run, Date: "2026-12-01", Flags: []string{boxFlag}, Tags: []string{"quilzo", Tag(b.App)},
 		Bindings: []any{
 			binding{Type: "durable_object_namespace", Name: "BOX", Class: boxClass},
 			said{"plain_text", "APP", b.App},
 			said{"plain_text", "PC", base64.StdEncoding.EncodeToString(b.Sign)},
 			said{"plain_text", "PLACE", b.Place},
 		}}
+	for _, s := range []said{{"secret_text", "PAY", b.Pay}, {"secret_text", "PUSH", b.Push}} {
+		if s.Text != "" {
+			m.Bindings = append(m.Bindings, s)
+		}
+	}
+	if b.Model {
+		m.Bindings = append(m.Bindings, binding{Type: "ai", Name: "AI"})
+	}
 	if change == "" {
 		m.Migrations = &migrations{boxChange, steps([]Migration{{Tag: boxChange, Classes: []string{boxClass}}})}
 	}
@@ -120,7 +156,7 @@ func (c *Cloudflare) PutBox(ctx context.Context, b Box, say func(what string, do
 	if err := isBoxName(b.Name); err != nil {
 		return "", err
 	}
-	if b.Place != "" && b.Place != "eu" || len(b.Sign) != ed25519.PublicKeySize || b.Main == "" || b.Times == "" {
+	if !b.whole() {
 		return "", errors.New("this is not a whole letterbox")
 	}
 	say(PagesAsking, 0, 0)
@@ -171,10 +207,11 @@ func (c *Cloudflare) sendBox(ctx context.Context, b Box) error {
 		if err != nil {
 			return struct{}{}, err
 		}
-		const kind = "application/javascript+module"
-		body, form, err := formOf(formPart{name: "metadata", kind: "application/json", body: meta},
-			formPart{name: "box.js", file: "box.js", kind: kind, body: []byte(b.Main)},
-			formPart{name: "times.js", file: "times.js", kind: kind, body: []byte(b.Times)})
+		parts := []formPart{{name: "metadata", kind: "application/json", body: meta}}
+		for _, name := range slices.Sorted(maps.Keys(b.Modules)) {
+			parts = append(parts, formPart{name: name, file: name, kind: "application/javascript+module", body: []byte(b.Modules[name])})
+		}
+		body, form, err := formOf(parts...)
 		if err != nil {
 			return struct{}{}, err
 		}
