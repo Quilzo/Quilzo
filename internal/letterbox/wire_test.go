@@ -93,7 +93,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 	type change = func(map[string]any)
 	for where, all := range map[string][]change{
 		"top": {row("v", 0), row("now", 0), row("now", "x"), row("now", 9e18), row("self", "me"), row("self", nil), row("born", -1), row("size", -1),
-			row("last", -1), row("last", answerNow-4999), row("last", 9e17), row("old", []string{"own"}), row("swept", -1), row("late", -1), row("offer", -1),
+			row("last", -1), row("last", answerNow-4999), row("last", 9e17), row("last", answerNow+2*24*60*60*1000), row("old", []string{"own"}), row("swept", -1), row("late", -1), row("offer", -1),
 			row("hours", -1), row("setup", strings.Repeat("x", mostSetup+1)), row("erased", []string{"1"}), row("erased", []int{1}), row("erased", "x"),
 			row("seen", "x"), row("seen", []int{1}), row("more", "yes"), row("erased", strings.Split(strings.Repeat("20270105-cccccccccccc ", mostErased+1), " ")[:mostErased+1])},
 		"form": {row("n", 0), row("n", -5), row("n", answerSince), row("n", answerNow), row("n", 1.5), row("id", "x"), row("id", strings.Repeat("A", 32)),
@@ -105,7 +105,7 @@ func TestAnAnswerNoLetterboxGivesIsRefused(t *testing.T) {
 			row("n", answerNow-5000), row("number", "20270102-aaaaaaaaaaaa")},
 		"own": {row("code", CodeHash("x")), row("ver", "x"), row("name", "A"), row("number", nil), row("n", answerNow-4999)},
 		"line": {row("number", "x"), row("number", nil), row("number", "20270104-0123456789ab"), row("number", "20270102-aaaaaaaaaaaa"), row("id", "x"),
-			row("id", "33333333333333333333333333333333"), row("n", 0), row("n", answerNow), row("service", "Cut"), row("service", ""), row("service", "color"),
+			row("id", "33333333333333333333333333333333"), row("n", 0), row("n", 9e17), row("service", "Cut"), row("service", ""), row("service", "color"),
 			row("start", 0), row("start", 1798859760), row("minutes", 0), row("minutes", -45), row("minutes", 1<<40), row("until", 1798859700), row("until", 1798863300000),
 			row("code", ""), row("code", "x"), row("blocked", 2), row("blocked", "no"), row("own", -1), row("by", "me"), row("gone", 1), row("gone", -1)},
 	} {
@@ -147,6 +147,17 @@ func TestAnAnswerThatStopsEarlySaysSo(t *testing.T) {
 				t.Fatalf("%d bytes of %d: %v", i, len(good), err)
 			}
 		}
+	}
+}
+
+// A booking that was changed after what this answer tells comes with its letter
+// all the same.
+func TestABookingMayBeNewerThanTheAnswer(t *testing.T) {
+	top, letters, books, sealed := answerParts()
+	books[0]["n"], books[0]["gone"], books[0]["by"] = answerNow, answerNow, "visitor"
+	g, err := readGot(bytes.NewReader(answer(top, letters, books, sealed)), answerSince)
+	if err != nil || g.Books[0].N != answerNow || g.Last != answerNow-4996 {
+		t.Errorf("read as %+v: %v", g, err)
 	}
 }
 
