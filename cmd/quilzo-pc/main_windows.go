@@ -133,6 +133,9 @@ func run() error {
 	case toFinish:
 		return finish(h, at.state, at.work)
 	case toEvening:
+		if !at.trial {
+			h.goOn()
+		}
 	default:
 		if at.trial || h.store != "" {
 			break

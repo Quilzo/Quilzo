@@ -15,12 +15,13 @@ import (
 
 // house is a computer that keeps Quilzo, for a test.
 type house struct {
-	kept, eve bool
-	asked     int
-	err       error
+	kept, eve, clears bool
+	asked             int
+	err               error
 }
 
 func (h *house) Kept() bool     { return h.kept }
+func (h *house) Clears() bool   { return h.clears }
 func (h *house) Keep() error    { h.kept = h.err == nil; return h.err }
 func (h *house) Evenings() bool { h.asked++; return h.eve }
 func (h *house) SetEvenings(on bool) error {
@@ -140,7 +141,10 @@ func TestQuilzoIsKeptWhereItIsAskedTo(t *testing.T) {
 		t.Fatal("the switch did nothing")
 	}
 	p.sees("It works when you ask it to, and each evening at 7.")
-	p.press("Take Quilzo off").sees("So you find Quilzo under Q")
+	const goes = "my list for putting files back and the connection to Cloudflare are deleted with it"
+	p.sees("what you made stays.").misses(goes)
+	h.clears = true // as where the Microsoft Store put it
+	p.go_("/sorter").sees(goes).press("Take Quilzo off").sees("So you find Quilzo under Q")
 	if h.eve || h.kept {
 		t.Error("something stayed")
 	}

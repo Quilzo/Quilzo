@@ -154,7 +154,7 @@ type webView struct {
 }
 
 // homeView is how the computer keeps Quilzo.
-type homeView struct{ Kept, Evenings bool }
+type homeView struct{ Kept, Evenings, Clears bool }
 
 type turnView struct {
 	turn
@@ -701,7 +701,7 @@ func (d *Desk) see(at string) *view {
 	v.Cleans = d.o.Shell != nil && d.o.Shell.Cleans()
 	// Windows' planner is slow to ask, so it is asked only where it is shown.
 	if last := len(d.talk.Turns) - 1; d.o.Home != nil && (at == "/sorter" || at == "/" && d.set.Auto && last >= 0 && slices.Contains([]string{"done", "back"}, d.talk.Turns[last].Card)) {
-		v.Home = &homeView{d.o.Home.Kept(), d.o.Home.Evenings()}
+		v.Home = &homeView{d.o.Home.Kept(), d.o.Home.Evenings(), d.o.Home.Clears()}
 	}
 	if at != "/" {
 		v.Note = d.told()
