@@ -852,6 +852,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// severities is the order severities are listed in: worst first,
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
+		// editable is whether a picture of a kind can be cut and turned here.
+		"editable": media.Editable,
 		// plural is a count with its noun: "1 advisory", "8 advisories".
 		"plural":   countOf,
 		"mendAt":   mendAt,

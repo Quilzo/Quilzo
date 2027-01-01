@@ -9,9 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"image"
-	"image/png"
-	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -76,23 +73,6 @@ func fills(t *testing.T, disk string, left int64) func() {
 	}
 	_ = f.Close()
 	return func() { _ = os.Remove(name) }
-}
-
-// noise is a picture that cannot be made smaller, as a photo cannot.
-func noise(t *testing.T, w, h int) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for i := range img.Pix {
-		img.Pix[i] = byte(rand.IntN(256))
-		if i%4 == 3 {
-			img.Pix[i] = 255
-		}
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
 }
 
 // On a disk with no room, and on one with a little, whatever somebody presses

@@ -68,7 +68,7 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	f, body, err := lib.Get(id)
 	if err != nil {
-		s.mediaRedirect(w, r, "", err.Error())
+		s.mediaRedirect(w, r, "", s.says(err.Error(), plainOr(err, notHereNow)))
 		return
 	}
 

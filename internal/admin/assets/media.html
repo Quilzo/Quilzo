@@ -102,7 +102,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <div id="mf-{{.ID}}" class="menu rowmenu" popover>
           {{/* Editing makes a copy and never touches this file, which is why it
                sits beside Delete without being one of the dangerous things. */}}
-          {{if eq (printf "%s" .Kind) "image"}}<a href="/media/edit?id={{.ID}}">Crop<span class="sr"> {{.Name}}</span></a>{{end}}
+          {{if and (eq (printf "%s" .Kind) "image") (or (not alone) (editable .Format))}}<a href="/media/edit?id={{.ID}}">{{if alone}}Cut or turn{{else}}Crop{{end}}<span class="sr"> {{.Name}}</span></a>{{end}}
           <a href="/media/file/{{.ID}}">Open</a>
           <button type="submit" form="mdel-{{.ID}}" class="menu-danger">Delete</button>
         </div>

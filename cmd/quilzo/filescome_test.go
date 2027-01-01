@@ -12,6 +12,8 @@ import (
 	"image/color"
 	"image/gif"
 	"image/jpeg"
+	"image/png"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -39,6 +41,23 @@ func fromAPhone(t *testing.T, w, h int) []byte {
 	tags := append([]byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00"), where...)
 	seg := binary.BigEndian.AppendUint16([]byte{0xFF, 0xE1}, uint16(len(tags)+2))
 	return append(append(append(bytes.Clone(b.Bytes()[:2]), seg...), tags...), b.Bytes()[2:]...)
+}
+
+// noise is a picture that cannot be made smaller, as a photo cannot.
+func noise(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = byte(rand.IntN(256))
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }
 
 // aHugePNG says that it is this large and holds next to nothing.
