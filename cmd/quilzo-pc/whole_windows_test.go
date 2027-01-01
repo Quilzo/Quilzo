@@ -958,8 +958,7 @@ func TestAFullDisk(tt *testing.T) {
 	})
 	t.picture("full-2")
 	empty()
-	// Nothing is lost. Who wrote the pages found no room either, so it asks.
-	t.hand(web, "-Tick", "-Name", "I read what is said above*")
+	// Nothing is lost, and the same press does it now.
 	t.hand(web, "-Button", "-Name", "Publish")
 	t.reads(web, "Open it")
 	t.picture("full-3")
