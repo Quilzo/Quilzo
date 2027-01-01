@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
@@ -189,6 +190,43 @@ func nothingPrivate(t *testing.T, fin *finishedSite, root, tpl string) {
 				t.Errorf("%s says %q", name, private)
 			}
 		}
+	}
+}
+
+// Somebody who tries their new app on their own computer writes to nobody and
+// takes no time from their calendar, and where a server serves it the same
+// form is as it always was.
+func TestOnItsOwnersComputerTheAppIsATrial(t *testing.T) {
+	root, tpl := siteStore(t)
+	builtAndInstalled(t, root, feature.SiteBrief{Kind: "business", Name: "Sample", Description: "A small place by the lake",
+		PagesOnly: true, Writes: true}, false)
+	publishNow(t, root)
+	design, err := loadDesign(tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contact := func() string {
+		run := testRun(t, root)
+		if run.box, err = deskBox(root); err != nil {
+			t.Fatal(err)
+		}
+		st, err := run.build(design, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		st.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/contact", nil))
+		return w.Body.String()
+	}
+	const tries, sends = "This is a trial on this computer. Nothing is kept.", `action="/form/contact"`
+	if page := contact(); strings.Contains(page, tries) || !strings.Contains(page, sends) {
+		t.Error("what a server serves is a trial")
+	}
+	if err := os.WriteFile(deskFile(root), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if page := contact(); !strings.Contains(page, tries) || strings.Contains(page, sends) || !strings.Contains(page, `data-box="form" data-name="contact"`) {
+		t.Error("on its owner's computer it is no trial")
 	}
 }
 

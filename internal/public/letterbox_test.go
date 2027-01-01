@@ -436,7 +436,8 @@ func TestThePrivacyPageIsTrueOfThisApp(t *testing.T) {
 // page; and where there is nothing, no sentence ends in the air.
 func TestHowToReachTheShop(t *testing.T) {
 	st := boxSite(t, map[string]any{"contact": map[string]any{"title": "Contact", "form": "contact", "sections": []any{
-		map[string]any{"features": map[string]any{"items": []any{map[string]any{"title": "Write", "href": "mailto:ana%40example.org?subject=Hi"}}}}}}})
+		map[string]any{"features": map[string]any{"items": []any{map[string]any{"title": "Call", "href": "tel:[[your telephone number]]"},
+			map[string]any{"title": "Write", "href": "mailto:ana%40example.org?subject=Hi"}}}}}}})
 	st.Letterbox.Shop, st.Letterbox.Phone, st.Letterbox.Email = "", "", ""
 	if how, _ := reached(st.reach()); how != "ana@example.org" || st.shop() != "Hart's Salon" {
 		t.Errorf("%s is reached at %q", st.shop(), how)
