@@ -44,7 +44,7 @@ func copyHooks(root, templates string) *admin.Copy {
 			said := func(outcome audit.Outcome, d map[string]string) {
 				record(root, sessionCaller(by).auditRecord("backup.download", "/", outcome, d))
 			}
-			m, err := backup.Write(w, k, srcs, "a copy of everything", time.Now())
+			m, err := backup.Write(w, k, srcs, "a copy of everything", time.Now(), sourcesAgain(root, templates, ""))
 			if err != nil {
 				said(audit.Failure, map[string]string{"error": clip(err.Error(), 200)})
 				return err
