@@ -39,6 +39,7 @@ import (
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -354,6 +355,8 @@ type Site struct {
 	// Letterbox is what takes the forms and bookings of such a site. Nil is
 	// a site that asks nobody for anything.
 	Letterbox *Letterbox
+	// making is what is worked out once while the files are made (ForFiles).
+	making *making
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
@@ -1266,6 +1269,9 @@ const defaultCSP = "default-src 'none'; img-src 'self' data:; " +
 // pages returns the live content and the tree that names each page's hash:
 // for a site of files alone, without what needs an answer (filesonly.go).
 func (st *Site) pages() (map[string]any, map[string]string, error) {
+	if m := st.making; m != nil && m.pages != nil {
+		return maps.Clone(m.pages), m.hashes, nil
+	}
 	pages, tree, err := st.published()
 	if err != nil || !st.FilesOnly {
 		return pages, tree, err
@@ -1284,6 +1290,9 @@ func (st *Site) pages() (map[string]any, map[string]string, error) {
 	}
 	for name, body := range out {
 		out[name], _ = privacy.Retold(body, was, now)
+	}
+	if st.making != nil {
+		st.making.pages, st.making.hashes = maps.Clone(out), tree
 	}
 	return out, tree, nil
 }

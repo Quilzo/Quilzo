@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/privacy"
@@ -215,6 +216,15 @@ var (
 	reBoxed    = lazyre.New(`<form\b[^>]* data-box="(form|book)"[^>]*>`)
 )
 
+// making is what every page asks for while the files are made, one after the
+// other, and what only reading all the pages tells. With a few hundred pages
+// that was more work than all the rest.
+type making struct {
+	pages  map[string]any
+	hashes map[string]string
+	reach  *business.Details
+}
+
 // Files is the site as files that need nothing to answer them, with the
 // rules a host of files is given beside them.
 type Files struct {
@@ -243,6 +253,8 @@ func (st *Site) ForFiles() (Files, error) {
 	if !st.FilesOnly {
 		return Files{}, fmt.Errorf("this site is not drawn as files alone")
 	}
+	st.making = &making{}
+	defer func() { st.making = nil }()
 	files, err := st.Bundle()
 	if err != nil {
 		return Files{}, err
