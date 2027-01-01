@@ -257,7 +257,9 @@ func TestAChangedLetterDoesNotOpen(t *testing.T) {
 		changed := map[string]About{}
 		for what, change := range map[string]func(*About){
 			"name": func(a *About) { a.Name += "x" }, "id": func(a *About) { a.ID = a.ID[1:] + "0" },
-			"kind":  func(a *About) { a.Kind = map[string]string{KindForm: KindOwn, KindBook: KindOwn, KindOwn: KindBook}[a.Kind] },
+			"kind": func(a *About) {
+				a.Kind = map[string]string{KindForm: KindOwn, KindBook: KindOwn, KindOwn: KindBook}[a.Kind]
+			},
 			"none":  func(a *About) { a.Kind = "" },
 			"lines": func(a *About) { a.Name += "\n" },
 		} {

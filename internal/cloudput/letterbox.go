@@ -4,9 +4,15 @@
 package cloudput
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"strings"
 )
 
 // The letterbox is the small program beside the pages that takes what people
@@ -25,23 +31,196 @@ type Box struct {
 	Main, Times string
 }
 
-var errNoBoxYet = errors.New("not made yet")
+// BoxSending is the step of putting it there, told to whoever waits.
+const BoxSending = "Sending the letterbox"
+
+const boxEnd = "-letterbox"
 
 // BoxName is what the letterbox of the pages called name is called.
-func BoxName(name string) string { return name + "-letterbox" }
+func BoxName(name string) string { return name + boxEnd }
+
+var (
+	errBoxLong = fmt.Errorf("that address is too long for web apps that people can write to: %d letters at most. Choose a shorter one", mostName)
+	errBoxName = errors.New("that is not the name of a letterbox")
+	errPlace   = errors.New("the letterbox was made to keep things in another part of the world, and that cannot be changed: " +
+		"it would begin empty there. Take your web app down first, and put it online anew")
+)
+
+// isBoxName refuses what is no letterbox's name, so that the pages are never
+// taken for it, and one that is too long, before anything is sent.
+func isBoxName(name string) error {
+	pages, ok := strings.CutSuffix(name, boxEnd)
+	switch {
+	case !ok:
+		return errBoxName
+	case len(pages) > mostName:
+		return errBoxLong
+	case !IsName(pages):
+		return errName
+	}
+	return nil
+}
+
+// said is a word the program is given by name. Cloudflare wants it also where
+// it is empty.
+type said struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// boxClass is the part of the program that keeps things, and boxChange the
+// one change ever made to how. Cloudflare goes back to no version from before
+// such a change, so there is never a second.
+const (
+	boxClass  = "Letterbox"
+	boxChange = "v1"
+)
+
+// metadata describes it to Cloudflare. change is the last change made to what
+// it keeps, "" for one that is new.
+func (b Box) metadata(change string) ([]byte, error) {
+	type migrations struct {
+		New   string                `json:"new_tag"`
+		Steps []map[string][]string `json:"steps"`
+	}
+	m := struct {
+		Main       string      `json:"main_module"`
+		Date       string      `json:"compatibility_date"`
+		Bindings   []any       `json:"bindings"`
+		Migrations *migrations `json:"migrations,omitempty"`
+		// They are on where nobody says so, and keep the addresses of whoever
+		// asks for a week.
+		Logs struct {
+			Enabled bool `json:"enabled"`
+		} `json:"observability"`
+		Tags []string `json:"tags"`
+	}{Main: "box.js", Date: "2026-12-01", Tags: []string{"quilzo", Tag(b.App)},
+		Bindings: []any{
+			binding{Type: "durable_object_namespace", Name: "BOX", Class: boxClass},
+			said{"plain_text", "APP", b.App},
+			said{"plain_text", "PC", base64.StdEncoding.EncodeToString(b.Sign)},
+			said{"plain_text", "PLACE", b.Place},
+		}}
+	if change == "" {
+		m.Migrations = &migrations{boxChange, steps([]Migration{{Tag: boxChange, Classes: []string{boxClass}}})}
+	}
+	return json.Marshal(m)
+}
 
 // PutBox puts it there, or a newer one in its place, and answers with its
-// address.
+// address. What it keeps stays. Anything of it may be done twice.
 func (c *Cloudflare) PutBox(ctx context.Context, b Box, say func(what string, done, of int64)) (at string, err error) {
-	return "", errNoBoxYet
+	if err := isBoxName(b.Name); err != nil {
+		return "", err
+	}
+	if b.Place != "" && b.Place != "eu" || len(b.Sign) != ed25519.PublicKeySize || b.Main == "" || b.Times == "" {
+		return "", errors.New("this is not a whole letterbox")
+	}
+	say(PagesAsking, 0, 0)
+	before, err := c.boxThere(ctx, b)
+	if err != nil {
+		return "", err
+	}
+	was := ""
+	if before != nil {
+		if was, err = steady(ctx, func() (string, error) { return c.Running(ctx, b.Account, b.Name) }); err != nil {
+			return "", err
+		}
+	}
+	where, err := c.AddressOf(ctx, b.Account, b.Name, "")
+	if err != nil {
+		return "", err
+	}
+	say(BoxSending, 0, 0)
+	if err := c.sendBox(ctx, b); err != nil {
+		return "", err
+	}
+	if before != nil {
+		// Until it is told to stop, the one before goes on answering, and it
+		// knows another key where this computer is a new one.
+		if _, err := steady(ctx, func() (struct{}, error) { return struct{}{}, c.AtOnce(ctx, b.Account, b.Name, was) }); err != nil {
+			return "", err
+		}
+	}
+	say(PagesOpening, 0, 0)
+	_, err = steady(ctx, func() (struct{}, error) { return struct{}{}, c.Open(ctx, b.Account, b.Name) })
+	return where.Site, err
 }
 
-// BoxThere says whether the app has one. ErrTaken is one of another app.
+// sendBox uploads it. Each try looks again at what is there: of one whose
+// answer was lost, the change to what it keeps may have been made, and
+// Cloudflare refuses to make it twice.
+func (c *Cloudflare) sendBox(ctx context.Context, b Box) error {
+	_, err := steady(ctx, func() (struct{}, error) {
+		it, err := c.find(ctx, b.Account, b.Name, b.App)
+		if err != nil {
+			return struct{}{}, err
+		}
+		change := ""
+		if it != nil {
+			change = it.Migration
+		}
+		meta, err := b.metadata(change)
+		if err != nil {
+			return struct{}{}, err
+		}
+		const kind = "application/javascript+module"
+		body, form, err := formOf(formPart{name: "metadata", kind: "application/json", body: meta},
+			formPart{name: "box.js", file: "box.js", kind: kind, body: []byte(b.Main)},
+			formPart{name: "times.js", file: "times.js", kind: kind, body: []byte(b.Times)})
+		if err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, c.ask(ctx, http.MethodPut, "/accounts/"+b.Account+"/workers/scripts/"+b.Name, bytes.NewReader(body), form, nil)
+	})
+	return err
+}
+
+// boxThere is the letterbox that is there already, and refuses one that keeps
+// its things in another place than b.
+func (c *Cloudflare) boxThere(ctx context.Context, b Box) (*Script, error) {
+	it, err := steady(ctx, func() (*Script, error) { return c.find(ctx, b.Account, b.Name, b.App) })
+	if err != nil || it == nil {
+		return nil, err
+	}
+	type settings struct{ Bindings []said }
+	got, err := steady(ctx, func() (got settings, err error) {
+		return got, c.ask(ctx, http.MethodGet, "/accounts/"+b.Account+"/workers/scripts/"+b.Name+"/settings", nil, "", &got)
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range got.Bindings {
+		if x.Name == "PLACE" && x.Text != b.Place {
+			return nil, errPlace
+		}
+	}
+	return it, nil
+}
+
+// BoxThere says whether the app has one. name is the letterbox's own, as in
+// Box. ErrTaken is one of another app.
 func (c *Cloudflare) BoxThere(ctx context.Context, account, name, app string) (bool, error) {
-	return false, errNoBoxYet
+	if err := isBoxName(name); err != nil {
+		return false, err
+	}
+	it, err := steady(ctx, func() (*Script, error) { return c.find(ctx, account, name, app) })
+	return it != nil && err == nil, err
 }
 
-// TakeBoxDown deletes it, and all it keeps.
+// TakeBoxDown closes it and deletes it, and all it keeps. name is the
+// letterbox's own, as in Box. One that is gone already is as good as deleted.
 func (c *Cloudflare) TakeBoxDown(ctx context.Context, account, name, app string) error {
-	return errNoBoxYet
+	there, err := c.BoxThere(ctx, account, name, app)
+	if err != nil || !there {
+		return err
+	}
+	if err := c.remove(ctx, account, name); err != nil {
+		return err
+	}
+	if there, err = c.BoxThere(ctx, account, name, app); err == nil && there {
+		return errStill
+	}
+	return err
 }
