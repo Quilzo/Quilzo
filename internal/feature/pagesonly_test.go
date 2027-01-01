@@ -85,3 +85,47 @@ func TestAModelsSiteOfPagesHasNoFormEither(t *testing.T) {
 		}
 	}
 }
+
+// Where the owner said that people should be able to write to them, the form is
+// there, and everything it says is true: who reads it, and that there is no
+// question box.
+func TestASiteOfPagesPeopleWriteTo(t *testing.T) {
+	promises := regexp.MustCompile(`(?i)question box|box below|ask a question|straight away|counted on the server|asks you for nothing`)
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		b := SiteBrief{Name: "Sample", Kind: k.Name, Description: "A small place by the lake", PagesOnly: true, Writes: true}
+		p, err := BuildSite(b, "dana", time.Now())
+		if err != nil {
+			t.Fatal(k.Name, err)
+		}
+		if len(p.Forms) == 0 || len(p.Chatbots) > 0 {
+			t.Errorf("%s: it has %d forms and %d question boxes", k.Name, len(p.Forms), len(p.Chatbots))
+		}
+		on := map[string]bool{}
+		for _, pg := range p.Pages {
+			body, _ := json.Marshal(pg.Body)
+			if at := promises.FindIndex(body); at != nil {
+				t.Errorf("%s: /%s says %q", k.Name, pg.Name, body[max(0, at[0]-60):min(len(body), at[1]+40)])
+			}
+			f, _ := pg.Body["form"].(string)
+			on[f] = true
+			if pg.Name == "contact" && !reachable(pg.Body) {
+				t.Errorf("%s: whoever has no script cannot get in touch", k.Name)
+			}
+			if pg.Name == "privacy" && !strings.Contains(string(body), "locked in your browser. Sample opens it on its own computer.") {
+				t.Errorf("%s: the privacy page says %s", k.Name, body)
+			}
+		}
+		for _, f := range p.Forms {
+			if !on[f.Name] {
+				t.Errorf("%s: no page shows the form %s", k.Name, f.Name)
+			}
+		}
+		ask, err := SiteRequest(b, p)
+		if err != nil || !strings.Contains(ask, "Its forms work there") || strings.Contains(ask, "Give it no form,") {
+			t.Errorf("%s: a model is not told that forms work: %v", k.Name, err)
+		}
+	}
+}

@@ -70,6 +70,9 @@ type siteOpts struct {
 	Commit string
 	// FilesOnly is a site made to be put online as files (finishedsite.go).
 	FilesOnly bool
+	// Box is where what people send goes: the letterbox beside those files, or
+	// the trial on the owner's own computer (site.go). Nil has neither.
+	Box *public.Letterbox
 	// Note receives the diagnostics a person watching a server start wants to
 	// see. Nil for callers that are not starting a server.
 	Note func(format string, a ...any)
@@ -644,13 +647,20 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		len(locales.Locales) > 1 {
 		st.Locales = locales
 	}
+	st.Letterbox = opt.Box
 	if opt.FilesOnly {
-		// Nothing answers there, so nothing that would is offered.
+		// Nothing answers there, so nothing that would is offered, but for
+		// what the letterbox takes and what a browser can do by itself.
 		st.FilesOnly = true
 		st.OfflineForms = false
-		st.Members, st.Boards, st.MemberData, st.Newsletter, st.Bookings = nil, nil, nil, nil, nil
-		st.Push, st.Share, st.Signals, st.Assistants = nil, nil, nil, nil
+		st.Members, st.Boards, st.MemberData, st.Newsletter = nil, nil, nil, nil
+		st.Push, st.Share, st.Signals = nil, nil, nil
 		st.AgentCard = nil
+		if opt.Box == nil {
+			st.Bookings, st.Assistants = nil, nil
+		} else {
+			st.Assistants = st.Assistants.Quoting()
+		}
 	}
 	return st, nil
 }

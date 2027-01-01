@@ -280,6 +280,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Assistants":  door,
 		"Personalise": unset, "Experiments": unset, "Shield": unset, "IndexLive": unset,
 		"RedirectsAt": unset, "IndexNowKey": unset, "LastChanged": unset,
+		"Letterbox": "set by serving on the owner's own computer, and for the finished copy",
 		"FilesOnly": "set for the finished copy that goes online, which has nothing to try",
 	}
 	// Within what is swapped, what each part is.

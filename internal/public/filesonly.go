@@ -16,11 +16,15 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/seo"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // A site that goes online as files alone (Site.FilesOnly).
@@ -34,15 +38,9 @@ import (
 // What a server did that files can do as well is done with files: the pages
 // after the first of a long list, the calendar of an event, the search.
 
-// needsAnswer are the sections that need something to answer them, and what
-// the owner calls them.
-var needsAnswer = map[string]string{
-	"comments": "comments", "newsletter": "the newsletter sign-up",
-	"booking": "bookings", "app_data": "what people keep in the app",
-}
-
 // withoutAnswers is a page without what needs an answer, and what was left
-// out of it. A page that has none comes back as it was.
+// out of it. A page that has none comes back as it was. What the letterbox
+// answers, where there is one, stays (online).
 func (st *Site) withoutAnswers(body any) (any, []string) {
 	page, ok := body.(map[string]any)
 	if !ok {
@@ -55,9 +53,9 @@ func (st *Site) withoutAnswers(body any) (any, []string) {
 	for _, s := range sections {
 		sec, _ := s.(map[string]any)
 		why := ""
-		for kind, called := range needsAnswer {
-			if sec[kind] != nil {
-				why = called
+		for kind, part := range online {
+			if part.section && sec[kind] != nil && !(st.takes(kind) && st.canBook(s)) {
+				why = part.called
 				reach = reach || kind == "booking"
 			}
 		}
@@ -73,14 +71,22 @@ func (st *Site) withoutAnswers(body any) (any, []string) {
 		keep = append(keep, s)
 	}
 	form, _ := page["form"].(string)
-	if strings.TrimSpace(form) != "" {
-		out, reach = append(out, "the form"), true
+	form = strings.TrimSpace(form)
+	stays := st.takes("form") && st.openForm(form) != nil
+	if form != "" && !stays {
+		called := online["form"].called
+		if st.takes("form") {
+			called += ", which is closed"
+		}
+		out, reach = append(out, called), true
 	}
 	if len(out) == 0 {
 		return body, nil
 	}
 	page = maps.Clone(page)
-	delete(page, "form")
+	if !stays {
+		delete(page, "form")
+	}
 	if d, ok := st.business(); reach && ok && (d.Phone != "" || d.Email != "") && !shows(page, "business") {
 		keep = append(keep, map[string]any{"business": map[string]any{"title": "Get in touch"}})
 	}
@@ -103,10 +109,14 @@ func (st *Site) LeftOut() ([]Left, error) {
 	var out []Left
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		_, what := st.withoutAnswers(pages[name])
+		what = append(what, st.leftScripts(name, pages[name])...)
 		slices.Sort(what)
 		for _, w := range slices.Compact(what) {
 			out = append(out, Left{Page: name, What: w})
 		}
+	}
+	for _, w := range st.leftChatbots() {
+		out = append(out, Left{Page: st.indexName(), What: w})
 	}
 	members, err := st.membersOnlyPages()
 	if err != nil {
@@ -118,12 +128,91 @@ func (st *Site) LeftOut() ([]Left, error) {
 	return out, nil
 }
 
+// leftScripts are the scripts of the site's own people that run on a page here
+// and not online, where a letterbox takes what is written there: one that
+// waits for a visitor to agree, because nobody asks them, and one on the page
+// itself that loads from or talks to somebody else, who would read what people
+// write before it is locked.
+func (st *Site) leftScripts(name string, body any) []string {
+	if st.Letterbox == nil {
+		return nil
+	}
+	run, guarded := st.runnableScripts(), st.guarded(body)
+	all := consent{chosen: true, granted: map[string]bool{}}
+	for _, k := range site.Consents {
+		all.granted[k] = true
+	}
+	onPage, boxed := pageScriptsFor(name, body, run, all, guarded)
+	stays, framed := pageScriptsFor(name, body, run, consent{static: true}, guarded)
+	stays = append(st.aloneOnly(stays), framed...)
+	var out []string
+	for _, s := range append(onPage, boxed...) {
+		if slices.ContainsFunc(stays, func(k namedScript) bool { return k.Name == s.Name }) {
+			continue
+		}
+		why := "which talks to somebody else's address"
+		if s.Consent != site.Necessary {
+			why = "which asks people first"
+		}
+		out = append(out, "the script “"+s.Name+"”, "+why)
+	}
+	return out
+}
+
+// aloneOnly are the scripts on a page that reach nobody else's address, where
+// the page writes to a letterbox.
+func (st *Site) aloneOnly(onPage []namedScript) []namedScript {
+	if !st.FilesOnly || st.Letterbox == nil {
+		return onPage
+	}
+	return slices.DeleteFunc(onPage, func(s namedScript) bool { return len(s.Connects) > 0 || len(s.LoadOrigins()) > 0 })
+}
+
+// Dated are the pages that change with the date though nobody changes them: a
+// list of what is to come, and a page with a day it begins or ends on.
+func (st *Site) Dated() ([]string, error) {
+	live := st.served()
+	if live == "" {
+		return nil, nil
+	}
+	set, err := st.decoded(live)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(set.bodies)) {
+		if set.hidden[name] || set.members[name] {
+			continue
+		}
+		timed := set.window[name].Starts.After(now) || set.window[name].Expires.After(now)
+		names := st.readsListings(set.bodies[name])
+		if d, ok := render.DetailOf(set.bodies[name]); ok {
+			names = append(names, d.Listing)
+		}
+		if st.Listings != nil && st.Listings.Set != nil {
+			for _, n := range names {
+				l, ok := st.Listings.Set.Get(n)
+				timed = timed || ok && l.Timed()
+			}
+		}
+		if timed {
+			out = append(out, st.pagePath(name))
+		}
+	}
+	return out, nil
+}
+
 // noSuchPage is an address no page has, for the page that says so.
 const noSuchPage = "/.nothing-here"
 
 var (
 	reMorePages = lazyre.New(`href="(/[^"?#]*)\?page=([0-9]{1,5})"`)
 	reOneEvent  = lazyre.New(`href="/events\.ics\?event=([^"&]+)"`)
+	// The style of a form whose questions wait for an answer, and that of the
+	// chatbot's button. Each is asked for by the pages that need it.
+	reOwnStyle = lazyre.New(`href="(/form/[a-z0-9_]+\.css|/agent\.css)"`)
+	reBoxed    = lazyre.New(`<form\b[^>]* data-box="(form|book)"[^>]*>`)
 )
 
 // Files is the site as files that need nothing to answer them, with the
@@ -133,7 +222,20 @@ type Files struct {
 	// Headers and Redirects are in the form Cloudflare and others read, as
 	// _headers and _redirects.
 	Headers, Redirects string
+	// Forms and Services are what of them writes to the letterbox, Codes the
+	// printed codes that lead to a page, and Leads every address that is no
+	// file and is sent on.
+	Forms, Services []Boxed
+	Codes, Leads    []string
+	// Unreachable is that no page with one of them can say how else to reach
+	// who reads it, and Untold what no page says of what happens to it.
+	Unreachable bool
+	Untold      []string
 }
+
+// Boxed is a form or a service by its name, and the first page it is on. Ver
+// is which version of the form.
+type Boxed struct{ Name, Ver, At string }
 
 // ForFiles makes them. The pictures and the fonts are the caller's, as they
 // are for Bundle.
@@ -182,6 +284,11 @@ func (st *Site) ForFiles() (Files, error) {
 			fetch("/events.ics?event="+url.QueryEscape(id), "events/"+id+".ics")
 			return `href="/events/` + id + `.ics"`
 		})
+		if st.Letterbox != nil {
+			for _, m := range reOwnStyle.FindAllStringSubmatch(text, -1) {
+				fetch(m[1], m[1][1:])
+			}
+		}
 		if bad != nil {
 			return Files{}, bad
 		}
@@ -192,7 +299,43 @@ func (st *Site) ForFiles() (Files, error) {
 		return Files{}, fmt.Errorf("the page for a wrong address could not be made: %d, %v", status, err)
 	}
 	files["404.html"] = missing
-	return Files{Files: files, Headers: st.fileHeaders(handler), Redirects: st.fileRedirects(files)}, nil
+	out := Files{Files: files, Headers: st.fileHeaders(handler)}
+	st.fileRedirects(&out)
+	out.boxes()
+	if len(out.Forms)+len(out.Services) > 0 {
+		how, _ := reached(st.reach())
+		out.Unreachable = how == ""
+		pages, _, err := st.pages()
+		if err != nil {
+			return Files{}, err
+		}
+		if says := st.privacyNow(pages); !privacy.Said(pages) {
+			out.Untold = says
+		}
+	}
+	return out, nil
+}
+
+// boxes reads in the pages themselves what of them writes to the letterbox, so
+// that it takes what somebody can send and nothing else.
+func (f *Files) boxes() {
+	seen := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(f.Files)) {
+		if !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		for _, tag := range reBoxed.FindAllString(string(f.Files[name]), -1) {
+			attrs := tagAttrs(tag)
+			b, to := Boxed{Name: attrs["data-name"], Ver: attrs["data-ver"], At: "/" + strings.TrimSuffix(strings.TrimSuffix(name, "index.html"), "/")}, &f.Forms
+			if attrs["data-box"] == "book" {
+				b.Name, to = attrs["data-service"], &f.Services
+			}
+			if key := attrs["data-box"] + " " + b.Name; b.Name != "" && !seen[key] {
+				seen[key] = true
+				*to = append(*to, b)
+			}
+		}
+	}
 }
 
 func plainName(s string) bool {
@@ -228,27 +371,43 @@ func (st *Site) fileHeaders(h http.Handler) string {
 	// Named by what is in them, so they never change.
 	b.WriteString("/media/*\n  Cache-Control: public, max-age=31536000, immutable\n")
 	b.WriteString("/ask/*\n  X-Robots-Tag: noindex\n")
+	if st.Letterbox != nil {
+		// Kept on a device, it would say that there is internet where there
+		// is none.
+		b.WriteString(herePath + "\n  Cache-Control: no-store\n")
+	}
 	return b.String()
 }
 
-// fileRedirects are the moved addresses. A host of files gives out a file
-// before it looks at them, so one that has a file is not written.
-func (st *Site) fileRedirects(files map[string][]byte) string {
+// fileRedirects are the moved addresses and the printed codes. A host of files
+// gives out a file before it looks at them, so one that has a file is not
+// written.
+func (st *Site) fileRedirects(f *Files) {
 	m := st.Redirects
 	if st.RedirectsAt != nil {
 		m = st.RedirectsAt()
 	}
-	if m == nil {
-		return ""
-	}
 	var b strings.Builder
-	for _, r := range m.Redirects {
-		if !oneWord(r.From) || !oneWord(r.To) || strings.ContainsAny(r.From, "*:") || files[strings.Trim(r.From, "/")+"/index.html"] != nil {
-			continue
+	line := func(from, to string, status int) bool {
+		if !oneWord(from) || !oneWord(to) || strings.ContainsAny(from, "*:") || f.Files[strings.Trim(from, "/")+"/index.html"] != nil {
+			return false
 		}
-		fmt.Fprintf(&b, "%s %s %d\n", r.From, r.To, r.Status())
+		fmt.Fprintf(&b, "%s %s %d\n", from, to, status)
+		f.Leads = append(f.Leads, from)
+		return true
 	}
-	return b.String()
+	if m != nil {
+		for _, r := range m.Redirects {
+			line(r.From, r.To, r.Status())
+		}
+	}
+	for _, l := range st.codes() {
+		// Not for good: the owner may lead it elsewhere next month.
+		if line(golink.Path+l.Name, l.To, http.StatusFound) {
+			f.Codes = append(f.Codes, l.Name)
+		}
+	}
+	f.Redirects = b.String()
 }
 
 func oneWord(s string) bool {
@@ -281,6 +440,10 @@ func (st *Site) fileRoutes(pages map[string]any, src render.Sources) ([]route, e
 	}
 	if _, ok := pages[searchPageName]; ok {
 		out = append(out, route{path: findPath, file: strings.TrimPrefix(findPath, "/"), required: true})
+	}
+	if st.Letterbox != nil {
+		out = append(out, route{path: herePath, file: herePath[1:], required: true},
+			route{path: BookingPath, file: bookingPage + "/index.html", required: true})
 	}
 	return out, nil
 }

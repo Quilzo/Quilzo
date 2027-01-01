@@ -261,7 +261,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 		name = "Your site"
 	}
 	start, err := feature.BuildSite(feature.SiteBrief{Description: b.Description, Name: name, Kind: b.Kind,
-		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme, InPlaceOf: b.InPlaceOf, PagesOnly: b.PagesOnly}, caller.Name, time.Now())
+		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme, InPlaceOf: b.InPlaceOf, PagesOnly: b.PagesOnly, Writes: b.Writes}, caller.Name, time.Now())
 	if err != nil {
 		if b.Name == "" && why != "" {
 			// In the words of whoever is asked for it. Which model was looked
