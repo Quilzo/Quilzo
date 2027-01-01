@@ -738,6 +738,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 	t.press(web, "Start")
 	t.reads(web, "What is it called?")
 	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.hand(web, "-Name", "Yes*", "-Pick") // people can write to them here
 	t.picture("real-2")
 	start = time.Now()
 	t.press(web, "Make it")
@@ -770,6 +771,35 @@ func TestWithTheStudioItself(tt *testing.T) {
 	web = t.other(w, 10*time.Second)
 	t.reads(web, "Look at it and change it")
 	t.picture("real-6")
+	t.Log("— commands are let in with one press, and stopped with another")
+	typed := func(want int, says string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(built, studioExe), append([]string{"--root", filepath.Join(work, ".quilzo")}, args...)...)
+		if out, _ := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != want || !strings.Contains(string(out), says) {
+			t.Errorf("quilzo %s ends with %d and says %.400q", strings.Join(args, " "), cmd.ProcessState.ExitCode(), out)
+		}
+	}
+	const lets, stops = "Let commands and Claude work here", "Let them work here no more"
+	typed(3, lets, "online", "status")
+	t.until("the settings are there", 40*time.Second, func() bool {
+		if strings.Contains(t.hand(web, "-Read"), lets) {
+			return true
+		}
+		t.hand(web, "-Last", "-Name", "Settings")
+		return false
+	})
+	t.press(web, lets)
+	t.reads(web, stops)
+	t.picture("real-7")
+	typed(0, "online", "online", "status")
+	typed(0, "", "--json", "next")
+	typed(3, "is more than commands and Claude may do here", "publish")
+	t.press(web, stops)
+	t.reads(web, lets)
+	typed(3, lets, "online", "status")
+	if _, err := os.Stat(filepath.Join(person, ".quilzo", "token")); err == nil {
+		t.Error("the key stays")
+	}
 	for _, o := range windowsOf(w.pid) {
 		t.shut(o)
 	}
@@ -915,6 +945,7 @@ func TestAFullDisk(tt *testing.T) {
 	t.press(web, "Start")
 	t.reads(web, "What is it called?")
 	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
+	t.hand(web, "-Name", "Yes*", "-Pick") // people can write to them here
 	t.press(web, "Make it")
 	t.reads(web, "Look at it and change it") // it takes little
 	t.press(web, "Publish it on this computer")
@@ -923,7 +954,7 @@ func TestAFullDisk(tt *testing.T) {
 	t.hand(web, "-Button", "-Name", "Publish")
 	t.until("the studio says it as well", 30*time.Second, func() bool {
 		s := t.hand(web, "-Read")
-		return strings.Contains(s, "There is not enough space on the disk.") || strings.Contains(s, "no room left")
+		return strings.Contains(s, "The disk of this computer is full") || strings.Contains(s, "no room left")
 	})
 	t.picture("full-2")
 	empty()

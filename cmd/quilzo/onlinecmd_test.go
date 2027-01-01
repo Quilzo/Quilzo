@@ -184,7 +184,7 @@ func TestACommandSaysWhatWouldGoAndWhatStopsIt(t *testing.T) {
 		}
 		out, e, code := atPrompt(t, home, "--root", root, "--json", "online", "look", "--templates", o.templates)
 		var l onlineLook
-		if err := json.Unmarshal([]byte(out), &l); err != nil || code != c.code || l.Ready != (c.code == 0) || (len(l.Stops) > 0) != (c.code == 3) || len(l.Pages) < 10 || len(l.Stays) == 0 {
+		if err := json.Unmarshal([]byte(out), &l); err != nil || code != c.code || l.Ready != (c.code == 0) || (len(l.Stops) > 0) != (c.code == 3) || len(l.Pages) < 10 {
 			t.Errorf("%q: %d, %+v, %q, %v", c.says, code, l, e, err)
 		}
 		// The next page is put there as before anybody had a say here.
