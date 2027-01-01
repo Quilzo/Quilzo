@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -112,10 +112,10 @@ func (s *Server) goBack(w http.ResponseWriter, r *http.Request, p principal, tar
 }
 
 // ownPage is the address of a page of the web app itself, as a button has it.
-var ownPage = regexp.MustCompile(`^/([\p{L}\p{N}][\p{L}\p{N}_-]*)/?(?:[?#].*)?$`)
+var ownPage = lazyre.New(`^/([\p{L}\p{N}][\p{L}\p{N}_-]*)/?(?:[?#].*)?$`)
 
 // inWords is a link in the middle of a text: [our prices](/prices).
-var inWords = regexp.MustCompile(`\[([^\]\n]{1,200})\]\(([^)\s]+)\)`)
+var inWords = lazyre.New(`\[([^\]\n]{1,200})\]\(([^)\s]+)\)`)
 
 // deadEnd is a button or a link that leads to a page that was taken away.
 type deadEnd struct{ Words, Page, To string }
