@@ -163,7 +163,7 @@ Open **Change it by hand**.
 
 **Colours and look** shows your own first page in every look there is. Press a colour, thin or
 thick letters, or a look, and your whole web app has it. **Undo** takes it back.
-**Menus** has the row of links that people press to go from page to page.
+**Links at the top** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
 our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A

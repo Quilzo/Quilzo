@@ -228,7 +228,9 @@ try {
   where = "with the keyboard"; await go(ready.studio + "/build");
   await focusOn("Make something else instead"); await enter(); await sleep(150);
   await focusOn("A business"); let n = loads; await enter(); await settled(n);
-  await type("Second Try"); await focusOn("Yes"); await key("ArrowDown", "ArrowDown", 40); await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
+  await type("Second Try");
+  if (await js("!!document.querySelector('main input[type=radio][name=write]')")) { await focusOn("Yes"); await key(" ", "Space", 32, " "); }
+  await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);
   await focusOn("Publish it on this computer"); n = loads; await enter(); await settled(n);
   await focusOn("Publish"); n = loads; await enter(); await settled(n);
