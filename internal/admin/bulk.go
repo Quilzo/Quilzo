@@ -341,7 +341,7 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	})
 	gone, them := countOf(len(names), "page is", "pages are"), "them"
 	if len(names) == 1 {
-		gone, them = "“"+wordsOf(names[0])+"” is", "it"
+		gone, them = "“"+calledIn(pages, names[0])+"” is", "it"
 	}
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+

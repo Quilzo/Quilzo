@@ -16,6 +16,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -1031,11 +1032,12 @@ func commandLine() {
 	}
 	// Before anything asks about the store, since this decides which one.
 	if !rootSaid && !isStore(root) && aboutAStore(cmd, cmdArgs) {
-		if theirs, templates, ok := personsStore(); ok {
-			root, templatesAt = theirs, templates
+		if theirs, ok := personsStore(); ok {
+			root = theirs
 		}
 	}
-	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
+	designBeside(root)
+	invoked.cmd, invoked.args, invoked.root, invoked.rootSaid = cmd, cmdArgs, root, rootSaid
 	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
 		err := noneYet(rootSaid, besideWindow(), root)
 		if err == nil {
@@ -1112,11 +1114,7 @@ func commandLine() {
 	// the one added next year. Help is answered wherever it is asked, and a
 	// command nobody has is said to be that, below.
 	if _, known := lookupNeed(cmd, cmdArgs); known && !asked && !runsWithoutAStore(cmd, cmdArgs) {
-		err := noneYet(rootSaid, besideWindow(), root)
-		if err == nil {
-			err = needStore(root)
-		}
-		if err != nil {
+		if err := needStore(root); err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1598,6 +1596,9 @@ func needStore(root string) error {
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the store at %s cannot be looked into: %w", root, err)
+	}
+	if err := noneYet(invoked.rootSaid, besideWindow(), root); err != nil {
+		return err
 	}
 	return fmt.Errorf("%w at %s; quilzo --root %s init makes one", errNoStore, root, root)
 }
@@ -3072,7 +3073,7 @@ func writeRendered(out *os.File, html string) {
 }
 
 func cmdAudit(args []string) error {
-	dir := "templates"
+	dir := cmp.Or(templatesAt, "templates")
 	pos, err := positionals(args, 1)
 	if err != nil {
 		return err

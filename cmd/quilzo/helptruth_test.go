@@ -488,6 +488,9 @@ var notCommands = map[string]bool{
 	"handoff": true,
 	// The comment at the top of the service worker the public site serves.
 	"service": true,
+	// What a letter is locked for and what this computer signs, in front of
+	// the rest (internal/letterbox).
+	"letter": true, "pc": true,
 }
 
 // helpText returns the usage string as the program prints it.

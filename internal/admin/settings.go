@@ -14,6 +14,9 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/ical"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Configuration in the admin.
@@ -175,6 +178,25 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Desk != nil {
+		// On one line, as a page prints it. With no name at all every page
+		// was headed "quilzo site", and the screen said that it was saved.
+		value = strings.Join(strings.Fields(plaintext.Clean(value)), " ")
+		if key == "site.name" && (value == "" || len([]rune(value)) > feature.MaxSiteName) {
+			s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters. People see it at the top of every page.", feature.MaxSiteName))
+			return
+		}
+	}
+
+	if s.Desk != nil && key == "site.timezone" {
+		// A city as people write it. They were told to choose from a list,
+		// and there was none.
+		if value = ical.ClockOf(value); value == "" {
+			s.settingsProblem(w, r, "No clock is called that. Write a large city near you, such as Kathmandu or London, or choose one from the list.")
+			return
+		}
+	}
+
 	cfg, err := s.Settings.Load()
 	if err != nil {
 		s.settingsProblem(w, r, err.Error())
@@ -220,11 +242,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.Desk != nil {
-			said := strings.TrimPrefix(err.Error(), key+": ")
-			if key == "site.timezone" {
-				said = "There is no clock of that name. Write the first letters of your city, and choose from the list."
-			}
-			s.settingsProblem(w, r, said)
+			s.settingsProblem(w, r, strings.TrimPrefix(err.Error(), key+": "))
 			return
 		}
 		s.settingsProblem(w, r, err.Error())

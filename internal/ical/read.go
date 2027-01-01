@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -438,6 +440,59 @@ func (z *zones) zone(id string) *time.Location {
 // Zone is the location of a zone's name, as the world or as Windows writes
 // it, and nil for one that is neither.
 func Zone(id string) *time.Location { return lookupZone(id) }
+
+// Clocks are the zones with a clock of their own, by a city in each and in
+// order, for a list to choose from.
+func Clocks() []string {
+	return slices.DeleteFunc(slices.Compact(slices.Sorted(maps.Values(windowsZones))), func(name string) bool {
+		return strings.HasPrefix(name, "Etc/") // a number of hours, and no place
+	})
+}
+
+// regions are the parts of the world a zone's name begins with.
+var regions = []string{"Asia", "Europe", "America", "Africa", "Australia", "Pacific", "Atlantic", "Indian"}
+
+// ClockOf is the zone somebody means who writes a city or a country as they
+// would: "kathmandu", "Nepal", "new york", "asia/kathmandu". "" is none.
+func ClockOf(said string) string {
+	if said = strings.Join(strings.Fields(said), " "); said == "" {
+		return ""
+	}
+	if loc := lookupZone(said); loc != nil {
+		return loc.String()
+	}
+	low := strings.ToLower(strings.ReplaceAll(said, " ", "_"))
+	for _, name := range Clocks() {
+		if at := strings.ToLower(name); at == low || strings.HasSuffix(at, "/"+low) {
+			return name
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(windowsZones)) {
+		if strings.EqualFold(name, said+" Standard Time") {
+			return windowsZones[name]
+		}
+	}
+	region, city, whole := strings.Cut(low, "/")
+	if !whole {
+		region, city = "", low
+	}
+	// As the zones are written: New_York, Port_of_Spain, Sao_Paulo.
+	words := strings.Split(city, "_")
+	for i, w := range words {
+		if w != "" && w != "of" && w != "es" {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	for _, r := range regions {
+		if whole && !strings.EqualFold(r, region) {
+			continue
+		}
+		if loc, err := time.LoadLocation(r + "/" + strings.Join(words, "_")); err == nil {
+			return loc.String()
+		}
+	}
+	return ""
+}
 
 func lookupZone(id string) *time.Location {
 	if id == "" {

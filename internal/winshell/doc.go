@@ -39,11 +39,11 @@ type Notice struct {
 	Button string
 }
 
-// Daily is a program started once a day, or again and again. Once a day lasts
-// until it has not been asked for again in sixty days. Windows forgets it then by itself: a program can be
-// taken off a PC in ways that never tell it, as the Microsoft Store does, and
-// nobody should have a task for ever that starts what is no longer there. So
-// a program that is started asks again.
+// Daily is a program started once a day, or again and again, until it has not
+// been asked for again in sixty days. Windows forgets it then by itself: a
+// program can be taken off a PC in ways that never tell it, as the Microsoft
+// Store does, and nobody should have a task for ever that starts what is no
+// longer there. So a program that is started asks again.
 type Daily struct {
 	Name, About  string
 	Exe, Args    string
@@ -93,6 +93,17 @@ func (n Notice) xml() string {
 // again. Somebody away for a long holiday still finds it when they are back.
 const dailyDays = 60
 
+// onClock is how Windows' planner writes a time.
+const onClock = "2006-01-02T15:04:05"
+
+// ends reads from a task as Windows gives it back when it is over.
+func ends(task string) time.Time {
+	_, after, _ := strings.Cut(task, "<EndBoundary>")
+	end, _, _ := strings.Cut(after, "<")
+	t, _ := time.ParseInLocation(onClock, strings.TrimSpace(end), time.Local)
+	return t
+}
+
 // xml is the task as Windows' own planner takes it: as the person and with
 // no more rights than they have, only while they are signed in, never waking
 // the computer, on battery too, and one at a time. Once a day is made up for
@@ -100,34 +111,29 @@ const dailyDays = 60
 // What comes again and again is not made up for, since the next one is near,
 // needs the internet, and is ended before the one after it.
 //
-// Once a day begins at the next such time and not at today's when that is over,
-// which Windows would take for one it missed. Without a zone the times are
-// those on the person's clock, in summer and in winter.
+// It begins at the next such time and not at today's when that is over, which
+// Windows would take for one it missed. Without a zone the times are those
+// on the person's clock, in summer and in winter.
 func (d Daily) xml(from time.Time) string {
-	const clock = "2006-01-02T15:04:05"
 	at := time.Date(from.Year(), from.Month(), from.Day(), d.Hour, d.Minute, 0, 0, time.UTC)
-	every, late, online, most := int(d.Every/time.Minute), true, false, 30
-	when, over := "", ""
-	if every > 0 {
-		when = fmt.Sprintf("<TimeTrigger><Repetition><Interval>PT%dM</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>%s</StartBoundary><Enabled>true</Enabled></TimeTrigger>",
-			every, at.Format(clock))
+	if h, m, _ := from.Clock(); h > d.Hour || h == d.Hour && m >= d.Minute {
+		at = at.AddDate(0, 0, 1)
+	}
+	start := "<StartBoundary>" + at.Format(onClock) + "</StartBoundary><EndBoundary>" + at.AddDate(0, 0, dailyDays).Format(onClock) + "</EndBoundary><Enabled>true</Enabled>"
+	when := "<CalendarTrigger>" + start + "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>"
+	late, online, most := true, false, 30
+	if every := int(d.Every / time.Minute); every > 0 {
+		when = fmt.Sprintf("<TimeTrigger><Repetition><Interval>PT%dM</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>%s</TimeTrigger>", every, start)
 		late, online, most = false, true, max(1, every-1)
-	} else {
-		if h, m, _ := from.Clock(); h > d.Hour || h == d.Hour && m >= d.Minute {
-			at = at.AddDate(0, 0, 1)
-		}
-		when = fmt.Sprintf("<CalendarTrigger><StartBoundary>%s</StartBoundary><EndBoundary>%s</EndBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>",
-			at.Format(clock), at.AddDate(0, 0, dailyDays).Format(clock))
-		over = "<DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter>"
 	}
 	return fmt.Sprintf(`<?xml version="1.0"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Description>%s</Description></RegistrationInfo>
 <Triggers>%s</Triggers>
 <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-<Settings>%s<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>%t</StartWhenAvailable><RunOnlyIfNetworkAvailable>%t</RunOnlyIfNetworkAvailable><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT%dM</ExecutionTimeLimit><Priority>7</Priority></Settings>
+<Settings><DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>%t</StartWhenAvailable><RunOnlyIfNetworkAvailable>%t</RunOnlyIfNetworkAvailable><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT%dM</ExecutionTimeLimit><Priority>7</Priority></Settings>
 <Actions Context="Author"><Exec><Command>%s</Command><Arguments>%s</Arguments></Exec></Actions>
-</Task>`, esc(d.About), when, over, late, online, most, esc(d.Exe), esc(d.Args))
+</Task>`, esc(d.About), when, late, online, most, esc(d.Exe), esc(d.Args))
 }
 
 // fileName is a name Windows takes for a file.

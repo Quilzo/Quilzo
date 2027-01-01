@@ -81,7 +81,7 @@ const (
 	propSet, propCommit                                                = 6, 7
 	planFolder, planConnect                                            = 7, 10
 	folderTask, folderDelete, folderRegister                           = 13, 15, 16
-	taskRun                                                            = 12
+	taskRun, taskXML                                                   = 12, 20
 	xmlLoad                                                            = 6
 	toastsWithID                                                       = 7
 	toastNew                                                           = 6
@@ -275,6 +275,21 @@ func task(name string, do func(*wincom.Object) error) error {
 
 // IsEach says whether a program is started every day.
 func IsEach(name string) bool { return task(name, func(*wincom.Object) error { return nil }) == nil }
+
+// Until says whether a program is started by the planner, and how long yet
+// without being asked for again.
+func Until(name string) (end time.Time, there bool) {
+	err := task(name, func(t *wincom.Object) error {
+		var text *uint16
+		if err := t.Call(taskXML, uintptr(unsafe.Pointer(&text))); err != nil {
+			return err
+		}
+		defer func() { _, _, _ = sysFreeString.Call(uintptr(unsafe.Pointer(text))) }()
+		end = ends(wincom.FromWide(text))
+		return nil
+	})
+	return end, err == nil
+}
 
 // Now starts a planned program at once, as its time would.
 func Now(name string) error {

@@ -36,8 +36,9 @@ type looks struct {
 
 	at    sync.Mutex // held during a look
 	mu    sync.Mutex
-	asked bool // the planner was asked, and has an entry:
+	asked bool // the planner was asked, and has an entry, which ends soon:
 	has   bool
+	ends  bool
 }
 
 // plan has Windows start a look while Quilzo is closed from the day something
@@ -53,25 +54,23 @@ func (l *looks) plan() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.asked {
-		l.asked, l.has = true, l.h.looking()
+		l.asked = true
+		l.has, l.ends = l.h.looking()
 	}
-	if want != l.has {
+	if want != l.has || want && l.ends {
 		l.asked = l.h.setLooking(want) == nil // or the planner is asked again
-		l.has = want
+		l.has, l.ends = want, false
 	}
 }
 
 // closed is a look started by Windows' planner. A Quilzo that is open is
 // asked instead.
 func (l *looks) closed() {
+	l.plan() // so that it goes on, or is not started for nothing again
 	if window.Ask(toLook) || !window.First("look") {
 		return
 	}
-	if c, known := wantsLook(l.root); !known || !c.Online || c.Quiet {
-		l.plan() // it was started for nothing, and is not again
-		return
-	}
-	if !winshell.Sparing() {
+	if c, known := wantsLook(l.root); known && c.Online && !c.Quiet && !winshell.Sparing() {
 		l.look(context.Background())
 	}
 }
@@ -92,10 +91,7 @@ func (l *looks) look(ctx context.Context) {
 	cmd := exec.CommandContext(ctx, exe, append([]string{"--root", l.root}, fetching...)...) // #nosec G204 -- this program's second half, whose sum was compared
 	const noConsole = 0x08000000
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: noConsole}
-	out, err := cmd.Output()
-	if err != nil {
-		return
-	}
+	out, _ := cmd.Output() // where the line was cut, what came before that is told all the same
 	if title := heard(out); title != "" {
 		_ = winshell.Tell(called(), winshell.Notice{Title: title, Text: "It is in Quilzo, on this PC.", Link: cameLink, Button: "Open"})
 	}

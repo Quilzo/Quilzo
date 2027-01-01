@@ -24,7 +24,6 @@ import (
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/section"
-	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -476,7 +475,7 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 			return
 		}
 	}
-	name := sheet.Slug(title)
+	name := addressFor(title)
 	if name == "" {
 		for n := len(pages) + 1; name == "" || pages[name] != nil; n++ {
 			name = "page-" + strconv.Itoa(n)
@@ -675,6 +674,9 @@ var errMovedSince = errors.New("something changed while this page was open, so i
 
 // errReadFirst is a publish that was pressed past something that was found.
 const errReadFirst = "It is not published yet. Read what was found below. Mend it, or tick the box at the end and publish it all the same."
+
+// errMendFirst is one that was pressed past something nobody can press past.
+const errMendFirst = "It is not published yet. Mend what is said below first."
 
 // deskApproves writes down the one person's yes to a draft a model wrote some
 // of, as the approval publishing asks for. It does nothing for a draft that

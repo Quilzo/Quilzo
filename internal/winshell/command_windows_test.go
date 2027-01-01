@@ -157,6 +157,12 @@ func TestWindowsPlannerTakesWhatComesAgain(t *testing.T) {
 		Hour: at.Hour(), Minute: at.Minute(), Every: 15 * time.Minute}); err != nil {
 		t.Fatal(err)
 	}
+	if end, there := Until(name); !there || time.Until(end) < (dailyDays-2)*24*time.Hour || time.Until(end) > (dailyDays+2)*24*time.Hour {
+		t.Errorf("it is there %v, until %s", there, end)
+	}
+	if _, there := Until(name + " not"); there {
+		t.Error("one that nobody asked for is there")
+	}
 	out, err := exec.Command("schtasks", "/query", "/tn", name, "/xml").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v %s", err, out)

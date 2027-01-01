@@ -109,8 +109,8 @@ func missingPage(link string, pages map[string]any) (string, bool) {
 func leadHere(names []string, pages map[string]any) string {
 	var on []string
 	for _, n := range leadNowhere(pages) {
-		if slices.Contains(names, n.To) && !slices.Contains(on, "“"+wordsOf(n.Page)+"”") {
-			on = append(on, "“"+wordsOf(n.Page)+"”")
+		if slices.Contains(names, n.To) && !slices.Contains(on, "“"+calledIn(pages, n.Page)+"”") {
+			on = append(on, "“"+calledIn(pages, n.Page)+"”")
 		}
 	}
 	switch len(on) {

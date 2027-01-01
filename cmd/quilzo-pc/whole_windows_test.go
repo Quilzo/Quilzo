@@ -348,7 +348,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if !winshell.Same(t.h.command(), filepath.Join(t.h.folder, studioExe)) || commands() != 1 {
 		t.Errorf("no command window finds quilzo: %s", personsPath(tt))
 	}
-	if t.h.looking() {
+	if looksFor(t.h) {
 		t.Error("Windows looks for what people send to a web app that is not there")
 	}
 	if s := registry(`HKCU\Software\Classes\quilzo`); !strings.Contains(s, `"`+t.h.exe()+`" "%1"`) {
@@ -502,7 +502,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	}
 	writes(closedLookFile, `{"online":true,"quiet":false}`)
 	onceOpen()
-	if !t.h.looking() {
+	if !looksFor(t.h) {
 		t.Fatal("Windows does not look for it")
 	}
 	writes("comes.json", `{"messages":2,"bookings":1,"cancelled":0,"unreadable":1}`)
@@ -553,7 +553,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if err := winshell.Now(t.h.look()); err != nil {
 		t.Fatal(err)
 	}
-	t.until("Windows does not start it again", 30*time.Second, func() bool { return !t.h.looking() })
+	t.until("Windows does not start it again", 30*time.Second, func() bool { return !looksFor(t.h) })
 	t.until("and nothing of it runs", 15*time.Second, func() bool { return runs() == 0 })
 	if fetched() {
 		t.Error("it looked all the same")
@@ -619,7 +619,7 @@ func TestTheWholeOfIt(tt *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(t.h.bin(), "*")); len(left) != 1 || !winshell.Alike(t.h.command(), filepath.Join(filepath.Dir(second), studioExe)) || commands() != 1 {
 		t.Errorf("the commands are not of the newer one: %q, %s", left, personsPath(tt))
 	}
-	if !t.h.looking() {
+	if !looksFor(t.h) {
 		t.Error("Windows does not look any more")
 	}
 
@@ -666,8 +666,8 @@ func TestTheWholeOfIt(tt *testing.T) {
 		left, _ := filepath.Glob(filepath.Join(os.TempDir(), "Quilzo-*.exe"))
 		return len(left) == 0
 	})
-	if lives(command.Process.Pid) || t.h.looking() || personsPath(tt) != path {
-		t.Errorf("it left something: a command %v, looking %v, or a folder for commands, which were\n%s\nand are\n%s", lives(command.Process.Pid), t.h.looking(), path, personsPath(tt))
+	if lives(command.Process.Pid) || looksFor(t.h) || personsPath(tt) != path {
+		t.Errorf("it left something: a command %v, looking %v, or a folder for commands, which were\n%s\nand are\n%s", lives(command.Process.Pid), looksFor(t.h), path, personsPath(tt))
 	}
 	if there(t.h.folder) || there(entry) || winshell.IsEach(t.h.task()) || winshell.VersionListed(appName) != "" ||
 		registry(`HKCU\Software\Classes\quilzo`) != "" {

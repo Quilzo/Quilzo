@@ -53,27 +53,6 @@ func TestADailyTimeIsAskedForWithoutMoreRights(t *testing.T) {
 	}
 }
 
-// A task outlives the program that asked for it, so it has an end that each
-// run moves on, and Windows takes it away after.
-func TestADailyTimeEndsByItself(t *testing.T) {
-	nepal := time.FixedZone("Nepal", 20700)
-	for at, want := range map[time.Time][2]string{
-		time.Date(2026, 12, 31, 8, 30, 0, 0, nepal):  {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
-		time.Date(2026, 12, 31, 19, 4, 59, 0, nepal): {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
-		// Asked for again by the run itself, or in the evening after it: not
-		// once more today.
-		time.Date(2026, 12, 31, 19, 5, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
-		time.Date(2026, 12, 31, 23, 0, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
-	} {
-		s := Daily{Name: "Quilzo", Hour: 19, Minute: 5}.xml(at)
-		whole(t, s)
-		if !strings.Contains(s, "<StartBoundary>"+want[0]+"</StartBoundary><EndBoundary>"+want[1]+"</EndBoundary>") ||
-			!strings.Contains(s, "<DeleteExpiredTaskAfter>PT0S<") {
-			t.Errorf("asked for at %v, it should go from %s to %s: %s", at, want[0], want[1], s)
-		}
-	}
-}
-
 func TestWhatComesAgainIsNotMadeUpFor(t *testing.T) {
 	s := Daily{Name: "Quilzo", About: "Looks", Exe: `C:\A\Quilzo.exe`, Args: "look", Hour: 23, Minute: 55, Every: 15 * time.Minute}.
 		xml(time.Date(2027, 1, 1, 23, 40, 0, 0, time.UTC))
@@ -85,7 +64,15 @@ func TestWhatComesAgainIsNotMadeUpFor(t *testing.T) {
 		}
 	}
 	if strings.Contains(s, "CalendarTrigger") || strings.Contains(s, "<Duration>") {
-		t.Errorf("it ends some day: %s", s)
+		t.Errorf("it ends in the middle of a day: %s", s)
+	}
+	if end := ends(s); !end.Equal(time.Date(2027, 3, 2, 23, 55, 0, 0, time.Local)) {
+		t.Errorf("read back, it ends on %s: %s", end, s)
+	}
+	for _, s := range []string{"", "<Task/>", "<EndBoundary>", "<EndBoundary>soon</EndBoundary>"} {
+		if !ends(s).IsZero() {
+			t.Errorf("%q ends on %s", s, ends(s))
+		}
 	}
 	if s := (Daily{}).xml(time.Now()); strings.Contains(s, "Repetition") || !strings.Contains(s, "<RunOnlyIfNetworkAvailable>false<") {
 		t.Errorf("once a day is not once a day: %s", s)
@@ -138,6 +125,27 @@ func TestWhenQuilzoSpares(t *testing.T) {
 	for cost, want := range map[uint32]bool{0: false, 1: false, 2: true, 4: true, 0x20001: false, 0x40001: true, 0x10002: true} {
 		if got := paidLine(cost); got != want {
 			t.Errorf("a line of the kind %#x: %v", cost, got)
+		}
+	}
+}
+
+// A task outlives the program that asked for it, so it has an end that each
+// run moves on, and Windows takes it away after.
+func TestADailyTimeEndsByItself(t *testing.T) {
+	nepal := time.FixedZone("Nepal", 20700)
+	for at, want := range map[time.Time][2]string{
+		time.Date(2026, 12, 31, 8, 30, 0, 0, nepal):  {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
+		time.Date(2026, 12, 31, 19, 4, 59, 0, nepal): {"2026-12-31T19:05:00", "2027-03-01T19:05:00"},
+		// Asked for again by the run itself, or in the evening after it: not
+		// once more today.
+		time.Date(2026, 12, 31, 19, 5, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
+		time.Date(2026, 12, 31, 23, 0, 0, 0, nepal): {"2027-01-01T19:05:00", "2027-03-02T19:05:00"},
+	} {
+		s := Daily{Name: "Quilzo", Hour: 19, Minute: 5}.xml(at)
+		whole(t, s)
+		if !strings.Contains(s, "<StartBoundary>"+want[0]+"</StartBoundary><EndBoundary>"+want[1]+"</EndBoundary>") ||
+			!strings.Contains(s, "<DeleteExpiredTaskAfter>PT0S<") {
+			t.Errorf("asked for at %v, it should go from %s to %s: %s", at, want[0], want[1], s)
 		}
 	}
 }

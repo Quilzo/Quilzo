@@ -309,7 +309,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		}
 		// Somebody may have booked online since: the times are as this
 		// computer knew them then.
-		if at := lastLooked(root, "templates"); at != nil {
+		if at := lastLooked(root, featureDesignDir); at != nil {
 			say["online_last_looked"] = at
 		}
 		b, err := mcpJSON(say)
