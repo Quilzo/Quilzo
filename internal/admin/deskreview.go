@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// Put it online, for one person: the first half of the press.
+//
+// It was three things with three names: publishing on this computer, putting
+// online, and sending the changes. To somebody who makes a web app it is one.
+// This screen says what people will see differently and what is missing, and
+// the same press goes on to the account it goes online with (pagesonline.go).
+
+// onCard begins the name of a box here that is written on the card.
+const onCard = "card:"
+
+// goesOn leads to the other half where this one has nothing to say: all there
+// is was looked at and kept, so what is left is the address, or a press there.
+func (s *Server) goesOn(w http.ResponseWriter, r *http.Request) bool {
+	if s.Desk == nil || s.PagesOnline == nil || s.PagesOnline.Now == nil || r.URL.Query().Get("e") != "" ||
+		s.Store.GetRef(site.RefLive) == "" || !s.nothingNew() || s.lookWaits() {
+		return false
+	}
+	to := "/online"
+	if m := r.URL.Query().Get("m"); m != "" {
+		to += "?m=" + urlQueryEscape(m)
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+	return true
+}
+
+// deskReview adds what one person's screen says: what people will see
+// differently, the few boxes that somebody other than them needs, and how many
+// questions are still open that nobody does.
+func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fillBlank, data map[string]any) {
+	data["Nav"], data["Title"] = "online", "Put it online"
+	data["Differs"], data["DiffersMore"] = s.differs(theirs)
+	pages := site.PagesOf(s.Store, shown)
+	is := map[string]string{}
+	if card, err := s.cardOf(pages); err == nil {
+		is = card.Is
+	}
+	has := showsOnCard(pages)
+	given := map[string]string{}
+	if r.Method == http.MethodPost {
+		given = deskFills(r)
+	}
+	var needed []fillBlank
+	need := func(key, label string) {
+		needed = append(needed, fillBlank{What: onCard + key, Label: label, Value: given[onCard+key]})
+	}
+	if has.Owner && is["owner"] == "" {
+		need("owner", "Who runs it: your name, or the name of your company")
+	}
+	if (has.Owner || has.Reach) && is["email"] == "" && is["phone"] == "" {
+		need("email", "An email address people can write to")
+	}
+	data["Needed"] = needed
+	waiting, at := 0, ""
+	for _, b := range blanks {
+		if !askedOnCard(b.What) {
+			waiting++
+			if at == "" && len(b.On) > 0 {
+				at = b.On[0]
+			}
+		}
+	}
+	if at == "" {
+		at = "index"
+	}
+	data["Waiting"], data["AnswerAt"] = waiting, "/change?page="+urlQueryEscape(at)
+}
+
+// askedOnCard is whether a question on a page is one the card asks.
+func askedOnCard(what string) bool {
+	for _, asks := range cardAsks {
+		if slices.Contains(asks, what) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(hourRows, func(r struct{ asks, days string }) bool { return r.asks == what }) ||
+		slices.ContainsFunc(cardLater, func(l struct{ part, label, why string }) bool { return strings.HasPrefix(what, l.part) })
+}
+
+// cardFromReview writes on the card what was written here, and takes it out of
+// what is written into the pages.
+func (s *Server) cardFromReview(p principal, values map[string]string) error {
+	pieces := map[string]string{}
+	for what, v := range values {
+		if key, ok := strings.CutPrefix(what, onCard); ok {
+			delete(values, what)
+			pieces[key] = v
+		}
+	}
+	if len(pieces) == 0 {
+		return nil
+	}
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	base, pages, _, err := s.draftFor(p)
+	if err != nil {
+		return err
+	}
+	now, err := s.cardOf(pages)
+	if err != nil {
+		return err
+	}
+	_, err = s.cardChange(cardDoing{p: p, base: base, pages: pages, was: now, pieces: pieces})
+	return err
+}

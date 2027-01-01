@@ -153,7 +153,7 @@ var counted = map[string]string{"paragraphs": "Paragraph", "features": "Line", "
 // looks are fields about how a part looks and not what it says. A beginner is
 // shown them after the rest.
 var looks = map[string]bool{"tone": true, "align": true, "columns": true, "style": true, "flip": true, "shape": true, "view": true, "featured": true,
-	"state": true, "surface": true, "icon": true, "chip_tone": true, "assistant": true, "board": true, "limit": true, "service": true}
+	"state": true, "surface": true, "icon": true, "chip_tone": true, "assistant": true, "board": true, "limit": true, "service": true, "show": true}
 
 // IsLook is whether a field is about how a part looks.
 func IsLook(path string) bool {

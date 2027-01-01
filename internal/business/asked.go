@@ -477,3 +477,21 @@ func date(s string, now time.Time) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
+
+// Day is a day somebody names, the next time it comes: by its name, such as
+// Boxing Day, or by its date. One that is over, and 03/04, which is two days,
+// are not answered.
+func Day(s string, now time.Time) (time.Time, bool) {
+	s = strings.Join(strings.Fields(strings.ToLower(s)), " ")
+	if day, _, ok := holiday(s, now); ok {
+		return day, true
+	}
+	return date(s, now)
+}
+
+// DayNames are the days of a week, from Monday.
+func DayNames() [7]string { return days }
+
+// Days is which days of the week a phrase names, Monday being 0: "monday to
+// friday", "sat and sun", "weekends".
+func Days(s string) []int { return daysOf(s) }

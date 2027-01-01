@@ -268,7 +268,7 @@ func TestWhatTheSiteKnowsBesidesItsPagesGoesOnlineToo(t *testing.T) {
 	if err := os.WriteFile(css, append(was, "\nbody { letter-spacing: 1px }\n"...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if fin = finish(); !fin.LookWaits || len(fin.Stops) != 1 || !strings.Contains(fin.Stops[0].What, "Press Publish first") {
+	if fin = finish(); !fin.LookWaits || len(fin.Stops) != 1 || !strings.Contains(fin.Stops[0].What, "Press Put the change online") {
 		t.Errorf("a look nobody published goes online: %+v", fin.Stops)
 	}
 	if _, _, err := markDesignPublished(root, tpl, ""); err != nil {

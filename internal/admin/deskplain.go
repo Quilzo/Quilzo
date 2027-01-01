@@ -6,6 +6,7 @@ package admin
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -162,11 +163,25 @@ type deskPress struct {
 // pressSum is a form as one press of it.
 func pressSum(form url.Values) [32]byte { return sha256.Sum256([]byte(form.Encode())) }
 
-// saidPublished says that it is published. same is that it was already.
+// saidPublished goes on to where it goes online, which is the other half of the
+// same press: to the account there, to what is looked at first, or to what is
+// on its way. same is that there was nothing new in it.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {
-	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
-		"Site": s.siteAddress(), "Same": same, "Online": s.deskPress.then})
+	if s.PagesOnline != nil && s.PagesOnline.Now != nil {
+		http.Redirect(w, r, "/online?kept=1", http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Your web app is ready", "Principal": p, "Nav": "review",
+		"Site": s.siteAddress(), "Same": same})
 }
+
+// What is said when a press did not put anything online.
+var errOtherSince = errors.New("something changed while this page was open, so nothing went online. This is how it is now: look, and press once more")
+
+const (
+	sayReadFirst = "It is not online yet. Read what was found below. Mend it, or tick the box at the end and put it online all the same."
+	sayMendFirst = "It is not online yet. Mend what is said below first."
+)
 
 // deskGoesBack has the pages one person works on go back with the web app.
 //
@@ -176,16 +191,16 @@ func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p princip
 // to: with those the draft stays where it is, and that is said. from is what
 // was public before, and target what is now.
 func (s *Server) deskGoesBack(from, target string) (kept bool) {
-	draft := s.Store.GetRef(site.RefDraft)
+	draft, to := s.Store.GetRef(site.RefDraft), site.MadeFrom(s.Store, target)
 	switch {
-	case draft == "" || draft == target:
+	case draft == "" || draft == to:
 		return false
-	case draft != from:
-		if d, err := site.Diff(s.Store, from, draft); err != nil || len(d) > 0 {
+	case s.theirs(draft) != from:
+		if d, err := site.Diff(s.Store, from, s.theirs(draft)); err != nil || len(d) > 0 {
 			return true
 		}
 	}
-	return s.Store.CompareAndSwapRef(site.RefDraft, draft, target) != nil
+	return s.Store.CompareAndSwapRef(site.RefDraft, draft, to) != nil
 }
 
 // accountFor writes down who wrote the pages that the computer went off over,

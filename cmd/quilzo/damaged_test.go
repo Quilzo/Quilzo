@@ -166,7 +166,7 @@ func TestTheStudioIsOpenedTwice(t *testing.T) {
 		}
 	}
 	// One publishes what the other has made, and both show it.
-	if code, said := a.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := a.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, said)
 	}
 	for _, r := range []*oneDeskRun{a, b} {
@@ -208,7 +208,7 @@ func TestTheStudioWritesFilesThatCouldOnlyBeRead(t *testing.T) {
 			t.Errorf("%s: %d %s %.300s", path, code, at, wordsIn(page))
 		}
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, said)
 	}
 	if _, _, page := newTab(t, r.ready.Site).get("/"); !strings.Contains(page, "Written all the same.") || !strings.Contains(page, "/today") {

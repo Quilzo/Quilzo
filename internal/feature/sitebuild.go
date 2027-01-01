@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -859,6 +860,14 @@ func privacyPage(p *Package, b SiteBrief) obj {
 		"The site is run by " + mark("the name of the person or organisation that runs this site") +
 			". To ask about your data, " + ask + ".",
 	}
+	if b.PagesOnly {
+		// Who runs it and where to write to them stand on the card, and a part
+		// above this one says both from there.
+		paras = nil
+		if strings.HasPrefix(ask, "use") {
+			paras = []any{"To ask about your data, " + ask + "."}
+		}
+	}
 	for _, f := range p.Forms {
 		// The jobs that read it, and where they go on to, as they come with
 		// the site.
@@ -914,11 +923,11 @@ func privacyPage(p *Package, b SiteBrief) obj {
 	paras = append(paras,
 		"You can ask what we hold about you, and ask us to correct or delete it. You can also complain to "+
 			mark("your data protection authority, such as the ICO in the UK")+".")
-	return obj{
-		"title":    "Privacy",
-		"hero":     plainHero(about),
-		"sections": []any{sec("prose", obj{"title": "", "paragraphs": paras})},
+	parts := []any{sec("prose", obj{"title": "", "paragraphs": paras})}
+	if b.PagesOnly {
+		parts = append([]any{sec("business", obj{"title": "Who runs this site", "show": business.OnlyOwner})}, parts...)
 	}
+	return obj{"title": "Privacy", "hero": plainHero(about), "sections": parts}
 }
 
 // hostsOf is where an agent's tools are.

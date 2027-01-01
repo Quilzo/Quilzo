@@ -2128,13 +2128,6 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			}
 			return fillSite(root, values, caller)
 		},
-		FillOrLeave: func(values map[string]string, by admin.Actor) (int, []string, error) {
-			caller := signedIn(by)
-			if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
-				return 0, nil, err
-			}
-			return fillSiteWith(root, values, true, caller)
-		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
 		Around:    func() feature.Around { return jobsAround(root) },
 		Reader:    func() (string, bool) { return readerOfPeople(root) },

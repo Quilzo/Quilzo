@@ -121,6 +121,9 @@ type Sources struct {
 	// Business is what the business says of itself once, for a business
 	// section. Nil, or nothing in it, draws no such section. See business.go.
 	Business func() map[string]any
+	// BusinessWaits has a section that has nothing to show say what comes
+	// there, for somebody who makes the page. A reader is never told.
+	BusinessWaits bool
 	// Reviews is what customers said, up to most of them, about one service
 	// or product or about all of it. See rated.go.
 	Reviews func(of string, most int) map[string]any
@@ -240,7 +243,8 @@ func (s Sources) For(name string, body any, args map[string]string) (map[string]
 	placeAppData(ctx["page"], name, args, s.AppData)
 	placeNewsletters(ctx["page"], name, args, s.Newsletter)
 	placeEvents(ctx["page"], s.Events)
-	placeBusiness(ctx["page"], s.Business)
+	placeBusiness(ctx["page"], s.Business, s.BusinessWaits)
+	placePictures(ctx["page"])
 	placeReviews(ctx["page"], s.Reviews)
 	placePosts(ctx["page"], name, args, s.Posts, s.asks())
 	placeComponents(ctx["page"], name, s.Component)

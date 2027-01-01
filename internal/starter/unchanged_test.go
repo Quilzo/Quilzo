@@ -574,7 +574,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 // reviews carries,
 // so no other page is restyled.
 func TestTheOptInRulesTouchOnlyWhatOptsIn(t *testing.T) {
-	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer)\b`)
+	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|business-alone|business-waits|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer)\b`)
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(Backdrops(), "")
 	for _, sel := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(css, -1) {
 		head := strings.TrimSpace(sel[1])

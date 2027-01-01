@@ -69,6 +69,8 @@
 
 /* A picture at the top of a feature card. */
 .card-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-md); }
+.card-media.table-media { width: 5.5rem; }
+.card-media.table-media img { width: 4rem; aspect-ratio: 1; display: block; }
 
 /* -- components ------------------------------------------------------------ */
 
@@ -98,6 +100,8 @@
 .business-hours dl > div:last-child { border-bottom: 0; }
 .business-hours dt { font-weight: 600; }
 .business-hours dd { margin: 0; font-variant-numeric: tabular-nums; }
+.business-alone { max-inline-size: 34rem; }
+.business-waits { border: var(--border) dashed var(--outline-variant); border-radius: var(--radius-lg); }
 
 /* -- reviews --------------------------------------------------------------- */
 

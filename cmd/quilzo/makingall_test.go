@@ -62,7 +62,7 @@ func TestEveryBeginningForEverybodyWhoWrites(t *testing.T) {
 				for i := range leftOpen.FindAllStringSubmatch(page, -1) {
 					given.Set("value"+strconv.Itoa(i), who.writes)
 				}
-				if code, said := r.publish(given); code != http.StatusOK || !strings.Contains(said, "It is published") {
+				if code, said := r.publish(given); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 					// What is found is read and published all the same, and
 					// nothing was lost of what was written.
 					if _, _, again := r.get("/review"); !strings.Contains(again, `name="reason"`) {
@@ -70,7 +70,7 @@ func TestEveryBeginningForEverybodyWhoWrites(t *testing.T) {
 						continue
 					}
 					t.Logf("%s: asked once more: %.400s", who.name, said)
-					if code, said := r.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(said, "It is published") {
+					if code, said := r.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 						t.Errorf("%s: it is not published the second time: %d %.500s", who.name, code, said)
 						continue
 					}
@@ -160,7 +160,7 @@ func TestWhatWasWrittenStaysWhenItIsNotPublished(t *testing.T) {
 			t.Errorf("%s is gone", want)
 		}
 	}
-	if code, said := r.publish(url.Values{"value0": {"Buff momo & <chutney>"}}); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(url.Values{"value0": {"Buff momo & <chutney>"}}); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, said)
 	}
 	r.end(t)
@@ -190,7 +190,7 @@ func TestAPageNobodyWroteOnSaysNothingStrange(t *testing.T) {
 		t.Errorf("of the two new pages %d are asked about: %v", asked, form["what"])
 	}
 	form.Set("shown", shownNow.FindStringSubmatch(page)[1])
-	if code, _, page := r.press("/publish", form); code != http.StatusOK || !strings.Contains(page, "It is published") {
+	if code, _, page := r.press("/publish", form); code != http.StatusOK || !strings.Contains(page, "Your web app is ready") {
 		t.Fatalf("%d %.400s", code, wordsIn(page))
 	}
 	visitor := newTab(t, r.ready.Site)

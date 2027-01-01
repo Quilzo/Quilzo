@@ -102,10 +102,6 @@ type FeatureHooks struct {
 	// Fill writes values in for blanks across the draft's pages; an empty
 	// value leaves its blank out.
 	Fill func(values map[string]string, by Actor) (filled int, pages []string, err error)
-	// FillOrLeave is Fill for a page that goes public the same moment: an
-	// empty value takes what was said around its blank with it
-	// (section.LeaveOut).
-	FillOrLeave func(values map[string]string, by Actor) (filled int, pages []string, err error)
 	// NotBuilt is what the site installed here was asked for and still does
 	// not have: bookings, things to buy, opening hours (feature.NotBuilt).
 	NotBuilt func() []feature.Wanted

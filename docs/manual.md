@@ -9,7 +9,9 @@ Words in **bold** are words you will see on the screen.
 - [The window and the chat](#the-window-and-the-chat)
 - [Sort my downloads](#sort-my-downloads)
 - [Make a web app](#make-a-web-app)
+- [Your card](#your-card)
 - [Change it](#change-it)
+- [Say it in a sentence](#say-it-in-a-sentence)
 - [Pictures](#pictures)
 - [Earlier versions](#earlier-versions)
 - [Connect Cloudflare](#connect-cloudflare)
@@ -131,8 +133,8 @@ instead. You can add a form later. In the box for your own words, the same quest
 **People should be able to write to me there.**
 
 Everything for your web app is in the list at the side of that second window: **Make** has
-your pages, the colours and the pictures; **Online** has **Publish** and **Put it
-online**; **Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
+your card, your pages, the colours and the pictures; **Online** has **Put it online**;
+**Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
 **Settings** has **Backup** and the rest. **Your web app** shows your first page as a picture.
 Press it to go on.
 
@@ -140,14 +142,35 @@ Press it to go on.
 *colour*, *delete a page*. It leads you to the place where that is done.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
-Quilzo does not make them up. It asks you for them before you publish, and leaves out the
-ones you leave empty.
+Quilzo does not make them up. Most of them stand on [your card](#your-card), which is the next
+thing you see. What you leave empty, visitors do not see, and it stays there for you to go on
+with, also when your web app is online already.
 
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
 **Open my web app**.
 
 Quilzo keeps one web app at a time. **Make something else** puts a new one in its place. The
 one you had stays whole under [Earlier versions](#earlier-versions).
+
+## Your card
+
+Open **Your card**. It is like the card on the door of a shop: what it is called, what you
+sell, when you are open, where you are, your telephone number, your email address and who runs
+it. You write each thing once, and every page has it: your first page, the page to find you, the
+foot of each page, the page on privacy, and what search engines are told. The page beside the
+card shows it while you write.
+
+- It asks only for what your web app shows. One for your paintings has no opening hours.
+- **What you sell** is one line for each thing. Press Enter for the next. **Paste a list** takes
+  one over from a table, a letter or a message. Pull a line by its dots to another place, or use
+  the arrows. The small picture at the start of a line is for a photo beside it.
+- **When you are open** understands *8 to 5*, *9 to 12 and 2 to 6* and *closed*. **Add days** is
+  for the days that are different this year, such as a holiday.
+- **This can wait** has what nobody has to know on the first day, and says why somebody asks.
+- It is saved by itself. **Undo** says what it takes back.
+
+Two things are for the law in many countries: who runs it, and a way to reach you. You are
+asked for them when you put it online, if they are missing.
 
 ## Change it
 
@@ -172,14 +195,27 @@ Open **Change it by hand**.
 thick letters, or a look, and your whole web app has it. **Undo** takes it back.
 **Links at the top** has the row of links that people press to go from page to page.
 
-**Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
-our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A
-model can be wrong about a price, a time or a name.
+What you change is there to look at on this computer at once: press **Look at it in the
+browser**. Other people see it after you [put it online](#put-it-online).
 
-When it is as you want it, open **Publish**. You see what is new, and Quilzo tells you what
-it thinks is wrong, such as a link that leads nowhere or a picture without a description.
-**Publish** here means that this is now the finished version *on your computer*. Other
-people see it only after you [put it online](#put-it-online).
+## Say it in a sentence
+
+Write what should be different in the box of **Ask for changes**, in the box above a page, or in
+Quilzo's first window. These need no assistant and no internet:
+
+- *the plum cake costs 5*, *add a cake: carrot cake 3.50*, *take away the plum cake*
+- *we are closed on Monday*, *open on Saturday from 9 to 1*, *closed from 24 to 26 December*
+- *our telephone is +44 113 496 0000*, *our address is 4 Market Square, Leeds*
+- *write Easter instead of Christmas*, *make it green*, *a new page about us*
+- *undo that*, *how do I change the picture?*
+
+Quilzo shows how it is and how it would be, and changes it after you press **Yes**. What it did
+not find exactly once it does not change: it shows you the two or three places to press. It
+understands short sentences in English, also with a slip of the pen. *Put it online* only
+opens that page: nothing goes online by a sentence.
+
+For more, such as *make the opening shorter*, you need [an assistant](#connect-a-model). Read
+what it wrote before you put it online. A model can be wrong about a price, a time or a name.
 
 ## Pictures
 
@@ -193,18 +229,18 @@ Use only pictures that you may use: your own, or ones whose owner allows it.
 
 ## Earlier versions
 
-Every version that you published is kept.
+Every one that you put online is kept.
 
-1. Open **Publish**, then **Go back**.
-2. Find the version by its name and its date, and press **Go back to this one**.
+1. Open **Put it online**, then **What people saw before**.
+2. Find it by its name and its date, and press **Go back to this one**.
 
-Its pages come back, and its name, its menus and its look with them. Nothing that you published
-is lost by that: the version you left stays in the list too. Changes that you have not published
-are not in the list, so press **Publish** first if you may want them again.
+Its pages come back, and its name, its links and its look with them, with every question that was
+still open. Nothing is lost by that: the one you left stays in the list too. Your card belongs to
+all of them and stays as it is.
 
-Is your web app online, and does it go there by itself when you publish? Then this changes
-what other people see as well, and the page tells you so before you press. To change only
-what they see, read [Put an earlier one back](#put-an-earlier-one-back).
+Is your web app online? Then the page tells you, before you press, whether other people see the
+one you go back to at once. To change only what they see, read
+[Put an earlier one back](#put-an-earlier-one-back).
 
 ## Connect Cloudflare
 
@@ -237,11 +273,13 @@ until you take it down, so do that first if you want it gone.
 
 ## Put it online
 
-1. Publish what you made, so that your computer has a finished version.
-2. Open **Put it online**. Before anything is sent, you see:
+1. Press **Put it online**. It is on every page where you work on your web app. You see what is
+   missing and what Quilzo thinks is wrong, such as a link that leads nowhere. What you do not
+   fill in is not shown to visitors, and stays there for you.
+2. Press **Put it online** there. Before anything is sent, you see:
    - **which pages** everybody in the world will be able to read;
    - **what does not work online yet,** and stays here. The page says how to reach you
-     instead, when you have told Quilzo your telephone number or email address;
+     instead, when your telephone number or email address is on [your card](#your-card);
    - **personal details that were found,** such as a telephone number or an email address.
      You may want them there. You are asked to look.
 3. If people can write or book in it, you are asked once for a telephone number or an email
@@ -253,13 +291,17 @@ own account. It keeps what people send, locked, until this computer fetches it. 
 stays here.
 
 **When it stops.** It does not send pages with a secret key or a card number in them, nor a
-picture whose hidden details it could not take out. It says where it is. Mend that, publish,
-and try again.
+picture whose hidden details it could not take out. It says where it is. Mend that, and try
+again.
 
-**When you change something.** Publish it, and Quilzo sends it by itself. Only the files that
-changed go. If something was found that you have not seen before, it waits for you under **Put it
-online**, and so does what you change under **Settings**: press **Send the changes** there. Would
-you rather send each change yourself? Press **Let me send it myself**.
+**When you change something.** It stays here until you press **Put the change online**, the same
+button as the first time. It says what people will see differently, and then sends it. Only the
+files that changed go. If something was found that you have not seen before, it waits for you
+under **Put it online**. Would you rather look once more each time before it goes? Press **Show
+me first**.
+
+**By itself** Quilzo only finishes what was cut off, and makes pages that show a date new when
+the day changes.
 
 **What works there while your computer is off:** the pages, the lists, the search, forms,
 bookings with the free times, seeing and cancelling a booking, the calendar for your phone,
@@ -282,9 +324,9 @@ Only the pages change. Messages and bookings stay. If the earlier one has no pag
 yet, the links people have to see or cancel theirs do not open there, and the list says so
 before you press.
 
-What is on your computer does not change by that. Mend it there, publish it, and press **Send
-the changes**. After going back, nothing goes online by itself any more until you say so:
-press **Send it by itself** for that.
+What is on your computer does not change by that. Mend it there, and press **Put the change
+online**. After going back, you are shown each change once more before it goes, until you press
+**Send it at once**.
 
 ## Take it down
 
@@ -419,17 +461,17 @@ The choice is yours, and so is the connection. Open **Your assistant**, under
 Before a question goes to a company, Quilzo takes email addresses, telephone numbers and bank
 account numbers out of it, and puts them back in the answer. Card numbers and keys are never
 sent. The rest is read by that company, under its rules: what you ask, the text of the pages
-it has to change, also ones you have not published, and what it looks up for you.
+it has to change, also ones nobody has seen yet, and what it looks up for you.
 
-What a model may do is decided by Quilzo, and not by the model. It cannot publish and it
-cannot put anything online. You do.
+What a model may do is decided by Quilzo, and not by the model. It cannot put anything
+online. You do.
 
 ## Commands and Claude
 
 You do not need this. It is for people who type commands, or who use Claude on this computer.
 
 Open **Settings** and press **Let commands and Claude work here**. They can then read what is
-here and change your draft. Press **Let them work here no more** to end it.
+here and change your pages. Press **Let them work here no more** to end it.
 
 What goes online, comes down or is cancelled they can only ask for. You then see it in the window,
 for example **Claude asks to put this online**, with **Look at it**, **Yes** and **No**. The first
@@ -443,7 +485,7 @@ press, and after a day the question goes away by itself.
 | `quilzo online fetch` | fetches what people sent |
 | `quilzo online test` | tries the letterbox as a visitor would |
 | `quilzo online put`, `back`, `down` | asks you to put it online, go back, take it down |
-| `quilzo online auto on`, `auto off` | asks you whether what you publish goes online by itself |
+| `quilzo online auto on`, `auto off` | asks you whether a change goes online with the first press |
 | `quilzo online pause`, `resume` | asks you to take no bookings, or to take them again |
 | `quilzo online backup` | asks you to make a copy of everything |
 

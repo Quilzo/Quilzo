@@ -217,6 +217,7 @@ var notAScreen = map[string]string{
 	"/brand.css":                   "is a stylesheet",
 	"/admin.js":                    "is the interface's script",
 	"/change.js":                   "is the script of Change a page",
+	"/card.js":                     "is the script of Your card",
 	"/fonts/quilzo-ui.woff2":       "is the interface's typeface",
 	"/icon.svg":                    "an image, not a screen",
 	"/preview.css":                 "the editing panel's stylesheet, fetched by a preview opened in a tab. A stylesheet is not a screen, and the policy on these responses is style-src 'self', so it cannot be inline",

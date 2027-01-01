@@ -104,7 +104,7 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 	now := asItWas{At: time.Now().UTC(), Commit: s.GetRef(site.RefDraft)}
 	live := s.GetRef(site.RefLive)
 	if now.Commit == "" {
-		now.Commit = live
+		now.Commit = site.MadeFrom(s, live)
 	}
 	if now.Commit == "" {
 		return now, besidePages{}, nil
@@ -116,8 +116,12 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 	if now.ID, err = b.is(now.Commit); err != nil {
 		return now, b, err
 	}
+	theirs, err := visitorsOf(root, s, now.Commit)
+	if err != nil {
+		return now, b, err
+	}
 	was := publishedDesign(root)
-	now.Name, now.Public = b.App.Settings["site.name"], now.Commit == live && (was == "" || was == designNow(dir))
+	now.Name, now.Public = b.App.Settings["site.name"], theirs == live && (was == "" || was == designNow(dir))
 	return now, b, nil
 }
 
@@ -201,12 +205,19 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 		undo()
 		return went, err
 	}
-	if !went.Public || half && s.GetRef(site.RefLive) == went.Commit {
+	theirs := ""
+	if went.Public {
+		if theirs, err = visitorsOf(root, s, went.Commit); err != nil {
+			undo()
+			return went, err
+		}
+	}
+	if !went.Public || half && s.GetRef(site.RefLive) == theirs {
 		return went, nil
 	}
 	_, undoDesign, err := markDesignPublished(root, dir, "")
 	if err == nil {
-		_, err = site.Publish(s, went.Commit)
+		_, err = site.Publish(s, theirs)
 	}
 	if err != nil {
 		undoDesign()

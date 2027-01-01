@@ -37,6 +37,9 @@ func (d Details) Shown(site string, now time.Time) map[string]any {
 	if d.Phone != "" {
 		out["call"] = "tel:" + dialled(d.Phone)
 	}
+	if d.Owner != "" {
+		out["owner"] = d.Owner
+	}
 	if d.Map == "" && d.Reach == Visit && d.Street != "" && d.Town != "" {
 		// Asked for by address on a map the reader's own program chooses.
 		out["map"] = "https://www.openstreetmap.org/search?" + url.Values{"query": {strings.Join(d.lines(), ", ")}}.Encode()
@@ -70,6 +73,7 @@ func (d Details) Text(site string, now time.Time) string {
 	str := func(k string) string { v, _ := s[k].(string); return v }
 	say("Name", str("name"))
 	say("Kind", str("kind"))
+	say("Run by", d.Owner)
 	say("Address", strings.Join(d.lines(), ", "))
 	switch d.Reach {
 	case Come:
@@ -199,6 +203,9 @@ func (d Details) coming(now time.Time, within time.Duration) []any {
 	}
 	return out
 }
+
+// Said is a day's hours as a shop's door says them, as a day of Week has them.
+func (d Details) Said(h string) string { return d.said(h) }
 
 // said is a day's hours as a shop's door says them.
 func (d Details) said(h string) string {

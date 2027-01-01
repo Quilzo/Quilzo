@@ -39,7 +39,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	}
 	publish := func() {
 		t.Helper()
-		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Fatalf("%d %.300s", code, said)
 		}
 	}
@@ -70,7 +70,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 		t.Errorf("gone back it is\n%s\nand it was\n%s", got, momo)
 	}
 	// It is the one that is changed from now on, and nothing waits.
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "There is nothing new") {
+	if _, at, page := r.get("/review"); at != "/online" {
 		t.Errorf("after going back: %.300s", wordsIn(page))
 	}
 	r.press("/pages/new", url.Values{"title": {"Our story"}, "menu": {"1"}})

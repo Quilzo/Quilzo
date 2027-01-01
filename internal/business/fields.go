@@ -21,6 +21,7 @@ type Field struct{ Key, What string }
 // Fields are all of them, in the order they are asked for.
 var Fields = []Field{
 	{"name", "what the business is called; empty is the site's name"},
+	{"owner", "the person or the organisation that runs it, whom the page on privacy names"},
 	{"kind", "one of " + kinds()},
 	{"reach", "visit (customers come to it), come (it goes to them) or online"},
 	{"phone", "with its country code, such as +44 113 496 0000"},
@@ -47,7 +48,7 @@ func kinds() string {
 
 // Texts is the details as those pieces, those that say something.
 func (d Details) Texts() map[string]string {
-	out := map[string]string{"name": d.Name, "kind": d.Kind, "reach": d.Reach, "phone": d.Phone, "email": d.Email, "street": d.Street, "town": d.Town,
+	out := map[string]string{"name": d.Name, "owner": d.Owner, "kind": d.Kind, "reach": d.Reach, "phone": d.Phone, "email": d.Email, "street": d.Street, "town": d.Town,
 		"region": d.Region, "postcode": d.Postcode, "country": d.Country, "area": d.Area, "map": d.Map, "links": strings.Join(d.Links, "\n")}
 	if d.Hours != nil {
 		var lines []string
@@ -88,7 +89,7 @@ func (d Details) With(change map[string]string) (Details, error) {
 			return d, fmt.Errorf("there is no %q among a business's details", k)
 		}
 	}
-	for k, at := range map[string]*string{"name": &d.Name, "kind": &d.Kind, "reach": &d.Reach, "phone": &d.Phone, "email": &d.Email, "street": &d.Street,
+	for k, at := range map[string]*string{"name": &d.Name, "owner": &d.Owner, "kind": &d.Kind, "reach": &d.Reach, "phone": &d.Phone, "email": &d.Email, "street": &d.Street,
 		"town": &d.Town, "region": &d.Region, "postcode": &d.Postcode, "country": &d.Country, "area": &d.Area, "map": &d.Map} {
 		if v, ok := change[k]; ok {
 			*at = strings.TrimSpace(v)

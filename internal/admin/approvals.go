@@ -185,7 +185,7 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 	if s.Store != nil && s.Approvals != nil && s.Approvals.Policy != nil && s.Approvals.Current != nil {
 		src.Review = func() (*waiting.Review, error) {
 			draft := s.Store.GetRef(site.RefDraft)
-			if draft == "" || draft == s.Store.GetRef(site.RefLive) {
+			if s.nothingNew() {
 				return nil, nil
 			}
 			pol, err := s.Approvals.Policy()

@@ -244,7 +244,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// site, who booked written once and read only by the admin.
 	st.Bookings = publicBookings(root)
 	// What the business says of itself once, read per request.
-	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Business = func() (*business.Details, error) { return businessAt(root, s, servedCommit()) }
 	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }

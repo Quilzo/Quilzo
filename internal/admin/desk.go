@@ -67,6 +67,9 @@ type Desk struct {
 	// draft it is, for a button that is pressed twice.
 	making sync.Mutex
 	made   [2]string
+
+	// cardSteps are what was done on the card, to be taken back (deskcard.go).
+	cardSteps []cardStep
 }
 
 type deskLink struct {

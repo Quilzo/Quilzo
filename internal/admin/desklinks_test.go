@@ -29,7 +29,7 @@ func TestALinkToNoPageIsFound(t *testing.T) {
 	if got := leadNowhere(pages); !reflect.DeepEqual(got, want) {
 		t.Errorf("found %v, want %v", got, want)
 	}
-	if said := leadHere([]string{"visit", "prices"}, pages); !strings.HasSuffix(said, "Something on “The first page” still leads there. Change that before you publish.") {
+	if said := leadHere([]string{"visit", "prices"}, pages); !strings.HasSuffix(said, "Something on “The first page” still leads there. Change that before you put it online.") {
 		t.Errorf("it says %q", said)
 	}
 	if said := leadHere([]string{"old"}, pages); said != "" {

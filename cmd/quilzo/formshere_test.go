@@ -61,7 +61,7 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 		if code, at, _ := r.press("/build", url.Values{"kind": {k[1]}, "name": {"Momo House"}, "replace": {"1"}}); code != http.StatusOK || !strings.Contains(at, "is+made") {
 			t.Fatalf("%s: %d %s", k[1], code, at)
 		}
-		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Errorf("%s: %d %.300s", k[1], code, said)
 		}
 		asks(k[1])
@@ -94,7 +94,7 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 			t.Errorf("it does not say %q: %.900s", want, said)
 		}
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.500s", code, said)
 	}
 	asks("every part")

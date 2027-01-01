@@ -84,6 +84,10 @@ func (s *Server) handleFound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if s.Desk != nil {
+		s.showCard(w, r, p, q.Get("e"))
+		return
+	}
 	s.showFound(w, r, p, nil, q.Get("m"), q.Get("e"))
 }
 
@@ -142,6 +146,10 @@ func daysTyped(is map[string]string) []foundDay {
 
 // handleFoundDo keeps the details, forgets them, or has search engines told.
 func (s *Server) handleFoundDo(w http.ResponseWriter, r *http.Request) {
+	if s.Desk != nil {
+		s.cardDo(w, r)
+		return
+	}
 	act := auth.ActPublish
 	if do := r.PostFormValue("do"); do == "tell" || do == "prove" {
 		act = auth.ActGrant

@@ -39,6 +39,9 @@ const (
 type Details struct {
 	// Name is what it is called; empty is the site's own name.
 	Name string `json:"name,omitempty"`
+	// Owner is the person or the organisation that runs it, whom the page on
+	// privacy names.
+	Owner string `json:"owner,omitempty"`
 	// Kind is one of Kinds, by its key.
 	Kind string `json:"kind"`
 	// Reach is Visit, Come or Online.
@@ -116,6 +119,19 @@ var Kinds = []Kind{
 	{"other", "Something else", "LocalBusiness"},
 }
 
+// KindIn is the kind of business that a name or a sentence says it is, by its
+// key, and Other's where it says none: Hill Bakery is one, and what Anna makes
+// is not guessed.
+func KindIn(text string) string {
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) })
+	for _, k := range Kinds {
+		if k.Key != "other" && (slices.Contains(words, k.Key) || slices.Contains(words, strings.ToLower(k.Label))) {
+			return k.Key
+		}
+	}
+	return "other"
+}
+
 func kindOf(key string) (Kind, bool) {
 	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.Key == key })
 	if i < 0 {
@@ -159,7 +175,7 @@ func (d Details) Checked() (Details, error) {
 	for _, f := range []struct {
 		what string
 		at   *string
-	}{{"name", &d.Name}, {"street", &d.Street}, {"town", &d.Town}, {"region", &d.Region},
+	}{{"name", &d.Name}, {"name of whoever runs it", &d.Owner}, {"street", &d.Street}, {"town", &d.Town}, {"region", &d.Region},
 		{"postcode", &d.Postcode}, {"area", &d.Area}, {"telephone number", &d.Phone}} {
 		s := strings.Join(strings.Fields(*f.at), " ")
 		if len([]rune(s)) > maxText {

@@ -622,12 +622,6 @@ func checkFill(what, value string) error {
 // and records who did on each page it changed. It returns how many places
 // it filled and the pages it changed.
 func fillSite(root string, values map[string]string, caller *Caller) (int, []string, error) {
-	return fillSiteWith(root, values, false, caller)
-}
-
-// fillSiteWith is fillSite; leave has an empty value take what is said around
-// its blank with it.
-func fillSiteWith(root string, values map[string]string, leave bool, caller *Caller) (int, []string, error) {
 	known, err := builderBlanks(root)
 	if err != nil {
 		return 0, nil, err
@@ -652,34 +646,10 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 	if err != nil {
 		return 0, nil, err
 	}
-	empty := map[string]bool{}
-	for what, v := range values {
-		empty[what] = v == ""
-	}
-	var stock map[string]bool
-	details := false
-	if leave {
-		if stock, err = builderWords(root); err != nil {
-			return 0, nil, err
-		}
-		b, err := loadBusiness(root)
-		if err != nil {
-			return 0, nil, err
-		}
-		details = b != nil
-		pages = feature.Unreached(pages, empty)
-	}
 	total := 0
 	var changed []string
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
-		page, n := pages[name], 0
-		if leave {
-			if out, left := section.LeaveOut(page, empty, stock, details); left {
-				page, n = out, 1
-			}
-		}
-		filled, wrote := section.Fill(page, values)
-		n += wrote
+		filled, n := section.Fill(pages[name], values)
 		if n == 0 {
 			continue
 		}
@@ -766,7 +736,7 @@ func markFilled(root string, s *store.Store, pages []string, caller *Caller) err
 			default:
 				r.SourceType, r.Model = provenance.HumanEdits, ""
 			}
-			r.ContentHash, r.Author, r.At = ids[name], caller.Name, time.Now().Unix()
+			r.ContentHash, r.Visitors, r.Author, r.At = ids[name], "", caller.Name, time.Now().Unix()
 			if err := idx.Set(name, r); err != nil {
 				return err
 			}

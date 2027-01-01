@@ -128,7 +128,7 @@ func TestTheOldWebAppComesBackWhole(t *testing.T) {
 	// theirs, so it is published without a question nobody can answer.
 	r.backTo("Momo House")
 	r.press("/pages/new", url.Values{"title": {"Today"}, "menu": {"1"}})
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("gone back, it cannot be published: %d %.600s", code, said)
 	}
 
@@ -144,7 +144,7 @@ func TestTheOldWebAppComesBackWhole(t *testing.T) {
 	if _, _, page := r.get("/change?page=tomorrow"); !strings.Contains(page, "Tomorrow") {
 		t.Errorf("what was not published of it is gone: %.300s", wordsIn(page))
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("and cannot be published: %d %.600s", code, said)
 	}
 	// And the one it gave way to for a moment is there too.
