@@ -7,11 +7,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { App, CHROME } from "./browser.mjs";
 import { open, source, vectors } from "./open2.mjs";
 
+const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const needsChrome = CHROME ? {} : { skip: "QZ_CHROME does not say where the browser is" };
-const bring = readFileSync(new URL("../bring.js", import.meta.url), "utf8");
+const bring = read("bring.js");
 const sum = (text) => "sha256-" + createHash("sha256").update(text).digest("base64"), SUM = sum(source);
 const { app: shop, recipient: secret, public: pub } = vectors, about = ["form", "contact", "5f0c1b2a3d4e5f60", "ffeeddccbbaa99887766554433221100", ""];
 // The page's own script, as small as it can be.
@@ -23,17 +25,18 @@ const lock = async (text) => {
 };
 document.querySelector("textarea").addEventListener("focus", () => lock("").catch(() => {}));`;
 
-// site is that page, and the file as way says it comes.
+// site is that page, and the file as way says it comes. known are the scripts
+// that the page's policy lets run.
 async function site(t) {
-  const app = new App(), way = { file: source, status: 200, asked: 0 };
+  const app = new App(), way = { file: source, status: 200, asked: 0, known: `'${sum(page)}' '${SUM}'` };
   t.after(() => app.end());
   app.site = await app.listen((req, res) => {
     if (req.url === "/qz-lock.js") {
       way.asked++;
-      return res.writeHead(way.status, { "content-type": "text/javascript", "cache-control": "no-store" }).end(way.file);
+      return res.writeHead(way.status, { "content-type": "text/javascript", "cache-control": "max-age=3600" }).end(way.file);
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy":
-      `default-src 'none'; script-src '${sum(page)}' '${SUM}'; require-trusted-types-for 'script'` });
+      `default-src 'none'; script-src ${way.known}; connect-src 'self'; require-trusted-types-for 'script'` });
     res.end(`<!DOCTYPE html><html lang="en"><head><title>x</title></head><body><main><textarea></textarea></main><script>${page}</script></body></html>`);
   });
   await app.browse();
@@ -63,6 +66,20 @@ test("where the lock does not come nothing is locked, and the next time it is as
   way.file = source;
   assert.equal(await open(Uint8Array.from(await lock(tab, "x")), { secret, app: shop, about }), "x");
   assert.equal(way.asked, 3);
+});
+
+test("what the page's policy does not know is not run", needsChrome, async (t) => {
+  const { app, way } = await site(t);
+  way.known = `'${sum(page)}'`;
+  const tab = await app.open("/");
+  await assert.rejects(lock(tab, "x"), /the lock did not come/);
+  assert.equal(await tab.run(() => typeof quilzoSeal), "undefined");
+});
+
+test("what fetches the lock keeps to what a telephone of 2020 knows", () => {
+  const code = bring.replace(/^\s*\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /\?\?=|\|\|=|&&=|\.at\(|hasOwn|AbortSignal|innerHTML|\beval\b|new Function|localStorage|sessionStorage/);
+  assert.ok(gzipSync(bring + read("page.js"), { level: 9 }).length <= 12 * 1024, "and fits into the page with its script");
 });
 
 // inside puts the file into a page past its policy, so that it can be measured
