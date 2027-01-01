@@ -847,6 +847,18 @@ log transparency
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
 
   quilzo mcp [--list]                      the agent interface, over stdio
+
+online (a web app you put online from the Quilzo window; a command only looks, or asks you there)
+  quilzo online [status]                   where it is, when this computer last looked, what is new, what waits for you
+  quilzo online look                       what would go online now, and what stops it (then it ends with 3)
+  quilzo online fetch                      bring the messages and bookings that wait there to this computer, now
+  quilzo online test                       send a message the way a visitor does, and see it arrive
+  quilzo online put [--why TEXT]           ask to put online what is published. Open Quilzo and press Yes
+  quilzo online back [N] [--why TEXT]      ask to go back: N as status lists them, 1 is the one before
+  quilzo online down [--why TEXT]          ask to take it off the internet
+  quilzo online auto on|off [--why TEXT]   ask that what you publish goes by itself, or waits for your press
+  quilzo online pause|resume [--why TEXT]  ask to take no bookings for now, or to take them again
+  quilzo online backup [--why TEXT]        ask for a copy of everything
   quilzo __sandbox --allow DIR -- CMD       run CMD confined to DIR. Not a
                                             command you type: this program
                                             re-executes itself as this to put
@@ -1017,10 +1029,19 @@ func commandLine() {
 	if isHelpFlag(cmd) {
 		cmd = "--help"
 	}
-	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	// Before anything asks about the store, since this decides which one.
+	if !rootSaid && !isStore(root) && aboutAStore(cmd, cmdArgs) {
+		if theirs, templates, ok := personsStore(); ok {
+			root, templatesAt = theirs, templates
+		}
+	}
+	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
-		if err := goToStart(rootSaid); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = goToStart(rootSaid)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1091,7 +1112,11 @@ func commandLine() {
 	// the one added next year. Help is answered wherever it is asked, and a
 	// command nobody has is said to be that, below.
 	if _, known := lookupNeed(cmd, cmdArgs); known && !asked && !runsWithoutAStore(cmd, cmdArgs) {
-		if err := needStore(root); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = needStore(root)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1378,6 +1403,8 @@ func commandLine() {
 		err = cmdTypes(root, cmdArgs)
 	case "mcp":
 		err = cmdMCP(root, cmdArgs)
+	case "online":
+		err = cmdOnline(root, cmdArgs)
 	case "timestamp", "stamp":
 		err = cmdTimestamp(root, cmdArgs)
 	case "studio":
@@ -1515,7 +1542,7 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = nearestSubcommand(err)
+		err = overInTheirWords(root, cmd, nearestSubcommand(err))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.

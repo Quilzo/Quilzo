@@ -217,30 +217,41 @@ func (m *Marked) Error() string {
 }
 func (m *Marked) Is(err error) bool { return err == ErrTaken }
 
-// ours says whether the account has a program of that name, and refuses one
-// that is not this app's.
-func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there bool, err error) {
+// find is the program of that name on the account, nil where there is none,
+// and refuses one that is not this app's.
+func (c *Cloudflare) find(ctx context.Context, account, name, app string) (*Script, error) {
 	if !isID(account) || !IsName(name) || !isApp(app) {
-		return false, errName
+		return nil, errName
 	}
-	all, err := steady(ctx, func() ([]Script, error) { return c.Scripts(ctx, account) })
+	all, err := c.Scripts(ctx, account)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	for _, s := range all {
 		if s.ID == name {
 			if slices.Contains(s.Tags, Tag(app)) {
-				return true, nil
+				return &s, nil
 			}
 			for _, t := range s.Tags {
 				if other, ok := strings.CutPrefix(t, Tag("")); ok && isApp(other) {
-					return true, &Marked{App: other}
+					return nil, &Marked{App: other}
 				}
 			}
-			return true, ErrTaken
+			return nil, ErrTaken
 		}
 	}
-	return false, nil
+	return nil, nil
+}
+
+// ours says whether the account has this app's pages under that name, and
+// refuses what is not this app's, or is its letterbox: pages keep nothing, and
+// what does would be lost with them.
+func (c *Cloudflare) ours(ctx context.Context, account, name, app string) (there bool, err error) {
+	it, err := steady(ctx, func() (*Script, error) { return c.find(ctx, account, name, app) })
+	if err == nil && it != nil && it.Migration != "" {
+		err = ErrTaken
+	}
+	return it != nil, err
 }
 
 // overTLS keeps visitors on https. Cloudflare answers http as well, and a host
@@ -583,24 +594,32 @@ func (c *Cloudflare) TakeDown(ctx context.Context, on Online, app string) error 
 	if err != nil || !there {
 		return err
 	}
-	at := "/accounts/" + on.Account + "/workers/scripts/" + on.Name
+	if err := c.remove(ctx, on.Account, on.Name); err != nil {
+		return err
+	}
+	if there, err = c.ours(ctx, on.Account, on.Name, app); err == nil && there {
+		return errStill
+	}
+	return err
+}
+
+var errStill = errors.New("Cloudflare still has it. Try once more")
+
+// remove closes a program's address and then deletes it, with all it keeps.
+func (c *Cloudflare) remove(ctx context.Context, account, name string) error {
+	at := "/accounts/" + account + "/workers/scripts/" + name
 	if _, err := steady(ctx, func() (struct{}, error) {
 		return struct{}{}, c.send(ctx, http.MethodPost, at+"/subdomain", map[string]bool{"enabled": false, "previews_enabled": false}, nil)
 	}); err != nil {
 		return err
 	}
-	if _, err := steady(ctx, func() (struct{}, error) {
+	_, err := steady(ctx, func() (struct{}, error) {
 		err := c.ask(ctx, http.MethodDelete, at+"?force=true", nil, "", nil)
 		if p := (*Problem)(nil); errors.As(err, &p) && p.Status == http.StatusNotFound {
 			err = nil
 		}
 		return struct{}{}, err
-	}); err != nil {
-		return err
-	}
-	if there, err = c.ours(ctx, on.Account, on.Name, app); err == nil && there {
-		return errors.New("Cloudflare still has it. Try once more")
-	}
+	})
 	return err
 }
 

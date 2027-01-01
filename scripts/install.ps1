@@ -60,7 +60,11 @@
             Start-Sleep -Milliseconds 300
         }
     }
-    Write-Host 'Quilzo is in your Start menu.'
+    # A window for commands that is opened from now on knows the word quilzo,
+    # and this one learns it here.
+    $bin = Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\bin'
+    if (($env:Path -split ';') -notcontains $bin) { $env:Path = $env:Path.TrimEnd(';') + ";$bin" }
+    Write-Host 'Quilzo is in your Start menu. For commands, type: quilzo help'
     if ($env:QUILZO_INSTALL -ne 'only') {
         Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\Quilzo.exe')
     }

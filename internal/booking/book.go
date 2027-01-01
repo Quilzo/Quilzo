@@ -62,6 +62,9 @@ type Details struct {
 	// calendar has the token only as a hash.
 	Page  string `json:"page,omitempty"`
 	Token string `json:"token,omitempty"`
+	// Junk says why it was probably no person who booked, for one that came
+	// from the letterbox of a web app that is online.
+	Junk string `json:"junk,omitempty"`
 }
 
 // Booking is a booking as the admin sees it: when, and who.

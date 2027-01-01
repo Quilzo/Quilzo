@@ -159,8 +159,8 @@ type deskPress struct {
 	then AfterPublish
 }
 
-// formPressed is a form as one press of it.
-func formPressed(form url.Values) [32]byte { return sha256.Sum256([]byte(form.Encode())) }
+// pressSum is a form as one press of it.
+func pressSum(form url.Values) [32]byte { return sha256.Sum256([]byte(form.Encode())) }
 
 // saidPublished says that it is published. same is that it was already.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {

@@ -478,11 +478,8 @@ func Install(dir string, from map[string]string) error {
 	for _, name := range names {
 		at := filepath.Join(dir, name)
 		if there(at) {
-			old := at + aside
-			for n := 2; there(old); n++ { // one from before still runs
-				old = fmt.Sprintf("%s%s%d", at, aside, n)
-			}
-			if err := Patient(func() error { return atomicfile.Replace(at, old) }); err != nil {
+			old, err := putAside(at)
+			if err != nil {
 				back()
 				return fmt.Errorf("%s is in use and cannot be replaced; close Quilzo and try again: %w", name, err)
 			}
@@ -498,6 +495,16 @@ func Install(dir string, from map[string]string) error {
 	}
 	Sweep(dir)
 	return nil
+}
+
+// putAside makes room for a program in the place of one that may run, and
+// says what that one is called now.
+func putAside(at string) (string, error) {
+	old := at + aside
+	for n := 2; there(old); n++ { // one from before still runs
+		old = fmt.Sprintf("%s%s%d", at, aside, n)
+	}
+	return old, Patient(func() error { return atomicfile.Replace(at, old) })
 }
 
 func there(path string) bool {
@@ -653,11 +660,15 @@ func under(key string, do func(syscall.Handle) error) error {
 }
 
 func words(h syscall.Handle, name, value string) error {
+	return wordsAs(syscall.REG_SZ, h, name, value)
+}
+
+func wordsAs(kind uint32, h syscall.Handle, name, value string) error {
 	v, err := syscall.UTF16FromString(value)
 	if err != nil {
 		return err
 	}
-	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), syscall.REG_SZ, uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
+	if r, _, _ := setKey.Call(uintptr(h), 0, uintptr(unsafe.Pointer(wincom.Wide(name))), uintptr(kind), uintptr(unsafe.Pointer(&v[0])), uintptr(2*len(v))); r != 0 {
 		return syscall.Errno(r)
 	}
 	return nil
