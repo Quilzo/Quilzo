@@ -3,6 +3,43 @@
 
 package letterbox
 
+import (
+	"crypto/ecdh"
+	"crypto/hpke"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// A locked letter is one byte for the kind of lock, four for the number of the
+// key, the 65 of a key made for this letter alone, and then the letter itself
+// (RFC 9180, base mode: P-256, HKDF-SHA256, AES-256-GCM).
+//
+// Its length says nothing but roughly how long it is: what is written is
+// filled up to the next of a few sizes before it is locked.
+const (
+	lockKind = 1
+	headLen  = 5 + 65
+	// over is how much longer a letter is once it is locked.
+	over = headLen + 16
+
+	leastLetter = 1 << 10
+	mostLetter  = 64 << 10
+)
+
+// The kinds of letters.
+const (
+	KindForm = "form"
+	KindBook = "book"
+	KindOwn  = "own"
+)
+
 // About is what a letter is, as it stands beside the lock where everybody can
 // read it. The lock holds only for these very words.
 type About struct {
@@ -11,8 +48,137 @@ type About struct {
 	Start                     int64
 }
 
+// words is what the lock is tied to, line by line.
+func (a About) words() ([]byte, error) {
+	lines := []string{a.Kind, a.Name, "", a.ID, ""}
+	switch a.Kind {
+	case KindForm:
+		lines[2] = a.Ver
+	case KindBook:
+		lines[2], lines[4] = strconv.FormatInt(a.Start, 10), a.Code
+	case KindOwn:
+		lines[2] = strconv.FormatInt(a.Start, 10)
+	default:
+		return nil, fmt.Errorf("%q is no kind of letter", a.Kind)
+	}
+	for _, l := range lines {
+		// With a line end in one, two different letters could be tied to the
+		// same words.
+		if strings.Contains(l, "\n") {
+			return nil, errors.New("a letter is tied to one line of each")
+		}
+	}
+	return []byte(strings.Join(lines, "\n")), nil
+}
+
+// boundTo is what ties a lock to one web app and one of its keys.
+func boundTo(app string, n uint32) []byte {
+	return []byte("quilzo letter 1\n" + app + "\n" + strconv.FormatUint(uint64(n), 10))
+}
+
+// CodeHash is how the code of whoever booked is known outside of the lock. It
+// is the one the calendar here keeps (internal/booking).
+func CodeHash(code string) string {
+	sum := sha256.Sum256([]byte("quilzo booking " + code))
+	return hex.EncodeToString(sum[:])
+}
+
 // Seal locks a letter as a browser does.
-func Seal(k *Keys, a About, plain []byte) ([]byte, error) { return nil, errNotYet }
+func Seal(k *Keys, a About, plain []byte) ([]byte, error) {
+	words, err := a.words()
+	if err != nil {
+		return nil, err
+	}
+	full := leastLetter
+	for full < 4+len(plain) {
+		full *= 2
+	}
+	if full > mostLetter {
+		return nil, errors.New("this is too long for one letter")
+	}
+	n, pub, err := k.Public()
+	if err != nil {
+		return nil, err
+	}
+	to, err := hpke.DHKEM(ecdh.P256()).NewPublicKey(pub)
+	if err != nil {
+		return nil, err
+	}
+	enc, with, err := hpke.NewSender(to, hpke.HKDFSHA256(), hpke.AES256GCM(), boundTo(k.App, n))
+	if err != nil {
+		return nil, err
+	}
+	filled := make([]byte, full)
+	binary.BigEndian.PutUint32(filled, uint32(len(plain)))
+	copy(filled[4:], plain)
+	locked, err := with.Seal(words, filled)
+	if err != nil {
+		return nil, err
+	}
+	out := binary.BigEndian.AppendUint32([]byte{lockKind}, n)
+	return append(append(out, enc...), locked...), nil
+}
 
 // Open opens one, and answers ErrLocked for one that is not what a says.
-func Open(k *Keys, a About, sealed []byte) ([]byte, error) { return nil, errNotYet }
+//
+// Each of its lines is a part of the lock, so one that was changed there, or
+// put in the place of another, does not open. What is inside of a booking is
+// held against what stands outside as well: the lock proves only that whoever
+// wrote it wrote both.
+func Open(k *Keys, a About, sealed []byte) ([]byte, error) {
+	words, err := a.words()
+	if err != nil || !isSealedLen(len(sealed)) || sealed[0] != lockKind {
+		return nil, ErrLocked
+	}
+	n := keyOf(sealed)
+	private := k.letterKey(n)
+	if private == nil {
+		return nil, ErrLocked
+	}
+	key, err := hpke.DHKEM(ecdh.P256()).NewPrivateKey(private)
+	if err != nil {
+		return nil, ErrLocked
+	}
+	// Never the one step hpke.Open: it asks for no words the lock is tied to.
+	with, err := hpke.NewRecipient(sealed[5:headLen], key, hpke.HKDFSHA256(), hpke.AES256GCM(), boundTo(k.App, n))
+	if err != nil {
+		return nil, ErrLocked
+	}
+	filled, err := with.Open(words, sealed[headLen:])
+	if err != nil {
+		return nil, ErrLocked
+	}
+	size := binary.BigEndian.Uint32(filled)
+	if uint64(size) > uint64(len(filled)-4) {
+		return nil, ErrLocked
+	}
+	plain := filled[4 : 4+size]
+	if a.Kind == KindBook && !hasCode(plain, a.Code) {
+		return nil, ErrLocked
+	}
+	return plain, nil
+}
+
+// hasCode says whether the code inside a booking is the one whose hash stands
+// outside.
+func hasCode(plain []byte, hash string) bool {
+	var in struct {
+		Code string `json:"code"`
+	}
+	return json.Unmarshal(plain, &in) == nil && in.Code != "" &&
+		subtle.ConstantTimeCompare([]byte(CodeHash(in.Code)), []byte(hash)) == 1
+}
+
+// keyOf is the number of the key that a locked letter names.
+func keyOf(sealed []byte) uint32 { return binary.BigEndian.Uint32(sealed[1:5]) }
+
+// isSealedLen says whether a locked letter can be that long: there are seven
+// sizes.
+func isSealedLen(n int) bool {
+	for full := leastLetter; full <= mostLetter; full *= 2 {
+		if n == full+over {
+			return true
+		}
+	}
+	return false
+}
