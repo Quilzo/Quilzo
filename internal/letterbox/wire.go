@@ -362,7 +362,7 @@ func list[T any](l []T) []T {
 	return l
 }
 
-// readGot reads an answer to a question that had all up to since.
+// readGot reads an answer to a question that said all up to since is here.
 func readGot(from io.Reader, since int64) (*Got, error) {
 	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+over+1), 32<<10)
 	line, err := in.ReadBytes('\n')
@@ -422,7 +422,16 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	}
 	g := &Got{}
 	in.Got = g
-	if json.Unmarshal(line, &in) != nil || !g.sane(since) {
+	if json.Unmarshal(line, &in) != nil {
+		return nil, errOdd
+	}
+	// A number that no letter can have yet is none to a letterbox, and it gives
+	// everything from the first one on. Were that refused, nothing would ever
+	// come again.
+	if since > max(g.Now, g.Last) {
+		since = 0
+	}
+	if !g.sane(since) {
 		return nil, errOdd
 	}
 	ok := true
@@ -503,13 +512,15 @@ func (g *Got) sane(since int64) bool {
 }
 
 // ordered says whether the letters and the bookings are what they can be, and
-// belong together.
+// belong together. A booking comes with its letter as it is now: when it was
+// changed after this answer's last, its number is beyond that, and it comes
+// again in its turn.
 func (g *Got) ordered(since int64) bool {
 	before, ids := since, map[string]bool{}
 	byNumber := make(map[string]*Booked, len(g.Books))
 	for i := range g.Books {
 		b := &g.Books[i]
-		if !b.sane() || b.N > g.Last || byNumber[b.Number] != nil {
+		if !b.sane() || byNumber[b.Number] != nil {
 			return false
 		}
 		byNumber[b.Number] = b
@@ -545,7 +556,7 @@ func (l Letter) sane() bool {
 
 func (b Booked) sane() bool {
 	flag := func(n int) bool { return n == 0 || n == 1 }
-	return isBooking(b.Number, b.Start) && reID.MatchString(b.ID) && b.N > 0 && isLong(b.Start, b.Minutes, b.Until) &&
+	return isBooking(b.Number, b.Start) && reID.MatchString(b.ID) && b.N > 0 && b.N < timeTo && isLong(b.Start, b.Minutes, b.Until) &&
 		flag(b.Blocked) && flag(b.Own) && (b.By == "" || b.By == "visitor" || b.By == "site") &&
 		(reService.MatchString(b.Service) || b.Service == "" && b.Blocked == 1) &&
 		(reHash.MatchString(b.Code) || b.Code == "" && b.Own == 1) && (b.Gone == 0 || isTime(b.Gone))
