@@ -366,8 +366,7 @@
   ],
   "path": [
    "*",
-   "api",
-   "uploads"
+   "api"
   ],
   "path/filepath": [
    "*",
