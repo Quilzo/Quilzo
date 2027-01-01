@@ -818,7 +818,7 @@ func orNull[T comparable](v T) any {
 // sweepDue has it forget what is old enough, once a day.
 func (b *Box) sweepDue() {
 	now := b.sky.now()
-	ms, sec := now.UnixMilli(), now.Unix()
+	ms := now.UnixMilli()
 	if max(ms-b.tidied, b.tidied-ms) < dayMS {
 		return
 	}
@@ -835,7 +835,7 @@ func (b *Box) sweepDue() {
 		case l.N <= fetched:
 			b.Swept = max(b.Swept, l.N)
 			return true
-		case l.N > b.Safe && l.N <= old && l.Start < sec:
+		case l.N > b.Safe && l.N <= old && l.Start*1000 < ms:
 			b.Late++
 			return true
 		}
