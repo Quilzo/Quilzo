@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -46,20 +47,34 @@ type top struct {
 	title, class string
 }
 
-func windows() (out []top) {
-	_, _, _ = eachWindow.Call(syscall.NewCallback(func(h, _ uintptr) uintptr {
-		if seen, _, _ := windowSeen.Call(h); seen == 0 {
+// Windows calls one function for each window there is. A program can hand out
+// only so many in its life, and this one looks very often, so it is the same
+// each time.
+var (
+	seeing sync.Mutex
+	seen   []top
+	see    = sync.OnceValue(func() uintptr {
+		return syscall.NewCallback(func(h, _ uintptr) uintptr {
+			if on, _, _ := windowSeen.Call(h); on == 0 {
+				return 1
+			}
+			var pid uint32
+			_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+			var a, b [512]uint16
+			_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
+			_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
+			seen = append(seen, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
 			return 1
-		}
-		var pid uint32
-		_, _, _ = windowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
-		var a, b [512]uint16
-		_, _, _ = windowText.Call(h, uintptr(unsafe.Pointer(&a[0])), 512)
-		_, _, _ = windowClass.Call(h, uintptr(unsafe.Pointer(&b[0])), 512)
-		out = append(out, top{h, int(pid), syscall.UTF16ToString(a[:]), syscall.UTF16ToString(b[:])})
-		return 1
-	}), 0)
-	return out
+		})
+	})
+)
+
+func windows() []top {
+	seeing.Lock()
+	defer seeing.Unlock()
+	seen = nil
+	_, _, _ = eachWindow.Call(see(), 0)
+	return seen
 }
 
 // whole is somebody at a PC on which Quilzo was never before.
@@ -936,7 +951,12 @@ func TestAFullDisk(tt *testing.T) {
 	defer srv.Close()
 	at := fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)
 	came := make(chan error, 1)
-	if err := window.Run(filepath.Join(t.TempDir(), "view"), func(a *window.App) error {
+	view, err := os.MkdirTemp("", "quilzo-full-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(view) }) // the web view may still be letting go of it
+	if err := window.Run(view, func(a *window.App) error {
 		w, err := a.Open(window.Options{ID: "files", Title: "Files", Handler: http.NotFoundHandler(), Local: true, Downloads: downloads,
 			Saved: func(_ string, err error) { came <- err }})
 		if err != nil {
