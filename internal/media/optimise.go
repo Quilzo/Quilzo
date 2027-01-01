@@ -6,6 +6,7 @@ package media
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	// Aliased because this package's tests already declare helpers called png
@@ -14,6 +15,7 @@ import (
 	gifenc "image/gif"
 	jpegenc "image/jpeg"
 	pngenc "image/png"
+	"io"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -180,9 +182,13 @@ func Optimise(format string, body []byte, opt Options) (Optimised, error) {
 	opt = opt.withDefaults()
 	out := Optimised{Body: body, Format: format, Was: len(body), Now: len(body)}
 
-	switch format {
-	case "png", "jpeg", "gif":
-	default:
+	switch {
+	case format == "webp", format == "gif" && moves(body):
+		// A WebP nothing here can draw again, and a moving GIF, which came
+		// back as its first picture standing still. What it says beside the
+		// picture goes all the same.
+		return withoutRemarks(out, opt), nil
+	case format != "png" && format != "jpeg" && format != "gif":
 		// Not an image this can re-encode. Returned untouched rather than
 		// refused: the format table has already decided it is acceptable, and
 		// this stage is an optimisation rather than a gate.
@@ -190,7 +196,15 @@ func Optimise(format string, body []byte, opt Options) (Optimised, error) {
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(body))
+	if err != nil && (errors.Is(err, io.ErrUnexpectedEOF) || !ends(format, body)) {
+		return out, ErrNotWhole
+	}
 	if err != nil {
+		// Browsers draw some files this cannot read. One of those went into
+		// the library with where it was taken still in it.
+		if bare := withoutRemarks(out, opt); bare.StrippedMetadata {
+			return bare, nil
+		}
 		return out, fmt.Errorf("cannot decode the image to optimise it: %w", err)
 	}
 	b := img.Bounds()
@@ -309,6 +323,71 @@ func Optimise(format string, body []byte, opt Options) (Optimised, error) {
 		}
 	}
 	return out, nil
+}
+
+// withoutRemarks is a picture without what its file says beside it, and the
+// picture itself as it was.
+func withoutRemarks(o Optimised, opt Options) Optimised {
+	if opt.KeepMetadata || hasProvenance(o.Format, o.Body) || o.Format == "webp" && bytes.Contains(o.Body, []byte("C2PA")) {
+		return o
+	}
+	bare, err := Bare(o.Format, o.Body, "")
+	if err != nil || len(bare) >= len(o.Body) {
+		return o
+	}
+	o.Body, o.Now, o.StrippedMetadata = bare, len(bare), true
+	o.Did = append(o.Did, "removed embedded metadata")
+	return o
+}
+
+// ends is whether a picture's file has the end that every such file has. Asked
+// of one that cannot be drawn, where half a file is told from an odd one.
+func ends(format string, body []byte) bool {
+	switch format {
+	case "png":
+		return bytes.Contains(body, []byte("IEND"))
+	case "jpeg":
+		// After the last of its lines, and not that of a small picture kept
+		// in front of them.
+		return bytes.LastIndex(body, []byte{0xFF, 0xD9}) > bytes.LastIndex(body, []byte{0xFF, 0xDA})
+	}
+	_, err := bareGIF(body)
+	return err == nil
+}
+
+// moves is whether a GIF has more than one picture in it.
+func moves(body []byte) bool {
+	if len(body) < 13 || string(body[:4]) != "GIF8" {
+		return false
+	}
+	at, pictures := 13, 0
+	if body[10]&0x80 != 0 {
+		at += 3 << (body[10]&7 + 1)
+	}
+	for at < len(body) {
+		switch body[at] {
+		case 0x21:
+			at += 2
+		case 0x2C:
+			if pictures++; pictures > 1 {
+				return true
+			}
+			if at+9 >= len(body) {
+				return false
+			}
+			if local := body[at+9]; local&0x80 != 0 {
+				at += 3 << (local&7 + 1)
+			}
+			at += 11
+		default:
+			return false
+		}
+		for at < len(body) && body[at] != 0 {
+			at += 1 + int(body[at])
+		}
+		at++
+	}
+	return false
 }
 
 // encode writes an image back out, dropping everything that is not pixels.
@@ -574,6 +653,10 @@ func Renditions(format string, body []byte, opt Options) ([]Optimised, error) {
 	switch format {
 	case "png", "jpeg", "gif":
 	default:
+		return nil, nil
+	}
+	if format == "gif" && moves(body) {
+		// A narrower copy would stand still, on every phone.
 		return nil, nil
 	}
 	img, _, err := image.Decode(bytes.NewReader(body))

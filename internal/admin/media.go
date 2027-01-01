@@ -9,16 +9,16 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/medialib"
+	"github.com/quilzo/quilzo/internal/search"
 )
 
 // The media library, in the interface, and stored at all.
@@ -152,6 +152,26 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// One screen of them at a time. Every card names every other file it could
+	// be replaced with, and a thousand pictures were a page of a hundred
+	// megabytes that took twenty seconds.
+	find := strings.TrimSpace(r.URL.Query().Get("find"))
+	if folded := search.FoldLetters(find); folded != "" {
+		shown = slices.DeleteFunc(slices.Clone(shown), func(f media.File) bool {
+			return !strings.Contains(search.FoldLetters(f.Name), folded) && !strings.Contains(search.FoldLetters(f.Alt), folded)
+		})
+	}
+	matched := len(shown)
+	pg := paginate(r, matched, PageSize)
+	if at := slices.IndexFunc(shown, func(f media.File) bool { return f.ID == r.URL.Query().Get("show") }); at >= 0 {
+		// The one a screen leads to, wherever in the list it is.
+		to := r.Clone(r.Context())
+		to.URL.RawQuery = "from=" + strconv.Itoa(at/PageSize*PageSize)
+		pg = paginate(to, matched, PageSize)
+	}
+	start, end := pg.slice(matched)
+	shown = shown[start:end]
+
 	webp, haveWebP := media.HaveWebP()
 	// Said for the same reason the WebP encoder is: a store that cannot read
 	// a recording holds the same recordings and does less with them, and
@@ -162,13 +182,15 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "media.html", map[string]any{
 		// The nine places, per file, worked out here so the template does not
 		// have to compare a point to nine others.
-		"Spots": mediaSpots(files),
+		"Spots": mediaSpots(shown),
 		// Which files may stand in for each one, and what has already
 		// replaced what. Both worked out here: a template comparing every
 		// file to every other file is a template doing a join.
-		"Replacements": replacementsFor(files),
-		"ReplacedBy":   supersededBy(files),
-		"Nav":          "media", "Title": "Media", "Principal": p,
+		"Replacements": replacementsFor(files, shown),
+		"Whys":         whys, "WhyKnown": whyKnown,
+		"Count": len(files) - hidden, "Find": find, "Paging": pg, "PagePath": "/media",
+		"ReplacedBy": supersededBy(files),
+		"Nav":        "media", "Title": "Media", "Principal": p,
 		"Files": shown, "Total": total, "Accepted": media.Accepted(),
 		"All": all, "Copies": copies, "Hidden": hidden, "StillOf": stillOf, "Names": names,
 		"Rights": rights, "Undeclared": undeclared,
@@ -211,16 +233,26 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	// needs its own, larger, and it is still a limit: without one a single
 	// request makes the process allocate until it dies, which needs no
 	// credential and no cleverness.
-	r.Body = http.MaxBytesReader(w, r.Body, MaxUpload)
+	sent := r.Body
+	r.Body = http.MaxBytesReader(w, sent, MaxUpload)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var over *http.MaxBytesError
+		if errors.As(err, &over) && s.Desk != nil {
+			// The rest of a file that is a little over is read and thrown
+			// away, so that the browser hears the answer. Stopped in the
+			// middle, it said that the connection was lost.
+			_, _ = io.CopyN(io.Discard, sent, 4<<30)
+			s.mediaRedirect(w, r, "", "That file is too large. A picture can be 24 MB, and a film, a sound or a document 64 MB. Make it smaller or shorter, and bring that in")
+			return
+		}
 		s.mediaRedirect(w, r, "", s.says(fmt.Sprintf(
 			"that upload could not be read: %v. The limit is %d MB.",
-			err, MaxUpload>>20), fmt.Sprintf("That file could not be taken in. It may be too large: the most is %d MB.", MaxUpload>>20)))
+			err, MaxUpload>>20), plainOr(err, "The file did not arrive whole. Bring it in once more")))
 		return
 	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		s.mediaRedirect(w, r, "", s.says("no file was attached", "Choose a file first."))
+		s.mediaRedirect(w, r, "", s.says("no file was attached", "Choose a file first, and then press Upload."))
 		return
 	}
 	defer file.Close()
@@ -237,8 +269,15 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 		// The refusal explains itself. internal/media says why a format is not
 		// accepted rather than listing what is, because "svg is not in the
 		// list" does not tell somebody that an SVG is a script container.
-		s.mediaRedirect(w, r, "", s.says(err.Error(), notTaken(header.Filename, err)))
+		s.mediaRedirect(w, r, "", s.says(err.Error(), media.Plainly(header.Filename, body, err)))
 		return
+	}
+	if s.Desk != nil && f.Format == "avif" {
+		// Its place cannot be taken out here, and the screen says that it is.
+		if _, perr := media.Plain(f.Format, body, 0); errors.Is(perr, media.ErrSaysMore) {
+			s.mediaRedirect(w, r, "", media.Plainly(header.Filename, body, perr))
+			return
+		}
 	}
 
 	// Optimised after acceptance, never before. Accept decodes the file to
@@ -248,8 +287,12 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	var did []string
 	stripped := false
 	if f.Kind == media.Image && s.Media.Options != nil {
-		if opt, oerr := media.Optimise(f.Format, body, s.Media.Options()); oerr == nil &&
-			len(opt.Did) > 0 {
+		opt, oerr := media.Optimise(f.Format, body, s.Media.Options())
+		if errors.Is(oerr, media.ErrNotWhole) {
+			s.mediaRedirect(w, r, "", s.says(oerr.Error(), media.Plainly(header.Filename, body, oerr)))
+			return
+		}
+		if oerr == nil && len(opt.Did) > 0 {
 
 			body, did, stripped = opt.Body, opt.Did, opt.StrippedMetadata
 			// Re-accepted so the stored id is the hash of what is actually
@@ -340,16 +383,7 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 			"usually holds GPS coordinates, and it has been removed."
 	}
 	if s.Desk != nil {
-		msg = "“" + f.Name + "” is here now."
-		if here {
-			msg = "“" + f.Name + "” was here already."
-		}
-		if stripped {
-			msg += " Where and when the picture was taken is not in it any more."
-		}
-		if sound == "yes" || sound == "unknown" {
-			msg += " A page that shows it needs its words in writing too, for people who cannot hear it."
-		}
+		msg = deskStored(upload, was, f, here, stripped, sound)
 	}
 	if r.Header.Get("X-Quilzo-Change") != "" {
 		writeJSON(w, map[string]string{"id": f.ID, "name": f.Name, "alt": f.Alt})
@@ -385,6 +419,9 @@ func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
+	if s.Desk != nil && !s.deskMayDelete(w, r, p, lib, id) {
+		return
+	}
 	// A page visitors read would have a hole in it from this moment.
 	if s.Media.InUse != nil {
 		if used, err := s.Media.InUse(id); err != nil || used {
@@ -402,33 +439,7 @@ func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "media.remove", "/", map[string]string{"id": shortHash(id)})
 	s.mediaRedirect(w, r, s.says("removed. Any page still pointing at it will now get "+
-		"a 404, which is visible — better than an image that quietly changed.", "Deleted."), "")
-}
-
-// notTaken is why a file was not taken in, for one person: what to do, where
-// media.Accept says to whoever runs a server what is wrong with the format.
-func notTaken(name string, err error) string {
-	switch said := err.Error(); {
-	case strings.Contains(said, ", over the "), strings.Contains(said, " megapixels "):
-		return "That file is too large. Make it smaller first, and add it again."
-	case strings.HasSuffix(said, " is empty"):
-		return "There is nothing in that file. Choose another."
-	}
-	switch strings.ToLower(strings.TrimPrefix(path.Ext(name), ".")) {
-	case "svg", "bmp", "tif", "tiff", "psd", "eps", "ps", "ico", "heic", "heif":
-		return "A picture of that kind cannot be shown on a page. Open it in a program for pictures, save it as JPG or PNG, and add that one."
-	case "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages":
-		return "Not everybody can open a document of that kind. Open it, save it as PDF, and add that one."
-	case "zip", "rar", "7z", "gz", "tar":
-		return "That is a packed folder. Open it, and add the files that are in it."
-	case "mov", "avi", "wmv", "mkv":
-		return "A film of that kind does not play on a page. Save it as MP4, and add that one."
-	case "jpg", "jpeg", "png", "gif", "webp", "avif":
-		return "That picture could not be read. Open it in a program for pictures, save it as JPG or PNG, and add that one."
-	case "pdf":
-		return "That PDF was not taken: it is not whole, or it does something when it is opened. Print it to a new PDF, and add that one."
-	}
-	return "A file of that kind cannot be used on a page. Pictures as JPG or PNG, films as MP4, recordings as MP3 and documents as PDF can."
+		"a 404, which is visible — better than an image that quietly changed.", "It is deleted."), "")
 }
 
 // handleMediaFile serves the bytes.
@@ -540,13 +551,11 @@ func (s *Server) handleMediaFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) mediaRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
-	if s.Desk != nil && errMsg != "" {
-		if better := atomicfile.Trouble(errMsg); better != "" {
-			errMsg = better
-		}
-	}
 	// From the page being changed, which stays where it is and says it there.
 	if errMsg != "" && r.Header.Get("X-Quilzo-Change") != "" {
+		if s.Desk != nil {
+			errMsg = deskSaid(errMsg)
+		}
 		writeJSONError(w, http.StatusUnprocessableEntity, errors.New(errMsg))
 		return
 	}

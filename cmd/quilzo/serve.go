@@ -263,6 +263,7 @@ func serveAdmin(root string, run adminRun) error {
 	// no end (scim.Handler.SyncRefused).
 	if run.desk != nil {
 		srv.Desk, srv.SCIM, srv.Signals = run.desk.Desk, nil, nil
+		writable(run.templates)
 	} else if err := scimHandler(root).SyncRefused(time.Now()); err != nil {
 		fmt.Fprintf(os.Stderr, "  %sprovisioning: %v%s\n", noteYellow, err, noteReset)
 	}
@@ -776,7 +777,6 @@ func serveAdmin(root string, run adminRun) error {
 		// reviewers are between people. There is one.
 		srv.Notes, srv.Checked = nil, nil
 		srv.Copy = deskCopyHooks(root, srv.Copy, run.desk.again)
-		srv.Whole = keptAppHooks(root, run.templates)
 	}
 	srv.Online = onlineHooks(root, run.templates)
 	if run.desk != nil {
@@ -785,6 +785,7 @@ func serveAdmin(root string, run adminRun) error {
 			return err
 		}
 		srv.PagesOnline = online
+		srv.AsItWas = asItWasHooks(root, run.templates, s)
 	}
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	if run.desk != nil {
@@ -1303,6 +1304,8 @@ func serveAdmin(root string, run adminRun) error {
 	// admin on every interface was opened by name its log said to open
 	// http://localhost:8080, which nothing publishes.
 	if run.desk != nil {
+		// It has read them all by now.
+		go keepGood(root)
 		return serveDesk(run.desk, httpSrv, srv)
 	}
 	browse, renamed := adminAddress(run.addr)

@@ -4,7 +4,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,18 +14,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
-	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/render"
-	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/starter"
-	"github.com/quilzo/quilzo/internal/store"
 )
 
-// What belongs to one person's web app beside its pages, as it was with each
-// that was published (admin.Whole): a small file for each, named by the
-// commit its pages are.
+// What belongs to one person's web app beside its pages, as it is written down
+// to go back to (aswas.go).
 
 // keptApp is one.
 type keptApp struct {
@@ -47,23 +41,19 @@ type keptApp struct {
 var (
 	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue",
 		"site.icon", "site.icon_maskable", "site.icon_initial", "site.screenshots"}
-	keptFiles = []string{"menus.json", "types.json", "listings.json", "forms.json", "assistants.json", "provenance.json", "features/site-prior.json"}
+	keptFiles = []string{"menus.json", "types.json", "listings.json", "assistants.json", "features/site-prior.json"}
 )
 
 // goingBack names the web app that is being put back, for as long as that
 // takes: a computer that is switched off in the middle of it finishes at the
 // next start, and nobody has the pages of one with the menu of another.
-func goingBack(root string) string { return filepath.Join(root, "published-apps", "going-back") }
+func goingBack(root string) string { return filepath.Join(root, "going-back") }
 
 // keptInstalled is the folder of the store that says what was added.
 const keptInstalled = "features/installed"
 
 // keptLookMost bounds what a design may take of the disk with each publish.
 const keptLookMost = 16 << 20
-
-func keptAppPath(root, at string) string {
-	return filepath.Join(root, "published-apps", at+".json")
-}
 
 // keptPart is whether a file of the store is one of those, asked again of what
 // is put back: a copy from somewhere else may say anything.
@@ -211,120 +201,4 @@ func (k *keptApp) put(root, templates string, by *Caller) error {
 		}
 	}
 	return saveConfig(root, cfg)
-}
-
-// keptAppHooks are how one person's admin writes it down and puts it back.
-func keptAppHooks(root, templates string) *admin.Whole {
-	return &admin.Whole{
-		Keep: func(at string) error {
-			k, err := readKeptApp(root, templates)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(keptAppPath(root, at)), 0o700); err != nil {
-				return err
-			}
-			return saveJSON(keptAppPath(root, at), k)
-		},
-		Back: func(at string, by admin.Actor) (bool, func(bool), error) {
-			if !fileExists(keptAppPath(root, at)) {
-				return false, func(bool) {}, nil
-			}
-			var k keptApp
-			if err := loadJSON(keptAppPath(root, at), &k); err != nil {
-				return false, nil, err
-			}
-			was, err := readKeptApp(root, templates)
-			if err != nil {
-				return false, nil, err
-			}
-			caller := sessionCaller(by)
-			if err := atomicfile.Write(goingBack(root), []byte(at), 0o600); err != nil {
-				return false, nil, err
-			}
-			undo := func() {
-				if err := was.put(root, templates, caller); err != nil {
-					fmt.Fprintf(os.Stderr, "  %v\n", err)
-				}
-				_ = atomicfile.Remove(goingBack(root))
-			}
-			if err := k.put(root, templates, caller); err != nil {
-				undo()
-				return false, nil, err
-			}
-			_, unmark, err := markDesignPublished(root, templates, "")
-			if err != nil {
-				undo()
-				return false, nil, err
-			}
-			record(root, caller.auditRecord("site.back", "/", audit.Success, map[string]string{"commit": at, "name": k.Settings["site.name"]}))
-			return true, func(live bool) {
-				if live {
-					_ = atomicfile.Remove(goingBack(root))
-					return
-				}
-				unmark()
-				undo()
-			}, nil
-		},
-		Called: func(at string) string { return keptName(keptAppPath(root, at)) },
-	}
-}
-
-// keptName reads what one was called, which is the first thing in its file,
-// and not the pictures and the letters of its design after that: the list of
-// them asks it of a hundred.
-func keptName(path string) string {
-	f, err := atomicfile.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	in := json.NewDecoder(f)
-	for _, want := range []json.Token{json.Delim('{'), "settings"} {
-		if t, err := in.Token(); err != nil || t != want {
-			return ""
-		}
-	}
-	var settings map[string]string
-	if in.Decode(&settings) != nil {
-		return ""
-	}
-	return settings["site.name"]
-}
-
-// finishGoingBack finishes what a start finds begun.
-func finishGoingBack(root, templates string) error {
-	b, err := atomicfile.Read(goingBack(root))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	at := strings.TrimSpace(string(b))
-	s, err := store.Open(root)
-	if err != nil {
-		return err
-	}
-	// Only one that was published: the file may have come with a copy.
-	if site.WasLive(s, at) && fileExists(keptAppPath(root, at)) {
-		var k keptApp
-		if err := loadJSON(keptAppPath(root, at), &k); err != nil {
-			return err
-		}
-		if err := k.put(root, templates, resolveCaller(root, "")); err != nil {
-			return err
-		}
-		if _, _, err := markDesignPublished(root, templates, ""); err != nil {
-			return err
-		}
-		if err := s.SetRef(site.RefDraft, at); err != nil {
-			return err
-		}
-		if _, err := site.Publish(s, at); err != nil {
-			return err
-		}
-	}
-	return atomicfile.Remove(goingBack(root))
 }

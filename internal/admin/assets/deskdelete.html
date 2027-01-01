@@ -1,0 +1,10 @@
+{{template "head" .}}
+<h1>Delete “{{.File.Name}}”?</h1>
+{{if eq (printf "%s" .File.Kind) "image"}}<p><img src="/media/file/{{.File.ID}}" alt="{{.File.Alt}}" width="320" height="240"></p>{{end}}
+<p>It cannot be brought back from here, so keep it somewhere else if you may want it again.</p>
+{{if .Earlier}}<p class="notice">An earlier web app of yours shows it. If you go back to that one, there is an empty place where it was.</p>{{end}}
+<form method="post" action="/media/delete">
+  <input type="hidden" name="id" value="{{.File.ID}}"><input type="hidden" name="sure" value="1">
+  <p class="actions"><button type="submit" class="danger">Delete it</button> <a class="btn tonal" href="/media">Keep it</a></p>
+</form>
+{{template "foot" .}}
