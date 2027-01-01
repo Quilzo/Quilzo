@@ -246,7 +246,7 @@ func errOver(command string) error {
 	if command != "" {
 		what = "quilzo " + command
 	}
-	return errBlocked{errAsksWindow{what + " is more than commands and Claude may do here. They look, change the draft, and ask you."}}
+	return errBlocked{errAsksWindow{what + " is more than commands and Claude may do here. They look, change the pages you work on, and ask you."}}
 }
 
 // noneYet is the answer to a command on a computer that has the window, where
