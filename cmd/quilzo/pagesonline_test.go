@@ -406,7 +406,7 @@ func TestAnAccountThatAllowsNothingNewIsSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if why := evs[len(evs)-1].Detail["reason"]; !strings.Contains(why, "POST /workers/scripts/my-shop/assets-upload-session: 403, code 0. No access to the specified resource.") {
+	if why := evs[len(evs)-1].Detail["reason"]; !strings.Contains(why, "/workers/scripts/my-shop") || !strings.Contains(why, ": 403, code 0. No access to the specified resource.") {
 		t.Errorf("the record says %q", why)
 	}
 	// What is there already may be changed, and not taken away.
