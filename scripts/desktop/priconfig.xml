@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Rashik Adhikari
+  SPDX-License-Identifier: Apache-2.0
+
+  How makepri makes resources.pri, the index of the Store package's pictures:
+  which one Windows takes for a sharp screen, for a dark taskbar and for a
+  light one. A name says it: Square44x44Logo.targetsize-24_altform-unplated.
+  Without the index Windows only finds a picture of exactly the name in the
+  manifest, puts it on a plate of the person's colour, and stretches it.
+
+  It is what "makepri createconfig" writes, less what would put the pictures
+  for each kind of screen into a file of its own. It begins at the package's
+  own folder: a picture is known there by its whole path, Assets and all, and
+  the taskbar shows nothing where the manifest has another path for it.
+-->
+<resources targetOsVersion="10.0.0" majorVersion="1">
+  <index root="\" startIndexAt="\">
+    <default>
+      <qualifier name="Language" value="en-US"/>
+      <qualifier name="Contrast" value="standard"/>
+      <qualifier name="Scale" value="100"/>
+      <qualifier name="HomeRegion" value="001"/>
+      <qualifier name="TargetSize" value="256"/>
+      <qualifier name="LayoutDirection" value="LTR"/>
+      <qualifier name="Theme" value="dark"/>
+      <qualifier name="AlternateForm" value=""/>
+      <qualifier name="DXFeatureLevel" value="DX9"/>
+      <qualifier name="Configuration" value=""/>
+      <qualifier name="DeviceFamily" value="Universal"/>
+      <qualifier name="Custom" value=""/>
+    </default>
+    <indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="."/>
+  </index>
+</resources>

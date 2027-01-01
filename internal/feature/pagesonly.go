@@ -3,7 +3,12 @@
 
 package feature
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/privacy"
+	"github.com/quilzo/quilzo/internal/section"
+)
 
 // A site that goes online as finished pages, with nothing behind them
 // (SiteBrief.PagesOnly).
@@ -14,6 +19,10 @@ import "strings"
 // customer pressed. It says how to call, write and come by instead, each a
 // card that goes when its answer is left empty, and the privacy page says what
 // is true of pages nobody counts.
+//
+// Where the owner said that people should be able to write to them
+// (SiteBrief.Writes) it has its forms. Online a letterbox takes what is sent,
+// and how to call and write stays above them, for whoever has no script.
 
 // What it asks the owner, in the words other pages ask it in: said once, it is
 // on all of them.
@@ -45,8 +54,8 @@ var answered = []string{"ask", "app_data", "booking", "comments", "newsletter"}
 // saidOfForms is what the ready beginnings say where they lead to a form, and
 // what they say when there is none.
 var saidOfForms = map[string]string{
-	"Send a message, or ask a question in the box below.":                "Call or write. The contact page says how.",
-	"Send a message and we will get back to you.":                        "Call or write, and we will get back to you.",
+	"Send a message, or ask a question in the box below.":                "Get in touch. The contact page says how.",
+	"Send a message and we will get back to you.":                        "Get in touch, and we will get back to you.",
 	"Send a message, or ask a question and get an answer straight away.": "This is how to get in touch.",
 	"Tell us you would like to help, and we will be in touch.":           "Tell us you would like to help. This is how to reach us.",
 	"Tell us you are interested on the get involved page.":               "The get involved page says how to reach us.",
@@ -54,14 +63,28 @@ var saidOfForms = map[string]string{
 	"Tell us you are coming.":                                            "Let us know that you are coming. This is how to reach us.",
 }
 
+// saidOfBoxes is the same where the form stays and the question box does not.
+var saidOfBoxes = map[string]string{
+	"Send a message, or ask a question in the box below.":                "Send us a message.",
+	"Send a message, or ask a question and get an answer straight away.": "Send us a message.",
+}
+
 // pagesOnly takes out of a package what needs an answer, and puts how to get
-// in touch where a form was.
-func pagesOnly(p *Package) {
-	p.Purpose = strings.Replace(p.Purpose, "its pages, menus, forms, question box and look", "its pages, menus and look", 1)
-	p.Forms, p.Chatbots, p.AppData, p.Accounts, p.Bookings = nil, nil, nil, "", nil
+// in touch where a form was. With writes the forms stay.
+func pagesOnly(p *Package, writes bool) {
+	said, has := saidOfForms, "its pages, menus and look"
+	if writes {
+		said, has = saidOfBoxes, "its pages, menus, forms and look"
+	} else {
+		p.Forms = nil
+	}
+	p.Purpose = strings.Replace(p.Purpose, "its pages, menus, forms, question box and look", has, 1)
+	p.Chatbots, p.AppData, p.Accounts, p.Bookings = nil, nil, "", nil
 	for i, pg := range p.Pages {
 		form, _ := pg.Body["form"].(string)
-		delete(pg.Body, "form")
+		if !writes {
+			delete(pg.Body, "form")
+		}
 		sections, _ := pg.Body["sections"].([]any)
 		var keep []any
 		for _, s := range sections {
@@ -74,13 +97,13 @@ func pagesOnly(p *Package) {
 				keep = append(keep, s)
 			}
 		}
-		if (form != "" || pg.Name == "contact") && !reachable(keep) {
+		if (form != "" && !writes || pg.Name == "contact") && !reachable(keep) {
 			keep = append([]any{reach()}, keep...)
 		}
 		if keep != nil || sections != nil {
 			pg.Body["sections"] = keep
 		}
-		p.Pages[i].Body, _ = withoutForms(pg.Body).(map[string]any)
+		p.Pages[i].Body, _ = saidOtherwise(pg.Body, said).(map[string]any)
 	}
 }
 
@@ -105,35 +128,129 @@ func reachable(v any) bool {
 	return false
 }
 
-func withoutForms(v any) any {
+// Unreached are pages where nobody gave a way to reach them, with the sentences
+// that promise one made into a blank that is left out with the rest
+// (section.LeaveOut). A contact page said "This is how to get in touch." over
+// nothing, and the first page sent people to it. gone is what was left empty,
+// and is given that blank as well.
+func Unreached(pages map[string]any, gone map[string]bool) map[string]any {
+	for _, p := range pages {
+		if reaches(p, gone) {
+			return pages
+		}
+	}
+	const nowhere = "how to reach you"
+	promise := map[string]bool{}
+	for _, s := range saidOfForms {
+		promise[s] = true
+	}
+	var without func(v any) any
+	without = func(v any) any {
+		switch t := v.(type) {
+		case string:
+			if promise[t] {
+				gone[nowhere] = true
+				return mark(nowhere)
+			}
+		case map[string]any:
+			out := make(map[string]any, len(t))
+			for k, e := range t {
+				out[k] = without(e)
+			}
+			return out
+		case []any:
+			out := make([]any, len(t))
+			for i, e := range t {
+				out[i] = without(e)
+			}
+			return out
+		}
+		return v
+	}
+	out := make(map[string]any, len(pages))
+	for name, p := range pages {
+		out[name] = without(p)
+	}
+	return out
+}
+
+// reaches is whether something on a page says how to get in touch that is not
+// left empty: a number, an address to write to, a place to come to.
+func reaches(v any, gone map[string]bool) bool {
+	given := func(v any) bool {
+		for _, b := range section.Unfilled(v) {
+			if gone[b.What] {
+				return false
+			}
+		}
+		return true
+	}
 	switch t := v.(type) {
 	case string:
-		if other, ok := saidOfForms[t]; ok {
+		return reachable(t) && given(t)
+	case map[string]any:
+		if at, _ := t["body"].(string); t["icon"] == "location_on" && at != "" && given(at) {
+			return true
+		}
+		for _, e := range t {
+			if reaches(e, gone) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range t {
+			if reaches(e, gone) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func saidOtherwise(v any, said map[string]string) any {
+	switch t := v.(type) {
+	case string:
+		if other, ok := said[t]; ok {
 			return other
 		}
 	case map[string]any:
 		for k, e := range t {
-			t[k] = withoutForms(e)
+			t[k] = saidOtherwise(e, said)
 		}
 	case []any:
 		for i, e := range t {
-			t[i] = withoutForms(e)
+			t[i] = saidOtherwise(e, said)
 		}
 	}
 	return v
 }
 
-// privacyOfPages is the privacy page's own sentences where there are only
-// pages.
-func privacyOfPages() []any {
-	return []any{
-		"This site is finished pages. It asks you for nothing, sets no cookies and does not count who reads it.",
-		"The company that keeps these pages and gives them to you sees the internet address of your device while it does so, " +
-			"as it does for any website.",
+// truthOnline is what the privacy page says of a package that goes online as
+// finished pages. The pages say it again each time they are made, of the app
+// as it is then (internal/public, privacyNow).
+func truthOnline(p *Package, writes bool) []any {
+	says := privacy.Before
+	if writes && len(p.Forms) > 0 {
+		shop := p.Title
+		if p.Site != nil && p.Site.Name != "" {
+			shop = p.Site.Name
+		}
+		says = privacy.Sentences(privacy.App{Shop: shop, Forms: true})
 	}
+	var out []any
+	for _, s := range says {
+		out = append(out, s)
+	}
+	return out
 }
 
 // noAnswersHere is what a model that writes such a site is told.
 const noAnswersHere = "This site goes online as finished pages, with nothing behind them to answer a visitor. Give it no form, chatbots, " +
 	"app_data, accounts or jobs, and no ask, booking, comments, newsletter or app_data section, and write no sentence that promises one. " +
 	"People get in touch by the phone number and the email address on the contact page: keep its links as they are.\n"
+
+// formsHere is what it is told where people should be able to write.
+const formsHere = "This site goes online as finished pages. Its forms work there: what people send comes to the owner's own computer. " +
+	"Nothing else answers a visitor. Give it no chatbots, app_data, accounts or jobs, and no ask, booking, comments, newsletter or " +
+	"app_data section, and write no sentence that promises one. No form asks for a file, a card number or anybody's health. " +
+	"People also get in touch by the phone number and the email address on the contact page: keep its links as they are.\n"

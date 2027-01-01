@@ -2,7 +2,7 @@
 <h1>Not saved</h1>
 
 <div class="notice bad" role="alert">
-  <p><strong>{{if .Conflict.By}}{{.Conflict.By}}{{else}}Somebody{{end}}</strong> changed this page while you had it open. Theirs was kept, and yours was not saved over it.</p>
+  <p>{{if alone}}This page was changed in another window, or by your assistant, while it was open here. That change is kept, and what you wrote here is not saved over it.{{else}}<strong>{{if .Conflict.By}}{{.Conflict.By}}{{else}}Somebody{{end}}</strong> changed this page while you had it open. Theirs was kept, and yours was not saved over it.{{end}}</p>
 </div>
 
 <p>What you wrote is still in the form you came from. Go back to it with the Back button of your browser and copy your words. Then open the page as it is now, and put them in.</p>

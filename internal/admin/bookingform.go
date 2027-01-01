@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +57,12 @@ func (f *bookingForm) At(field string) seckit.Problem {
 	return seckit.Problem{Field: field}
 }
 
+// FaultIn is whether something is wrong with any of these boxes, for what is
+// folded over them.
+func (f *bookingForm) FaultIn(fields ...string) bool {
+	return slices.ContainsFunc(f.Faults, func(w seckit.Problem) bool { return slices.Contains(fields, w.Field) })
+}
+
 // OfService is that for a box of the service in a row.
 func (f *bookingForm) OfService(at string, row int) seckit.Problem {
 	return f.At("svc-" + at + "-" + strconv.Itoa(row))
@@ -77,6 +84,10 @@ func (f *bookingForm) shown() *bookingForm {
 	}
 	return f
 }
+
+// Last is whether a row is the last one, which is always empty. One person has
+// the one before it to fill, and a shorter form.
+func (f *bookingForm) Last(row int) bool { return row == len(f.Services)-1 }
 
 // formOf is the form as a setup fills it.
 func formOf(s *booking.Setup) *bookingForm {

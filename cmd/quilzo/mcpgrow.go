@@ -115,7 +115,7 @@ func registerNextOp(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := mcpJSON(n)
+		b, err := mcpJSON(stepFor(root, caller, n))
 		return string(b), err
 	})
 }

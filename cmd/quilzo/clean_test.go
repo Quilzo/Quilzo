@@ -6,11 +6,13 @@ package main
 import (
 	"fmt"
 	"github.com/quilzo/quilzo/internal/agentbox"
+	"github.com/quilzo/quilzo/internal/assist"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Running the tests does not write into the source tree.
@@ -39,6 +41,10 @@ import (
 //
 // TestMain runs after everything, which is the only place this can be checked
 // at all.
+// hasteEnv makes the program a test starts ask a model that failed again at
+// once, and not after more than a minute.
+const hasteEnv = "QUILZO_TEST_HASTE"
+
 func TestMain(m *testing.M) {
 	// The confined public site, executed again under Landlock by the site a
 	// test started (siteconfine.go): it is the command line, as it was.
@@ -74,6 +80,11 @@ func TestMain(m *testing.M) {
 			os.Args = append([]string{"quilzo"}, os.Args[2:]...)
 			// The site `quilzo start` runs is this same command line.
 			siteArgs = func() []string { return []string{"quilzo-main"} }
+			if os.Getenv(hasteEnv) != "" {
+				for i := range assist.Waits {
+					assist.Waits[i] = time.Millisecond
+				}
+			}
 			main()
 			os.Exit(0)
 		}

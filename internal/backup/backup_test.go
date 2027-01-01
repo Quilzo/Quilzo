@@ -4,7 +4,11 @@
 package backup
 
 import (
+	"archive/tar"
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -104,6 +108,55 @@ func TestADamagedBackupIsRefused(t *testing.T) {
 	}
 }
 
+// Whichever byte is changed, and wherever it is cut, nothing of it is taken for
+// a whole one, and no part of it is written as though it were.
+func TestABackupDamagedAnywhereIsRefused(t *testing.T) {
+	key, _ := NewKey()
+	var buf bytes.Buffer
+	if _, err := Write(&buf, key, sources(map[string]string{"store/a": strings.Repeat("a", 70_000), "store/b": "b"}), "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	good := buf.Bytes()
+	for at := 0; at < len(good); at += max(1, len(good)/200) {
+		bad := bytes.Clone(good)
+		bad[at] ^= 0x10
+		if _, err := Verify(bytes.NewReader(bad), key); err == nil {
+			t.Errorf("byte %d of %d is another, and it is read", at, len(good))
+		}
+		if _, err := Restore(bytes.NewReader(good[:at]), key, t.TempDir()); err == nil {
+			t.Errorf("cut after %d of %d, and it is opened", at, len(good))
+		}
+	}
+	if _, err := Verify(bytes.NewReader(append(bytes.Clone(good), 0)), key); err == nil {
+		t.Error("something is written after its end, and it is read")
+	}
+}
+
+// One that a later Quilzo laid out otherwise says that, and is not read as far
+// as this one happens to understand it.
+func TestABackupFromANewerQuilzoSaysSo(t *testing.T) {
+	key, _ := NewKey()
+	salt := make([]byte, saltSize)
+	sk, err := streamKey(key, salt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := aes.NewCipher(sk)
+	aead, _ := cipher.NewGCM(block)
+	header := append([]byte(Magic), salt...)
+	buf := bytes.NewBuffer(bytes.Clone(header))
+	s := &sealer{w: buf, aead: aead, aad: header}
+	tw := tar.NewWriter(s)
+	b := []byte(`{"version":2,"files":[],"new":true}`)
+	if err := errors.Join(tw.WriteHeader(&tar.Header{Name: ManifestName, Mode: 0o600, Size: int64(len(b)), Typeflag: tar.TypeReg}),
+		func() error { _, err := tw.Write(b); return err }(), tw.Close(), s.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(bytes.NewReader(buf.Bytes()), key); !errors.Is(err, ErrNewer) {
+		t.Errorf("%v", err)
+	}
+}
+
 // Collect takes every regular file but locks and what is skipped, and puts
 // the named directories last: history's objects after the pointers to them.
 func TestCollectTakesTheStoreInOrder(t *testing.T) {
@@ -127,5 +180,22 @@ func TestCollectTakesTheStoreInOrder(t *testing.T) {
 	}
 	if _, err := DecodeKey(EncodeKey([]byte("short"))); err == nil {
 		t.Error("a short key")
+	}
+	// A key goes over paper and through letters, and is known however it was
+	// written down.
+	k, err := NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := EncodeKey(k)
+	for _, as := range []string{e, " " + e + "\n", strings.TrimRight(e, "="), e[:20] + " " + e[20:], e[:22] + "\r\n  " + e[22:43]} {
+		if got, err := DecodeKey(as); err != nil || !bytes.Equal(got, k) {
+			t.Errorf("%q: %v", as, err)
+		}
+	}
+	for _, not := range []string{"", "=", e[:42], e + "A", "my password"} {
+		if _, err := DecodeKey(not); err == nil {
+			t.Errorf("%q is taken for a key", not)
+		}
 	}
 }

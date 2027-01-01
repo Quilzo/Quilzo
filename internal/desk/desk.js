@@ -57,7 +57,7 @@
       main.className = next.getElementById('main').className;
       const hello = document.getElementById('hello');
       if (hello && !next.getElementById('hello')) hello.remove();
-      if (!hello && next.getElementById('hello')) { thread.before(next.getElementById('hello')); }
+      if (!hello && next.getElementById('hello')) { thread.before(next.getElementById('hello')); scroll.scrollTop = 0; }
       else if (hello && next.getElementById('hello') && hello.innerHTML !== next.getElementById('hello').innerHTML) hello.replaceChildren(...next.getElementById('hello').childNodes);
       const have = new Map([...thread.children].map(a => [a.id, a]));
       let before = null;
@@ -137,8 +137,9 @@
 
   async function look() {
     try {
-      const r = await fetch(at(), { headers: { 'X-Part': '1' } });
-      if (r.ok) put(await r.text(), false);
+      const mine = last, r = await fetch(at(), { headers: { 'X-Part': '1' } }), html = await r.text();
+      await letGo();
+      if (r.ok && mine === last) put(html, false); // not over something newer
     } catch { /* the window is closing */ }
   }
 
@@ -146,13 +147,13 @@
     const form = e.target;
     if (form.method !== 'post') return;
     e.preventDefault();
+    if (form.dataset.sent) return; // and what was written meanwhile stays written
     const by = e.submitter, data = new URLSearchParams(new FormData(form, by));
-    if (form.id === 'ask') {
-      const text = document.getElementById('text');
-      if (!text.value.trim()) { text.focus(); return; }
+    const text = form.id === 'ask' && document.getElementById('text'), said = text && text.value;
+    if (text) {
+      if (!said.trim()) { text.focus(); return; }
       text.value = '';
     }
-    if (form.dataset.sent) return;
     form.dataset.sent = '1';
     waiting?.abort(); waiting = null; last++;
     const path = new URL(form.action).pathname;
@@ -164,11 +165,16 @@
       if ((path === '/new' || path === '/talk') && at() !== '/') { location.assign('/'); return; }
       put(html, true);
       if (path === '/new') document.getElementById('text')?.focus();
-    } catch { setTimeout(look, 300); } finally { delete form.dataset.sent; }
+    } catch {
+      if (text && !text.value) text.value = said; // it was not heard, so it is not lost
+      setTimeout(look, 300);
+    } finally { delete form.dataset.sent; }
   });
 
-  // Something may have been done while nobody was looking.
+  // Something may have been done while nobody was looking: behind the window of
+  // the web app this page is not hidden, and the app may be made by now.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !waiting) look(); });
+  addEventListener('focus', () => { if (!waiting) look(); });
 
   const s = document.getElementById('scroll');
   if (s && at() === '/' && document.getElementById('thread')?.children.length) s.scrollTop = s.scrollHeight;

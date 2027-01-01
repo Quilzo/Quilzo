@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -36,7 +37,10 @@ func moveNew(from, to string, want *Move) error {
 
 func isOpen(error) bool { return false }
 
-func hidden(name string, _ fs.FileInfo) bool {
+func isFull(err error) bool { return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) }
+
+// Hidden is a file nobody sees lying there.
+func Hidden(name string, _ fs.FileInfo) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$")
 }
 
@@ -45,7 +49,16 @@ func Here(fs.FileInfo) bool { return true }
 
 func tooLong(string) bool { return false }
 
+func nameTooLong(name string) bool { return len(name) > 255 }
+
+func ofCloud(string) bool { return false }
+
+func oddName(string) string { return "" }
+
 func arrived(fi fs.FileInfo) time.Time { return fi.ModTime() }
+
+// made is when a file came to be, which is told only on Windows.
+func made(fs.FileInfo) time.Time { return time.Time{} }
 
 func systemFolders() []string {
 	return []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/run"}

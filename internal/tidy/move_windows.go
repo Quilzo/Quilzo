@@ -4,6 +4,7 @@
 package tidy
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -114,6 +115,13 @@ func exact(p string) string {
 	return `\\?\` + p
 }
 
+// isFull reports whether the disk has no room left. Windows has two numbers
+// for it.
+func isFull(err error) bool {
+	return errors.Is(err, syscall.Errno(112)) || errors.Is(err, syscall.Errno(39))
+}
+
+// isOpen reports whether another program has the file.
 func isOpen(err error) bool {
 	if l, ok := err.(*os.LinkError); ok {
 		err = l.Err
@@ -126,8 +134,8 @@ func attributes(fi fs.FileInfo) *syscall.Win32FileAttributeData {
 	return d
 }
 
-// hidden is a file Windows does not show: desktop.ini and its like.
-func hidden(name string, fi fs.FileInfo) bool {
+// Hidden is a file Windows does not show: desktop.ini and its like.
+func Hidden(name string, fi fs.FileInfo) bool {
 	d := attributes(fi)
 	return strings.HasPrefix(name, "~$") || strings.HasPrefix(name, ".") || d != nil &&
 		d.FileAttributes&(syscall.FILE_ATTRIBUTE_HIDDEN|syscall.FILE_ATTRIBUTE_SYSTEM) != 0
@@ -144,6 +152,38 @@ func Here(fi fs.FileInfo) bool {
 // any more. Quilzo could, and so could move it there.
 func tooLong(full string) bool { return len(utf16.Encode([]rune(full))) > 259 }
 
+// nameTooLong reports whether a disk would refuse a name.
+func nameTooLong(name string) bool { return len(utf16.Encode([]rune(name))) > 255 }
+
+// ofCloud reports whether a file is marked as one of OneDrive or another
+// cloud, and not as a link: 0x9000X01A, whatever the X.
+func ofCloud(full string) bool {
+	p, err := syscall.UTF16PtrFromString(exact(full))
+	if err != nil {
+		return false
+	}
+	var d syscall.Win32finddata
+	h, err := syscall.FindFirstFile(p, &d)
+	if err != nil {
+		return false
+	}
+	_ = syscall.FindClose(h)
+	return d.FileAttributes&(syscall.FILE_ATTRIBUTE_REPARSE_POINT|syscall.FILE_ATTRIBUTE_DIRECTORY) == syscall.FILE_ATTRIBUTE_REPARSE_POINT &&
+		d.Reserved0&^0xf000 == 0x9000001a
+}
+
+// oddName says what is wrong with a name another system made, that Windows
+// itself takes for another one: "bill.pdf." is "bill.pdf" to it.
+func oddName(name string) string {
+	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+		return "its name ends with a point or a space, and Windows cannot work with such a name"
+	}
+	if !filepath.IsLocal(name) {
+		return "Windows keeps this name for itself and cannot work with such a file"
+	}
+	return ""
+}
+
 // arrived is when a file came to this folder: a program that fetches one
 // may give it the date it had where it came from.
 func arrived(fi fs.FileInfo) time.Time {
@@ -153,6 +193,15 @@ func arrived(fi fs.FileInfo) time.Time {
 		}
 	}
 	return fi.ModTime()
+}
+
+// made is when a file came to be. It stays as it was when a program writes in
+// the file, and when it puts a new one in its place the way Word does.
+func made(fi fs.FileInfo) time.Time {
+	if d := attributes(fi); d != nil && d.CreationTime != (syscall.Filetime{}) { // some disks far away say nothing
+		return time.Unix(0, d.CreationTime.Nanoseconds())
+	}
+	return time.Time{}
 }
 
 func systemFolders() []string {

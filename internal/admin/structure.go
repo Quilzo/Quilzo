@@ -332,11 +332,11 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 	// Validated against the draft, so an entry pointing at nothing is refused
 	// at the point somebody writes it rather than discovered by a reader.
 	if err := m.Validate(draft); err != nil {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	}
 	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -361,7 +361,7 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 	name, id := r.FormValue("menu"), r.FormValue("id")
 	m, exists := set.Get(name)
 	if !exists {
-		s.structRedirect(w, r, "", "there is no menu "+name)
+		s.structRedirect(w, r, "", s.says("there is no menu "+name, "That menu is not there any more."))
 		return
 	}
 	kept := m.Items[:0]
@@ -378,13 +378,18 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 		}
 		kept = append(kept, it)
 	}
+	if !found && s.Desk != nil {
+		// Pressed twice, or taken out in another window: it is done.
+		s.structRedirect(w, r, "It is out of the menu already.", "")
+		return
+	}
 	if !found {
 		s.structRedirect(w, r, "", "that entry is not in "+name)
 		return
 	}
 	m.Items = kept
 	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -393,6 +398,17 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 	s.auditPub(p, "menu.item.remove", "/", map[string]string{
 		"menu": name, "item": id})
 	s.structRedirect(w, r, s.says("removed the entry", "It is out of the menu. The page is still there."), "")
+}
+
+// menuProblem is why a menu was not saved, as whoever pressed reads it.
+func (s *Server) menuProblem(err error) string {
+	switch {
+	case s.Desk == nil:
+		return err.Error()
+	case errors.Is(err, atomicfile.ErrChanged):
+		return "The menu was changed in another window just now. Here it is as it is now. Do it once more."
+	}
+	return plainOr(err, "It could not be put in the menu. Choose a page that is there, and write at most 80 letters.")
 }
 
 // nextID mints an identifier for a new entry.
@@ -489,7 +505,7 @@ func (s *Server) brokenLinks(pages map[string]any) ([]string, error) {
 	}
 	var out []string
 	for _, p := range set.Broken(pages) {
-		out = append(out, p.String())
+		out = append(out, s.says(p.String(), "“"+p.Item+"” opens “"+s.called(p.Target)+"”, which is not there."))
 	}
 	return out, nil
 }

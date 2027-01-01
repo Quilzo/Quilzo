@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/backup"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -44,7 +45,7 @@ func copyHooks(root, templates string) *admin.Copy {
 			said := func(outcome audit.Outcome, d map[string]string) {
 				record(root, sessionCaller(by).auditRecord("backup.download", "/", outcome, d))
 			}
-			m, err := backup.Write(w, k, srcs, "a copy of everything", time.Now())
+			m, err := backup.Write(w, k, srcs, "a copy of everything", time.Now(), sourcesAgain(root, templates, ""))
 			if err != nil {
 				said(audit.Failure, map[string]string{"error": clip(err.Error(), 200)})
 				return err
@@ -117,6 +118,43 @@ func openCopy(root, templates, file string) error {
 	return nil
 }
 
+// opensWhole has a copy's pages open, those being written and those that are
+// public, before it takes the place of anything.
+//
+// Quilzo 0.4 made a copy whose pages were not all in it when somebody saved
+// while it was made, and it opened as a web app with nothing on it. The
+// newest version that is whole is opened instead: one save earlier, and not
+// an empty place.
+func opensWhole(s *store.Store) error {
+	for _, ref := range []string{site.RefDraft, site.RefLive} {
+		at := s.GetRef(ref)
+		if at == "" {
+			continue
+		}
+		_, err := site.PagesAt(s, at)
+		if err == nil {
+			continue
+		}
+		log, lerr := s.RefLog(ref)
+		if lerr != nil {
+			return lerr
+		}
+		found := false
+		for i := len(log) - 1; i >= 0 && !found; i-- {
+			if _, perr := site.PagesAt(s, log[i].Commit); perr == nil {
+				if err := s.SetRef(ref, log[i].Commit); err != nil {
+					return err
+				}
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("the pages of this copy are not in it: %w", err)
+		}
+	}
+	return nil
+}
+
 // unpackCopy reads a copy, checks all of it, and puts it at root and
 // templates, where there is nothing.
 func unpackCopy(f io.Reader, key []byte, root, templates string) (m backup.Manifest, err error) {
@@ -135,6 +173,9 @@ func unpackCopy(f io.Reader, key []byte, root, templates string) (m backup.Manif
 	}
 	if _, err := s.Verify(); err != nil {
 		return m, fmt.Errorf("the copy opens, and its history does not check: %w", err)
+	}
+	if err := opensWhole(s); err != nil {
+		return m, err
 	}
 	for _, x := range m.Files {
 		if rel, ok := strings.CutPrefix(x.Path, "store/"); ok && stays(rel) {
@@ -155,12 +196,15 @@ func unpackCopy(f io.Reader, key []byte, root, templates string) (m backup.Manif
 	if err := saveConfig(from, c); err != nil {
 		return m, err
 	}
+	if err := openedCopy(from); err != nil {
+		return m, err
+	}
 	if _, err := os.Stat(filepath.Join(into, "templates")); err == nil {
 		_ = os.Remove(templates) // An empty one is in the way of a whole one.
-		if err := os.Rename(filepath.Join(into, "templates"), templates); err != nil {
+		if err := atomicfile.Move(filepath.Join(into, "templates"), templates); err != nil {
 			return m, err
 		}
 	}
 	_ = os.Remove(root)
-	return m, os.Rename(from, root)
+	return m, atomicfile.Move(from, root)
 }

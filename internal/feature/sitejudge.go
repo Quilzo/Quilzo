@@ -232,9 +232,9 @@ func (p *Package) Again(answer string, names []string, b SiteBrief, start *Packa
 	}
 	RepairSite(next, b, start)
 	if b.PagesOnly {
-		pagesOnly(next)
+		pagesOnly(next, b.Writes)
 	}
-	finishSite(next, b.PagesOnly)
+	finishSite(next, b)
 	if len(next.Judge()) >= len(p.Judge()) {
 		return nil, errors.New("they are no better")
 	}

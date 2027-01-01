@@ -28,21 +28,23 @@ const (
 	scheme    = "quilzo"
 	didLink   = scheme + ":did"
 	savedLink = scheme + ":saved"
+	talkLink  = scheme + ":talk" // which only opens Quilzo, as any link of its scheme does
 )
 
 // missing is said when the studio is not beside this program, or another
 // file has its name.
-const missing = "A part of Quilzo is not here: the file " + studioExe + ", which belongs beside this one. " +
-	"If you opened Quilzo inside a zip folder, press “Extract all” there first, and open Quilzo from the folder that comes. Otherwise get Quilzo once more"
+const missing beside.Said = "A part of Quilzo is not here: the file " + studioExe + ", which belongs beside this one. " +
+	"If you opened Quilzo inside a zip folder, press “Extract all” there first, and open Quilzo from the folder that comes. Otherwise get Quilzo once more."
 
 // home is Quilzo kept on this PC, for this person only: a copy of both
 // programs in the folder Windows has for a person's own, an entry in the
-// Start menu, a line in Windows' list of what is installed, and a time in the
-// evening. The copy is there because somebody tidies the folder they fetched
-// it into; Quilzo does so itself.
+// Start menu, a line in Windows' list of what is installed, the word quilzo
+// where somebody types commands, a time in the evening, and a look at what
+// people sent every quarter of an hour. The copy is there because somebody
+// tidies the folder they fetched it into; Quilzo does so itself.
 //
 // Where Quilzo came from the Microsoft Store, Windows does all of that but
-// the evening, and store is what it calls Quilzo then.
+// the times, and store is what it calls Quilzo then.
 type home struct {
 	name, folder, store string
 	// studio gives the second program, and leave starts taking all away.
@@ -71,6 +73,22 @@ func (h *home) exe() string {
 		return winshell.Alias("Quilzo.exe")
 	}
 	return filepath.Join(h.folder, "Quilzo.exe")
+}
+
+// bin is the folder of the one program that is found by its name. It is not
+// the folder above, for Windows makes no difference between quilzo.exe and
+// Quilzo.exe, which opens a window.
+func (h *home) bin() string { return filepath.Join(h.folder, "bin") }
+
+func (h *home) command() string { return filepath.Join(h.bin(), "quilzo.exe") }
+
+// commands has `quilzo` found where somebody types commands. Nothing in the
+// window needs that, so where Windows does not have it, Quilzo is on this PC
+// all the same, and the manual says where the command lies.
+func (h *home) commands() {
+	if winshell.Also(filepath.Join(h.folder, studioExe), h.command()) == nil {
+		_ = winshell.OnPath(h.bin())
+	}
 }
 
 // called is the name its notices go by.
@@ -124,9 +142,14 @@ func (h *home) Keep() error {
 	if err := winshell.Install(h.folder, from); err != nil {
 		return err
 	}
+	h.commands()
 	return errors.Join(winshell.Link(scheme, h.exe()),
-		winshell.Put(winshell.Entry{ID: appID, Name: h.name, About: "Put your files in order and make web apps", Exe: h.exe()}),
-		winshell.List(h.name, winshell.Listed{Name: h.name, Version: strings.TrimPrefix(version, "v"), By: "Rashik Adhikari", Folder: h.folder, Exe: h.exe(), Remove: "uninstall"}))
+		winshell.Put(winshell.Entry{ID: appID, Name: h.name, About: "Put your files in order and make web apps", Exe: h.exe()}), h.list())
+}
+
+// list puts it on Windows' list of what is installed.
+func (h *home) list() error {
+	return winshell.List(h.name, winshell.Listed{Name: h.name, Version: strings.TrimPrefix(version, "v"), By: "Rashik Adhikari", Folder: h.folder, Exe: h.exe(), Remove: "uninstall"})
 }
 
 func (h *home) Evenings() bool {
@@ -148,10 +171,7 @@ func (h *home) SetEvenings(on bool) error {
 				return err
 			}
 		}
-		do = func() error {
-			return winshell.Each(winshell.Daily{Name: h.task(), About: "Puts your Downloads in order, as you set it in Quilzo.",
-				Exe: h.exe(), Args: "evening", Hour: desk.EveningHour})
-		}
+		do = h.each
 	}
 	err := do()
 	h.mu.Lock()
@@ -160,6 +180,44 @@ func (h *home) SetEvenings(on bool) error {
 	return err
 }
 
+// look is the planner's name for looking while Quilzo is closed.
+func (h *home) look() string { return h.name + ", what people sent" }
+
+// looking says whether Windows starts that, and whether it is to be asked
+// again already: it ends by itself as the evenings do (goOn), and is asked
+// halfway and not at every look.
+func (h *home) looking() (on, ends bool) {
+	end, on := winshell.Until(h.look())
+	return on, on && time.Until(end) < 30*24*time.Hour
+}
+
+func (h *home) setLooking(on bool) error {
+	if !on {
+		return winshell.Never(h.look())
+	}
+	first := time.Now().Add(everyClosed)
+	return winshell.Each(winshell.Daily{Name: h.look(), About: "Looks whether somebody wrote or booked, while Quilzo is closed. Quilzo, Settings, ends it.",
+		Exe: h.exe(), Args: "look", Hour: first.Hour(), Minute: first.Minute(), Every: everyClosed})
+}
+
+func (h *home) each() error {
+	return winshell.Each(winshell.Daily{Name: h.task(), About: "Puts your Downloads in order, as you set it in Quilzo.",
+		Exe: h.exe(), Args: "evening", Hour: desk.EveningHour})
+}
+
+// goOn asks for the evenings after this one as well. Windows ends them by
+// itself when nobody has asked for sixty days, as when Quilzo was taken off
+// this PC in a way that never told it.
+func (h *home) goOn() {
+	if h.Evenings() {
+		_ = h.each() // and if not, it is asked again tomorrow
+	}
+}
+
+// Clears is so where the Microsoft Store put Quilzo on this PC: Windows keeps
+// what such a program writes for itself with the program.
+func (h *home) Clears() bool { return h.store != "" }
+
 // Leave has all of it taken away, by the one way there is: that asks first,
 // and it ends this program when the answer is yes.
 func (h *home) Leave() error { return h.leave() }
@@ -167,7 +225,7 @@ func (h *home) Leave() error { return h.leave() }
 // out takes away what Windows knows of Quilzo. The programs go last, and not
 // here, for one cannot go while it runs.
 func (h *home) out() error {
-	if err := errors.Join(h.SetEvenings(false), winshell.Take(h.name), winshell.Unlink(scheme)); err != nil {
+	if err := errors.Join(h.SetEvenings(false), h.setLooking(false), winshell.OffPath(h.bin()), winshell.Take(h.name), winshell.Unlink(scheme)); err != nil {
 		return err // and it stays on the list, from where it can be tried again
 	}
 	return winshell.Unlist(h.name)
@@ -179,12 +237,24 @@ func (h *home) inside() bool {
 	return err == nil && winshell.Same(self, h.exe())
 }
 
+// whole says whether the one that is kept has all it needs, where it is the
+// same as this program: a virus scanner may have taken the studio away, or a
+// power cut half of it.
+func (h *home) whole() bool {
+	second := filepath.Join(h.folder, studioExe)
+	fi, err := os.Stat(second)
+	return err == nil && fi.Mode().IsRegular() && right(second)
+}
+
 // settle is what comes first when Quilzo is opened from somewhere else, as
 // from Downloads, and is on this PC already: the one that is kept is opened,
-// and is made this one where this is newer. It says whether that was all.
+// and is made this one where this is newer. Where it is of this version and
+// something is wrong with it, it is made this one without a question: whoever
+// was told to get Quilzo once more has done so. It says whether that was all.
 func (h *home) settle(args []string) (bool, error) {
 	if h.inside() {
 		winshell.Sweep(h.folder)
+		winshell.Sweep(h.bin())
 		return false, nil
 	}
 	if _, err := os.Stat(h.exe()); err != nil {
@@ -194,20 +264,33 @@ func (h *home) settle(args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	had := winshell.VersionListed(h.name)
-	if !winshell.Alike(self, h.exe()) && newer(version, had) {
-		text := "Quilzo is on this PC already. Put this newer one in its place?\n\nWhat you made stays."
-		if had != "" {
-			text = fmt.Sprintf("Quilzo %s is on this PC. Put the newer %s in its place?\n\nWhat you made stays.", had, strings.TrimPrefix(version, "v"))
+	had, mine := winshell.VersionListed(h.name), strings.TrimPrefix(version, "v")
+	same := winshell.Alike(self, h.exe())
+	mends, renews := same && !h.whole() || !same && had == mine, !same && newer(version, had)
+	if mends {
+		_, err := h.parts()
+		mends = err == nil // this one may not have all of it either
+	}
+	if mends || renews {
+		if !window.First("place") {
+			return true, nil // pressed twice, and at it already
 		}
-		if window.Agree("Quilzo", text) {
+		if !mends {
+			text := "Quilzo is on this PC already. Put this newer one in its place?\n\nWhat you made stays."
+			if had != "" {
+				text = fmt.Sprintf("Quilzo %s is on this PC. Put the newer %s in its place?\n\nWhat you made stays.", had, mine)
+			}
+			renews = window.Agree("Quilzo", text)
+		}
+		if mends || renews {
 			if err := h.renew(true); err != nil {
 				return false, err
 			}
 		}
 	}
 	window.Pass()
-	return true, exec.Command(h.exe(), args...).Start() // #nosec G204 -- this program, as it is kept
+	// What was just put there is often being looked at by a virus scanner.
+	return true, winshell.Patient(func() error { return exec.Command(h.exe(), args...).Start() }) // #nosec G204 -- this program, as it is kept
 }
 
 // renew puts this program in the place of the one that is kept.
@@ -215,18 +298,47 @@ func (h *home) renew(asks bool) error {
 	if _, err := h.parts(); err != nil { // before anything is closed
 		return err
 	}
-	if !h.quiet(asks) {
-		return errors.New("Quilzo is still open. Close it, and try once more")
+	if err := h.quiet(asks); err != nil {
+		return err
 	}
 	return h.Keep()
 }
+
+// errOpen is a Quilzo that stays open, and errNo one that is to.
+var (
+	errOpen = errors.New("Quilzo is still open. Close it, and try once more")
+	errNo   = fmt.Errorf("%w", errOpen)
+)
 
 // patience is how long an open Quilzo has to close. A page with something
 // unsaved asks the person first.
 const patience = time.Minute
 
-// quiet has every Quilzo that is open close, and says whether none is left.
-func (h *home) quiet(asks bool) bool {
+// quiet has every Quilzo that is open close, and says what is wrong where one
+// is left. What runs by its name in a command window, or for Claude, is then
+// ended without a question: nobody sees it, and what it writes is whole on the
+// disk at every moment.
+func (h *home) quiet(asks bool) error {
+	err := h.shut(asks)
+	if err == nil {
+		h.endCommands()
+	}
+	return err
+}
+
+func (h *home) endCommands() {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		run := winshell.Running(h.bin())
+		if len(run) == 0 {
+			return
+		}
+		for _, pid := range run {
+			winshell.End(pid)
+		}
+	}
+}
+
+func (h *home) shut(asks bool) error {
 	gone := func(within time.Duration) bool {
 		for end := time.Now().Add(within); ; time.Sleep(50 * time.Millisecond) {
 			if len(winshell.Running(h.folder)) == 0 && !window.Runs() {
@@ -237,40 +349,62 @@ func (h *home) quiet(asks bool) bool {
 			}
 		}
 	}
-	if gone(0) {
-		return true
+	// What has no window is the evening's work or a look at what people sent,
+	// and most of the time it is done in a moment.
+	if gone(0) || window.Ask(toEnd) && gone(patience) || gone(10*time.Second) {
+		return nil
 	}
-	if window.Ask(toEnd) && gone(patience) || gone(2*time.Second) {
-		return true
+	if !asks {
+		return errOpen
 	}
-	if !asks || !window.Agree("Quilzo", "Quilzo is still open. Close it now?\n\nWhat is not saved in it would be lost.") {
-		return false
+	if !window.Agree("Quilzo", "Quilzo is still open. Close it now?\n\nWhat is not saved in it would be lost.") {
+		return errNo
 	}
 	for _, pid := range winshell.Running(h.folder) {
 		winshell.End(pid)
 	}
-	return gone(5 * time.Second)
+	if !gone(5 * time.Second) { // one that was started as an administrator cannot be ended from here
+		return errOpen
+	}
+	return nil
 }
 
 // uninstall is what Windows starts from its list of what is installed.
 func uninstall(h *home, work string) error {
+	if !window.First("off") {
+		return nil // pressed twice, and asked already
+	}
 	keeps := "What you made stays."
 	if there, _ := (&webs{dir: work}).Made(); there {
 		keeps = "What you made stays. Your web app is in\n" + work
+	}
+	if c, _ := wantsLook(filepath.Join(work, ".quilzo")); c.Online {
+		keeps += "\n\nIt also stays online, and nobody would fetch what people send there. To end that, press No, and take it down in Quilzo first."
 	}
 	if !window.Agree("Quilzo", "Take Quilzo off this PC?\n\n"+keeps) {
 		return nil
 	}
 	window.Pass() // the copy that ends this says the last word
-	if !h.quiet(true) {
+	if err := h.quiet(true); err == errNo {
 		return nil
+	} else if err != nil {
+		return err
 	}
+	return h.off()
+}
+
+// off takes Quilzo off this PC. The programs are for a copy of this one
+// somewhere else, which can remove it. Where that cannot be had, as on a disk
+// that is full, Quilzo stays on Windows' list, from where it can be tried
+// again.
+func (h *home) off() error {
 	if err := h.out(); err != nil {
 		return err
 	}
-	// The rest is for a copy of this program somewhere else, which can remove
-	// this one.
-	return winshell.Last("finish")
+	if err := winshell.Last("finish"); err != nil {
+		return errors.Join(err, h.list())
+	}
+	return nil
 }
 
 // finish removes the programs and what only they need. What the person made,
@@ -279,6 +413,7 @@ func finish(h *home, state, work string) error {
 	defer winshell.Gone()
 	for end := time.Now().Add(20 * time.Second); len(winshell.Running(h.folder)) > 0 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 	}
+	h.endCommands() // whoever started one may have started it again
 	left := h.programsGone()
 	for _, name := range []string{"view", "view-local", "part"} {
 		for range 40 { // the web view lets go of its folder a moment later
@@ -304,10 +439,11 @@ func finish(h *home, state, work string) error {
 
 func (h *home) programsGone() error {
 	winshell.Sweep(h.folder)
+	winshell.Sweep(h.bin())
 	var err error
-	for _, name := range []string{filepath.Base(h.exe()), studioExe} {
-		for range 60 { // whoever looks at new files may hold one for a moment
-			if err = os.Remove(filepath.Join(h.folder, name)); err == nil || errors.Is(err, os.ErrNotExist) {
+	for _, file := range []string{h.command(), filepath.Join(h.folder, filepath.Base(h.exe())), filepath.Join(h.folder, studioExe)} {
+		for range 200 { // whoever looks at new files may hold one for a while
+			if err = os.Remove(file); err == nil || errors.Is(err, os.ErrNotExist) {
 				err = nil
 				break
 			}
@@ -317,7 +453,8 @@ func (h *home) programsGone() error {
 			return fmt.Errorf("Quilzo is out of the Start menu, and this file could not be removed: %w", err)
 		}
 	}
-	_ = os.Remove(h.folder) // only when it is empty
+	_ = os.Remove(h.bin()) // only when it is empty
+	_ = os.Remove(h.folder)
 	return nil
 }
 
@@ -339,7 +476,7 @@ func second(downloads, state string) (string, error) {
 	if at, err := fromZip(self, os.TempDir(), downloads, part); err == nil && right(at) {
 		return at, nil
 	}
-	return "", errors.New(missing)
+	return "", missing
 }
 
 // right says whether a file is the studio this program belongs to, once for
@@ -356,12 +493,18 @@ func right(path string) bool {
 	if v, ok := looked.Load(key); ok {
 		return v.(bool)
 	}
-	f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
-	if err != nil {
+	is := false
+	if winshell.Patient(func() error {
+		f, err := atomicfile.Open(path) // #nosec G304 -- one of two places for this program's second half
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		is = beside.Is(f, studioSum)
+		return nil
+	}) != nil {
 		return false
 	}
-	defer f.Close()
-	is := beside.Is(f, studioSum)
 	looked.Store(key, is)
 	return is
 }

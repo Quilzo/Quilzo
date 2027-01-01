@@ -91,6 +91,14 @@ func cmdMCP(root string, args []string) error {
 		return nil
 	}
 
+	// Asked again at each call who this is. A client keeps this running for
+	// days, and a key that was taken away in Settings went on working in it.
+	may := srv.Authorise
+	srv.Authorise = func(op mcp.Operation) error {
+		caller.look(root)
+		return asTheWindow(root, "", caller, may(op))
+	}
+
 	// stdio. A hosted deployment fronts this with streamable HTTP, and the
 	// framing is the only difference — the routing and the gates are identical,
 	// which is why they live in buildMCP rather than in a transport.
@@ -314,6 +322,9 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			if err := remoteRefusal(root, caller, auth.Role(op.NeedsRole)); err != nil {
 				return err
 			}
+		}
+		if windowsTools[op.Name] && byKey(root, caller) {
+			return errAsksWindow{theirWords}
 		}
 		// The shield turned the machine interface off: whatever drives it
 		// (an agent, a model) waits until a person lifts that.
@@ -1125,6 +1136,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	registerResearchOps(srv, root, caller)
 	registerSiteOps(srv, root, caller)
 	registerAnalyticsOps(srv, root, caller)
+	registerOnlineOps(srv, root, tplDir, caller)
 	registerBusinessOps(srv, root, caller)
 	registerLetterOps(srv, root, caller)
 	registerLinkOps(srv, root, caller)

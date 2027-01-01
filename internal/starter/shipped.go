@@ -29,6 +29,7 @@ var shipped = map[string]string{
 	"261cf28b540a05fb": "page.html",
 	"1068c1d10c1c14dc": "page.html",
 	"6b1137746ada958c": "page.html",
+	"7792867b49d5b01a": "page.html",
 	"6c86314fa33d112f": "portfolio.html",
 	"f05bfebbf3d774f6": "portfolio.html",
 }

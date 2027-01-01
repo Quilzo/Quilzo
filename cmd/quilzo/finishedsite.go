@@ -4,7 +4,10 @@
 package main
 
 import (
+	"cmp"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -28,6 +31,20 @@ type finishedSite struct {
 	LookWaits bool
 	// Box is what of them writes to the letterbox.
 	Box boxSet
+	// When is the moment they were made as at, and Turns when they have to be
+	// made again though nobody changed anything. Zero is never.
+	When, Turns time.Time
+}
+
+// making is which pages are made.
+type making struct {
+	// At is the address they will have, and Box the letterbox they write to.
+	At  string
+	Box *public.Letterbox
+	// Commit is what was published, "" for what is now, and When the moment
+	// they are made as at, zero for now.
+	Commit string
+	When   time.Time
 }
 
 var errNothingPublished = errors.New("nothing is published yet. Press Publish first: only what is published goes online")
@@ -39,11 +56,15 @@ func finishSite(root, templates, at string) (*finishedSite, error) {
 // finishSiteWith makes them with forms and a calendar that write to box, or
 // without where it is nil.
 func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishedSite, error) {
+	return finishSiteAs(root, templates, making{At: at, Box: box})
+}
+
+func finishSiteAs(root, templates string, m making) (*finishedSite, error) {
 	s, err := open(root)
 	if err != nil {
 		return nil, err
 	}
-	commit := s.GetRef(site.RefLive)
+	commit, when := cmp.Or(m.Commit, s.GetRef(site.RefLive)), cmp.Or(m.When, time.Now())
 	if commit == "" {
 		return nil, errNothingPublished
 	}
@@ -51,11 +72,10 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if err != nil {
 		return nil, err
 	}
-	st, err := siteFor(root, design, siteOpts{BaseURL: at, Commit: commit, FilesOnly: true})
+	st, err := siteFor(root, design, siteOpts{BaseURL: m.At, Commit: commit, FilesOnly: true, Box: m.Box, At: when})
 	if err != nil {
 		return nil, err
 	}
-	st.Letterbox = box
 	// What the running site has besides: where moved pages went, when each one
 	// was last changed, and which pages are other versions of a page.
 	if st.Redirects, err = servedRedirects(root, ""); err != nil {
@@ -79,7 +99,18 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if err != nil {
 		return nil, err
 	}
-	set, err := finishing.Make(files.Files, lib.Get, nil)
+	set, err := finishing.Make(files.Files, lib.Get, nil, files.Leads...)
+	if err != nil {
+		return nil, err
+	}
+	var has boxSet
+	if m.Box != nil {
+		if has, err = boxOf(root, st, files, &set); err != nil {
+			return nil, err
+		}
+		has.Key = m.Box.Key
+	}
+	turns, err := st.Turns()
 	if err != nil {
 		return nil, err
 	}
@@ -90,5 +121,67 @@ func finishSiteWith(root, templates, at string, box *public.Letterbox) (*finishe
 	if waits {
 		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look and have not published it yet. Press Publish first, and it goes online with your pages."})
 	}
-	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits}, nil
+	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits, Box: has,
+		When: when, Turns: turns}, nil
+}
+
+// boxOf is what of the pages writes to the letterbox, and puts into the set
+// what its owner has to know of it: what may not go online so, and what to
+// look at first.
+func boxOf(root string, st *public.Site, files public.Files, set *finishing.Set) (boxSet, error) {
+	has := boxSet{Forms: map[string]string{}, Codes: files.Codes}
+	forms, err := loadForms(root)
+	if err != nil {
+		return has, err
+	}
+	first := ""
+	for _, b := range append(slices.Clone(files.Forms), files.Services...) {
+		if first == "" || b.At == "/" {
+			first = b.At
+		}
+	}
+	for _, b := range files.Forms {
+		f, ok := forms.Get(b.Name)
+		if !ok {
+			continue
+		}
+		has.Forms[b.Name] = b.Ver
+		set.Stops = append(set.Stops, finishing.Asked(b.At, f, public.WorksOnline("file"))...)
+	}
+	if len(files.Services) > 0 {
+		setup, err := st.Bookings.Setup()
+		if err != nil {
+			return has, err
+		}
+		for _, b := range files.Services {
+			svc, ok := setup.Service(b.Name)
+			if !ok {
+				continue
+			}
+			has.Services = append(has.Services, svc)
+			if svc.Deposit > 0 && !public.WorksOnline("deposit") {
+				set.Stops = append(set.Stops, finishing.Deposit(b.At, svc))
+			}
+		}
+	}
+	if files.Unreachable {
+		set.Looks = append(set.Looks, finishing.Unreachable(first))
+	}
+	if len(files.Untold) > 0 {
+		set.Looks = append(set.Looks, finishing.Untold(files.Untold))
+	}
+	dated, err := st.Dated()
+	if err != nil {
+		return has, err
+	}
+	if len(dated) > 0 {
+		set.Looks = append(set.Looks, finishing.Dated(dated))
+	}
+	for _, p := range set.Pages {
+		// A chatbot's page sends nothing, and counting it would say so wrongly.
+		if !strings.HasPrefix(p.At, "/ask/") {
+			has.Pages = append(has.Pages, p.At)
+		}
+	}
+	return has, nil
 }

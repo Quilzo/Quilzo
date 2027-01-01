@@ -85,7 +85,8 @@
   // put writes a text, in which the telephone and the e-mail can be pressed.
   function put(el, text) {
     el.textContent = "";
-    const ways = [[box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
+    // Two brackets in a row are a blank somebody has to fill in, all over Quilzo.
+    const ways = [ [box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
     for (;;) {
       const [next] = ways.filter(([shown]) => shown && text.includes(shown)).sort((a, b) => text.indexOf(a[0]) - text.indexOf(b[0]));
       if (!next) break;
@@ -421,7 +422,7 @@
     const plain = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\s+/g, " ");
     // A line is at most 75 bytes, and a letter at most 4.
     const fold = (text) => (bytes(text).length > 75 ? text.match(/.{1,18}/gu).join("\r\n ") : text);
-    return new Blob([["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
+    return new Blob([ ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
       "DTSTAMP:" + moment(Date.now() / 1000), "DTSTART:" + moment(got.start), ...(got.minutes ? ["DTEND:" + moment(got.start + got.minutes * 60)] : []),
       "SUMMARY:" + plain(`${title(got)}, ${box.shop}`), "DESCRIPTION:" + plain(say("keep")) + "\\n" + link, "URL:" + link,
       "END:VEVENT", "END:VCALENDAR", ""].map(fold).join("\r\n")], { type: "text/calendar" });

@@ -438,10 +438,20 @@ type Options struct {
 	// Done is what the checkout says once somebody has paid.
 	Done string `json:"done,omitempty"`
 
-	// had is how many links the book has held for the offer being made, and
-	// codes the voucher codes a buyer may have to type (WithCodes).
+	// had is how many links the book has held for the offer being made, codes
+	// the voucher codes a buyer may have to type (WithCodes), and shown whether
+	// somebody can still see a link (WithShown).
 	had   int
 	codes []Voucher
+	shown func(ref string) bool
+}
+
+// WithShown has a link that nobody offers any more sell on for as long as
+// somebody can still see it: pages that are online as files show the price they
+// had when they were sent, and their button has to go somewhere.
+func (o Options) WithShown(shown func(ref string) bool) Options {
+	o.shown = shown
+	return o
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -534,6 +544,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		}
 	}
 	missing, stale := b.Plan(offers)
+	stale = slices.DeleteFunc(stale, func(l Link) bool { return opts.shown != nil && opts.shown(l.Ref) })
 	for _, o := range missing {
 		opts.had = b.had(o)
 		l, merr := p.Make(ctx, o, opts)

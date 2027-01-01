@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
@@ -104,7 +105,7 @@ func draftAgent(ctx context.Context, root, description, name string, caller *Cal
 	if description == "" {
 		return draftOutcome{}, errors.New("describe what the agent is for")
 	}
-	if len(description) > 2000 {
+	if utf8.RuneCountInString(description) > 2000 {
 		return draftOutcome{}, errors.New("a description is at most 2,000 characters")
 	}
 	if name != "" && !reDraftName.MatchString(name) {

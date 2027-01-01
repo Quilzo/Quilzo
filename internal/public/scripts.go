@@ -46,6 +46,7 @@ var pageScripts = []struct {
 	{body: askStaticJS, PageScript: PageScript{"answers questions on a static copy of the site", "an assistant, in a static copy"}},
 	{src: "/ask-live.js", PageScript: PageScript{"hands a conversation with the assistant to a person", "handoff"}},
 	{src: "/account.js", PageScript: PageScript{"a member's passkey sign-in and account", "site.members"}},
+	{body: boxJS, PageScript: PageScript{"locks what somebody writes or books in their browser and sends it to the letterbox", "a web app that is online, or tried on its owner's computer"}},
 	{body: frameSizerJS, PageScript: PageScript{"sizes each component's frame to what it holds", "site.scripts, on a page with a component"}},
 	{body: frameReportJS, PageScript: PageScript{"tells the page how tall a component is", "site.scripts, in a component's frame"}},
 }

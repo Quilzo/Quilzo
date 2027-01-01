@@ -140,10 +140,15 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			map[string]any{"icon": "star", "title": "Fast", "body": "[[a quote]]"}, map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}}),
 			page(map[string]any{"id": "f", "features": map[string]any{"title": "Why", "items": []any{
 				map[string]any{"icon": "star", "title": "Good", "body": "Very."}}}})},
+		"a plan nobody named, with what stood after its price": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
+			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "period": "Sunday", "featured": "featured", "cta_label": "Dish", "cta_href": "/contact"}}}}, prose("By hand.")),
+			page(prose("By hand."))},
+		"pictures nobody gave, whatever their shape": {page(map[string]any{"id": "g", "gallery": map[string]any{"title": "Ours", "shape": "square", "tone": "soft",
+			"backdrop_image": "/art/arches.jpg", "items": []any{map[string]any{"image": "", "caption": "[[a dish]]"}}}}, prose("By hand.")), page(prose("By hand."))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before, _ := json.Marshal(c.in)
-			got, left := LeaveOut(c.in, gone, stock)
+			got, left := LeaveOut(c.in, gone, stock, true)
 			if !left {
 				t.Fatal("nothing went")
 			}
@@ -164,11 +169,37 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			}
 		})
 	}
+	// A page that has lost all of its parts says so in the place of the words
+	// that led to them, and what somebody wrote there themselves stays.
+	for lead, want := range map[string]string{"": Soon, "[[a lead]]": Soon, "Here are ours.": Soon, "Open since 1960.": "Open since 1960."} {
+		in := page(prose("Made by [[your name]]."))
+		in["hero"].(map[string]any)["lead"] = lead
+		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Here are ours.": true}, true)
+		if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != want {
+			t.Errorf("under %q it says %q", lead, is)
+		}
+	}
+	// The part that draws the business's details is something once they are
+	// known, and nothing before.
+	for details, want := range map[bool]string{true: "Reach us.", false: Soon} {
+		in := page(prose("Made by [[your name]]."), map[string]any{"id": "b", "business": map[string]any{"title": "Find us"}})
+		in["hero"].(map[string]any)["lead"] = "Reach us."
+		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Reach us.": true, "Find us": true}, details)
+		if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != want {
+			t.Errorf("with details %v it says %q", details, is)
+		}
+	}
+	// A page with nothing left but a part that is drawn from elsewhere, where
+	// nothing may be written, says that it is coming.
+	find := map[string]any{"id": "b", "business": map[string]any{"title": "Ours"}}
+	if got, _ := LeaveOut(page(prose("Made by [[your name]]."), find), gone, stock, false); got.(map[string]any)["hero"].(map[string]any)["lead"] != Soon {
+		t.Errorf("a page with nothing to read says nothing: %v", got)
+	}
 	// A blank somebody did write for is not touched, nor one that is still to
 	// be asked about, and a page with none of these is the same page.
 	kept := page(prose("At [[your address]]."))
 	kept["hero"].(map[string]any)["lead"] = "Fresh."
-	if got, left := LeaveOut(kept, gone, stock); left || len(Unfilled(got)) != 1 {
+	if got, left := LeaveOut(kept, gone, stock, true); left || len(Unfilled(got)) != 1 {
 		t.Errorf("%v %v", got, left)
 	}
 }

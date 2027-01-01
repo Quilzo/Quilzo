@@ -85,7 +85,7 @@ func TestTheStudioRunsBesideThisProgram(t *testing.T) {
 	if code, _, _ := get(t, me, r.Studio+"/"); code != http.StatusForbidden {
 		t.Errorf("without the address it answers %d", code)
 	}
-	if code, at, body := get(t, me, r.First); code != 200 || at != "/" || !strings.Contains(body, "The stand-in studio") {
+	if code, at, body := get(t, me, r.First); code != 200 || at != "/build" || !strings.Contains(body, "The stand-in studio") {
 		t.Fatalf("the first address: %d %s %s", code, at, body)
 	}
 	if code, _, _ := get(t, someone(), r.First); code != http.StatusForbidden {
