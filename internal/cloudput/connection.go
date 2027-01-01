@@ -601,7 +601,7 @@ func looksLikeToken(s string) bool {
 // pasted. It is asked about before it is kept.
 func (k *Keeper) UseToken(ctx context.Context, token string) (Connection, error) {
 	if token = strings.TrimSpace(token); !looksLikeToken(token) {
-		return Connection{}, errors.New("that is not one of Cloudflare's tokens. Copy it again, without anything around it")
+		return Connection{}, errors.New("that is not a key from Cloudflare. Copy it again, without anything around it")
 	}
 	k.stopSigning()
 	of, err := k.reach(ctx, token)
@@ -616,7 +616,7 @@ func (k *Keeper) UseToken(ctx context.Context, token string) (Connection, error)
 func (k *Keeper) settle(ctx context.Context, h held, of []Account) (Connection, error) {
 	switch {
 	case len(of) == 0 && h.How == ByToken:
-		return Connection{}, errors.New("this token reaches no account. Make one with the button above, which chooses what it needs")
+		return Connection{}, errors.New("this key reaches no account. Make one with the link above, which chooses what it needs")
 	case len(of) == 0:
 		return Connection{}, errors.New("there is no Cloudflare account behind this sign-in. Make one at cloudflare.com, and connect again")
 	case len(of) == 1:

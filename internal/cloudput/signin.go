@@ -75,7 +75,7 @@ var (
 	ErrRefused = errors.New("you said no at Cloudflare, so nothing was connected")
 	ErrLate    = errors.New("Quilzo waited five minutes for Cloudflare's answer and then stopped. Press Connect to try again")
 	ErrStopped = errors.New("connecting was stopped")
-	ErrPorts   = errors.New("another program on this computer is in the way of the sign-in. Restart the computer and try again, or connect with a token")
+	ErrPorts   = errors.New("another program on this computer is in the way of the sign-in. Restart the computer and try again, or connect with a key")
 
 	errOdd = errors.New("Cloudflare's answer was not understood. Try to connect again")
 )
@@ -110,7 +110,7 @@ func (k *Keeper) CanSignIn() bool { return ClientID != "" }
 // stopped.
 func (k *Keeper) Start(ctx context.Context) (*SignIn, error) {
 	if !k.CanSignIn() {
-		return nil, errors.New("this Quilzo cannot sign in at Cloudflare yet. Connect with a token")
+		return nil, errors.New("this Quilzo cannot sign in at Cloudflare yet. Connect with a key")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -339,7 +339,7 @@ func (n *noGrant) Unwrap() error { return &n.p }
 func (n *noGrant) Error() string {
 	switch {
 	case n.why == "invalid_client", n.why == "unauthorized_client":
-		return "Cloudflare does not know this Quilzo any more. Get the newest Quilzo, or connect with a token"
+		return "Cloudflare does not know this Quilzo any more. Get the newest Quilzo, or connect with a key"
 	case n.p.Status == http.StatusTooManyRequests, n.p.Status >= 500:
 		return "Cloudflare is busy just now. Try again in a few minutes"
 	}

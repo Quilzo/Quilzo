@@ -683,6 +683,12 @@ type Submission struct {
 	// which is why it expires with everything else rather than living in a log
 	// that is never rotated.
 	Source string `json:"source,omitempty"`
+	// Came is when it was fetched from the letterbox of a web app that is
+	// online, from which its keeping counts, and Ver the form's version it
+	// was written on. Junk says why it is probably that.
+	Came int64  `json:"came,omitempty"`
+	Ver  string `json:"ver,omitempty"`
+	Junk string `json:"junk,omitempty"`
 	// Files are the files it carries, kept beside it (upload.go).
 	Files []FileRef `json:"files,omitempty"`
 	// Notes are what the site's jobs made of it, kept beside it and gone

@@ -350,6 +350,9 @@ type Site struct {
 	// FilesOnly is a site made to be put online as files, where nothing
 	// answers (filesonly.go).
 	FilesOnly bool
+	// Letterbox is what takes the forms and bookings of such a site. Nil is
+	// a site that asks nobody for anything.
+	Letterbox *Letterbox
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool

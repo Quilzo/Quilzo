@@ -329,6 +329,14 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 	}
 	pages[name] = map[string]any{"title": title, "hero": map[string]any{"title": title},
 		"sections": []any{map[string]any{"prose": map[string]any{"paragraphs": []any{"[[what this page says]]"}}}}}
+	if s.CheckTypes != nil {
+		for _, f := range s.CheckTypes(map[string]any{name: pages[name]}) {
+			for _, problem := range f.Problems {
+				no("The page could not be saved: " + problem.String())
+				return
+			}
+		}
+	}
 	now, _, err := site.SaveDraftOver(s.Store, pages, "add the page "+name, p.Name, read)
 	if err != nil {
 		no("The page could not be saved: " + err.Error())

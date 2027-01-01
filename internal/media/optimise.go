@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	// Aliased because this package's tests already declare helpers called png
 	// and jpeg, and a collision here would mean editing working tests to
 	// accommodate a new file — the wrong direction.
@@ -447,38 +446,38 @@ func fit(src image.Image, maxW, maxH int) (image.Image, int, int, bool) {
 
 	dst := image.NewRGBA(image.Rect(0, 0, tw, th))
 	xr, yr := float64(w)/float64(tw), float64(h)/float64(th)
-	for y := 0; y < th; y++ {
-		y0 := b.Min.Y + int(float64(y)*yr)
-		y1 := b.Min.Y + int(float64(y+1)*yr)
-		if y1 <= y0 {
-			y1 = y0 + 1
-		}
-		for x := 0; x < tw; x++ {
-			x0 := b.Min.X + int(float64(x)*xr)
-			x1 := b.Min.X + int(float64(x+1)*xr)
-			if x1 <= x0 {
-				x1 = x0 + 1
-			}
-			var r, g, bl, a, n uint64
-			for sy := y0; sy < y1 && sy < b.Max.Y; sy++ {
-				for sx := x0; sx < x1 && sx < b.Max.X; sx++ {
-					cr, cg, cb, ca := src.At(sx, sy).RGBA()
-					r += uint64(cr)
-					g += uint64(cg)
-					bl += uint64(cb)
-					a += uint64(ca)
-					n++
+	row := rowOf(src)
+	shared(th, func(from, to int) {
+		line, sum := make([]uint32, w*4), make([]uint64, tw*4)
+		for y := from; y < to; y++ {
+			y0 := int(float64(y) * yr)
+			y1 := min(max(int(float64(y+1)*yr), y0+1), h)
+			clear(sum)
+			for sy := y0; sy < y1; sy++ {
+				row(b.Min.Y+sy, line)
+				for x := range tw {
+					x0 := int(float64(x) * xr)
+					x1 := min(max(int(float64(x+1)*xr), x0+1), w)
+					s := sum[x*4:][:4]
+					for i := x0 * 4; i < x1*4; i += 4 {
+						s[0] += uint64(line[i])
+						s[1] += uint64(line[i+1])
+						s[2] += uint64(line[i+2])
+						s[3] += uint64(line[i+3])
+					}
 				}
 			}
-			if n == 0 {
-				continue
+			out := dst.Pix[dst.PixOffset(0, y):][:tw*4]
+			for x := range tw {
+				x0 := int(float64(x) * xr)
+				x1 := min(max(int(float64(x+1)*xr), x0+1), w)
+				n := uint64(y1-y0) * uint64(x1-x0)
+				for c := range 4 {
+					out[x*4+c] = uint8(sum[x*4+c] / n >> 8)
+				}
 			}
-			dst.Set(x, y, color.RGBA64{
-				R: uint16(r / n), G: uint16(g / n),
-				B: uint16(bl / n), A: uint16(a / n),
-			})
 		}
-	}
+	})
 	return dst, tw, th, true
 }
 
