@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +234,14 @@ func TestACommandFindsTheWebAppFromAnyFolder(t *testing.T) {
 	if o, e, code := atPrompt(t, home, "a11y", "--ref", "draft"); code != 0 {
 		t.Errorf("with the design of that one: %d, %q, %q", code, o, e)
 	}
+	// Its log and its design are found as well, by commands that run without a
+	// store where they are told what to read.
+	if o, e, code := atPrompt(t, home, "auditlog", "verify"); code != 0 {
+		t.Errorf("its log: %d, %q, %q", code, o, e)
+	}
+	if o, e, code := atPrompt(t, home, "--json", "audit"); code != 0 || !strings.Contains(o, filepath.Base(home)) {
+		t.Errorf("its design: %d, %q, %q", code, o, e)
+	}
 	// Another store where it was typed is the one that is meant.
 	cmd = prompt(t, home, "log")
 	if err := cmdInit(filepath.Join(cmd.Dir, defaultRoot)); err != nil {
@@ -240,6 +249,62 @@ func TestACommandFindsTheWebAppFromAnyFolder(t *testing.T) {
 	}
 	if o, e, code := ran(t, cmd); code != 4 || strings.Contains(o, "from here") { // which has nothing in it
 		t.Errorf("%d, %q, %q", code, o, e)
+	}
+}
+
+// Every command there is, without the key and with it. One person was never
+// told of a policy, a role or a token, so no refusal speaks of them.
+func TestNoRefusalSpeaksOfWhatOnePersonNeverHeardOf(t *testing.T) {
+	_, root, by := atHome(t)
+	plain := []string{pressLet, "is more than commands and Claude may do here", theirWords, windowsPress, windowIsServer}
+	for _, with := range []bool{false, true} {
+		if err := letCommands(root, with, by); err != nil {
+			t.Fatal(err)
+		}
+		refused := 0
+		for name := range commandNeeds {
+			words := strings.Fields(name)
+			if strings.HasPrefix(name, "-") || strings.HasSuffix(name, " help") { // which is answered whoever asks
+				continue
+			}
+			err := authoriseCommand(root, words[0], words[1:])
+			if err == nil {
+				continue
+			}
+			refused++
+			if exitCode(err) != 3 || !slices.ContainsFunc(plain, func(s string) bool { return strings.Contains(err.Error(), s) }) || strings.Contains(err.Error(), "\n") {
+				t.Errorf("quilzo %s, with the key %v: %d, %q", name, with, exitCode(err), err)
+			}
+			if !with && !strings.Contains(err.Error(), pressLet) && !strings.Contains(err.Error(), windowIsServer) {
+				t.Errorf("quilzo %s without the key does not say what to press: %q", name, err)
+			}
+		}
+		t.Logf("with the key %v, %d of %d are refused", with, refused, len(commandNeeds))
+	}
+}
+
+// Whoever has the key can make another from it, and that one ends with it.
+func TestAKeyMadeFromTheKeyEndsWithIt(t *testing.T) {
+	home, root, by := atHome(t)
+	if err := letCommands(root, true, by); err != nil {
+		t.Fatal(err)
+	}
+	o, e, code := atPrompt(t, home, "--json", "token", "exchange")
+	var made struct{ Token string }
+	if err := json.Unmarshal([]byte(o), &made); err != nil || code != 0 || made.Token == "" {
+		t.Fatalf("%d, %q, %q, %v", code, o, e, err)
+	}
+	if _, e, code := atPrompt(t, home, "--token", made.Token, "online", "status"); code != 0 {
+		t.Fatalf("it does not work: %d, %q", code, e)
+	}
+	if _, _, code := atPrompt(t, home, "--token", made.Token, "publish"); code != 3 {
+		t.Errorf("it does more than the key: %d", code)
+	}
+	if err := letCommands(root, false, by); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := atPrompt(t, home, "--token", made.Token, "online", "status"); code != 3 || !strings.Contains(e, pressLet) {
+		t.Errorf("it goes on: %d, %q", code, e)
 	}
 }
 

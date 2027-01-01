@@ -180,6 +180,26 @@ func (h *home) SetEvenings(on bool) error {
 	return err
 }
 
+// look is the planner's name for looking while Quilzo is closed.
+func (h *home) look() string { return h.name + ", what people sent" }
+
+// looking says whether Windows starts that, and whether it is to be asked
+// again already: it ends by itself as the evenings do (goOn), and is asked
+// halfway and not at every look.
+func (h *home) looking() (on, ends bool) {
+	end, on := winshell.Until(h.look())
+	return on, on && time.Until(end) < 30*24*time.Hour
+}
+
+func (h *home) setLooking(on bool) error {
+	if !on {
+		return winshell.Never(h.look())
+	}
+	first := time.Now().Add(everyClosed)
+	return winshell.Each(winshell.Daily{Name: h.look(), About: "Looks whether somebody wrote or booked, while Quilzo is closed. Quilzo, Settings, ends it.",
+		Exe: h.exe(), Args: "look", Hour: first.Hour(), Minute: first.Minute(), Every: everyClosed})
+}
+
 func (h *home) each() error {
 	return winshell.Each(winshell.Daily{Name: h.task(), About: "Puts your Downloads in order, as you set it in Quilzo.",
 		Exe: h.exe(), Args: "evening", Hour: desk.EveningHour})
@@ -197,20 +217,6 @@ func (h *home) goOn() {
 // Clears is so where the Microsoft Store put Quilzo on this PC: Windows keeps
 // what such a program writes for itself with the program.
 func (h *home) Clears() bool { return h.store != "" }
-
-// look is the planner's name for looking while Quilzo is closed.
-func (h *home) look() string { return h.name + ", what people sent" }
-
-func (h *home) looking() bool { return winshell.IsEach(h.look()) }
-
-func (h *home) setLooking(on bool) error {
-	if !on {
-		return winshell.Never(h.look())
-	}
-	first := time.Now().Add(everyClosed)
-	return winshell.Each(winshell.Daily{Name: h.look(), About: "Looks whether somebody wrote or booked, while Quilzo is closed. Quilzo, Settings, ends it.",
-		Exe: h.exe(), Args: "look", Hour: first.Hour(), Minute: first.Minute(), Every: everyClosed})
-}
 
 // Leave has all of it taken away, by the one way there is: that asks first,
 // and it ends this program when the answer is yes.
@@ -313,11 +319,11 @@ const patience = time.Minute
 // ended without a question: nobody sees it, and what it writes is whole on the
 // disk at every moment.
 func (h *home) quiet(asks bool) error {
-	if err := h.shut(asks); err != nil {
-		return err
+	err := h.shut(asks)
+	if err == nil {
+		h.endCommands()
 	}
-	h.endCommands()
-	return nil
+	return err
 }
 
 func (h *home) endCommands() {

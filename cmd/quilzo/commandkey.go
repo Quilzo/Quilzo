@@ -199,20 +199,30 @@ var windowsOwn = map[string]string{
 	"booking list": theirWords, "inbox": theirWords, "assistant gaps": theirWords,
 	"board held": theirWords, "board recent": theirWords, "reviews list": theirWords,
 	"newsletter list": theirWords, "newsletter export": theirWords,
+	"memberdata records": theirWords, "memberdata show": theirWords,
 
 	"booking cancel": windowsPress, "booking missed": windowsPress, "form expire": windowsPress,
 	"form erase":    windowsPress,
 	"board approve": windowsPress, "board delete": windowsPress,
 	"newsletter add": windowsPress, "newsletter remove": windowsPress, "newsletter test": windowsPress,
-	"media remove": windowsPress,
+	"media remove": windowsPress, "memberdata expire": windowsPress, "register expire": windowsPress,
 }
 
 const (
-	theirWords   = "What people wrote is read in the Quilzo window, and not by a command."
+	theirWords   = "What people wrote is read in the Quilzo window, and not from here."
 	windowsPress = "That is a press in the Quilzo window, and not a command."
 	// windowIsServer is said of the program's own servers.
 	windowIsServer = "This web app opens in the Quilzo window: open Quilzo."
 )
+
+// windowsTools are the tools that give what people wrote.
+var windowsTools = map[string]bool{"reviews_read": true, "list_chatbot_gaps": true, opFormAnswers: true, opMemberRecords: true}
+
+// byKey is whether somebody came with a key to a web app that opens in the
+// window, and not with the press there or as an administrator.
+func byKey(root string, c *Caller) bool {
+	return c.Credential != "" && !c.Role.AtLeast(auth.RoleAdmin) && openedInWindow(root)
+}
 
 // asTheWindow is a refusal for somebody whose web app opens in the window, in
 // their words: they were never told of a policy, a role or a token.
@@ -311,18 +321,28 @@ func windowKeeps(root, cmd string, args []string, c *Caller) error {
 // personsStore is the web app the window opens, where somebody's command says
 // no other and there is none in their folder: a command typed anywhere is
 // about that one.
-func personsStore() (root, templates string, ok bool) {
+func personsStore() (root string, ok bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", "", false
+		return "", false
 	}
-	dir := filepath.Join(home, startFolder)
-	root = filepath.Join(dir, defaultRoot)
-	return root, filepath.Join(dir, "templates"), isStore(root) && openedInWindow(root)
+	root = filepath.Join(home, startFolder, defaultRoot)
+	return root, isStore(root) && openedInWindow(root)
+}
+
+// designBeside has commands take the design of the window's web app from
+// beside it, where it is, whatever folder they are run in.
+func designBeside(root string) {
+	if at := filepath.Join(filepath.Dir(root), "templates"); openedInWindow(root) {
+		templatesAt, featureDesignDir, newsletterDesignDir = at, at, at
+	}
 }
 
 // aboutAStore is whether a command is about a web app that is there already,
 // so that the one in the window is meant where no other is said.
 func aboutAStore(cmd string, args []string) bool {
+	if cmd == "auditlog" || cmd == "audit" { // which run without one where they are given what to read
+		return true
+	}
 	return !storelessWhole[cmd] && !helpOrVersion[cmd] && !strings.HasPrefix(cmd, "__") && !(cmd == "studio" && forOneDesk(args))
 }
