@@ -43,3 +43,10 @@ func closeToWriting(t *testing.T, dir string) func() {
 	t.Cleanup(let)
 	return let
 }
+
+// onlyToRead has nobody write in a file, until it is let, as a program does
+// that makes a copy of it.
+func onlyToRead(t *testing.T, path string) func() {
+	t.Helper()
+	return hold(t, path, syscall.FILE_SHARE_READ)
+}

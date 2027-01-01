@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -480,6 +481,38 @@ func TestAFullDiskAfterAPowerCut(t *testing.T) {
 	if got := all(t, dir); got["a.jpg"] != "1" || got["b.jpg"] != "2" || files(t, dir) != 2 {
 		t.Fatal(got)
 	}
+	// And where of no file at all is known whether it was moved: "All 0 are
+	// back" would be the answer.
+	g, dir := desk(t, map[string]string{"a.jpg": "1"})
+	full := func(after int) func(string) error {
+		return func(what string) error {
+			if after--; what == "write a line" && after < 0 {
+				return errors.New("the disk is full")
+			}
+			return nil
+		}
+	}
+	g.step = func(what string) error {
+		if what == "move" {
+			g.step = full(0)
+		}
+		return nil
+	}
+	if r, err = g.Do(context.Background(), look(t, g), "you", now); err == nil || r.Count(Waiting) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if all(t, dir)["Pictures/a.jpg"] != "1" {
+		t.Fatal("it was not moved, so this proves nothing")
+	}
+	g.step = full(0)
+	if r, err := g.Undo(context.Background(), r.ID); err == nil {
+		t.Errorf("nothing came back and nobody is told: %+v", r)
+	}
+	g.step = nil
+	allBack(t, g)
+	if got := all(t, dir); got["a.jpg"] != "1" {
+		t.Fatal(got)
+	}
 }
 
 // TestAYearOfLogs has a time for every evening, each with thousands of files
@@ -675,6 +708,17 @@ func TestALogOfAnEnemy(t *testing.T) {
 		}
 		g := again(t, f)
 		_, _ = g.Settle()
+		runs, err := g.Runs()
+		if leads := strings.Contains(text, "..") || strings.Contains(text, filepath.ToSlash(up)+"/secret") || strings.HasSuffix(what, "itself"); leads && (err == nil || len(runs) > 0) {
+			t.Errorf("a log %s is taken for one of ours", what)
+		}
+		for _, r := range runs {
+			for _, m := range r.Moves {
+				if !slices.Contains([]State{Waiting, Moved, Stayed, Going, Back, Lost}, m.State) {
+					t.Errorf("a log %s: a file is %q", what, m.State)
+				}
+			}
+		}
 		_, _ = g.Undo(context.Background(), id)
 		_, _ = g.Undo(context.Background(), id, 1)
 		if b, err := os.ReadFile(outside); string(b) != "secret" {
@@ -834,6 +878,12 @@ func TestBetweenYesAndPutBack(t *testing.T) {
 			rename(t, dir, "Pictures", "Old pictures")
 			put(t, dir, "Pictures", "4", old)
 		}, "no longer where I put it", map[string]string{"Pictures": "4", "Old pictures/a.jpg": "1", "Old pictures/b.jpg": "2"}},
+		"a folder has its new name": {func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "Pictures", "a.jpg")); err != nil {
+				t.Fatal(err)
+			}
+			put(t, dir, "Pictures/a.jpg/inside.txt", "6", old)
+		}, "no longer where I put it", map[string]string{"Pictures/a.jpg/inside.txt": "6", "b.jpg": "2"}},
 		"somebody puts another file there": {func(t *testing.T, dir string) {
 			put(t, dir, "Pictures/mine.jpg", "5", old)
 		}, "", map[string]string{"a.jpg": "1", "b.jpg": "2", "Pictures/mine.jpg": "5"}},
@@ -947,6 +997,9 @@ func TestTheLongestName(t *testing.T) {
 	}
 	if got := all(t, root); got["b.jpg"] != "2" || got["Pictures/"+long] != "there before" {
 		t.Fatal(got)
+	}
+	if n := numbered("Pictures/"+long, 2); n != "Pictures/"+strings.Repeat("n", 247)+" (2).jpg" {
+		t.Errorf("%q", n)
 	}
 	if n := numbered(strings.Repeat("न", 80)+".pdf", 1000); !strings.HasSuffix(n, " (1000).pdf") || nameTooLong(n) || !strings.HasPrefix(n, "नन") || strings.Contains(n, "\ufffd") {
 		t.Errorf("%q", n)
@@ -1082,6 +1135,9 @@ func TestTheLogsAreCleanedAway(t *testing.T) {
 	if err := os.RemoveAll(f.log); err != nil {
 		t.Fatal(err)
 	}
+	if runs, err := f.Runs(); err != nil || len(runs) != 0 {
+		t.Errorf("no log is a log nobody can read: %v %v", runs, err)
+	}
 	if _, err := f.Undo(context.Background(), r.ID); err == nil {
 		t.Error("it says it put back what it no longer knows of")
 	}
@@ -1197,5 +1253,223 @@ func TestLooseCountsWhatIsSeen(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) && f.Still() {
 		t.Error("the folder is gone and it says it is still there")
+	}
+}
+
+// TestNoRoomToWriteItDown is a full disk, on every machine this runs on: the
+// room that is kept for putting files back cannot be made, so none moves.
+func TestNoRoomToWriteItDown(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1"})
+	full := error(syscall.ENOSPC)
+	if runtime.GOOS == "windows" {
+		full = syscall.Errno(112)
+	}
+	f.step = func(what string) error {
+		if what == "keep room" {
+			return &fs.PathError{Op: "write", Path: spare, Err: full}
+		}
+		return nil
+	}
+	if r, err := f.Do(context.Background(), look(t, f), "you", now); err == nil || r != nil || !isFull(err) {
+		t.Errorf("%+v %v", r, err)
+	}
+	if got := all(t, dir); got["a.jpg"] != "1" {
+		t.Fatal(got)
+	}
+	// Any other trouble with that file is no reason to sort nothing.
+	f.step = func(what string) error {
+		if what == "keep room" {
+			return fs.ErrPermission
+		}
+		return nil
+	}
+	if r, err := f.Do(context.Background(), look(t, f), "you", now); err != nil || r.Count(Moved) != 1 {
+		t.Errorf("%+v %v", r, err)
+	}
+}
+
+// counting counts how often somebody asks whether to stop, which a look does
+// before each piece of a file it reads.
+type counting struct {
+	context.Context
+	n int
+}
+
+func (c *counting) Err() error { c.n++; return nil }
+
+// TestLargeFilesAreNotReadForNothing has files as large as each other that
+// begin otherwise, as films from one camera do.
+func TestLargeFilesAreNotReadForNothing(t *testing.T) {
+	f, dir := desk(t, nil)
+	old := now.Add(-240 * time.Hour)
+	for _, n := range []string{"one.mp4", "two.mp4", "three.mp4"} {
+		put(t, dir, n, n, old)
+		if err := os.Truncate(filepath.Join(dir, n), 64<<20); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, n), old, old); err != nil {
+			t.Fatal(err)
+		}
+		born(t, filepath.Join(dir, n), old)
+	}
+	c := &counting{Context: context.Background()}
+	p, err := f.Look(c, how())
+	if err != nil || len(p.Moves) != 3 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if c.n > 100 {
+		t.Errorf("%d pieces were read to see that no two are the same", c.n)
+	}
+}
+
+// TestEachHasItsTurn is a window that stays open for weeks over more files
+// than one look takes on. Whatever their number, each has its turn soon.
+func TestEachHasItsTurn(t *testing.T) {
+	for _, n := range []int{MaxSeen + 1, 7500, 9999, 2 * MaxSeen, 10_001, 12_345, 15_000, 20_000} {
+		items := make([]item, n)
+		for i := range items {
+			items[i].name = fmt.Sprint(i)
+		}
+		f := &Folder{}
+		seen := map[string]bool{}
+		evenings := 0
+		for ; len(seen) < n; evenings++ {
+			if evenings > n/MaxSeen+1 {
+				t.Errorf("of %d files %d had no turn in %d evenings", n, n-len(seen), evenings)
+				break
+			}
+			for _, it := range f.turn(items, now.AddDate(0, 0, evenings), &Plan{}) {
+				seen[it.name] = true
+			}
+		}
+		// And where a new Quilzo is started for each evening.
+		seen = map[string]bool{}
+		for i := range n/MaxSeen + 2 {
+			for _, it := range (&Folder{}).turn(items, now.AddDate(0, 0, i), &Plan{}) {
+				seen[it.name] = true
+			}
+		}
+		if len(seen) != n {
+			t.Errorf("of %d files %d had no turn when each evening begins anew", n, n-len(seen))
+		}
+	}
+}
+
+// TestUsualEndings are files everybody has after a week on Windows. Edge and
+// Chrome save a picture as .jfif there.
+func TestUsualEndings(t *testing.T) {
+	for name, want := range map[string]string{"image.jfif": Picture, "IMG_1.HEIC": Picture, "scan.JPE": Picture, "voice.amr": Sound, "book.m4b": Sound, "clip.flv": Film, "00001.MTS": Film,
+		"letter.docm": Document, "talk.pptm": Slides, "sums.xlsb": Table, "notes": Other, "site.url": Other, "app.lnk": Other} {
+		if got := Kind(name); got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestNoTimeLeft is an evening that came to its end before the files did. The
+// person did not stop it, and is not told so.
+func TestNoTimeLeft(t *testing.T) {
+	f, _ := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	p := look(t, f)
+	ctx, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer stop()
+	r, err := f.Do(ctx, p, "evening", now)
+	if err != nil || r.Count(Stayed) != 2 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	for _, m := range r.Moves {
+		if m.Said != "there was no time left for it, so its turn comes the next time" {
+			t.Errorf("%s: %s", m.From, m.Said)
+		}
+	}
+}
+
+// TestWhatTheComputerSays is a reason nobody thought of. It is given without
+// the two full names, and without what Go puts before it.
+func TestWhatTheComputerSays(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1"})
+	why := f.rename("a.jpg", strings.Repeat("n", 300)+".jpg", nil)
+	if !strings.HasPrefix(why, "it could not be moved, and the computer says why: ") || strings.Contains(why, filepath.Base(dir)) || strings.Contains(why, "nnn") {
+		t.Errorf("%q", why)
+	}
+	if got := all(t, dir); got["a.jpg"] != "1" {
+		t.Fatal(got)
+	}
+}
+
+// TestAThousandOfAName has every name taken that a file could come back under.
+// It stays where it is, and the others come back.
+func TestAThousandOfAName(t *testing.T) {
+	f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+	r, err := f.Do(context.Background(), look(t, f), "you", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := now.Add(-240 * time.Hour)
+	put(t, dir, "a.jpg", "x", old)
+	for n := 2; n < 1000; n++ {
+		put(t, dir, numbered("a.jpg", n), "x", old)
+	}
+	if r, err = f.Undo(context.Background(), r.ID); err != nil || r.Count(Back) != 1 || r.Count(Moved) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if got := all(t, dir); got["b.jpg"] != "2" || got["Pictures/a.jpg"] != "1" || r.Moves[0].Said != "not put back: there are a thousand files of its name" {
+		t.Errorf("%+v", r.Moves)
+	}
+}
+
+// TestOneThatCannotBeFinished has two times that were cut off. Of the newer
+// one a log nobody may write in now is left, or a file with two names of which
+// none can be taken away. The older one is finished all the same.
+func TestOneThatCannotBeFinished(t *testing.T) {
+	for what, c := range map[string]func(t *testing.T, f *Folder, dir string, r *Run) (let func()){
+		"its log": func(t *testing.T, f *Folder, _ string, r *Run) func() { return onlyToRead(t, f.path(r.ID)) },
+		"its file": func(t *testing.T, _ *Folder, dir string, _ *Run) func() {
+			if runtime.GOOS == "windows" {
+				t.Skip("a move is one step there, so no file has two names")
+			}
+			if err := os.Link(filepath.Join(dir, "b.jpg"), filepath.Join(dir, "Pictures", "b.jpg")); err != nil {
+				t.Skip(err)
+			}
+			return closeToWriting(t, dir)
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			f, dir := desk(t, map[string]string{"a.jpg": "1", "b.jpg": "2"})
+			cut := func(without string) *Run {
+				p := look(t, f).Without(nil, []string{without})
+				f.step = func(what string) error {
+					if what == "move" {
+						return errPower
+					}
+					return nil
+				}
+				r, err := f.Do(context.Background(), p, "you", now)
+				if f.step = nil; err == nil || r == nil {
+					t.Fatalf("the power did not go: %v", err)
+				}
+				return r
+			}
+			older := cut("b.jpg")
+			let := onlyToRead(t, f.path(older.ID)) // so the next time does not finish it
+			newer := cut("a.jpg")
+			let()
+			let = c(t, f, dir, newer)
+			done, err := f.Settle()
+			let()
+			if err == nil {
+				t.Errorf("all was finished: %+v", done)
+			}
+			if r, err := f.read(older.ID); err != nil || r.open || r.Moves[0].State != Stayed {
+				t.Errorf("the older one waits for the newer one: %+v %v", r, err)
+			}
+			if _, err := f.Settle(); err != nil {
+				t.Error(err)
+			}
+			allBack(t, f)
+			if got := contents(all(t, dir)); !slices.Equal(got, []string{"1", "2"}) {
+				t.Fatal(got)
+			}
+		})
 	}
 }

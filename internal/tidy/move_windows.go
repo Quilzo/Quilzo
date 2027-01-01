@@ -195,6 +195,15 @@ func arrived(fi fs.FileInfo) time.Time {
 	return fi.ModTime()
 }
 
+// made is when a file came to be. It stays as it was when a program writes in
+// the file, and when it puts a new one in its place the way Word does.
+func made(fi fs.FileInfo) time.Time {
+	if d := attributes(fi); d != nil && d.CreationTime != (syscall.Filetime{}) { // some disks far away say nothing
+		return time.Unix(0, d.CreationTime.Nanoseconds())
+	}
+	return time.Time{}
+}
+
 func systemFolders() []string {
 	out := []string{os.Getenv("SystemRoot"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"),
 		os.Getenv("ProgramData"), os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")}

@@ -166,7 +166,7 @@ func TestFindingAmongMany(t *testing.T) {
 	put(t, dir, "~$secret.docx", "x", old)
 	put(t, dir, "ticket to Pokhara.pdf", "%PDF-", old)
 	p := sit(t, dir, t.TempDir())
-	p.say("find photo").sees("I found these for “photo”.", "photo 0.jpg", "photo 11.jpg", "28 files more have it in the name. Say one word more, and I find the right one.").misses("photo 12.jpg")
+	p.say("find photo").sees("I found these for “photo”.", "photo 0.jpg", "photo 11.jpg", "28 files more fit. Say one word more, and I find the right one.").misses("photo 12.jpg")
 	p.say("find photo 37").sees("I found this for “photo 37”.")
 	p.say("where is the deep letter").sees("a › b › c › d › e › f")
 	p.say("find secret").sees("No file in your Downloads is called “secret”.")
@@ -277,6 +277,8 @@ func TestAnotherQuilzoWroteSince(t *testing.T) {
 		t.Fatal("nothing was done")
 	}
 	was := bodies(t, dir)
+	p.go_("/did").sees(", by myself", "setup.exe").misses("Nothing yet")
+	p.go_("/")
 	// The list is of files that are elsewhere now. None is moved twice.
 	p.say("yes").sees("No file was moved.", "it is no longer there")
 	if got := bodies(t, dir); !slices.Equal(got, was) {
@@ -520,6 +522,9 @@ func TestTheWindowIsClosedWhileItWorks(t *testing.T) {
 		p.h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 		if w.Code != 200 {
 			t.Errorf("a page asked for too late: %d", w.Code)
+		}
+		if p.say("sort").sees("Quilzo is closing. Open it once more."); p.d.folder != nil || p.d.work != nil {
+			t.Error("work is begun in a window that is closed")
 		}
 		q := sit(t, dir, state)
 		for _, id := range slices.Clone(q.d.order) {

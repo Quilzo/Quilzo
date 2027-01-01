@@ -30,6 +30,9 @@ type Move struct {
 	// different when the move comes is another file, and stays.
 	Size int64     `json:"size"`
 	Mod  time.Time `json:"mod"`
+	// Made is when the file came to be on this disk, where the disk says so.
+	// It stays when somebody writes in the file.
+	Made time.Time `json:"made,omitzero"`
 }
 
 // Left is a file that stays, and why.
@@ -42,6 +45,12 @@ type Left struct {
 // person: a folder for all that nobody could tell would only be the same
 // pile in another place.
 const Unknown = "I could not tell what it is"
+
+// Other reasons a file stays, which somebody can be told more about.
+const (
+	StillNew = "it is new, and new files stay where you look for them"
+	PutBack  = "you put it back here, so it stays"
+)
 
 // Without gives the plan without the moves of some rules, and without some
 // files. They stay, for this time.
@@ -98,7 +107,7 @@ func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
 	if err != nil {
 		return p, err
 	}
-	out.Moves = append(out.Moves, Move{From: name, To: to, Rule: folder, Why: "you chose it", Size: fi.Size(), Mod: fi.ModTime()})
+	out.Moves = append(out.Moves, Move{From: name, To: to, Rule: folder, Why: "you chose it", Size: fi.Size(), Mod: fi.ModTime(), Made: made(fi)})
 	return out, out.Check()
 }
 
@@ -215,7 +224,7 @@ func (f *Folder) Look(ctx context.Context, how How) (Plan, error) {
 		if err := ctx.Err(); err != nil {
 			return Plan{}, err
 		}
-		m := Move{From: it.name, Size: it.fi.Size(), Mod: it.fi.ModTime()}
+		m := Move{From: it.name, Size: it.fi.Size(), Mod: it.fi.ModTime(), Made: made(it.fi)}
 		var folder string
 		if first, ok := of[it.name]; ok {
 			folder, m.Rule, m.Why = copies, "Copies", fmt.Sprintf("it is the same, to the last letter, as “%s”", first)
@@ -359,15 +368,15 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		case how.Now.Sub(it.arrived) < justNow || how.Now.Sub(fi.ModTime()) < justNow:
 			stay("it came a moment ago")
 		case how.Now.Sub(it.arrived) < how.Fresh:
-			stay("it is new, and new files stay where you look for them")
+			stay(StillNew)
 		case Kind(name) == Program && slices.ContainsFunc(parts, func(t time.Time) bool { return it.arrived.Sub(t).Abs() < time.Hour }):
 			stay("a part of it may lie beside it, so they stay together")
 		case (ending(name) == "html" || ending(name) == "htm") && slices.ContainsFunc(folders, func(d string) bool {
 			return strings.HasPrefix(d, fold(strings.TrimSuffix(name, path.Ext(name)))+"_")
 		}):
 			stay("its pictures lie in a folder beside it, so they stay together")
-		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
-			stay("you put it back here, so it stays")
+		case !how.Again && (back[mark(name, fi.Size(), fi.ModTime())] || back[madeMark(name, made(fi))]):
+			stay(PutBack)
 		default:
 			p.Seen++
 			out = append(out, it)
@@ -390,7 +399,8 @@ func (f *Folder) turn(all []item, now time.Time, p *Plan) []item {
 	if n <= MaxSeen {
 		return all
 	}
-	looks := now.Unix()/(24*60*60) + f.looks.Add(1) - 1
+	f.looks.CompareAndSwap(0, now.Unix()/(24*60*60))
+	looks := f.looks.Add(1) - 1
 	from := ((looks%n*MaxSeen)%n + n) % n
 	var out []item
 	for i, it := range all {

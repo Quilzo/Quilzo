@@ -11,7 +11,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+	"unsafe"
 )
+
+var replaceFile = syscall.NewLazyDLL("kernel32.dll").NewProc("ReplaceFileW")
 
 // hold opens a file as a program does, letting others do with it what
 // share says.
@@ -150,5 +154,58 @@ func TestALogAnotherProgramHolds(t *testing.T) {
 	}
 	if got := all(t, dir); got["a.jpg"] != "1" || got["b.jpg"] != "2" {
 		t.Fatal(got)
+	}
+}
+
+// TestWorkingOnAFileThatWasPutBack is a list somebody wants in the folder
+// itself and writes in every few days. It is the same file when it has
+// changed, in its place or as Word saves, and another one of its name is not.
+func TestWorkingOnAFileThatWasPutBack(t *testing.T) {
+	for how, save := range map[string]func(t *testing.T, p string){
+		"in its place": func(t *testing.T, p string) {
+			if err := os.WriteFile(p, []byte("bread, milk"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"as Word and Excel do": func(t *testing.T, p string) {
+			if err := os.WriteFile(p+"x", []byte("bread, milk"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			was, err := syscall.UTF16PtrFromString(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			is, err := syscall.UTF16PtrFromString(p + "x")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r, _, err := replaceFile.Call(uintptr(unsafe.Pointer(was)), uintptr(unsafe.Pointer(is)), 0, 0, 0, 0); r == 0 {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			f, dir := desk(t, map[string]string{"shopping bill.docx": "bread"})
+			r, err := f.Do(context.Background(), look(t, f), "you", now)
+			if err != nil || r.Count(Moved) != 1 {
+				t.Fatalf("%+v %v", r, err)
+			}
+			if _, err := f.Undo(context.Background(), r.ID, 1); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(dir, "shopping bill.docx")
+			save(t, p)
+			changed := now.Add(-48 * time.Hour)
+			if err := os.Chtimes(p, changed, changed); err != nil {
+				t.Fatal(err)
+			}
+			if got := where(look(t, f), "shopping bill.docx"); got != "stays: "+PutBack {
+				t.Errorf("after somebody wrote in it: %s", got)
+			}
+			born(t, p, now.Add(-47*time.Hour)) // another one, that came later
+			if got := where(look(t, f), "shopping bill.docx"); strings.HasPrefix(got, "stays") {
+				t.Errorf("another file of its name: %s", got)
+			}
+		})
 	}
 }

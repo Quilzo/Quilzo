@@ -111,8 +111,11 @@ func TestFilesMadeToCost(t *testing.T) {
 		text, took, asked := cost(c.name, bytes.NewReader(c.body), int64(len(c.body)))
 		t.Logf("%s: %d KB of file, %d KB of text, %v, %d MB", name, len(c.body)>>10, len(text)>>10, took.Round(time.Millisecond), asked>>20)
 		most := int64(256 << 20)
-		if name == "a PDF of open words" {
+		switch name {
+		case "a PDF of open words":
 			most = 640 << 20 // the word grows by doubling, and a fifth of this is there at a time
+		case "a million names", "names in a sheet":
+			most = 40 << 20 // where nobody stops them, they take 225 and 51
 		}
 		if len(text) > Most || took > 8*time.Second || asked > most {
 			t.Errorf("%s: %d bytes of text in %v with %d MB", name, len(text), took, asked>>20)

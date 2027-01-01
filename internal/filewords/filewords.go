@@ -57,9 +57,9 @@ func Read(name string, r io.ReaderAt, size int64) (text string) {
 			return ""
 		}
 		return short(t)
-	case ".docx":
+	case ".docx", ".docm", ".dotx":
 		return office(r, size, "word/document.xml", "")
-	case ".pptx", ".ppsx":
+	case ".pptx", ".pptm", ".ppsx":
 		return office(r, size, "ppt/slides/slide", ".xml")
 	case ".xlsx", ".xlsm":
 		return office(r, size, "xl/sharedStrings.xml", "")

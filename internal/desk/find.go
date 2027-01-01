@@ -45,6 +45,31 @@ func (d *Desk) everything(ctx context.Context) (out []one, all bool) {
 	return out, all
 }
 
+// kindOf are words for files of one kind, whatever those are called.
+var kindOf = map[string]string{"picture": tidy.Picture, "photo": tidy.Picture, "image": tidy.Picture, "film": tidy.Film, "video": tidy.Film, "movie": tidy.Film,
+	"music": tidy.Sound, "song": tidy.Sound, "program": tidy.Program}
+
+// newest are words for what came last.
+var newest = []string{"newest", "latest", "last", "recent", "new", "download", "downloads", "downloaded", "yesterday", "today"}
+
+// named finds files as names does. "My latest ticket" is a ticket, where none
+// is called so, and "the last file I downloaded" is whichever that was.
+func (d *Desk) named(want []string) turn {
+	t := d.names(want)
+	if len(t.Found) > 0 && !t.Near {
+		return t
+	}
+	rest := slices.DeleteFunc(slices.Clone(want), func(w string) bool { return slices.Contains(newest, w) })
+	if len(rest) == len(want) {
+		return t
+	}
+	if u := d.names(rest); len(rest) == 0 || len(u.Found) > 0 && !u.Near {
+		u.Newest = len(rest) == 0
+		return u
+	}
+	return t
+}
+
 // names finds files by what they and their folders are called: those with
 // all the words, or, where there is none, those with some, and the newest of
 // them first.
@@ -62,11 +87,7 @@ func (d *Desk) names(want []string) turn {
 		name, dir := strings.ToLower(path.Base(o.name)), strings.ToLower(path.Dir(o.name))
 		score, all, part := 0, true, false
 		for _, w := range want {
-			// "tickets" finds "ticket" as well.
-			stem := w
-			if len(w) > 4 {
-				stem = strings.TrimSuffix(w, "s")
-			}
+			stem := single(w)
 			switch {
 			case number(w) && strings.Contains(name, w):
 				score += 3
@@ -75,12 +96,13 @@ func (d *Desk) names(want []string) turn {
 				score += 3
 			case strings.Contains(dir, stem):
 				score++
+			case kindOf[stem] != "" && tidy.Kind(name) == kindOf[stem]:
 			default:
 				all = false
 			}
 		}
 		if all {
-			score += 100
+			score += 100 // also where nothing is looked for but the newest
 		}
 		if score > 0 {
 			hits = append(hits, hit{o, score, part})
@@ -107,6 +129,39 @@ func (d *Desk) names(want []string) turn {
 		}
 	}
 	return t
+}
+
+// single is a word without the s of many: "tickets" finds "ticket" as well.
+func single(w string) string {
+	if len(w) > 3 && !strings.HasSuffix(w, "ss") {
+		return strings.TrimSuffix(w, "s")
+	}
+	return w
+}
+
+func folderWord(w string) bool { return w == "folder" || w == "folders" }
+
+// within opens a folder in the folder that is asked for by its name, and says
+// whether there is one.
+func (d *Desk) within(want []string) bool {
+	rest := slices.DeleteFunc(slices.Clone(want), folderWord)
+	if len(rest) == 0 || len(rest) == len(want) || d.reach() != nil {
+		return false
+	}
+	es, _ := os.ReadDir(d.folder.Dir())
+	for _, e := range es {
+		name := strings.ToLower(e.Name())
+		if !e.IsDir() || slices.ContainsFunc(rest, func(w string) bool { return !strings.Contains(name, single(w)) }) {
+			continue
+		}
+		if err := d.shell(e.Name(), false); err != nil {
+			d.add(turn{Say: "That did not work: " + plain(err) + ".", Card: "jobs"})
+		} else {
+			d.add(turn{Say: "I open the folder “" + e.Name() + "”."})
+		}
+		return true
+	}
+	return false
 }
 
 func number(w string) bool {
@@ -146,7 +201,7 @@ func (d *Desk) find(want string, inside bool) {
 		return
 	}
 	if !inside {
-		d.add(d.names(ws))
+		d.add(d.named(ws))
 		return
 	}
 	d.begin(turn{}, "read", func(ctx context.Context, w *work) {

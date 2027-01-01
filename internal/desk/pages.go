@@ -171,6 +171,8 @@ type turnView struct {
 
 type planView struct {
 	Count, Seen, Unknown, Stay int
+	New                        int  // files of the last day
+	Open                       bool // why files stay is all there is to say
 	Groups                     []groupView
 	Why                        []whyView
 	Name                       string
@@ -193,6 +195,8 @@ type whyView struct {
 	Names []string
 	More  int
 	List  string // its name, to ask for more of it
+	// PutBack are files somebody wanted back, who may want them sorted now.
+	PutBack bool
 }
 
 type workView struct {
@@ -513,6 +517,9 @@ func (d *Desk) put(name, folder string) error {
 			break
 		}
 	}
+	if strings.Contains(folder, ":") {
+		return errors.New("I put files only into folders inside your " + d.o.Name + ". Write just the name of one, and I make it there")
+	}
 	if !known && strings.ContainsAny(folder, "{}") {
 		return errors.New("a folder’s name cannot have “{” or “}” in it here")
 	}
@@ -693,7 +700,7 @@ func (d *Desk) see(at string) *view {
 	v.Word = v.Mood
 	v.Cleans = d.o.Shell != nil && d.o.Shell.Cleans()
 	// Windows' planner is slow to ask, so it is asked only where it is shown.
-	if last := len(d.talk.Turns) - 1; d.o.Home != nil && (at == "/sorter" || at == "/" && d.set.Auto && last >= 0 && d.talk.Turns[last].Card == "done") {
+	if last := len(d.talk.Turns) - 1; d.o.Home != nil && (at == "/sorter" || at == "/" && d.set.Auto && last >= 0 && slices.Contains([]string{"done", "back"}, d.talk.Turns[last].Card)) {
 		v.Home = &homeView{d.o.Home.Kept(), d.o.Home.Evenings()}
 	}
 	if at != "/" {
@@ -890,12 +897,16 @@ func (d *Desk) planView() *planView {
 	})
 	why := map[string][]string{}
 	for _, l := range p.base.Left {
-		if l.Why == tidy.Unknown {
+		switch l.Why {
+		case tidy.Unknown:
 			v.Unknown++
+		case tidy.StillNew:
+			v.New++
 		}
 		why[l.Why] = append(why[l.Why], l.Name)
 	}
 	v.Stay = len(p.base.Left)
+	v.Open = len(v.Groups) == 0 && v.Stay <= 20
 	v.Why = d.whys(why, "plan")
 	return v
 }
@@ -903,7 +914,7 @@ func (d *Desk) planView() *planView {
 func (d *Desk) whys(m map[string][]string, of string) []whyView {
 	var out []whyView
 	for w, names := range m {
-		v := whyView{Why: w, Names: names, List: ident(of, w)}
+		v := whyView{Why: w, Names: names, List: ident(of, w), PutBack: w == tidy.PutBack}
 		if n := d.room(v.List); len(names) > n {
 			v.Names, v.More = names[:n], len(names)-n
 		}

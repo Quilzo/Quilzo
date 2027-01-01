@@ -395,7 +395,7 @@ func (f *Folder) sweep(r *Run, runs []*Run) {
 	}
 	at := slices.Clone(r.Made)
 	for _, d := range r.Moves {
-		for dir := path.Dir(d.To); dir != "."; dir = path.Dir(dir) {
+		for dir := path.Dir(d.To); dir != "." && dir != "/"; dir = path.Dir(dir) {
 			at = append(at, dir)
 		}
 	}

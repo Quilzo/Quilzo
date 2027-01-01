@@ -46,7 +46,7 @@ type Folder struct {
 	// program there, as a power cut would.
 	step func(what string) error
 
-	looks atomic.Int64 // how often it was looked at, so each file has its turn
+	looks atomic.Int64 // counts on from the day of the first look, so each file has its turn
 }
 
 // Open opens a folder to keep in order. The log goes into a folder of its
@@ -271,12 +271,12 @@ var ends = map[string]string{}
 
 func init() {
 	for kind, list := range map[string]string{
-		Picture:  "jpg jpeg png gif webp heic heif avif bmp tif tiff svg ico raw cr2 cr3 nef arw dng psd",
-		Film:     "mp4 mov mkv avi webm m4v wmv mpg mpeg 3gp srt vtt",
-		Sound:    "mp3 wav m4a flac aac ogg oga opus wma aiff mid midi",
-		Document: "pdf doc docx odt rtf txt md pages epub mobi azw3 xps djvu tex",
-		Table:    "xls xlsx xlsm ods csv tsv numbers",
-		Slides:   "ppt pptx pps ppsx odp key",
+		Picture:  "jpg jpeg jpe jfif jxl png gif webp heic heif avif bmp tif tiff svg ico raw cr2 cr3 nef arw dng psd",
+		Film:     "mp4 mov mkv avi webm m4v wmv mpg mpeg 3gp flv ogv vob mts m2ts srt vtt",
+		Sound:    "mp3 wav m4a m4b flac aac ogg oga opus wma aif aiff amr 3ga mid midi",
+		Document: "pdf doc docx docm dotx odt rtf txt md pages wps epub mobi azw3 fb2 xps djvu tex",
+		Table:    "xls xlsx xlsm xlsb ods csv tsv numbers",
+		Slides:   "ppt pptx pptm pps ppsx odp key",
 		Packed:   "zip 7z rar tar gz tgz bz2 xz zst iso img",
 		Program:  "exe msi msix msixbundle appx appxbundle bat cmd ps1 apk dmg pkg deb rpm appimage jar",
 		Code:     "html htm css js ts json xml yaml yml toml py go rs java c cpp h cs php rb sh sql ipynb log",

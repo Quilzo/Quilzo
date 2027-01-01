@@ -50,6 +50,8 @@ type turn struct {
 	More int  `json:"more,omitempty"`
 	Full bool `json:"full,omitempty"`
 	Near bool `json:"near,omitempty"`
+	// Newest says they are those that came last, whatever they are called.
+	Newest bool `json:"newest,omitempty"`
 }
 
 type talk struct {
@@ -269,11 +271,15 @@ func (d *Desk) said(s string) {
 	case "who":
 		d.add(turn{Say: "I am Quilzo, a program on this PC. I am no person, and I understand only a few things, in English.", Card: "jobs"})
 	case "safe":
-		d.add(turn{Say: "I send nothing out of this PC, and I delete nothing. Every file I move can be put back.", Card: "mine"})
+		d.add(turn{Say: "Your files never leave this PC, I need no internet for them, and I delete none. Every file I move can be put back.", Card: "mine"})
 	case "mine":
 		d.add(turn{Say: "When I work, whether I ask first, and what I look for is set on a page of its own.", Card: "mine"})
 	case "byhand":
 		d.add(turn{Say: "That I cannot do. Ask me where the file is, and I show it to you in its folder. There you can do it yourself.", Card: "jobs"})
+	case "bin":
+		d.add(turn{Say: "I never delete a file. What you delete yourself goes to the Recycle Bin of Windows, most of the time. Open that on your desktop, press the file with the right button, and choose “Restore”.", Card: "jobs"})
+	case "fresh":
+		d.add(turn{Say: "A file from the last day stays where it arrived, for that is where you look for it. Its turn comes a day later. Of any other that stays, the list says why.", Card: "jobs"})
 	case "delete":
 		d.add(turn{Say: "I never delete a file. Ask me where it is, and I show it to you in its folder. There you can delete it yourself.", Card: "jobs"})
 	case "count":
@@ -346,7 +352,9 @@ func (d *Desk) said(s string) {
 		}
 		d.add(turn{Say: "I am not doing anything right now, and nothing moves.", Card: "jobs"})
 	case "find":
-		d.find(rest, false)
+		if !d.within(words(rest)) {
+			d.find(strings.Join(slices.DeleteFunc(words(rest), folderWord), " "), false)
+		}
 	case "did":
 		d.add(turn{Card: "did"})
 	case "help":
@@ -432,7 +440,7 @@ const plainYes = 8
 // What can be said without a model. Each is a word that begins an ask, or a
 // whole short answer; the rest is what is asked about.
 var (
-	sorts   = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter"}
+	sorts   = []string{"sort", "tidy", "clean", "organise", "organize", "order", "arrange", "declutter", "categorize", "categorise"}
 	finds   = []string{"find", "where", "search", "locate"}
 	backs   = []string{"undo", "revert"}
 	befores = []string{"restore", "unsort", "recover"}
@@ -446,14 +454,14 @@ var (
 	helps  = []string{"help", "hello", "hi", "hey", "namaste"}
 	polite = []string{"please", "can", "could", "would", "you", "hey", "hi", "hello", "quilzo", "i", "want", "need", "to", "ok", "okay", "now", "help", "me", "and", "so", "then", "just", "do", "know"}
 	no     = []string{"no", "nope", "not now", "later", "cancel", "never mind", "nevermind", "no thanks", "no thank you"}
-	stops  = []string{"stop", "wait", "halt", "stop it"}
+	stops  = []string{"stop", "wait", "halt", "stop it", "please stop", "stop please", "make it stop"}
 	things = []string{"downloads", "download", "folder", "everything", "all", "them", "things", "stuff", "mess", "up", "out", "now", "again", "neatly", "properly",
 		"quilzo", "would", "will", "new", "ones", "here", "there", "be", "let's", "lets", "us", "we", "just",
 		"by", "date", "name", "kind", "type", "year", "month", "folders", "every", "each", "one", "so", "help", "hey", "hi", "hello", "dear", "thanks", "thank", "like", "make",
 		"messy", "nice", "good", "today", "right", "away", "into", "place", "places", "their", "your", "our", "chaos", "clutter", "pile"}
 	fillers = []string{"a", "an", "the", "my", "me", "is", "are", "for", "of", "in", "to", "it", "that", "this", "those", "file", "files", "called", "named",
 		"please", "can", "could", "you", "i", "did", "put", "from", "with", "and", "about", "some", "any", "find", "where", "search", "locate", "look", "show",
-		"open", "get", "have", "do", "does", "go", "went", "moved", "s", "where's", "wheres", "on", "at", "want", "need", "see", "cant", "cannot", "t"}
+		"open", "get", "have", "do", "does", "go", "went", "moved", "s", "where's", "wheres", "on", "at", "want", "need", "see", "cant", "cannot", "t", "all", "now"}
 	// kinds are what somebody may want put in order alone.
 	kinds = []string{"picture", "pictures", "photo", "photos", "image", "images", "film", "films", "video", "videos", "movie", "movies", "music", "song", "songs", "bill", "bills",
 		"invoice", "invoices", "receipt", "receipts", "ticket", "tickets", "pdf", "pdfs", "zip", "zips", "program", "programs", "book", "books", "screenshot", "screenshots", "document", "documents", "paper", "papers"}
@@ -487,20 +495,33 @@ var (
 	// What is told by a few words in a row, wherever they stand.
 	asLost = []string{"my files back", "my file back", "files are gone", "file is gone", "files gone", "files are missing", "file is missing", "lost my files", "lost my file", "lost a file",
 		"where are my files", "where are all my files", "where did my files go", "where did they go", "where did you put my files", "where did you put them", "where did it go", "disappeared", "vanished", "everything is gone",
-		"where are they", "where is everything", "where do you put", "wrong file", "wrong files", "wrong folder", "wrong place", "a mistake", "is wrong", "was wrong"}
+		"where are they", "where is everything", "where do you put", "wrong file", "wrong files", "wrong folder", "wrong place", "a mistake", "is wrong", "was wrong",
+		"is gone", "are gone", "it's gone", "its gone", "you deleted", "is empty", "are empty", "folder empty", "downloads empty"}
 	asCount = []string{"how many files", "how many are there", "how many downloads"}
 	asDid   = []string{"what did you do", "what have you done", "what you did", "what i did", "what did you move", "what was moved", "what happened", "history",
 		"you moved", "did you move", "files moved", "have you moved", "the log", "go wrong", "went wrong"}
-	asHelp = []string{"what can you do", "what do you do", "how does this work", "how does it work", "how do you work", "what can i do", "what can i say", "what can i ask", "what should i do", "what now", "how do i use",
+	// asDidToo are so, whatever word they begin with.
+	asDidToo = []string{"what you did", "everything you did", "all you did", "what you moved", "what moved", "everything you moved"}
+	// asBack are said by somebody who does not like what was done.
+	asBack = []string{"don't want this", "dont want this", "don't like it", "dont like it", "don't like this", "dont like this", "not what i wanted", "not what i want"}
+	// asBin are of files the person deleted.
+	asBin = []string{"i deleted", "deleted file", "deleted files", "deleted by mistake", "have deleted", "is the recycle bin"}
+	asNew = []string{"new files", "new file", "new ones", "new one", "new downloads", "newest files", "file stay", "files stay", "file stays"}
+	// asNewest are of what came last, where no word of finding stands.
+	asNewest = []string{"did i download", "have i downloaded", "my last download", "my latest download", "my newest files", "my latest files", "my last files", "recent files", "recent downloads", "latest downloads"}
+	asHelp   = []string{"what can you do", "what do you do", "how does this work", "how does it work", "how do you work", "what can i do", "what can i say", "what can i ask", "what should i do", "what now", "how do i use",
 		"good morning", "good afternoon", "good evening", "good day", "how are you", "not understand", "don't understand", "dont understand", "am confused", "is confusing"}
 	asWho  = []string{"who are you", "what are you", "what is this", "what's this", "what is quilzo", "who made you", "your name", "are you a robot", "are you human", "are you a person", "are you real", "are you ai", "are you an ai"}
 	asSafe = []string{"is it safe", "is this safe", "are you safe", "my files safe", "is it private", "is this private", "my files private", "privacy", "do you send", "do you upload", "do you share", "do you sell",
-		"who can see", "who sees", "spy", "a virus", "data private", "data safe", "lose anything", "lose my files", "lose a file", "if i say yes", "anything deleted", "deleted anything", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my"}
+		"who can see", "who sees", "spy", "a virus", "data private", "data safe", "lose anything", "lose my files", "lose a file", "if i say yes", "anything deleted", "deleted anything", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my", "read my files", "reading my files", "know about me",
+		"need internet", "need the internet", "without internet", "work offline"}
 	asMine = []string{"every evening", "each evening", "every day", "each day", "every night", "daily", "automatically", "by yourself", "without asking", "don't ask", "dont ask", "stop asking", "do not ask",
-		"settings", "ask me first", "ask first", "every week", "every sunday", "every monday", "every friday", "every saturday", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall"}
+		"settings", "ask me first", "ask first", "every week", "every sunday", "every monday", "every friday", "every saturday", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall",
+		"turn you off", "switch you off", "remove you", "delete you", "delete yourself", "remove yourself", "remove quilzo", "delete quilzo", "rid of you", "rid of quilzo",
+		"files alone", "it alone", "them alone", "everything alone", "everything as it is", "don't do anything", "dont do anything"}
 	asPreview = []string{"what would you do", "what will you do", "what will you move", "what would you move", "the list", "preview",
-		"list my files", "list the files", "list files", "show my files", "what files are here", "what files are there", "what is in my downloads", "what's in my downloads", "whats in my downloads"}
-	asMess   = []string{"a mess", "such a mess", "is messy", "are messy", "so messy", "too many files", "full of files", "a chaos", "in chaos"}
+		"list my files", "list the files", "list files", "show my files", "what files are here", "what files are there", "what is in my downloads", "what's in my downloads", "whats in my downloads", "look at my downloads", "check my downloads", "show me everything", "show everything"}
+	asMess   = []string{"a mess", "such a mess", "is messy", "are messy", "so messy", "too many files", "full of files", "folder is full", "downloads are full", "a chaos", "in chaos"}
 	asUnsure = []string{"you could not tell", "you cannot tell", "you can't tell", "you do not know", "you don't know", "go through them", "go through the"}
 )
 
@@ -569,12 +590,18 @@ func understand(s string, open bool) (what, rest string) {
 	// "do not", is answered.
 	case web == "" && (slices.Contains(backAll, order) || len(pw) == 1 && has(backs)):
 		return "back", ""
+	case contains(asBin...) && !contains("you deleted"):
+		return "bin", ""
 	case contains(asLost...):
 		return "lost", ""
 	case some(twice) && every(twice, fillers, things, sorts, deletes, []string{"how", "many", "which", "same"}):
 		return "twice", ""
 	case contains(asCount...):
 		return "count", ""
+	case contains(asDidToo...):
+		return "did", ""
+	case contains(asNewest...):
+		return "find", "newest"
 	case (asks || first == "open" || first == "show") && some([]string{"downloads", "download", "folder"}) && every(fillers, []string{"downloads", "download", "folder", "here", "windows", "explorer"}):
 		return "folder", ""
 	case slices.Equal(words(low), []string{"settings"}):
@@ -586,7 +613,8 @@ func understand(s string, open bool) (what, rest string) {
 		return web, ""
 	case some(befores), contains("how it was", "as it was", "like it was", "like before", "as before"),
 		contains("put them back", "put it back", "put everything back", "put all back", "put back", "move them back", "bring them back", "bring back") || has(backs),
-		len(pw) > 1 && last == "back" && slices.Contains([]string{"put", "move", "bring", "get", "give", "take"}, first):
+		len(pw) > 1 && last == "back" && slices.Contains([]string{"put", "move", "bring", "get", "give", "take"}, first),
+		contains(asBack...):
 		return "canback", ""
 	// "Did you sort my files?" is no wish to have it done.
 	case contains(asDid...), first == "did" && some(sorts), some(sorted) && doubt:
@@ -611,6 +639,12 @@ func understand(s string, open bool) (what, rest string) {
 		return "delete", ""
 	case contains(asUnsure...):
 		return "unsure", ""
+	case contains(asNew...) && (has(sorts) || slices.Contains(begins, pw[0]) || slices.Contains(doubts, pw[0]) || first == "also"):
+		return "fresh", ""
+	// In the words it uses itself: "put my files away", and into folders.
+	case slices.Contains([]string{"put", "move", "make"}, first) && some([]string{"away", "folders"}) && every(fillers, things, []string{"put", "move", "make"}) &&
+		some([]string{"file", "files", "download", "downloads", "everything", "all", "stuff", "things"}):
+		return "sort", ""
 	case contains("sort of", "in order to"): // which are no sorting
 		return "", ""
 	case has(sorts) && (some(elsewhere) || contains(notMine...)) && !some([]string{"downloads", "download"}):

@@ -21,3 +21,15 @@ func closeToWriting(t *testing.T, dir string) func() {
 	}
 	return func() { _ = os.Chmod(dir, 0o755) }
 }
+
+// onlyToRead has nobody write in a file, until it is let.
+func onlyToRead(t *testing.T, path string) func() {
+	t.Helper()
+	if os.Getuid() == 0 {
+		t.Skip("nothing is closed to this account")
+	}
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = os.Chmod(path, 0o600) }
+}

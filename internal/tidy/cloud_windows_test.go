@@ -152,6 +152,10 @@ func TestFilesOfACloud(t *testing.T) {
 	if n, err := f.Loose(); n != 6 || err != nil {
 		t.Errorf("%d files lie there, %v", n, err)
 	}
+	found := 0
+	if err := f.All(3, func(string, os.FileInfo) bool { found++; return true }); err != nil || found != 6 {
+		t.Errorf("whoever looks for a file finds %d of them, %v", found, err)
+	}
 	h := how()
 	h.Now, h.Fresh = time.Now().Add(time.Hour), 0
 	h.Inside = func(name string, r io.ReaderAt, size int64) string {

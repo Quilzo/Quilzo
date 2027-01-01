@@ -57,6 +57,9 @@ func oddName(string) string { return "" }
 
 func arrived(fi fs.FileInfo) time.Time { return fi.ModTime() }
 
+// made is when a file came to be, which is told only on Windows.
+func made(fs.FileInfo) time.Time { return time.Time{} }
+
 func systemFolders() []string {
 	return []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/run"}
 }

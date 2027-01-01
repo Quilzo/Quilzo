@@ -203,6 +203,9 @@ func (f *Folder) keepSpare() error {
 	if fi, err := os.Stat(p); err == nil && fi.Size() == spareSize {
 		return nil
 	}
+	if err := f.at("keep room"); err != nil {
+		return err
+	}
 	// Not zeros: a disk that packs its files would keep no room for them.
 	b := make([]byte, spareSize)
 	_, _ = rand.Read(b)
@@ -426,6 +429,15 @@ func mark(name string, size int64, mod time.Time) string {
 	return fmt.Sprintf("%s\x00%d\x00%d", fold(name), size, mod.UnixNano())
 }
 
+// madeMark is the same file after somebody wrote in it. Where no disk says
+// when a file was made it is a mark no file has.
+func madeMark(name string, made time.Time) string {
+	if made.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf("%s\x00made\x00%d", fold(name), made.UnixNano())
+}
+
 // wasPutBack gives the marks of files somebody wanted back where they
 // were: put back one by one, or carried back by hand. Sorting them again
 // each evening would be an argument with their owner. A whole run put back
@@ -437,17 +449,22 @@ func (f *Folder) wasPutBack() (map[string]bool, error) {
 	// One log that cannot be read holds up no other work.
 	runs, _ := f.Runs()
 	out := map[string]bool{}
+	wanted := func(name string, d Done) {
+		out[mark(name, d.Size, d.Mod)] = true
+		out[madeMark(name, d.Made)] = true
+	}
 	for _, r := range runs {
 		for _, d := range r.Moves {
 			switch d.State {
 			case Back, Going:
 				if !slices.Contains(r.whole, d.N) {
-					out[mark(d.Now, d.Size, d.Mod)] = true
+					wanted(d.Now, d)
 				}
 			case Moved, Lost:
-				out[mark(d.From, d.Size, d.Mod)] = true
+				wanted(d.From, d)
 			}
 		}
 	}
+	delete(out, "")
 	return out, nil
 }
