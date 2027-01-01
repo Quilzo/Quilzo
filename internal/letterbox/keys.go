@@ -258,9 +258,9 @@ func (k *Keys) Renew(now time.Time, signToo bool) error {
 // Forget takes the keys before number n away. It is how this is told that
 // nothing locked with them can come any more, which is so when all of this
 // is: no version of the web app that can be gone back to has one of them, the
-// last that had one went offline more than a day ago (a page that was open
-// longer has to be opened anew before it can send), and all that waited in
-// the letterbox was fetched since. The one in use always stays.
+// letterbox was told that it takes none of them (Offer.Key), for a page that
+// somebody left open for weeks still sends, and all that waited there was
+// fetched since. The one in use always stays.
 func (k *Keys) Forget(before uint32) {
 	if len(k.Letters) > 0 {
 		before = min(before, k.newest())

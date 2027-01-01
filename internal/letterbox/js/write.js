@@ -211,9 +211,10 @@ if (quilzo) (() => {
         if (got && got.ok) done(got);
         else if (got && got.no === "said") tell();
         else tell(notice(await failed(got), "critical"));
-      } catch {
-        // The lock did not come, or this browser cannot put it on.
-        tell(notice(await failed(null), "critical"));
+      } catch (e) {
+        // The lock did not come, or this browser cannot put it on. It says no
+        // where the page is older than what is online now.
+        tell(notice(await failed(e.no ? e : null), "critical"));
       }
       busy = false;
       if (button) button.removeAttribute("aria-disabled");

@@ -9,11 +9,12 @@
 // the same sum. It is put into the page as text, since a browser from before
 // July 2022 (Safari) or August 2023 (Firefox) knows a script by its sum only
 // there. It throws where the file does not come, and the next call asks for it
-// again.
+// again. Where another file came, the page is older than what is online now: the
+// error then has no: "gone", for only opening the page anew helps.
 const quilzoBring = (() => {
   "use strict";
   let coming = null;
-  const none = () => new Error("the lock did not come");
+  const none = (no) => Object.assign(new Error("the lock did not come"), { no });
 
   async function file(address) {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
@@ -29,7 +30,7 @@ const quilzoBring = (() => {
 
   async function fetched(address, sum) {
     const text = await file(address), hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    if ("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))) !== sum) throw none();
+    if ("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))) !== sum) throw none("gone");
     // A browser that takes no script from a script wants to be told that this
     // one is meant.
     const kinds = window.trustedTypes, meant = kinds && kinds.createPolicy("quilzo-lock", { createScript: () => text });

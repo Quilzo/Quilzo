@@ -93,7 +93,7 @@ export class App {
     if (pathname === "/qz-here.txt") return res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end("here\n");
     if (pathname === "/qz-lock.js") {
       this.locks = (this.locks ?? 0) + 1; // how often the lock was asked for
-      return this.noLock ? res.writeHead(503).end() : res.writeHead(200, { "content-type": "text/javascript" }).end(source);
+      return this.noLock ? res.writeHead(503).end() : res.writeHead(200, { "content-type": "text/javascript" }).end(this.otherLock ?? source);
     }
     if (pathname.startsWith("/1/")) {
       // On the owner's own computer the pages' own address answers, and there
