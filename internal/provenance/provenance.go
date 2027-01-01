@@ -138,6 +138,32 @@ type Record struct {
 
 	At   int64  `json:"at"`
 	Note string `json:"note,omitempty"`
+
+	// Visitors is the object id of the same page as visitors get it, where
+	// that is without what is still to be written in (site.ForVisitors). The
+	// same hands wrote it.
+	Visitors string `json:"visitors_hash,omitempty"`
+}
+
+// Of is whether the record describes the content of that object id.
+func (r Record) Of(hash string) bool {
+	return hash != "" && (r.ContentHash == hash || r.Visitors == hash)
+}
+
+// ForVisitors notes of each page what visitors get of it, by the object ids of
+// both, and answers whether that was news. A page whose record describes
+// something else is left.
+func (i *Index) ForVisitors(pages, theirs map[string]string) bool {
+	news := false
+	for page, id := range theirs {
+		r, ok := i.Records[page]
+		if !ok || pages[page] == id || r.ContentHash != pages[page] || r.Visitors == id {
+			continue
+		}
+		r.Visitors, news = id, true
+		i.Records[page] = r
+	}
+	return news
 }
 
 // Nameless is the record without who wrote it and who looked at it, only that
@@ -248,7 +274,7 @@ func (i *Index) ByHand(was, now map[string]string, by string, at int64) []string
 		default:
 			continue
 		}
-		r.ContentHash, r.Author, r.At, r.Note = hash, by, at, "changed by hand"
+		r.ContentHash, r.Visitors, r.Author, r.At, r.Note = hash, "", by, at, "changed by hand"
 		if i.Set(page, r) == nil {
 			out = append(out, page)
 		}
@@ -283,7 +309,7 @@ func (i *Index) Reviewed(proposed, live map[string]string, by string) []string {
 			continue
 		}
 		r, ok := i.Records[page]
-		if !ok || r.ContentHash != hash || !r.SourceType.RequiresDisclosure() || r.ReviewedBy != "" {
+		if !ok || !r.Of(hash) || !r.SourceType.RequiresDisclosure() || r.ReviewedBy != "" {
 			continue
 		}
 		r.ReviewedBy = by
@@ -327,7 +353,7 @@ func Check(idx *Index, pages map[string]string) []Status {
 		if r, ok := idx.Get(name); ok {
 			st.Have = true
 			st.Record = r
-			st.Stale = r.ContentHash != pages[name]
+			st.Stale = !r.Of(pages[name])
 			st.NeedsMark = r.SourceType.RequiresDisclosure()
 			st.Disclosure = r.Disclosure()
 		}

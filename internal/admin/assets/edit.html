@@ -53,7 +53,7 @@
   */}}
   {{if and alone .Exists}}<a class="btn btn-tonal" href="/change?page={{.Name}}">Change what is on it</a>{{else if and (not alone) (not .Type)}}{{if .Exists}}<a class="btn btn-tonal" href="/sections?page={{.Name}}">Build it from sections</a>
   {{else}}<button class="btn-tonal" type="submit" name="__then" value="sections">Save, then add sections</button>{{end}}{{end}}
-  <p class="help">{{if alone}}Saving keeps it here. Your web app shows it after you publish.{{else}}Saving writes a draft. Nothing is public until someone publishes.{{end}} The preview shows
+  <p class="help">{{if alone}}Saving keeps it here. People see it after you press Put it online.{{else}}Saving writes a draft. Nothing is public until someone publishes.{{end}} The preview shows
     what you have typed, unsaved.{{if not (or .Type alone)}} Sections put headings, pictures, lists and more on the page.{{end}}</p>
 </form>
 

@@ -220,7 +220,7 @@ func (s *Server) handlePayAct(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			again(err, "ship_to", "done")
 		case on:
-			back("Payments are on. Every published price now has a Buy button.", nil)
+			back(s.says("Payments are on. Every published price now has a Buy button.", "Payments are on. Every price you put online has a Buy button now."), nil)
 		default:
 			back("Turning payments on waits for a second administrator, in Approvals.", nil)
 		}

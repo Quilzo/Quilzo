@@ -2428,6 +2428,11 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 		return fmt.Errorf("there is nothing to publish: no page has been " +
 			"drafted yet. quilzo add NAME=FILE.json drafts one")
 	}
+	// One person's pages keep their open questions, and what visitors get of
+	// them is what every gate below is asked about.
+	if target, err = visitorsOf(root, s, target); err != nil {
+		return err
+	}
 	// Past the environment before production by promotion only, which
 	// plans the move itself and lets one be skipped on purpose.
 	if !opts.promoted {
@@ -2797,6 +2802,11 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 	// What is live now under --json, which a deployment script needs to
 	// record and to roll back to. It answered nothing, exit 0.
 	if opts.answer && w.JSON(map[string]any{"commit": pub.Published, "previous": pub.Previous, "changes": changed}) {
+		syncPayAfterLive(root, caller)
+		return nil
+	}
+	if isOnePersons(root) {
+		w.Human("your web app is kept as it is now; people online see it after you press Put it online in Quilzo's window\n")
 		syncPayAfterLive(root, caller)
 		return nil
 	}

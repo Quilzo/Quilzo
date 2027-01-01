@@ -57,8 +57,6 @@ var samples = map[string]sampled{
 		"what is in the second dish or drink":  "Rye and wheat, baked for an hour.",
 		"a third dish":                         "Cinnamon buns",
 		"what is in the third dish":            "Warm from eight o'clock.",
-		"your address":                         "At the top of the hill, beside the school.",
-		"your opening hours, in a sentence":    "Open every day from seven to two.",
 	}},
 	"portfolio": {name: "Anna makes pots", pictures: []string{"/art/arches.jpg", "/art/petals.jpg", "/art/blocks.jpg"}, says: map[string]string{
 		"a sentence on the work you make": "Cups, bowls and vases, turned by hand.",

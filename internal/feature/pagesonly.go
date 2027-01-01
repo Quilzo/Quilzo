@@ -4,8 +4,11 @@
 package feature
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/section"
 )
@@ -24,28 +27,68 @@ import (
 // (SiteBrief.Writes) it has its forms. Online a letterbox takes what is sent,
 // and how to call and write stays above them, for whoever has no script.
 
-// What it asks the owner, in the words other pages ask it in: said once, it is
-// on all of them.
-const (
-	askPhone   = "your phone number, with the country's code"
-	askEmail   = "an email address people can reach you at"
-	askAddress = "your address"
-)
+// askEmail is the address to write to where a page of a server asks for it, in
+// the words other pages ask it in.
+const askEmail = "an email address people can reach you at"
 
-// reach is how somebody gets in touch, with no form.
-func reach() any {
-	link := func(icon, title, scheme, what string) any {
-		c := card(icon, title, mark(what))
-		if scheme != "" {
-			c["href"] = scheme + mark(what)
-		}
-		return c
-	}
-	return sec("features", obj{"title": "Get in touch", "columns": "3", "items": []any{
-		link("call", "Call", "tel:", askPhone),
-		link("mail", "Write", "mailto:", askEmail),
-		link("location_on", "Come by", "", askAddress),
+// reach is how somebody gets in touch, with no form: what stands on the card of
+// the one who made it (internal/business). Said once there, it is on every page
+// that shows it, and no page asks for it again.
+func reach() any { return sec("business", obj{"title": "Get in touch", "show": business.OnlyReach}) }
+
+// fromTheCard are the parts and the words of the ready beginnings that say what
+// stands on the card, each with what shows it from there.
+var fromTheCard = []struct {
+	// holds is a blank that is in the part, and title and show are of what
+	// stands there instead.
+	holds, title, show string
+}{
+	{"your opening hours, in a sentence", "Come and see us", ""},
+	{"weekday hours", "Opening hours", business.OnlyHours},
+}
+
+// visitLead is what a page on where a place is opens with. Its address stood
+// there, and again under it.
+const visitLead = "Where to find us, and when we are open."
+
+// priced are the beginnings that sell something by its name and its price, and
+// have no list of it: what is charged was a question at the foot of the page.
+var priced = map[string]string{"services": "What it costs"}
+
+// prices is a list of what somebody sells, which says nothing while it is empty.
+func prices(title string) any {
+	return sec("table", obj{"title": title, "caption": "What it costs", "columns": []any{"What", "Price"}, "rows": []any{
+		row(mark("something you sell"), mark("what it costs")),
 	}})
+}
+
+// onTheCard has a page show from the card what it asked for before. opens is
+// whether people come at some hours and not at others.
+func onTheCard(pg *Page, opens bool) {
+	if hero, _ := pg.Body["hero"].(obj); hero != nil && hero["lead"] == mark("your address") {
+		hero["lead"] = visitLead
+	}
+	parts, _ := pg.Body["sections"].([]any)
+	for i, part := range parts {
+		if m, _ := part.(obj); !opens && m["business"] != nil {
+			if b, _ := m["business"].(obj); b["show"] == nil {
+				b["show"] = business.OnlyReach
+			}
+		}
+		for _, c := range fromTheCard {
+			if slices.ContainsFunc(section.Unfilled(part), func(b section.Blank) bool { return b.What == c.holds }) {
+				b := obj{"title": c.title}
+				if c.show != "" {
+					b["show"] = c.show
+				}
+				parts[i] = sec("business", b)
+				break
+			}
+		}
+	}
+	if title := priced[pg.Name]; title != "" && !slices.ContainsFunc(parts, func(p any) bool { m, _ := p.(obj); return m["table"] != nil }) {
+		pg.Body["sections"] = slices.Insert(parts, min(1, len(parts)), prices(title))
+	}
 }
 
 // answered are the parts of a page that need something to answer them.
@@ -80,7 +123,9 @@ func pagesOnly(p *Package, writes bool) {
 	}
 	p.Purpose = strings.Replace(p.Purpose, "its pages, menus, forms, question box and look", has, 1)
 	p.Chatbots, p.AppData, p.Accounts, p.Bookings = nil, nil, "", nil
+	opens := hasPage(p, "visit") || hasPage(p, "services")
 	for i, pg := range p.Pages {
+		onTheCard(&pg, opens)
 		form, _ := pg.Body["form"].(string)
 		if !writes {
 			delete(pg.Body, "form")
@@ -107,12 +152,16 @@ func pagesOnly(p *Package, writes bool) {
 	}
 }
 
-// reachable is whether something on a page is pressed to call or to write.
+// reachable is whether something on a page is pressed to call or to write, or
+// shows how from the card.
 func reachable(v any) bool {
 	switch t := v.(type) {
 	case string:
 		return strings.HasPrefix(t, "tel:") || strings.HasPrefix(t, "mailto:") || strings.Contains(t, "](mailto:")
 	case map[string]any:
+		if b, _ := t["business"].(map[string]any); b != nil && (b["show"] == nil || b["show"] == "" || b["show"] == business.OnlyReach) {
+			return true
+		}
 		for _, e := range t {
 			if reachable(e) {
 				return true
@@ -132,11 +181,13 @@ func reachable(v any) bool {
 // that promise one made into a blank that is left out with the rest
 // (section.LeaveOut). A contact page said "This is how to get in touch." over
 // nothing, and the first page sent people to it. gone is what was left empty,
-// and is given that blank as well.
-func Unreached(pages map[string]any, gone map[string]bool) map[string]any {
+// and is given that blank as well; card is whether the card says how.
+//
+// The pages passed in are not changed, and the answer is another map.
+func Unreached(pages map[string]any, gone map[string]bool, card bool) map[string]any {
 	for _, p := range pages {
-		if reaches(p, gone) {
-			return pages
+		if reaches(p, gone) || card && reachable(p) {
+			return maps.Clone(pages)
 		}
 	}
 	const nowhere = "how to reach you"
@@ -189,6 +240,9 @@ func reaches(v any, gone map[string]bool) bool {
 	case string:
 		return reachable(t) && given(t)
 	case map[string]any:
+		if t["business"] != nil {
+			return false // the card's, which is asked after beside this
+		}
 		if at, _ := t["body"].(string); t["icon"] == "location_on" && at != "" && given(at) {
 			return true
 		}
@@ -244,13 +298,17 @@ func truthOnline(p *Package, writes bool) []any {
 	return out
 }
 
+// onlyOnTheCard is where a model leaves what the owner writes once for all pages.
+const onlyOnTheCard = "The telephone number, the email address, the address, the opening hours and who runs it stand on the owner's card. " +
+	"The business sections show them from there: keep those as they are, and write none of these facts, and no blank for one, on a page.\n"
+
 // noAnswersHere is what a model that writes such a site is told.
 const noAnswersHere = "This site goes online as finished pages, with nothing behind them to answer a visitor. Give it no form, chatbots, " +
 	"app_data, accounts or jobs, and no ask, booking, comments, newsletter or app_data section, and write no sentence that promises one. " +
-	"People get in touch by the phone number and the email address on the contact page: keep its links as they are.\n"
+	onlyOnTheCard
 
 // formsHere is what it is told where people should be able to write.
 const formsHere = "This site goes online as finished pages. Its forms work there: what people send comes to the owner's own computer. " +
 	"Nothing else answers a visitor. Give it no chatbots, app_data, accounts or jobs, and no ask, booking, comments, newsletter or " +
 	"app_data section, and write no sentence that promises one. No form asks for a file, a card number or anybody's health. " +
-	"People also get in touch by the phone number and the email address on the contact page: keep its links as they are.\n"
+	onlyOnTheCard

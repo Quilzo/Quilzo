@@ -15,16 +15,16 @@
 </details>{{else if and .Status.KeyOutside (not alone)}}<p class="hint">The key is given where Quilzo is started, in <code>QUILZO_SECRET_STRIPE</code>, and is changed there.</p>{{end}}{{end}}
 {{define "payleftout"}}{{with .LeftOut}}<details open><summary>{{len .}} {{if eq (len .) 1}}thing is{{else}}things are{{end}} on the list and not for sale<span class="chev">{{icon "expand_more"}}</span></summary>
   <ul>{{range $i, $l := .}}{{if lt $i 50}}<li><a href="/records?c={{$l.Collection}}&amp;edit={{$l.Record}}#write">{{$l.Name}}</a>: {{$l.Why}}.</li>{{end}}{{end}}</ul>{{if gt (len .) 50}}<p class="hint">The first 50 are shown.</p>{{end}}
-  <p class="hint">Press one to put it right, then publish.</p></details>{{end}}{{end}}
+  <p class="hint">Press one to put it right{{if alone}}.{{else}}, then publish.{{end}}</p></details>{{end}}{{end}}
 {{define "payshelves"}}{{with .Shelves}}<h3>What do you sell?</h3>
   {{range .}}{{if .Live}}<form method="post" action="/pay/act"><input type="hidden" name="do" value="sell"><input type="hidden" name="listing" value="{{.Name}}">
     <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> <span class="hint">{{.Live}} {{if eq .Live 1}}thing{{else}}things{{end}} with a price.</span></p></form>
-  {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and is not published yet. <a href="/review">Publish it</a>, then come back here.</p>{{end}}{{end}}
+  {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and {{if alone}}was not looked at yet. Press <a href="/review">Put it online</a>{{else}}is not published yet. <a href="/review">Publish it</a>{{end}}, then come back here.</p>{{end}}{{end}}
   <p class="hint">What is on the list is public, with its prices, for shoppers and for search engines.</p>
 {{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. {{if alone}}Put prices in your <a href="/records">Lists</a>{{else}}<a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>{{end}}{{if not alone}}, or give a service a deposit under <a href="/bookings">Bookings</a>{{end}}.</p>{{end}}{{end}}{{end}}
 {{template "head" .}}
 <h1>Payments</h1>
-{{if alone}}<p class="lead">Sell what you make. Quilzo makes a payment page at Stripe for each price you published, and shows a Buy button where that page charges exactly what yours says. It never sees a card, and it keeps no order.</p>
+{{if alone}}<p class="lead">Sell what you make. Quilzo makes a payment page at Stripe for each price you put online, and shows a Buy button where that page charges exactly what yours says. It never sees a card, and it keeps no order.</p>
 {{else}}<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>{{end}}
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -36,7 +36,7 @@
 {{if .Catalogue}}{{if .Shelf}}<p class="notice bad">{{.Catalogue}}</p>{{end}}{{else}}
 <p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale{{if not alone}}, products and deposits on bookings together{{end}}, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
 {{template "payshelves" .}}{{template "payleftout" .}}
-{{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
+{{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every {{if alone}}change you put online{{else}}publish and rollback{{end}}.</p>{{end}}
 <p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With {{if alone}}letters{{else}}<a href="/letters">Letters</a>{{end}} on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
 <div class="confirmactions">
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="sync"><button type="submit" class="btn-tonal">Bring the links up to date</button></form>

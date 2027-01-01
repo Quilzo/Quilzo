@@ -103,7 +103,7 @@ func TestWhatKeepsItFromBeingPublishedIsSaidAndMended(t *testing.T) {
 		c.right()
 		change("about", "intro", "Mended after "+c.name+".")
 		// It was written by this test, and nothing says who that is.
-		if code, said := r.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Errorf("%s, mended: %d %.600s", c.name, code, said)
 		}
 	}
@@ -135,7 +135,7 @@ func TestAPageMayBeCalledAnything(t *testing.T) {
 			t.Errorf("%s does not call it by its name: %.900s", path, wordsIn(page))
 		}
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Fatalf("%d %.600s", code, said)
 	}
 	for title, page := range at {

@@ -6,7 +6,7 @@
 
 {{if .Unpublished}}
 <p class="notice" role="status">
-  {{if alone}}<strong>There is something new that is not published.</strong> <a href="/review">Publish it</a>.{{else}}<strong>Unpublished changes.</strong> The draft differs from what is live.
+  {{if alone}}<strong>You changed something that other people do not see yet.</strong> <a href="/review">Put it online</a>.{{else}}<strong>Unpublished changes.</strong> The draft differs from what is live.
   <a href="/review">Review them</a>.{{end}}
 </p>
 {{end}}
@@ -67,7 +67,7 @@
                  id="sel-{{.}}" aria-labelledby="name-{{.}}"></td>
       {{end}}
       <th scope="row" id="name-{{.}}" class="depth-{{index $.Depth .}} page-cell"><a {{if alone}}href="/change?page={{.}}"{{else}}href="/page/{{.}}"{{end}}>{{with index $.Titles .}}{{.}}{{else}}{{.}}{{end}}</a>{{if index $.Titles .}}<span class="hint page-path">/{{if ne . "index"}}{{.}}{{end}}</span>{{end}}</th>
-      <td>{{if index $.Changed .}}<span class="tag tag-changed">changed</span>{{else if index $.New .}}<span class="tag tag-changed">not published yet</span>{{else}}<span class="tag">{{if alone}}published{{else}}unchanged{{end}}</span>{{end}}
+      <td>{{if index $.Changed .}}<span class="tag tag-changed">changed</span>{{else if index $.New .}}<span class="tag tag-changed">{{if alone}}new{{else}}not published yet{{end}}</span>{{else}}{{if not alone}}<span class="tag">unchanged</span>{{end}}{{end}}
         {{with index $.Windows .}}
           {{if eq . "expired"}}<span class="tag tag-bad">expired</span>
           {{else if eq . "embargoed"}}<span class="tag tag-warn">embargoed</span>
@@ -129,7 +129,7 @@
 <p>No pages yet. {{if alone}}<a href="/build">Make your web app</a> first.{{else}}Open <a href="/page/index">index</a> to write the first one,
 or stage one from a file with <code>quilzo add</code>.{{end}}</p>
 {{end}}
-<p class="hint">{{if alone}}A page you remove is still there for other people until you publish.
-Every version you published is kept under <a href="/history">Go back</a>.{{else}}A removed page leaves the live site the next time you publish.
+<p class="hint">{{if alone}}A page you remove is still there for other people until you press Put the change online.
+Every one you put online is kept under <a href="/history">What people saw before</a>.{{else}}A removed page leaves the live site the next time you publish.
 Every earlier version is kept, so it can be brought back.{{end}}</p>
 {{template "foot" .}}

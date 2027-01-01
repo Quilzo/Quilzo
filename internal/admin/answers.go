@@ -269,13 +269,13 @@ var wishSays = map[string]struct {
 	asks, then, look string
 	ends             bool
 }{
-	"put":      {"asks to put this online.", "What you published here goes online, for everybody.", "/online", false},
+	"put":      {"asks to put this online.", "What you made here goes online, for everybody.", "/online", false},
 	"back":     {"asks to go back to an earlier one online.", "Online, people see the earlier one. Messages and bookings stay.", "/online#earlier", false},
 	"down":     {"asks to take this off the internet.", "First Quilzo fetches what is waiting. Then everything there is deleted.", "/online#down", true},
 	"pause":    {"asks to take no new bookings.", "Nobody can book a time until you take bookings again. Those made stand.", "/bookings", false},
 	"resume":   {"asks to take bookings again.", "People can book a time again.", "/bookings", false},
-	"auto-on":  {"asks to send what you publish by itself.", "From then on, whatever you publish goes online at once.", "/online", false},
-	"auto-off": {"asks to let what you publish wait for you.", "What you publish then waits here until you send it.", "/online", false},
+	"auto-on":  {"asks to send your changes at once.", "From then on, Put the change online sends it at once, without a second look.", "/online", false},
+	"auto-off": {"asks to show you each change before it is sent.", "Put the change online then shows you first what is sent.", "/online", false},
 	"backup":   {"asks to make a backup.", "A copy of everything is made on this computer.", "/transfer", false},
 }
 

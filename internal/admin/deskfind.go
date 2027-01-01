@@ -43,8 +43,11 @@ type deskPlace struct {
 var deskFinds = []deskPlace{
 	{Does: "Get help", Says: "The manual, in your browser. It needs the internet.", Path: deskHelp(""), Outside: true,
 		Words: "help manual instruction instructions guide support question questions problem stuck explain tutorial", Verbs: "how learn understand"},
-	{Does: "Change the words on a page", Says: "Press any words on the page and write. That is how a price, a telephone number or a time is changed.", Path: "/change", Key: "change", Page: true,
-		Words: "price prices cost costs telephone phone phone-number telephone-number number mobile address street opening-hours opening-times open-hours hours times opening closed closing open holiday holidays text words word sentence sentences spelling mistake typo title heading headline table menu-card dish dishes food email email-address mail-address about about-us paragraph writing offer discount news question-and-answer",
+	{Does: "Change a price, your opening hours or your address", Says: "Your card has them: written once, they are on every page.", Path: cardAt, Key: "found",
+		Words: "price prices price-list cost costs telephone phone phone-number telephone-number number mobile address street opening-hours opening-times open-hours hours times opening closed closing open holiday holidays menu-card dish dishes food cake cakes email email-address mail-address card your-card",
+		Verbs: "write edit change correct wrong update add"},
+	{Does: "Change the words on a page", Says: "Press any words on the page and write.", Path: "/change", Key: "change", Page: true,
+		Words: "text words word sentence sentences spelling mistake typo title heading headline table about about-us paragraph writing offer discount news question-and-answer",
 		Verbs: "write edit change correct wrong rewrite update type fix"},
 	{Does: "Change a picture on a page", Says: "Press the picture on the page and choose another.", Path: "/change", Key: "change", Page: true,
 		Words: "picture pictures photo photos photograph photographs image images background-picture", Verbs: "change swap replace"},
@@ -57,9 +60,7 @@ var deskFinds = []deskPlace{
 	{Does: "Choose colours and a look", Says: "See your own page in other colours, other letters and another look.", Path: "/design", Key: "design",
 		Words: "colour colours color colors look looks design theme style styles font fonts letter letters lettering bold bigger-letters typeface dark light dark-mode background beautiful pretty red blue green pink yellow icons corners motion animation", Verbs: "change"},
 	{Does: "Put it online", Says: "So that other people can open it, on your own free account.", Path: "/online", Key: "online",
-		Words: "online internet web world on-the-internet public website-address web-address domain url link hosting host cloudflare offline take-down live go-live share google search-engine", Verbs: "put send show"},
-	{Does: "Publish", Says: "See what is new, and put it into your web app.", Path: "/review", Key: "review",
-		Words: "publish publishing finish finished ready save saving release", Verbs: "show send"},
+		Words: "online internet web world on-the-internet public website-address web-address domain url link hosting host cloudflare offline take-down live go-live share google search-engine publish publishing finish finished ready save saving release", Verbs: "put send show"},
 	{Does: "Add a page, or take one away", Says: "Every page there is: make a new one, give it another name, or delete it.", Path: "/", Key: "pages",
 		Words: "page pages new-page another-page add-page delete-page subpage", Verbs: "delete remove add new rename erase move take-away"},
 	{Does: "Change the links at the top", Says: "Which pages the menu on your web app leads to, and in which order.", Path: "/structure", Key: "structure",
@@ -84,7 +85,7 @@ var deskFinds = []deskPlace{
 		Words: "ask chat tell say", Verbs: "change"},
 	{Does: "Look at your lists", Says: "Many things of one kind: what you sell, your team, your events.", Path: "/records", Key: "records",
 		Words: "list lists products items team spreadsheet excel csv catalogue", Verbs: "add"},
-	{Does: "Make something else", Says: "Another web app in the place of this one. What is here stays under Go back.", Path: "/build", Key: "build",
+	{Does: "Make something else", Says: "Another web app in the place of this one. What is here stays under What people saw before.", Path: "/build", Key: "build",
 		Words: "start-again start-over begin-again new-website new-web-app another-website something-new something-else template templates home start first-screen", Verbs: "make new begin"},
 }
 

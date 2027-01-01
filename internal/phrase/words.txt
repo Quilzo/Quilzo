@@ -461,6 +461,33 @@ ne खुल्ने समय
 zh 营业时间
 ja 営業時間
 
+This site is run by {1}.
+es Este sitio es de {1}.
+fr Ce site est géré par {1}.
+de Diese Website betreibt {1}.
+it Questo sito è gestito da {1}.
+pt Este site é mantido por {1}.
+nl Deze website is van {1}.
+pl Tę stronę prowadzi {1}.
+
+To ask about your data, write to
+es Para preguntar por sus datos, escriba a
+fr Pour toute question sur vos données, écrivez à
+de Fragen zu Ihren Daten richten Sie an
+it Per domande sui suoi dati, scriva a
+pt Para perguntar sobre os seus dados, escreva para
+nl Vragen over uw gegevens? Schrijf naar
+pl W sprawie swoich danych proszę pisać na adres
+
+span: Picture
+es Imagen
+fr Image
+de Bild
+it Immagine
+pt Imagem
+nl Afbeelding
+pl Zdjęcie
+
 Different on these days
 es Horario distinto estos días
 fr Horaires différents ces jours-là

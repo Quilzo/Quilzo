@@ -384,9 +384,9 @@
     <div class="table-wrap">
       <table>
         {% if s.table.caption %}<caption>{{ s.table.caption }}</caption>{% end %}
-        <thead><tr>{% for c in s.table.columns %}<th scope="col">{{ c }}</th>{% end %}</tr></thead>
+        <thead><tr>{% if s.table.pictured %}<th scope="col"><span class="visually-hidden">Picture</span></th>{% end %}{% for c in s.table.columns %}<th scope="col">{{ c }}</th>{% end %}</tr></thead>
         <tbody>
-          {% for r in s.table.rows %}<tr>{% for c in r.cells %}<td>{{ c }}</td>{% end %}</tr>{% end %}
+          {% for r in s.table.rows %}<tr>{% if s.table.pictured %}<td class="card-media table-media">{% if r.image %}<img src="{{ r.image }}"{% if r.image_srcset %} srcset="{{ r.image_srcset }}" sizes="4rem"{% end %} alt="{{ r.alt }}" width="96" height="96" loading="lazy">{% end %}</td>{% end %}{% for c in r.cells %}<td>{{ c }}</td>{% end %}</tr>{% end %}
         </tbody>
       </table>
     </div>
@@ -676,6 +676,33 @@
         <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>{% end %}
       </div>{% end %}
     </div>
+  </div>
+</section>
+{% end %}{% if s.business.only_hours %}
+<section class="section {{ s.business.tone }}" id="{{ s.id | default:hours }}">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.business.title | default:When we are open }}</h2>
+      {% if s.business.intro %}<p class="lead">{{ s.business.intro }}</p>{% end %}
+    </div>
+    <div class="business-hours business-alone">
+      {% if s.business.week %}<dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>{% end %}
+      {% if s.business.special %}<h3>Different on these days</h3>
+      <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>{% end %}
+    </div>
+  </div>
+</section>
+{% end %}{% if s.business.only_owner %}
+<section class="section {{ s.business.tone }}" id="{{ s.id | default:owner }}">
+  <div class="wrap">
+    <div class="section-head"><h2>{{ s.business.title | default:Who runs this site }}</h2></div>
+    <div class="prose"><p>This site is run by {{ s.business.owner }}.{% if s.business.email %} To ask about your data, write to <a href="mailto:{{ s.business.email }}">{{ s.business.email }}</a>.{% end %}</p></div>
+  </div>
+</section>
+{% end %}{% if s.business.waits %}
+<section class="section business-waits" id="{{ s.id | default:find-us }}">
+  <div class="wrap">
+    <div class="section-head"><h2>{{ s.business.title | default:Find us }}</h2><p class="lead">{{ s.business.waits }}</p></div>
   </div>
 </section>
 {% end %}{% end %}{% if s.reviews %}{% if s.reviews.average %}

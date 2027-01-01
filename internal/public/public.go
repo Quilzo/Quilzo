@@ -1911,7 +1911,8 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 
 	if st.LoadProvenance != nil {
 		if idx, err := st.LoadProvenance(); err == nil {
-			if rec, ok := idx.Get(page); ok && rec.ContentHash == hash {
+			if rec, ok := idx.Get(page); ok && rec.Of(hash) {
+				rec.ContentHash = hash
 				if st.FilesOnly {
 					rec = *rec.Nameless()
 				}
@@ -1941,7 +1942,7 @@ func (st *Site) disclosureOf(page, hash string) string {
 		return ""
 	}
 	rec, ok := idx.Get(page)
-	if !ok || rec.ContentHash != hash {
+	if !ok || !rec.Of(hash) {
 		return ""
 	}
 	if st.FilesOnly {

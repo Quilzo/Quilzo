@@ -154,7 +154,7 @@ func TestTheStudioFallsWhileItSaves(t *testing.T) {
 	if code, _, page := r.press("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"The last word."}}); code != http.StatusOK {
 		t.Errorf("%d %.300s", code, wordsIn(page))
 	}
-	if code, words := r.publish(nil); code != http.StatusOK || !strings.Contains(words, "It is published") {
+	if code, words := r.publish(nil); code != http.StatusOK || !strings.Contains(words, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, words)
 	}
 	r.end(t)
@@ -225,7 +225,7 @@ func TestTheStudioFallsWhileANewWebAppComes(t *testing.T) {
 		}
 	}
 	t.Logf("%d of 30 had come", moved)
-	if code, words := r.publish(nil); code != http.StatusOK || !strings.Contains(words, "It is published") {
+	if code, words := r.publish(nil); code != http.StatusOK || !strings.Contains(words, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, words)
 	}
 	visitor := newTab(t, r.ready.Site)

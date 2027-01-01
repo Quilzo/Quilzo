@@ -12,7 +12,7 @@
 {{template "head" .}}
 <h1>Remove {{len .Names}} page{{if ne (len .Names) 1}}s{{end}}?</h1>
 
-{{if alone}}<p class="notice warn" role="alert">They leave your pages now, and your web app when you publish.</p>{{else}}<p class="notice warn" role="alert">These would come out of the draft. Publishing
+{{if alone}}<p class="notice warn" role="alert">They leave your pages now. People online see them until you press Put the change online.</p>{{else}}<p class="notice warn" role="alert">These would come out of the draft. Publishing
   afterwards takes them off the live site.</p>{{end}}
 
 <ul class="confirmlist">
@@ -30,7 +30,7 @@
   </div>
 </form>
 
-{{if alone}}<p class="hint">Every version you published is kept under <a href="/history">Go back</a>.</p>{{else}}<p class="hint">Nothing is erased. The store keeps every commit, so each of
+{{if alone}}<p class="hint">Every one you put online is kept under <a href="/history">What people saw before</a>.</p>{{else}}<p class="hint">Nothing is erased. The store keeps every commit, so each of
   these pages is still there and still addressable at the version it had —
   which is why this is reversible, and not why it should be done without
   looking.</p>{{end}}

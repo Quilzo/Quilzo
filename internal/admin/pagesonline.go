@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Put it online, for one person at their own computer: the finished pages go
@@ -106,7 +107,7 @@ var wentBack = map[AfterPublish]string{
 	NotOnline: "Your web app is that one again.",
 	ItIsThere: "Your web app is that one again.",
 	ItGoes:    "Your web app is that one again, and it is on its way online.",
-	ItWaits:   "Your web app is that one again. Online, people see the other one until you send it, under Put it online.",
+	ItWaits:   "Your web app is that one again. People still see the other one, until you press Put the change online.",
 }
 
 // thenOnline tells what goes online that something was published just now.
@@ -218,7 +219,18 @@ func (s *Server) handlePagesOnline(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
+	if now, err := s.PagesOnline.Now(); err == nil && s.firstLook(now) && r.URL.Query().Get("e") == "" {
+		http.Redirect(w, r, "/review", http.StatusSeeOther)
+		return
+	}
 	s.showPagesOnline(w, r, p, "", "")
+}
+
+// firstLook is whether something has to be looked at before there is anything
+// to put online, and nothing is going on there meanwhile.
+func (s *Server) firstLook(now PagesNow) bool {
+	return s.Desk != nil && now.Site == "" && now.Run == nil && now.Waiting == "" && len(now.Several) == 0 && !now.Unsure &&
+		now.Other == "" && (s.Store.GetRef(site.RefLive) == "" || !s.nothingNew() || s.lookWaits())
 }
 
 func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p principal, problem, name string) {
@@ -234,6 +246,9 @@ func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p princ
 	if name != "" {
 		data["Name"] = name
 	}
+	// What was changed here and not looked at yet goes by the first half of the
+	// press (deskreview.go).
+	data["New"], data["Kept"] = !s.nothingNew() || s.lookWaits() || now.LookWaits, r.URL.Query().Get("kept") == "1"
 	card := s.answersFor(p, "online", freshNow{none: true})
 	data["Card"], data["Letterbox"] = card, s.Answers != nil && s.Answers.Now != nil
 	// A letterbox that is full, or that cannot be reached, has the page say how

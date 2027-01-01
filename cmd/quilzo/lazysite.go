@@ -29,6 +29,9 @@ type lazySite struct {
 	start func(port int) *exec.Cmd
 	// quiet is how long it is kept after the last browser went.
 	quiet time.Duration
+	// fresh, when set, is asked before a browser is answered and once a second
+	// while one is there, and sees to it that the site shows what is new.
+	fresh func()
 
 	mu    sync.Mutex
 	run   *siteRunning
@@ -47,13 +50,37 @@ type siteRunning struct {
 	cmd  *exec.Cmd
 }
 
-func newLazySite(ln net.Listener, start func(port int) *exec.Cmd) *lazySite {
-	l := &lazySite{ln: ln, start: start, quiet: 5 * time.Minute, conns: map[net.Conn]bool{}, ended: make(chan struct{})}
+func newLazySite(ln net.Listener, start func(port int) *exec.Cmd, fresh func()) *lazySite {
+	l := &lazySite{ln: ln, start: start, fresh: fresh, quiet: 5 * time.Minute, conns: map[net.Conn]bool{}, ended: make(chan struct{})}
 	go l.accept()
+	if fresh != nil {
+		go l.keepFresh()
+	}
 	return l
 }
 
-// deskSiteRun is `quilzo site` on a port of its own, ended by its input.
+// keepFresh is for a browser that keeps its connection: it asks for the next
+// page on it, and the page changed in between.
+func (l *lazySite) keepFresh() {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-l.ended:
+			return
+		case <-t.C:
+		}
+		l.mu.Lock()
+		looked := l.open > 0
+		l.mu.Unlock()
+		if looked {
+			l.fresh()
+		}
+	}
+}
+
+// deskSiteRun is `quilzo site` on a port of its own, ended by its input. It
+// shows the pages as they are now (refHere).
 func deskSiteRun(root, templates string) func(int) *exec.Cmd {
 	return func(port int) *exec.Cmd {
 		exe, err := os.Executable()
@@ -61,7 +88,7 @@ func deskSiteRun(root, templates string) func(int) *exec.Cmd {
 			exe = os.Args[0]
 		}
 		cmd := exec.Command(exe, append(siteArgs(), "--root", root, "site", // #nosec G204 -- this program itself
-			"--addr", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "--templates", templates)...)
+			"--addr", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "--templates", templates, "--as-it-is")...)
 		cmd.Env = append(os.Environ(), stopWithParentEnv+"=1", "GOGC=50", "GOMEMLIMIT=64MiB")
 		cmd.Stderr = os.Stderr
 		hidden(cmd)
@@ -90,6 +117,9 @@ func (l *lazySite) serve(c net.Conn) {
 		return
 	}
 	defer l.leave(c)
+	if l.fresh != nil {
+		l.fresh()
+	}
 	at, err := l.running()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "  %sthe site did not start: %v%s\n", noteYellow, err, noteReset)

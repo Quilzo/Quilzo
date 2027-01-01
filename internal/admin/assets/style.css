@@ -4256,3 +4256,78 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .build-write label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .75rem; padding: .6rem 0; font-weight: 500; }
 .build-write input { margin: 0; }
 .build-write .hint { grid-column: 2; font-weight: 400; }
+
+/* The card (deskcard.html): what is written once, and the page beside it. */
+.desk-differs ul { margin: .25rem 0 1rem; }
+.shopcard { display: grid; gap: 1rem; }
+.shopcard h1 { margin: 0; }
+.shopcard .lead { margin: .25rem 0 0; }
+.shopcard-bar { display: flex; align-items: center; gap: .5rem 1rem; min-height: 48px; }
+.shopcard-undo button { display: inline-flex; align-items: center; gap: 8px; max-width: 20rem; }
+.shopcard-what { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shopcard-what:empty { display: none; }
+.shopcard-said { margin: 0; color: var(--on-surface-variant); }
+.shopcard-said.bad, .shopcard-wrong { color: var(--on-error-container); background: var(--error-container); border-radius: var(--shape-sm); padding: .5rem .75rem; }
+.shopcard-wrong { margin: .5rem 0 0; font-weight: 400; }
+.shopcard-lines .shopcard-wrong, .shopcard-days .shopcard-wrong { grid-column: 1 / -1; flex: 1 1 100%; }
+.shopcard-both { display: grid; grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.shopcard-form { background: var(--surface-container-low); border-radius: var(--shape-xl); padding: .5rem 1.75rem 1rem; }
+.shopcard-part { padding: 1.25rem 0; border-top: 1px solid var(--outline-variant); scroll-margin-top: 5rem; }
+.shopcard-part:first-child { border-top: 0; }
+.shopcard-part h2 { margin: 0 0 .5rem; font: var(--title-lg); }
+.shopcard-part h2 label { margin: 0; font: inherit; }
+.shopcard-part h3 { margin: 1.25rem 0 .5rem; font: var(--title-md); }
+.shopcard-part #card-name { font: var(--headline-sm); min-height: 3.75rem; }
+.shopcard-last summary { display: block; padding: .5rem 0; }
+.shopcard-last summary .shopcard-h { display: block; font: var(--title-lg); }
+.shopcard-last .field { margin-top: 1rem !important; }
+.shopcard-part .field { margin: 0; }
+.shopcard-part .field + .field { margin-top: 0; }
+.shopcard-part input:not([type="radio"], [type="file"], [type="hidden"]), .shopcard-part select, .shopcard-part textarea { width: 100%; margin: 0; }
+.shopcard-part .actions { margin: .75rem 0 0; }
+.shopcard-lines, .shopcard-days { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.shopcard-lines li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 6.5rem auto; gap: .5rem; align-items: center; border-radius: var(--shape-sm); }
+.shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: 24px minmax(0, 1fr) 6.5rem auto; }
+.shopcard-lines li.carried { background: var(--secondary-container); box-shadow: var(--elevation-3, 0 4px 12px rgb(0 0 0 / .2)); position: relative; z-index: 1; }
+.shopcard-drag { visibility: hidden; cursor: grab; touch-action: none; height: 48px;
+  background: radial-gradient(circle, var(--on-surface-variant) 1.6px, transparent 1.8px) center / 8px 8px content-box; padding: 12px 4px; }
+.shopcard-form.ready .shopcard-drag { visibility: visible; }
+.shopcard-photo { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border: 1.5px dashed var(--outline); border-radius: var(--shape-sm); color: var(--on-surface-variant); cursor: pointer; overflow: hidden; }
+.shopcard-photo.has { border-style: solid; border-color: transparent; }
+.shopcard-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.shopcard-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.shopcard-photo:focus-within, .shopcard-photo.over { outline: 2px solid var(--primary); outline-offset: 2px; }
+.shopcard-moves { display: flex; }
+.shopcard-price input { text-align: end; }
+.shopcard-moves .iconbutton { width: 32px; min-width: 32px; height: 48px; padding: 0; }
+@media (hover: hover) {
+  .shopcard-moves { opacity: 0; transition: opacity .15s; }
+  .shopcard-lines li:hover .shopcard-moves, .shopcard-lines li:focus-within .shopcard-moves { opacity: 1; }
+}
+.shopcard-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin-top: .75rem; }
+.shopcard-week [hidden], .shopcard-where [hidden] { display: none; }
+.shopcard-days li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.shopcard-days label { display: inline-flex; align-items: center; gap: .5rem; margin: 0; font-weight: 400; }
+.shopcard-days .shopcard-then { flex: 1 1 7rem; }
+.shopcard-where { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.shopcard-where .wide { grid-column: 1 / -1; }
+.shopcard-goes { border: 0; margin: 0 0 .75rem; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.shopcard-goes label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; }
+.shopcard-paste { margin-top: .75rem; }
+.shopcard-form.ready .shopcard-save { display: none; }
+.shopcard-page { position: sticky; top: 1rem; display: grid; gap: .75rem; }
+.shopcard-page iframe { width: 100%; height: min(72vh, 52rem); border: 1px solid var(--outline-variant); border-radius: var(--shape-lg-inc); background: #fff; }
+.shopcard-page .actions { margin: 0; }
+@media (max-width: 64rem) {
+  .shopcard-both { grid-template-columns: minmax(0, 1fr); }
+  .shopcard-page { display: contents; }
+  .shopcard-bar { order: -1; position: sticky; top: 0; z-index: 2; background: var(--surface); padding: .25rem 0; }
+  .shopcard-page iframe { height: 28rem; }
+}
+@media (max-width: 34rem) {
+  .shopcard-form { padding: .25rem 1rem .75rem; }
+  .shopcard-lines li, .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .shopcard-lines .shopcard-drag { display: none !important; }
+  .shopcard-lines .shopcard-name { grid-column: 1 / -1; }
+  .shopcard-where { grid-template-columns: minmax(0, 1fr); }
+}

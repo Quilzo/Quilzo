@@ -344,7 +344,7 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 			if code != http.StatusOK || !strings.HasPrefix(at, "/build") || !strings.Contains(page, "Momo House is made.") {
 				t.Fatalf("it is not made: %d %s %.500s", code, at, wordsIn(page))
 			}
-			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 				t.Fatalf("it is not published: %d %.500s", code, said)
 			}
 			seen := r.everyScreen(t)
@@ -367,7 +367,7 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 }
 
 // notOnesWords are words for somebody who runs a server, or a team.
-var notOnesWords = regexp.MustCompile(`(?i)\b(admin\w*|passkeys?|sign(ed)? in as|sign out|colleagues?|second person|commit|provenance|command line|console|audit\w*|drafts?|operator|deploy\w*|endpoint|schema|webhooks?|JSON|YAML|repository|WCAG|EU AI Act|CSP|slug|locale|API|MCP|regex|HTTP|SMTP|DNS|metadata|taxonomy|canonical|quilzo (?:serve|start|site|page|config|user|token)\b)\b`)
+var notOnesWords = regexp.MustCompile(`(?i)\b(admin\w*|passkeys?|sign(ed)? in as|sign out|colleagues?|second person|commit|provenance|command line|console|audit\w*|drafts?|publish\w*|unpublished|operator|deploy\w*|endpoint|schema|webhooks?|JSON|YAML|repository|WCAG|EU AI Act|CSP|slug|locale|API|MCP|regex|HTTP|SMTP|DNS|metadata|taxonomy|canonical|quilzo (?:serve|start|site|page|config|user|token)\b)\b`)
 
 // everyScreen opens everything the screens lead to, from the first, and
 // answers with what it found.
@@ -448,7 +448,7 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	if _, _, page = r.press("/pages/new", url.Values{"title": {""}}); !strings.Contains(wordsIn(page), "name") && !strings.Contains(wordsIn(page), "title") {
 		t.Errorf("a page with no title: %.300s", wordsIn(page))
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Fatalf("%d %.400s", code, said)
 	}
 	if code, _, _ := visitor.get("/our-story"); code != http.StatusOK {
@@ -478,7 +478,7 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("the look was not published: %d %.400s", code, said)
 	}
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "There is nothing new") {
+	if _, at, page := r.get("/review"); at != "/online" {
 		t.Errorf("and it is still said to be new: %.400s", wordsIn(page))
 	}
 	if look() == was {
@@ -544,7 +544,7 @@ func TestTheSiteRunsWhileSomebodyLooksAtIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := newLazySite(ln, deskSiteRun(root, templates))
+	l := newLazySite(ln, deskSiteRun(root, templates), (&hereKeeper{root: root, templates: templates}).refresh)
 	l.mu.Lock()
 	l.quiet = 300 * time.Millisecond
 	l.mu.Unlock()

@@ -117,9 +117,9 @@ func leadHere(names []string, pages map[string]any) string {
 	case 0:
 		return ""
 	case 1:
-		return " Something on " + on[0] + " still leads there. Change that before you publish."
+		return " Something on " + on[0] + " still leads there. Change that before you put it online."
 	}
-	return " Something on " + strings.Join(on[:len(on)-1], ", ") + " and " + on[len(on)-1] + " still leads there. Change that before you publish."
+	return " Something on " + strings.Join(on[:len(on)-1], ", ") + " and " + on[len(on)-1] + " still leads there. Change that before you put it online."
 }
 
 // sample is a part of a page that still says what it came with.

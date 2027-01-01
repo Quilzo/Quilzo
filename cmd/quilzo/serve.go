@@ -1247,6 +1247,7 @@ func serveAdmin(root string, run adminRun) error {
 		}
 		return strings.TrimSpace(c.Raw("site.base_url"))
 	}
+	srv.ForVisitors = func(draft string) (string, error) { return visitorsOf(root, s, draft) }
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
 		return contentGates(root, s, ref, run.templates).Run()
 	}

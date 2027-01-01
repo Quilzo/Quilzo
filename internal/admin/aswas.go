@@ -65,8 +65,7 @@ func (s *Server) keepWas(p principal) error {
 // nothing to publish. What waits to be published is somebody's work of today,
 // and is written down when it is published.
 func (s *Server) keepLive(p principal) {
-	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
-	if live != "" && (draft == "" || draft == live) && !s.lookWaits() {
+	if s.Store.GetRef(site.RefLive) != "" && s.nothingNew() && !s.lookWaits() {
 		_ = s.keepWas(p)
 	}
 }
@@ -85,7 +84,7 @@ func (s *Server) wholeAsked(r *http.Request) string {
 		return ""
 	}
 	for _, w := range list {
-		if w.Public && w.Commit == r.PostFormValue("commit") {
+		if w.Public && w.Commit == site.MadeFrom(s.Store, r.PostFormValue("commit")) {
 			return w.ID
 		}
 	}
@@ -109,10 +108,11 @@ func (s *Server) goBackWhole(w http.ResponseWriter, r *http.Request, p principal
 		return
 	}
 	s.audit("rollback", "/", map[string]string{"by": p.Name, "commit": shortHash(was.Commit), "public": strconv.FormatBool(was.Public)})
-	says := "It is here again, as you left it. Nobody else sees it yet: press Publish when it is right."
+	says := "It is here again, as you left it. Nobody else sees it yet: press Put it online when it is right."
 	if was.Public {
-		changes, _ := site.Diff(s.Store, live, was.Commit)
-		s.tell("rolled-back", site.Publication{Published: was.Commit, Previous: live, Changes: changes})
+		now := s.Store.GetRef(site.RefLive)
+		changes, _ := site.Diff(s.Store, live, now)
+		s.tell("rolled-back", site.Publication{Published: now, Previous: live, Changes: changes})
 		says = wentBack[s.thenOnline(p)]
 	}
 	http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
@@ -133,7 +133,7 @@ func (s *Server) wholeVersions(pubs []string, since map[string]time.Time, live s
 		out = append(out, v)
 	}
 	for _, id := range pubs {
-		if !known[id] {
+		if !known[id] && !known[site.MadeFrom(s.Store, id)] {
 			out = append(out, deskVersion{ID: id, at: since[id], Live: id == live, WasLive: true, OnlyPages: true})
 		}
 	}

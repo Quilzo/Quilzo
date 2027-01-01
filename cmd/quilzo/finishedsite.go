@@ -47,7 +47,7 @@ type making struct {
 	When   time.Time
 }
 
-var errNothingPublished = errors.New("nothing is published yet. Press Publish first: only what is published goes online")
+var errNothingPublished = errors.New("nothing was kept to put online yet. Press Put it online, and look at it there first")
 
 func finishSite(root, templates, at string) (*finishedSite, error) {
 	return finishSiteWith(root, templates, at, nil)
@@ -119,7 +119,7 @@ func finishSiteAs(root, templates string, m making) (*finishedSite, error) {
 	was := publishedDesign(root)
 	waits := was != "" && was != designDigest(design)
 	if waits {
-		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look and have not published it yet. Press Publish first, and it goes online with your pages."})
+		set.Stops = append(set.Stops, finishing.Say{What: "You changed the look since you kept your pages. Press Put the change online, and look at it there first."})
 	}
 	return &finishedSite{Set: set, Headers: files.Headers, Redirects: files.Redirects, Left: left, Commit: commit, LookWaits: waits, Box: has,
 		When: when, Turns: turns}, nil

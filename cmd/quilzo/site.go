@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/config"
+	"github.com/quilzo/quilzo/internal/connect"
 	"github.com/quilzo/quilzo/internal/crawl"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -91,6 +93,8 @@ func cmdSite(root string, args []string) error {
 	desc := fs.String("description", "", "site description")
 	envName := fs.String("env", "",
 		"which environment to serve; production by default")
+	asItIs := fs.Bool("as-it-is", false,
+		"show one person's own pages as visitors would get them now, before they are online; on their computer only")
 	index := fs.String("index", "index",
 		"the page served at / — no need to rename yours")
 	confine := fs.Bool("confine", true,
@@ -120,13 +124,13 @@ func cmdSite(root string, args []string) error {
 	}
 	return serveSite(root, siteFlags{addr: *addr, tplDir: *tplDir, api: *apiEnable, apiWritable: *apiWritable,
 		baseURL: *baseURL, redirectFile: *redirectFile, name: *name, desc: *desc, envName: *envName,
-		index: *index, confine: *confine})
+		index: *index, confine: *confine, asItIs: *asItIs})
 }
 
 // siteFlags is what `quilzo site` was started with.
 type siteFlags struct {
 	addr, tplDir, baseURL, redirectFile, name, desc, envName, index string
-	api, apiWritable, confine                                       bool
+	api, apiWritable, confine, asItIs                               bool
 }
 
 // deskBox is the letterbox of a trial where the app runs on its owner's own
@@ -198,7 +202,15 @@ func serveSite(root string, f siteFlags) error {
 		}
 		serving = env
 	}
-	if !serving.Production {
+	if f.asItIs {
+		// Nobody has published it, so it is for the person who makes it: on
+		// their own computer, and in a store that is theirs alone.
+		if host, _, herr := net.SplitHostPort(f.addr); herr != nil || !connect.Loopback(host) || !isOnePersons(root) {
+			return errMisused{errors.New("--as-it-is shows pages nobody has put before visitors yet, so it is for one person's web app on their own computer")}
+		}
+		serving = site.Env{Name: refHere, Ref: refHere}
+	}
+	if !serving.Production && !f.asItIs {
 		// Said loudly. A non-production environment served on a public
 		// address is content somebody believed was not published yet, and the
 		// mistake is silent otherwise.
@@ -595,6 +607,7 @@ func (run siteRun) build(d *Design, prev *public.Site) (*public.Site, error) {
 	st, err := siteFor(run.root, d, siteOpts{
 		BaseURL: run.baseURL,
 		Box:     run.box,
+		Ref:     run.ref,
 		Note: func(format string, a ...any) {
 			fmt.Fprintf(os.Stderr, format, a...)
 		},

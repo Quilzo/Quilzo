@@ -157,7 +157,7 @@ func TestPublishPressedTwiceSaysThatItIsPublished(t *testing.T) {
 	}
 	all.Wait()
 	for i, s := range said {
-		if !strings.Contains(s, "<h1>It is published</h1>") {
+		if !strings.Contains(s, "<h1>Your web app is ready</h1>") {
 			t.Errorf("press %d is told %s", i, said1(s))
 		}
 	}
@@ -336,7 +336,7 @@ func TestAPictureSomewhereInUseIsNotDeleted(t *testing.T) {
 	// Public, and taken off since.
 	saveAs(t, srv, shows, true)
 	saveAs(t, srv, without, false)
-	if said := gone("sure"); !strings.Contains(said, "Publish what you changed first") || !there() {
+	if said := gone("sure"); !strings.Contains(said, "Press Put it online first") || !there() {
 		t.Errorf("a picture people still see: %.400s", said)
 	}
 	// Nowhere now, and in an earlier one.

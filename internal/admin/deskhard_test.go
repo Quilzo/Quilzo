@@ -91,10 +91,10 @@ func TestPublishPressedTwiceIsPublished(t *testing.T) {
 	srv, b := atTheDesk(t)
 	shown := srv.Store.GetRef(site.RefDraft)
 	press := url.Values{"shown": {shown}, "reason": {"read"}}
-	if w := b.do(http.MethodPost, "/publish", press); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "It is published") {
+	if w := b.do(http.MethodPost, "/publish", press); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Your web app is ready") {
 		t.Fatalf("published: %d %.200s", w.Code, w.Body)
 	}
-	for says, again := range map[string]url.Values{"It is published": press, "It was published already": {"shown": {"the one before it was filled in"}}} {
+	for says, again := range map[string]url.Values{"Your web app is ready": press, "There is nothing new since the last time.": {"shown": {"the one before it was filled in"}}} {
 		if w := b.do(http.MethodPost, "/publish", again); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), says) {
 			t.Errorf("pressed again with %v: %d", again, w.Code)
 		}
@@ -125,7 +125,7 @@ func TestAPageIsCalledWhatThePersonCalledIt(t *testing.T) {
 	if !ok {
 		t.Fatalf("it is not made: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	for _, path := range []string{"/", "/change?page=" + at, "/structure", "/review"} {
+	for _, path := range []string{"/", "/change?page=" + at, "/structure"} {
 		page := html.UnescapeString(b.do(http.MethodGet, path, nil).Body.String())
 		if !strings.Contains(page, hours) || strings.Contains(page, wordsOf(at)) {
 			t.Errorf("%s does not call it %q", path, hours)
@@ -164,10 +164,10 @@ func TestAPageIsCalledWhatThePersonCalledIt(t *testing.T) {
 	}
 }
 
-// A page nobody has seen is not said to be published.
+// A page nobody has seen is said to be new.
 func TestAPageNobodyHasSeenIsNotSaidToBePublished(t *testing.T) {
 	srv, b := atTheDesk(t)
-	if page := b.do(http.MethodGet, "/", nil).Body.String(); strings.Count(page, ">not published yet</span>") != 2 || strings.Contains(page, ">published</span>") {
+	if page := b.do(http.MethodGet, "/", nil).Body.String(); strings.Count(page, ">new</span>") != 2 || strings.Contains(page, ">published</span>") {
 		t.Error("before the first publish a page is said to be published")
 	}
 	if _, err := site.Publish(srv.Store, srv.Store.GetRef(site.RefDraft)); err != nil {
@@ -180,7 +180,7 @@ func TestAPageNobodyHasSeenIsNotSaidToBePublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.do(http.MethodGet, "/", nil).Body.String()
-	for _, one := range []string{">not published yet</span>", ">changed</span>", ">published</span>"} {
+	for _, one := range []string{">new</span>", ">changed</span>"} {
 		if strings.Count(page, one) != 1 {
 			t.Errorf("%s is there %d times", one, strings.Count(page, one))
 		}
@@ -199,7 +199,7 @@ func TestAMenuThatLeadsNowhereIsSaidInWords(t *testing.T) {
 	}
 	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }}
 	page := b.do(http.MethodGet, "/structure", nil).Body.String()
-	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "not published yet") {
+	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "Not online yet") {
 		t.Errorf("the menus say: %.1500s", page[strings.Index(page, "<main"):])
 	}
 	page = html.UnescapeString(b.do(http.MethodGet, "/review", nil).Body.String())

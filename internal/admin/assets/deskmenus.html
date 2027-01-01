@@ -3,14 +3,14 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 <p class="lead">The words people press to go from page to page, at the top of every page and at the bottom. A change here is seen at once.</p>
-{{if .WouldBreak}}<p class="notice" role="status">One of these links opens a page that is not published yet. It is there for other people after you <a href="/review">publish</a>.</p>{{end}}
+{{if .WouldBreak}}<p class="notice" role="status">One of these links opens a page that is not online yet. It is there for other people after you <a href="/review">put it online</a>.</p>{{end}}
 {{if not .Menus}}<p>There are no links yet. Put the first one in here.</p>{{end}}
 {{range $m := .Menus}}
 <h2>{{if eq $m.Name "main"}}At the top of every page{{else if or (eq $m.Name "foot") (eq $m.Name "footer")}}At the bottom of every page{{else if $m.Label}}{{$m.Label}}{{else}}{{pageSaid $m.Name}}{{end}}</h2>
 <ul class="desk-list">
   {{range $it := $m.Items}}<li>
     <div><strong>{{if $it.Depth}}<span class="hint">under it: </span>{{end}}{{$it.Label}}</strong>
-      <div class="hint">{{if eq $it.Kind "heading"}}A heading{{else}}Opens “{{pageSaid $it.Target}}”{{end}}{{if not $it.Resolves}}. <strong>There is no such page</strong>{{else if not $it.Live}}. Not published yet{{end}}</div></div>
+      <div class="hint">{{if eq $it.Kind "heading"}}A heading{{else}}Opens “{{pageSaid $it.Target}}”{{end}}{{if not $it.Resolves}}. <strong>There is no such page</strong>{{else if not $it.Live}}. Not online yet{{end}}</div></div>
     {{if $.CanWrite}}<form method="post" action="/structure/menu/item/remove">
       <input type="hidden" name="menu" value="{{$m.Name}}"><input type="hidden" name="id" value="{{$it.ID}}">
       <button type="submit" class="danger">Take it out<span class="visually-hidden">: {{$it.Label}}</span></button></form>{{end}}</li>{{end}}

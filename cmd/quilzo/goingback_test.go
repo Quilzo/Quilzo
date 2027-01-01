@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"html"
-	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -74,7 +73,7 @@ func TestEveryOneThatWasPublishedComesBack(t *testing.T) {
 				t.Fatalf("%d %.300s", code, wordsIn(page))
 			}
 		}
-		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Fatalf("number %d: %d %.500s", n, code, said)
 		}
 		was = append(was, r.seen(t))
@@ -101,7 +100,7 @@ func TestEveryOneThatWasPublishedComesBack(t *testing.T) {
 			t.Fatalf("number %d is not in the list", to)
 		}
 		r.same(fmt.Sprintf("back to number %d", to), was[to])
-		if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "There is nothing new") {
+		if _, at, page := r.get("/review"); at != "/online" {
 			t.Errorf("back to number %d, and there is something to publish: %.400s", to, wordsIn(page))
 		}
 	}
@@ -149,7 +148,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 				}
 				defer res.Body.Close()
 				mu.Lock()
-				said[headingIn(t, res)]++
+				said[res.Request.URL.RequestURI()]++
 				mu.Unlock()
 			})
 		}
@@ -157,7 +156,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 		return said
 	}
 	said := atOnce(form(), 6)
-	if said["It is published"] != 6 {
+	if said["/online?kept=1"] != 6 {
 		t.Errorf("pressed six times at once it says %v", said)
 	}
 	live := s.GetRef(site.RefLive)
@@ -166,7 +165,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 	}
 
 	// Nothing new.
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "There is nothing new") || strings.Contains(page, `action="/publish"`) {
+	if _, at, page := r.get("/review"); at != "/online" || strings.Contains(page, `action="/publish"`) {
 		t.Errorf("with nothing new it says %.400s", wordsIn(page))
 	}
 	if code, _, page := r.press("/publish", url.Values{"shown": {live}}); code != http.StatusOK || s.GetRef(site.RefLive) != live || len(r.toGoBackTo()) != 0 {
@@ -204,7 +203,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 			}
 		}
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.500s", code, said)
 	}
 	for at, was := range r.seen(t) {
@@ -261,20 +260,6 @@ func aPress(to string, form url.Values) *http.Request {
 	req.Header.Set("Origin", "null")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	return req
-}
-
-var inHeading = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
-
-// headingIn is the heading of the screen that was answered with.
-func headingIn(t *testing.T, res *http.Response) string {
-	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Error(err)
-	}
-	if m := inHeading.FindSubmatch(b); m != nil {
-		return string(m[1])
-	}
-	return res.Status
 }
 
 func pagesNow(t *testing.T, s *store.Store) map[string]any {

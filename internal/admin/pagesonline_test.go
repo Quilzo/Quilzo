@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Every way things can stand has one thing to press, and says what will be
@@ -22,6 +23,9 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	var lookErr, putErr error
 	srv, toks := admins(t, "dana")
 	tok := toks["dana"]
+	if _, err := site.Publish(srv.Store, ""); err != nil {
+		t.Fatal(err)
+	}
 	srv.PagesOnline = &PagesOnline{
 		Now:  func() (PagesNow, error) { return now, nil },
 		Look: func() (PagesLook, error) { return look, lookErr },
@@ -63,7 +67,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	page(`value="one"`, "Mine &lt;b&gt;", "Which account?")
 	now.Several, now.Connected, now.Account = nil, true, "Mine"
 	lookErr = errors.New("nothing is published yet")
-	page("Nothing is published yet.", "Go to Publish", `!value="put"`)
+	page("Nothing is published yet.", "Look at what is missing", `!value="put"`)
 	lookErr, look = nil, PagesLook{Seen: "abc", Files: 9, Bytes: 40 << 10, Pages: []PagesPage{{"/", "Home"}, {"/about", "About <us>"}},
 		Left: []PagesSay{{"/contact", "The form"}}, Looks: []PagesSay{{"/", "Everybody will see a telephone number"}}}
 	page(`value="put"`, `value="abc"`, "The 2 pages", "About &lt;us&gt;", "The form", "a telephone number", "Disconnect")
@@ -72,27 +76,27 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	look.Stops = nil
 	now.Site, now.Since, now.Auto = "https://bakery.x.workers.dev", time.Now(), true
 	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1}}
-	page("It is online", "Everybody sees what you published", `value="b1"`, `!value="b2"`, "Take it down", `!Send the changes`, "1 page")
+	page("It is online", "People see what you see here.", `value="b1"`, `!value="b2"`, "Take it down", `!Put the change online</button>`, "1 page")
 	now.Changed = true
-	page("Send the changes", "You changed something on this computer")
+	page("Put the change online</button>", "You changed something since then.")
 	now.Run = &PagesRun{Doing: "Sending your pages", Percent: 40}
 	page("Sending your pages", "40%", `value="stop"`, `!value="put"`)
 	now.Run = &PagesRun{Over: true, Problem: "The line was cut."}
-	page("It did not work", "The line was cut.", "Send the changes", "!take its place")
+	page("It did not work", "The line was cut.", "Put the change online</button>", "!take its place")
 	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
-	page("!The changes are online", "It is online", now.Site, "Send the changes") // something newer waits
-	now.Run.Done, now.Back = "The earlier one is online again", true              // and it was gone back to
-	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You changed something on this computer")
+	page("!The changes are online", "It is online", now.Site, "Put the change online</button>") // something newer waits
+	now.Run.Done, now.Back = "The earlier one is online again", true                            // and it was gone back to
+	page("The earlier one is online again", "You went back to the one from", "Put the change online</button>", "!You changed something since then.")
 	now.Run.Done, now.Back = "The changes are online", false
 	page("!<time datetime=\"" + now.Earlier[1].When.Format(time.RFC3339) + "\">" + now.Earlier[1].When.Format("2 January, 15:04:05"))
 	now.Earlier[0].Close, now.Earlier[1].Close = true, true
 	page("\">" + now.Earlier[1].When.Format("2 January, 15:04:05") + "</time>, 1 page")
 	now.Changed, now.Run.Note = false, "It takes a minute."
-	page("The changes are online", "It takes a minute.", now.Site, "!Send the changes", "Take it down")
+	page("The changes are online", "It takes a minute.", now.Site, "!Put the change online</button>", "Take it down")
 	now.Run, now.LookWaits = nil, true
-	page("You changed the look since then", `href="/review"`, "Everybody sees what you published", "!Send the changes")
+	page("You changed something since then.", `href="/review"`, "!People see what you see here.", "!Put the change online</button>")
 	now.LookWaits, now.Unsure = false, true
-	page("This was not finished", "Send it once more", "Take it down", "!Everybody sees what you published")
+	page("This was not finished", "Send it once more", "Take it down", "!People see what you see here.")
 	now.Unsure = false
 	page("!delete it there")
 	now.Pasted = true
@@ -176,15 +180,15 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 	now := PagesNow{Connected: true, Auto: true, Site: "https://a.b.workers.dev"}
 	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
 	page := func() string { return b.do("GET", "/history", nil).Body.String() }
-	if got := page(); !strings.Contains(got, "goes there by itself, and everybody sees it") {
+	if got := page(); !strings.Contains(got, "goes online at once") {
 		t.Errorf("it is not said that everybody sees it: %s", got)
 	}
 	now.Auto = false
-	if got := page(); strings.Contains(got, "goes there by itself") || !strings.Contains(got, "until you send it") {
+	if got := page(); strings.Contains(got, "goes online at once") || !strings.Contains(got, "until you press Put the change online") {
 		t.Errorf("sent by hand, it says: %s", got)
 	}
 	now.Site = ""
-	if got := page(); strings.Contains(got, "until you send it") {
+	if got := page(); strings.Contains(got, "until you press Put the change online") {
 		t.Errorf("with nothing online, it says: %s", got)
 	}
 }
@@ -193,6 +197,9 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 // looks are, and what each way out keeps.
 func TestPutItOnlineWithALetterbox(t *testing.T) {
 	srv, b, box := customers(t)
+	if _, err := site.Publish(srv.Store, ""); err != nil {
+		t.Fatal(err)
+	}
 	now, did := PagesNow{Connected: true, Name: "bakery", Account: "Mine", TokenLink: "https://dash.example/make"}, ""
 	look := PagesLook{Seen: "abc", Files: 9, Pages: []PagesPage{{"/", "Home"}}}
 	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
