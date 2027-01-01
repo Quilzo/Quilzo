@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+name: try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Temporary files on the fast disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p /d/t && echo 'TMP=D:\t' >> "$GITHUB_ENV" && echo 'TEMP=D:\t' >> "$GITHUB_ENV" && echo 'TMPDIR=D:\t' >> "$GITHUB_ENV"
+      - name: try
+        shell: bash
+        run: |
+          set +e; set -o pipefail
+          bad=0
+          step() { echo "== $1"; shift; "$@" 2>&1 | grep -v '^=== '; [ "${PIPESTATUS[0]}" = 0 ] || { echo "SAY failed: $*" | cut -c1-200; bad=1; }; }
+          export QUILZO_WINSHELL_TRIAL=1
+          export PICTURES="$(cygpath -w "$RUNNER_TEMP")\\pictures"; mkdir -p "$(cygpath -u "$PICTURES")"
+          powershell -NoProfile -Command 'reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f; Get-Process WWAHost,CloudExperienceHost*,UserOOBEBroker,SystemSettings* -ErrorAction SilentlyContinue | Select-Object Name,Id | Format-Table; Get-Process WWAHost,CloudExperienceHost*,UserOOBEBroker,SystemSettings* -ErrorAction SilentlyContinue | Stop-Process -Force' || true
+          # The machine was never used: Windows greets its person, and opens the Start menu by itself. Both lie over everything.
+          [ "$RUNNER_ARCH" = ARM64 ] && ( for i in $(seq 1 300); do powershell -NoProfile -Command "Get-Process StartMenuExperienceHost,SearchHost,WWAHost,CloudExperienceHost*,UserOOBEBroker,SystemSettings* -ErrorAction SilentlyContinue | Stop-Process -Force" >/dev/null 2>&1; sleep 4; done ) &
+          greets=${!:-}
+          step vet go vet ./internal/winshell ./cmd/quilzo-pc ./internal/beside/testdata/standin
+          step winshell go test -count=1 -timeout=5m -v ./internal/winshell
+          step pc go test -count=1 -timeout=5m -v -run 'Kept|Wanted|Newer|Zip|Corner|Wrote' ./cmd/quilzo-pc
+          at="$(cygpath -u "$RUNNER_TEMP")/whole"
+          for v in 0.5.0 0.5.1; do
+            mkdir -p "$at/$v"
+            go run ./scripts/desktop resource "v$v"
+            go build -trimpath -ldflags "-s -w" -o "$at/$v/quilzo-studio.exe" ./internal/beside/testdata/standin || bad=1
+            sum="$(sha256sum "$at/$v/quilzo-studio.exe" | cut -c1-64)"
+            go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=v$v -X main.studioSum=$sum" -o "$at/$v/Quilzo.exe" ./cmd/quilzo-pc || bad=1
+          done
+          export QUILZO_WHOLE="$(cygpath -w "$at")"
+          step whole go test -count=1 -timeout=25m -v -run TheWholeOfIt ./cmd/quilzo-pc
+          [ -n "$greets" ] && kill $greets; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: kept-${{ matrix.os }}
+          retention-days: 1
+          path: D:\a\_temp\pictures
