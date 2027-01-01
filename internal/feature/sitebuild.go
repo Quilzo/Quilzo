@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
@@ -86,7 +87,7 @@ func (b SiteBrief) Package(site string) string {
 	return PackageName(site)
 }
 
-// MaxBrief bounds a brief: a paragraph, not a document.
+// MaxBrief bounds a brief, in letters: a paragraph, not a document.
 const MaxBrief = 2000
 
 // Bounds on what a built site holds, so a person can read all of it.
@@ -311,7 +312,7 @@ var siteKinds = []SiteKind{
 						sec("split", obj{"title": "Come and see us", "image": "", "alt": "", "paragraphs": []any{
 							mark("your address"), mark("your opening hours, in a sentence"),
 						}}),
-						cta("Hungry?", "The menu, the hours and how to find us are a click away.", "Find us", "/visit"),
+						cta("Hungry?", "Come and eat with us.", "Find us", "/visit"),
 					},
 				}},
 				{name: "menu", label: "Menu", body: obj{
@@ -585,7 +586,7 @@ func QuestionBox(siteName string, suggestions []string, contact bool) assistant.
 func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	b.Description = strings.TrimSpace(b.Description)
 	b.Name = strings.TrimSpace(b.Name)
-	if len(b.Description) > MaxBrief {
+	if utf8.RuneCountInString(b.Description) > MaxBrief {
 		return nil, fmt.Errorf("a description is at most %d characters", MaxBrief)
 	}
 	if b.Name == "" {
@@ -1218,7 +1219,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		}
 		seenItem[it.Target] = true
 		it.ID, it.Order, it.Note = it.Target, (i+1)*10, ""
-		if l := strings.TrimSpace(it.Label); l == "" || len(l) > menu.MaxLabel {
+		if l := strings.TrimSpace(it.Label); l == "" || utf8.RuneCountInString(l) > menu.MaxLabel {
 			it.Label = it.Target
 		}
 		items = append(items, it)

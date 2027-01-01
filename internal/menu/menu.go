@@ -49,6 +49,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 )
@@ -174,9 +175,10 @@ func ValidateItem(it Item, pages map[string]any) error {
 	if strings.TrimSpace(it.Label) == "" {
 		return fmt.Errorf("a menu entry needs a label")
 	}
-	if len(it.Label) > MaxLabel {
+	// Counted in letters, as it is said: नेपाली has three bytes to each.
+	if n := utf8.RuneCountInString(it.Label); n > MaxLabel {
 		return fmt.Errorf("that label is %d characters; the limit is %d",
-			len(it.Label), MaxLabel)
+			n, MaxLabel)
 	}
 
 	switch it.Kind {
