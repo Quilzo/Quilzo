@@ -32,15 +32,28 @@ const (
 	mostLine      = 2048    // of a page's question, in front of the letter
 	mostAsked     = 600_000 // of this computer's
 	mostSent      = 256 << 10
-	mostBooks     = 500
+	mostRows      = 250 // of one answer to this computer
 	bookingMost   = 8<<10 + 86
 	dayMS         = 24 * 60 * 60 * 1000
 	keptFetched   = 14 * dayMS
 	keptUnfetched = 180 * dayMS
-	closedAfter   = 60 * dayMS
+	closedAfter   = 60 // days
 	// feedBack is how long the calendar on a telephone looks back, in seconds.
 	feedBack = 7 * 24 * 60 * 60
+	testForm = "-test"
 )
+
+// limits are how much one place may send in a day, how much is sent by all
+// until that is one each, and how much by all in the end. The letters that
+// this computer tries it with are counted apart.
+var limits = map[string][3]int{"form": {10, 1000, 2000}, "book": {3, 150, 300}, "test": {50, 100, 200}}
+
+// names is how many different ones are counted in a day, and what the others
+// are counted as.
+var names = map[string]struct {
+	most  int
+	other string
+}{"page": {300, "(other)"}, "from": {100, "other"}, "code": {300, "(other)"}}
 
 // Box is a letterbox as it runs at Cloudflare (internal/letterbox/js/box.js):
 // what a page may ask, what this computer asks, and what it forgets by itself.
@@ -64,6 +77,8 @@ type Box struct {
 	// Last is the time of the newest question that changed something, Heard
 	// when this computer last asked, and Safe up to where all is on its disk.
 	Last, Heard, Safe int64
+	// fetched is when it said so, and up to where.
+	fetched [][2]int64
 	// Swept is up to where fetched letters are gone, and Late how many went
 	// that nobody fetched.
 	Swept int64
@@ -141,24 +156,18 @@ func tell(w http.ResponseWriter, s said) {
 // page answers a page in a browser, and says whether its address is one that
 // may ask at all.
 func (b *Box) page(r *http.Request) (s said, allowed bool) {
-	now := b.sky.now()
-	if b.Offer == nil || b.Shut || now.UnixMilli()-b.Heard > closedAfter {
+	if b.Offer == nil {
 		return no(503, "closed"), r.Header.Get("Origin") != ""
 	}
 	if !slices.Contains(b.Offer.Origins, r.Header.Get("Origin")) {
 		return no(403, "origin"), false
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/1/free" {
-		sv, ok := b.Offer.Services[r.URL.Query().Get("s")]
-		if !ok || b.Hours == nil {
-			return no(404, "gone"), true
-		}
-		days, next := b.Hours.Free(sv, b.busy(), now.Unix(), r.URL.Query().Get("from"), 7)
-		return yes(map[string]any{"zone": b.Hours.Zone, "days": days, "next": next}), true
+		return b.free(r.URL.Query().Get("s"), r.URL.Query().Get("from")), true
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil || r.Method != http.MethodPost {
-		return no(404, "path"), true
+		return no(404, "gone"), true
 	}
 	line, sealed, ok := bytes.Cut(body, []byte("\n"))
 	var in asked
@@ -167,7 +176,7 @@ func (b *Box) page(r *http.Request) (s said, allowed bool) {
 	}
 	do := map[string]func(asked, []byte) said{"/1/hello": b.hello, "/1/put": b.put, "/1/book": b.book, "/1/mine": b.mine, "/1/cancel": b.cancel}[r.URL.Path]
 	if do == nil {
-		return no(404, "path"), true
+		return no(404, "gone"), true
 	}
 	in.who = b.who(r)
 	return do(in, sealed), true
@@ -184,9 +193,9 @@ type asked struct {
 	who string
 }
 
-func (a asked) key() uint32 {
-	n, _ := strconv.ParseUint(string(a.Key), 10, 32)
-	return uint32(n)
+func (a asked) key() (uint32, bool) {
+	n, err := strconv.ParseUint(string(a.Key), 10, 32)
+	return uint32(n), err == nil
 }
 
 // who is where a question comes from: an address, or the first half of a long
@@ -215,20 +224,25 @@ func (b *Box) today() string {
 	return now.UTC().Format(time.DateOnly)
 }
 
-// full counts one more from a source, unless it or everybody had enough today.
-func (b *Box) full(who, kind string, each, crowd, all int) string {
-	every, mine := source{b.today(), "*", kind}, source{b.today(), who, kind}
-	if b.sources[every] >= crowd {
+// over says whether one more is too much: from one place, or of all.
+func (b *Box) over(who, kind string) (s said, is bool) {
+	all, each := b.sources[source{b.today(), "*", kind}], limits[kind][0]
+	if all >= limits[kind][1] {
 		each = 1
 	}
 	switch {
-	case b.sources[mine] >= each:
-		return "many"
-	case b.sources[every] >= all:
-		return "full"
+	case b.sources[source{b.today(), who, kind}] >= each:
+		return no(429, "many"), true
+	case all >= limits[kind][2]:
+		return no(503, "full"), true
 	}
-	return ""
+	return said{}, false
 }
+
+// away is how many whole days this computer did not ask, and shut whether
+// nothing new is taken: it is closed, or nobody would read it.
+func (b *Box) away() int64 { return max(0, (b.sky.now().UnixMilli()-b.Heard)/dayMS) }
+func (b *Box) shut() bool  { return b.Shut || b.away() >= closedAfter }
 
 func (b *Box) count(who, kind string) {
 	b.sources[source{b.today(), "*", kind}]++
@@ -259,32 +273,71 @@ func (b *Box) stale(stamp string) string {
 }
 
 func (b *Box) hello(a asked, _ []byte) said {
-	seen := func(what, name string) { b.Seen[letterbox.Seen{Day: b.today(), What: what, Name: name}]++ }
-	pages := 0
-	for s, n := range b.Seen {
-		if s.Day == b.today() && s.What == "page" {
-			pages += n
-		}
+	if a.Count {
+		b.seen(a)
 	}
-	if a.Count && pages < b.Offer.Views {
-		page := a.Page
-		if !slices.Contains(b.Offer.Pages, page) {
-			page = "(other)"
-		}
-		seen("page", page)
-		if slices.Contains(b.Offer.Codes, a.Code) {
-			seen("code", a.Code)
-		}
-		if a.First {
-			seen("from", hostOnly(a.From))
-		}
+	if b.shut() {
+		return no(503, "closed")
 	}
 	closed, paused := []string{}, false
 	if b.Hours != nil {
 		closed, paused = append(closed, b.Hours.Closed...), b.Hours.Paused
 	}
-	now := b.sky.now()
-	return yes(map[string]any{"stamp": b.stamp(now.Unix()), "closed": closed, "paused": paused, "away": (now.UnixMilli() - b.Heard) / dayMS})
+	return yes(map[string]any{"stamp": b.stamp(b.sky.now().Unix()), "closed": closed, "paused": paused, "away": b.away()})
+}
+
+// seen counts one visit.
+func (b *Box) seen(a asked) {
+	today, views := b.today(), 0
+	for s, n := range b.Seen {
+		if s.Day == today && s.What == "page" {
+			views += n
+		}
+	}
+	if views >= b.Offer.Views {
+		return
+	}
+	one := func(what, name string) {
+		have := 0
+		for s := range b.Seen {
+			if s.Day == today && s.What == what {
+				have++
+			}
+		}
+		s := letterbox.Seen{Day: today, What: what, Name: name}
+		if b.Seen[s] == 0 && have >= names[what].most {
+			s.Name = names[what].other
+		}
+		b.Seen[s]++
+	}
+	if slices.Contains(b.Offer.Pages, a.Page) {
+		one("page", a.Page)
+	} else {
+		one("page", names["page"].other)
+	}
+	if slices.Contains(b.Offer.Codes, a.Code) {
+		one("code", a.Code)
+	}
+	if a.First {
+		one("from", hostOnly(a.From))
+	}
+}
+
+func (b *Box) free(service, from string) said {
+	sv, ok := b.Offer.Services[service]
+	switch {
+	case !ok || b.Hours == nil:
+		return no(404, "gone")
+	case b.shut():
+		return no(503, "closed")
+	case b.Hours.Paused:
+		return no(409, "paused")
+	}
+	days, next := b.Hours.Free(sv, b.busy(), b.sky.now().Unix(), from, 7)
+	if len(days) == 0 && from != "" { // past the last, so from the first again
+		days, next = b.Hours.Free(sv, b.busy(), b.sky.now().Unix(), "", 7)
+	}
+	return yes(map[string]any{"zone": b.Hours.Zone, "ahead": b.Hours.Ahead, "days": days, "next": next})
 }
 
 func isHex(s string, n int) bool {
@@ -310,26 +363,35 @@ func (b *Box) letter(id string) *letterbox.Letter {
 }
 
 func (b *Box) put(a asked, sealed []byte) said {
-	f, ok := b.Offer.Forms[a.Name]
-	switch {
-	case !ok || !slices.Contains(f.Ver, a.Ver):
-		return no(404, "gone")
-	case !isHex(a.ID, 32) || !isSealed(len(sealed), f.Max+86):
+	key, isKey := a.key()
+	if !isHex(a.ID, 32) || !isKey || !isSealed(len(sealed), 64<<10+86) {
 		return no(413, "size")
-	case b.Hours != nil && slices.Contains(b.Hours.Closed, a.Name):
-		return no(503, "closed")
-	case b.letter(a.ID) != nil:
+	}
+	if b.letter(a.ID) != nil {
 		return yes(map[string]any{"ok": true, "again": true})
 	}
 	if bad := b.stale(a.Stamp); bad != "" {
 		return no(400, bad)
 	}
-	if bad := b.full(a.who, "form", 10, 1000, 2000); bad != "" {
-		return no(map[string]int{"many": 429, "full": 503}[bad], bad)
+	f, ok := b.Offer.Forms[a.Name]
+	switch {
+	case !ok || !slices.Contains(f.Ver, a.Ver):
+		return no(404, "gone")
+	case b.shut() || b.Hours != nil && slices.Contains(b.Hours.Closed, a.Name):
+		return no(503, "closed")
+	case len(sealed) > f.Max+86:
+		return no(413, "size")
 	}
-	b.Letters = append(b.Letters, letterbox.Letter{N: b.next(), ID: a.ID, Kind: letterbox.KindForm, Name: a.Name, Ver: a.Ver, Key: a.key(),
+	kind := "form"
+	if a.Name == testForm {
+		kind = "test"
+	}
+	if s, is := b.over(a.who, kind); is {
+		return s
+	}
+	b.Letters = append(b.Letters, letterbox.Letter{N: b.next(), ID: a.ID, Kind: letterbox.KindForm, Name: a.Name, Ver: a.Ver, Key: key,
 		At: b.sky.now().UnixMilli(), Len: len(sealed), Sealed: bytes.Clone(sealed)})
-	b.count(a.who, "form")
+	b.count(a.who, kind)
 	return yes(map[string]any{"ok": true})
 }
 
@@ -344,49 +406,61 @@ func (b *Box) busy() []Busy {
 }
 
 func (b *Box) book(a asked, sealed []byte) said {
-	sv, ok := b.Offer.Services[a.Service]
-	switch {
-	case !ok || b.Hours == nil:
-		return no(404, "gone")
-	case !isHex(a.ID, 32) || !isHex(a.Code, 64) || !isSealed(len(sealed), bookingMost):
+	key, isKey := a.key()
+	if !isHex(a.ID, 32) || !isHex(a.Code, 64) || !isKey || !isSealed(len(sealed), bookingMost) {
 		return no(413, "size")
 	}
 	if was := b.letter(a.ID); was != nil {
-		if was.Code != a.Code {
-			return no(409, "taken")
+		if x := b.Books[was.Number]; x != nil && x.Code == a.Code {
+			return b.told(x)
 		}
-		return yes(map[string]any{"ok": true, "number": was.Number})
+		return no(413, "size")
 	}
 	if bad := b.stale(a.Stamp); bad != "" {
 		return no(400, bad)
 	}
-	if b.Hours.Paused {
-		return no(409, "paused")
-	}
 	now := b.sky.now()
-	if !b.Hours.Offered(sv, b.busy(), now.Unix(), a.Start) {
+	sv, ok := b.Offer.Services[a.Service]
+	switch {
+	case !ok || b.Hours == nil:
+		return no(404, "gone")
+	case b.shut():
+		return no(503, "closed")
+	case b.Hours.Paused:
+		return no(409, "paused")
+	case !b.Hours.Offered(sv, b.busy(), now.Unix(), a.Start):
 		return no(409, "taken")
 	}
-	if bad := b.full(a.who, "book", 3, 150, 300); bad != "" {
-		return no(map[string]int{"many": 429, "full": 503}[bad], bad)
+	if s, is := b.over(a.who, "book"); is {
+		return s
 	}
 	x := &letterbox.Booked{Number: time.Unix(a.Start, 0).UTC().Format("20060102") + "-" + hexOf(6), ID: a.ID, N: b.next(), Service: a.Service,
 		Start: a.Start, Minutes: sv.Minutes, Until: a.Start + int64(sv.Minutes+sv.Buffer)*60, Code: a.Code}
 	b.Books[x.Number] = x
-	b.Letters = append(b.Letters, letterbox.Letter{N: x.N, ID: a.ID, Kind: letterbox.KindBook, Name: a.Service, Key: a.key(), Start: a.Start,
+	b.Letters = append(b.Letters, letterbox.Letter{N: x.N, ID: a.ID, Kind: letterbox.KindBook, Name: a.Service, Key: key, Start: a.Start,
 		Code: a.Code, Number: x.Number, At: now.UnixMilli(), Len: len(sealed), Sealed: bytes.Clone(sealed)})
 	b.count(a.who, "book")
-	return yes(map[string]any{"ok": true, "number": x.Number})
+	return b.told(x)
 }
 
-func (b *Box) state(x *letterbox.Booked) said {
-	state := "booked"
+// told is a booking as whoever made it may see it, in the words of the shop's
+// own clock.
+func (b *Box) told(x *letterbox.Booked) said {
+	out := map[string]any{"ok": true, "number": x.Number, "service": x.Service, "start": x.Start, "minutes": x.Minutes, "state": "booked",
+		"title": cmp.Or(b.Offer.Services[x.Service].Title, x.Service), "when": "", "zone": ""}
 	if x.Gone != 0 {
-		state = "cancelled"
+		out["state"] = "cancelled"
 	} else if x.Start <= b.sky.now().Unix() {
-		state = "past"
+		out["state"] = "past"
 	}
-	return yes(map[string]any{"ok": true, "service": x.Service, "start": x.Start, "minutes": x.Minutes, "state": state})
+	if b.Hours != nil {
+		out["zone"] = b.Hours.Zone
+		if i := b.Hours.dayOf(x.Start); i >= 0 {
+			wall, _, _ := b.Hours.Days[i].toWall(x.Start)
+			out["when"] = b.Hours.Days[i].Words + " at " + label(wall)
+		}
+	}
+	return yes(out)
 }
 
 func (b *Box) theirs(a asked) *letterbox.Booked {
@@ -399,23 +473,25 @@ func (b *Box) theirs(a asked) *letterbox.Booked {
 
 func (b *Box) mine(a asked, _ []byte) said {
 	if x := b.theirs(a); x != nil {
-		return b.state(x)
+		return b.told(x)
 	}
 	return no(404, "booking")
 }
 
 func (b *Box) cancel(a asked, _ []byte) said {
 	x := b.theirs(a)
-	if x == nil {
+	switch {
+	case x == nil:
 		return no(404, "booking")
+	case x.Gone != 0:
+		return b.told(x)
+	case b.Shut:
+		return no(503, "closed")
+	case x.Start <= b.sky.now().Unix():
+		return no(409, "past")
 	}
-	if x.Gone == 0 {
-		if x.Start <= b.sky.now().Unix() {
-			return no(409, "past")
-		}
-		x.Gone, x.By, x.N = b.sky.now().UnixMilli(), "visitor", b.next()
-	}
-	return b.state(x)
+	x.Gone, x.By, x.N = b.sky.now().UnixMilli(), "visitor", b.next()
+	return b.told(x)
 }
 
 func (b *Box) calendar(w http.ResponseWriter, secret string) {
@@ -438,7 +514,7 @@ func (b *Box) calendar(w http.ResponseWriter, secret string) {
 			}
 		}
 		at := time.Unix(x.Start, 0)
-		events = append(events, booking.Event{UID: x.Number + "@" + b.App, Start: at, End: at.Add(time.Duration(x.Minutes) * time.Minute), Summary: title})
+		events = append(events, booking.Event{UID: x.Number + "@quilzo", Start: at, End: at.Add(time.Duration(x.Minutes) * time.Minute), Summary: title})
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	_, _ = w.Write(booking.ICS("Bookings", events, now))
@@ -483,16 +559,28 @@ func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 	}
 	line, sealed, ok := bytes.Cut(body, []byte("\n"))
 	var q question
-	if err := json.Unmarshal(line, &q); err != nil || !ok || len(q.Own) > 200 || len(q.Erase) > 500 {
-		b.sky.T.Errorf("the letterbox was asked what it does not understand: %v, %d own, %d to erase", err, len(q.Own), len(q.Erase))
+	err = json.Unmarshal(line, &q)
+	long := 0
+	for _, o := range q.Own {
+		long += o.Len
+	}
+	if err != nil || !ok || len(q.Own) > 200 || len(q.Erase) > 500 || long != len(sealed) {
+		b.sky.T.Errorf("the letterbox was asked what it does not understand: %v, %d own with %d bytes of %d, %d to erase",
+			err, len(q.Own), long, len(sealed), len(q.Erase))
 		tell(w, no(400, "words"))
 		return
 	}
 	old := b.take(q, sealed)
+	if q.Since > max(b.n, now) {
+		q.Since = 0 // that is no number of this one
+	}
+	if q.Since > b.Safe {
+		b.Safe, b.fetched = q.Since, append(b.fetched, [2]int64{now, q.Since})
+	}
 	if q.Offer != nil || q.Hours != nil || q.Own != nil || q.Erase != nil || q.Shut != nil {
 		b.Last = at
 	}
-	b.Safe, b.Heard = max(b.Safe, q.Since), now
+	b.Heard = now
 	b.reply(w, q, old, now)
 }
 
@@ -515,10 +603,6 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 	}
 	now := b.sky.now().UnixMilli()
 	for _, o := range q.Own {
-		if o.Len > len(sealed) {
-			b.sky.T.Errorf("a booking says its letter is %d long, and %d are left", o.Len, len(sealed))
-			break
-		}
 		letter := sealed[:o.Len]
 		sealed = sealed[o.Len:]
 		x := b.Books[o.Number]
@@ -542,9 +626,7 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 			id = x.ID
 		}
 		b.Letters = slices.DeleteFunc(b.Letters, func(l letterbox.Letter) bool { return l.ID == id })
-		if !slices.ContainsFunc(b.Erased, func(e Erased) bool { return e.ID == id }) {
-			b.Erased = append(b.Erased, Erased{b.next(), id})
-		}
+		b.Erased = append(b.Erased, Erased{b.next(), id})
 	}
 	if q.Shut != nil {
 		b.Shut = *q.Shut
@@ -555,53 +637,70 @@ func (b *Box) take(q question, sealed []byte) (old []string) {
 	return old
 }
 
-// reply sends what came after q.Since, as much as goes at once.
+// reply sends what came after q.Since in the order it came, as much as goes at
+// once.
 func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) {
 	most := mostSent
 	if q.Max > 0 {
 		most = min(q.Max, mostSent)
 	}
-	last, more, size := b.n, false, 0
-	var letters []letterbox.Letter
-	for _, l := range b.Letters {
-		if l.N <= q.Since {
-			continue
-		}
-		if size += l.Len; len(letters) > 0 && size > most {
-			more, last = true, letters[len(letters)-1].N
-			break
-		}
-		letters = append(letters, l)
+	// A letter and its booking have the same number.
+	type row struct {
+		n      int64
+		letter *letterbox.Letter
+		book   *letterbox.Booked
+		gone   string
 	}
-	var books []*letterbox.Booked
+	var all []row
+	for i := range b.Letters {
+		all = append(all, row{n: b.Letters[i].N, letter: &b.Letters[i]})
+	}
 	for _, x := range b.Books {
-		if x.N > q.Since && x.N <= last {
+		all = append(all, row{n: x.N, book: x})
+	}
+	for _, e := range b.Erased {
+		all = append(all, row{n: e.N, gone: e.ID})
+	}
+	all = slices.DeleteFunc(all, func(r row) bool { return r.n <= q.Since })
+	slices.SortStableFunc(all, func(x, y row) int { return cmp.Compare(x.n, y.n) })
+	var (
+		letters []*letterbox.Letter
+		books   []*letterbox.Booked
+		erased  = []string{}
+		last    = max(b.n, q.Since)
+		more    bool
+		size    int
+	)
+	bring := func(x *letterbox.Booked) {
+		if x != nil && !slices.Contains(books, x) {
 			books = append(books, x)
 		}
 	}
-	slices.SortFunc(books, func(x, y *letterbox.Booked) int { return cmp.Compare(x.N, y.N) })
-	if len(books) > mostBooks {
-		books, more, last = books[:mostBooks], true, books[mostBooks-1].N
-		letters = slices.DeleteFunc(letters, func(l letterbox.Letter) bool { return l.N > last })
+	for i, r := range all {
+		if i == mostRows || r.letter != nil && len(letters) > 0 && size+r.letter.Len > most {
+			more, last = true, all[i-1].n
+			break
+		}
+		switch {
+		case r.letter != nil:
+			letters, size = append(letters, r.letter), size+r.letter.Len
+			bring(b.Books[r.letter.Number])
+		case r.book != nil:
+			bring(r.book)
+		default:
+			erased = append(erased, r.gone)
+		}
 	}
 	rows, sealed := []any{}, []byte{}
 	for _, l := range letters {
-		if x := b.Books[l.Number]; x != nil && !slices.Contains(books, x) {
-			books = append(books, x)
-		}
 		rows = append(rows, map[string]any{"n": l.N, "id": l.ID, "kind": l.Kind, "name": l.Name, "ver": l.Ver, "key": l.Key, "at": l.At, "len": l.Len,
 			"start": orNull(l.Start), "code": orNull(l.Code), "number": orNull(l.Number)})
 		sealed = append(sealed, l.Sealed...)
 	}
-	lines, erased, seen := []any{}, []string{}, []letterbox.Seen{}
+	lines, seen := []any{}, []letterbox.Seen{}
 	for _, x := range books {
-		lines = append(lines, map[string]any{"number": x.Number, "id": x.ID, "n": x.N, "service": x.Service, "start": x.Start, "minutes": x.Minutes,
+		lines = append(lines, map[string]any{"number": x.Number, "id": x.ID, "n": min(x.N, last), "service": x.Service, "start": x.Start, "minutes": x.Minutes,
 			"until": x.Until, "code": x.Code, "blocked": x.Blocked, "own": x.Own, "by": orNull(x.By), "gone": orNull(x.Gone)})
-	}
-	for _, e := range b.Erased {
-		if e.N > q.Since && e.N <= last {
-			erased = append(erased, e.ID)
-		}
 	}
 	for s, c := range b.Seen {
 		if q.SeenFrom != "" && s.Day >= q.SeenFrom {
@@ -643,8 +742,13 @@ func orNull[T comparable](v T) any {
 func (b *Box) sweepDue() {
 	now := b.sky.now()
 	ms, sec := now.UnixMilli(), now.Unix()
-	// A letter goes by when it came, and a booking by when it is over.
-	fetched := min(b.Safe, ms-keptFetched)
+	// A letter goes by when it was fetched, and a booking by when it is over.
+	fetched := int64(0)
+	for _, f := range b.fetched {
+		if f[0] <= ms-keptFetched {
+			fetched = f[1]
+		}
+	}
 	b.Letters = slices.DeleteFunc(b.Letters, func(l letterbox.Letter) bool {
 		switch {
 		case l.N <= fetched:
