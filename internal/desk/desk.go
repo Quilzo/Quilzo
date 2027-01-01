@@ -71,6 +71,10 @@ type Options struct {
 	Now          func() time.Time
 }
 
+// slow is how long a folder takes that is on a disk in another place, which
+// does not answer. It is not asked again for each page then.
+var slow = time.Second
+
 // openFolder is tidy.Open, but for a test, whose folders lie in the system's
 // own.
 var openFolder = tidy.Open
@@ -95,6 +99,8 @@ type Desk struct {
 	order   []string               // the runs, newest first
 	left    map[string][]tidy.Left // what runs shown in the talk let lie
 	wrote   string                 // the logs of the runs as they were read last
+	far     error                  // why the folder could not be opened, when that took its time
+	tried   time.Time              // and when that was
 	unread  bool                   // the log of a run could not be read
 	was     string                 // where the folder was when files were moved last, if elsewhere
 	rows    map[string]int         // more rows of a list, asked for by name
@@ -212,9 +218,14 @@ func (d *Desk) reach() error {
 		d.folder = nil
 		d.shut()
 	}
+	began := time.Now()
 	f, err := openFolder(d.o.Folder, filepath.Join(d.o.State, "sorted"))
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("the folder is not there. If it is on another disk, put that in and try again")
+		err = errors.New("the folder is not there. If it is on another disk, put that in and try again")
+	}
+	d.far = nil
+	if time.Since(began) > slow {
+		d.far, d.tried = err, time.Now()
 	}
 	if err != nil {
 		return err
@@ -650,6 +661,9 @@ func (d *Desk) folders(when time.Time) []string {
 
 // loose counts the files lying in the folder itself, as a look counts them.
 func (d *Desk) loose() (int, error) {
+	if d.folder == nil && d.far != nil && time.Since(d.tried) < time.Minute {
+		return 0, d.far
+	}
 	if err := d.reach(); err != nil {
 		return 0, err
 	}

@@ -409,6 +409,28 @@ func TestTheFoldersToChooseFrom(t *testing.T) {
 	}
 }
 
+// TestAFolderFarAway is one on a disk in another place that does not answer.
+// The pages do not wait for it each time, and "Try again" does.
+func TestAFolderFarAway(t *testing.T) {
+	defer func(f func(string, string) (*tidy.Folder, error), s time.Duration) { openFolder, slow = f, s }(openFolder, slow)
+	dir, state := shelf(t), t.TempDir()
+	asked, there := 0, openFolder
+	slow, openFolder = time.Millisecond, func(string, string) (*tidy.Folder, error) {
+		asked++
+		time.Sleep(5 * time.Millisecond)
+		return nil, &os.PathError{Op: "open", Path: dir, Err: os.ErrNotExist}
+	}
+	p := sit(t, dir, state)
+	for range 3 {
+		p.go_("/").sees("I cannot get at your Downloads: the folder is not there. If it is on another disk, put that in and try again.")
+	}
+	if asked != 1 {
+		t.Errorf("the disk was asked %d times", asked)
+	}
+	openFolder = there
+	p.press("Try again").sees("Put away 10 files")
+}
+
 // TestTheFolderIsElsewhereNow is somebody who has Windows keep the folder on
 // another disk. What was moved in the old one cannot be put back in the new
 // one, and nobody is told that there never was anything.

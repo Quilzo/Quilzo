@@ -1039,10 +1039,15 @@ func TestAlmostTheSame(t *testing.T) {
 // TestWhatBelongsTogether keeps a program beside what it was unpacked with, and
 // the parts of one large packed file in one place.
 func TestWhatBelongsTogether(t *testing.T) {
-	f, _ := desk(t, map[string]string{"tool.exe": "1", "core.dll": "2", "film.zip": "3", "film.z01": "4", "film.z02": "5", "old.rar": "6", "old.r00": "7", "big.7z.001": "8", "big.7z.002": "9",
+	f, dir := desk(t, map[string]string{"tool.exe": "1", "core.dll": "2", "film.zip": "3", "film.z01": "4", "film.z02": "5", "old.rar": "6", "old.r00": "7", "big.7z.001": "8", "big.7z.002": "9",
 		"draft.v10": "10", "count.000": "11", "year.2024": "12"})
+	put(t, dir, "Recipe for bread.html", "14", now.Add(-240*time.Hour)) // a page a browser saved
+	put(t, dir, "Recipe for bread_files/bread.jpg", "15", now.Add(-240*time.Hour))
+	put(t, dir, "recipe.html", "16", now.Add(-240*time.Hour))
+	put(t, dir, "another.exe", "13", now.Add(-40*24*time.Hour)) // which came on another day
 	p := look(t, f)
-	for name, want := range map[string]string{"tool.exe": "stays: a part of it may lie beside it, so they stay together", "core.dll": "stays: " + Unknown,
+	for name, want := range map[string]string{"tool.exe": "stays: a part of it may lie beside it, so they stay together", "core.dll": "stays: " + Unknown, "another.exe": "Programs/another.exe",
+		"Recipe for bread.html": "stays: its pictures lie in a folder beside it, so they stay together", "recipe.html": "stays: " + Unknown,
 		"film.zip": "Packed files/film.zip", "film.z01": "Packed files/film.z01", "film.z02": "Packed files/film.z02", "old.rar": "Packed files/old.rar", "old.r00": "Packed files/old.r00",
 		"big.7z.001": "Packed files/big.7z.001", "big.7z.002": "Packed files/big.7z.002", "draft.v10": "stays: " + Unknown, "count.000": "stays: " + Unknown, "year.2024": "stays: " + Unknown} {
 		if got := where(p, name); got != want {

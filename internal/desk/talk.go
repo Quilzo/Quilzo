@@ -453,7 +453,7 @@ var (
 		"messy", "nice", "good", "today", "right", "away", "into", "place", "places", "their", "your", "our", "chaos", "clutter", "pile"}
 	fillers = []string{"a", "an", "the", "my", "me", "is", "are", "for", "of", "in", "to", "it", "that", "this", "those", "file", "files", "called", "named",
 		"please", "can", "could", "you", "i", "did", "put", "from", "with", "and", "about", "some", "any", "find", "where", "search", "locate", "look", "show",
-		"open", "get", "have", "do", "does", "go", "went", "moved", "s", "where's", "wheres", "on", "at", "want", "need", "see"}
+		"open", "get", "have", "do", "does", "go", "went", "moved", "s", "where's", "wheres", "on", "at", "want", "need", "see", "cant", "cannot", "t"}
 	// kinds are what somebody may want put in order alone.
 	kinds = []string{"picture", "pictures", "photo", "photos", "image", "images", "film", "films", "video", "videos", "movie", "movies", "music", "song", "songs", "bill", "bills",
 		"invoice", "invoices", "receipt", "receipts", "ticket", "tickets", "pdf", "pdfs", "zip", "zips", "program", "programs", "book", "books", "screenshot", "screenshots", "document", "documents", "paper", "papers"}
@@ -490,14 +490,14 @@ var (
 		"where are they", "where is everything", "where do you put", "wrong file", "wrong files", "wrong folder", "wrong place", "a mistake", "is wrong", "was wrong"}
 	asCount = []string{"how many files", "how many are there", "how many downloads"}
 	asDid   = []string{"what did you do", "what have you done", "what you did", "what i did", "what did you move", "what was moved", "what happened", "history",
-		"you moved", "did you move", "files moved", "have you moved", "the log"}
+		"you moved", "did you move", "files moved", "have you moved", "the log", "go wrong", "went wrong"}
 	asHelp = []string{"what can you do", "what do you do", "how does this work", "how does it work", "how do you work", "what can i do", "what can i say", "what can i ask", "what should i do", "what now", "how do i use",
 		"good morning", "good afternoon", "good evening", "good day", "how are you", "not understand", "don't understand", "dont understand", "am confused", "is confusing"}
 	asWho  = []string{"who are you", "what are you", "what is this", "what's this", "what is quilzo", "who made you", "your name", "are you a robot", "are you human", "are you a person", "are you real", "are you ai", "are you an ai"}
 	asSafe = []string{"is it safe", "is this safe", "are you safe", "my files safe", "is it private", "is this private", "my files private", "privacy", "do you send", "do you upload", "do you share", "do you sell",
-		"who can see", "who sees", "spy", "a virus", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my"}
+		"who can see", "who sees", "spy", "a virus", "data private", "data safe", "lose anything", "lose my files", "lose a file", "if i say yes", "anything deleted", "deleted anything", "do you delete", "will you delete", "can you delete", "did you delete", "do you read my"}
 	asMine = []string{"every evening", "each evening", "every day", "each day", "every night", "daily", "automatically", "by yourself", "without asking", "don't ask", "dont ask", "stop asking", "do not ask",
-		"settings", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall"}
+		"settings", "ask me first", "ask first", "every week", "every sunday", "every monday", "every friday", "every saturday", "options", "preferences", "your rules", "the rules", "turn off", "turn on", "switch off", "switch on", "turn it off", "turn it on", "switch it off", "switch it on", "start menu", "install", "uninstall"}
 	asPreview = []string{"what would you do", "what will you do", "what will you move", "what would you move", "the list", "preview",
 		"list my files", "list the files", "list files", "show my files", "what files are here", "what files are there", "what is in my downloads", "what's in my downloads", "whats in my downloads"}
 	asMess   = []string{"a mess", "such a mess", "is messy", "are messy", "so messy", "too many files", "full of files", "a chaos", "in chaos"}
@@ -544,7 +544,7 @@ func understand(s string, open bool) (what, rest string) {
 		ask = ask[1:]
 	}
 	first, last := ask[0], pw[len(pw)-1]
-	asks := near(first, "find") || near(first, "search") || near(first, "locate") || strings.HasPrefix(first, "where") || contains("look for", "looking for")
+	asks := near(first, "find") || near(first, "search") || near(first, "locate") || strings.HasPrefix(first, "where") || contains("look for", "looking for", "cant find", "can't find", "cannot find", "not find")
 	order := strings.Join(slices.DeleteFunc(slices.Clone(pw), func(w string) bool {
 		return w == "please" || w == "now" || w == "again" || w == "ok" || w == "just"
 	}), " ")
@@ -577,6 +577,8 @@ func understand(s string, open bool) (what, rest string) {
 		return "count", ""
 	case (asks || first == "open" || first == "show") && some([]string{"downloads", "download", "folder"}) && every(fillers, []string{"downloads", "download", "folder", "here", "windows", "explorer"}):
 		return "folder", ""
+	case slices.Equal(words(low), []string{"settings"}):
+		return "mine", ""
 	case asks && len(words(low)) > 0:
 		return "find", strings.Join(words(low), " ")
 	// After what is looked for, so that "find the website invoice" is a file.
@@ -605,7 +607,7 @@ func understand(s string, open bool) (what, rest string) {
 		return "mine", ""
 	case first == "install":
 		return "byhand", ""
-	case some(deletes) || first == "clear" || contains("get rid", "throw away", "throw out", "throw them away"):
+	case some(deletes) || first == "clear" || contains("get rid", "throw away", "throw out", "throw them away", "disk is full", "pc is full", "more space", "more room", "make room", "make space", "free space", "free some space", "free up space", "up some space"):
 		return "delete", ""
 	case contains(asUnsure...):
 		return "unsure", ""
@@ -632,7 +634,7 @@ func understand(s string, open bool) (what, rest string) {
 		return "bye", ""
 	case len(pw) < 4 && slices.Contains(helps, pw[0]), contains("help me", "i need help"), first == "open" || first == "show":
 		return "help", ""
-	case slices.Contains(byHand, first) && len(pw) > 1:
+	case slices.Contains(byHand, first) && len(pw) > 1, (first == "make" || first == "create") && some([]string{"folder", "folders"}):
 		return "byhand", ""
 	}
 	return "", ""

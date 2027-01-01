@@ -271,10 +271,17 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 	// A name with one of these beside it is still arriving, or is open in
 	// a program that marks it so.
 	busy := map[string]string{}
-	parts := false
+	var parts []time.Time // when files came that a program may need beside it
+	var folders []string
 	for _, e := range all {
 		n := e.Name()
-		parts = parts || needed[ending(n)] && !e.IsDir()
+		if e.IsDir() {
+			folders = append(folders, fold(n))
+		} else if needed[ending(n)] {
+			if fi, err := e.Info(); err == nil {
+				parts = append(parts, arrived(fi))
+			}
+		}
 		if stem := strings.TrimSuffix(n, path.Ext(n)); coming[ending(n)] {
 			busy[fold(stem)] = arriving
 		}
@@ -353,8 +360,12 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			stay("it came a moment ago")
 		case how.Now.Sub(it.arrived) < how.Fresh:
 			stay("it is new, and new files stay where you look for them")
-		case parts && Kind(name) == Program:
+		case Kind(name) == Program && slices.ContainsFunc(parts, func(t time.Time) bool { return it.arrived.Sub(t).Abs() < time.Hour }):
 			stay("a part of it may lie beside it, so they stay together")
+		case (ending(name) == "html" || ending(name) == "htm") && slices.ContainsFunc(folders, func(d string) bool {
+			return strings.HasPrefix(d, fold(strings.TrimSuffix(name, path.Ext(name)))+"_")
+		}):
+			stay("its pictures lie in a folder beside it, so they stay together")
 		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
 			stay("you put it back here, so it stays")
 		default:
