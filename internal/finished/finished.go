@@ -106,8 +106,9 @@ func isText(name string) bool { return written[path.Ext(name)] || path.Ext(name)
 
 // Make adds to the pages the pictures and other files they use, and looks at
 // all of it. get reads one from the library. own are the mail domains of the
-// person whose site it is.
-func Make(pages map[string][]byte, get func(id string) (media.File, []byte, error), own []string) (Set, error) {
+// person whose site it is, and leads the addresses that are no file and send
+// whoever opens them on.
+func Make(pages map[string][]byte, get func(id string) (media.File, []byte, error), own []string, leads ...string) (Set, error) {
 	s := Set{Files: maps.Clone(pages)}
 	names := slices.Sorted(maps.Keys(pages))
 	for _, name := range names {
@@ -125,7 +126,7 @@ func Make(pages map[string][]byte, get func(id string) (media.File, []byte, erro
 		return Set{}, err
 	}
 	s.look(own)
-	s.links()
+	s.links(leads)
 	for _, name := range names {
 		if path.Ext(name) != ".html" || name == "404.html" || strings.HasPrefix(name, "_") || name == "offline/index.html" {
 			continue
@@ -264,7 +265,7 @@ func (s *Set) look(own []string) {
 }
 
 // links looks whether what a page points at is there.
-func (s *Set) links() {
+func (s *Set) links(leads []string) {
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
 		if path.Ext(name) != ".html" {
 			continue
@@ -289,7 +290,7 @@ func (s *Set) links() {
 				}
 				continue
 			}
-			if !s.Has(path.Join("/", u.Path)) {
+			if to := path.Join("/", u.Path); !s.Has(to) && !slices.Contains(leads, to) {
 				s.Looks = append(s.Looks, Say{At: at, What: "A link goes to " + u.Path + ", and there is nothing there."})
 			}
 		}

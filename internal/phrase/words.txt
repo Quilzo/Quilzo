@@ -667,7 +667,7 @@ ar احتفظ بعنوان هذه الصفحة: به يمكنك رؤية هذا 
 zh 请保存本页网址：您可以用它再次查看或取消此预约。
 ja このページのアドレスを保存してください。予約の確認や取り消しに使います。
 
-button: Cancel this booking
+Cancel this booking
 es Cancelar esta reserva
 fr Annuler cette réservation
 de Diese Buchung absagen
@@ -2880,3 +2880,538 @@ it Grazie. Se quell’indirizzo non è ancora iscritto, sta arrivando un link pe
 pt Obrigado. Se esse endereço ainda não estiver inscrito, vai receber uma ligação para o confirmar: nada é enviado até carregar no botão da página que se abre.
 nl Bedankt. Als dat adres nog niet is aangemeld, is er een link onderweg om het te bevestigen: er wordt niets verstuurd totdat u op de knop drukt op de pagina die opent.
 pl Dziękujemy. Jeśli ten adres nie jest jeszcze zapisany, wysłaliśmy link do potwierdzenia: nic nie zostanie wysłane, dopóki nie naciśniesz przycisku na stronie, którą otwiera.
+
+# What a page says that writes to the letterbox (internal/public/letterbox.go).
+# SHOP is who runs the app, REACH how else to get to it and PHONE its telephone.
+
+To reach SHOP:
+es Para ponerse en contacto con SHOP:
+fr Pour joindre SHOP :
+de So erreichen Sie SHOP:
+it Per contattare SHOP:
+pt Para contactar SHOP:
+nl Zo bereikt u SHOP:
+pl Kontakt z SHOP:
+ar للتواصل مع SHOP:
+hi SHOP से संपर्क करने के लिए:
+ne SHOP लाई सम्पर्क गर्न:
+zh 联系 SHOP：
+ja SHOP への連絡先：
+
+Nothing can be sent from here just now.
+es Ahora mismo no se puede enviar nada desde aquí.
+fr Rien ne peut être envoyé d’ici pour le moment.
+de Von hier kann gerade nichts gesendet werden.
+it Al momento da qui non si può inviare nulla.
+pt De momento não é possível enviar nada daqui.
+nl Hier kan nu niets worden verstuurd.
+pl Teraz nie można stąd niczego wysłać.
+ar لا يمكن إرسال أي شيء من هنا الآن.
+hi अभी यहाँ से कुछ नहीं भेजा जा सकता।
+ne अहिले यहाँबाट केही पठाउन सकिँदैन।
+zh 目前无法从这里发送内容。
+ja 現在、ここからは送信できません。
+
+This is a trial on this computer. Nothing is kept.
+es Esto es una prueba en este ordenador. No se guarda nada.
+fr Ceci est un essai sur cet ordinateur. Rien n’est conservé.
+de Das ist ein Versuch auf diesem Computer. Nichts wird aufbewahrt.
+it Questa è una prova su questo computer. Non si conserva nulla.
+pt Isto é um teste neste computador. Nada é guardado.
+nl Dit is een proef op deze computer. Er wordt niets bewaard.
+pl To jest próba na tym komputerze. Nic nie jest zapisywane.
+ar هذه تجربة على هذا الحاسوب. لا يُحفظ أي شيء.
+hi यह इस कंप्यूटर पर एक परीक्षण है। कुछ भी रखा नहीं जाता।
+ne यो यही कम्प्युटरमा गरिएको परीक्षण हो। केही पनि राखिँदैन।
+zh 这是在本电脑上的试用。不会保存任何内容。
+ja これはこのコンピューターでのお試しです。何も保存されません。
+
+Your booking
+es Su reserva
+fr Votre réservation
+de Ihre Buchung
+it La tua prenotazione
+pt A sua reserva
+nl Uw boeking
+pl Twoja rezerwacja
+ar حجزك
+hi आपकी बुकिंग
+ne तपाईंको बुकिङ
+zh 您的预约
+ja ご予約
+
+To see or cancel your booking, open the whole link you were given.
+es Para ver o cancelar su reserva, abra el enlace completo que recibió.
+fr Pour voir ou annuler votre réservation, ouvrez le lien entier que vous avez reçu.
+de Um Ihre Buchung zu sehen oder abzusagen, öffnen Sie den ganzen Link, den Sie bekommen haben.
+it Per vedere o annullare la prenotazione, apri il link intero che hai ricevuto.
+pt Para ver ou cancelar a sua reserva, abra o link completo que recebeu.
+nl Open de hele link die u hebt gekregen om uw boeking te zien of te annuleren.
+pl Aby zobaczyć lub odwołać rezerwację, otwórz cały otrzymany link.
+ar لرؤية حجزك أو إلغائه، افتح الرابط الكامل الذي حصلت عليه.
+hi अपनी बुकिंग देखने या रद्द करने के लिए, आपको दिया गया पूरा लिंक खोलें।
+ne आफ्नो बुकिङ हेर्न वा रद्द गर्न, तपाईंले पाएको पूरा लिङ्क खोल्नुहोस्।
+zh 要查看或取消预约，请打开您收到的完整链接。
+ja 予約の確認や取り消しには、受け取ったリンク全体を開いてください。
+
+Sending…
+es Enviando…
+fr Envoi en cours…
+de Wird gesendet…
+it Invio in corso…
+pt A enviar…
+nl Versturen…
+pl Wysyłanie…
+ar جارٍ الإرسال…
+hi भेजा जा रहा है…
+ne पठाउँदै…
+zh 正在发送……
+ja 送信中…
+
+Thank you. SHOP reads this when it opens its computer.
+es Gracias. SHOP lo leerá cuando abra su ordenador.
+fr Merci. SHOP lira ceci en ouvrant son ordinateur.
+de Danke. SHOP liest das, wenn dort der Computer geöffnet wird.
+it Grazie. SHOP lo leggerà quando aprirà il computer.
+pt Obrigado. SHOP lê isto quando abrir o computador.
+nl Dank u. SHOP leest dit zodra daar de computer aangaat.
+pl Dziękujemy. SHOP przeczyta to po otwarciu komputera.
+ar شكراً. سيقرأ SHOP هذا عند فتح حاسوبه.
+hi धन्यवाद। SHOP अपना कंप्यूटर खोलने पर इसे पढ़ेगा।
+ne धन्यवाद। SHOP ले आफ्नो कम्प्युटर खोल्दा यो पढ्नेछ।
+zh 谢谢。SHOP 打开电脑时会看到。
+ja ありがとうございます。SHOP がコンピューターを開いたときに読みます。
+
+This device has no internet just now. What you wrote is still here.
+es Este dispositivo no tiene internet ahora mismo. Lo que escribió sigue aquí.
+fr Cet appareil n’a pas d’internet pour le moment. Ce que vous avez écrit est toujours là.
+de Dieses Gerät hat gerade kein Internet. Was Sie geschrieben haben, ist noch da.
+it Al momento questo dispositivo è senza internet. Quello che hai scritto è ancora qui.
+pt Este dispositivo está sem internet de momento. O que escreveu continua aqui.
+nl Dit apparaat heeft nu geen internet. Wat u schreef, staat er nog.
+pl To urządzenie nie ma teraz internetu. To, co napisano, nadal tu jest.
+ar لا يوجد إنترنت على هذا الجهاز الآن. ما كتبته ما زال هنا.
+hi इस डिवाइस पर अभी इंटरनेट नहीं है। आपने जो लिखा वह अभी यहीं है।
+ne यो यन्त्रमा अहिले इन्टरनेट छैन। तपाईंले लेखेको कुरा यहीँ छ।
+zh 此设备目前没有网络。您写的内容还在这里。
+ja この端末は現在インターネットにつながっていません。入力した内容は残っています。
+
+That did not go through. What you wrote is still here. Press Send once more, or reach SHOP: REACH
+es No se pudo enviar. Lo que escribió sigue aquí. Pulse Enviar otra vez o contacte con SHOP: REACH
+fr L’envoi n’a pas abouti. Ce que vous avez écrit est toujours là. Envoyez encore une fois ou joignez SHOP : REACH
+de Das ist nicht angekommen. Was Sie geschrieben haben, ist noch da. Senden Sie es noch einmal, oder erreichen Sie SHOP: REACH
+it L’invio non è riuscito. Quello che hai scritto è ancora qui. Invia di nuovo oppure contatta SHOP: REACH
+pt Não foi possível enviar. O que escreveu continua aqui. Envie outra vez ou contacte SHOP: REACH
+nl Dat is niet aangekomen. Wat u schreef, staat er nog. Verstuur het nog eens of neem contact op met SHOP: REACH
+pl Nie udało się wysłać. To, co napisano, nadal tu jest. Wyślij jeszcze raz albo skontaktuj się z SHOP: REACH
+ar لم يصل ذلك. ما كتبته ما زال هنا. أرسله مرة أخرى أو تواصل مع SHOP: REACH
+hi यह नहीं पहुँचा। आपने जो लिखा वह अभी यहीं है। एक बार फिर भेजें, या SHOP से संपर्क करें: REACH
+ne यो पुगेन। तपाईंले लेखेको कुरा यहीँ छ। फेरि एक पटक पठाउनुहोस्, वा SHOP लाई सम्पर्क गर्नुहोस्: REACH
+zh 没有发送成功。您写的内容还在这里。请再发送一次，或联系 SHOP：REACH
+ja 送信できませんでした。入力した内容は残っています。もう一度送信するか、SHOP へご連絡ください：REACH
+
+That did not go through. What you wrote is still here. Press Send once more.
+es No se pudo enviar. Lo que escribió sigue aquí. Pulse Enviar otra vez.
+fr L’envoi n’a pas abouti. Ce que vous avez écrit est toujours là. Envoyez encore une fois.
+de Das ist nicht angekommen. Was Sie geschrieben haben, ist noch da. Senden Sie es noch einmal.
+it L’invio non è riuscito. Quello che hai scritto è ancora qui. Invia di nuovo.
+pt Não foi possível enviar. O que escreveu continua aqui. Envie outra vez.
+nl Dat is niet aangekomen. Wat u schreef, staat er nog. Verstuur het nog eens.
+pl Nie udało się wysłać. To, co napisano, nadal tu jest. Wyślij jeszcze raz.
+ar لم يصل ذلك. ما كتبته ما زال هنا. أرسله مرة أخرى.
+hi यह नहीं पहुँचा। आपने जो लिखा वह अभी यहीं है। एक बार फिर भेजें।
+ne यो पुगेन। तपाईंले लेखेको कुरा यहीँ छ। फेरि एक पटक पठाउनुहोस्।
+zh 没有发送成功。您写的内容还在这里。请再发送一次。
+ja 送信できませんでした。入力した内容は残っています。もう一度送信してください。
+
+Many messages came from your internet connection today. Please reach SHOP: REACH
+es Hoy han llegado muchos mensajes desde su conexión. Contacte con SHOP: REACH
+fr Beaucoup de messages sont venus de votre connexion aujourd’hui. Joignez SHOP : REACH
+de Von Ihrem Internetanschluss kamen heute viele Nachrichten. Bitte erreichen Sie SHOP: REACH
+it Oggi sono arrivati molti messaggi dalla tua connessione. Contatta SHOP: REACH
+pt Hoje chegaram muitas mensagens da sua ligação. Contacte SHOP: REACH
+nl Er kwamen vandaag veel berichten van uw internetverbinding. Neem contact op met SHOP: REACH
+pl Z tego łącza przyszło dziś wiele wiadomości. Skontaktuj się z SHOP: REACH
+ar وصلت اليوم رسائل كثيرة من اتصالك بالإنترنت. يرجى التواصل مع SHOP: REACH
+hi आज आपके इंटरनेट कनेक्शन से बहुत संदेश आए हैं। कृपया SHOP से संपर्क करें: REACH
+ne आज तपाईंको इन्टरनेटबाट धेरै सन्देश आएका छन्। कृपया SHOP लाई सम्पर्क गर्नुहोस्: REACH
+zh 今天从您的网络发来了很多消息。请联系 SHOP：REACH
+ja 本日はご利用の回線から多くの送信がありました。SHOP へご連絡ください：REACH
+
+Many messages came from your internet connection today. Try again tomorrow.
+es Hoy han llegado muchos mensajes desde su conexión. Inténtelo mañana.
+fr Beaucoup de messages sont venus de votre connexion aujourd’hui. Réessayez demain.
+de Von Ihrem Internetanschluss kamen heute viele Nachrichten. Versuchen Sie es morgen wieder.
+it Oggi sono arrivati molti messaggi dalla tua connessione. Riprova domani.
+pt Hoje chegaram muitas mensagens da sua ligação. Tente amanhã.
+nl Er kwamen vandaag veel berichten van uw internetverbinding. Probeer het morgen opnieuw.
+pl Z tego łącza przyszło dziś wiele wiadomości. Spróbuj jutro.
+ar وصلت اليوم رسائل كثيرة من اتصالك بالإنترنت. حاول مرة أخرى غداً.
+hi आज आपके इंटरनेट कनेक्शन से बहुत संदेश आए हैं। कल फिर कोशिश करें।
+ne आज तपाईंको इन्टरनेटबाट धेरै सन्देश आएका छन्। भोलि फेरि प्रयास गर्नुहोस्।
+zh 今天从您的网络发来了很多消息。请明天再试。
+ja 本日はご利用の回線から多くの送信がありました。明日もう一度お試しください。
+
+This page has changed since you opened it. Copy what you wrote and open the page again.
+es Esta página ha cambiado desde que la abrió. Copie lo que escribió y vuelva a abrirla.
+fr Cette page a changé depuis que vous l’avez ouverte. Copiez ce que vous avez écrit et rouvrez-la.
+de Diese Seite hat sich geändert, seit Sie sie geöffnet haben. Kopieren Sie, was Sie geschrieben haben, und öffnen Sie sie noch einmal.
+it Questa pagina è cambiata da quando l’hai aperta. Copia quello che hai scritto e riaprila.
+pt Esta página mudou desde que a abriu. Copie o que escreveu e abra-a de novo.
+nl Deze pagina is veranderd sinds u haar opende. Kopieer wat u schreef en open de pagina opnieuw.
+pl Ta strona zmieniła się od otwarcia. Skopiuj to, co napisano, i otwórz ją ponownie.
+ar تغيّرت هذه الصفحة منذ أن فتحتها. انسخ ما كتبته وافتح الصفحة مرة أخرى.
+hi आपके खोलने के बाद यह पृष्ठ बदल गया है। आपने जो लिखा उसे कॉपी करें और पृष्ठ फिर से खोलें।
+ne तपाईंले खोलेपछि यो पृष्ठ बदलिएको छ। लेखेको कुरा प्रतिलिपि गरेर पृष्ठ फेरि खोल्नुहोस्।
+zh 您打开后此页面已有更改。请复制您写的内容，然后重新打开页面。
+ja 開いたあとでこのページが変わりました。入力した内容をコピーして、開き直してください。
+
+SHOP cannot take this here just now. Please reach it directly: REACH
+es SHOP no puede recibir esto aquí ahora mismo. Contacte directamente: REACH
+fr SHOP ne peut pas recevoir ceci ici pour le moment. Contact direct : REACH
+de SHOP kann das hier gerade nicht annehmen. Bitte melden Sie sich direkt: REACH
+it SHOP al momento non può riceverlo qui. Contatto diretto: REACH
+pt SHOP não pode receber isto aqui de momento. Contacte diretamente: REACH
+nl SHOP kan dit hier nu niet aannemen. Neem rechtstreeks contact op: REACH
+pl SHOP nie może teraz tego tu przyjąć. Skontaktuj się bezpośrednio: REACH
+ar لا يستطيع SHOP استلام هذا هنا الآن. يرجى التواصل مباشرة: REACH
+hi SHOP अभी यहाँ यह नहीं ले सकता। कृपया सीधे संपर्क करें: REACH
+ne SHOP ले अहिले यहाँ यो लिन सक्दैन। कृपया सिधै सम्पर्क गर्नुहोस्: REACH
+zh SHOP 目前无法在这里接收。请直接联系：REACH
+ja SHOP は現在ここで受け取れません。直接ご連絡ください：REACH
+
+SHOP cannot take this here just now.
+es SHOP no puede recibir esto aquí ahora mismo.
+fr SHOP ne peut pas recevoir ceci ici pour le moment.
+de SHOP kann das hier gerade nicht annehmen.
+it SHOP al momento non può riceverlo qui.
+pt SHOP não pode receber isto aqui de momento.
+nl SHOP kan dit hier nu niet aannemen.
+pl SHOP nie może teraz tego tu przyjąć.
+ar لا يستطيع SHOP استلام هذا هنا الآن.
+hi SHOP अभी यहाँ यह नहीं ले सकता।
+ne SHOP ले अहिले यहाँ यो लिन सक्दैन।
+zh SHOP 目前无法在这里接收。
+ja SHOP は現在ここで受け取れません。
+
+SHOP has not looked here for {days} days. To be sure, please ring: PHONE
+es SHOP no ha mirado aquí desde hace {days} días. Para estar seguro, llame: PHONE
+fr SHOP n’a pas regardé ici depuis {days} jours. Pour être sûr, appelez : PHONE
+de SHOP hat hier seit {days} Tagen nicht nachgesehen. Rufen Sie zur Sicherheit an: PHONE
+it SHOP non guarda qui da {days} giorni. Per sicurezza, chiama: PHONE
+pt SHOP não vê isto há {days} dias. Para ter a certeza, ligue: PHONE
+nl SHOP heeft hier al {days} dagen niet gekeken. Bel voor de zekerheid: PHONE
+pl SHOP nie zagląda tu od {days} dni. Dla pewności zadzwoń: PHONE
+ar لم يطّلع SHOP على هذا منذ {days} يوماً. للتأكد، يرجى الاتصال: PHONE
+hi SHOP ने {days} दिन से यहाँ नहीं देखा है। पक्का करने के लिए फ़ोन करें: PHONE
+ne SHOP ले {days} दिनदेखि यहाँ हेरेको छैन। ढुक्क हुन फोन गर्नुहोस्: PHONE
+zh SHOP 已有 {days} 天没有查看这里。为稳妥起见，请致电：PHONE
+ja SHOP は {days} 日間ここを見ていません。念のためお電話ください：PHONE
+
+SHOP has not looked here for {days} days.
+es SHOP no ha mirado aquí desde hace {days} días.
+fr SHOP n’a pas regardé ici depuis {days} jours.
+de SHOP hat hier seit {days} Tagen nicht nachgesehen.
+it SHOP non guarda qui da {days} giorni.
+pt SHOP não vê isto há {days} dias.
+nl SHOP heeft hier al {days} dagen niet gekeken.
+pl SHOP nie zagląda tu od {days} dni.
+ar لم يطّلع SHOP على هذا منذ {days} يوماً.
+hi SHOP ने {days} दिन से यहाँ नहीं देखा है।
+ne SHOP ले {days} दिनदेखि यहाँ हेरेको छैन।
+zh SHOP 已有 {days} 天没有查看这里。
+ja SHOP は {days} 日間ここを見ていません。
+
+Looking for free times…
+es Buscando horas libres…
+fr Recherche des créneaux libres…
+de Freie Termine werden gesucht…
+it Ricerca degli orari liberi…
+pt A procurar horários livres…
+nl Vrije tijden zoeken…
+pl Szukanie wolnych terminów…
+ar جارٍ البحث عن مواعيد متاحة…
+hi खाली समय देखे जा रहे हैं…
+ne खाली समय खोज्दै…
+zh 正在查找空闲时间……
+ja 空いている時間を探しています…
+
+Nothing is free in the next {days} days.
+es No hay nada libre en los próximos {days} días.
+fr Rien n’est libre dans les {days} prochains jours.
+de In den nächsten {days} Tagen ist nichts frei.
+it Non c’è nulla di libero nei prossimi {days} giorni.
+pt Não há nada livre nos próximos {days} dias.
+nl De komende {days} dagen is er niets vrij.
+pl W ciągu najbliższych {days} dni nie ma wolnych terminów.
+ar لا يوجد موعد متاح خلال الأيام الـ {days} القادمة.
+hi अगले {days} दिनों में कुछ खाली नहीं है।
+ne आगामी {days} दिनमा केही खाली छैन।
+zh 未来 {days} 天内没有空闲时间。
+ja 今後 {days} 日間に空きはありません。
+
+Later times
+es Horas posteriores
+fr Créneaux suivants
+de Spätere Zeiten
+it Orari successivi
+pt Horários posteriores
+nl Latere tijden
+pl Późniejsze terminy
+ar مواعيد لاحقة
+hi बाद के समय
+ne पछिका समय
+zh 更晚的时间
+ja あとの時間
+
+Earlier times
+es Horas anteriores
+fr Créneaux précédents
+de Frühere Zeiten
+it Orari precedenti
+pt Horários anteriores
+nl Eerdere tijden
+pl Wcześniejsze terminy
+ar مواعيد سابقة
+hi पहले के समय
+ne अघिका समय
+zh 更早的时间
+ja 前の時間
+
+That time has just been taken. Choose another. What you wrote is still here.
+es Esa hora se acaba de ocupar. Elija otra. Lo que escribió sigue aquí.
+fr Ce créneau vient d’être pris. Choisissez-en un autre. Ce que vous avez écrit est toujours là.
+de Diese Zeit wurde gerade vergeben. Wählen Sie eine andere. Was Sie geschrieben haben, ist noch da.
+it Quell’orario è appena stato preso. Scegline un altro. Quello che hai scritto è ancora qui.
+pt Esse horário acabou de ser ocupado. Escolha outro. O que escreveu continua aqui.
+nl Die tijd is net bezet. Kies een andere. Wat u schreef, staat er nog.
+pl Ten termin właśnie zajęto. Wybierz inny. To, co napisano, nadal tu jest.
+ar حُجز هذا الموعد للتو. اختر موعداً آخر. ما كتبته ما زال هنا.
+hi वह समय अभी-अभी ले लिया गया। दूसरा चुनें। आपने जो लिखा वह अभी यहीं है।
+ne त्यो समय भर्खरै लिइयो। अर्को छान्नुहोस्। तपाईंले लेखेको कुरा यहीँ छ।
+zh 该时间刚刚被预约。请选择其他时间。您写的内容还在这里。
+ja その時間はちょうど埋まりました。別の時間をお選びください。入力した内容は残っています。
+
+You are booked for {service}, {when} ({1}).
+es Tiene reserva para {service}, {when} ({1}).
+fr Votre réservation : {service}, {when} ({1}).
+de Gebucht ist {service}, {when} ({1}).
+it Hai prenotato {service}, {when} ({1}).
+pt A sua reserva: {service}, {when} ({1}).
+nl U hebt geboekt: {service}, {when} ({1}).
+pl Rezerwacja: {service}, {when} ({1}).
+ar تم حجز {service}، {when} ({1}).
+hi आपकी बुकिंग: {service}, {when} ({1})।
+ne तपाईंको बुकिङ: {service}, {when} ({1})।
+zh 您已预约：{service}，{when}（{1}）。
+ja ご予約：{service}、{when}（{1}）
+
+SHOP sees this when it opens its computer. If it is for today, please ring: PHONE
+es SHOP lo verá cuando abra su ordenador. Si es para hoy, llame: PHONE
+fr SHOP verra ceci en ouvrant son ordinateur. Si c’est pour aujourd’hui, appelez : PHONE
+de SHOP sieht das, wenn dort der Computer geöffnet wird. Wenn es für heute ist, rufen Sie bitte an: PHONE
+it SHOP lo vedrà quando aprirà il computer. Se è per oggi, chiama: PHONE
+pt SHOP vê isto quando abrir o computador. Se for para hoje, ligue: PHONE
+nl SHOP ziet dit zodra daar de computer aangaat. Is het voor vandaag, bel dan: PHONE
+pl SHOP zobaczy to po otwarciu komputera. Jeśli to na dziś, zadzwoń: PHONE
+ar سيرى SHOP هذا عند فتح حاسوبه. إذا كان لليوم، يرجى الاتصال: PHONE
+hi SHOP अपना कंप्यूटर खोलने पर इसे देखेगा। अगर यह आज के लिए है तो फ़ोन करें: PHONE
+ne SHOP ले आफ्नो कम्प्युटर खोल्दा यो देख्नेछ। आजको लागि हो भने फोन गर्नुहोस्: PHONE
+zh SHOP 打开电脑时会看到。如果是今天，请致电：PHONE
+ja SHOP がコンピューターを開いたときに見ます。本日のご予約はお電話ください：PHONE
+
+SHOP sees this when it opens its computer.
+es SHOP lo verá cuando abra su ordenador.
+fr SHOP verra ceci en ouvrant son ordinateur.
+de SHOP sieht das, wenn dort der Computer geöffnet wird.
+it SHOP lo vedrà quando aprirà il computer.
+pt SHOP vê isto quando abrir o computador.
+nl SHOP ziet dit zodra daar de computer aangaat.
+pl SHOP zobaczy to po otwarciu komputera.
+ar سيرى SHOP هذا عند فتح حاسوبه.
+hi SHOP अपना कंप्यूटर खोलने पर इसे देखेगा।
+ne SHOP ले आफ्नो कम्प्युटर खोल्दा यो देख्नेछ।
+zh SHOP 打开电脑时会看到。
+ja SHOP がコンピューターを開いたときに見ます。
+
+No letter is sent about this, so keep this link. With it you can see or cancel your booking.
+es No se envía ningún correo sobre esto, así que guarde este enlace. Con él puede ver o cancelar su reserva.
+fr Aucun courrier n’est envoyé, alors gardez ce lien. Il vous permet de voir ou d’annuler votre réservation.
+de Es wird keine Nachricht dazu verschickt, heben Sie also diesen Link auf. Damit können Sie Ihre Buchung sehen oder absagen.
+it Non viene inviato alcun messaggio, quindi conserva questo link. Con esso puoi vedere o annullare la prenotazione.
+pt Não é enviada nenhuma mensagem, por isso guarde este link. Com ele pode ver ou cancelar a sua reserva.
+nl Er wordt hierover geen bericht gestuurd, dus bewaar deze link. Daarmee kunt u uw boeking zien of annuleren.
+pl Nie wysyłamy o tym wiadomości, więc zachowaj ten link. Dzięki niemu możesz zobaczyć lub odwołać rezerwację.
+ar لا تُرسل أي رسالة بخصوص هذا، لذا احتفظ بهذا الرابط. به يمكنك رؤية حجزك أو إلغاؤه.
+hi इसके बारे में कोई संदेश नहीं भेजा जाता, इसलिए यह लिंक रखें। इससे आप अपनी बुकिंग देख या रद्द कर सकते हैं।
+ne यसबारे कुनै सन्देश पठाइँदैन, त्यसैले यो लिङ्क राख्नुहोस्। यसबाट बुकिङ हेर्न वा रद्द गर्न सकिन्छ।
+zh 不会就此发送邮件，请保存此链接。您可以用它查看或取消预约。
+ja 確認の連絡は送られませんので、このリンクを保存してください。予約の確認や取り消しに使います。
+
+Copy the link
+es Copiar el enlace
+fr Copier le lien
+de Link kopieren
+it Copia il link
+pt Copiar o link
+nl Link kopiëren
+pl Kopiuj link
+ar نسخ الرابط
+hi लिंक कॉपी करें
+ne लिङ्क प्रतिलिपि गर्नुहोस्
+zh 复制链接
+ja リンクをコピー
+
+The link is copied.
+es El enlace está copiado.
+fr Le lien est copié.
+de Der Link ist kopiert.
+it Il link è copiato.
+pt O link foi copiado.
+nl De link is gekopieerd.
+pl Link skopiowano.
+ar تم نسخ الرابط.
+hi लिंक कॉपी हो गया।
+ne लिङ्क प्रतिलिपि भयो।
+zh 链接已复制。
+ja リンクをコピーしました。
+
+Cancelled. {when} is free again.
+es Cancelada. {when} vuelve a estar libre.
+fr Annulée. {when} est de nouveau libre.
+de Abgesagt. {when} ist wieder frei.
+it Annullata. {when} è di nuovo libero.
+pt Cancelada. {when} está livre outra vez.
+nl Geannuleerd. {when} is weer vrij.
+pl Odwołano. {when} jest znów wolne.
+ar تم الإلغاء. {when} متاح مرة أخرى.
+hi रद्द हो गई। {when} फिर से खाली है।
+ne रद्द भयो। {when} फेरि खाली छ।
+zh 已取消。{when} 又空出来了。
+ja 取り消しました。{when} は再び空きになりました。
+
+This booking has already begun, so it cannot be cancelled here. Please ring: PHONE
+es Esta reserva ya ha empezado, así que no se puede cancelar aquí. Llame: PHONE
+fr Cette réservation a déjà commencé, elle ne peut donc plus être annulée ici. Appelez : PHONE
+de Diese Buchung hat schon begonnen und kann hier nicht mehr abgesagt werden. Bitte rufen Sie an: PHONE
+it Questa prenotazione è già iniziata, quindi non si può annullare qui. Chiama: PHONE
+pt Esta reserva já começou, por isso não pode ser cancelada aqui. Ligue: PHONE
+nl Deze boeking is al begonnen en kan hier niet meer worden geannuleerd. Bel: PHONE
+pl Ta rezerwacja już się zaczęła, więc nie można jej tu odwołać. Zadzwoń: PHONE
+ar بدأ هذا الحجز بالفعل، لذا لا يمكن إلغاؤه هنا. يرجى الاتصال: PHONE
+hi यह बुकिंग शुरू हो चुकी है, इसलिए यहाँ रद्द नहीं हो सकती। कृपया फ़ोन करें: PHONE
+ne यो बुकिङ सुरु भइसकेको छ, त्यसैले यहाँ रद्द गर्न सकिँदैन। कृपया फोन गर्नुहोस्: PHONE
+zh 此预约已经开始，无法在这里取消。请致电：PHONE
+ja この予約はすでに始まっているため、ここでは取り消せません。お電話ください：PHONE
+
+This booking has already begun, so it cannot be cancelled here.
+es Esta reserva ya ha empezado, así que no se puede cancelar aquí.
+fr Cette réservation a déjà commencé, elle ne peut donc plus être annulée ici.
+de Diese Buchung hat schon begonnen und kann hier nicht mehr abgesagt werden.
+it Questa prenotazione è già iniziata, quindi non si può annullare qui.
+pt Esta reserva já começou, por isso não pode ser cancelada aqui.
+nl Deze boeking is al begonnen en kan hier niet meer worden geannuleerd.
+pl Ta rezerwacja już się zaczęła, więc nie można jej tu odwołać.
+ar بدأ هذا الحجز بالفعل، لذا لا يمكن إلغاؤه هنا.
+hi यह बुकिंग शुरू हो चुकी है, इसलिए यहाँ रद्द नहीं हो सकती।
+ne यो बुकिङ सुरु भइसकेको छ, त्यसैले यहाँ रद्द गर्न सकिँदैन।
+zh 此预约已经开始，无法在这里取消。
+ja この予約はすでに始まっているため、ここでは取り消せません。
+
+This link belongs to no booking. Perhaps a part of it is missing.
+es Este enlace no corresponde a ninguna reserva. Quizá le falte una parte.
+fr Ce lien ne correspond à aucune réservation. Il en manque peut-être une partie.
+de Dieser Link gehört zu keiner Buchung. Vielleicht fehlt ein Teil davon.
+it Questo link non appartiene a nessuna prenotazione. Forse ne manca una parte.
+pt Este link não pertence a nenhuma reserva. Talvez falte uma parte.
+nl Deze link hoort bij geen boeking. Misschien ontbreekt er een stuk.
+pl Ten link nie należy do żadnej rezerwacji. Może brakuje jego części.
+ar لا يخص هذا الرابط أي حجز. ربما ينقصه جزء.
+hi यह लिंक किसी बुकिंग का नहीं है। शायद इसका कोई हिस्सा छूट गया है।
+ne यो लिङ्क कुनै बुकिङको होइन। सायद यसको केही भाग छुटेको छ।
+zh 此链接不对应任何预约。可能缺少了一部分。
+ja このリンクに当てはまる予約はありません。一部が欠けているかもしれません。
+
+Cancel it now?
+es ¿Cancelarla ahora?
+fr L’annuler maintenant ?
+de Jetzt absagen?
+it Annullarla adesso?
+pt Cancelar agora?
+nl Nu annuleren?
+pl Odwołać teraz?
+ar هل تريد الإلغاء الآن؟
+hi अभी रद्द करें?
+ne अहिले रद्द गर्ने?
+zh 现在取消吗？
+ja 今すぐ取り消しますか？
+
+Yes, cancel it
+es Sí, cancelar
+fr Oui, annuler
+de Ja, absagen
+it Sì, annulla
+pt Sim, cancelar
+nl Ja, annuleren
+pl Tak, odwołaj
+ar نعم، ألغِه
+hi हाँ, रद्द करें
+ne हो, रद्द गर्नुहोस्
+zh 是的，取消
+ja はい、取り消します
+
+No, keep it
+es No, conservar
+fr Non, la garder
+de Nein, behalten
+it No, mantieni
+pt Não, manter
+nl Nee, behouden
+pl Nie, zostaw
+ar لا، أبقِه
+hi नहीं, रहने दें
+ne होइन, राख्नुहोस्
+zh 不，保留
+ja いいえ、残します
+
+DAY at TIME
+es DAY a las TIME
+fr DAY à TIME
+de DAY um TIME Uhr
+it DAY alle TIME
+pt DAY às TIME
+nl DAY om TIME
+pl DAY o TIME
+ar DAY الساعة TIME
+hi DAY को TIME बजे
+ne DAY TIME बजे
+zh DAY TIME
+ja DAY TIME
+
+This is {count} letters long, and the most is {most}. Make it shorter.
+es Tiene {count} letras y el máximo es {most}. Hágalo más corto.
+fr Ce texte fait {count} lettres et le maximum est {most}. Raccourcissez-le.
+de Das sind {count} Zeichen, höchstens {most} sind möglich. Bitte kürzen.
+it Sono {count} lettere e il massimo è {most}. Accorcialo.
+pt Tem {count} letras e o máximo é {most}. Encurte o texto.
+nl Dit zijn {count} letters en het maximum is {most}. Maak het korter.
+pl To ma {count} znaków, a najwięcej może być {most}. Skróć tekst.
+ar يحتوي هذا على {count} حرفاً، والحد الأقصى {most}. اجعله أقصر.
+hi इसमें {count} अक्षर हैं, और अधिकतम {most} हो सकते हैं। इसे छोटा करें।
+ne यसमा {count} अक्षर छन्, र बढीमा {most} हुन सक्छ। यसलाई छोटो बनाउनुहोस्।
+zh 您写了 {count} 个字，最多 {most} 个。请缩短。
+ja {count}文字あります。{most}文字以内にしてください。
+
+What you wrote is too long. Make it shorter.
+es Lo que escribió es demasiado largo. Hágalo más corto.
+fr Ce que vous avez écrit est trop long. Raccourcissez-le.
+de Was Sie geschrieben haben, ist zu lang. Bitte kürzen.
+it Ciò che ha scritto è troppo lungo. Accorcialo.
+pt O que escreveu é demasiado longo. Encurte o texto.
+nl Wat u schreef is te lang. Maak het korter.
+pl To, co napisano, jest za długie. Skróć tekst.
+ar ما كتبته طويل جداً. اجعله أقصر.
+hi आपने जो लिखा वह बहुत लंबा है। इसे छोटा करें।
+ne तपाईंले लेखेको धेरै लामो छ। यसलाई छोटो बनाउनुहोस्।
+zh 您写的内容太长了。请缩短。
+ja 入力した文章が長すぎます。短くしてください。

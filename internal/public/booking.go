@@ -139,6 +139,12 @@ func (st *Site) bookingPart(part render.BookingPart, args map[string]string, typ
 	out := map[string]any{"service_title": svc.Title, "minutes": float64(svc.Minutes),
 		"price": svc.Price, "about": svc.About, "zone": zoneLabel(setup.Zone),
 		"keep": float64(setup.Keep() / (24 * time.Hour))}
+	if st.takes("booking") {
+		// Which times are free only the letterbox knows, and the page's own
+		// script asks it.
+		out["open"], out["days"] = true, []any{}
+		return out
+	}
 	_, amount := st.depositFor(setup, svc)
 	saidWithDeposit(out, svc, setup, amount)
 	// What a visitor booked, from the address they were given, and in the
