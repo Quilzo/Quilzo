@@ -3864,6 +3864,7 @@ td.job-notes { background: var(--surface-container-low); }
   padding: 12px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface)); box-shadow: var(--elevation-3); pointer-events: none; }
 .change-alone .change-said.bad { background: var(--error-container); color: var(--on-error-container); }
 .change-alone .change-said:empty { visibility: hidden; }
+.change-alone .change-said.beside { clip-path: inset(50%); }
 .change-alone .change-said.gone { animation: screen-out .4s forwards; }
 .change-alone .change-panel { border-color: transparent; }
 .change-alone .change-links { display: grid; justify-items: start; gap: 0; margin: 4px 0 12px; }
