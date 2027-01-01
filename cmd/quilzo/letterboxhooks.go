@@ -82,14 +82,18 @@ func (b *boxKeeper) run(ctx context.Context) {
 		k, err := loadPages(b.root)
 		if err == nil && b.due(k, time.Now(), first) {
 			// Why it failed is kept with the letterbox, and the screen says it.
-			_, _ = fetchLetters(ctx, b.root)
+			if _, ferr := fetchLetters(ctx, b.root); ferr == nil {
+				_ = b.o.again(time.Now())
+			}
 		}
 		if err == nil {
 			_ = b.o.stillOurs(ctx)
 		}
 		if _, ok := b.o.keep.Now(); ok && err == nil && k.boxLeft() && !b.o.working() && time.Since(b.mended) > triesAgain {
 			b.mended = time.Now()
-			_ = b.o.mendBox(b.owner)
+			if _ = b.o.again(b.mended); !b.o.working() { // which mends it as well
+				_ = b.o.mendBox(b.owner)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -312,7 +316,7 @@ func (o *pagesOnline) renew(stolen bool, by admin.Actor) error {
 	if _, ok := o.keep.Now(); !ok {
 		return errors.New("connect Cloudflare first: a new lock goes there with your pages")
 	}
-	if l, err := o.finish("", nil); err != nil {
+	if l, err := o.finish(); err != nil {
 		return err
 	} else if len(l.Stops) > 0 {
 		return errMended
@@ -326,7 +330,7 @@ func (o *pagesOnline) renew(stolen bool, by admin.Actor) error {
 		}
 	}
 	o.note("letters.renewed", audit.Success, map[string]string{"stolen": fmt.Sprint(stolen)}, by)
-	l, err := o.finish("", nil)
+	l, err := o.finish()
 	if err != nil {
 		return err
 	}
@@ -380,7 +384,7 @@ func (b *boxKeeper) answer(id string, yes bool, by admin.Actor) error {
 		if k.live() == nil {
 			return errors.New("it was never online. Look at what goes first, under Put it online")
 		}
-		l, err := b.o.finish("", nil)
+		l, err := b.o.finish()
 		if err != nil {
 			return err
 		}

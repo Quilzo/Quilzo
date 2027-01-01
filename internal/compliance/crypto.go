@@ -161,19 +161,38 @@ func Inventory() []Algorithm {
 		{
 			Name: "ECDH over P-256", Package: "crypto/ecdh",
 			Purpose: "agreeing the key a Web Push message is encrypted under with the " +
-				"browser it goes to (RFC 8291), one new key pair for each message",
-			Where: "webpush", Use: Generated, Quantum: Broken,
+				"browser it goes to (RFC 8291), one new key pair for each message; " +
+				"making the keys that a web app's letters are locked to (HPKE, below)",
+			Where: "webpush, letterbox", Use: Generated, Quantum: Broken,
 			Note: "Shor's algorithm defeats elliptic-curve key agreement, so a " +
 				"message recorded now could be read once a quantum computer exists. " +
 				"P-256 because RFC 8291 fixes it and browsers accept nothing else: " +
 				"the migration is the browsers' and the standard's. A notification " +
-				"is a line a site's person wrote for anybody who subscribed, which " +
-				"is why it is used for this and nothing private.",
+				"is a line a site's person wrote for anybody who subscribed. " +
+				"Letters are private, and what that means is said at HPKE.",
+		},
+		{
+			Name: "HPKE (RFC 9180), base mode with P-256", Package: "crypto/hpke",
+			Purpose: "opening what somebody wrote in a form or a booking of a web " +
+				"app that is online, and locking the bookings made on this " +
+				"computer: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM",
+			Where: "letterbox", Use: Generated, Quantum: Broken,
+			Note: "Locked in the visitor's browser and opened on the owner's " +
+				"computer, so that the host in between holds nothing it can read. " +
+				"Shor's algorithm defeats the key agreement: a letter that " +
+				"somebody recorded now could be read once a quantum computer " +
+				"exists. The host keeps one for 14 days after it was fetched and " +
+				"180 days at most. P-256 because it is the agreement every " +
+				"browser has without a program of its own. The number of the key " +
+				"and the kind of lock stand in front of each letter, so that a " +
+				"hybrid lock can follow once browsers have one. Base mode says " +
+				"nothing of who wrote: anybody may write to a form.",
 		},
 		{
 			Name: "Ed25519", Package: "crypto/ed25519",
-			Purpose: "HTTP message signatures under RFC 9421",
-			Where:   "httpsig, crawl", Use: Generated,
+			Purpose: "HTTP message signatures under RFC 9421; signing what this " +
+				"computer asks the letterbox of a web app that is online",
+			Where: "httpsig, crawl, letterbox", Use: Generated,
 			Quantum: Broken,
 			Note: "Signed and verified. internal/httpsig signs Ed25519 for " +
 				"any caller that asks — that is what Web Bot Auth uses — and " +
@@ -182,7 +201,10 @@ func Inventory() []Algorithm {
 				"Listed as generated anyway, because a signing implementation " +
 				"is part of this program's cryptographic surface and a " +
 				"document about that surface should overstate it rather than " +
-				"understate it.",
+				"understate it. internal/letterbox signs each question with a key " +
+				"made for one web app on one computer, which is in no backup. " +
+				"Cloudflare's runtime verifies Ed25519 and not ML-DSA; a signature " +
+				"is good for a minute, so one forged years later opens nothing.",
 		},
 		{
 			Name: "ML-DSA-65 (FIPS 204)", Package: "crypto/mldsa",

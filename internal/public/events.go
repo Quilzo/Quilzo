@@ -4,6 +4,7 @@
 package public
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -126,12 +127,13 @@ func (t eventTimes) ld(at time.Time) string {
 
 // over says whether an event has finished by now, to the minute. A listing
 // keeps an event until the end of its last day; an event with a time it
-// finishes is over at that time, and is left out from then.
-func (t eventTimes) over() bool {
+// finishes is over at that time, and is left out from then. clock is the moment
+// of the listing it is from, and empty is now.
+func (t eventTimes) over(clock string) bool {
 	if t.allDay || !t.hasEnd {
 		return false
 	}
-	now, err := time.ParseInLocation("2006-01-02T15:04", listing.Now(), listing.Zone())
+	now, err := time.ParseInLocation("2006-01-02T15:04", cmp.Or(clock, listing.Now()), listing.Zone())
 	return err == nil && !t.end.After(now)
 }
 
@@ -285,7 +287,7 @@ func (st *Site) eventsData(rows int) map[string]any {
 	var items []any
 	links := st.eventLinks()
 	for _, r := range found {
-		if t, ok := readEventTimes(r); ok && t.over() {
+		if t, ok := readEventTimes(r); ok && t.over(st.clock()) {
 			continue
 		}
 		if v := st.eventViewWith(r, links); v != nil {
@@ -404,7 +406,7 @@ func (st *Site) eventsCalendar(w http.ResponseWriter, r *http.Request) {
 		}
 		t, ok := readEventTimes(row)
 		name, _ := row["title"].(string)
-		if !ok || name == "" || t.over() {
+		if !ok || name == "" || t.over(st.clock()) {
 			continue
 		}
 		str := func(k string) string { v, _ := row[k].(string); return strings.TrimSpace(v) }

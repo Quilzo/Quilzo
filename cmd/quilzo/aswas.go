@@ -160,6 +160,7 @@ func keepAsItWas(root, dir string, s *store.Store) (asItWas, error) {
 	if now.Beside, err = s.PutBlob(b); err != nil {
 		return now, err
 	}
+	defer keepGood(root)
 	return now, atomicfile.Update(asItWasPath(root), func(list *[]asItWas) error {
 		if i := slices.IndexFunc(*list, func(w asItWas) bool { return w.ID == now.ID }); i >= 0 {
 			was := (*list)[i]

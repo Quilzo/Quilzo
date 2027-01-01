@@ -1130,6 +1130,15 @@ func commandLine() {
 		fmt.Fprintf(os.Stderr, "%s%v%s\n", noteYellow, err, noteReset)
 	}
 
+	// What one person's studio needs to open, before the first of it is read.
+	if cmd == "studio" && forOneDesk(cmdArgs) {
+		writable(root)
+		if mended := mendSmall(root); len(mended) > 0 {
+			record(root, audit.Record{Action: "store.mended", Resource: "/", Outcome: audit.Success, Principal: "quilzo studio",
+				Kind: audit.KindService, Verified: true, Detail: map[string]string{"files": strings.Join(mended, " ")}})
+		}
+	}
+
 	// The network boundary, applied once for every command before any of them
 	// runs.
 	//

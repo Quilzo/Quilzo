@@ -6,7 +6,7 @@
 // at any step. Nothing in the program has it; tests do.
 //
 //	sky := pretend.New(t)
-//	client := &http.Client{Transport: sky} // for cloudput and letterbox alike
+//	client.Transport = sky // of the http.Client that cloudput or letterbox has
 //
 // A letterbox comes to be by putting one online (cloudput.PutBox), or where a
 // test is not about that, by sky.Put. Either way it answers pages and this
