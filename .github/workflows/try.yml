@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+name: try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Temporary files on the fast disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p /d/t && echo 'TMP=D:\t' >> "$GITHUB_ENV" && echo 'TEMP=D:\t' >> "$GITHUB_ENV" && echo 'TMPDIR=D:\t' >> "$GITHUB_ENV"
+      - name: try
+        shell: bash
+        run: |
+          set +e +o pipefail
+          go vet ./cmd/quilzo ./internal/public ./internal/admin 2>&1 | cut -c1-300 | tail -20
+          go test -timeout 35m . ./internal/lazyre ./internal/admin ./internal/public ./internal/listing ./internal/finished ./internal/booking ./internal/form ./internal/analytics ./internal/letterbox/... ./internal/cloudput/... > all.txt 2>&1
+          go test -count=1 -timeout 35m -v -run 'Nothing|TheStudio|EveryBeginning|MCPOperation|OnePerson|ACommand|Date|Again|Letter|Look|Box|Online|Cut|Price|Copy|Computer|Clock|Wish|Seven|FullDisk|Sets|ASet|ALink|ThinLine|Lock|Hours|Takes|TakingDown|WhatIs|AMessage|Busy|PagesThat|Calendar|AnAccount|Publishings|StopSays|Refusal|WholeShop' ./cmd/quilzo > mine.txt 2>&1
+          grep -E '^(ok|FAIL|panic)' mine.txt >> all.txt; grep -E -A6 '^ *--- FAIL' mine.txt >> all.txt
+          echo "SAY $(grep -c '^ok' all.txt) packages pass, $(grep -c '^FAIL.*github' all.txt) fail; of cmd/quilzo $(grep -c '^--- PASS' mine.txt) pass, $(grep -c '^--- FAIL' mine.txt) fail, $(grep -c '^--- SKIP' mine.txt) left out"
+          grep '^--- SKIP' mine.txt | sed 's/^/SAY /' | head -20
+          grep -E 'messages with|with [0-9]+ bytes: came' mine.txt | sed 's/^ */SAY /' | tail -2
+          grep -E '^(FAIL|panic|--- FAIL)' all.txt | cut -c1-200 | head -60
+          grep -E -A14 '^ *--- FAIL' all.txt | cut -c1-400 | head -200
+          ! grep -q '^FAIL' all.txt
