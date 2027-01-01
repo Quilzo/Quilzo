@@ -4422,7 +4422,8 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Blanks":     blanks,
 	}
 	if s.Desk != nil && draft != "" {
-		data["Nowhere"] = leadNowhere(site.PagesOf(s.Store, draft))
+		pages := site.PagesOf(s.Store, draft)
+		data["Nowhere"], data["Samples"] = leadNowhere(pages), samplesOn(pages)
 	}
 	if problem != "" {
 		data["Error"] = problem
