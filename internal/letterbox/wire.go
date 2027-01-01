@@ -362,7 +362,7 @@ func list[T any](l []T) []T {
 	return l
 }
 
-// readGot reads an answer to a question that said all up to since is here.
+// readGot reads an answer to a question that had all up to since.
 func readGot(from io.Reader, since int64) (*Got, error) {
 	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+over+1), 32<<10)
 	line, err := in.ReadBytes('\n')
@@ -422,16 +422,7 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	}
 	g := &Got{}
 	in.Got = g
-	if json.Unmarshal(line, &in) != nil {
-		return nil, errOdd
-	}
-	// A number that no letter can have yet is none to a letterbox, and it gives
-	// everything from the first one on. Were that refused, nothing would ever
-	// come again.
-	if since > max(g.Now, g.Last) {
-		since = 0
-	}
-	if !g.sane(since) {
+	if json.Unmarshal(line, &in) != nil || !g.sane(since) {
 		return nil, errOdd
 	}
 	ok := true
@@ -491,6 +482,8 @@ func readLetter(d *json.Decoder) (Letter, error) {
 const (
 	timeFrom = 1_577_836_800_000
 	timeTo   = 7_258_118_400_000
+	// aheadMost is how far its numbers may be ahead of its clock: a day.
+	aheadMost = 24 * 60 * 60 * 1000
 )
 
 func isTime(ms int64) bool { return ms >= timeFrom && ms < timeTo }
@@ -506,8 +499,10 @@ func (g *Got) sane(since int64) bool {
 			return false
 		}
 	}
-	// More without a step further would be asked for without an end.
-	return g.V >= 1 && isTime(g.Now) && reID.MatchString(g.Self) && g.Last < timeTo && len(g.Setup) <= mostSetup &&
+	// Last is a time there. Were one of next year believed and kept, nothing that
+	// is sent before then would ever be fetched. More without a step further
+	// would be asked for without an end.
+	return g.V >= 1 && isTime(g.Now) && reID.MatchString(g.Self) && g.Last <= max(since, g.Now+aheadMost) && len(g.Setup) <= mostSetup &&
 		(!g.More || g.Last > since)
 }
 
