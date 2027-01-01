@@ -186,3 +186,75 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 		t.Errorf("with nothing online, it says: %s", got)
 	}
 }
+
+// With a letterbox the screen says what goes there and what does not, what the
+// looks are, and what each way out keeps.
+func TestPutItOnlineWithALetterbox(t *testing.T) {
+	srv, b, box := customers(t)
+	now, did := PagesNow{Connected: true, Name: "bakery", Account: "Mine", TokenLink: "https://dash.example/make"}, ""
+	look := PagesLook{Seen: "abc", Files: 9, Pages: []PagesPage{{"/", "Home"}}}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
+		Down:       func(Actor) error { did = "down"; return nil },
+		DownUnread: func(Actor) error { did = "unread"; return nil }}
+	kept := map[string]string{}
+	srv.Found = &FoundHooks{Look: func() (FoundNow, error) { return FoundNow{Texts: kept}, nil },
+		Save: func(p map[string]string, _ Actor) error { kept = p; return nil }}
+	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
+	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
+		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
+	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}})
+	if at := w.Header().Get("Location"); !strings.Contains(at, "e=Write+a+telephone") {
+		t.Errorf("nothing is taken for an answer: %s", at)
+	}
+	b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}, "phone": {" +977 980 1234567 "}})
+	if kept["phone"] != "+977 980 1234567" {
+		t.Errorf("kept: %v", kept)
+	}
+	b.page(t, "/online", "!How else can people reach you?")
+	now.Connected = false
+	b.page(t, "/online", goes)
+	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
+	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one")
+	now.Several, now.Pasted, now.Connected = nil, false, true
+
+	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
+	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1, NoBooking: true}}
+	b.page(t, "/online", "Only the pages change. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
+		"First Quilzo fetches what is waiting. Then everything there is deleted.", "Do not look while Quilzo is closed", "Renew the lock", "My computer or a copy of it was stolen", "When and what somebody booked is not locked")
+	box.is(func(n *AnswersNow) { n.WhileClosed = false })
+	b.page(t, "/online", "only while it is open", "Look while it is closed too")
+	now.Unread, now.Waits = true, 14
+	b.page(t, "/online", "14 messages may still be there", "Try again, or delete them unread?")
+	for do, want := range map[string]string{"down": "down", "unread": "unread"} {
+		did = ""
+		if b.do(http.MethodPost, "/online/do", url.Values{"do": {do}}); did != want {
+			t.Errorf("%s did %q", do, did)
+		}
+	}
+	srv.PagesOnline.DownUnread = nil
+	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"unread"}}).Header().Get("Location"); !strings.Contains(at, "e=Nothing+waits+there") {
+		t.Errorf("with nothing to delete it goes to %s", at)
+	}
+	now.Unread, now.NotMine, now.Changed = false, true, true
+	body := b.page(t, "/online", "Your pages online are not the ones you sent", "make a new key at Cloudflare", "Put mine back", "!Everybody sees what you published")
+	if strings.Count(body, `value="put"`) != 1 {
+		t.Error("there are two ways to send the same")
+	}
+
+	// Without one nothing of it is claimed.
+	now.NotMine, srv.Answers = false, nil
+	b.page(t, "/online", "!letterbox", "!Renew the lock", "!Messages and bookings stay", "!looks every 15 minutes")
+}
+
+// Settings has what one person decides about it, where there is something to
+// decide.
+func TestSettingsLetsCommandsWorkHere(t *testing.T) {
+	srv, b, box := customers(t)
+	withSettings(t, srv, nil)
+	b.page(t, "/settings", "Let commands and Claude work here", "nothing of that happens before you press Yes in this window")
+	box.is(func(n *AnswersNow) { n.Let = true })
+	b.page(t, "/settings", "Let them work here no more", "!Let commands and Claude work here</button>")
+	b.page(t, "/settings?m=Saved.")
+	srv.Answers = nil
+	b.page(t, "/settings", "!Commands and Claude")
+}

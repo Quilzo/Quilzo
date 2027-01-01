@@ -9,10 +9,10 @@
   <div class="auto-controls"><button type="submit">Try it and keep it</button></div>
 </form>{{end}}
 {{define "paykeychange"}}{{if .CanKey}}<details><summary>Change or remove the key<span class="chev">{{icon "expand_more"}}</span></summary>
-  {{if .Status.Provider}}<p>A new key of the same Stripe account takes over at once. {{if .Alone}}With one of another account, or for real money where this one is for trying, the payment links are made again.{{else}}One of another account, or for real money where this one is for trying, needs a second administrator: turn payments off first.{{end}}</p>{{end}}
+  {{if .Status.Provider}}<p>A new key of the same Stripe account takes over at once. {{if or alone .Alone}}With one of another account, or for real money where this one is for trying, the payment links are made again.{{else}}One of another account, or for real money where this one is for trying, needs a second administrator: turn payments off first.{{end}}</p>{{end}}
   {{template "paykey" .}}
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="key-remove"><button type="submit" class="btn-danger">Remove the key{{if .Status.Provider}} and turn payments off{{end}}</button></form>
-</details>{{else if .Status.KeyOutside}}<p class="hint">The key is given where Quilzo is started, in <code>QUILZO_SECRET_STRIPE</code>, and is changed there.</p>{{end}}{{end}}
+</details>{{else if and .Status.KeyOutside (not alone)}}<p class="hint">The key is given where Quilzo is started, in <code>QUILZO_SECRET_STRIPE</code>, and is changed there.</p>{{end}}{{end}}
 {{define "payleftout"}}{{with .LeftOut}}<details open><summary>{{len .}} {{if eq (len .) 1}}thing is{{else}}things are{{end}} on the list and not for sale<span class="chev">{{icon "expand_more"}}</span></summary>
   <ul>{{range $i, $l := .}}{{if lt $i 50}}<li><a href="/records?c={{$l.Collection}}&amp;edit={{$l.Record}}#write">{{$l.Name}}</a>: {{$l.Why}}.</li>{{end}}{{end}}</ul>{{if gt (len .) 50}}<p class="hint">The first 50 are shown.</p>{{end}}
   <p class="hint">Press one to put it right, then publish.</p></details>{{end}}{{end}}
@@ -21,18 +21,20 @@
     <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> <span class="hint">{{.Live}} {{if eq .Live 1}}thing{{else}}things{{end}} with a price.</span></p></form>
   {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and is not published yet. <a href="/review">Publish it</a>, then come back here.</p>{{end}}{{end}}
   <p class="hint">What is on the list is public, with its prices, for shoppers and for search engines.</p>
-{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. {{if alone}}Put prices in your <a href="/records">Lists</a>{{else}}<a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>{{end}}, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}
+{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. {{if alone}}Put prices in your <a href="/records">Lists</a>{{else}}<a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>{{end}}{{if not alone}}, or give a service a deposit under <a href="/bookings">Bookings</a>{{end}}.</p>{{end}}{{end}}{{end}}
 {{template "head" .}}
-<h1>{{if alone}}Orders and payments{{else}}Payments{{end}}</h1>
-<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>
+<h1>Payments</h1>
+{{if alone}}<p class="lead">Sell what you make. Quilzo makes a payment page at Stripe for each price you published, and shows a Buy button where that page charges exactly what yours says. It never sees a card, and it keeps no order.</p>
+{{else}}<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>{{end}}
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Card}}{{template "answers-card" .}}{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}{{with .Status}}
 {{if .Provider}}<section aria-labelledby="pay-on" class="card">
 <h2 id="pay-on">On, through Stripe {{if .LiveKey}}<span class="tag tag-bad">live: real money</span>{{else}}<span class="tag tag-ok">test mode</span>{{end}}</h2>
 <p>Turned on by {{range $i, $b := .By}}{{if $i}} and {{end}}{{$b}}{{end}} on {{.At.Format "2 January 2006"}}.{{if $.Ships}} The checkout asks for a delivery address in {{$.Ships}}.{{else}} The checkout asks for no delivery address.{{end}}</p>
 {{if .Catalogue}}{{if .Shelf}}<p class="notice bad">{{.Catalogue}}</p>{{end}}{{else}}
-<p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale, products and deposits on bookings together, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
+<p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale{{if not alone}}, products and deposits on bookings together{{end}}, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
 {{template "payshelves" .}}{{template "payleftout" .}}
 {{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
 <p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With {{if alone}}letters{{else}}<a href="/letters">Letters</a>{{end}} on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
@@ -47,13 +49,13 @@
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="disable"><button type="submit" class="btn-danger">Turn payments off</button></form>
 </details>
 </section>
-{{else if .Waiting}}<p class="notice" role="status">Turning payments on waits for a second administrator, in <a href="/approvals">Approvals</a>.</p>
+{{else if and .Waiting (not alone)}}<p class="notice" role="status">Turning payments on waits for a second administrator, in <a href="/approvals">Approvals</a>.</p>
 {{else}}<section aria-labelledby="pay-off">
 <h2 id="pay-off">Payments are off</h2>
 <ol>
-  <li>{{if .Key}}A Stripe key is kept{{if .LiveKey}}, and it takes real money{{else}}, in test mode: no real money is taken{{end}}.{{else}}Stripe takes the cards and pays you. Make an account there, and paste its key here{{if not $.CanKey}}: <code>quilzo secret set stripe &lt; key.txt</code>{{end}}.{{end}}</li>
-  <li>{{if .Catalogue}}{{if .Shelf}}{{.Catalogue}}{{else}}Say what you sell, below.{{end}}{{else}}{{.Offers}} {{if eq .Offers 1}}thing has{{else}}things have{{end}} a price: products in the catalogue, and deposits on bookings.{{end}}</li>
-  <li>{{if $.Alone}}Turn payments on. From then on a price on a page is a price somebody pays.{{else}}Ask for payments to be turned on. A second administrator approves it, because from then on a price on a page is a price somebody pays.{{end}}</li>
+  <li>{{if .Key}}A Stripe key is kept{{if .LiveKey}}, and it takes real money{{else}}, in test mode: no real money is taken{{end}}.{{else}}Stripe takes the cards and pays you. Make an account there, and paste its key here{{if and (not $.CanKey) (not alone)}}: <code>quilzo secret set stripe &lt; key.txt</code>{{end}}.{{end}}</li>
+  <li>{{if .Catalogue}}{{if .Shelf}}{{.Catalogue}}{{else}}Say what you sell, below.{{end}}{{else}}{{.Offers}} {{if eq .Offers 1}}thing has{{else}}things have{{end}} a price{{if not alone}}: products in the catalogue, and deposits on bookings{{end}}.{{end}}</li>
+  <li>{{if or alone $.Alone}}Turn payments on. From then on a price on a page is a price somebody pays.{{else}}Ask for payments to be turned on. A second administrator approves it, because from then on a price on a page is a price somebody pays.{{end}}</li>
 </ol>
 {{template "payshelves" .}}{{template "payleftout" .}}
 {{if .KeyProblem}}<p class="notice bad">{{.KeyProblem}}</p>{{end}}
@@ -63,7 +65,7 @@
   <label for="pay-ship">Countries to deliver to</label><input id="pay-ship" name="ship_to" value="{{$.Typed.ship_to}}" maxlength="600" placeholder="United Kingdom, Ireland" aria-describedby="pay-ship-hint">
   <span class="hint" id="pay-ship-hint">With a comma between them. Left empty, the checkout asks for no address: for downloads, services and collection.</span>
   <label for="pay-done">What the checkout says once somebody has paid</label><textarea id="pay-done" name="done" rows="2" maxlength="500" placeholder="Thank you. We bake to order and post within two days.">{{$.Typed.done}}</textarea>
-  <div class="auto-controls"><button type="submit">{{if $.Alone}}Turn payments on{{else}}Ask to turn payments on{{end}}</button></div>
+  <div class="auto-controls"><button type="submit">{{if or alone $.Alone}}Turn payments on{{else}}Ask to turn payments on{{end}}</button></div>
 </form>{{end}}
 </section>{{end}}
 {{end}}
@@ -107,4 +109,5 @@
 </section>{{end}}
 {{if and .Here (not alone)}}<p class="hint">On the machine: <code>quilzo pay</code>, <code>pay enable stripe --ship-to GB</code>, <code>pay sync</code>, <code>pay voucher</code>, <code>pay orders</code>, <code>pay disable</code>, and <code>quilzo secret set stripe &lt; key.txt</code>.</p>{{end}}
 {{end}}
+{{with .Card}}{{template "answers-waits" .}}{{end}}
 {{template "foot" .}}

@@ -61,6 +61,11 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Desk != nil {
+		s.deskMessages(w, r, p, set)
+		return
+	}
+
 	selected := r.URL.Query().Get("f")
 	if selected == "" && len(set.Forms) > 0 {
 		selected = set.Names()[0]
@@ -410,7 +415,10 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 		"form": f.Name, "state": state})
 	said := f.Name + " is now " + state
 	if s.Desk != nil {
-		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages here now."}[state]
+		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages with it now."}[state]
+		if s.answersOnline() {
+			said = map[string]string{"open": "It takes messages again", "closed": "It takes no more messages"}[state] + ", once you have sent your web app again under Put it online."
+		}
 	}
 	s.formRedirect(w, r, said, "")
 }
@@ -424,6 +432,10 @@ func (s *Server) handleSubmissionDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if s.Desk != nil && r.FormValue("junk") == "all" {
+		s.deleteJunk(w, r, p)
+		return
+	}
 	f, id := r.FormValue("form"), r.FormValue("id")
 	if err := s.Forms.Store.Delete(f, id); err != nil {
 		s.formRedirect(w, r, "", err.Error())
@@ -433,7 +445,11 @@ func (s *Server) handleSubmissionDelete(w http.ResponseWriter, r *http.Request) 
 	// retention period must not be where the deleted data survives.
 	s.auditPub(p, "submission.delete", "/"+f,
 		map[string]string{"submission": id})
-	s.formRedirect(w, r, s.says("deleted", "Deleted."), "")
+	said := "deleted"
+	if s.Desk != nil {
+		said = s.alsoThere(p, "Deleted.", thereToo)
+	}
+	s.formRedirect(w, r, said, "")
 }
 
 // handleFormPurge removes everything a form gathered.
@@ -458,7 +474,11 @@ func (s *Server) handleFormPurge(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "form.purge", "/"+name,
 		map[string]string{"removed": strconv.Itoa(n)})
-	s.formRedirect(w, r, s.says("removed "+countOf(n, "submission", "submissions"), "Every message is deleted."), "")
+	said := "removed " + countOf(n, "submission", "submissions")
+	if s.Desk != nil {
+		said = s.alsoThere(p, "Every message of it is deleted.", "Online the locked copies go with the next look.")
+	}
+	s.formRedirect(w, r, said, "")
 }
 
 // handleFormExport writes submissions as CSV.
@@ -610,7 +630,10 @@ func (s *Server) formWriter(w http.ResponseWriter, r *http.Request,
 
 func (s *Server) formRedirect(w http.ResponseWriter, r *http.Request, msg, errMsg string) {
 	u := "/forms"
-	if f := r.FormValue("form"); f != "" {
+	if s.Desk != nil {
+		// Back to the page of the list, and the search, they pressed it in.
+		u = backWithin(r.FormValue("back"), u)
+	} else if f := r.FormValue("form"); f != "" {
 		u += "?f=" + url.QueryEscape(f)
 	}
 	sep := "?"

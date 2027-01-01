@@ -622,7 +622,7 @@ input[type=file] { min-height: 32px; }
    here as everywhere else, so the alignment is the baseline of the row. */
 form.inline {
   display: inline-flex; flex-wrap: wrap; align-items: flex-end;
-  gap: 0.5rem 0.75rem; margin: 0 0 1rem;
+  gap: 0.5rem 0.75rem; margin: 0 0 1rem; max-width: 100%;
 }
 form.inline label { margin-bottom: 0.2rem; }
 form.start-here { margin-top: 1rem; }
@@ -1870,6 +1870,7 @@ table.queue td:nth-child(5), table.queue td:nth-child(6) {
   border-bottom: 1px solid var(--outline-variant); }
 .chart rect { fill: var(--primary); }
 .chart rect:hover { fill: var(--on-surface); }
+.chart-ends { max-width: none; display: flex; justify-content: space-between; margin: .25rem 0 0; font: var(--label-md); color: var(--on-surface-variant); }
 .chart figcaption { font: var(--label-md); color: var(--on-surface-variant); margin-top: .3rem; }
 
 /* -- the menu, as a popover on a narrow screen --------------------------------
@@ -2326,7 +2327,7 @@ th[scope="row"] { font-weight: 500; }
 .wf-icon .icon { width: 18px; height: 18px; }
 
 /* Icons inside text controls: paging, the account menu. */
-.paging a, .paging .paging-off { display: inline-flex; align-items: center; gap: 4px; }
+.paging a, .paging .paging-off { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .paging .icon { width: 20px; height: 20px; }
 
 /* == Material 3 Expressive, to the specification =========================
@@ -2916,6 +2917,7 @@ details.media-path input { width: 100%; min-width: 22rem; margin-top: 4px;
 .emptystate { padding: 20px 24px; border-radius: var(--shape-lg);
   background: var(--surface-container-low); max-width: 62ch; }
 .emptystate p { margin: 0 0 4px; }
+.emptystate .actions { margin-top: 1rem; }
 /* Pages to pick from, as a row of outlined chips. */
 ul.pagepick { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 16px 0; }
 ul.pagepick a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
@@ -3960,8 +3962,19 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 
 /* Put it online: what is asked for seldom, each wide enough for a thumb. */
 .pages-more > summary { padding-block: 12px; margin-block: 0; }
+.pages-more[open] { padding-bottom: 1rem; }
+.pages-more > .param-form > label { margin-top: .75rem; }
+.pages-more > form { margin-bottom: 1rem; }
+.pages-more > form + form { margin-top: 1.5rem; }
+/* What is so, and the button that changes it, which starts where the words do
+   when it goes to a line of its own. */
+.pages-so { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; max-width: none; }
+.pages-so > .btn-text { margin-inline-start: -12px; }
+/* A link to what is inside one opens it: its name stays above what the link
+   goes to. */
+details > [id] { scroll-margin-top: 6rem; }
 .pages-which { border: 0; padding: 0; margin: 0 0 1rem; }
-.pages-which legend { font-weight: 500; }
+.pages-which legend { padding: 0; font-weight: 500; }
 .pages-which label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 400; }
 .pages-which input { margin: 0; }
 
@@ -3986,7 +3999,7 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 .desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .desk-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
 .desk-messages dl { margin: 0 0 1rem; }
-.desk-messages dt { font-weight: 600; }
+.desk-messages dt { font-weight: 600; margin: 0; }
 .desk-messages dd { margin: 0 0 .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desk-setting { padding: .5rem 0 1rem; border-top: 1px solid var(--outline-variant); }
 .desk-setting label { display: block; font-weight: 600; }
@@ -3994,3 +4007,54 @@ button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-
 .desk-changes { padding-left: 1.25rem; }
 .desk-fill { min-height: 3.5rem; field-sizing: content; }
 .desk-publish .actions { position: sticky; bottom: 0; z-index: 1; margin: 1rem 0 0; padding: .75rem 0; background: var(--surface); }
+
+/* What people send to one person's web app (answers.go): the card that says
+   when it was looked, and the lists of what came. Each row breaks where it has
+   to, so that a very long word and letters twice as large still fit. */
+.looked-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
+.looked-now > div { flex: 1 1 16rem; min-width: 0; font-size: 1.0625rem; }
+.looked-now form { margin: 0; }
+.looked .notice { margin-block: .75rem; }
+.looked .pages-which { margin: 0; }
+.looked-now progress { flex: 0 1 12rem; }
+.chips-large a { min-height: 44px; padding-inline: 1rem; font-size: 1rem; }
+.desk-messages .card, .booked .card { margin: 0; }
+.desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 760px) {
+  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; }
+}
+.desk-messages .message-new { border-left: 4px solid var(--primary); }
+.booked { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
+.booked, .desk-messages { grid-template-columns: minmax(0, 1fr); }
+.booked-day { margin: 1.25rem 0 .5rem; }
+.booked-one { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.booked-what { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.booked-what p { margin: 0 0 .25rem; }
+.booked-what a { margin-inline-end: .75rem; }
+.booked-time { flex: 0 0 auto; min-width: 5rem; margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.booked-words { white-space: pre-line; }
+.booked .gone { background: var(--surface-container-low); border-style: dashed; }
+.booked .gone .booked-time { font-weight: 400; text-decoration: line-through; }
+.desk-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.desk-buttons form, .desk-messages .actions form { margin: 0; }
+.desk-buttons details { flex: 1 1 100%; min-width: 0; }
+.desk-buttons summary, .desk-messages summary { min-height: 44px; padding-block: 10px; margin-block: 0; }
+.desk-buttons button.btn-text { margin-inline-start: -12px; }
+/* What somebody has to do something about, before the list. */
+.urgent { border-left: 4px solid var(--warning); }
+.urgent.worst { border-left-color: var(--error); }
+.urgent.card > .plain-list > li { justify-content: space-between; }
+.urgent .plain-list > li > * { min-width: 0; overflow-wrap: anywhere; }
+.urgent .plain-list label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; }
+.urgent .plain-list input { flex: none; margin: 0; }
+.urgent .plain-list label > span { min-width: 0; }
+.visit-lists { display: grid; gap: 0 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.visit-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.visit-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--outline-variant); }
+.visit-list li span { min-width: 0; overflow-wrap: anywhere; }
+.visit-list li strong { font-variant-numeric: tabular-nums; }
+.build-write { border: 0; margin: 1.25rem 0; padding: 0; }
+.build-write legend { padding: 0; font-weight: 600; }
+.build-write label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .75rem; padding: .6rem 0; font-weight: 500; }
+.build-write input { margin: 0; }
+.build-write .hint { grid-column: 2; font-weight: 400; }

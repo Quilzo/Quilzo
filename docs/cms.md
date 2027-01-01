@@ -17,7 +17,7 @@ Two things follow, and are said once here:
 - **A server of your own is not the normal way any more.** This reference says how
   to run the admin and the site as services, with a proxy, a container or on
   Cloudflare. The engine can do that and the program does not offer it. No container
-  is published. The normal way online is [finished pages](#put-it-online).
+  is published. The normal way online is [finished pages and a letterbox](#put-it-online).
 - **"Your site", "the admin" and "your team" are the engine's own words** for what it
   runs. In the program there is one person and no sign-in.
 
@@ -29,8 +29,8 @@ Two things follow, and are said once here:
 - [Bring things in, and take them out](#bring-things-in-and-take-them-out)
 - [Scripts your people write](#scripts-your-people-write)
 - [Jobs and agents](#jobs-and-agents): work that is done without you
-- [Put it online](#put-it-online): finished pages in your own Cloudflare account,
-  and a copy of everything to keep
+- [Put it online](#put-it-online): finished pages and a letterbox in your own
+  Cloudflare account, and a copy of everything to keep
 - [Connections and models](#connections-and-models): the services and the model
   you use
 - [Work together and publish](#work-together-and-publish): drafts, reviews,
@@ -4046,11 +4046,11 @@ the Meetings screen, on the agent interface as `meeting_list`,
 
 ## Put it online
 
-What goes online is **finished pages**: files, and nothing that runs. They go to the
-person's own Cloudflare account, as static assets, and the free plan is enough. The
-engine stays on the computer, and that computer can be switched off. The
-[guide](manual.md#connect-cloudflare) says how a person does it. This is what happens
-under it.
+What goes online is **finished pages**, which are files, and a **letterbox**, which is one
+small program with one database. Both are in the person's own Cloudflare account, and the
+free plan is enough. The engine stays on the computer, and that computer can be switched
+off. The [guide](manual.md#connect-cloudflare) says how a person does it. This is what
+happens under it.
 
 **What is made.** The published version is written out as files: pages, the lists and
 calendars and the search that belong to them, style sheets, and the pictures a page
@@ -4062,9 +4062,17 @@ reads it once more.
 - **It shows** personal details, names of folders on the computer, links to addresses that
   only this computer has, links that lead nowhere, and files other than pictures, which go
   as they are.
-- **It leaves out** what needs something to answer it: forms, bookings, comments, the
-  newsletter's sign-up, the question box, accounts and pages for members. A page gets a
-  way to be in touch instead, when the store holds one.
+- **It leaves out** what does not work there yet: comments, the newsletter's sign-up, files
+  sent with a form, deposits, accounts, pages for members and a chatbot that asks a model. A
+  page gets a way to be in touch instead, when the store holds one.
+
+**What answers there.** The letterbox takes the forms, decides who gets a time, keeps the
+calendar that a phone follows, and counts visits. What somebody writes is locked in their
+browser to a key on the computer (`internal/letterbox`), so the letterbox keeps what it
+cannot read. It does read when something was sent and by which form, and when somebody
+booked and for what. It holds no key that opens anything: only the public halves of two, one
+to lock with and one to check by that an order comes from the computer. The computer fetches: it
+asks the letterbox with a signed order, and the letterbox never asks the computer.
 
 **How it goes.** `internal/cloudput` asks Cloudflare which files it does not have yet and
 sends those. The free plan takes up to 20,000 files, of up to 25 MB each. What it puts there
@@ -6886,7 +6894,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
-| put the finished pages in your own Cloudflare account | Put it online | - |
+| put the finished pages in your own Cloudflare account | Put it online | `quilzo online` |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |

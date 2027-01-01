@@ -1,0 +1,40 @@
+{{template "head" .}}
+<h1>Visitors</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{template "answers-card" .Card}}
+<nav class="chips chips-large" aria-label="How far back">
+  {{$days := .Days}}{{range .Spans}}<a href="/analytics?days={{.}}"{{if eq . $days}} class="on" aria-current="true"{{end}}>The last {{.}} days</a>{{end}}
+</nav>
+<div data-fresh id="counts">
+{{if .Stopped}}<p class="notice warn">{{with .StoppedAt}}Counting stopped {{.}} for today.{{else}}Counting stopped for today.{{end}} So much was sent that the letterbox keeps what is left of the free day for messages and bookings.</p>{{end}}
+<dl class="stats-row">
+  {{if .Counted}}<div><dt>Pages opened</dt><dd>{{.Views}}</dd></div>
+  <div><dt>Visits</dt><dd>{{.Visits}}</dd></div>{{end}}
+  <div><dt>Messages</dt><dd>{{.Messages}}</dd></div>
+  <div><dt>Bookings</dt><dd>{{.Bookings}}</dd></div>
+</dl>
+{{if not .Counted}}<section class="emptystate"><h2>No visits are counted yet</h2>
+<p>{{if .Card.On}}They come with the next look that reaches your letterbox.{{else}}They are counted where your web app is online, and come here with each look.{{end}}</p></section>
+{{else}}
+{{if .Views}}<figure class="chart">
+  <svg viewBox="0 0 600 140" role="img" aria-labelledby="chart-cap" preserveAspectRatio="none">{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Label}}</title></rect>{{end}}</svg>
+  <p class="chart-ends" aria-hidden="true"><span>{{.From}}</span><span>{{.Until}}</span></p>
+  <figcaption id="chart-cap">Pages opened, day by day. The most on one day: {{.Peak}}.</figcaption>
+</figure>
+<details class="pages-more"><summary>The days in words<span class="chev">{{icon "expand_more"}}</span></summary>
+<div class="table-wrap"><table><thead><tr><th scope="col">Day</th><th scope="col">Pages opened</th><th scope="col">Visits</th></tr></thead>
+<tbody>{{range .ByDay}}<tr><th scope="row">{{.Day}}</th><td>{{.Views}}</td><td>{{.Visits}}</td></tr>{{end}}</tbody></table></div></details>
+{{else}}<p>No page was opened in these {{.Days}} days.</p>{{end}}
+<div class="visit-lists">
+{{with .Pages}}<section aria-labelledby="v-pages"><h2 id="v-pages">Which pages</h2>{{template "visit-list" .}}</section>{{end}}
+{{with .Places}}<section aria-labelledby="v-places"><h2 id="v-places">Which sites they came from</h2>{{template "visit-list" .}}<p class="hint">Somebody who typed the address, or came from an app, says no site.</p></section>{{end}}
+<section aria-labelledby="v-codes"><h2 id="v-codes">Which printed codes</h2>{{with .Codes}}{{template "visit-list" .}}{{else}}<p>You have no codes yet. Print one on a poster or a card, and see here how often somebody came by it.</p>{{end}}
+<p class="actions"><a class="btn tonal" href="/links">Codes to print</a></p></section>
+</div>{{end}}
+</div>
+<p class="hint">We count no person, only visits. Somebody who comes twice is two visits. Nobody gets a cookie, and a browser that asks not to be counted is not.</p>
+{{template "answers-waits" .Card}}
+{{template "foot" .}}
+
+{{define "visit-list"}}<ol class="visit-list">{{range .}}<li><span>{{.Name}}</span> <strong>{{.Count}}</strong></li>{{end}}</ol>{{end}}

@@ -3,8 +3,8 @@
 **This is not the normal way any more, and Quilzo's program does not offer it.**
 [Quilzo](../README.md) is a program for Windows, for one person on their own
 computer, and what they make goes online as
-[finished pages](../docs/cms.md#put-it-online), with nothing of Quilzo running
-anywhere. This directory is for whoever decides to run the engine under it on a
+[finished pages and a small letterbox](../docs/cms.md#put-it-online), and not
+with the engine. This directory is for whoever decides to run the engine under it on a
 server of their own all the same, and for people who work on the engine. No
 image is published; everything here is built from this checkout.
 

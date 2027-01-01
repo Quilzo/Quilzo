@@ -134,6 +134,13 @@ type Server struct {
 	liveMu  sync.Mutex
 	liveN   int
 	liveBy  map[string]int
+	// The look one person's screen waits for, and when they looked at what
+	// people sent (answers.go).
+	looks lookRun
+	satMu sync.Mutex
+	sat   map[string]Sitting
+	// What came by the forms, as it was last read (messages.go).
+	messages messagesRead
 	// trails is which templates draw their own breadcrumb (ownTrails).
 	trails map[string]bool
 
@@ -2109,6 +2116,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/design/font", s.handleDesignFont)
 	mux.HandleFunc("/online", s.handleOnline)
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
+	mux.HandleFunc("/answers/do", s.handleAnswersDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
 	mux.HandleFunc(restorePath, s.handleRestore)

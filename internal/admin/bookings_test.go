@@ -363,7 +363,7 @@ func TestABookingIsWrittenDownAndATimeBlockedHere(t *testing.T) {
 	sent := url.Values{"do": {"add"}, "service": {"wash"}, "date": {day}, "time": {"13:30"}, "name": {""}, "email": {"ann at home"}, "phone": {"next door's"}}
 	res := postForm(t, srv, "/bookings/act", token, sent.Encode())
 	page = res.Body.String()
-	for _, w := range []string{`id="add-name-error"`, `id="add-email-error"`, `value="next door&#39;s"`, `value="ann at home"`, `value="13:30"`, `value="wash" selected`, "<details open><summary>Add a booking"} {
+	for _, w := range []string{`id="add-name-error"`, `id="add-email-error"`, `value="next door&#39;s"`, `value="ann at home"`, `value="13:30"`, `value="wash" selected`, `<details class="pages-more" open><summary>Add a booking`} {
 		if res.Code != http.StatusUnprocessableEntity || !strings.Contains(page, w) {
 			t.Errorf("%d, without %q", res.Code, w)
 		}
