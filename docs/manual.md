@@ -257,8 +257,11 @@ pages.
 letters to people who wrote or booked, deposits, accounts for visitors, a chatbot that answers
 in words of its own, pages that differ from visitor to visitor, and scripts of other companies.
 
-What is online is a copy that is finished: it does not change by itself, and nothing on your
-computer can be reached through it.
+**Pages that go by the date,** such as a list of what is coming, are made again once a day, when
+Quilzo looks for messages, and go online by themselves. Nothing that you have not published goes
+with them. While this computer is off, people see what was made last.
+
+What is online is a finished copy. Nothing on your computer can be reached through it.
 
 ## Put an earlier one back
 
@@ -270,8 +273,8 @@ yet, the links people have to see or cancel theirs do not open there, and the li
 before you press.
 
 What is on your computer does not change by that. Mend it there, publish it, and press **Send
-the changes**. After going back, nothing goes online by itself any more until you say so:
-press **Send it by itself** for that.
+the changes**. After going back, what you publish waits here until you send it. To have it go by
+itself again, press **Send it by itself**.
 
 ## Take it down
 

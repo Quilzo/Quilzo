@@ -110,7 +110,7 @@ func (b *Book) takeMonth(path string, those []Elsewhere) (added, changed int, er
 			month = append(month, x.Busy)
 			added++
 		case month[i].Live() && !x.Live():
-			month[i].Cancelled, month[i].By = x.Cancelled, x.By
+			month[i].Cancelled, month[i].By, month[i].Came = x.Cancelled, x.By, x.Came
 			changed++
 		}
 	}

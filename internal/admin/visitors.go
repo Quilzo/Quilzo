@@ -132,19 +132,18 @@ func (s *Server) codesUsed(list []analytics.Day) []visitLine {
 	return out
 }
 
-// printed is where a code to print leads, which is the web app's address online
-// and never the one it has on this computer.
-func (s *Server) printed(name string) string {
-	at := s.onlineAt()
-	if at == "" {
+// printed is where a code to print leads, which is site, the web app's address
+// online, and never the one it has on this computer. It is "" without one.
+func printed(site, name string) string {
+	if site == "" {
 		return ""
 	}
-	return strings.TrimRight(at, "/") + golink.Path + name
+	return strings.TrimRight(site, "/") + golink.Path + name
 }
 
 // printedCode draws it.
 func (s *Server) printedCode(l golink.Link, as string) ([]byte, error) {
-	at := s.printed(l.Name)
+	at := printed(s.pagesNow().Site, l.Name)
 	if at == "" {
 		return nil, golink.ErrNone
 	}
@@ -163,7 +162,8 @@ func (s *Server) printedCode(l golink.Link, as string) ([]byte, error) {
 // answers whether anything was counted there.
 func (s *Server) linksOnline(now *LinksNow) bool {
 	now.Missing = ""
-	if s.onlineAt() == "" {
+	site := s.pagesNow().Site
+	if site == "" {
 		now.Missing = "A code to print needs the address your web app has online. Put it online first."
 	}
 	list, known, _ := s.visitsIn(linksDays)
@@ -173,7 +173,7 @@ func (s *Server) linksOnline(now *LinksNow) bool {
 		for _, d := range list {
 			l.Came += d.Links[l.Name]
 		}
-		if l.Address = s.printed(l.Name); l.Address == "" {
+		if l.Address = printed(site, l.Name); l.Address == "" {
 			l.Address = golink.Path + l.Name
 		}
 	}
