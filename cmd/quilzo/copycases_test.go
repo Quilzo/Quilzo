@@ -26,6 +26,18 @@ var copysKey = regexp.MustCompile(`id="c-key"[^>]* value="([^"]+)"`)
 // with what came of it.
 func (r *oneDeskRun) sendsFile(path string, fields url.Values, field string, files map[string][]byte) (int, string, string) {
 	r.t.Helper()
+	return r.sending(path, fields, field, files, nil)
+}
+
+// sendsFileAs is that from the page somebody is changing, which is answered
+// in a few words and not with a screen.
+func (r *oneDeskRun) sendsFileAs(path string, fields url.Values, field string, files map[string][]byte) (int, string, string) {
+	r.t.Helper()
+	return r.sending(path, fields, field, files, http.Header{"X-Quilzo-Change": {"1"}})
+}
+
+func (r *oneDeskRun) sending(path string, fields url.Values, field string, files map[string][]byte, more http.Header) (int, string, string) {
+	r.t.Helper()
 	var body bytes.Buffer
 	m := multipart.NewWriter(&body)
 	for name := range fields {
@@ -45,6 +57,9 @@ func (r *oneDeskRun) sendsFile(path string, fields url.Values, field string, fil
 	req.Header.Set("Content-Type", m.FormDataContentType())
 	req.Header.Set("Origin", r.origin)
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	for name := range more {
+		req.Header.Set(name, more.Get(name))
+	}
 	res, err := r.client.Do(req)
 	if err != nil {
 		r.t.Fatal(err)
