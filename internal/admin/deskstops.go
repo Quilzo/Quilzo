@@ -23,7 +23,9 @@ import (
 // stop is one of them: what is wrong, what to do, and where.
 type stop struct {
 	Title, Then string
-	On          []stopOn
+	// Why are whole sentences, each one more of what is wrong.
+	Why []string
+	On  []stopOn
 	// Help is what the check itself says, for somebody who helps.
 	Help string
 }
@@ -89,6 +91,9 @@ func (s *Server) stopsFor(draft string, stale map[string]string, broken []string
 			Then: "Take away what you changed last, or ask somebody to look at it.", Help: refused.Error()}
 	}
 	out := &stop{Title: w.title, Then: w.then}
+	if refused.Check.Name == "navigation" {
+		out.Why = broken // which words of which menu
+	}
 	for _, f := range refused.Findings {
 		on := stopOn{Mend: w.mend, At: w.lead}
 		switch {

@@ -43,11 +43,13 @@ func TestEveryMCPOperationDeclaresACheckableRole(t *testing.T) {
 	}
 	// Reads that are an author's on purpose: what visitors wrote, which a
 	// reader does not read anywhere else either.
-	visitorsWords := map[string]string{
+	authorsReads := map[string]string{
 		"list_chatbot_gaps": "visitors' unanswered questions, masked, an author's as the Inbox is",
 		"what_next":         "what visitors looked for and who waits for an answer, an author's as Today's suggestion is",
 		"letters_read":      "what customers are sent, an author's as the Letters screen is",
 		"form_answers":      "what people sent through a form, an author's as the Forms screen is, and only in a job's run",
+		"answers_count":     "how many people wrote and booked, an author's as the Forms screen is",
+		"online_look":       "the finished pages made whole and what is wrong with them, an author's as the screen it is from is",
 	}
 	for _, op := range ops {
 		action, err := actionForRole(op.NeedsRole)
@@ -63,7 +65,7 @@ func TestEveryMCPOperationDeclaresACheckableRole(t *testing.T) {
 		if op.Writes && action == auth.ActView {
 			t.Errorf("%s changes content and is gated on %s", op.Name, action)
 		}
-		if _, ok := visitorsWords[op.Name]; ok && action == auth.ActEditDraft {
+		if _, ok := authorsReads[op.Name]; ok && action == auth.ActEditDraft {
 			continue
 		}
 		if !op.Writes && (action == auth.ActEditDraft || action == auth.ActPublish) {

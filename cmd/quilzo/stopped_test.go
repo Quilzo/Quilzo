@@ -56,7 +56,7 @@ func TestWhatKeepsItFromBeingPublishedIsSaidAndMended(t *testing.T) {
 			t.Fatal(err)
 		}
 		m, _ := set.Get("main")
-		if m.Items = append(m.Items, menu.Item{ID: "x", Label: "Old", Kind: menu.Page, Target: target}); target == "" {
+		if m.Items = append(m.Items, menu.Item{ID: "x", Label: "Our offers", Kind: menu.Page, Target: target}); target == "" {
 			m.Items = m.Items[:len(m.Items)-2]
 		}
 		if err := saveMenus(root, set); err != nil {
@@ -81,7 +81,7 @@ func TestWhatKeepsItFromBeingPublishedIsSaidAndMended(t *testing.T) {
 		{"a part of no kind", func() { change("about", "sections", []any{map[string]any{"gallry": map[string]any{"title": "x"}}}) },
 			"A part of a page cannot be shown.", "/change?page=about", func() { change("about", "sections", nil) }},
 		{"its last day is over", func() { change("about", "expires", "2026-01-01") }, "because its last day is over", "/", func() { change("about", "expires", nil) }},
-		{"the menu", func() { change("about", "intro", "Something new."); menus("gone") }, "The menu leads to a page that is not there.", "/structure",
+		{"the menu", func() { change("about", "intro", "Something new."); menus("gone") }, "“Our offers” opens “Gone”, which is not there.", "/structure",
 			func() { r.press("/structure/menu/item/remove", url.Values{"menu": {"main"}, "id": {"x"}}) }},
 	} {
 		live := s.GetRef(site.RefLive)
