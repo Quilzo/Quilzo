@@ -65,9 +65,14 @@ func cmdBoard(root string, args []string) error {
 		return recordE(root, caller.auditRecord(action, "/", audit.Success,
 			map[string]string{"board": id}))
 	}
-	posts, err := openPosts(root)
-	if err != nil {
-		return err
+	// Opening the posts makes their folder, and what is asked about the boards
+	// alone, the help of board add for one, makes nothing.
+	var posts *board.Store
+	var err error
+	if args[0] != "list" && args[0] != "add" {
+		if posts, err = openPosts(root); err != nil {
+			return err
+		}
 	}
 	switch args[0] {
 	case "list":

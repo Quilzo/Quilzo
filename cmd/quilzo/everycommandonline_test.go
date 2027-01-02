@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 )
 
@@ -57,6 +58,11 @@ func TestTheCommandsOfAWebAppThatIsOnline(t *testing.T) {
 	k, err := loadPages(s.root())
 	if err != nil {
 		t.Fatal(err)
+	}
+	// What counts visitors and makes links looks where people visit it, and not
+	// on this computer.
+	if at, counted := visitedAt(s.root()); !strings.HasPrefix(at, "https://my-shop.") || counted != analytics.Online(analyticsDir(s.root())) {
+		t.Errorf("visitors come to %q and are counted in %q", at, counted)
 	}
 	was := cloudKeyFile
 	t.Cleanup(func() { cloudKeyFile = was })

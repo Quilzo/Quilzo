@@ -77,15 +77,16 @@ func desktopStatus(root string) error {
 // doing nothing is the honest demonstration, and the only one this
 // offers.
 func desktopConsent(root string) error {
-	if runtime.GOOS != "linux" {
-		return notHere("working on a desktop")
-	}
 	caller := resolveCaller(root, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	w.Human("  %sasking the desktop's portal for the keyboard and the pointer…%s\n", dim, reset)
-	w.Human("  the dialog is the desktop's own; nothing happens until it is answered\n")
-	d, err := portal.Consent(ctx)
+	var d *portal.Desktop
+	err := notHere("working on a desktop")
+	if runtime.GOOS == "linux" {
+		w.Human("  %sasking the desktop's portal for the keyboard and the pointer…%s\n", dim, reset)
+		w.Human("  the dialog is the desktop's own; nothing happens until it is answered\n")
+		d, err = portal.Consent(ctx)
+	}
 	outcome, detail := audit.Success, map[string]string{"asked": "keyboard,pointer"}
 	switch {
 	case err != nil:

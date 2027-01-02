@@ -829,6 +829,7 @@ $ business set "name=राम्रो कागज" kind=shop reach=online
 
 $ business check
 > 0 key
+~ done\s+It is online, at its own https address
 
 $ business off
 + business set name="Fine Paper" kind=shop reach=online phone="0123 456789"

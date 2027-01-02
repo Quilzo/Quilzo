@@ -153,7 +153,14 @@ func TestWarmingACellIsAnAdministrators(t *testing.T) {
 		t.Fatalf("a refused warm asked the cell %v", asked())
 	}
 	flagToken = token["dana"]
-	if err := cmdCell(root, []string{"warm", "--socket", socket}); err != nil {
+	err := cmdCell(root, []string{"warm", "--socket", socket})
+	if runtime.GOOS != "linux" {
+		if err == nil || !strings.Contains(err.Error(), "works on Linux only") || exitCode(err) != 5 {
+			t.Errorf("where there is no cell it says %v", err)
+		}
+		return
+	}
+	if err != nil {
 		t.Errorf("an administrator could not warm a cell: %v", err)
 	}
 }
