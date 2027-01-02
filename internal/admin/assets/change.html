@@ -182,7 +182,7 @@
   {{if $f.Blank}}<p class="hint">Only you know this: {{$f.Blank}}.</p>{{end}}
   {{range $f.Asks}}<p class="hint">Only you know this: write it over “[[{{.}}]]”.</p>{{end}}
   {{if $f.Wrong}}<p class="hint bad" id="{{$f.ID}}-w">{{$f.Wrong}}</p>{{end}}
-  {{if $f.Changed}}<p class="hint bad" id="{{$f.ID}}-t">Somebody changed this while you had it open. {{if $f.Theirs}}The page says now: “<bdi>{{$f.Theirs}}</bdi>”.{{else}}The page has nothing here now.{{end}} Save keeps what is in this box.</p>{{end}}
+  {{if $f.Changed}}<p class="hint bad" id="{{$f.ID}}-t">This was changed somewhere else while you had it open. {{if $f.Theirs}}The page says now: “<bdi>{{$f.Theirs}}</bdi>”.{{else}}The page has nothing here now.{{end}} Save keeps what is in this box.</p>{{end}}
 </div>{{end}}
 
 {{define "changeadd"}}<details class="change-add"><summary>Add something {{.Where}}<span class="chev">{{icon "expand_more"}}</span></summary>

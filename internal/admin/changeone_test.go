@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +256,12 @@ func TestTheSameWordsElsewhereAreOffered(t *testing.T) {
 	if a := b.did(cell); a.Also != nil {
 		t.Errorf("Saturday is to be changed with Monday: %+v", a.Also)
 	}
+	// The same words on the page that is looked at are on "this page".
+	twice := url.Values{"do": {"copy"}, "path": {"sections.1"}, "whole": {"1"}}
+	b.did(twice)
+	if a := b.did(say("sections.1.split.title", "Visit the shop")); a.Also == nil || !slices.Equal(a.Also.On, []string{"this page"}) {
+		t.Errorf("the words stand on this page too, and it was said that %+v", a.Also)
+	}
 	team, token := changeSite(t)
 	if _, a := touch(t, team, token, say("sections.0.features.title", "About")); a.Also != nil || a.Error != "" {
 		t.Error("a team is offered to change pages others are at")
@@ -462,5 +469,28 @@ func TestThePageIsTheScreenForOnePerson(t *testing.T) {
 	bakeryPages(t, team)
 	if html := get(t, team, "/change?page=index", token).Body.String(); !strings.Contains(html, "change-second") || strings.Contains(html, "change-alone") {
 		t.Error("the screen of a team is the one of one person")
+	}
+}
+
+// One person with the page open in two windows is not told of somebody else.
+func TestTwoWindowsOfOnePersonAreNotTwoPeople(t *testing.T) {
+	srv, b := bakery(t)
+	drawn := srv.Store.GetRef(site.RefDraft)
+	in := func(window url.Values) url.Values {
+		window.Set("drawn", drawn)
+		window.Set("base", drawn)
+		window.Set("was", "Come and see us")
+		return window
+	}
+	b.did(in(say("sections.1.split.title", "Visit us")))
+	a := b.press(in(say("sections.1.split.title", "Find us")))
+	if a.Clash != "changed" || a.Theirs != "Visit us" || a.Kept != "Find us" {
+		t.Fatalf("the second window was answered %+v", a)
+	}
+	if !strings.Contains(a.Error, "another window") || strings.Contains(strings.ToLower(a.Error), "somebody") {
+		t.Errorf("one person is told %q", a.Error)
+	}
+	if got := valueAt(t, srv, "index", "sections.1.split.title"); got != "Visit us" {
+		t.Errorf("the page says %q before anybody chose", got)
 	}
 }

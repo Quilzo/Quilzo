@@ -262,7 +262,7 @@ type also struct {
 // alsoSaid is what is offered after other words were written: to write them
 // where the old ones stand too. Words of a letter or two stand in many places
 // and mean something else in each.
-func (s *Server) alsoSaid(p principal, pages map[string]any, was, now string) *also {
+func (s *Server) alsoSaid(p principal, here string, pages map[string]any, was, now string) *also {
 	if s.Desk == nil || utf8.RuneCountInString(was) < 4 || now == "" || was == now || len(section.Unfilled(was)) > 0 {
 		return nil
 	}
@@ -270,7 +270,11 @@ func (s *Server) alsoSaid(p principal, pages map[string]any, was, now string) *a
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		if n := len(whereSaid(pages[name], was)); n > 0 && s.mayEdit(p, name, pages[name]) == "" {
 			out.N += n
-			out.On = append(out.On, pageInWords(s, name))
+			called := pageInWords(s, name)
+			if name == here {
+				called = "this page"
+			}
+			out.On = append(out.On, called)
 		}
 	}
 	if out.N == 0 {
@@ -307,6 +311,19 @@ func (s *Server) writeAlike(p principal, pages map[string]any, was, now string, 
 	out.Say, out.Redraw = "It says so everywhere now.", true
 	out.called = calledChange("title", was, now) + " everywhere"
 	return changes, out, nil
+}
+
+// inTwoWindows is what one person is told who changed a thing in two places at
+// once: there is nobody else it could have been.
+func inTwoWindows(err error, said string) string {
+	var clash clashed
+	switch {
+	case errors.As(err, &clash):
+		return "you changed this in another window too. Nothing is lost: choose which of the two stays"
+	case errors.Is(err, errChangedMeanwhile):
+		return "you changed this in another window too, and that was kept. Look at the page as it is now, and change it again if you still want to"
+	}
+	return said
 }
 
 // ---- What a part, a card and a box are called ------------------------------
