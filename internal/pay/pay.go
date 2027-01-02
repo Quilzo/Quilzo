@@ -49,6 +49,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/ucp"
 )
@@ -98,24 +99,63 @@ func (o Offer) Display() string { return spend.Display(o.Amount, o.Currency, o.I
 // disagree about a price. A row that is not for sale is no offer: no price,
 // a price of nothing, or a product its availability says cannot be bought.
 func OfferOf(row map[string]any) (Offer, bool) {
+	o, why := offerOf(row)
+	return o, why == ""
+}
+
+// WhyNot is why a row is not for sale, in words that follow what it is
+// called, and "" for one that is.
+func WhyNot(row map[string]any) string {
+	_, why := offerOf(row)
+	return why
+}
+
+func offerOf(row map[string]any) (Offer, string) {
 	p, problem := ucp.FromRow(listing.Row(row), "")
 	if problem != "" || len(p.Variants) != 1 {
-		return Offer{}, false
+		return Offer{}, unpriced(row)
 	}
 	v := p.Variants[0]
-	if v.Price.Amount <= 0 || (v.Availability != nil && !v.Availability.Available) {
-		return Offer{}, false
+	if v.Price.Amount <= 0 {
+		return Offer{}, "its price is nothing"
+	}
+	if v.Availability != nil && !v.Availability.Available {
+		return Offer{}, "it is marked as sold out"
 	}
 	out := Offer{ID: p.ID, Title: p.Title, Amount: v.Price.Amount, Currency: v.Price.Currency}
 	if iv, _ := row["interval"].(string); iv != "" {
 		iv = strings.ToLower(strings.TrimSpace(iv))
 		if !slices.Contains(Intervals, iv) {
 			// A subscription charged on terms nobody can read is no offer.
-			return Offer{}, false
+			return Offer{}, fmt.Sprintf("it is paid every “%s”, and only every week, month or year can be sold", plaintext.Clip(iv, 30, "…"))
 		}
 		out.Interval = iv
 	}
-	return out, true
+	return out, ""
+}
+
+// unpriced is what is wrong with a row that is no product at all.
+func unpriced(row map[string]any) string {
+	text := func(k string) string {
+		s, _ := row[k].(string)
+		return strings.TrimSpace(s)
+	}
+	switch price := row["price"].(type) {
+	case nil:
+		if said := text(listing.PriceDisplay); said != "" {
+			return fmt.Sprintf("“%s” is not a price", plaintext.Clip(said, 40, "…"))
+		}
+		return "it has no price"
+	case string:
+		return fmt.Sprintf("“%s” is not a price", plaintext.Clip(price, 40, "…"))
+	}
+	switch {
+	case text("name") == "" && text("title") == "":
+		return "it has no name"
+	case !spend.ValidCurrency(strings.ToUpper(text("currency"))):
+		return "nothing says which money its price is in, such as GBP"
+	}
+	return fmt.Sprintf("its price, %v, cannot be charged", row["price"])
 }
 
 // Link is a payment link at the provider, for one offer.
@@ -133,6 +173,13 @@ type Link struct {
 	// which a link is. Empty on a link made before modes were kept; see
 	// InMode.
 	Mode string `json:"mode,omitempty"`
+	// Charged is the amount the provider was given, where it counts a
+	// currency another way than the world does (charged). A link of such a
+	// currency without it was made before that was known, and sells at a
+	// hundredth or a hundred times its price.
+	Charged int64 `json:"charged,omitempty"`
+	// Codes says that its checkout has a box for a voucher code.
+	Codes bool `json:"codes,omitempty"`
 	// Retired is when it stopped selling; zero while it sells.
 	Retired time.Time `json:"retired,omitempty"`
 }
@@ -175,11 +222,28 @@ func (b *Book) Live(o Offer) (Link, bool) {
 		return Link{}, false
 	}
 	for _, l := range b.Links {
-		if l.Live() && l.Offer == o {
+		if l.Live() && l.Offer == o && l.right() {
 			return l, true
 		}
 	}
 	return Link{}, false
+}
+
+// SellsAny says that a link of this book, made in a mode, is among those a
+// key sees selling: the key is of the account the book was made in.
+func (b *Book) SellsAny(selling map[string]bool, mode string) bool {
+	for _, l := range b.Links {
+		if l.Live() && l.InMode() == mode && selling[l.Ref] {
+			return true
+		}
+	}
+	return false
+}
+
+// right says that a link charges what its offer says.
+func (l Link) right() bool {
+	n, err := charged(l.Amount, l.Currency)
+	return err == nil && (n == l.Amount || n == l.Charged)
 }
 
 // had is how many links the book holds for an offer, retired ones too.
@@ -225,7 +289,7 @@ func (b *Book) Plan(offers []Offer) (missing []Offer, retire []Link) {
 	}
 	if b != nil {
 		for _, l := range b.Links {
-			if l.Live() && !want[l.Offer] {
+			if l.Live() && (!want[l.Offer] || !l.right()) {
 				retire = append(retire, l)
 			}
 		}
@@ -353,6 +417,9 @@ type Order struct {
 	// what that link sold, when the book names it.
 	Link  string `json:"link,omitempty"`
 	Offer string `json:"offer,omitempty"`
+	// From is what the site sent with the buyer: the kind of place they came
+	// from, a word and nothing about them, or the booking it is a deposit on.
+	From string `json:"from,omitempty"`
 	// The buyer, and where it goes: the shop's to read, not this program's
 	// to keep.
 	Name  string `json:"name,omitempty"`
@@ -371,8 +438,20 @@ type Options struct {
 	// Done is what the checkout says once somebody has paid.
 	Done string `json:"done,omitempty"`
 
-	// had is how many links the book has held for the offer being made.
-	had int
+	// had is how many links the book has held for the offer being made, codes
+	// the voucher codes a buyer may have to type (WithCodes), and shown whether
+	// somebody can still see a link (WithShown).
+	had   int
+	codes []Voucher
+	shown func(ref string) bool
+}
+
+// WithShown has a link that nobody offers any more sell on for as long as
+// somebody can still see it: pages that are online as files show the price they
+// had when they were sent, and their button has to go somewhere.
+func (o Options) WithShown(shown func(ref string) bool) Options {
+	o.shown = shown
+	return o
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -408,6 +487,17 @@ type Provider interface {
 	// key it holds: active, in its account and in its mode.
 	Selling(ctx context.Context) (map[string]bool, error)
 	Orders(ctx context.Context, limit int) ([]Order, error)
+	// OrdersSince is every completed checkout since a time.
+	OrdersSince(ctx context.Context, since time.Time) ([]Order, error)
+	// PaidThrough is the completed checkouts of one link since a time.
+	PaidThrough(ctx context.Context, l Link, since time.Time) ([]Order, error)
+	// MakeVoucher makes a code, StopVoucher ends one, Used is how often one
+	// was, and TakeCodes gives a link's checkout the box to type one in, or
+	// takes it away (voucher.go).
+	MakeVoucher(ctx context.Context, v Voucher, had int) (Voucher, error)
+	StopVoucher(ctx context.Context, v Voucher) error
+	Used(ctx context.Context, v Voucher) (times int, active bool, err error)
+	TakeCodes(ctx context.Context, l Link, on bool) error
 }
 
 // Sync makes the book match what the catalogue offers: a link for every
@@ -454,6 +544,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		}
 	}
 	missing, stale := b.Plan(offers)
+	stale = slices.DeleteFunc(stale, func(l Link) bool { return opts.shown != nil && opts.shown(l.Ref) })
 	for _, o := range missing {
 		opts.had = b.had(o)
 		l, merr := p.Make(ctx, o, opts)
@@ -482,6 +573,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 		b.Retire(l.Ref, now)
 		retired = append(retired, l)
 	}
+	failed = append(failed, b.takeCodes(ctx, p, opts)...)
 	if len(failed) > 0 {
 		shown := failed
 		if len(shown) > 5 {

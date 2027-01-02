@@ -111,7 +111,7 @@ func TestProductStructuredDataCarriesOnlyWhatTheListingExposed(t *testing.T) {
 		"price": float64(4200), "currency": "GBP",
 		"availability": "low_stock", "material": "brass",
 	}
-	got := productLD(row, "Marginalia")
+	got := productLD(row, "Marginalia", "")
 	if got == "" {
 		t.Fatal("no structured data was emitted for a product with a name")
 	}
@@ -156,7 +156,7 @@ func TestProductStructuredDataStatesThePriceInTheCurrencysOwnUnit(t *testing.T) 
 		{12500, "KWD", []string{`"price":"12.500"`, `"priceCurrency":"KWD"`}},
 		{950, "eur", []string{`"price":"9.50"`, `"priceCurrency":"EUR"`}},
 	} {
-		got := productLD(listing.Row{"name": "Ink", "price": c.price, "currency": c.currency}, "Shop")
+		got := productLD(listing.Row{"name": "Ink", "price": c.price, "currency": c.currency}, "Shop", "")
 		for _, want := range c.want {
 			if !strings.Contains(got, want) {
 				t.Errorf("%v %s: the structured data lacks %s:\n  %s", c.price, c.currency, want, got)
@@ -186,7 +186,7 @@ func TestAnUnknownAvailabilityIsNotGuessedAsInStock(t *testing.T) {
 
 // A row with no name produces nothing rather than an empty Product.
 func TestAProductWithNoNameEmitsNoStructuredData(t *testing.T) {
-	if got := productLD(listing.Row{"price": float64(100)}, "Shop"); got != "" {
+	if got := productLD(listing.Row{"price": float64(100)}, "Shop", ""); got != "" {
 		t.Errorf("an unnamed product was described to crawlers: %s", got)
 	}
 }

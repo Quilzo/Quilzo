@@ -91,7 +91,7 @@ func Write(path string, data []byte, mode os.FileMode) error {
 
 // Remove deletes a file, and has the disk know it is gone.
 func Remove(path string) error {
-	if err := os.Remove(path); err != nil {
+	if err := remove(path); err != nil {
 		return err
 	}
 	flushDir(filepath.Dir(path))

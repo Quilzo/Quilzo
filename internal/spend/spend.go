@@ -158,6 +158,12 @@ func Decimals(currency string) int {
 	return 2
 }
 
+// Major is an amount as somebody types it, without its currency: 12.50.
+func Major(amount int64, currency string) string {
+	s, _, _ := strings.Cut(Format(amount, currency), " ")
+	return s
+}
+
 // ValidCurrency reports whether a currency is one ISO 4217 lists.
 func ValidCurrency(c string) bool { _, ok := currencies[c]; return ok }
 
@@ -197,6 +203,37 @@ func ParseAmount(s, currency string) (int64, error) {
 	}
 	return n.Int64(), nil
 }
+
+// ParseTyped is ParseAmount for what somebody types in a box: £10, 10 GBP,
+// 1,250.00 and 12,50. A sign that is another currency's is refused rather
+// than dropped: €10 is not ten pounds.
+func ParseTyped(s, currency string) (int64, error) {
+	t := strings.TrimSpace(s)
+	for _, code := range []string{currency, strings.ToLower(currency)} {
+		t = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(t, code), code))
+	}
+	if own := symbols[currency]; own != "" {
+		t = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(t, own), own))
+	}
+	for _, sign := range []string{"£", "€", "¥", "₹", "$"} {
+		if !strings.Contains(t, sign) {
+			continue
+		}
+		if own := symbols[currency]; own != "" && !strings.HasSuffix(own, sign) || own == "" && (sign == "€" || sign == "₹") {
+			return 0, fmt.Errorf("%s is not in %s; write the amount in %s, such as 12.50", strings.TrimSpace(s), currency, currency)
+		}
+		t = strings.TrimSpace(strings.Replace(t, sign, "", 1))
+	}
+	if whole, part, ok := strings.Cut(t, ","); ok && !strings.Contains(t, ".") && len(part) != 3 && !strings.Contains(part, ",") {
+		t = whole + "." + part
+	}
+	if reThousands.MatchString(t) {
+		t = strings.ReplaceAll(t, ",", "")
+	}
+	return ParseAmount(t, currency)
+}
+
+var reThousands = lazyre.New(`^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]{1,4})?$`)
 
 // AmountOf reads an amount from a tool's argument: a written amount, or a
 // number, in major units, or a whole number of minor units.

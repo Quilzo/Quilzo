@@ -683,11 +683,19 @@ type Submission struct {
 	// which is why it expires with everything else rather than living in a log
 	// that is never rotated.
 	Source string `json:"source,omitempty"`
+	// Came is when it was fetched from the letterbox of a web app that is
+	// online, from which its keeping counts, and Ver the form's version it
+	// was written on. Junk says why it is probably that.
+	Came int64  `json:"came,omitempty"`
+	Ver  string `json:"ver,omitempty"`
+	Junk string `json:"junk,omitempty"`
 	// Files are the files it carries, kept beside it (upload.go).
 	Files []FileRef `json:"files,omitempty"`
 	// Notes are what the site's jobs made of it, kept beside it and gone
 	// with it (note.go).
 	Notes []Note `json:"notes,omitempty"`
+	// Replies are what was answered, kept and gone the same way.
+	Replies []Reply `json:"replies,omitempty"`
 	// data are the files' bytes, from arrival until Put writes them.
 	data map[string][]byte
 }
@@ -823,7 +831,11 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 
 	// Only declared fields, checked against their kinds. There is no path here
 	// by which a name from the request becomes a key in anything.
+	//
+	// Every one of them is looked at, wrong or not, so that somebody is told
+	// of everything there is to put right at once (Refused).
 	var uploaded int64
+	refused := &Refused{}
 	for _, fl := range f.Fields {
 		// A field asked only on an answer is neither required nor kept
 		// when the answer was not given, whatever arrived for it.
@@ -834,16 +846,19 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 			u, sent := files[fl.Name]
 			if !sent || len(u.Data) == 0 {
 				if fl.Required {
-					return Submission{}, fmt.Errorf("%s is required", fl.Label)
+					refused.add(fl, fl.missing(), fmt.Errorf("%s is required", fl.Label))
 				}
 				continue
 			}
 			ref, err := CheckUpload(fl, u, now)
 			if err != nil {
-				return Submission{}, fmt.Errorf("%s %w", fl.Label, err)
+				refused.add(fl, notThatFile(err), fmt.Errorf("%s %w", fl.Label, err))
+				continue
 			}
 			if uploaded += ref.Size; uploaded > MaxUploadBytes {
-				return Submission{}, fmt.Errorf("the files are over %d MB together", MaxUploadBytes>>20)
+				err := fmt.Errorf("the files are over %d MB together", MaxUploadBytes>>20)
+				refused.add(fl, Sentence(err.Error())+" Choose a smaller one.", err)
+				break
 			}
 			if out.data == nil {
 				out.data = map[string][]byte{}
@@ -867,20 +882,25 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 		}
 		if raw == "" {
 			if fl.Required {
-				return Submission{}, fmt.Errorf("%s is required", fl.Label)
+				refused.add(fl, fl.missing(), fmt.Errorf("%s is required", fl.Label))
 			}
 			continue
 		}
 		if n := utf8.RuneCountInString(raw); n > MaxValue {
-			return Submission{}, fmt.Errorf(
+			refused.add(fl, tooLong(n), fmt.Errorf(
 				"%s is %d characters; the limit is %d",
-				fl.Label, n, MaxValue)
+				fl.Label, n, MaxValue))
+			continue
 		}
 		v, err := check(fl, raw)
 		if err != nil {
-			return Submission{}, fmt.Errorf("%s %w", fl.Label, err)
+			refused.add(fl, fl.wrong(raw), fmt.Errorf("%s %w", fl.Label, err))
+			continue
 		}
 		out.Values[fl.Name] = v
+	}
+	if len(refused.Problems) > 0 {
+		return Submission{}, refused
 	}
 	if human && len(key) > 0 && values[StampField] != "" {
 		out.ID = sameID(key, out, values[StampField])
@@ -1247,46 +1267,53 @@ func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 	n := 0
 	defer func() { st.erased(n) }()
 	for _, f := range forms.Forms {
-		subs, err := st.List(f.Name)
-		if err != nil {
-			return n, err
-		}
-		cutoff := now.Add(-f.Retention()).Unix()
-		for _, s := range subs {
-			if s.At >= cutoff {
-				continue
-			}
-			// A submission that is already gone is this function's own work,
-			// done by somebody else. Two servers sweep now, and a person can
-			// delete one from the forms screen while a sweep is walking the
-			// directory — reporting that as a failure would abandon the rest
-			// of the sweep over a file that reached the state it was headed
-			// for anyway.
-			if err := st.remove(f.Name, s.ID); err != nil {
-				if errors.Is(err, ErrNoSubmission) {
-					continue
-				}
-				return n, err
-			}
-			n++
-		}
-		// One that cannot be read is as old as its file.
-		read := make(map[string]bool, len(subs))
-		for _, s := range subs {
-			read[s.ID] = true
-		}
-		m, err := st.sweep(f.Name, func(id string) bool { return read[id] }, func(l left) bool {
-			if l.damaged {
-				return l.changed.Unix() < cutoff
-			}
-			return now.Sub(l.changed) > writing
-		})
-		n += m
+		gone, err := st.expire(f.Name, func(Submission) time.Duration { return f.Retention() }, now)
+		n += gone
 		if err != nil {
 			return n, err
 		}
 	}
 	return n, nil
+}
+
+// expire removes what one form has that was kept for as long as keep says.
+func (st *Store) expire(form string, keep func(Submission) time.Duration, now time.Time) (int, error) {
+	subs, err := st.List(form)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, s := range subs {
+		if s.Since() >= now.Add(-keep(s)).Unix() {
+			continue
+		}
+		// A submission that is already gone is this function's own work,
+		// done by somebody else. Two servers sweep now, and a person can
+		// delete one from the forms screen while a sweep is walking the
+		// directory — reporting that as a failure would abandon the rest
+		// of the sweep over a file that reached the state it was headed
+		// for anyway.
+		if err := st.remove(form, s.ID); err != nil {
+			if errors.Is(err, ErrNoSubmission) {
+				continue
+			}
+			return n, err
+		}
+		n++
+	}
+	// One that cannot be read is as old as its file.
+	read := make(map[string]bool, len(subs))
+	for _, s := range subs {
+		read[s.ID] = true
+	}
+	cutoff := now.Add(-keep(Submission{})).Unix()
+	m, err := st.sweep(form, func(id string) bool { return read[id] }, func(l left) bool {
+		if l.damaged {
+			return l.changed.Unix() < cutoff
+		}
+		return now.Sub(l.changed) > writing
+	})
+	return n + m, err
 }
 
 // Purge removes every submission for a form.

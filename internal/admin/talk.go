@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -112,6 +113,9 @@ type Assist struct {
 	running map[string]context.CancelFunc
 	people  map[string]int
 	waiting map[string]chan struct{}
+	// asking are the turns that wait for their person's yes or no, by the
+	// conversation, with whose they are.
+	asking map[string]string
 }
 
 // Tried is what trying a site found.
@@ -145,14 +149,18 @@ const (
 	// turnTimeout bounds a whole turn: the calls, the reading, the trying
 	// and any time spent waiting for the person.
 	turnTimeout = time.Hour
-	// maxTalking bounds the turns one person has under way at once.
-	maxTalking = 2
+	// maxTalking bounds the turns one person has under way at once, and
+	// maxAsking those with the ones that wait for that person.
+	maxTalking, maxAsking = 2, 8
 	// maxRounds bounds the times a model may ask to be shown more pages.
 	maxRounds = 2
 )
 
 // errManyTalking is a person with too much under way.
-var errManyTalking = errors.New("two of your conversations are being answered already; wait for one of them")
+var (
+	errManyTalking = errors.New("two of your conversations are being answered already; wait for one of them")
+	errManyAsking  = errors.New("eight of your conversations wait for you to say yes or no. Open one of them, and answer it first")
+)
 
 // begin takes a place for a turn.
 func (a *Assist) begin(person, id string, cancel context.CancelFunc) error {
@@ -164,8 +172,20 @@ func (a *Assist) begin(person, id string, cancel context.CancelFunc) error {
 	if _, busy := a.running[id]; busy {
 		return buildchat.ErrBusy
 	}
-	if a.people[person] >= maxTalking {
+	// One that waits for an answer keeps no model busy. Two that somebody had
+	// left unanswered kept them from asking anything else for an hour, and
+	// told them to wait.
+	asking := 0
+	for _, whose := range a.asking {
+		if whose == person {
+			asking++
+		}
+	}
+	switch {
+	case a.people[person]-asking >= maxTalking:
 		return errManyTalking
+	case a.people[person] >= maxAsking:
+		return errManyAsking
 	}
 	a.running[id] = cancel
 	a.people[person]++
@@ -183,9 +203,24 @@ func (a *Assist) end(person, id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.running, id)
+	delete(a.asking, id)
 	if a.people[person]--; a.people[person] <= 0 {
 		delete(a.people, person)
 	}
+}
+
+// asks says that a turn waits for its person, or does no more.
+func (a *Assist) asks(person, id string, waits bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !waits {
+		delete(a.asking, id)
+		return
+	}
+	if a.asking == nil {
+		a.asking = map[string]string{}
+	}
+	a.asking[id] = person
 }
 
 // stop asks a turn to stop, and reports whether there was one to ask.
@@ -197,6 +232,28 @@ func (a *Assist) stop(id string) bool {
 		cancel()
 	}
 	return ok
+}
+
+// StopAll asks every turn being answered to stop, and waits until each has
+// written down that it did, or for as long as it is given: the program is
+// ending, and a conversation left saying "answering" is answered by nobody.
+func (a *Assist) StopAll(within time.Duration) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	for _, cancel := range a.running {
+		cancel()
+	}
+	a.mu.Unlock()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		a.mu.Lock()
+		left := len(a.running)
+		a.mu.Unlock()
+		if left == 0 {
+			return
+		}
+	}
 }
 
 // changed is closed the next time a conversation changes, so that a page
@@ -268,7 +325,7 @@ func (s *Server) mayEdit(p principal, name string, body any) string {
 	if body == nil {
 		return ""
 	}
-	return s.fieldsLimit(p, auth.ActEditDraft, name, body)
+	return cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, name, body), s.hiddenReuse(p, name, body))
 }
 
 // startTurn answers a turn in the background. The page that asked is
@@ -470,6 +527,9 @@ func (r *turnRun) step(words string) {
 }
 
 func (r *turnRun) fail(err error) {
+	if r.s.Desk != nil {
+		err = errors.New(assistantSaid(err))
+	}
 	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(err.Error(), 1000, "…")
 }
 
@@ -690,6 +750,8 @@ func (r *turnRun) answered() {
 		r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
 	case r.t.Rule != nil:
 		r.t.Say = "I wrote that down as a rule. Read what holds it, and keep it if it is right."
+	case len(r.t.Plan) == 0 && len(r.refused) > 0:
+		r.t.Say = "I did not get that done."
 	case len(r.t.Plan) == 0:
 		r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
 	}
@@ -1477,6 +1539,11 @@ func (s *Server) swapMenus(from, to string) error {
 	return s.Structure.SaveMenus(set)
 }
 
+// canWrite is what somebody says of a web app that people should be able to
+// write to them in. The first screen asks it once (build.html), and a yes
+// stands in the conversation in these words, where they can read it.
+const canWrite = "People should be able to write to me there."
+
 // newSite has the site builder write a whole site from what was asked, for
 // the person to read and put in.
 func (r *turnRun) newSite(ctx context.Context) error {
@@ -1487,7 +1554,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}
+	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, ""), PagesOnly: r.s.Desk != nil, Writes: strings.Contains(asked, canWrite)}
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}
@@ -1509,6 +1576,9 @@ func (r *turnRun) newSite(ctx context.Context) error {
 		r.t.Say = "The model's answer could not be used, so this is a plain start and not yet what you asked for. Put it in and we make it yours from there, or ask again."
 	default:
 		r.t.Say = "Here is a first version. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
+	}
+	if brief.PagesOnly && !brief.Writes && o.Invalid == "" {
+		r.t.Say += " Nobody can write to you on it yet. If people should, say so, and it gets a form."
 	}
 	r.t.State, r.t.LeftOut = buildchat.Said, r.refused
 	return nil
@@ -1547,6 +1617,10 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		o.Invalid = err.Error()
 		return o
 	}
+	if s.Desk != nil && needsMore(pkg) {
+		o.Invalid = "it has something that does not work online yet, so nobody would get an answer there. Pages, lists, forms and bookings do work"
+		return o
+	}
 	for _, page := range pkg.Pages {
 		if why := s.leftAlone(rules, page.Name); why != "" {
 			o.Invalid = "it writes the page " + page.Name + ", and " + why
@@ -1572,6 +1646,10 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		}
 	}
 	o.Two = card.Approvers >= 2 && (s.Features.OnlyAdmin == nil || !s.Features.OnlyAdmin(p.Name))
+	if s.Desk != nil {
+		o.Lines = pkg.PlainLines()
+		return o
+	}
 	// Every heading of the card the Make screen shows, in its order, with
 	// what works by itself and who could be given what among them.
 	for _, lines := range [][]feature.Line{card.Stores, card.Collects, card.Shows, card.Sends, card.Chatbots, card.Agents, card.Roles} {
@@ -1580,6 +1658,14 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		}
 	}
 	return o
+}
+
+// needsMore is whether a package has something that does not work yet once a
+// web app is online. Forms and bookings do.
+func needsMore(pkg *feature.Package) bool {
+	rest := *pkg
+	rest.Forms, rest.Bookings = nil, nil
+	return rest.NeedsAnswers()
 }
 
 // undoTurn takes a turn's change back out of the draft, leaving what

@@ -173,6 +173,7 @@ func TestEveryDestinationIsServedAndEveryScreenIsADestination(t *testing.T) {
 
 // notADestination is every top-level route that is not a place to navigate to.
 var notADestination = map[string]string{
+	"/build":                 "is in the menu one person has at their own computer (deskmenu.go), and answers 404 where many share a server",
 	"/shares":                "the editor's form that makes and revokes a link to a draft; POST only",
 	"/save":                  "a form target",
 	"/publish":               "a form target",
@@ -181,11 +182,13 @@ var notADestination = map[string]string{
 	"/sidebar":               "a preference toggle",
 	"/signin":                "reached when not signed in",
 	"/signout":               "a form target",
+	"/tell":                  "the form that says who is told by mail; it is on Bookings, the inbox and Reviews",
 	"/mcp":                   "the agent interface, posted to by programs; Connected apps says where it is",
 	"/a2a":                   "where other agents hand tasks over A2A 1.0, posted to by programs; the agent card says where it is",
 	"/style.css":             "a stylesheet",
 	"/brand.css":             "the operator's accent colour, as a stylesheet",
 	"/admin.js":              "the interface's script, fetched by every page's head",
+	"/change.js":             "the script of Change a page, fetched by that screen",
 	"/live":                  "the stream an open screen hears changes on, at the address its head carries",
 	"/fonts/quilzo-ui.woff2": "the interface's typeface, fetched by the stylesheet",
 	"/manifest.webmanifest": "the install manifest, linked from every page's " +

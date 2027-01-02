@@ -44,18 +44,16 @@ import (
 //
 // # The check and the connection, again
 //
-// internal/otlp and internal/assist both resolve their endpoint, check every
-// address it answers with, and then hand the URL to a client that resolves it
-// again. That is the Craft CMS bug this package's doc comment opens with,
-// reproduced twice: the address that was checked is not the address that is
-// dialled, and a resolver that answers differently the second time is the
-// whole trick.
+// A client that resolves its endpoint, checks every address it answers with,
+// and then hands the URL to a client that resolves it again has checked
+// nothing; internal/assist was one. That is the Craft CMS bug this package's
+// doc comment opens with, reproduced: the address that was checked is not
+// the address that is dialled, and a resolver that answers differently the
+// second time is the whole trick.
 //
-// Their checks were good — every answer examined rather than the first — and
-// they were in the wrong place. The rule now runs in Control, on the address
-// being connected to, with no second lookup to poison. What each of them
-// decided about where its endpoint may be does not change; only when it is
-// enforced does.
+// Its check was good — every answer examined rather than the first — and it
+// was in the wrong place. The rule now runs in Control, on the address being
+// connected to, with no second lookup to poison.
 
 // Reach decides whether one address may be connected to, and says why not.
 //

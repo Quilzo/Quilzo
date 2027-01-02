@@ -8,13 +8,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -62,7 +65,7 @@ func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("page"))
 	if name == "" {
-		rows := s.pagesWithSections()
+		rows := s.pagesWithSections(p)
 		// Whether any page is built from sections yet. When none is, the
 		// list is one line of guidance and the page names, rather than a
 		// column saying "none yet" on every row.
@@ -141,7 +144,7 @@ func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
 		"Title": "Sections", "Principal": p, "Nav": "sections",
 		"IsBlock":  site.IsBlock(body),
 		"UsedOn":   uses[name],
-		"Blocks":   site.Blocks(pages),
+		"Blocks":   slices.DeleteFunc(site.Blocks(pages), func(b string) bool { return !s.allows(p, auth.ActView, pageResource(b)) }),
 		"Page":     name,
 		"Sections": rows,
 		"Count":    len(placed),
@@ -169,14 +172,17 @@ func layoutOf(body any) string {
 
 // pagesWithSections lists the pages that have any, so the screen reached with no
 // page argument is a way in rather than a dead end.
-func (s *Server) pagesWithSections() []map[string]any {
+func (s *Server) pagesWithSections(p principal) []map[string]any {
 	pages, err := site.PagesAt(s.Store, site.RefDraft)
 	if err != nil {
 		return nil
 	}
 	names := make([]string, 0, len(pages))
 	for name := range pages {
-		names = append(names, name)
+		// A page somebody may not read is not named to them here either.
+		if s.allows(p, auth.ActView, pageResource(name)) {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 
@@ -264,24 +270,26 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	switch strings.TrimSpace(r.FormValue("do")) {
 	case "add":
 		kind := strings.TrimSpace(r.FormValue("kind"))
-		next, err = section.Insert(body, kind, at)
-		msg = fmt.Sprintf("add a %s section to %s", kind, name)
+		if next, err = section.InsertWith(body, kind, at, s.siteOwn(body, kind, r.FormValue("service"))); err == nil {
+			next = leadTo(next, min(at, len(section.On(next))-1), pages)
+		}
+		msg = fmt.Sprintf("“%s” added to %s", section.PlainOf(kind).Name, name)
 	case "remove":
-		removed := "a"
+		removed := "part"
 		if placed := section.On(body); at >= 0 && at < len(placed) {
 			removed = placed[at].Kind
 		}
 		next, err = section.Remove(body, at)
-		msg = fmt.Sprintf("remove the %s section from %s", removed, name)
+		msg = fmt.Sprintf("“%s” taken off %s", section.PlainOf(removed).Name, name)
 	case "up":
 		next, err = section.Move(body, at, -1)
-		msg = fmt.Sprintf("move a section up on %s", name)
+		msg = fmt.Sprintf("“%s” moved up on %s", partName(body, at), name)
 	case "down":
 		next, err = section.Move(body, at, 1)
-		msg = fmt.Sprintf("move a section down on %s", name)
+		msg = fmt.Sprintf("“%s” moved down on %s", partName(body, at), name)
 	case "reuse":
 		block := strings.TrimSpace(r.FormValue("block"))
-		if err = site.CanReuse(name, block, pages); err == nil {
+		if err = s.mayReuse(p, name, block, pages); err == nil {
 			next, err = section.InsertBlock(body, block, at)
 		}
 		msg = fmt.Sprintf("reuse the block %s on %s", block, name)
@@ -289,10 +297,10 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		// The field is left empty, so the fields screen shows it with the
 		// picker beside it; choosing the file is the next step there.
 		next, err = section.SetBackdrop(body, at, "")
-		msg = fmt.Sprintf("put a backdrop behind section %d of %s; choose its picture or video under Edit", at, name)
+		msg = fmt.Sprintf("a backdrop goes behind part %d of %s; choose its picture or video under Edit", at+1, name)
 	case "nobackdrop":
 		next, err = section.ClearBackdrop(body, at)
-		msg = fmt.Sprintf("take the backdrop away from section %d of %s", at, name)
+		msg = fmt.Sprintf("the backdrop behind part %d of %s is taken away", at+1, name)
 	case "herobackdrop":
 		// From the picker, with the file chosen; choosing nothing there is
 		// taking the backdrop away. The hero has no fields screen to leave an
@@ -336,8 +344,9 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("base")); err != nil {
+	was := s.Store.GetRef(site.RefDraft)
+	now, err := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name)
+	if err != nil {
 
 		var c *site.Conflict
 		if errors.As(err, &c) {
@@ -347,9 +356,15 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 		s.sectionsRedirect(w, r, name, "", err.Error())
 		return
 	}
+	s.byHand(p, was, now)
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{
 		"did": strings.TrimSpace(r.FormValue("do")),
 	})
+	if r.FormValue("then") == "change" {
+		// From another screen: on to the page itself, where it is seen.
+		http.Redirect(w, r, "/change?"+url.Values{"page": {name}, "m": {"It is at the end of this page. Visitors see it once you publish."}}.Encode(), http.StatusSeeOther)
+		return
+	}
 	s.sectionsRedirect(w, r, name, msg, "")
 }
 
@@ -461,7 +476,10 @@ func (s *Server) handleSectionFields(w http.ResponseWriter, r *http.Request) {
 	var blocks []block
 	index := map[string]int{}
 	for _, f := range viewsOf(fields, name, at, s.listingNames(kind) != nil) {
+		f.Label = section.FieldWords(kind, f.Path)
 		if f.Group == "" {
+			f.Choices = s.choicesFor(kind, f.Path, f.Value)
+			f.NoService = kind == "booking" && f.Path == "service" && f.Choices == nil && s.Bookings != nil
 			own = append(own, f)
 			continue
 		}
@@ -469,7 +487,7 @@ func (s *Server) handleSectionFields(w http.ResponseWriter, r *http.Request) {
 		if !seen {
 			list, idx := splitGroup(f.Group)
 			blocks = append(blocks, block{
-				Group: f.Group, Label: labelOfGroup(f.Group),
+				Group: f.Group, Label: section.FieldWords(kind, f.Group),
 				List: list, Index: idx,
 			})
 			i = len(blocks) - 1
@@ -567,8 +585,9 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 			// see formText.
 			values[path] = formText(submitted[0])
 		}
+		s.describe(body, at, values)
 		next, err = section.Apply(body, at, values)
-		msg = fmt.Sprintf("edit the %s section on %s", kind, name)
+		msg = fmt.Sprintf("“%s” changed on %s", section.PlainOf(kind).Name, name)
 	}
 	if err != nil {
 		s.sectionsRedirect(w, r, name, "", err.Error())
@@ -582,8 +601,9 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
-	if _, serr := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("base")); serr != nil {
+	was := s.Store.GetRef(site.RefDraft)
+	now, serr := s.saveBeside(pages, msg, p.Name, r.FormValue("base"), name)
+	if serr != nil {
 
 		var c *site.Conflict
 		if errors.As(serr, &c) {
@@ -593,13 +613,72 @@ func (s *Server) saveSectionFields(w http.ResponseWriter, r *http.Request,
 		s.sectionsRedirect(w, r, name, "", serr.Error())
 		return
 	}
+	s.byHand(p, was, now)
 	s.auditPub(p, "section.edit", "/"+name, map[string]string{
 		"did": strings.TrimSpace(r.FormValue("do")),
 	})
+	// On to the library when the button beside a picture was pressed: it saves
+	// what was typed first, which a link there threw away.
+	if to := strings.TrimSpace(r.FormValue("pick")); to != "" {
+		http.Redirect(w, r, fmt.Sprintf("/media/pick?page=%s&at=%d&path=%s", url.QueryEscape(name), at, url.QueryEscape(to)), http.StatusSeeOther)
+		return
+	}
 	// Back to the same section rather than to the list, because somebody
 	// editing a card's text is usually about to edit the next one.
 	http.Redirect(w, r, fmt.Sprintf("/sections/fields?page=%s&at=%d&m=%s",
 		url.QueryEscape(name), at, url.QueryEscape(msg)), http.StatusSeeOther)
+}
+
+// partName is what a part of a page is called, by its place.
+func partName(body any, at int) string {
+	if placed := section.On(body); at >= 0 && at < len(placed) {
+		return section.PlainOf(placed[at].Kind).Name
+	}
+	return "part"
+}
+
+// describe gives a picture chosen for a section the words the library has for
+// it, when the section has none of its own: a picture described once was asked
+// about again on every page, and went out with the example's words, or none.
+func (s *Server) describe(body any, at int, values map[string]string) {
+	if s.Media == nil || s.Media.Library == nil {
+		return
+	}
+	fields, err := section.Fields(body, at)
+	if err != nil {
+		return
+	}
+	now := map[string]string{}
+	for _, f := range fields {
+		now[f.Path] = f.Value
+	}
+	for path, value := range values {
+		kind, isFile := section.FileKind(path)
+		if !isFile || kind != string(media.Image) || value == "" || value == now[path] {
+			continue
+		}
+		words := path[:strings.LastIndexByte(path, '.')+1] + "alt"
+		has, there := now[words]
+		if typed, ok := values[words]; ok {
+			has = typed
+		}
+		if !there || strings.TrimSpace(has) != "" && has != section.SampleAlt {
+			continue
+		}
+		lib, err := s.Media.Library()
+		if err != nil {
+			return
+		}
+		files, err := lib.List()
+		if err != nil {
+			return
+		}
+		for _, f := range files {
+			if f.Alt != "" && sameAsset(value, f.ID) {
+				values[words] = f.Alt
+			}
+		}
+	}
 }
 
 // splitGroup reads a group path — "items.2" — into its list and index.
@@ -613,13 +692,6 @@ func splitGroup(group string) (string, int) {
 		return list, 0
 	}
 	return list, n
-}
-
-// labelOfGroup writes a group the way somebody reads it: items.2 is the third
-// one, because a person counting cards starts at one.
-func labelOfGroup(group string) string {
-	list, idx := splitGroup(group)
-	return fmt.Sprintf("%s %d", strings.ReplaceAll(list, "_", " "), idx+1)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -646,6 +718,66 @@ func (s *Server) listingNames(kind string) []string {
 		return nil
 	}
 	return set.Names()
+}
+
+// siteOwn is what a new section of a kind says of this site instead of the
+// sample: a booking section books a service there is, the one asked for or the
+// first that the page has no times for yet.
+func (s *Server) siteOwn(body any, kind, service string) map[string]string {
+	setup := s.bookable()
+	if kind != "booking" || setup == nil {
+		return nil
+	}
+	svc, ok := setup.Service(service)
+	if !ok {
+		if svc, ok = setup.NextFor(public.BookedOn(body)); !ok {
+			return nil
+		}
+	}
+	return map[string]string{"service": svc.Name}
+}
+
+// bookable is how the site takes bookings, nil when it takes none.
+func (s *Server) bookable() *booking.Setup {
+	if s.Bookings == nil || s.Bookings.Setup == nil {
+		return nil
+	}
+	setup, err := s.Bookings.Setup()
+	if err != nil {
+		return nil
+	}
+	return setup
+}
+
+// fieldChoice is one thing a field can say, and what it is called.
+type fieldChoice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// choicesFor is what a field of a section can say, when it is one of the
+// site's own few: the services there are to book. What it says now is among
+// them whatever it is, so that opening a page changes nothing on it.
+func (s *Server) choicesFor(kind, field, now string) []fieldChoice {
+	if kind == "listing" && field == "name" && s.Desk != nil {
+		return s.listsToShow(now)
+	}
+	setup := s.bookable()
+	if kind != "booking" || field != "service" || setup == nil || len(setup.Services) == 0 {
+		return nil
+	}
+	var out []fieldChoice
+	if _, ok := setup.Service(now); !ok {
+		says := "Choose a service"
+		if now != "" {
+			says = now + " (cannot be booked)"
+		}
+		out = append(out, fieldChoice{now, says})
+	}
+	for _, sv := range setup.Services {
+		out = append(out, fieldChoice{sv.Name, sv.Title})
+	}
+	return out
 }
 
 // fieldView is one editable value plus what the screen needs to draw it.
@@ -675,6 +807,10 @@ type fieldView struct {
 	Suggest bool
 	// Icon says this field names an icon, and offers the set's names.
 	Icon bool
+	// Choices are all that the field can say, for one that is chosen.
+	Choices []fieldChoice
+	// NoService says the choice would be a service, and there is none yet.
+	NoService bool
 }
 
 // viewsOf decorates the editable fields for the screen.

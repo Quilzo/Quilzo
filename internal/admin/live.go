@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,17 +42,33 @@ import (
 // slash is every address below it. Each word is a topic the program knows
 // the place of (Server.Look).
 var liveAbout = map[string][]string{
-	"/today":              {"waiting", "runs", "draft", "events"},
+	"/today":              {"waiting", "runs", "draft", "events", "messages", "bookings"},
 	"/approvals":          {"waiting", "runs", "draft"},
 	"/agents/runs":        {"runs"},
 	"/agents/run/":        {"runs"},
 	"/agents/evals/":      {"evals"},
-	"/inbox":              {"chats"},
+	"/inbox":              {"chats", "messages"},
 	"/inbox/":             {"chats"},
 	"/records":            {"draft"},
 	"/forms":              {"messages"},
 	"/bookings":           {"bookings"},
 	"/member-records/in/": {"kept"},
+}
+
+// deskLive is that for one person's admin where it differs: every screen with
+// the card of what people send (answers.go) is about all of it.
+var deskLive = map[string][]string{
+	"/forms":     {"messages", "bookings", "answers"},
+	"/bookings":  {"messages", "bookings", "answers"},
+	"/analytics": {"messages", "bookings", "answers"},
+	"/pay":       {"messages", "bookings", "answers"},
+}
+
+func (s *Server) liveTopics(path string) []string {
+	if about, ok := deskLive[path]; ok && s.Desk != nil {
+		return about
+	}
+	return liveTopics(path)
 }
 
 func liveTopics(path string) []string {
@@ -92,7 +109,7 @@ type liveNoteKey struct{}
 // liveNotes leaves a place for the version of a screen that has one.
 func (s *Server) liveNotes(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Look != nil && r.Method == http.MethodGet && liveTopics(r.URL.Path) != nil {
+		if s.Look != nil && r.Method == http.MethodGet && s.liveTopics(r.URL.Path) != nil {
 			r = r.WithContext(context.WithValue(r.Context(), liveNoteKey{}, &liveNote{}))
 		}
 		next.ServeHTTP(w, r)
@@ -105,13 +122,24 @@ func (s *Server) noteLive(r *http.Request) {
 	if n == nil || n.version != "" {
 		return
 	}
-	v, settled := lookout.Stamp(s.livePaths(liveTopics(r.URL.Path))...)
+	v, settled := lookout.Stamp(s.livePaths(s.liveTopics(r.URL.Path))...)
+	v += s.lookMark()
 	if !settled {
 		// Changed this moment, and perhaps again before the page is drawn:
 		// one the stream never answers with, so the page asks once more.
 		v += "."
 	}
 	n.version = v
+}
+
+// lookMark is the part of a version that changes when a look for what people
+// sent begins and ends (answers.go): one that brought nothing changes no file,
+// and the screen still says when it was.
+func (s *Server) lookMark() string {
+	if s.Desk == nil {
+		return ""
+	}
+	return "." + strconv.Itoa(s.looks.version())
 }
 
 func (s *Server) livePaths(topics []string) []lookout.Path {
@@ -135,7 +163,7 @@ func (s *Server) liveAddress(r *http.Request, p principal) string {
 		return ""
 	}
 	return LivePath + "?" + url.Values{"at": {r.URL.Path}, "has": {n.version},
-		"for": {s.liveMAC(p.Name, liveTopics(r.URL.Path))}}.Encode()
+		"for": {s.liveMAC(p.Name, s.liveTopics(r.URL.Path))}}.Encode()
 }
 
 func (s *Server) liveMAC(who string, topics []string) string {
@@ -185,7 +213,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	topics := liveTopics(q.Get("at"))
+	topics := s.liveTopics(q.Get("at"))
 	if s.Look == nil || topics == nil || r.Method != http.MethodGet ||
 		!hmac.Equal([]byte(q.Get("for")), []byte(s.liveMAC(p.Name, topics))) {
 		http.NotFound(w, r)
@@ -222,13 +250,14 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		has = q.Get("has")
 	}
 	paths := s.livePaths(topics)
-	x := s.lookout.Listen(strings.Join(topics, " "), func() string { return lookout.Look(paths...) })
+	x := s.lookout.Listen(strings.Join(topics, " "), func() string { return lookout.Look(paths...) + s.lookMark() })
 	defer x.Close()
 	end := time.NewTimer(liveFor)
 	defer end.Stop()
 	ping := time.NewTicker(livePing)
 	defer ping.Stop()
 	gone := listen.Stopping(r)
+	s.lookInTime(q.Get("at"), p.actor())
 	// wait answers false when the stream is over.
 	wait := func(on <-chan struct{}, or <-chan time.Time) bool {
 		for {
@@ -243,6 +272,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 				if !s.stillIn(r, p) || !send(": still here\n\n") {
 					return false
 				}
+				s.lookInTime(q.Get("at"), p.actor())
 			case <-r.Context().Done():
 				return false
 			case <-gone:

@@ -51,6 +51,7 @@ import (
 	"sync"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/markup"
 )
 
 const (
@@ -324,6 +325,8 @@ type htmlContext struct {
 	quote     byte   // the attribute quote we are inside, or 0
 	inComment bool   // between <!-- and -->
 	rawElem   string // "script" or "style" when inside one
+	open      string // the element last opened, until one is closed
+	body      bool   // past <body>
 }
 
 // advance consumes whatever has been appended since the last call.
@@ -365,9 +368,11 @@ func (c *htmlContext) advance(s string) {
 				// finds the end of the tag where scanning back for the last >
 				// found a character inside a title or an alt.
 				c.inTag = false
-				if n := openTagName(s, c.tagStart); n == "script" || n == "style" {
+				n := openTagName(s, c.tagStart)
+				if n == "script" || n == "style" {
 					c.rawElem = n
 				}
+				c.open, c.body = n, c.body || n == "body"
 				c.tagStart = -1
 			}
 		case ch == '<':
@@ -499,6 +504,13 @@ func escapeBareURL(v string) string {
 	return escapeBare(s)
 }
 
+// Linkable is whether a page can point at an address: anything else is drawn
+// as a link to nowhere, so whoever types one is better told.
+func Linkable(v string) bool {
+	_, ok := safeURL(v)
+	return ok
+}
+
 // safeURL is an address with the space round it taken off, and whether its
 // scheme is one that cannot execute.
 func safeURL(v string) (string, bool) {
@@ -506,6 +518,10 @@ func safeURL(v string) (string, bool) {
 	u, err := url.Parse(s)
 	if err != nil || !safeSchemes[strings.ToLower(u.Scheme)] {
 		return "", false
+	}
+	if strings.EqualFold(u.Scheme, "tel") {
+		// A number is written with spaces to be read, and dialled without.
+		s = strings.Join(strings.Fields(s), "")
 	}
 	return s, true
 }
@@ -574,6 +590,7 @@ type budget struct {
 	iterations int
 	html       htmlContext
 	mark       Marker
+	trace      *trace // nil, but for RenderTraced
 }
 
 // Marker is what to write around item i of the loop over path, both empty
@@ -606,7 +623,7 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 			if err := b.spendOutput(len(n.text)); err != nil {
 				return err
 			}
-			out.WriteString(n.text)
+			b.literal(n.text, out)
 
 		case nValue:
 			v, err := lookup(data, n.path)
@@ -637,11 +654,14 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 			// a template mistake into an escaping bypass — so it falls through
 			// and is escaped for the place it actually landed in, like any
 			// other string.
+			before, after := b.value(n.path, text, ctx, out.String())
+			out.WriteString(before)
 			if m, isMarkup := v.(Markup); isMarkup && ctx == ctxText {
-				if err := b.spendOutput(len(m)); err != nil {
+				if err := b.spendOutput(len(before) + len(m) + len(after)); err != nil {
 					return err
 				}
 				out.WriteString(string(m))
+				out.WriteString(after)
 				continue
 			}
 			var esc string
@@ -658,10 +678,11 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 				// Quotes left alone in text context; they are not special there.
 				esc = escapeTextContext.Replace(text)
 			}
-			if err := b.spendOutput(len(esc)); err != nil {
+			if err := b.spendOutput(len(before) + len(esc) + len(after)); err != nil {
 				return err
 			}
 			out.WriteString(esc)
+			out.WriteString(after)
 
 		case nRaw:
 			v, err := lookup(data, n.path)
@@ -712,7 +733,10 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 					scope[k] = vv
 				}
 				scope[n.loopVar] = item
-				if err := walk(n.children, scope, out, b, depth+1); err != nil {
+				leave := b.trace.enter(n.loopVar, n.path, i)
+				err = walk(n.children, scope, out, b, depth+1)
+				leave()
+				if err != nil {
 					return err
 				}
 				out.WriteString(after)
@@ -767,7 +791,9 @@ func RenderMarked(src string, data map[string]any, mark Marker) (string, error) 
 	if err := walk(nodes, data, &out, &budget{mark: mark}, 0); err != nil {
 		return "", err
 	}
-	return out.String(), nil
+	// Here, where every page is drawn, so that what is checked, previewed,
+	// shared and served are one page.
+	return markup.Distinct(out.String()), nil
 }
 
 // RawSites lists every place a template opts out of escaping, so extending trust

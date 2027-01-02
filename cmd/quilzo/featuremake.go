@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -63,7 +64,7 @@ func draftFeature(ctx context.Context, root, description string, caller *Caller)
 	if description == "" {
 		return out, errors.New("describe the feature you want")
 	}
-	if len(description) > 2000 {
+	if utf8.RuneCountInString(description) > 2000 {
 		return out, errors.New("a description is at most 2,000 characters")
 	}
 	model, why := draftModelFor(root, caller, "studio:feature")
@@ -169,7 +170,7 @@ func featureFromCmd(root string, args []string) error {
 	if n == "" {
 		n = strings.TrimSuffix(filepath.Base(pos[0]), filepath.Ext(pos[0]))
 	}
-	in, err := feature.Infer(n, body)
+	in, err := inferFrom(root, n, body)
 	if err != nil {
 		return err
 	}
@@ -207,6 +208,25 @@ func featureFromCmd(root string, args []string) error {
 	w.Human("\nwrote %s and %s (%d records); install both with:\n  quilzo feature install %s --rows %s\n",
 		path, rowsPath, len(in.Rows), path, rowsPath)
 	return nil
+}
+
+// inferFrom makes a package from a spreadsheet or a JSON list, and remembers
+// it as this installation's own making: its page is marked as written by
+// software, as every other page Quilzo makes is. Unmarked, it could not be
+// published by somebody who had only just made it.
+func inferFrom(root, name string, body []byte) (*feature.Inferred, error) {
+	in, err := feature.InferIn(name, body, homeMoney(root))
+	if err != nil {
+		return nil, err
+	}
+	menus, err := loadMenus(root)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := menus.Get("main"); ok {
+		in.ShowIn("main")
+	}
+	return in, rememberBuilt(root, in.Package, "")
 }
 
 // packageFile is where a package is written when nobody says: its own name.

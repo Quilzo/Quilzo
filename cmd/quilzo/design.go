@@ -38,7 +38,8 @@ import (
 //
 //	templates/
 //	  page.html        the default layout; required
-//	  *.html           any other layout, named by a page's "layout" field
+//	  *.html           any other layout, named by a page's "layout" field.
+//	                   One nobody changed is drawn as this program has it now
 //	  theme.json       the tokens this site overrides; optional
 //	  style.css        a style layer over the generated stylesheet; optional,
 //	                   every colour a token, served only when it passes
@@ -185,6 +186,20 @@ func blockingCount(findings []theme.Finding) int {
 	return n
 }
 
+// readLayout reads one layout as pages are drawn through it: a copy nobody
+// has changed since this program wrote it is drawn as that layout is now,
+// except beside a site.css, whose rules were written for the one there.
+func readLayout(dir, name string) (string, error) {
+	b, err := atomicfile.Read(filepath.Join(dir, name+".html"))
+	if err != nil {
+		return "", err
+	}
+	if fileExists(filepath.Join(dir, "site.css")) {
+		return string(b), nil
+	}
+	return starter.Refreshed(string(b)), nil
+}
+
 // loadLayouts reads every .html in the directory as a layout.
 func loadLayouts(dir string) (render.Layouts, error) {
 	entries, err := os.ReadDir(dir)
@@ -214,11 +229,11 @@ func loadLayouts(dir string) (render.Layouts, error) {
 			// server that will not run because of an editor backup.
 			continue
 		}
-		b, rerr := atomicfile.Read(filepath.Join(dir, e.Name()))
+		src, rerr := readLayout(dir, name)
 		if rerr != nil {
 			return render.Layouts{}, rerr
 		}
-		sources[name] = string(b)
+		sources[name] = src
 	}
 	if len(sources) == 0 {
 		return render.Layouts{}, fmt.Errorf(
@@ -359,9 +374,9 @@ func standardDesignAlone(dir string) bool {
 	if err != nil || len(entries) != 1 || entries[0].Name() != render.DefaultLayout+".html" {
 		return false
 	}
-	have, err := atomicfile.Read(filepath.Join(dir, entries[0].Name()))
+	have, err := readLayout(dir, render.DefaultLayout)
 	shipped, serr := starter.Layouts()
-	return err == nil && serr == nil && string(have) == shipped[render.DefaultLayout]
+	return err == nil && serr == nil && have == shipped[render.DefaultLayout]
 }
 
 // installStarter writes a shipped design's markup and palette into a directory.

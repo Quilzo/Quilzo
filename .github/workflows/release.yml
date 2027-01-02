@@ -15,8 +15,8 @@ name: release
 # A tag is a mutable pointer in somebody else's repository. `actions/checkout@v4`
 # is whatever v4 points at when the workflow runs, and the party who can move it
 # is the action's owner or anybody who compromises them. This workflow signs
-# release binaries and pushes the container image, so a substituted action is a
-# supply-chain compromise of everything this project ships.
+# release binaries, so a substituted action is a supply-chain compromise of
+# everything this project ships.
 #
 # That is the same argument the project makes about its own dependencies — the
 # go.mod with no require block, the extension digests, the media addressed by
@@ -33,17 +33,14 @@ on:
   workflow_dispatch:
 
 # Read-only unless a job says otherwise. Each job names the writes it needs
-# and nothing else does: a token that can push packages has no business in
-# the job that publishes the MCP listing, and a step compromised in one job
-# should hold that job's permissions, not the union of all of them.
+# and nothing else does: a step compromised in one job should hold that job's
+# permissions, not the union of all of them.
 permissions:
   contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    outputs:
-      cloud: ${{ steps.sums.outputs.cloud }}
     permissions:
       # The release and its assets.
       contents: write
@@ -70,18 +67,14 @@ jobs:
       - name: The suite must pass before anything is built
         run: go test -count=1 -timeout=30m ./...
 
+      # The two programs of the release, for each kind of processor, and the
+      # same engine for the machine that builds them, which writes the bill of
+      # materials.
       - name: Build
         run: |
-          # What `Put it online` puts on Cloudflare, first: the programs carry
-          # its SHA-256.
-          make cloud VERSION=${{ github.ref_name }}
+          make windows VERSION=${{ github.ref_name }}
           make build VERSION=${{ github.ref_name }}
-          # Every platform a release carries. Cross-compiled with CGO off, so
-          # these are genuinely static; the tree failed to build for macOS at
-          # all until the first time anybody tried.
-          make build-all VERSION=${{ github.ref_name }}
-          cp scripts/install.sh scripts/install.ps1 bin/
-          cp scripts/desktop/icon.png bin/quilzo.png
+          cp scripts/install.ps1 bin/
 
       - name: Bill of materials, from the binary
         run: |
@@ -108,22 +101,17 @@ jobs:
           test "$count" -eq 0
 
       - name: Checksums
-        id: sums
-        run: |
-          cd bin && sha256sum quilzo quilzo-* quilzo.cdx.json quilzo.crypto.json install.sh install.ps1 quilzo.png > SHA256SUMS
-          # The program for Cloudflare is the one the binaries know.
-          grep -q "^$(cat cloud.digest)  quilzo-cloudflare.tar.gz$" SHA256SUMS
-          echo "cloud=$(cat cloud.digest)" >> "$GITHUB_OUTPUT"
+        run: cd bin && sha256sum quilzo-windows-*.zip quilzo.cdx.json quilzo.crypto.json install.ps1 > SHA256SUMS
 
       - name: Attest the artefacts
         id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            bin/quilzo
-            bin/quilzo-*
+            bin/quilzo-windows-*.zip
+            bin/windows-*/*.exe
             bin/quilzo.cdx.json
-            bin/install.sh
+            bin/quilzo.crypto.json
             bin/install.ps1
 
       # The attestation as a file of the release, beside what it attests.
@@ -140,17 +128,9 @@ jobs:
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: |
-            bin/quilzo
-            bin/quilzo-linux-amd64
-            bin/quilzo-linux-arm64
-            bin/quilzo-darwin-amd64
-            bin/quilzo-darwin-arm64
-            bin/quilzo-windows-amd64.exe
-            bin/quilzo-windows-arm64.exe
-            bin/quilzo-cloudflare.tar.gz
-            bin/install.sh
+            bin/quilzo-windows-amd64.zip
+            bin/quilzo-windows-arm64.zip
             bin/install.ps1
-            bin/quilzo.png
             bin/quilzo.cdx.json
             bin/quilzo.crypto.json
             bin/SHA256SUMS
@@ -158,390 +138,45 @@ jobs:
             LICENSE
             NOTICE
           body: |
-            Every artefact here carries its SHA-256 in `SHA256SUMS`, and the
-            bill of materials was produced by this binary rather than from the
-            source tree — so it describes what is in the file you downloaded.
+            Quilzo is a program for Windows 10 and 11. With it you make your own
+            web app on your own computer, and one button puts it online.
+            Open PowerShell from the Start menu and paste:
 
-            `quilzo.cdx.json` is CycloneDX 1.6.
-            `quilzo.crypto.json` is the cryptographic inventory, including
-            post-quantum status. `quilzo.intoto.jsonl` is the signed build
-            provenance of the binaries and the bill of materials, checkable
-            from the download itself: `gh attestation verify FILE --repo
-            Quilzo/Quilzo --bundle quilzo.intoto.jsonl`.
+            ```powershell
+            irm https://quilzo.io/install.ps1 | iex
+            ```
+
+            Or take the zip below: `amd64` for most computers, `arm64` for one
+            with an ARM processor. [INSTALL](https://github.com/Quilzo/Quilzo/blob/${{ github.ref_name }}/INSTALL)
+            says what Windows shows then, and [NEWS](https://github.com/Quilzo/Quilzo/blob/${{ github.ref_name }}/NEWS)
+            what is in this version.
+
+            `SHA256SUMS` has the fingerprint of each file. `quilzo.cdx.json` is
+            the bill of materials (CycloneDX 1.6), `quilzo.crypto.json` the
+            cryptography that is used, and `quilzo.intoto.jsonl` the signed
+            proof of where all of it was built: `gh attestation verify FILE
+            --repo Quilzo/Quilzo --bundle quilzo.intoto.jsonl`.
 
   # What the site tells people to paste, from the release as it is now, on
-  # each system it is for.
+  # each kind of computer it is for, and in both of Windows' PowerShells.
   installers:
     needs: release
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+        os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     env:
-      QUILZO_INSTALL: only
       WANT: ${{ github.ref_name }}
-      FROM: https://github.com/Quilzo/Quilzo/releases/latest/download
-    steps:
-      - name: Installed as somebody pastes it
-        if: runner.os != 'Windows'
-        run: |
-          curl -fsSL "$FROM/install.sh" | sh
-          got=$("$HOME/.local/bin/quilzo" version)
-          echo "$got"
-          case "$got" in *"${WANT#v}"*) ;; *) echo "::error::it is not $WANT"; exit 1 ;; esac
-      - name: Installed as somebody pastes it, on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          irm "$env:FROM/install.ps1" | iex
-          $got = & "$env:LOCALAPPDATA\Programs\Quilzo\quilzo.exe" version | Out-String
-          $got
-          if ($got -notlike "*$($env:WANT.TrimStart('v'))*") { throw "it is not $env:WANT" }
-      # The newer PowerShell, which many have beside the one of Windows, and
-      # over the one that is there already.
-      - name: And in the newer PowerShell
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          irm "$env:FROM/install.ps1" | iex
-          $got = & "$env:LOCALAPPDATA\Programs\Quilzo\quilzo.exe" version | Out-String
-          if ($got -notlike "*$($env:WANT.TrimStart('v'))*") { throw "it is not $env:WANT" }
-
-  # The image, published where somebody can actually pull it.
-  #
-  # A self-hosted CMS whose only installation route is "clone it and have a Go
-  # toolchain" has no distribution. The Dockerfile has existed since the start
-  # and nothing ever pushed what it built, so the image was real and
-  # unobtainable — which is the same as not having one.
-  #
-  # Multi-arch, because arm64 is where a lot of self-hosting actually happens
-  # and an amd64-only image is an image half the audience cannot run.
-  image:
-    runs-on: ubuntu-latest
-    needs: release
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
-
-      - name: Sign in to the registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Names for this image
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository }}
-          # The tag, the major.minor, and latest. Somebody pinning to a
-          # version gets one that cannot move under them; somebody who wants
-          # the current release gets latest.
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ github.ref_name }}
-            CLOUD_DIGEST=${{ needs.release.outputs.cloud }}
-
-      # The same provenance the binaries get. An image somebody pulls should be
-      # traceable to the workflow run that built it, or the supply-chain
-      # argument this project makes stops at the tarball.
-      - name: Attest the image
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
-
-      # A private package is a package nobody has.
-      #
-      # ghcr publishes a new package as private regardless of the repository's
-      # visibility, and nothing in a successful push says so. v0.1.0 shipped
-      # that way: this job went green, the image was real, and an anonymous
-      # pull got UNAUTHORIZED — which is the same state the Dockerfile was in
-      # for the whole time nothing pushed it, and the reason this job was
-      # written.
-      #
-      # So the release asks the question a reader would: fetch a pull token as
-      # nobody, and read the manifest. Deliberately unauthenticated — using
-      # this job's own token would prove only that the job can reach what the
-      # job just pushed.
-      #
-      # The tag comes from the metadata step rather than from github.ref_name,
-      # and that distinction is the whole of this check working. `type=semver`
-      # strips the leading v, so the git tag v0.1.0 produces image tags 0.1.0,
-      # 0.1 and latest, and there is no v0.1.0 to fetch. The first version of
-      # this step asked for github.ref_name and would have failed every release
-      # with a 404 that looked exactly like the private-package failure it was
-      # written to catch — a check that cries wolf is a check somebody deletes.
-      # Reading steps.meta.outputs.version asks the tagging step what it named
-      # the thing, which cannot drift from what was actually pushed.
-      #
-      # Visibility cannot be set from here. There is no REST endpoint for it
-      # and the workflow's token could not use one if there were, so this fails
-      # loudly with the fix rather than pretending to apply it.
-      - name: The image must be pullable by somebody who is not us
-        run: |
-          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          tag='${{ steps.meta.outputs.version }}'
-          if [ -z "$tag" ]; then
-            echo "::error::the metadata step produced no version; nothing to check"
-            exit 1
-          fi
-          curl -fsS -o pull-token.json "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" || true
-          token=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('token',''))" pull-token.json 2>/dev/null || true)
-          if [ -n "$token" ] && curl -fsS -o /dev/null \
-              -H "Authorization: Bearer $token" \
-              -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json" \
-              "https://ghcr.io/v2/${repo}/manifests/${tag}"; then
-            echo "anonymous pull of ghcr.io/${repo}:${tag} works"
-            exit 0
-          fi
-          echo "::error::ghcr.io/${repo} is not anonymously pullable. The image"
-          echo "::error::was pushed and nobody outside this org can fetch it, so"
-          echo "::error::README and INSTALL now document an image that 404s."
-          echo "::error::Fix once, by hand: the package's page -> Package settings"
-          echo "::error::-> Change visibility -> Public, and link it to this"
-          echo "::error::repository so later versions inherit."
-          exit 1
-
-      # Run the quickstart the README tells people to run.
-      #
-      # Everything else about this image was verified without starting it:
-      # the manifest listed two platforms, the config named the right
-      # entrypoint and user, the attestation checked out, and an anonymous pull
-      # worked. All of that was true of v0.1.0, whose documented three-command
-      # quickstart could not reach a served page.
-      #
-      # It failed three ways at once and every one of them was invisible to a
-      # manifest. `demo` writes templates beside the working directory, so a
-      # deployment keeping only /srv/store lost them and `site` exited with "no
-      # template directory at templates". Mounting the parent instead hit the
-      # VOLUME declaration, which handed /srv/store to an anonymous volume that
-      # --rm deleted, so `demo` reported success into a store that was gone by
-      # the time `site` looked. Mounting an empty named volume at
-      # /srv/templates got a root-owned directory and "permission denied", from
-      # an image with no shell to chown it with.
-      #
-      # None of that is exotic and all of it is ordinary Docker behaviour. What
-      # made it ship was that nobody ran the commands. So they run here, from
-      # the published image, as an anonymous user, and the check is the one a
-      # reader performs: is there a page at the end of it.
-      # The binary in the image must know which release it is.
-      #
-      # This job passed `--build-arg VERSION=` for two releases while the
-      # Dockerfile declared no such ARG, and a build argument nothing declares
-      # is discarded without a word. So the image label said 0.2.0 and
-      # `quilzo --version` inside it said "dev", and nothing compared them.
-      #
-      # Checked against steps.meta.outputs.version rather than against
-      # github.ref_name, for the same reason the pull check is: that is what
-      # the tagging step decided, and the semver patterns strip the leading v.
-      - name: The image must know its own version
-        run: |
-          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          tag='${{ steps.meta.outputs.version }}'
-          got=$(docker run --rm "ghcr.io/${repo}:${tag}" --version | head -1)
-          echo "the image reports: $got"
-          case "$got" in
-            *"$tag"*) echo "matches ${tag}" ;;
-            *)
-              echo "::error::the image reports \"$got\" and this release is ${tag}."
-              echo "::error::A build argument the Dockerfile does not declare"
-              echo "::error::is discarded silently, so check for ARG VERSION."
-              exit 1
-              ;;
-          esac
-
-      - name: The documented quickstart must reach a served page
-        run: |
-          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          img="ghcr.io/${repo}:${{ steps.meta.outputs.version }}"
-          # A config with no credentials, so this pulls the way a stranger does
-          # rather than reusing the login this job just used to push.
-          cfg=$(mktemp -d); echo '{}' > "$cfg/config.json"
-          export DOCKER_CONFIG="$cfg"
-
-          vols="-v qs:/srv -v qs-store:/srv/store"
-          docker run --rm $vols "$img" --root /srv/store init
-          docker run --rm $vols "$img" --root /srv/store demo
-          docker run -d --name qs -p 8081:8081 $vols "$img" \
-            --root /srv/store site --addr 0.0.0.0:8081
-
-          for _ in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/ || true)
-            [ "$code" = "200" ] && break
-            sleep 2
-          done
-
-          if [ "$code" != "200" ]; then
-            echo "::error::the documented quickstart does not serve a page (HTTP ${code:-none})."
-            echo "::error::README and INSTALL tell people to run exactly these commands."
-            docker logs qs 2>&1 | tail -20
-            exit 1
-          fi
-          echo "quickstart serves HTTP 200"
-
-          # The demo advertises these. /sale is meant to 404 until its window
-          # opens, so it is checked for being reachable-and-refusing rather
-          # than for 200, which is the difference between a rule working and a
-          # route being broken.
-          for p in /catalogue.json /available /wholesale; do
-            c=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8081$p")
-            echo "  $p -> $c"
-            [ "$c" = "200" ] || { echo "::error::$p returned $c"; exit 1; }
-          done
-
-          # The property the whole design rests on, read off the wire rather
-          # than off a source file.
-          curl -sI http://127.0.0.1:8081/ | grep -qi "script-src 'none'" \
-            || { echo "::error::the served CSP does not carry script-src 'none'"; exit 1; }
-          echo "served CSP carries script-src 'none'"
-
-      # An MCP client starts this image the way the official MCP Registry's
-      # listing says (server.json): `docker run -i`, the volume at /srv, and
-      # `mcp`. So it is started that way here, from the published image and
-      # as a stranger, and asked what every client asks first: initialize,
-      # then tools/list. A listing whose image cannot answer is worse than no
-      # listing, and nothing else in this job starts the agent interface.
-      #
-      # The registry also reads the image's io.modelcontextprotocol.server.name
-      # label as proof that whoever publishes the listing published the image,
-      # and refuses the listing when it does not match server.json's name, so
-      # that is read back here first, where the fix is still a rebuild.
-      - name: The image must answer an MCP client as its listing starts it
-        run: |
-          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          img="ghcr.io/${repo}:${{ steps.meta.outputs.version }}"
-          cfg=$(mktemp -d); echo '{}' > "$cfg/config.json"
-          export DOCKER_CONFIG="$cfg"
-          docker pull -q "$img" >/dev/null
-
-          want=$(python3 -c "import json; print(json.load(open('server.json'))['name'])")
-          got=$(docker image inspect "$img" --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}')
-          if [ "$got" != "$want" ]; then
-            echo "::error::the image is labelled \"$got\" and server.json names \"$want\":"
-            echo "::error::the MCP Registry refuses a listing whose image does not say it is the listing's."
-            exit 1
-          fi
-          echo "the image is labelled $got"
-
-          docker run --rm -v mcp:/srv "$img" --root /srv/store init >/dev/null
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' \
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-            | docker run -i --rm --volume mcp:/srv "$img" mcp > mcp.out
-          python3 - mcp.out <<'PY'
-          import json, sys
-          got = {}
-          for line in open(sys.argv[1]):
-              m = json.loads(line)
-              got[m.get("id")] = m
-          init = got.get(1, {}).get("result")
-          tools = got.get(2, {}).get("result", {}).get("tools", [])
-          if not init or init.get("serverInfo", {}).get("name") != "quilzo" or not any(t["name"] == "quilzo_find" for t in tools):
-              print("::error::the image did not answer initialize and tools/list over stdio:", got)
-              sys.exit(1)
-          print("MCP over stdio:", init["serverInfo"], init["protocolVersion"], [t["name"] for t in tools])
-          PY
-
-  # The official MCP Registry (registry.modelcontextprotocol.io), where MCP
-  # clients and other registries find servers.
-  #
-  # Published as this workflow's own GitHub identity (OIDC): the registry
-  # grants io.github.OWNER/* to a workflow running in a repository OWNER
-  # owns, so no token is kept anywhere. OWNER is the login as GitHub spells
-  # it, Quilzo, and the registry compares names case by case: a listing
-  # named io.github.quilzo/... is refused at the last step of a release. After the image job, which
-  # checks the image answers MCP and carries the label the registry reads.
-  #
-  # server.json in the tree names the release it was last changed for. The
-  # version and the image's tag are set here from the tag being released, so
-  # the file needs no edit for a release and cannot list one that was not.
-  mcp-registry:
-    runs-on: ubuntu-latest
-    needs: image
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      MCP_PUBLISHER_VERSION: v1.8.21
-      # The archive's SHA-256, so the publisher is pinned by what it is as
-      # well as by who signed it. Changed with the version, on purpose.
-      MCP_PUBLISHER_SHA256: ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      # The publisher is fetched from a pinned release and checked against the
-      # signature its own release workflow made, as the registry's guide says,
-      # rather than from a moving "latest".
-      - name: Fetch mcp-publisher, checked against its signature
-        run: |
-          set -euo pipefail
-          archive="mcp-publisher_linux_amd64.tar.gz"
-          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
-          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
-          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
-          echo "${MCP_PUBLISHER_SHA256}  $archive" | sha256sum -c -
-          cosign verify-blob \
-            --bundle "$archive.sigstore.json" \
-            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
-            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "$archive"
-          tar xzf "$archive" mcp-publisher
-
-      - name: The listing names this release
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          python3 - "$v" <<'PY'
-          import json, os, sys
-          v = sys.argv[1]
-          d = json.load(open("server.json"))
-          # The registry grants this workflow io.github.OWNER/* and compares
-          # case by case; refused here, the reason is plain.
-          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
-          if not d["name"].startswith(f"io.github.{owner}/"):
-              sys.exit(f"server.json is named {d['name']}; this workflow may publish only io.github.{owner}/...")
-          d["version"] = v
-          for p in d["packages"]:
-              repo, _, _ = p["identifier"].rpartition(":")
-              p["identifier"] = f"{repo}:{v}"
-          json.dump(d, open("server.json", "w"), indent=2)
-          print(d["name"], v, [p["identifier"] for p in d["packages"]])
-          PY
-          ./mcp-publisher validate server.json
-
-      - name: Publish to the MCP Registry
-        run: |
-          ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+      - name: Installed as somebody pastes it
+        shell: powershell
+        run: .\scripts\desktop\pasted.ps1 -Want $env:WANT
+      - name: And in the newer PowerShell
+        shell: pwsh
+        run: .\scripts\desktop\pasted.ps1 -Want $env:WANT

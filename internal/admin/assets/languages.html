@@ -1,17 +1,17 @@
 {{template "head" .}}
 <h1>Languages</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
+<datalist id="language-names">{{range .Names}}<option value="{{.English}}">{{.Own}}</option>{{end}}</datalist>
 {{if .Uninitialised}}
-<p class="lead">This site has no declared language, which is the state a
-monolingual site is in and works perfectly well. Declaring one is what makes a
-second one possible.</p>
+<p class="lead">This site is in one language, and nobody has said which. Say it here, and
+you can add a second one.</p>
 {{if .CanPublish}}
 <form method="post" action="/languages/add" class="inline">
   <span class="pair"><label for="l-init">Default language {{template "req"}}</label>
-  <input id="l-init" name="locale" required spellcheck="false" placeholder="en"></span>
+  <input id="l-init" name="locale" required spellcheck="false" list="language-names" autocomplete="off" value="{{.Typed}}"{{if .Typed}} aria-invalid="true"{{end}} placeholder="English"></span>
   <button type="submit">Set</button>
 </form>
 <p class="hint">Pages stay where they are. A second language is added under a
@@ -19,8 +19,8 @@ second one possible.</p>
 {{end}}
 
 {{else}}
-<p class="lead">Default is <strong>{{.Default}}</strong>. Pages in it keep
-their names; every other language lives under its own prefix.</p>
+<p class="lead">The site is written in <strong>{{.DefaultName}}</strong>. Its pages keep
+their addresses, and every other language has its own beginning, such as <code>/fr/</code>.</p>
 
 <div class="table-wrap">
 <table>
@@ -31,7 +31,7 @@ their names; every other language lives under its own prefix.</p>
   <tbody>
   {{range .Locales}}
   <tr>
-    <th scope="row">{{.Locale}}{{if .Default}} <span class="hint">default</span>{{end}}</th>
+    <th scope="row">{{.Locale.Called}} <code>{{.Locale}}</code>{{if .Default}} <span class="hint">default</span>{{end}}</th>
     <td>{{if eq .Dir "rtl"}}right to left{{else}}left to right{{end}}</td>
     <td class="hint">{{if .Default}}(no prefix){{else}}{{.Locale}}/{{end}}</td>
     <td>{{if .Default}}<span class="hint">translations are made from it</span>{{else if .Reviewer}}{{.Reviewer}}{{else}}<span class="hint">nobody</span>{{end}}</td>
@@ -44,7 +44,7 @@ their names; every other language lives under its own prefix.</p>
 {{if .CanPublish}}
 <form method="post" action="/languages/add" class="inline">
   <span class="pair"><label for="l-add">Add a language {{template "req"}}</label>
-  <input id="l-add" name="locale" required spellcheck="false" placeholder="fr"></span>
+  <input id="l-add" name="locale" required spellcheck="false" list="language-names" autocomplete="off" value="{{.Typed}}"{{if .Typed}} aria-invalid="true"{{end}} placeholder="French"></span>
   <button type="submit">Add</button>
 </form>
 {{end}}

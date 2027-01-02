@@ -312,6 +312,29 @@ func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 		"/agents/run/": "agent_run", "/agents/evals/": "agent_eval", "/inbox": "inbox", "/inbox/": "conversation",
 		"/records": "records", "/forms": "forms", "/bookings": "bookings", "/member-records/in/": "memberrecord_list"}
 	part := regexp.MustCompile(`data-fresh id="([a-z]+)"`)
+	// One person's own live screens are those with the card of what people
+	// send, whose parts are the same on each.
+	card, err := assets.ReadFile("assets/answerscard.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := part.FindAllStringSubmatch(string(card), -1)
+	for at, name := range map[string]string{"/forms": "deskforms", "/bookings": "deskbookings", "/analytics": "visitors", "/pay": "pay"} {
+		body, err := assets.ReadFile("assets/" + name + ".html")
+		if err != nil || deskLive[at] == nil || !strings.Contains(string(body), `{{template "answers-card"`) {
+			t.Errorf("%s has no card to bring up to date: %v", at, err)
+		}
+		for _, p := range shared {
+			if strings.Contains(string(body), p[0]) {
+				t.Errorf("%s has a part called %q of its own, beside the card's", at, p[1])
+			}
+		}
+		drawnBy["desk "+at] = name
+	}
+	if len(shared) == 0 || len(deskLive) != 4 {
+		t.Errorf("the card has %d parts, on %d screens", len(shared), len(deskLive))
+	}
+	drawnBy["desk card"] = "answerscard"
 	for at := range liveAbout {
 		if drawnBy[at] == "" {
 			t.Errorf("%s has a stream, and this test does not know its template", at)
@@ -347,7 +370,7 @@ func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 		body, _ := assets.ReadFile("assets/" + f.Name())
 		known := false
 		for _, n := range drawnBy {
-			known = known || n == name
+			known = known || n == name || deskPages[n+".html"] == f.Name()
 		}
 		if part.Match(body) && !known {
 			t.Errorf("%s marks a part to update, and has no stream", f.Name())
@@ -357,8 +380,8 @@ func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 
 // The address below another is that screen's, and one like it is not.
 func TestWhichScreensAreAboutSomething(t *testing.T) {
-	for path, want := range map[string]string{"/today": "waiting runs draft events", "/agents/run/run-1": "runs",
-		"/inbox": "chats", "/inbox/help/c1": "chats", "/inboxes": "", "/": "", "/agents/runs/x": "", "/settings": ""} {
+	for path, want := range map[string]string{"/today": "waiting runs draft events messages bookings", "/agents/run/run-1": "runs",
+		"/inbox": "chats messages", "/inbox/help/c1": "chats", "/inboxes": "", "/": "", "/agents/runs/x": "", "/settings": ""} {
 		if got := strings.Join(liveTopics(path), " "); got != want {
 			t.Errorf("%s is about %q, not %q", path, got, want)
 		}

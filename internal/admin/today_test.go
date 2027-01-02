@@ -18,8 +18,11 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/connect"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/handoff"
 )
 
 // Today lists what waits first, what cannot be taken back before what
@@ -340,5 +343,57 @@ func TestTodayOffersWritingAPageAsPagesOffersIt(t *testing.T) {
 		if offered != tc.offered {
 			t.Errorf("%s is offered Write a page: %v, want %v", tc.who, offered, tc.offered)
 		}
+	}
+}
+
+// Whoever wrote through a form and has no answer is on Today: it said that
+// nothing was waiting while the Inbox had two of them.
+func TestTodaySaysWhoWaitsForAReplyAndWhoComes(t *testing.T) {
+	srv, token := setup(t)
+	if body := get(t, srv, "/today", token).Body.String(); !strings.Contains(body, "<p>Nothing is waiting for you.</p>") {
+		t.Fatal("with nobody waiting it does not say so")
+	}
+	srv.Inbox = &Inbox{
+		List: func() ([]handoff.Conversation, error) { return nil, nil },
+		Enquiries: &Enquiries{List: func() ([]Enquiry, error) {
+			return []Enquiry{{From: "a@example.com"}, {From: "b@example.com"},
+				{From: "c@example.com", Submission: form.Submission{Replies: []form.Reply{{Text: "Yes"}}}}}, nil
+		}},
+	}
+	// A clock that is a day ahead or behind this one for part of the day.
+	zone, err := time.LoadLocation("Pacific/Auckland")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	day := now.In(zone)
+	late := time.Date(day.Year(), day.Month(), day.Day(), 23, 59, 0, 0, zone)
+	next := time.Date(day.Year(), day.Month(), day.Day()+1, 10, 0, 0, 0, zone)
+	gone := now.Add(-time.Hour)
+	booked := func(at time.Time, change func(*booking.Busy)) booking.Booking {
+		b := booking.Busy{Service: "cut", Start: at.UTC(), Minutes: 30, Until: at.Add(30 * time.Minute)}
+		if change != nil {
+			change(&b)
+		}
+		return booking.Booking{When: b}
+	}
+	srv.Bookings = &BookingHooks{
+		Setup: func() (*booking.Setup, error) { return &booking.Setup{Zone: "Pacific/Auckland"}, nil },
+		List: func(int, int) ([]booking.Booking, error) {
+			return []booking.Booking{booked(gone, nil), booked(late, nil), booked(next, nil), booked(next, nil), booked(next.AddDate(0, 0, 1), nil),
+				booked(next, func(b *booking.Busy) { b.Blocked = true }), booked(next, func(b *booking.Busy) { b.Cancelled = &gone }),
+				booked(next, func(b *booking.Busy) { b.Hold = &next })}, nil
+		},
+	}
+	body := get(t, srv, "/today", token).Body.String()
+	whole(t, body)
+	for _, w := range []string{`<a href="/inbox"><strong>2</strong> people are waiting for a reply</a>`, "2 things wait for you.",
+		`<dt>Booking still to come today</dt><dd><a href="/bookings">1</a></dd>`, `<dt>Bookings tomorrow</dt><dd><a href="/bookings">2</a></dd>`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("Today does not say %q", w)
+		}
+	}
+	if strings.Contains(body, "Nothing is waiting for you") {
+		t.Error("Today says that nothing waits while two people do")
 	}
 }

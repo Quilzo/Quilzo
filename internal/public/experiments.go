@@ -105,7 +105,7 @@ func (st *Site) convertPage(r *http.Request, path string) {
 // the page as itself is then the answer for the visitors no rule picks out,
 // not for everybody, and must not be kept by a shared cache as if it were.
 func (st *Site) personalFor(r *http.Request, name string, pages map[string]any) (variant string, body any, ok, ruled bool) {
-	if st.Personalise == nil {
+	if st.Personalise == nil || st.FilesOnly {
 		return "", nil, false, false
 	}
 	set, err := st.Personalise()
@@ -235,7 +235,7 @@ func Listed(base, name, index string, body any, variants map[string]string) bool
 // starting a test takes effect without a publish.
 func (st *Site) variants(pages map[string]any) map[string]string {
 	var exps *experiment.Set
-	if st.Experiments != nil && st.Analytics != nil {
+	if st.Experiments != nil && (st.Analytics != nil || st.FilesOnly) {
 		exps, _ = st.Experiments()
 	}
 	var rules *personalise.Set

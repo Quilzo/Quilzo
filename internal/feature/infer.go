@@ -32,7 +32,7 @@ import (
 //
 // Every kind is inferred from the values, never from what the column is
 // called, and only when every value in the column fits it: a column with one
-// non-number in it is text. A column whose values repeat among a few
+// non-number in it is text. A column of prices is the exception (goods.go). A column whose values repeat among a few
 // choices is a choice. A column with nothing missing is required.
 
 // Bounds on what is read.
@@ -86,10 +86,21 @@ func slug(s string) string {
 	return strings.Trim(n, "-")
 }
 
-// Infer makes a package from a CSV file or a JSON array of objects. name is
-// what the feature is called, usually the file's name without its suffix.
-func Infer(name string, body []byte) (*Inferred, error) {
-	headers, rows, err := readTable(body)
+// column is one column of the file, and what was made of it.
+type column struct {
+	heading, field string
+	kind           schema.Kind
+	choices        []string
+	required       bool
+}
+
+// Infer makes a package from a spreadsheet or a JSON array of objects. name
+// is what the feature is called, usually the file's name without its suffix.
+func Infer(name string, body []byte) (*Inferred, error) { return InferIn(name, body, "") }
+
+// InferIn is Infer where the currency of a price that does not say is known.
+func InferIn(name string, body []byte, money string) (*Inferred, error) {
+	headers, rows, comma, err := readTable(body)
 	if err != nil {
 		return nil, err
 	}
@@ -103,12 +114,6 @@ func Infer(name string, body []byte) (*Inferred, error) {
 	}
 
 	taken := map[string]bool{}
-	type column struct {
-		heading, field string
-		kind           schema.Kind
-		choices        []string
-		required       bool
-	}
 	var cols []column
 	for _, h := range headers {
 		cols = append(cols, column{heading: h, field: fieldName(h, taken)})
@@ -132,6 +137,12 @@ func Infer(name string, body []byte) (*Inferred, error) {
 			cols[i].kind, cols[i].choices = schema.Text, nil
 		}
 		cols[i].required = !missing && len(values) > 0
+	}
+	sold := findGoods(cols, rows, money, comma)
+	if sold != nil {
+		sold.shape(cols, taken)
+	}
+	for i := range cols {
 		if cols[i].field != strings.ToLower(cols[i].heading) {
 			notes = append(notes, fmt.Sprintf("column %q is the field %s", cols[i].heading, cols[i].field))
 		}
@@ -144,6 +155,9 @@ func Infer(name string, body []byte) (*Inferred, error) {
 			f.Choices = c.choices
 		}
 		t.Fields = append(t.Fields, f)
+	}
+	if sold != nil {
+		sold.complete(&t)
 	}
 	if err := schema.NewRegistry().Add(t); err != nil {
 		return nil, fmt.Errorf("the inferred type is not usable: %w", err)
@@ -180,7 +194,6 @@ func Infer(name string, body []byte) (*Inferred, error) {
 			"sections":     []any{map[string]any{"listing": map[string]any{"name": listName}}},
 		}}},
 	}
-	notes = append(notes, "the page is for signed-in members; set members_only to false in the package to make it public")
 
 	out := &Inferred{Package: p, Collection: base, Notes: notes}
 	for _, r := range rows {
@@ -193,6 +206,12 @@ func Infer(name string, body []byte) (*Inferred, error) {
 			rec[c.field] = typedValue(v, c.kind)
 		}
 		out.Rows = append(out.Rows, rec)
+	}
+	if sold != nil && sold.sell(out, cols, rows, name) {
+		delete(p.Pages[0].Body, "members_only")
+	} else {
+		out.Notes = append(out.Notes, "only people who sign in see the page. To show it to everybody, open the page once it is installed, "+
+			"under Pages, and turn Members only off")
 	}
 	return out, nil
 }
@@ -218,22 +237,38 @@ func titleOf(name string) string {
 	return plaintext.Clip(strings.Join(words, " "), 120, "")
 }
 
-// readTable reads CSV or a JSON array of objects into headings and rows.
-func readTable(body []byte) ([]string, []map[string]string, error) {
+// readTable reads a workbook, a CSV or a JSON array of objects into headings
+// and rows, and says whether its decimals are written with a comma.
+func readTable(body []byte) ([]string, []map[string]string, bool, error) {
+	if sheet.IsWorkbook(body) {
+		headers, cells, _, err := sheet.Table(body)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if len(headers) > MaxColumns {
+			return nil, nil, false, fmt.Errorf("%d columns; at most %d", len(headers), MaxColumns)
+		}
+		nameHeadings(headers)
+		rows := make([]map[string]string, len(cells))
+		for i, rec := range cells {
+			rows[i] = underHeadings(headers, rec)
+		}
+		return headers, rows, false, nil
+	}
 	trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(trimmed) > 0 && trimmed[0] == '[' {
 		var objs []map[string]any
 		dec := json.NewDecoder(bytes.NewReader(trimmed))
 		dec.UseNumber()
 		if err := dec.Decode(&objs); err != nil {
-			return nil, nil, fmt.Errorf("this is not a JSON array of objects: %w", err)
+			return nil, nil, false, fmt.Errorf("this is not a JSON array of objects: %w", err)
 		}
 		seen := map[string]bool{}
 		var headers []string
 		var rows []map[string]string
 		for i, o := range objs {
 			if i >= MaxRows {
-				return nil, nil, fmt.Errorf("at most %d rows", MaxRows)
+				return nil, nil, false, fmt.Errorf("at most %d rows", MaxRows)
 			}
 			row := map[string]string{}
 			keys := make([]string, 0, len(o))
@@ -255,15 +290,15 @@ func readTable(body []byte) ([]string, []map[string]string, error) {
 				case bool:
 					row[k] = strconv.FormatBool(v)
 				default:
-					return nil, nil, fmt.Errorf("row %d: %q holds a list or an object; a record is flat", i+1, k)
+					return nil, nil, false, fmt.Errorf("row %d: %q holds a list or an object; a record is flat", i+1, k)
 				}
 			}
 			rows = append(rows, row)
 		}
 		if len(headers) > MaxColumns {
-			return nil, nil, fmt.Errorf("%d fields; at most %d", len(headers), MaxColumns)
+			return nil, nil, false, fmt.Errorf("%d fields; at most %d", len(headers), MaxColumns)
 		}
-		return headers, rows, nil
+		return headers, rows, false, nil
 	}
 	// Whatever a spreadsheet saved it as: a semicolon or a tab between
 	// cells, UTF-16 or Windows-1252, as the Data screen reads it.
@@ -271,9 +306,9 @@ func readTable(body []byte) ([]string, []map[string]string, error) {
 	// Bounded before encoding/csv builds a row, which it does whole
 	// however wide: only the headings were compared with MaxColumns.
 	if row, line, cells := sheet.TooWide(text, comma, sheet.MaxColumns); row == 0 {
-		return nil, nil, fmt.Errorf("%d columns; at most %d", cells, MaxColumns)
+		return nil, nil, false, fmt.Errorf("%d columns; at most %d", cells, MaxColumns)
 	} else if row > 0 {
-		return nil, nil, fmt.Errorf("line %d has %d cells; at most %d", line, cells, sheet.MaxColumns)
+		return nil, nil, false, fmt.Errorf("line %d has %d cells; at most %d", line, cells, sheet.MaxColumns)
 	}
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comma = comma
@@ -281,11 +316,32 @@ func readTable(body []byte) ([]string, []map[string]string, error) {
 	r.FieldsPerRecord = -1
 	headers, err := r.Read()
 	if err != nil {
-		return nil, nil, fmt.Errorf("this is not CSV with a heading row: %w", err)
+		return nil, nil, false, fmt.Errorf("this is not CSV with a heading row: %w", err)
 	}
 	if len(headers) > MaxColumns {
-		return nil, nil, fmt.Errorf("%d columns; at most %d", len(headers), MaxColumns)
+		return nil, nil, false, fmt.Errorf("%d columns; at most %d", len(headers), MaxColumns)
 	}
+	nameHeadings(headers)
+	var rows []map[string]string
+	for {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("row %d is not CSV: %w", len(rows)+2, err)
+		}
+		if len(rows) >= MaxRows {
+			return nil, nil, false, fmt.Errorf("at most %d rows", MaxRows)
+		}
+		rows = append(rows, underHeadings(headers, rec))
+	}
+	return headers, rows, comma == ';', nil
+}
+
+// nameHeadings gives a column with no heading, or with another's, one of its
+// own.
+func nameHeadings(headers []string) {
 	seen := map[string]bool{}
 	for i, h := range headers {
 		h = strings.TrimSpace(h)
@@ -295,27 +351,16 @@ func readTable(body []byte) ([]string, []map[string]string, error) {
 		seen[h] = true
 		headers[i] = h
 	}
-	var rows []map[string]string
-	for {
-		rec, err := r.Read()
-		if err == io.EOF {
-			break
+}
+
+func underHeadings(headers, rec []string) map[string]string {
+	row := map[string]string{}
+	for i, h := range headers {
+		if i < len(rec) {
+			row[h] = rec[i]
 		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("row %d is not CSV: %w", len(rows)+2, err)
-		}
-		if len(rows) >= MaxRows {
-			return nil, nil, fmt.Errorf("at most %d rows", MaxRows)
-		}
-		row := map[string]string{}
-		for i, h := range headers {
-			if i < len(rec) {
-				row[h] = rec[i]
-			}
-		}
-		rows = append(rows, row)
 	}
-	return headers, rows, nil
+	return row
 }
 
 var reISODate = lazyre.New(`^\d{4}-\d{2}-\d{2}$`)

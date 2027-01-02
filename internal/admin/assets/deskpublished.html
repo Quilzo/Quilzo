@@ -1,0 +1,11 @@
+{{template "head" .}}
+<h1>{{if .Same}}It was published already{{else}}It is published{{end}}</h1>
+{{if eq .Online "goes"}}<p>Your web app is ready on this computer, and the change is on its way online now.</p>
+{{else if eq .Online "waits"}}<p>Your web app is ready on this computer. Online, people still see it as it was before.</p>
+{{else if eq .Online "there"}}<p>Your web app is ready on this computer, and what is online is the same.</p>
+{{else}}<p>Your web app is ready on this computer, and it is there when Quilzo is open. Nobody else can see it yet.</p>{{end}}
+<p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a>{{end}}
+  <a class="btn tonal" href="/online">{{if eq .Online "goes"}}See how far it is{{else if eq .Online "waits"}}Put the change online{{else if eq .Online "there"}}What is online{{else}}Put it online{{end}}</a></p>
+{{if not .Online}}<p class="hint">Online, anybody you give the address to can open it, day and night.</p>{{end}}
+<p>Changed your mind? <a href="/history">Go back to an earlier one</a>.</p>
+{{template "foot" .}}

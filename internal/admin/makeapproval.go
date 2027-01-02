@@ -120,7 +120,7 @@ func (s *Server) handleInstallApproval(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	proof, code, err := s.yesOf(r, p, approval.ForDecision, body)
 	if err != nil {
 		writeJSONError(w, code, err)
 		return
@@ -128,7 +128,7 @@ func (s *Server) handleInstallApproval(w http.ResponseWriter, r *http.Request) {
 	// The command line works out what installing does again as it records
 	// the approval, and holds the signature to that: an install that
 	// changed after the challenge was issued is refused there.
-	secrets, err := s.Features.Approve(id, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	secrets, err := s.Features.Approve(id, s.approver(p), proof, p.actor())
 	if err != nil {
 		installError(w, err)
 		return

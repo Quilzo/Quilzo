@@ -69,6 +69,7 @@ const (
 	ChatbotUnanswered Type = "chatbot.unanswered"
 	BookingMade       Type = "booking.made"
 	BookingCancelled  Type = "booking.cancelled"
+	ReviewLeft        Type = "review.left"
 	SubscriberJoined  Type = "subscriber.joined"
 	SubscriberLeft    Type = "subscriber.left"
 	// MemberRecordAdded and MemberRecordChanged are somebody with an account
@@ -117,6 +118,7 @@ var producers = map[Type][]Source{
 	ChatbotUnanswered:   {Site},
 	BookingMade:         {Site, Admin},
 	BookingCancelled:    {Site, Admin},
+	ReviewLeft:          {Site, Admin},
 	SubscriberJoined:    {Site, Admin},
 	SubscriberLeft:      {Site, Admin},
 	MemberRecordAdded:   {Site, Admin},
@@ -128,7 +130,7 @@ var producers = map[Type][]Source{
 // Types lists every event, for a person choosing one.
 func Types() []Type {
 	return []Type{PagePublished, PageRolledBack, DraftProposed, RecordChanged, FormSubmitted,
-		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft,
+		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, ReviewLeft, SubscriberJoined, SubscriberLeft,
 		MemberRecordAdded, MemberRecordChanged}
 }
 
@@ -156,6 +158,8 @@ func Describe(t Type) string {
 		return "somebody books a service"
 	case BookingCancelled:
 		return "a booking is cancelled"
+	case ReviewLeft:
+		return "a customer says how it was"
 	case SubscriberJoined:
 		return "somebody joins the newsletter"
 	case SubscriberLeft:
@@ -340,7 +344,7 @@ func (l Log) Append(e Event) (Event, error) {
 			return e, err
 		}
 	}
-	f, err := os.OpenFile(l.current(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := atomicfile.OpenFile(l.current(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return e, err
 	}

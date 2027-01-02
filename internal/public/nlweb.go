@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -227,7 +226,8 @@ func (st *Site) nlwebAsk(w http.ResponseWriter, r *http.Request) {
 	send(map[string]any{"message_type": "complete", "query_id": q.QueryID})
 }
 
-// nlwebMCP is the same over MCP: one tool, ask, read-only.
+// nlwebMCP is the same over MCP: ask, and what else the site can be asked
+// (sitetools.go), each of them read-only.
 //
 // # The revision is negotiated, by the admin's rules
 //
@@ -321,7 +321,7 @@ func (st *Site) nlwebMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	modern := version == mcp.Modern
-	name, instructions := st.siteLabel(), "Ask this site a question; answers come only from its published pages."
+	name, instructions := st.siteLabel(), "Ask this site a question, and read what it sells, when it is free and when it is open, as far as it has those. Everything comes from its published pages. A person books and buys on the pages given."
 	// What the stateless revision asks of a result: marked final, naming
 	// this server, and for a listing how long it may be kept and by whom.
 	// The same tool for everybody, so anybody's cache may keep the list.
@@ -369,18 +369,11 @@ func (st *Site) nlwebMCP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusOK, stateless(map[string]any{"supportedVersions": mcp.Supported(),
 			"capabilities": capabilities, "instructions": instructions}, true), nil)
 	case "tools/list":
-		reply(http.StatusOK, final(map[string]any{"tools": []any{map[string]any{
-			"name": "ask",
-			"description": "Ask " + name + " in plain words. Answers with the published pages that match, " +
-				"as schema.org objects, and in summarize or generate mode the site's own answer with its sources.",
-			"inputSchema": map[string]any{"type": "object", "required": askTakes["required"],
-				"properties": map[string]any{
-					"query": map[string]any{"type": "string", "description": "The question or the words to look for."},
-					"mode": map[string]any{"type": "string", "enum": []string{"list", "summarize", "generate"},
-						"description": "list (the default) for matching pages; summarize or generate for an answer too."},
-				}},
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
-		}}}, true), nil)
+		shown := []any{}
+		for _, t := range st.siteTools() {
+			shown = append(shown, t.described())
+		}
+		reply(http.StatusOK, final(map[string]any{"tools": shown}, true), nil)
 	case "tools/call":
 		var p struct {
 			Name      string         `json:"name"`
@@ -391,8 +384,15 @@ func (st *Site) nlwebMCP(w http.ResponseWriter, r *http.Request) {
 				Message: "a tool is called with its name, a string, and its arguments, an object"})
 			return
 		}
-		if p.Name != "ask" {
-			reply(http.StatusOK, nil, &mcp.Error{Code: mcp.CodeInvalidParams, Message: "the one tool here is ask"})
+		all, at := st.siteTools(), -1
+		names := make([]string, 0, len(all))
+		for i, t := range all {
+			if names = append(names, t.name); t.name == p.Name {
+				at = i
+			}
+		}
+		if at < 0 {
+			reply(http.StatusOK, nil, &mcp.Error{Code: mcp.CodeInvalidParams, Message: "there is no such tool here; there is " + strings.Join(names, ", ")})
 			return
 		}
 		// The arguments as the tool's schema says, before they are read, by
@@ -400,39 +400,21 @@ func (st *Site) nlwebMCP(w http.ResponseWriter, r *http.Request) {
 		// query that was a number or under another name was no query, and
 		// the agent that had given one was told a query is required; a mode
 		// that was not text was no mode, and was answered as a list.
-		if bad := mcp.Fits(askTakes, p.Arguments); bad != nil {
+		if bad := mcp.Fits(all[at].takes, p.Arguments); bad != nil {
 			reply(http.StatusOK, nil, bad)
 			return
 		}
-		v := url.Values{}
-		for _, k := range []string{"query", "mode"} {
-			if s, ok := p.Arguments[k].(string); ok {
-				v.Set(k, s)
-			}
-		}
-		inner := r.Clone(r.Context())
-		inner.Method, inner.URL = http.MethodGet, &url.URL{Path: "/ask", RawQuery: v.Encode()}
-		q, problem := readNLWebQuery(inner)
+		answer, problem := all[at].run(r, p.Arguments)
 		if problem != "" {
 			reply(http.StatusOK, final(map[string]any{"isError": true,
 				"content": []any{map[string]any{"type": "text", "text": problem}}}, false), nil)
 			return
 		}
-		b, _ := json.Marshal(st.nlwebAnswer(r, q))
-		reply(http.StatusOK, final(map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}, false), nil)
+		reply(http.StatusOK, final(map[string]any{"content": []any{map[string]any{"type": "text", "text": toolText(answer)}}}, false), nil)
 	default:
 		notFound()
 	}
 }
-
-// askTakes is what the ask tool's arguments are held to: their names and
-// types, and that there is a query. Which mode it is stays the tool's own
-// to say, in words that name the three (readNLWebQuery).
-var askTakes = map[string]any{"type": "object", "required": []string{"query"},
-	"properties": map[string]any{
-		"query": map[string]any{"type": "string"},
-		"mode":  map[string]any{"type": "string"},
-	}}
 
 // nlwebMCPBody bounds a request to the site's /mcp: a question and its
 // mode, which is a few hundred bytes, with room for a client's _meta.

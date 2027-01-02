@@ -10,6 +10,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/markup"
 )
 
 // The site's forms as tools a visitor's browser agent can use (WebMCP).
@@ -65,6 +66,7 @@ func (st *Site) annotateTools(page string) string {
 	if st.Forms != nil && st.Forms.Set != nil {
 		forms, _ = st.Forms.Set()
 	}
+	used := map[string]bool{}
 	var b strings.Builder
 	rest := page
 	for {
@@ -87,11 +89,18 @@ func (st *Site) annotateTools(page string) string {
 		}
 		body := rest[end : end+closeAt]
 		spec, ok := st.toolFor(attrs, body, forms)
-		if !ok || attrs["toolname"] != "" {
+		if named := attrs["toolname"]; named != "" {
+			used[named] = true
+			ok = false
+		}
+		// The same form twice is one tool: a browser takes a name once, and
+		// refuses the page's second.
+		if !ok || used[spec.name] {
 			b.WriteString(rest[:end+closeAt])
 			rest = rest[end+closeAt:]
 			continue
 		}
+		used[spec.name] = true
 		b.WriteString(rest[:end-1])
 		b.WriteString(` toolname=` + quoteAttr(spec.name) + ` tooldescription=` + quoteAttr(spec.description))
 		if spec.auto {
@@ -137,7 +146,8 @@ func (st *Site) toolFor(attrs map[string]string, body string, forms *form.Set) (
 	case strings.HasPrefix(action, "/book/") && method == "post" && action != "/book/cancel":
 		// A time with the business: the agent chooses and fills it in, and
 		// the visitor books it, as with a form.
-		return st.bookingTool(strings.Trim(strings.TrimPrefix(action, "/book/"), "/"))
+		service, _, _ := strings.Cut(strings.TrimPrefix(action, "/book/"), "#")
+		return st.bookingTool(strings.Trim(service, "/"))
 	case action == "/newsletter/subscribe" && method == "post":
 		// The agent fills in the address; the visitor signs up, and says
 		// yes from their own inbox.
@@ -292,25 +302,8 @@ func isTagBoundary(s string, i int) bool {
 	return false
 }
 
-// tagEnd is the index just past the start tag beginning at at, honouring
-// quoted attribute values, which may hold a ">".
-func tagEnd(s string, at int) (int, bool) {
-	var quote byte
-	for i := at + 1; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '>':
-			return i + 1, true
-		}
-	}
-	return 0, false
-}
+// tagEnd is the index just past the start tag beginning at at.
+func tagEnd(s string, at int) (int, bool) { return markup.TagEnd(s, at) }
 
 // tagAttrs reads a start tag's attributes, names lower-cased, values
 // unescaped.

@@ -248,7 +248,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return []leakAsk{leakPost("/push/unsubscribe", "application/json", "{}")}
 	},
 	"/sitemap.xml": oneAddress, "/license.xml": oneAddress, public.SecurityTxtPath: oneAddress,
-	"/.well-known/tdmrep.json": oneAddress, public.AssetLinksPath: oneAddress,
+	"/.well-known/tdmrep.json": oneAddress, public.AssetLinksPath: oneAddress, public.ProofPath: oneAddress,
 	"/.well-known/agent-card.json": oneAddress,
 	"/.well-known/webfinger": func(e *leakEnv) []leakAsk {
 		return leakGet("/.well-known/webfinger", "/.well-known/webfinger?"+url.Values{"resource": {"acct:" + e.canary + "@example.org"}}.Encode())
@@ -264,6 +264,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	"/catalogue.json": func(e *leakEnv) []leakAsk {
 		return leakGet("/catalogue.json", "/catalogue.json?q="+e.canary)
 	},
+	public.ProductsPath: oneAddress, public.ProductLinesPath: oneAddress,
 	"/.well-known/ucp": oneAddress,
 	"/ucp/": func(e *leakEnv) []leakAsk {
 		return leakGet("/ucp/", "/ucp/catalog/search?query="+e.canary)
@@ -310,9 +311,12 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"OPTIONS /ask": func(*leakEnv) []leakAsk { return []leakAsk{{Method: http.MethodOptions, Path: "/ask"}} },
 	"/mcp": func(e *leakEnv) []leakAsk {
-		return append(leakGet("/mcp"), leakPost("/mcp", "application/json",
-			leakJSON(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-				"params": map[string]any{"name": "ask", "arguments": map[string]any{"query": e.canary, "mode": "list"}}})))
+		out := leakGet("/mcp")
+		for name, args := range map[string]map[string]any{"ask": {"query": e.canary, "mode": "list"}, "products": {"query": e.canary}, "free_times": {}, "business_details": {}} {
+			out = append(out, leakPost("/mcp", "application/json", leakJSON(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+				"params": map[string]any{"name": name, "arguments": args}})))
+		}
+		return out
 	},
 	"/ask.css": oneAddress, "/agent.css": oneAddress, "/ask-live.js": oneAddress,
 	// A component's frame is among the addresses of the page it is on.
@@ -403,6 +407,16 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 			out = append(out, leakAsk{Method: http.MethodGet, Path: "/live/app/" + a.Collection + "/" + a.page, Stream: true})
 		}
 		return out
+	},
+	// A link to print, the way to a checkout, and the page that asks how it
+	// was, each asked for one there is not: what they open is asked above.
+	"GET /go/{name}": func(e *leakEnv) []leakAsk { return leakGet("/go/" + e.canary) },
+	"GET /buy/{end}": func(e *leakEnv) []leakAsk { return leakGet("/buy/" + e.canary) },
+	"GET /how-was-it/{id}/{token}": func(e *leakEnv) []leakAsk {
+		return leakGet(public.SaidPath + strings.Repeat("0", 32) + "/" + e.canary)
+	},
+	"POST /how-was-it/{id}/{token}": func(e *leakEnv) []leakAsk {
+		return []leakAsk{leakPost(public.SaidPath+strings.Repeat("0", 32)+"/"+e.canary, formType, "stars=5")}
 	},
 	"POST /book/{service}": func(*leakEnv) []leakAsk { return []leakAsk{leakPost("/book/visit", formType, "")} },
 	"GET /book/{file}":     func(*leakEnv) []leakAsk { return leakGet("/book/x.ics") },

@@ -607,7 +607,7 @@ input[type=file] { min-height: 32px; }
    reads as a queue rather than a form. */
 .grid2 {
   display: grid; gap: 0 1.5rem; max-width: 60rem;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
 }
 .grid2 > p { margin: 0 0 1.25rem; }
 
@@ -622,7 +622,7 @@ input[type=file] { min-height: 32px; }
    here as everywhere else, so the alignment is the baseline of the row. */
 form.inline {
   display: inline-flex; flex-wrap: wrap; align-items: flex-end;
-  gap: 0.5rem 0.75rem; margin: 0 0 1rem;
+  gap: 0.5rem 0.75rem; margin: 0 0 1rem; max-width: 100%;
 }
 form.inline label { margin-bottom: 0.2rem; }
 form.start-here { margin-top: 1rem; }
@@ -630,8 +630,9 @@ form.inline > * { margin: 0; }
 /* Inside a table cell an inline form is a single button and should not stretch
    the column. */
 td form.inline, th form.inline { margin: 0 0.25rem 0 0; }
+.plain-list form.inline { margin: 0; }
 form.inline input:not([type=checkbox]), form.inline select {
-  width: auto; min-width: 9rem; max-width: 20rem; flex: 0 1 auto;
+  width: auto; min-width: min(9rem, 100%); max-width: min(20rem, 100%); flex: 0 1 auto;
 }
 form.inline textarea { width: 100%; }
 /* A label and its control are one item in the row. As two items they were
@@ -873,6 +874,9 @@ footer { margin-top: 3rem; padding-top: 1.5rem;
   }
   button, .btn { border: 1px solid ButtonText; }
   :focus-visible { outline: 3px solid Highlight; }
+  /* Where one is: a line of no colour is drawn here, and a filled one is not. */
+  .tabs a:not([aria-current]) { border-bottom-color: Canvas; }
+  .nav a[aria-current] { outline: 2px solid CanvasText; outline-offset: -2px; }
 }
 
 /* -- people ---------------------------------------------------------------- */
@@ -913,7 +917,8 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 .card { border: 1px solid var(--outline-variant); border-radius: var(--shape-md);
   padding: 1rem 1.15rem; margin: 0 0 1.25rem; background: var(--surface-container-low); }
 .card.ok { border-left: 4px solid var(--primary); color: inherit; font-weight: inherit; }
-.card.bad { border-left: 4px solid var(--error); background: var(--error-container); }
+.card.bad { border-left: 4px solid var(--error); background: var(--error-container); color: var(--on-error-container); font-weight: inherit; }
+.card.warn { border-left: 4px solid var(--warning); color: inherit; font-weight: inherit; }
 .card p { margin: .2rem 0; }
 .card ul { margin: .4rem 0 0; padding-left: 1.1rem; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1861,11 +1866,14 @@ table.queue td:nth-child(5), table.queue td:nth-child(6) {
 .stats-row dt { font: var(--label-md); color: var(--on-surface-variant); }
 .stats-row dd { margin: .2rem 0 0; font-size: 1.6rem; font-weight: 700;
   font-variant-numeric: tabular-nums; }
+/* Four of them are four, or two and two, and never three and a last one. */
+@media (max-width: 860px) { .stats-row:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .chart { margin: 1rem 0; }
 .chart svg { width: 100%; height: 160px; display: block;
   border-bottom: 1px solid var(--outline-variant); }
 .chart rect { fill: var(--primary); }
 .chart rect:hover { fill: var(--on-surface); }
+.chart-ends { max-width: none; display: flex; justify-content: space-between; margin: .25rem 0 0; font: var(--label-md); color: var(--on-surface-variant); }
 .chart figcaption { font: var(--label-md); color: var(--on-surface-variant); margin-top: .3rem; }
 
 /* -- the menu, as a popover on a narrow screen --------------------------------
@@ -2296,12 +2304,6 @@ th[scope="row"] { font-weight: 500; }
 .run-steps button, .run-steps summary, .run-steps thead th { white-space: nowrap; }
 .run-steps td:nth-child(2) code { overflow-wrap: break-word; }
 
-/* The logotype: the mark set as the Q, its ring on the baseline at the
-   letters' cap height and its tail descending, as a Q's does. Sized in em so
-   it follows whatever size the name is set at. */
-.lockup { display: inline-flex; align-items: baseline; white-space: nowrap; }
-.lockup .lockup-q { width: .955em; height: .955em; position: relative; top: .167em; margin-right: -.1em; flex: none; }
-
 /* Members: an invitation code shown once, large enough to copy by eye, and
    a removal that has to be opened before it can be confirmed. */
 .code-big code { font-size: 1.4rem; letter-spacing: .06em; padding: .4rem .7rem; }
@@ -2328,7 +2330,7 @@ th[scope="row"] { font-weight: 500; }
 .wf-icon .icon { width: 18px; height: 18px; }
 
 /* Icons inside text controls: paging, the account menu. */
-.paging a, .paging .paging-off { display: inline-flex; align-items: center; gap: 4px; }
+.paging a, .paging .paging-off { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .paging .icon { width: 20px; height: 20px; }
 
 /* == Material 3 Expressive, to the specification =========================
@@ -2433,7 +2435,7 @@ button:disabled, .btn[aria-disabled="true"] {
 .navgroup > summary > .chev .icon { width: 24px; height: 24px; }
 .navgroup > .nav { margin: 0 0 8px; }
 .sidenav .nav a, .navgroups .nav a{
-  min-height: 44px; padding: 0 16px 0 52px; gap: 12px;
+  min-height: 44px; padding: 0 12px 0 46px; gap: 12px;
   font: var(--label-lg); font-weight: 400; letter-spacing: .00625rem;
   color: var(--on-surface-variant); }
 .sidenav .nav a[aria-current], .navgroups .nav a[aria-current] {
@@ -2754,7 +2756,7 @@ dialog.idle-warn .btn-text { margin-left: 12px; }
 .param-k { display: inline-block; min-width: 5.5rem; font: 500 .8125rem/1.5 var(--font); color: var(--on-surface-variant); }
 .param-form { display: grid; gap: 6px; max-width: 32rem; margin-top: 8px; }
 .param-form fieldset { border: 0; padding: 0; margin: 0 0 4px; display: grid; gap: 6px; }
-.param-form legend { font-weight: 500; margin-bottom: 4px; }
+.param-form legend { padding: 0; font-weight: 500; margin-bottom: 4px; }
 /* A form of the programme asks for a dozen things one under another: each
    question stands clear of the answer above it, and a set of ticks begins on
    the same line as every other question. */
@@ -2765,7 +2767,13 @@ dialog.idle-warn .btn-text { margin-left: 12px; }
 .param-form .service-fields { border-top: 1px solid var(--outline-variant); padding-top: 8px; }
 .service-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 6px 12px; }
 .service-grid p { margin: 0; display: grid; gap: 4px; }
+.service-grid input { width: 100%; max-width: none; }
 .service-grid .service-about { grid-column: 1 / -1; }
+/* A day and its hours on one line, where there is room for both. */
+.week-day { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.week-day > label { flex: 0 0 6.5rem; margin: 0; }
+.week-day > div { flex: 1 1 14rem; min-width: 0; }
+.week-day input { width: 100%; }
 
 /* Review, 7 October: no word broken in two, and a status on one line.
 
@@ -2918,6 +2926,8 @@ details.media-path input { width: 100%; min-width: 22rem; margin-top: 4px;
 .emptystate { padding: 20px 24px; border-radius: var(--shape-lg);
   background: var(--surface-container-low); max-width: 62ch; }
 .emptystate p { margin: 0 0 4px; }
+.emptystate > h2:first-child { margin-top: 0; }
+.emptystate .actions { margin-top: 1rem; }
 /* Pages to pick from, as a row of outlined chips. */
 ul.pagepick { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 16px 0; }
 ul.pagepick a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
@@ -3055,6 +3065,9 @@ details.files-list .table-wrap { margin-top: 12px; }
 details.files-list th:last-child, details.files-list td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A conversation: the reply is as wide as the thread above it, and ending
    the conversation sits apart from the reply, below a rule, outlined red. */
+.sent-lines { margin: 0; display: grid; gap: 12px; }
+.sent-lines dt { font: var(--label-md); color: var(--on-surface-variant); }
+.sent-lines dd { margin: 0; }
 form.conv-reply { max-width: 46rem; }
 form.conv-reply textarea { width: 100%; max-width: none; }
 form.conv-end { max-width: 46rem; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--outline-variant); }
@@ -3609,6 +3622,8 @@ td.job-notes { background: var(--surface-container-low); }
 @media (prefers-reduced-motion: no-preference) {
   li.is-new, .is-new > td, .is-new > th { animation: is-new 2.4s ease-out; }
   @keyframes is-new { 0%, 40% { background: var(--primary-container); } }
+  .is-new .tag-changed { animation: is-new-tag 2.4s ease-out; }
+  @keyframes is-new-tag { 0%, 40% { background: var(--surface); } }
 }
 
 /* Get found: what to do as cards, and only the questions that go with how
@@ -3627,3 +3642,561 @@ td.job-notes { background: var(--surface-container-low); }
 .found-form:has([name="reach"]:is([value="visit"], [value="online"]):checked) .only-come { display: none; }
 .found-form .week { display: grid; grid-template-columns: max-content minmax(0, 22rem); gap: 8px 16px; align-items: center; }
 .found-form .week :is(label, input) { margin: 0; }
+
+/* Letters to customers: each as it arrives, in a frame of its own. */
+.letter-look { display: block; width: 100%; max-width: 640px; height: 30rem; border: 1px solid var(--outline-variant); border-radius: 12px; background: #f4f4f2; }
+
+/* Reviews: how many gave how much, and what was said as it was said. */
+.star-bars { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 4px; max-width: 26rem; }
+.star-bars li { display: grid; grid-template-columns: 4.5rem 1fr 3rem; gap: 12px; align-items: center; }
+.star-bars meter { width: 100%; }
+.stars { color: var(--primary); letter-spacing: .08em; margin-inline-end: 8px; }
+.as-said { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Links: the code beside what came of it, black on white in either theme,
+   because a phone reads it off the screen too. */
+.link-card { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.link-card > div:last-child { flex: 1 1 18rem; min-width: 0; }
+.link-code { flex: none; width: 9rem; background: #fff; border-radius: var(--shape-sm); padding: 4px; }
+.link-code svg { display: block; width: 100%; height: auto; }
+.link-card code { overflow-wrap: anywhere; }
+
+/* This week's one suggestion, on Today: what to do, then why. */
+.next-card { background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--shape-lg); padding: 1.25rem 1.5rem; margin: 0 0 1.75rem; }
+.next-card h2 { margin: 0; font: var(--label-lg); }
+.next-card p { margin: .35rem 0 0; max-width: 62ch; }
+.next-card .next-title { font: var(--headline-sm); }
+.next-card .auto-controls { margin-top: 1rem; }
+
+/* -- change your page --------------------------------------------------------
+ *
+ * The page, and beside it one panel that never moves: under the page on a
+ * telephone, at its side on a wide screen, and the same in both. The page and
+ * the panel each scroll by themselves, so what was touched and what is being
+ * done to it are both in sight.
+ *
+ * Everything pressed here is at least 44 pixels high and says what it does in
+ * words; a symbol is beside the words and never instead of them. */
+.change { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* How tall the window is, less a telephone's keyboard: change.js says when
+   that comes up. */
+:root { --change-room: 100dvh; }
+.change-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.change-top > * { margin: 0; }
+.change-top h1 { font: var(--title-lg); margin: 0; flex: 1 1 auto; }
+.change-top form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.change-pick label { font: var(--label-lg); }
+.change-pick select { margin: 0; width: auto; max-width: 14rem; min-height: 44px; }
+.change button, .change .btn, .change-dialog button { min-height: 44px; }
+/* Undo, Put back and Publish stand in one place whatever they say, so that a
+   second press lands on the button of the first. */
+.change-top form.change-back { flex-wrap: nowrap; }
+.change-back button { flex-wrap: nowrap; justify-content: center; white-space: nowrap; }
+.change-back [data-undo] { inline-size: clamp(11rem, 21vw, 18rem); }
+.change-back button:disabled { background: var(--surface-container-high); color: var(--on-surface-variant); }
+.change-what:not(:empty) { font: var(--body-sm); font-weight: 400; margin-inline-start: 6px; flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-second { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.change-second > * { margin: 0; }
+.change-said { flex: 1 1 20rem; max-width: none; margin: 0; padding: 10px 16px; border-radius: var(--shape-md); background: var(--surface-container-high); min-height: 44px;
+  overflow-wrap: anywhere; }
+.change-said.bad { background: var(--error-container); color: var(--on-error-container); }
+.change-both { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 36%, 25rem); gap: 16px; flex: 1; min-height: 0; }
+.change-frame { position: relative; min-height: 0; display: flex; justify-content: center; overflow: auto;
+  border-radius: var(--shape-md); background: var(--surface-container); }
+.change-frame iframe { width: 100%; height: 100%; border: 1px solid var(--outline-variant); border-radius: var(--shape-md); background: #fff; }
+.change-frame iframe.coming { position: absolute; inset-block: 0; visibility: hidden; }
+.change-frame[data-at="phone"] iframe { width: 390px; }
+.change-panel { position: relative; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
+  border-radius: var(--shape-lg); background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); scrollbar-gutter: stable; }
+.change-panel h2 { font: var(--title-lg); margin: 0 0 8px; overflow-wrap: anywhere; }
+/* Where focus goes when something is chosen: a mark beside the words, since
+   it is a place to read from and nothing to press. */
+.change-panel h2:focus { box-shadow: -10px 0 0 -6px var(--primary); }
+.change-fill { padding: 4px 16px 8px; margin: 12px 0; border-radius: var(--shape-lg); background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.change-fill h3 { margin-top: 12px; }
+.change-fill .hint { color: inherit; }
+.change-fields { margin: 0; }
+.change-clash { margin: 0 0 16px; }
+.change-clash h3, .change-clash h4 { margin: 0 0 4px; }
+.change-clash h4 { font: var(--label-lg); margin-top: 12px; }
+.change-clash blockquote { margin: 0; padding: 8px 12px; border-inline-start: 4px solid var(--primary); max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.change-ways { margin: 0; }
+.change-jump { line-height: 2; }
+.change-panel h3 { font: var(--title-sm); margin: 20px 0 8px; }
+.change-panel .actions, .change-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.change-panel[aria-busy="true"] .change-acts, .change-panel[aria-busy="true"] .actions { opacity: .6; }
+.change-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.change-go { width: 100%; justify-content: flex-start; text-align: start; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 16px;
+  border-radius: var(--shape-md); background: var(--surface-container); color: var(--on-surface); height: auto; white-space: normal; }
+.change-go:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.change-go strong { font: var(--label-lg); }
+.change-go span { font: var(--body-sm); color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.change-go span:empty { display: none; }
+.change-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.change-acts h3 { grid-column: 1 / -1; margin: 0; }
+.change-acts button { margin: 0; padding-inline: 12px; height: auto; white-space: normal; }
+.change-field { margin: 0 0 16px; }
+.change-field label, .change-label { display: block; font: var(--label-lg); margin: 0 0 6px; }
+.change-field input:not([type="file"]), .change-field textarea, .change-field select { width: 100%; max-width: none; margin: 0; min-height: 44px; }
+.change-field textarea { field-sizing: content; min-height: 5.5rem; max-height: 40dvh; }
+.change-field textarea.grows { min-height: 44px; padding-block: 9px; line-height: 1.5; resize: none; overflow-wrap: anywhere; }
+.change-field > div { margin-top: 8px; }
+.change .hint.bad, .change-dialog .hint.bad { color: var(--error); }
+.change-pic { display: block; max-width: 100%; max-height: 12rem; border-radius: var(--shape-md); margin: 0 0 8px; }
+.change-dialog { width: min(56rem, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 0; border: 0;
+  border-radius: var(--shape-xl); background: var(--surface-container-high); color: var(--on-surface); box-shadow: var(--elevation-3); }
+.change-dialog[open] { display: flex; flex-direction: column; }
+.change-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.change-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 8px 24px; }
+.change-dialog h2 { font: var(--headline-sm); margin: 0; }
+.change-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 24px; }
+.kinds { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); margin: 8px 0 16px; }
+.kind { display: grid; grid-template-columns: 100%; gap: 4px; justify-items: start; align-content: start; text-align: start; padding: 12px; height: auto; white-space: normal; margin: 0;
+  border-radius: var(--shape-lg); background: var(--surface-container-lowest); color: var(--on-surface); border: 1px solid var(--outline-variant); }
+.kind:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.kind strong { font: var(--title-sm); }
+.kind span { font: var(--body-sm); }
+.kind svg { width: 96px; height: 64px; border-radius: var(--shape-sm); }
+.pics { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
+.pic { width: 100%; height: auto; display: grid; gap: 6px; padding: 8px; margin: 0; white-space: normal; font: var(--body-sm); text-align: start;
+  background: var(--surface-container-lowest); color: var(--on-surface); border-radius: var(--shape-md); }
+.pic:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
+.pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--shape-sm); background: var(--surface-container); }
+.pic svg { width: 40px; height: 40px; justify-self: center; fill: currentColor; }
+.pic[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.change-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 8px; }
+.change-panel .change-card h3 { margin: 0; }
+.change .change-more-of { flex: none; margin: 0; padding: 0; min-width: 44px; }
+.change-has-more { position: relative; }
+.change-has-more > label { padding-inline-end: 48px; }
+.change-has-more > .change-more-of { position: absolute; inset-inline-end: 0; top: -14px; }
+.change-has-more > .change-gap { padding-inline-end: 52px; }
+.change-has-more > .change-gap ~ .change-more-of { top: 2px; }
+.change-has-more > label { min-height: 24px; }
+.change-panel .change-let-go { margin: 4px 0 0; }
+.change-icon svg { width: 40px; height: 40px; fill: currentColor; }
+.change-ask { margin: 12px 0; padding: 12px 16px; border-inline-start: 4px solid var(--outline-variant); }
+.change-ask mark, .change-field mark { background: var(--tertiary-container); color: var(--on-tertiary-container); border-radius: 4px; padding: 0 4px; }
+.change-new { padding: 16px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
+.change-new[hidden] { display: none; }
+/* A part, drawn small: lines for words, a hill for a picture. */
+.sketch { background: var(--surface-container); }
+.sketch .ink { fill: var(--on-surface-variant); } .sketch .faint { fill: var(--outline-variant); }
+.sketch .press { fill: var(--primary); } .sketch .card { fill: var(--surface-container-lowest); stroke: var(--outline-variant); }
+.sketch .pic { fill: var(--tertiary-container); } .sketch .hill { fill: var(--on-tertiary-container); }
+.sketch .ring { fill: none; stroke: var(--primary); } .sketch .part { fill: var(--secondary); }
+/* A handle on a row of the list of parts: the whole row is pulled with a mouse,
+   the handle with a finger. */
+.change-list { position: relative; }
+.change-go[data-n] { position: relative; padding-inline-end: 52px; }
+.change .change-go .change-pull { position: absolute; inset-inline-end: 4px; inset-block: 0; width: 44px; display: grid; place-items: center; font-style: normal; font-size: 20px;
+  color: var(--on-surface-variant); cursor: grab; touch-action: none; }
+.change-go:hover .change-pull, .change-go:focus-visible .change-pull { color: var(--primary); }
+.pulling, .pulling * { cursor: grabbing !important; user-select: none; }
+.change-go.pulled { background: none; box-shadow: inset 0 0 0 2px var(--outline-variant); }
+.change-land { position: absolute; inset-inline: 0; height: 4px; border-radius: 4px; background: var(--primary); pointer-events: none; }
+.change-field input + label { margin-top: 16px; }
+.change-fold { margin: 8px 0; }
+.change-fold > summary { gap: 4px; }
+.change-offer { padding: 12px 16px 4px; margin: 0 0 12px; border-radius: var(--shape-lg); background: var(--surface-container); color: var(--on-surface); }
+.change-offer p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.change-to { max-width: 100%; height: auto; white-space: normal; margin-bottom: 16px; }
+.change-to span { font-weight: 400; overflow-wrap: anywhere; margin-inline-start: 4px; }
+.change-panel .check { display: flex; gap: 12px; align-items: center; }
+.change-panel .check label { margin: 0; }
+/* As a list: nothing but forms, one part under another. */
+.change-part, .change-left { max-width: 52rem; }
+.change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
+.change-part h2 { font: var(--title-lg); margin-top: 0; }
+.change-aslist .change-acts { display: flex; flex-wrap: wrap; align-items: center; }
+.change-aslist .change-acts label { font: var(--label-lg); }
+.change-aslist .change-acts select { width: auto; margin: 0; min-height: 44px; }
+.change-add > summary, .change-part details > summary, .change-panel details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: var(--label-lg); color: var(--primary); }
+@media (min-width: 60rem) {
+  body:has([data-live-page]) { height: 100dvh; min-height: 34rem; grid-template-rows: auto minmax(0, 1fr) auto; }
+  body:has([data-live-page]) > .sidenav { overflow-y: auto; }
+  main.shell:has([data-live-page]) { display: flex; flex-direction: column; min-height: 0; max-width: none; padding-block: 0 8px; }
+  main.shell:has([data-live-page]) > .crumbs { margin-block: 0; }
+  main.shell > [data-live-page] { flex: 1; min-height: 0; }
+  body:has([data-live-page]) > footer { margin-top: 0; padding-block: 6px 8px; font: var(--body-sm); }
+}
+/* On a telephone the page is above and the panel under it, and neither is over
+   the other: the panel is as tall as what is in it needs, up to half, and the
+   page has the rest. */
+@media (max-width: 59.99rem) {
+  .change-both { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(60dvh, 1fr) auto; gap: 8px; }
+  .change-top { gap: 8px; }
+  .change-top h1 { font: var(--title-md); }
+  .change-pick label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .change-pick select { max-width: 9rem; }
+  .change-back [data-undo] { inline-size: auto; }
+  /* Said to who hears it, and by the line above once it is pressed. */
+  .change-what:not(:empty) { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); }
+  .change [data-widths] { display: none; }
+  .change-said { padding: 6px 12px; min-height: 0; font: var(--body-sm); flex-basis: 12rem; }
+}
+/* Tall enough for both, so the screen itself stays still. Enlarged, or on its
+   side, there is no room for two that scroll: then it is one long page. */
+@media (max-width: 59.99rem) and (min-height: 34rem) {
+  html:has([data-live-page]) { scroll-padding: 0; }
+  /* What is at the foot of every screen is under this one too, past its end. */
+  body:has([data-live-page]) { height: var(--change-room); min-height: 0; display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "foot" 0 / minmax(0, 1fr); }
+  body:has([data-live-page]) > .bar { grid-area: bar; }
+  body:has([data-live-page]) > main { grid-area: main; }
+  body:has([data-live-page]) > footer { grid-area: foot; }
+  main.shell:has([data-live-page]) { display: flex; flex-direction: column; min-height: 0; padding-block: 4px 0; }
+  main.shell > [data-live-page] { flex: 1; min-height: 0; }
+  .change-both { grid-template-rows: minmax(0, 1fr) fit-content(50%); }
+  .change-panel { max-height: calc(var(--change-room) * .5); margin-inline: -12px; border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+    border-width: 1px 0 0; box-shadow: var(--elevation-2); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
+/* -- change your page, for one person -----------------------------------------
+ *
+ * The page is the screen. One row stands above it: which page, back and again,
+ * as a telephone or a computer shows it, and Publish. The bar and the menu of
+ * Quilzo are that row's first button; what is at the head and the foot of the
+ * other screens is a press away behind it and not here. The panel is beside the
+ * page and is quiet while nothing is chosen. What was said comes over the foot
+ * of the page and goes by itself. */
+.change-alone { gap: 8px; }
+.change-alone .change-top { flex-wrap: nowrap; gap: 8px; }
+.change-alone .change-top form { flex-wrap: nowrap; }
+.change-alone .change-pick { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-pick select { font: var(--title-md); max-width: 15rem; border-color: transparent; background-color: var(--surface-container-high); border-radius: var(--shape-full); }
+.change-alone .change-top > .btn { flex: none; margin-inline-start: 4px; }
+.change-alone .change-back { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-back button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; justify-content: start; text-align: start;
+  inline-size: clamp(8.5rem, 18vw, 18rem); flex: none; line-height: 1.15; padding-inline: 14px 16px; }
+.change-alone .change-back button svg { grid-row: 1 / span 2; margin: 0; align-self: center; }
+.change-alone .change-does { line-height: 1.25; }
+.change-alone .change-back .change-what { grid-column: 2; margin: 0; line-height: 1.25; }
+.change-alone .change-what:empty { display: none; }
+.change-alone .change-what:empty, .change-alone .change-does:has(+ .change-what:empty) { grid-row: 1 / span 2; }
+.change-alone .widths { display: flex; gap: 2px; margin-inline-start: auto; padding: 2px; border-radius: var(--shape-full); background: var(--surface-container-high); flex: none; }
+.change-alone .widths button { min-height: 40px; margin: 0; border-radius: var(--shape-full); padding-inline: 16px; }
+.change-alone .change-frame { --w: 100%; --h: 100%; --s: 1; overflow: hidden; background: var(--surface-container); border-radius: var(--shape-lg); }
+.change-alone .change-said { position: absolute; z-index: 2; inset-block-end: 16px; inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(40rem, 100% - 32px); min-height: 0; flex: none;
+  padding: 12px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface)); box-shadow: var(--elevation-3); pointer-events: none; }
+.change-alone .change-said.bad { background: var(--error-container); color: var(--on-error-container); }
+.change-alone .change-said:empty { visibility: hidden; }
+.change-alone .change-said.beside { clip-path: inset(50%); }
+.change-alone .change-said.gone { animation: screen-out .4s forwards; }
+.change-alone .change-panel { border-color: transparent; }
+.change-alone .change-links { display: grid; justify-items: start; gap: 0; margin: 4px 0 12px; }
+.change-alone .change-gap { width: 100%; min-height: 48px; margin: 0; padding: 10px 16px; border: 1.5px dashed var(--outline); border-radius: var(--shape-sm); background: var(--surface-container-low); color: var(--on-surface-variant);
+  font: var(--body-lg); text-align: start; justify-content: start; white-space: normal; }
+.change-into { position: relative; display: grid; justify-items: center; gap: 4px; padding: 32px 16px; border: 2px dashed var(--outline); border-radius: var(--shape-lg); background: var(--surface-container-low); color: var(--on-surface-variant); text-align: center; cursor: pointer; }
+.change-into strong { font: var(--title-md); color: var(--on-surface); }
+.change-into span { font: var(--body-md); }
+.change-into svg { width: 40px; height: 40px; fill: var(--primary); }
+.change-into:hover, .change-into.over { border-color: var(--primary); background: var(--surface-container); }
+.change-into:focus-within { outline: 3px solid var(--primary); outline-offset: 3px; }
+.change-alone .change-gap:hover { background: var(--surface-container-high); }
+.change-alone .change-fill { background: var(--surface-container); color: var(--on-surface); }
+.change-alone .change-fill h3 { font: var(--title-md); }
+/* Where somebody is who came by the keyboard: a line beside the heading. A ring
+   round it would make a box to write in of it. */
+.change-alone .change-panel h2:focus { box-shadow: none; outline-color: transparent; }
+.change-alone .change-panel h2:focus-visible::before { content: ""; position: absolute; inset-inline-start: 4px; height: 1.5rem; margin-block-start: 2px; border-inline-start: 4px solid var(--primary); border-radius: 4px; }
+.change-alone .change-acts { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.change-alone .change-acts button { padding-inline: 8px; gap: 4px; font-size: .875rem; }
+@media (min-width: 60rem) {
+  .change-alone .change-frame iframe, .change-alone .change-frame iframe.coming { position: absolute; inset: 0 auto auto calc((100% - var(--w) * var(--s)) / 2); width: var(--w); height: var(--h);
+    border: 0; border-radius: 0; transform: scale(var(--s)); transform-origin: 0 0; }
+  .change-alone .change-both { gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(18rem, 27%, 24rem); }
+}
+@media (min-width: 60rem) {
+  body:has(.change-alone) { grid-template: "bar" auto "main" minmax(0, 1fr) / minmax(0, 1fr) !important; position: relative; }
+  body:has(.change-alone) > main:has(.change-alone) { padding: 8px 12px 12px; }
+  body:has(.change-alone) .bar .navtoggle, body:has(.change-alone) > :is(.rail, footer), body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+  body:has(.change-alone) .bar .menubutton { display: inline-flex; }
+  .change-alone .change-top { min-height: 48px; }
+  body:has(.change-alone) > .sidenav[popover]:not(:popover-open) { display: none; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open { display: block; position: fixed; inset: 0 auto 0 0; margin: 0; width: 20rem; height: 100dvh; max-height: none; overflow: auto;
+    padding: 1rem; border: 0; border-radius: 0 var(--shape-xl) var(--shape-xl) 0; background: var(--surface-container-low); color: var(--on-surface); box-shadow: var(--elevation-3); }
+  body:has(.change-alone) > .sidenav[popover]:popover-open > .navgroups { position: static; max-height: none; overflow: visible; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open .menuclose { display: inline-flex; margin: -.5rem 0 .5rem .25rem; }
+}
+/* One row: the button of the menu stands in it. Installed as a program of its
+   own, the bar is the head of the window and stays one. */
+@media (min-width: 60rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr) !important; }
+  body:has(.change-alone) > .bar { position: absolute; inset: 8px auto auto 8px; z-index: 3; padding: 0; background: none; }
+  body:has(.change-alone) .bar-inner { display: flex; min-height: 48px; }
+  body:has(.change-alone) .bar :is(.findbar, .prefs, .brand) { display: none; }
+  .change-alone .change-top { padding-inline-start: 48px; }
+}
+@media (min-width: 76rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) .bar .brand { display: inline-flex; }
+  .change-alone .change-top { padding-inline-start: 160px; }
+}
+@media (max-width: 59.99rem) {
+  .change-alone .widths { display: none; }
+  .change-alone .change-top > .btn { margin-inline-start: auto; }
+  .change-alone .change-back button { inline-size: auto; }
+  body:has(.change-alone) > footer, body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+}
+/* Two lines on a telephone: the page and Publish, then back and again. */
+@media (max-width: 36rem) {
+  .change-alone .change-top { flex-wrap: wrap; }
+  .change-alone .change-pick { flex: 1 1 0; }
+  .change-alone .change-pick select { width: 100%; max-width: none; }
+  .change-alone .change-back { order: 1; flex: 1 0 100%; }
+  .change-alone .change-back button { flex: 1 1 0; justify-content: center; }
+}
+@media (forced-colors: active) {
+  .change-frame iframe, .change-panel, .kind, .pic, .change-go { border: 1px solid CanvasText; }
+  .change-alone .widths [aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+
+/* -- movement ----------------------------------------------------------------
+ *
+ * Everything that moves here says something, plays once and is still again:
+ *
+ *   hello   somebody arrives: the word is drawn, and its point leaps from the
+ *           tail of the Q to the i
+ *   done    what was asked for is done: the point hops and the letters nod
+ *           after it, and the message comes in
+ *   look    something wants looking at: the point rings, twice
+ *   work    something was begun: the point reads along the word
+ *   arrive  a screen comes in from below by a few pixels, and the mark in the
+ *           menu goes from where one was to where one is
+ *   figures bars grow from their line, and a number counts to itself
+ *
+ * Nothing goes on for ever, nothing flashes, and nothing waits for a movement:
+ * a control works from the first frame. With less movement asked for, none of
+ * it is there, and what it said is in the words beside it. */
+.word { height: 1.2em; width: auto; flex: none; vertical-align: -.34em; }
+.brand .word { height: 1.35em; }
+.word { overflow: visible; }
+.word path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:var(--brand, var(--on-surface));stroke-width:2.9}
+.word .q{stroke:var(--mark-loop);stroke-width:3.4}
+.word .t{stroke:var(--mark-tail);stroke-width:3.4}
+.word .d circle{fill:var(--mark-tail)}
+.word .d .r{fill:none;stroke:var(--mark-tail);stroke-width:1;opacity:0}
+@media (forced-colors: active) {
+  .word path, .word .q, .word .t { stroke: CanvasText; } .word .d circle { fill: CanvasText; } .word .d .r { fill: none; stroke: CanvasText; }
+}
+@media (prefers-reduced-motion: no-preference) {
+.word.hello path{stroke-dasharray:1 1.4;animation:word-draw .5s cubic-bezier(.3,0,.1,1) backwards}
+.word.hello .q{animation-duration:.6s}
+.word.hello .t{animation-delay:.42s;animation-duration:.22s}
+.word.hello .u{animation-delay:.5s}.word.hello .i{animation-delay:.66s;animation-duration:.3s}.word.hello .l{animation-delay:.74s;animation-duration:.35s}
+.word.hello .z{animation-delay:.84s}.word.hello .o{animation-delay:.96s}
+.word.hello .dx{animation:word-fly-x .62s .6s cubic-bezier(.4,.1,.7,.9) backwards}
+.word.hello .dy{animation:word-fly-y .95s .6s backwards}
+.word.hello .d{animation:word-show .01s .6s backwards}
+.word.done .dy{animation:word-hop .8s}
+.word.done .s{animation:word-wave .5s cubic-bezier(.3,0,.2,1)}
+.word.done .s2{animation-delay:.07s}.word.done .s3{animation-delay:.14s}.word.done .s4{animation-delay:.21s}.word.done .s5{animation-delay:.28s}.word.done .s6{animation-delay:.35s}
+.word.look .d .r{animation:word-ring 1.1s ease-out 2}
+.word.look .dy{animation:word-nod 1.1s 2}
+.word.work .dx{animation:word-read-x 3.2s linear}
+.word.work .dy{animation:word-read-y 3.2s linear}
+/* A pointer on the name of the place, or the keyboard, gets a small hop. */
+.brand:hover .word:not(.hello,.done,.look,.work) .dy, .brand:focus-visible .word:not(.hello,.done,.look,.work) .dy { animation: word-hop .8s; }
+
+/* From one screen to the next: the bar and the menu stay, the mark in the
+   menu goes to where one is now, and the screen comes in. */
+.bar { view-transition-name: bar; }
+.sidenav:not(:popover-open) .nav a[aria-current] { view-transition-name: here; }
+#main { view-transition-name: screen; }
+::view-transition-group(here) { animation-duration: var(--motion-default-spatial-duration); animation-timing-function: var(--motion-default-spatial); }
+::view-transition-old(screen) { animation: screen-out 90ms ease-in both; }
+::view-transition-new(screen) { animation: screen-in 260ms cubic-bezier(.2, 0, 0, 1) both; }
+
+/* What was just said comes in; what has stood there for days does not. */
+.notice.ok[role="status"] { animation: arrive var(--motion-default-spatial-duration) var(--motion-default-spatial); }
+.notice.bad[role="alert"], .notice.bad[role="status"] { animation: arrive var(--motion-default-spatial-duration) var(--motion-default-spatial); }
+
+/* What opens, opens; it was there and then not. */
+:root { interpolate-size: allow-keywords; }
+details::details-content { opacity: 0; block-size: 0; overflow: clip;
+  transition: block-size 220ms cubic-bezier(.2, 0, 0, 1), opacity 160ms ease-out, content-visibility 220ms allow-discrete, overflow 220ms allow-discrete; }
+details[open]::details-content { opacity: 1; block-size: auto; overflow: visible; }
+dialog[open] { animation: dialog-in var(--motion-default-spatial-duration) var(--motion-default-spatial); }
+dialog[open]::backdrop { animation: veil-in 160ms ease-out; }
+[popover]:not(.sidenav):popover-open { animation: menu-down 160ms cubic-bezier(.2, 0, 0, 1); }
+
+/* Bars grow from their line, one after another. */
+.chart rect, .view-bar rect, .wf-meter rect:not(.track) { animation: grow-up 520ms cubic-bezier(.2, 0, 0, 1) backwards; transform-box: fill-box; transform-origin: bottom; }
+.view-bar rect, .wf-meter rect:not(.track) { animation-name: grow-along; transform-origin: left; }
+.chart rect:nth-child(6n+2) { animation-delay: 30ms; } .chart rect:nth-child(6n+3) { animation-delay: 60ms; } .chart rect:nth-child(6n+4) { animation-delay: 90ms; }
+.chart rect:nth-child(6n+5) { animation-delay: 120ms; } .chart rect:nth-child(6n) { animation-delay: 150ms; }
+
+/* On the first screen of a visit, what is on it arrives one after another. */
+html.waking main.shell > :is(section, .cards, .stats-row, ul, ol, .solutions, .emptystate) { animation: arrive 480ms cubic-bezier(.2, 0, 0, 1) backwards; }
+html.waking main.shell > :nth-child(3) { animation-delay: 60ms; } html.waking main.shell > :nth-child(4) { animation-delay: 120ms; }
+html.waking main.shell > :nth-child(5) { animation-delay: 180ms; } html.waking main.shell > :nth-child(n+6) { animation-delay: 240ms; }
+}
+@keyframes word-draw{from{stroke-dashoffset:1.2}to{stroke-dashoffset:0}}
+@keyframes word-show{from{opacity:0}to{opacity:1}}
+@keyframes word-fly-x{from{transform:translateX(-17.2px)}to{transform:none}}
+@keyframes word-fly-y{0%{transform:translateY(17.5px);animation-timing-function:cubic-bezier(.1,.7,.4,1)}40%{transform:translateY(-6px);animation-timing-function:cubic-bezier(.6,0,.9,.5)}66%{transform:none;animation-timing-function:cubic-bezier(.1,.7,.4,1)}80%{transform:translateY(-2.4px);animation-timing-function:cubic-bezier(.6,0,.9,.5)}93%{transform:none}96%{transform:translateY(-.5px)}to{transform:none}}
+@keyframes word-hop{0%{transform:none;animation-timing-function:cubic-bezier(.1,.7,.4,1)}30%{transform:translateY(-6px);animation-timing-function:cubic-bezier(.6,0,.9,.5)}58%{transform:none;animation-timing-function:cubic-bezier(.1,.7,.4,1)}75%{transform:translateY(-1.8px);animation-timing-function:cubic-bezier(.6,0,.9,.5)}90%,to{transform:none}}
+@keyframes word-wave{0%,to{transform:none}40%{transform:translateY(-1.7px)}}
+@keyframes word-ring{from{r:2.1px;opacity:.9}to{r:8px;opacity:0}}
+@keyframes word-nod{0%,60%,to{transform:none}15%{transform:translateY(-1.6px)}30%{transform:none}45%{transform:translateY(-1.6px)}}
+@keyframes word-read-x{0.0%{transform:translateX(0.0px)}16.67%{transform:translateX(-9.7px)}33.33%{transform:translateX(0.0px)}50.0%{transform:translateX(14.8px)}66.67%{transform:translateX(28.45px)}83.33%{transform:translateX(14.8px)}100.0%{transform:translateX(0.0px)}}
+@keyframes word-read-y{0.0%{transform:translateY(0.0px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}8.33%{transform:translateY(-4px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}16.67%{transform:translateY(0.9px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}25.0%{transform:translateY(-4px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}33.33%{transform:translateY(0.0px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}41.67%{transform:translateY(-5.2px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}50.0%{transform:translateY(0.9px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}58.33%{transform:translateY(-5.2px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}66.67%{transform:translateY(0.7px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}75.0%{transform:translateY(-5.2px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}83.33%{transform:translateY(0.9px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}91.67%{transform:translateY(-5.2px);animation-timing-function:cubic-bezier(.5,0,.85,.25)}100.0%{transform:translateY(0.0px);animation-timing-function:cubic-bezier(.15,.75,.5,1)}}
+@keyframes screen-out { to { opacity: 0; } }
+@keyframes screen-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+@keyframes veil-in { from { opacity: 0; } }
+@keyframes menu-down { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes grow-up { from { transform: scaleY(0); } }
+@keyframes grow-along { from { transform: scaleX(0); } }
+
+/* -- easier to see and to hit ------------------------------------------------ */
+
+.swatch { width: 1.25rem; height: 1.25rem; vertical-align: -.3em; margin-inline-end: 8px; border-radius: 6px; box-shadow: 0 0 0 1px var(--outline-variant); }
+
+/* What happened, said again where somebody is when they are far from the top. */
+.snack { position: fixed; z-index: 40; inset-block-end: 24px; inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(36rem, calc(100vw - 32px));
+  padding: 14px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface));
+  box-shadow: var(--elevation-3); font: var(--body-md); overflow-wrap: anywhere; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .snack { animation: arrive var(--motion-default-spatial-duration) var(--motion-default-spatial); } }
+@media (forced-colors: active) { .snack { border: 1px solid CanvasText; } }
+
+/* A finger is wider than a pointer: about a centimetre for each thing. */
+@media (pointer: coarse) {
+  button, .btn, .iconbutton, .rowmenu-open, .account, select, summary, .tabs a, .sidenav .nav a, input:not([type=checkbox], [type=radio]) { min-height: 48px; }
+  .iconbutton, .rowmenu-open, .account { min-width: 48px; }
+  input[type=checkbox], input[type=radio] { width: 1.5rem; height: 1.5rem; }
+}
+
+/* Letters set large, or a window made narrow by enlarging it: words wrap in a
+   button before the screen has to be moved sideways, and the logo gives its
+   letters up before it lies over anything. */
+@media (max-width: 30rem) {
+  button, .btn, input[type=submit], input[type=button] { white-space: normal; }
+}
+@media (max-width: 19rem) { .bar .word { width: 1.6em; } }
+.bar .word { min-width: 0; }
+
+/* Asked for in the system: grey words as dark as the others, and every edge
+   drawn. */
+@media (prefers-contrast: more) {
+  :root { --on-surface-variant: var(--on-surface); --outline-variant: var(--outline); }
+  .card, .notice, input, select, textarea, .change-go, .kind { border: 1px solid var(--outline); }
+}
+
+/* The one press a whole screen is for, and a list that is only a list. */
+button.btn-lg, .btn.btn-lg { min-height: 3.25rem; padding-inline: 1.75rem; font-size: 1.05rem; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .35rem 0; }
+.plain-list > li + li { border-top: 1px solid var(--outline-variant); }
+
+/* Put it online: what is asked for seldom, each wide enough for a thumb. */
+.pages-more > summary { padding-block: 12px; margin-block: 0; }
+.pages-more[open] { padding-bottom: 1rem; }
+.pages-more > .param-form > label, .reach-form > label { margin-top: .75rem; }
+/* The words beside a tick are as easy to hit as a button. */
+p.check > input, .pair.check > input { vertical-align: middle; }
+p.check > label, .pair.check > label { display: inline-block; vertical-align: middle; max-width: calc(100% - 3rem); padding-block: 12px; margin: 0; }
+.pages-more > form { margin-bottom: 1rem; }
+.pages-more > form + form { margin-top: 1.5rem; }
+/* What is so, and the button that changes it, which starts where the words do
+   when it goes to a line of its own. */
+.pages-so { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; max-width: none; }
+.pages-so > .btn-text { margin-inline-start: -12px; }
+/* A link to what is inside one opens it: its name stays above what the link
+   goes to. */
+details > [id] { scroll-margin-top: 6rem; }
+.pages-which { border: 0; padding: 0; margin: 0 0 1rem; }
+.pages-which legend { padding: 0; font-weight: 500; }
+.pages-which label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 400; }
+.pages-which input { margin: 0; }
+
+/* One person at their own computer (desk.go): the first screen, and lists
+   that are rows of words with their buttons beside them. */
+.build-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: 0 0 1rem; overflow: hidden; border: 1px solid var(--outline-variant); border-radius: 1.25rem; background: var(--surface-container-low); color: inherit; text-decoration: none; }
+.build-kinds a:hover { border-color: var(--primary); }
+.build-kinds a > :not(img, .build-blank) { padding: 0 1rem; }
+.build-kinds img, .build-blank { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: .5rem; }
+.build-blank { display: grid; place-items: center; background: var(--primary-container); color: var(--on-primary-container); }
+.build-blank svg { width: 3rem; height: 3rem; }
+.build-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.build-pick img { width: 10rem; height: auto; border-radius: 1rem; }
+.build-say textarea, .build-name input[type="text"] { width: 100%; max-width: 42rem; font-size: 1.125rem; }
+.build-steps { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; }
+.build-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.build-steps .btn { min-width: 15rem; justify-content: center; }
+.build-other summary { padding-block: 12px; margin-block: 0; }
+.build-other summary h2 { display: inline; }
+.desk-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.desk-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--outline-variant); }
+.desk-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.desk-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.desk-messages dl { margin: .5rem 0 .5rem; }
+.desk-messages dt { font-weight: 600; margin: 0; }
+.desk-messages dd { margin: 0 0 .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk-setting { padding: .5rem 0 1rem; border-top: 1px solid var(--outline-variant); }
+.desk-setting label { display: block; font-weight: 600; }
+.desk-setting input, .desk-setting select { width: 100%; max-width: 32rem; }
+.desk-changes { padding-left: 1.25rem; }
+.desk-fill { min-height: 3.5rem; field-sizing: content; }
+.desk-publish .actions { position: sticky; bottom: 0; z-index: 1; margin: 1rem 0 0; padding: .75rem 0; background: var(--surface); }
+
+/* What people send to one person's web app (answers.go): the card that says
+   when it was looked, and the lists of what came. Each row breaks where it has
+   to, so that a very long word and letters twice as large still fit. */
+.looked-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
+.looked-now > div { flex: 1 1 16rem; min-width: 0; font-size: 1.0625rem; }
+.looked-now form { margin: 0; }
+.card .notice { margin-block: .75rem; }
+.looked .pages-which { margin: 0; }
+.looked-now { min-height: 44px; }
+.desk-messages + .pages-more { margin-top: 1.25rem; }
+.looked-now progress { flex: 0 1 12rem; accent-color: var(--primary); }
+.chips-large a { min-height: 44px; padding-inline: 1rem; font-size: 1rem; }
+.desk-messages .card, .booked .card { margin: 0; }
+.desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
+.desk-list li > a { display: flex; align-items: center; min-height: 44px; margin-block: -.25rem; }
+@media (min-width: 760px) {
+  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; align-items: baseline; }
+}
+.desk-messages .message-new { border-left: 4px solid var(--primary); }
+.booked { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
+.booked, .desk-messages { grid-template-columns: minmax(0, 1fr); }
+.booked-day { margin: 1.25rem 0 .5rem; }
+.booked-one { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.booked-what { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.booked-what p { margin: 0 0 .25rem; }
+.booked-what a { margin-inline-end: .75rem; }
+.booked-time { flex: 0 0 auto; min-width: 5rem; margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.booked-time span { display: block; font-size: 1rem; font-weight: 400; }
+.booked-words { white-space: pre-line; }
+.booked .gone { background: var(--surface-container-low); border-style: dashed; }
+.booked .gone .booked-time { font-weight: 400; text-decoration: line-through; }
+.desk-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.desk-buttons form, .desk-messages .actions form { margin: 0; }
+.desk-buttons details { flex: 1 1 100%; min-width: 0; }
+.desk-buttons summary, .desk-messages summary { min-height: 44px; padding-block: 10px; margin-block: 0; }
+.desk-buttons button.btn-text, .desk-messages .actions > form:first-child .btn-text { margin-inline-start: -12px; }
+form.inline[role="search"] > .pair { flex: 0 1 20rem; }
+form.inline[role="search"] > .pair input { width: 100%; }
+/* What somebody has to do something about, before the list. */
+.urgent { border-left: 4px solid var(--warning); }
+.urgent.worst { border-left-color: var(--error); }
+#now > .urgent:first-child { margin-top: 1rem; }
+.urgent.card > .plain-list { padding: 0; }
+.urgent.card > .plain-list > li { justify-content: space-between; }
+.urgent .plain-list > li > * { min-width: 0; overflow-wrap: anywhere; }
+.urgent .plain-list label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; }
+.urgent .plain-list input { flex: none; margin: 0; }
+.urgent .plain-list label > span { min-width: 0; }
+.visit-lists { display: grid; gap: 0 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.visit-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.visit-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--outline-variant); }
+.visit-list li span { min-width: 0; overflow-wrap: anywhere; }
+.visit-list li strong { font-variant-numeric: tabular-nums; }
+.build-write { border: 0; margin: 1.25rem 0; padding: 0; }
+.build-write legend { padding: 0; font-weight: 600; }
+.build-write label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .75rem; padding: .6rem 0; font-weight: 500; }
+.build-write input { margin: 0; }
+.build-write .hint { grid-column: 2; font-weight: 400; }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/pdftext"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -52,7 +52,7 @@ func Text(body []byte) (string, error) {
 	var t string
 	switch {
 	case bytes.HasPrefix(body, []byte("%PDF-")):
-		pdf, err := assistant.PDFText(body)
+		pdf, err := pdftext.Text(body)
 		if err != nil {
 			return "", fmt.Errorf("%w: the PDF's text could not be read: %v", ErrNoText, err)
 		}

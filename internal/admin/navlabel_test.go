@@ -38,6 +38,10 @@ var labelWidths = map[string]int{
 
 const labelRoom = 126
 
+// entryRoom is the same for an entry under one of the five places: Chromium
+// drew "Change a page", 111 by this table, 102 wide, and there are 105.
+const entryRoom = 111
+
 func labelWidth(s string) int {
 	w := 0
 	for _, r := range s {
@@ -71,6 +75,10 @@ func TestEveryNavLabelFitsOnOneLine(t *testing.T) {
 		t.Fatal("a label Chromium drew on one line measures as too wide")
 	}
 	for _, d := range destinations {
+		// The five places' own entries stand further in, under their icons.
+		if w := labelWidth(d.Label); d.Beside == "" && w > entryRoom {
+			t.Errorf("%q is about %d pixels wide and an entry of the menu has %d: it would take two lines", d.Label, w, entryRoom)
+		}
 		if w := labelWidth(d.Label); w > labelRoom {
 			t.Errorf("%q is about %d pixels wide and the menu has %d: it would take two lines", d.Label, w, labelRoom)
 		}

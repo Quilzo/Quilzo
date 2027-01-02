@@ -75,7 +75,7 @@ func TestAProtocolClientReachesAnAddressTheRuleAllows(t *testing.T) {
 		}))
 	defer srv.Close()
 
-	c := Speaking("telemetry", OnThisNetwork, 5*time.Second)
+	c := Speaking("assistant", OnThisNetwork, 5*time.Second)
 	resp, err := c.Get(srv.URL)
 	if err != nil {
 		t.Fatalf("a collector on loopback could not be reached: %v", err)

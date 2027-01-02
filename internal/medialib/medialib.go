@@ -560,10 +560,10 @@ func (l *Library) Remove(id string) error {
 	if _, err := os.Stat(p); os.IsNotExist(err) {
 		return fmt.Errorf("there is no file %s here", id[:12])
 	}
-	if err := os.Remove(p); err != nil {
+	if err := atomicfile.Remove(p); err != nil {
 		return err
 	}
-	return os.Remove(p + ".json")
+	return atomicfile.Remove(p + ".json")
 }
 
 // Total reports how much the library holds.

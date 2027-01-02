@@ -128,6 +128,17 @@ func SrcSet(address string) string {
 	return strings.Join(out, ", ")
 }
 
+// Small is the narrowest copy of a picture at such an address, for a screen
+// that shows several in little; any other address stays as it is.
+func Small(address string) string {
+	r, ok := Parse(address)
+	if !ok || !strings.HasPrefix(address, Prefix) {
+		return address
+	}
+	r.Width = Widths[len(Widths)-1]
+	return r.String()
+}
+
 // Palette is the colours a picture is painted in.
 type Palette struct{ Page, First, Second string }
 

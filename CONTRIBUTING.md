@@ -4,7 +4,18 @@ This project is looking for maintainers, not just patches. If you want commit
 access, the path is written down in [GOVERNANCE.md](GOVERNANCE.md) and it is
 short.
 
+Quilzo is a program for Windows, for one person on their own computer. There are two
+halves to work on, and most changes touch one of them:
+
+- **The window** (`cmd/quilzo-pc`): the talk, the Downloads and what Windows knows of the
+  program. It needs Windows to run. `internal/desk`, which draws it and answers in it, and
+  `internal/tidy`, which moves the files, are tested on any system.
+- **The engine** (`cmd/quilzo`): what web apps are made with, checked by and written out
+  from. It runs on Windows, Linux and macOS, and can do much more than the window shows.
+
 ## Try it first, in about two minutes
+
+This is the engine, from the command line.
 
 You need Go 1.27 or later and nothing else. There are no dependencies to fetch.
 
@@ -25,7 +36,7 @@ the public server cannot read back.
 
 ### Getting a token, which you need for anything that writes
 
-Quilzo has no default password and creates no default account. Nothing is
+The engine has no default password and creates no default account. Nothing is
 "admin" until you say so, and there is no state where an unconfigured install is
 reachable with a known credential.
 
@@ -64,9 +75,15 @@ Then start both processes:
 
 Open the link `auth enrol` printed and add your passkey, which signs you in. The
 admin is at `http://localhost:8080`, by name, because a browser will not use a
-passkey at an address, and the site at `http://127.0.0.1:8081`. The manual is
-at [quilzo.github.io](https://quilzo.github.io), and every screen's Help link
-opens the guide for that screen.
+passkey at an address, and the site at `http://127.0.0.1:8081`.
+[The engine's reference](docs/cms.md) says what everything does.
+
+On Windows, this builds the window, which is what a person gets:
+
+```powershell
+go build -ldflags "-H windowsgui" -o Quilzo.exe ./cmd/quilzo-pc
+go build -o quilzo-studio.exe ./cmd/quilzo
+```
 
 Things worth trying, because they are the parts that are hard to believe:
 
@@ -117,9 +134,9 @@ package repeats the order.
 **No third-party dependencies.** `go.mod` has no `require` block, and a test fails
 if one appears.
 
-This is not preference. A CMS is the highest-value place in an infrastructure to
-put something, and every transitive dependency is somebody else's release
-process running inside yours. The merkle store, the template language, the CID
+This is not preference. Quilzo is let into somebody's files and holds the keys to
+what they put online, and every transitive dependency is somebody else's release
+process running inside that. The merkle store, the template language, the CID
 encoder, the OIDC client and the HTML tokeniser are all written here, and each
 is smaller than the library it replaces because it does only what this needs.
 

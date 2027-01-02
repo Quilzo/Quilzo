@@ -12,6 +12,7 @@ import (
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/phrase"
 	"github.com/quilzo/quilzo/internal/seo"
 )
 
@@ -150,6 +151,11 @@ func InLanguage(html string, locales *i18n.Config, name string) string {
 	loc, _ := locales.Split(name)
 	return setHTMLLang(html, string(loc), loc.Dir())
 }
+
+// InItsWords is a rendered page with what this program says on it in the
+// page's own language, where it has the words, and marked as the English it is
+// where it has not (internal/phrase).
+func InItsWords(html string) string { return phrase.OfPage(html) }
 
 // reLangAttr is a lang or dir attribute in an html start tag, in any of the
 // three ways an attribute value is written. xml:lang is not one: the colon

@@ -4,6 +4,9 @@
 package assistant
 
 import (
+	"bytes"
+	"compress/zlib"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -61,4 +64,25 @@ func TestAPagesWiringIsNotKnowledge(t *testing.T) {
 			t.Errorf("%q was left out:\n%s", words, all.String())
 		}
 	}
+}
+
+// pdfWith builds a minimal PDF whose page content is the given stream.
+func pdfWith(content []byte, flate bool) []byte {
+	var body []byte
+	dict := fmt.Sprintf("<< /Length %d >>", len(content))
+	body = content
+	if flate {
+		var b bytes.Buffer
+		zw := zlib.NewWriter(&b)
+		zw.Write(content)
+		zw.Close()
+		body = b.Bytes()
+		dict = fmt.Sprintf("<< /Length %d /Filter /FlateDecode >>", len(body))
+	}
+	var out bytes.Buffer
+	out.WriteString("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")
+	fmt.Fprintf(&out, "4 0 obj\n%s\nstream\n", dict)
+	out.Write(body)
+	out.WriteString("\nendstream\nendobj\n%%EOF\n")
+	return out.Bytes()
 }

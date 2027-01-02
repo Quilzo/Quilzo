@@ -4,31 +4,119 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
-Unreleased
-==========
+0.5.0 (2026-12-31)
+==================
 
-** Say once who and where you are, when you are open and how to reach you, on
-   the new Get found screen, and every page that shows it has it: a holiday's
-   hours change everywhere at once, with no publish.  Search engines, maps and
-   assistants read the same.  Somebody who works from home and goes to their
-   customers never has their street shown.
-** Get found says what stands between your site and the people who would buy
-   from you, the most useful first, each with why and a button to mend it.
-** The assistant knows how a business runs: finding customers, being found by
-   search, maps and AI assistants, prices, keeping people, cash and risk.  Ask
-   it what you should charge, or why sales are down.
-** A customer is quoted only in words that somebody gave.  The assistant
-   sometimes wrote good reviews when it was asked for some; now a quote that is
-   neither in what you said, nor in what it looked up, nor on the site already
-   is not put in, and it says so.  You can still write any quote yourself.
-** When a model is not asked because its allowance or credit is used up, or its
-   key is not accepted, that is what you are told, with when it is asked again.
-** Whoever the log's writer refuses is told why.  A site under an account that
-   may not write to the log was sometimes told of a broken connection.
-** A Quilzo on your own Cloudflare account can send mail: sign-up links, codes,
-   newsletters and alerts.  Until now none left it.
-** Settings has Mail: name your mail server and send yourself a test.
-   `quilzo mail` does the same.  It was a file written by hand.
+A fresh start.  Quilzo is now a program for Windows, for one person.  You say or
+press what you want, it makes your own web app on your own computer, one button
+puts it online, and on a phone it feels like an app.
+
+What is new
+
+** A web app opens in any browser, and whoever uses it often installs it from
+   there.  Then it has its own icon and the whole screen, its places under the
+   thumb, a way back, and it opens without the internet with the pages it has.
+** What you sell is written once: a name, a price and a photo.  Each thing has a
+   card and a page of its own, and search engines are told the same.
+** People order on your page, also while your computer is off.  Nothing is agreed
+   and nothing is paid until you say yes.  In the European Union, Britain and
+   India they press "Ask the shop" instead.
+** One button, "Put it online", the first time and after each change.  Nobody sees
+   a change before you press it.
+** A small window with a box to write in, and buttons for what it can do.  What
+   you write for its built-in jobs is understood without an AI model and
+   without the internet.
+** "Sort my downloads" puts your Downloads in folders.  It shows you first, it
+   never deletes or writes over a file, and it puts everything back when you
+   ask.  It can do it each evening at 7.
+** "Where is my ticket?" finds a file in your Downloads, by its name or by the
+   words inside it.
+** Web apps are made in a window of their own.  Describe one or start from a ready
+   one, press on the words and pictures to change them, and go back to any
+   version you published.
+** There is no password and no passkey.  Nothing but the window can open the
+   place where you make it, and nothing outside this computer reaches it.
+** What you make goes online in your own Cloudflare account, which you connect
+   once.  Quilzo itself does not go there, and your computer can be switched
+   off.  You see first which pages everybody can read, what is left out and
+   which personal details are in them.  It stops at a secret key or a card
+   number.
+** Forms and bookings work online while your computer is off.  A small
+   letterbox in your own account keeps what people write, locked, until this
+   computer fetches it.  Customers has Messages, Bookings, Visitors and
+   Payments.
+** Visits are counted without a cookie and without telling anybody apart, and
+   a code on a poster says how many came by it.
+** Pages that go by the date, such as what is coming, are made again once a day
+   while your computer is on.
+** Commands and Claude can work here after one press in Settings.  What goes
+   online, comes down or is cancelled they can only ask you for.
+** Only what changed is sent the next time.  An earlier version can be put
+   back, all of it can be taken down, and Cloudflare can be disconnected.
+** It is installed for you only, without an administrator, and is removed from
+   Windows' own list of installed apps.
+** A guide of its own, docs/manual.md, one task at a time.
+
+What is gone or put away
+
+** Quilzo is no longer something you put on a server.  The program does not
+   offer it.  The engine under it still can, and docs/cms.md says how, for
+   people who build on it.
+** Quilzo no longer moves itself to Cloudflare.  Finished pages and a
+   small letterbox go there.
+** No container, no Homebrew formula and no download for a Mac or Linux is
+   offered.  The source builds the engine on all three systems.
+** Several people, roles, sign-in for a team, the audit log's screens, the
+   security programme and the jobs of an app are not shown in the program.
+   They are still in the engine.
+
+What does not work yet
+
+** Online: comments, files sent with a form, reviews, newsletters, letters to
+   whoever wrote or booked, deposits, accounts for visitors and a chatbot that
+   answers in words of its own.
+** Making programs for Windows, or agents of your own.
+** Other everyday jobs than sorting and finding your downloads.
+** A small AI model of its own.  You can connect one that runs on your computer,
+   or one from a company where you have a key.
+** The Microsoft Store.  A package for it is being prepared.
+** Windows warns about the zip when a browser fetched it, because Quilzo's
+   files are not signed by a maker it knows.  INSTALL says what to do.
+
+In the engine, for people who build on it
+
+** A page is changed by pressing on any words, picture or part of it, or as a
+   plain list of boxes for a screen reader, a switch or a narrow window.  No
+   model is used, and Undo says what it takes back.
+** The published version can be written out as files alone: `internal/finished`
+   and `internal/cloudput`.
+** Your business is said once: who and where you are, when you are open, how to
+   reach you.  Every page, search engine and map reads the same, and somebody
+   who works from home never has their street shown.
+** Letters to whoever books or buys, reviews that only a customer can write,
+   deposits by Stripe, voucher codes, one Inbox, and links with a code to scan.
+** What a visitor or an owner typed is kept when a form comes back, with what to
+   put right beside each box.
+** Pages say Quilzo's own words in twelve more languages.  No translator has
+   read them yet, so have somebody read a page through once.
+** Printing prints the whole page, large letters stay on the screen, and pages
+   from right to left read the right way.
+** The assistant puts in a customer's words only when somebody gave them.  It
+   sometimes wrote good reviews when it was asked for some.
+** A price in Icelandic kronur, Ugandan shillings or Malagasy ariary is charged
+   as it is written.  Until now a payment link charged a hundredth of the first
+   two.  Links made before are replaced at the next sync.
+** `quilzo person` finds, exports and erases what somebody said in a review.
+** `quilzo mail` names the mail server and sends a test.
+** Agent runs are no longer sent to a collector of traces.
+
+
+The versions below are no longer offered
+========================================
+
+Before 0.5.0, Quilzo was a web app builder that you put on a server.  Those
+releases, with their downloads and containers, were taken away.  What follows is
+kept as history.  It says what was true then, and some of what it names is gone.
 
 
 0.4.1 (2026-12-28)
@@ -1896,5 +1984,4 @@ where the old one was.  In detail, newest first:
 0.1.0 (2026-12-02)
 ==================
 
-The first release.  What it held is in the NEWS of its own tag:
-https://github.com/Quilzo/Quilzo/blob/v0.1.0/NEWS
+The first release.

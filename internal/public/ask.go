@@ -49,6 +49,8 @@ import (
 // Assistants gives the public server the declared assistants.
 type Assistants struct {
 	Set func() (*assistant.Set, error)
+	// all are the site's chatbots where Set gives only some (Quoting).
+	all func() (*assistant.Set, error)
 	// Model returns the model for an assistant, or nil for extractive. It is
 	// only called for an assistant that declared UseModel.
 	Model func(assistant.Assistant) assistant.Model
@@ -467,6 +469,12 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if st.Assistants.MeaningKey != nil {
 		h.Write([]byte("|" + st.Assistants.MeaningKey(a)))
 	}
+	// And what the business says of itself and what can be booked, which no
+	// page's hash covers.
+	facts := st.facts(pages).Passages(a.Reads)
+	for _, p := range facts {
+		h.Write([]byte("|" + p.ID + "\x00" + p.Text))
+	}
 	key := hex.EncodeToString(h.Sum(nil))
 
 	as := st.Assistants
@@ -497,7 +505,7 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if have, _ := kept(); have != nil {
 		return have, nil
 	}
-	passages := assistant.Chunk(pages, a.Reads)
+	passages := append(assistant.Chunk(pages, a.Reads), facts...)
 	if len(a.Collections) > 0 {
 		passages = append(passages, st.shownRecords(pages, a.Collections).Passages(a.Collections)...)
 	}
@@ -524,6 +532,14 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if as.Meaning != nil {
 		idx = idx.WithMeaning(as.Meaning(a, idx.Passages))
 	}
+	idx = idx.WithPlain(func(question string) (string, []assistant.Passage) {
+		// Read again for each question: it is open now or it is not.
+		now, _, err := st.pages()
+		if err != nil {
+			return "", nil
+		}
+		return st.facts(now).Answer(a, question)
+	})
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.cache == nil {
@@ -689,6 +705,10 @@ type askField struct {
 	// Accept is a file field's hint; When the words saying when a field
 	// is asked.
 	Accept, When string
+	// Input is a box's input type, Auto what a browser may fill it in with,
+	// and Optional whether it can be left empty.
+	Input, Auto string
+	Optional    bool
 }
 
 // firstCited is the page of the first source an answer cites.
@@ -767,7 +787,8 @@ func (st *Site) offerFor(p assistant.Proposal) *askOffer {
 			o.Fields = append(o.Fields, askField{Name: fl.Name,
 				Label: fl.Label, Kind: string(fl.Kind), Value: v,
 				Required: fl.Required && fl.When == nil, Choices: fl.Choices,
-				Accept: fl.AcceptTypes(), When: f.Words(fl.When)})
+				Accept: fl.AcceptTypes(), When: f.Words(fl.When),
+				Input: fl.Input(), Auto: fl.Autocomplete(), Optional: fl.When == nil && fl.Optional()})
 		}
 		return o
 	}
@@ -815,7 +836,7 @@ func (st *Site) renderAsk(w http.ResponseWriter, r *http.Request, v askView, sta
 		// Built from an id checked against the library; see icon.go.
 		"Icon": template.HTML(st.iconLink()),
 		"V":    v, "Honeypot": form.Honeypot, "StampField": form.StampField,
-		"Tools": !st.ToolsOff, "Voice": st.voiceHTML(v.Assistant), "Lang": st.siteLang(),
+		"Tools": !st.ToolsOff, "Voice": st.voiceHTML(v.Assistant), "Lang": st.siteLang(), "Dir": st.siteDir(),
 	})
 }
 
@@ -871,7 +892,8 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 	if rerr != nil {
 		return "", false
 	}
-	out := st.annotateTools(st.injectHead(html, askPageName, hash, body))
+	html = st.languageOf(askPageName, askPageName, nil).in(st.injectHead(html, askPageName, hash, body))
+	out := st.annotateTools(InItsWords(html))
 	if snippet := st.voiceSnippet(v.Assistant); snippet != "" {
 		if i := strings.LastIndex(out, "</body>"); i >= 0 {
 			out = out[:i] + snippet + out[i:]
@@ -885,8 +907,12 @@ func (st *Site) askThroughLayout(body any, hash string, r *http.Request, v askVi
 // askTemplate is the built-in conversation page. html/template, so every
 // value — the question, the answer, a page title, a pre-filled field — is
 // escaped for where it lands.
+//
+// It opens at the answer when there is one, and at the box when there is not:
+// opened at the box, somebody who hears the page was told to ask another
+// question and not that the first had been answered.
 var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
-<html lang="{{.Lang}}"><head><meta charset="utf-8">
+<html lang="{{.Lang}}"{{with .Dir}} dir="{{.}}"{{end}}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.V.Assistant.Title}}</title>
 <link rel="stylesheet" href="/site.css">
@@ -898,7 +924,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 <section class="qz-turn" aria-label="Your question">
   <p class="qz-q">{{.V.Question}}</p>
 </section>
-<section class="qz-turn qz-a{{if .V.Answer.Refused}} qz-refused{{end}}" aria-live="polite" aria-label="Answer">
+<section class="qz-turn qz-a{{if .V.Answer.Refused}} qz-refused{{end}}" aria-label="Answer" tabindex="-1" autofocus>
   {{if .V.Answer.Refused}}<p>{{.V.Answer.Text}}</p>
   {{else}}{{range .V.Answer.Kept}}<p>{{.Text}}{{range .Cites}} <sup><a href="#src-{{.}}">[{{.}}]</a></sup>{{end}}</p>{{else}}<p>{{.V.Answer.Text}}</p>{{end}}{{end}}
   {{if .V.Cards}}
@@ -937,12 +963,12 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
     wrong, and send it yourself — nothing is sent until you do.</p>
   <form method="post" action="/form/{{.Form}}"{{if .Multipart}} enctype="multipart/form-data"{{end}}>
     {{range .Fields}}
-    <p><label for="f-{{.Name}}">{{.Label}}{{if .Required}} (required){{end}}</label><br>
-    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="4"{{if .Required}} required{{end}}>{{.Value}}</textarea>
-    {{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <p><label for="f-{{.Name}}">{{.Label}}{{if .Optional}} (optional){{end}}</label><br>
+    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="4"{{if .Auto}} autocomplete="{{.Auto}}"{{end}}{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{.Value}}</textarea>
+    {{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
     {{else if eq .Kind "agree"}}<input id="f-{{.Name}}" name="{{.Name}}" type="checkbox" value="yes"{{if .Required}} required{{end}}>
     {{else if eq .Kind "file"}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if .Required}} required{{end}}>
-    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number" step="any{{else if eq .Kind "date"}}date{{else}}text{{end}}" value="{{.Value}}"{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small">{{.When}}</span>{{end}}</p>
+    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{.Input}}"{{if eq .Kind "number"}} step="any"{{end}}{{if .Auto}} autocomplete="{{.Auto}}"{{end}} value="{{.Value}}"{{if .When}} aria-describedby="f-{{.Name}}-when"{{end}}{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small" id="f-{{.Name}}-when">{{.When}}</span>{{end}}</p>
     {{end}}
     <p class="qz-hidden" aria-hidden="true"><label>Leave this empty <input name="{{$.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
     <input type="hidden" name="{{$.StampField}}" value="{{.Stamp}}">
@@ -965,7 +991,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 </form>{{end}}
 {{if .V.Rated}}<p class="qz-small" role="status">{{.V.Rated}}</p>{{end}}
 {{if and .V.Answer .V.FollowUps}}<ul class="qz-suggest" aria-label="You could also ask">{{range .V.FollowUps}}<li><a href="/ask/{{$.V.Assistant.Name}}?q={{.}}{{if $.V.EmbedValue}}&amp;embed={{$.V.EmbedValue}}{{end}}">{{.}}</a></li>{{end}}</ul>{{end}}
-{{if .V.Problem}}<p class="qz-problem" role="alert">{{.V.Problem}}</p>{{end}}
+{{if .V.Problem}}<p class="qz-problem" role="alert"{{if not .V.Answer}} tabindex="-1" autofocus{{end}}>{{.V.Problem}}</p>{{end}}
 {{if and .V.Answer .V.Handoff}}
 <details class="qz-handoff"{{if .V.Answer.Refused}} open{{end}}>
   <summary>Talk to a person instead</summary>
@@ -987,7 +1013,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
   {{if .V.Visitor}}<input type="hidden" name="v" value="{{.V.Visitor}}">{{end}}
   {{if .V.Embedded}}<input type="hidden" name="embed" value="{{.V.EmbedValue}}">{{end}}
   <label for="q">{{if .V.Answer}}Ask another question{{else}}Your question{{end}}</label>
-  <textarea id="q" name="q" rows="2" maxlength="1000" required{{if not .V.Embedded}} autofocus{{end}}{{if and .Tools (not .V.Embedded)}} toolparamdescription="The question, in plain words."{{end}}></textarea>
+  <textarea id="q" name="q" rows="2" maxlength="1000" required{{if not (or .V.Embedded .V.Answer .V.Problem)}} autofocus{{end}}{{if and .Tools (not .V.Embedded)}} toolparamdescription="The question, in plain words."{{end}}></textarea>
   <button type="submit">Ask</button>
 </form>
 <p class="qz-small">{{.Disclosure}} Answers come from this site's pages, and
@@ -999,23 +1025,25 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
 
 // askCSS is the built-in page's stylesheet, served at /ask.css. Small and
 // inheriting from the site's own, so an assistant looks like the site it is
-// on rather than like a widget from somewhere else.
+// on rather than like a widget from somewhere else. A button has an edge of
+// no colour, which is drawn in the reader's own where they have chosen their
+// colours and the button's are taken away.
 const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3rem}
 .qz-turn{margin:1rem 0;padding:.9rem 1.1rem;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
 .qz-q{font-weight:600;margin:0}
 .qz-a p{margin:.4rem 0;line-height:1.6}
 .qz-a sup a{text-decoration:none;font-size:.8em}
-.qz-refused{opacity:.85}
+.qz-refused{color:var(--on-surface-variant)}
 .qz-rate{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0;font-size:.95em}
-.qz-sources{font-size:.9em;padding-left:1.4rem}
+.qz-sources{font-size:.9em;padding-inline-start:1.4rem}
 .qz-offer{margin:1.2rem 0;padding:1rem 1.1rem;border-radius:12px;border:2px solid color-mix(in srgb,currentColor 30%,transparent)}
-.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea,.qz-record-form input:not([type=checkbox]),.qz-record-form textarea,.qz-record-form select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.qz-record dt{font-size:.9em;opacity:.8;margin-top:.8rem}.qz-record dd{margin:.1rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea,.qz-record-form input:not([type=checkbox]),.qz-record-form textarea,.qz-record-form select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor)}
+.qz-record dt{font-size:.9em;color:var(--on-surface-variant);margin-top:.8rem}.qz-record dd{margin:.1rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-ask-form{display:grid;gap:.5rem;margin-top:1.5rem}
-.qz-ask-form button,.qz-offer button,.qz-button{justify-self:start;font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:0;cursor:pointer;text-decoration:none;display:inline-block;background:var(--primary,CanvasText);color:var(--on-primary,Canvas)}
-.qz-hidden{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.qz-ask-form button,.qz-offer button,.qz-button{justify-self:start;font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:1px solid transparent;cursor:pointer;text-decoration:none;display:inline-block;background:var(--primary,CanvasText);color:var(--on-primary,Canvas)}
+.qz-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .qz-problem{padding:.7rem 1rem;border-radius:8px;border:1px solid}
-.qz-small{font-size:.85em;opacity:.75;margin-top:1.5rem}
+.qz-small{font-size:.85em;color:var(--on-surface-variant);margin-top:1.5rem}
 .qz-embed main{padding:.75rem .75rem 1rem;max-width:none}
 .qz-embed-title{font-weight:700;margin:0 0 .5rem}
 .qz-embed h2{font-size:1rem;margin:1rem 0 .5rem}
@@ -1030,14 +1058,14 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 :focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .qz-handoff{margin:1.2rem 0;padding:.8rem 1.1rem;border-radius:12px;border:1px dashed color-mix(in srgb,currentColor 35%,transparent)}
 .qz-handoff summary{cursor:pointer;font-weight:600}
-.qz-handoff textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.qz-handoff button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:0;cursor:pointer;background:CanvasText;color:Canvas}
+.qz-handoff textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor)}
+.qz-handoff button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:1px solid transparent;cursor:pointer;background:CanvasText;color:Canvas}
 .qz-thread{list-style:none;padding:0;margin:1rem 0;display:grid;gap:.6rem}
 .qz-msg{padding:.7rem 1rem;border-radius:12px;max-width:85%;border:1px solid color-mix(in srgb,currentColor 18%,transparent);white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-msg.qz-visitor{justify-self:end;background:color-mix(in srgb,currentColor 7%,transparent)}
-.qz-who{display:block;font-size:.8em;font-weight:700;opacity:.75;margin-bottom:.2rem}
-.qz-actions{margin:.8rem 0}
-.qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+.qz-who{display:block;font-size:.8em;font-weight:700;color:var(--on-surface-variant);margin-bottom:.2rem}
+.qz-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0}
+.qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
 .qz-end{margin-top:1.5rem}
 .qz-home{margin:0 0 .75rem;font-size:.9em}
 .qz-ask main>h1{margin-block-end:1.25rem}
@@ -1045,24 +1073,35 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-log{display:grid}
 .qz-log .qz-q-turn{justify-self:end;max-width:85%;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-sources-title{font-size:1em;margin:.8rem 0 .2rem}
-.qz-status{font-size:.9em;opacity:.8;margin:.5rem 0}
+.qz-status{font-size:.9em;color:var(--on-surface-variant);margin:.5rem 0}
 .qz-status:empty{display:none}
 .qz-account .qz-turn h2{font-size:1.2rem;margin:0 0 .5rem}
 .qz-account .qz-turn{padding:1.1rem 1.3rem}
 .qz-account .qz-turn p+form{margin-top:.75rem}
 .qz-account .qz-record-pic{display:block;width:auto;height:auto;max-width:100%;max-height:16rem;border-radius:8px}
 .qz-account .qz-record-form input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0 .4rem 0 0;vertical-align:middle}
-.qz-account input:not([type=hidden]){width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);margin:.25rem 0 .6rem}
-.qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-left:1.6rem}
+.qz-account input:not([type=hidden]){width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor);margin:.25rem 0 .6rem}
+.qz-said fieldset{border:0;margin:0 0 1rem;padding:0;display:grid;gap:.25rem}
+.qz-said legend{padding:0;font-weight:600;margin-bottom:.25rem}
+.qz-said fieldset label{display:flex;gap:.6rem;align-items:center;padding:.45rem .6rem;border-radius:8px;cursor:pointer}
+.qz-said fieldset label:hover,.qz-said fieldset label:has(:checked){background:color-mix(in srgb,currentColor 8%,transparent)}
+.qz-said fieldset input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none}
+.qz-said textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit}
+.qz-hint{display:block;font-size:.9em;color:var(--on-surface-variant)}
+.qz-button-quiet[hidden]{display:none}
+@media print{.qz-account :is(.qz-actions,button,noscript,.qz-status){display:none}.qz-home a::after{content:none}}
+.qz-codes{font-family:var(--font-mono,ui-monospace,monospace);columns:2 12rem;padding-inline-start:1.6rem}
 .qz-keys{list-style:none;padding:0}.qz-keys li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.4rem 0}
-.qz-keys form{margin-left:auto}
-.qz-inline{display:inline-block;margin-right:.5rem}
+.qz-keys form{margin-inline-start:auto}
+.qz-inline{display:inline-block;margin-inline-end:.5rem}
 .qz-notice{padding:.7rem 1rem;border-radius:8px;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-account .qz-notice{margin:0 0 1rem}
+.qz-deposit main>p,.qz-deposit main>form{margin:0 0 1.1rem}
+.qz-deposit .qz-actions{margin:1.5rem 0}
 .qz-danger{border-color:color-mix(in srgb,#b3261e 45%,transparent)}
 .qz-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qz-ask-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.qz-voice-btn{display:inline-flex;align-items:center;gap:.4rem;font:inherit;font-weight:600;padding:.45rem .95rem;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit;cursor:pointer;min-height:2.5rem}
+.qz-voice-btn{display:inline-flex;align-items:center;gap:.4rem;font:inherit;font-weight:600;padding:.45rem .95rem;border-radius:999px;border:1px solid var(--field-edge,currentColor);background:transparent;color:inherit;cursor:pointer;min-height:2.5rem}
 .qz-voice-btn[aria-pressed=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
 .qz-icon{width:1.25em;height:1.25em;fill:currentColor;flex:none}
 .qz-read,.qz-tr-offer{margin:.25rem 0 .5rem}

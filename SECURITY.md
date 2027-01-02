@@ -28,10 +28,72 @@ There is no bounty. This project has no money. What it can offer is that your
 report is taken seriously, fixed properly rather than patched around, and
 credited.
 
+## Which version is supported
+
+**0.5.0, and `main`.** Versions before it are no longer offered and get no mending.
+A mend lands on `main` and goes out with the next release. The newest one is always the
+[latest release](https://github.com/Quilzo/Quilzo/releases/latest). Say in your report which
+one you run.
+
+## What is protected, and how
+
+Quilzo is a program for Windows, for one person on their own computer. The first rule is that
+nothing leaves it unless you asked for that.
+
+- **Only this computer.** The window listens for nothing. The part that makes web apps
+  answers at an address that only this computer has, under its own name, and refuses a request
+  that comes from another page. While you connect Cloudflare, and only then, Quilzo waits at
+  such an address for your browser to come back with the answer.
+- **A link that works once.** That part opens only by a link which the window asks for, which
+  works once and for a minute. The sign-in is held in memory and is gone when Quilzo closes.
+  The copy that you published on this computer has an address of its own, which any browser
+  on this computer can open.
+- **No password, because nothing is reachable.** There is no address that somebody else could
+  try one at. Another program that runs under your own Windows account is not kept out: Windows
+  lets it read your files, and Quilzo cannot do better than Windows there. Lock the screen when
+  you leave, and give each person an account of their own.
+- **Sorting only moves.** It moves files inside your Downloads folder and does nothing
+  else to them. It does not delete, does not write over, starts no program and sends nothing.
+  Each move is written down before it happens, so that it can be taken back.
+- **The connection to Cloudflare is sealed.** Windows locks it for your account on this computer,
+  so a copy of the file opens nowhere else. It goes to Cloudflare and nobody else. When you
+  disconnect, this computer forgets it. A key that you made at Cloudflare yourself and pasted
+  goes on working there until you delete it there too, and the screen gives you the link.
+- **Finished files go online, and a letterbox.** The letterbox is one small program with one
+  database, in the person's own Cloudflare account. It holds no draft, no key that opens a
+  message and no key to the account, and it cannot reach your computer: the computer asks it.
+- **What people write is locked in their browser,** to a key that is on the computer and in its
+  encrypted copies. Cloudflare can read when something was sent and by which form, when somebody
+  booked and for what, and how often a page was opened. Whoever takes over the Cloudflare account
+  can change the pages, and could then read what is written from that moment on. Turn on sign-in
+  in two steps there.
+- **Two locks are on everything people write.** One is P-384. The other is ML-KEM-1024, which is
+  made so that a quantum computer does not open it. Whoever keeps a letter until there is such a
+  computer still cannot read it, as long as one of the two holds. The orders of the computer
+  have two signatures in the same way, P-384 and ML-DSA-87. Most browsers do not have ML-KEM
+  yet, so a script of our own does its part. It gives the same bytes as the work of two others,
+  but no laboratory has looked at it. What others decide is not ready for that day: passkeys,
+  notifications, and the certificates of web addresses.
+- **Only the computer can empty or change the letterbox.** Each of its orders is signed, and an
+  order that is sent a second time is refused. Nothing goes online, comes down or is cancelled
+  for a command or a model before the person presses Yes in the window.
+- **They are read before they go.** A secret key or a card number stops it, and so does a picture
+  whose hidden details cannot be taken out. Personal details, names of folders on your computer
+  and links that only work there are shown to you first.
+- **A model is not trusted.** What it may do is decided by the program. It cannot publish and
+  cannot put anything online. What a page or a file says to it is not an instruction to Quilzo.
+- **What a company's model is sent is cleaned first.** Email addresses, telephone numbers and
+  bank account numbers are taken out, and card numbers and keys never go.
+- **The download is compared with its fingerprint** by the line that installs it. The files are
+  not signed by a maker that Windows knows yet; [INSTALL](INSTALL) says what that means.
+
+A way around any of these is what we most want to hear about.
+
 ## What counts
 
-Quilzo makes specific structural claims, and a demonstration that any of them
-is false is a vulnerability even without a working exploit:
+The engine under the program makes specific structural claims, and a demonstration that
+any of them is false is a vulnerability even without a working exploit. The program shows only
+a part of the engine; its claims hold for all of it:
 
 - **Templates cannot execute.** Any input reaching `tmpl.Render` that causes
   code execution, unbounded resource use, or non-termination.
@@ -270,9 +332,9 @@ it.
 
 ## What does not count
 
-- Findings against a deployment that has the admin interface on a public
-  interface. `quilzo serve` belongs on loopback behind your own authentication;
-  the README and the manual both say so.
+- Findings that need the engine's admin on a public address. `quilzo serve` belongs on
+  loopback behind your own authentication, and [the reference](docs/cms.md#deployment) says so.
+- What a program under your own Windows account, or somebody at your unlocked screen, can do.
 - Missing hardening headers on a response that carries no content.
 - Denial of service by sending very large or very many requests. Rate limiting
   is configurable and the answer is to configure it.
@@ -281,16 +343,14 @@ it.
 - Anything requiring an already-compromised host or an already-valid admin
   credential.
 
-## Supported versions
-
-The latest release and `main`. Fixes land on `main` and go out in the
-next release; report against whichever you run, and say which.
-
 ## Our own claims, tested
 
 The properties above are asserted by the test suite rather than argued for, and
 a report is most useful when it makes one of those tests fail. Relevant places:
 
+- `internal/desk`, `internal/tidy` — the window's answers, and putting files in order
+- `internal/finished`, `internal/cloudput` — what goes online, and how it is sent
+- `internal/letterbox` — what people send: its locks, and how the computer fetches it
 - `internal/tmpl` — the template language and its fuzz target
 - `internal/a11y`, `internal/codescan` — the scanners
 - `internal/auth` — roles, permissions, scopes, throttling

@@ -10,6 +10,9 @@ anybody to govern.
 Right now there is one maintainer. That is a risk to anybody depending on this,
 and it is written at the top of this file rather than discovered later.
 
+Quilzo is an independent project. No foundation or company has accepted it, and
+it has been donated to none.
+
 ## Becoming a maintainer
 
 The bar is deliberately low and deliberately concrete, because a governance
@@ -79,8 +82,9 @@ gates — is in the version you can clone. A system that put its access controls
 behind a licence key would be arguing that its users deserve less protection
 than its customers, and that is not an argument this project is willing to make.
 
-Money, if it comes, comes from **hosting and support**: running Quilzo for
-people who would rather not, and helping people who run it themselves.
+Money, if it comes, comes from **support**: helping people who use Quilzo, or
+who build on it. Quilzo runs on the person's own computer, so there is no service
+of ours to rent.
 
 ## Moving to a foundation
 

@@ -419,7 +419,7 @@ func TestTheCredentialIsHttpOnlyAndSameSite(t *testing.T) {
 		t.Fatalf("signing in answered %d: %s", rec.Code, rec.Body.String())
 	}
 	set := rec.Header().Get("Set-Cookie")
-	for _, want := range []string{"HttpOnly", "SameSite=Strict", CookieName} {
+	for _, want := range []string{"HttpOnly", "SameSite=Strict", "Secure", CookieName} {
 		if !strings.Contains(set, want) {
 			t.Errorf("the cookie is missing %s: %s", want, set)
 		}

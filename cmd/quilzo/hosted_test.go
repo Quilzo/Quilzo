@@ -4,8 +4,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +98,7 @@ func TestALostPasskeyIsReplacedByWhoeverHoldsTheAccount(t *testing.T) {
 			t.Fatalf("a used link opens again after a start: %v", err)
 		}
 	}
+	first := at.Begin
 	at.Begin = enrol.NewSecret()
 	if _, err := prepareHosted(root, templates, at); err != nil || !opens(at.Begin) {
 		t.Fatalf("a new secret gave no link: %v", err)
@@ -102,6 +108,18 @@ func TestALostPasskeyIsReplacedByWhoeverHoldsTheAccount(t *testing.T) {
 	}
 	if _, err := prepareHosted(root, templates, at); err != nil || opens(at.Begin) {
 		t.Errorf("it opened twice: %v", err)
+	}
+	// A release that is put back comes with the secret of its day, and none that
+	// was ever used is a way in again.
+	last := at.Begin
+	for _, old := range []string{first, last} {
+		at.Begin = old
+		if _, err := prepareHosted(root, templates, at); err != nil || opens(old) {
+			t.Errorf("one that was used opens again: %v", err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, begunFile)); string(b) != fmt.Sprintf("%x", sha256.Sum256([]byte(first))) {
+		t.Error("the release before would not know its own secret")
 	}
 	at.Begin = "guess-me"
 	if _, err := prepareHosted(root, templates, at); err == nil {
@@ -154,5 +172,43 @@ func TestWhatIsDueNextIsTheSoonestAndNeverWhatHasPassed(t *testing.T) {
 	}
 	if at, ok, _ := nextDue(root, now); !ok || !at.Equal(now.Add(2*time.Hour)) {
 		t.Errorf("%v %v", at, ok)
+	}
+}
+
+// The office starts beside a public part that is still the release before, and
+// is refused a folder that one does not know: everything else is made, and the
+// owner gets in.
+func TestTheOfficeStartsBeforeTheSiteIsUpdated(t *testing.T) {
+	if os.Geteuid() == 0 || !modesSayWho {
+		t.Skip("a folder's mode does not bind this account")
+	}
+	dir := t.TempDir()
+	root, templates := filepath.Join(dir, "store"), filepath.Join(dir, "templates")
+	at := hostedAt{Admin: "https://a.example", Site: "https://s.example", Begin: enrol.NewSecret()}
+	if _, err := prepareHosted(root, templates, at); err != nil {
+		t.Fatal(err)
+	}
+	// Of two that are gone, the first is where nothing may be made.
+	shut, free := siteEvents(root).Dir, chatActDir(root)
+	if dirs, _ := siteWritable(root); slices.Index(dirs, shut) > slices.Index(dirs, free) {
+		t.Fatal("the one that may be made comes first, and this tells nothing")
+	}
+	for _, d := range []string{shut, free} {
+		if err := os.RemoveAll(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(filepath.Dir(shut), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(shut), 0o700) })
+	if _, err := prepareSite(root, true); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("whoever runs --prepare is not told: %v", err)
+	}
+	if _, err := prepareHosted(root, templates, at); err != nil {
+		t.Errorf("the office does not start: %v", err)
+	}
+	if _, err := os.Stat(free); err != nil {
+		t.Errorf("one refused keeps the others from being made: %v", err)
 	}
 }

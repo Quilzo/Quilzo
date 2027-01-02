@@ -49,6 +49,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,8 +71,17 @@ const (
 	MaxFiles = 2_000_000
 )
 
+// relists is how often the sources are listed again at most.
+const relists = 50
+
 // KeySize is a backup key's length.
 const KeySize = 32
+
+// version is how a backup is laid out, and ErrNewer one a later Quilzo laid
+// out otherwise. Read as one of ours it could open with something missing.
+const version = 1
+
+var ErrNewer = errors.New("this backup is from a newer Quilzo: update this one first, and open it then")
 
 // NewKey is a fresh backup key.
 func NewKey() ([]byte, error) {
@@ -85,7 +95,9 @@ func EncodeKey(k []byte) string { return base64.StdEncoding.EncodeToString(k) }
 
 // DecodeKey reads one.
 func DecodeKey(s string) ([]byte, error) {
-	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	// As somebody copied it: in groups, over two lines, or without the sign at
+	// its end, which says nothing and is what a hand leaves out.
+	k, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(strings.Join(strings.Fields(s), ""), "="))
 	if err != nil || len(k) != KeySize {
 		return nil, errors.New("a backup key is 32 bytes, base64")
 	}
@@ -179,7 +191,14 @@ func (s *sealer) flush(last bool) error {
 func (s *sealer) Close() error { return s.flush(true) }
 
 // Write writes a backup of sources to w, and returns its manifest.
-func Write(w io.Writer, key []byte, sources []Source, note string, now time.Time) (Manifest, error) {
+//
+// again, where there is one, lists the sources once more when all of them are
+// written, for as long as it finds new ones. A backup takes as long as whoever
+// it is sent to, and somebody goes on writing: a page saved meanwhile was
+// named by the pointers, read after it was saved, and was not in the list,
+// made before. Such a backup checked, and opened with no pages. For the same
+// reason a file that has gone since it was listed is left out.
+func Write(w io.Writer, key []byte, sources []Source, note string, now time.Time, again ...func() ([]Source, error)) (Manifest, error) {
 	salt := make([]byte, saltSize)
 	if _, err := rand.Read(salt); err != nil {
 		return Manifest{}, err
@@ -202,22 +221,51 @@ func Write(w io.Writer, key []byte, sources []Source, note string, now time.Time
 	}
 	s := &sealer{w: w, aead: aead, aad: header, buf: make([]byte, 0, chunkSize)}
 	tw := tar.NewWriter(s)
-	m := Manifest{Version: 1, Created: now.UTC(), Note: note}
+	m := Manifest{Version: version, Created: now.UTC(), Note: note}
 	seen := map[string]bool{}
-	for _, src := range sources {
+	take := func(src Source) error {
 		if err := checkPath(src.Path); err != nil {
-			return m, err
-		}
-		if seen[src.Path] {
-			return m, fmt.Errorf("%s is in the backup twice", src.Path)
+			return err
 		}
 		seen[src.Path] = true
 		f, err := add(tw, src, now)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
-			return m, fmt.Errorf("%s: %w", src.Path, err)
+			return fmt.Errorf("%s: %w", src.Path, err)
 		}
 		m.Files = append(m.Files, f)
 		m.Bytes += f.Size
+		return nil
+	}
+	for _, src := range sources {
+		if seen[src.Path] {
+			return m, fmt.Errorf("%s is in the backup twice", src.Path)
+		}
+		if err := take(src); err != nil {
+			return m, err
+		}
+	}
+	for _, list := range again {
+		// What is found is written too, which takes its time. It ends: a
+		// person writes more slowly than this lists.
+		for more, times := true, 0; more && times < relists; times++ {
+			since, err := list()
+			if err != nil {
+				return m, err
+			}
+			more = false
+			for _, src := range since {
+				if seen[src.Path] {
+					continue
+				}
+				more = true
+				if err := take(src); err != nil {
+					return m, err
+				}
+			}
+		}
 	}
 	if len(m.Files) > MaxFiles {
 		return m, fmt.Errorf("more than %d files", MaxFiles)
@@ -323,7 +371,16 @@ func (o *opener) Read(p []byte) (int, error) {
 func open(r io.Reader, key []byte) (*tar.Reader, error) {
 	br := bufio.NewReaderSize(r, chunkSize+overhead+4)
 	header := make([]byte, len(Magic)+saltSize)
-	if _, err := io.ReadFull(br, header); err != nil || string(header[:len(Magic)]) != Magic {
+	n, err := io.ReadFull(br, header)
+	if first, _, whole := strings.Cut(string(header[:n]), "\n"); whole {
+		// Another kind of file altogether, and it says so.
+		if kind, ours := strings.CutPrefix(first, "QUILZO-BACKUP "); ours {
+			if k, err := strconv.Atoi(kind); err == nil && k > 1 {
+				return nil, ErrNewer
+			}
+		}
+	}
+	if err != nil || string(header[:len(Magic)]) != Magic {
 		return nil, errors.New("this is not a Quilzo backup")
 	}
 	sk, err := streamKey(key, header[len(Magic):])
@@ -368,6 +425,9 @@ func walk(r io.Reader, key []byte, put func(File, io.Reader) error) (Manifest, e
 			var mm Manifest
 			if err := json.NewDecoder(io.LimitReader(tr, 512<<20)).Decode(&mm); err != nil {
 				return Manifest{}, fmt.Errorf("the manifest is unreadable: %w", err)
+			}
+			if mm.Version > version {
+				return mm, ErrNewer
 			}
 			m = &mm
 			continue

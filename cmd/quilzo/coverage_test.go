@@ -385,8 +385,17 @@ var coverage = map[string]surfaces{
 	// what a visitor told this site about themselves, read behind a
 	// sign-in, and a visitor's own agent books through the page.
 	"booking": {GUI: "/bookings", MCP: []string{"booking_times"}},
+	// Where a web app is online is anybody's to read. What changes it is a
+	// wish that waits for a press in the window, from a command as from a
+	// model, and what visitors wrote is on neither: how many, and no more.
+	"online": {GUI: "/online", MCP: []string{"online_status", "online_look", "online_ask", "answers_count"}},
 	// What the business says of itself is on every page at once, so an agent
 	// changes it only where a person says yes; reading it is anybody's.
+	// Who was written to is on no surface; what the letters say is on all.
+	"next":     {GUI: "/today", MCP: []string{"what_next"}},
+	"go":       {GUI: "/links", MCP: []string{"buyers_read", "link_add"}},
+	"reviews":  {GUI: "/reviews", MCP: []string{"reviews_read", "review_answer"}},
+	"letters":  {GUI: "/letters", MCP: []string{"letters_read", "letters_set"}},
 	"business": {GUI: "/found", MCP: []string{"found_check", "business_set"}},
 	"mail": {GUI: "/mail", NoMCP: "decides which server every letter and every alert goes through, and takes its password; " +
 		"an agent that can change it can silence the alert about itself"},
@@ -919,15 +928,15 @@ func TestEveryRemovalFlagIsReachableFromTheInterface(t *testing.T) {
 			// captions off the published page at once); otherwise the refusal
 			// at the next publish is what tells them so.
 			//
-			// A screen for attaching captions belongs in the admin and is
-			// worth building. A button for removing them, beside a video, with
+			// Attaching captions is on the Media screen, on the video's card.
+			// A button for removing them, beside a video, with
 			// no indication that pressing it stops the site going out, is the
 			// version of this feature that should not exist.
 			GUI: "",
 			Why: "removing the last captions track makes every page showing " +
 				"the video unpublishable, so it is a deliberate act at the " +
 				"command line rather than a button in a list. Attaching them " +
-				"is the operation a screen should carry",
+				"is on the Media screen",
 			MCP: nil,
 			NoMCP: "as media, whose whole surface is off the agent interface " +
 				"— and whether a caption file describes a recording is a " +

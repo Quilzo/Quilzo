@@ -4,6 +4,7 @@
 package public
 
 import (
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,11 +32,11 @@ func bookingSite(t *testing.T) (*Site, *booking.Book, string, *time.Time) {
 			map[string]any{"booking": map[string]any{"title": "Book a cut", "service": "cut"}}}},
 	})
 	tpl, _ := starter.Get("sections")
-	html, err := tpl.HTML()
+	layout, err := tpl.HTML()
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Layouts = render.OneLayout(html)
+	st.Layouts = render.OneLayout(layout)
 	st.Name, st.Index = "Hart's Salon", "index"
 	dir := filepath.Join(t.TempDir(), "bookings")
 	book, err := booking.Open(dir)
@@ -71,6 +72,7 @@ func getPage(st *Site, target string) *httptest.ResponseRecorder {
 func postTo(st *Site, target string, v url.Values) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, target, strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("User-Agent", "Mozilla/5.0")
 	r.RemoteAddr = "203.0.113.9:4000"
 	w := httptest.NewRecorder()
 	st.Handler().ServeHTTP(w, r)
@@ -169,43 +171,175 @@ func TestAVisitorBooksSeesAndCancelsATime(t *testing.T) {
 	}
 }
 
-// A script that did not read the page, a time nobody offered, and details
-// that are not enough are all refused, and the page says which in its own
-// words, never the request's.
-func TestABookingThatShouldNotGoThroughDoesNot(t *testing.T) {
-	st, _, _, now := bookingSite(t)
-	body := getPage(st, "/book").Body.String()
-	slot := reSlot.FindStringSubmatch(body)[1]
-	stamp := signed(*now)
-	*now = now.Add(time.Minute)
-	cases := []struct {
-		v    url.Values
-		code string
-	}{
-		{url.Values{"page": {"book"}, "slot": {slot}, "name": {"A"}, "email": {"a@b.co"}, "form_started": {stamp},
-			"website_url": {"http://spam"}}, "refused"},
-		{url.Values{"page": {"book"}, "slot": {slot}, "name": {"A"}, "email": {"a@b.co"}}, "refused"},
-		{url.Values{"page": {"book"}, "slot": {"1"}, "name": {"A"}, "email": {"a@b.co"}, "form_started": {stamp}}, "taken"},
-		{url.Values{"page": {"book"}, "slot": {slot}, "name": {"A"}, "email": {"<script>"}, "form_started": {stamp}}, "details"},
+// filled is what a box of the booking form holds, "none" when there is no box.
+func filled(page, name string) string {
+	m := regexp.MustCompile(`(?s)<(?:input|textarea) [^>]*name="` + name + `"[^>]*?(?: value="([^"]*)"[^>]*>|>([^<]*)</textarea>)`).FindStringSubmatch(page)
+	if m == nil {
+		return "none"
 	}
-	for _, c := range cases {
-		res := postTo(st, "/book/cut", c.v)
-		if res.Code != http.StatusSeeOther || !strings.Contains(res.Header().Get("Location"), "booking_error="+c.code) {
-			t.Errorf("%v: %d %s", c.v, res.Code, res.Header().Get("Location"))
+	return html.UnescapeString(m[1] + m[2])
+}
+
+// A script that did not read the page, a time nobody offered, and details
+// that are not enough are all refused. The page is drawn again where they
+// were, says which it is in its own words, and keeps everything that was typed
+// and the time that was chosen, with no script to do it.
+func TestABookingThatShouldNotGoThroughDoesNot(t *testing.T) {
+	st, book, _, now := bookingSite(t)
+	body := getPage(st, "/book").Body.String()
+	slots := reSlot.FindAllStringSubmatch(body, -1)
+	slot, stamp := slots[1][1], signed(*now)
+	*now = now.Add(time.Minute)
+	sent := func(change ...string) url.Values {
+		v := url.Values{"page": {"book"}, "slot": {slot}, "name": {"Zoë <b>"}, "email": {"zoe@example.com"}, "phone": {"07700 900123 after 5pm"},
+			"note": {"A \"big\" dog\nand a small one"}, "form_started": {stamp}}
+		for i := 0; i < len(change); i += 2 {
+			v.Set(change[i], change[i+1])
+		}
+		return v
+	}
+	for says, v := range map[string]url.Values{
+		"Wait a few seconds":                sent("website_url", "http://spam"),
+		"press the button again":            sent("form_started", ""),
+		"more than a day ago":               sent("form_started", signed(now.Add(-25*time.Hour))),
+		"has just been taken":               sent("slot", "1"),
+		"Choose a time.":                    sent("slot", ""),
+		"Write a name.":                     sent("name", " "),
+		"That is not an email address.":     sent("email", "<script>"),
+		"Write an email address, such as":   sent("email", ""),
+		"at most 60 letters and figures":    sent("phone", strings.Repeat("0", 61)),
+		"A note can be at most 1000":        sent("note", strings.Repeat("é", 1001)),
+		"not booked yet. Write a name. Wri": sent("name", "", "email", ""),
+	} {
+		res := postTo(st, "/book/cut", v)
+		page := res.Body.String()
+		if res.Code != http.StatusUnprocessableEntity || !strings.Contains(page, says) || res.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: %d %q", says, res.Code, res.Header().Get("Cache-Control"))
+			continue
+		}
+		for _, box := range []string{"name", "email", "phone", "note"} {
+			if got := filled(page, box); got != v.Get(box) {
+				t.Errorf("%s: the box for the %s holds %q, not %q", says, box, got, v.Get(box))
+			}
+		}
+		if chosen := strings.Contains(page, `value="`+slot+`" checked`); chosen != (v.Get("slot") == slot) {
+			t.Errorf("%s: the time chosen is still chosen: %v", says, chosen)
+		}
+		if strings.Contains(page, "<script>") || strings.Contains(page, "<b>") {
+			t.Errorf("%s: what was sent is in the page as markup", says)
+		}
+		if rep := a11y.Check("book", page); rep.Blocks() {
+			t.Errorf("%s: the page is not usable by everybody: %+v", says, rep)
 		}
 	}
-	if got := getPage(st, "/book?booking_error=%3Cscript%3E").Body.String(); strings.Contains(got, "<script>") {
-		t.Fatal("an error code was written back into the page")
+	// Each fault stands beside its box, and is tied to it.
+	page := postTo(st, "/book/cut", sent("email", "zoe")).Body.String()
+	if !regexp.MustCompile(`name="email"[^>]*aria-invalid="true" aria-describedby="book-email-wrong"[^>]*><span class="state-critical" id="book-email-wrong">That is not`).MatchString(page) || strings.Count(page, "aria-invalid") != 1 {
+		t.Error("the address is not marked as what is wrong")
+	}
+	if busy, _ := book.Busy(*now, now.AddDate(0, 0, 60)); len(busy) != 0 {
+		t.Fatalf("%d were booked", len(busy))
+	}
+	// The telephone is whatever tells a person how to ring.
+	res := postTo(st, "/book/cut", sent())
+	if res.Code != http.StatusSeeOther || !strings.HasPrefix(res.Header().Get("Location"), "/book?booking=") {
+		t.Fatalf("a telephone number with words after it: %d", res.Code)
+	}
+	// Pressed twice, it is one booking, and they are told that they have it.
+	where := res.Header().Get("Location")
+	if res = postTo(st, "/book/cut", sent()); res.Header().Get("Location") != where {
+		t.Errorf("the same form sent twice: %d %s, not %s", res.Code, res.Header().Get("Location"), where)
+	}
+	if busy, _ := book.Busy(*now, now.AddDate(0, 0, 60)); len(busy) != 1 {
+		t.Errorf("%d bookings from one form", len(busy))
+	}
+	// Somebody else was quicker: their words stay, and the time is not offered.
+	page = postTo(st, "/book/cut", sent("name", "Bo")).Body.String()
+	if !strings.Contains(page, "has just been taken") || filled(page, "name") != "Bo" || filled(page, "note") != sent().Get("note") || strings.Contains(page, `value="`+slot+`"`) {
+		t.Error("the one who was too late has to write it all again")
+	}
+	// A time weeks along is on the page that comes back.
+	later := regexp.MustCompile(`<a href="([^"]+)">Later dates`).FindStringSubmatch(page)
+	if later == nil || !strings.HasPrefix(later[1], "/book?") {
+		t.Fatalf("where later dates are: %v", later)
+	}
+	far := reSlot.FindStringSubmatch(getPage(st, html.UnescapeString(later[1])).Body.String())[1]
+	if page = postTo(st, "/book/cut", sent("slot", far, "name", "")).Body.String(); !strings.Contains(page, `value="`+far+`" checked`) {
+		t.Error("a time weeks along is chosen no more")
+	}
+	// And the address it was sent to leads back to the page.
+	if res := getPage(st, "/book/cut"); res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/book?book=cut#book" {
+		t.Errorf("opened again: %d %s", res.Code, res.Header().Get("Location"))
 	}
 	// A page that offers no bookings, and a service nobody offers, take none.
-	for _, v := range []url.Values{{"page": {"index"}, "slot": {slot}}, {"page": {"book"}, "slot": {slot}}} {
-		target := "/book/cut"
-		if v.Get("page") == "book" {
-			target = "/book/colour"
+	for target, page := range map[string]string{"/book/cut": "index", "/book/colour": "book"} {
+		if res := postTo(st, target, sent("page", page)); res.Code != 404 {
+			t.Errorf("%s from %s: %d", target, page, res.Code)
 		}
-		if res := postTo(st, target, v); res.Code != 404 {
-			t.Errorf("%s from %s: %d", target, v.Get("page"), res.Code)
+	}
+}
+
+// Two services on one page are two forms: a time pressed in the second is
+// chosen there, and what became of a booking is said where it was made.
+func TestTwoBookingSectionsOnOnePage(t *testing.T) {
+	st, book, _, now := bookingSite(t)
+	setup, _ := st.Bookings.Setup()
+	setup.AtOnce = 2
+	setup.Services = append(setup.Services, booking.Service{Name: "nails", Title: "Nail clipping", Minutes: 15})
+	// A block of its own, so that one of the services is offered twice.
+	part := func(service string) any {
+		return map[string]any{"booking": map[string]any{"title": "Book " + service, "service": service}}
+	}
+	at := published(t, map[string]any{"index": map[string]any{"title": "Hart's Salon"},
+		"book": map[string]any{"title": "Book", "sections": []any{part("cut"), part("nails"), part("nails")}}})
+	st.Store = at.Store
+	parts := func(page string) []string {
+		return regexp.MustCompile(`<section [^>]*id="book`).Split(page, -1)[1:]
+	}
+	page := getPage(st, "/book").Body.String()
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(` id="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+		if seen[m[1]] {
+			t.Errorf("the id %s stands on the page twice", m[1])
 		}
+		seen[m[1]] = true
+	}
+	if rep := a11y.Check("book", page); rep.Blocks() {
+		t.Fatalf("not usable by everybody: %+v", rep)
+	}
+	stamp := signed(*now)
+	*now = now.Add(time.Minute)
+	slot := reSlot.FindStringSubmatch(parts(page)[1])[1]
+	v := url.Values{"page": {"book"}, "slot": {slot}, "name": {"Ann"}, "email": {"ann@"}, "form_started": {stamp}}
+	wrong := parts(postTo(st, "/book/nails", v).Body.String())
+	for i, says := range []bool{false, true, false} {
+		if strings.Contains(wrong[i], "not booked yet") != says || (filled(wrong[i], "name") == "Ann") != says || strings.HasPrefix(wrong[i], `"`) != says {
+			t.Errorf("section %d after a mistake in the second: said there is %v", i+1, !says)
+		}
+	}
+	v.Set("email", "ann@example.com")
+	loc := postTo(st, "/book/nails", v).Header().Get("Location")
+	mine := parts(getPage(st, loc).Body.String())
+	for i, says := range []bool{false, true, false} {
+		if strings.Contains(mine[i], "You are booked") != says || strings.Contains(mine[i], `name="slot"`) == says || strings.HasPrefix(mine[i], `"`) != says {
+			t.Errorf("section %d after a booking in the second: said there is %v", i+1, !says)
+		}
+	}
+	// Later dates of one are not the other's, and lead to it.
+	later := regexp.MustCompile(`<a href="([^"]+)">Later dates`).FindStringSubmatch(mine[2])[1]
+	after := parts(getPage(st, html.UnescapeString(later)).Body.String())
+	if !strings.HasPrefix(after[1], `"`) || strings.Contains(after[1], "Tuesday 3 November") || !strings.Contains(after[0], "Tuesday 3 November") {
+		t.Error("later dates of the second move the first, or lead to it")
+	}
+	// A booking of something the page offers no more is still shown on it.
+	gone := booking.Service{Name: "perm", Title: "Perm", Minutes: 60}
+	x, token, err := book.Reserve(setup, gone, time.Date(2026, 11, 3, 11, 0, 0, 0, time.UTC), *now, booking.Details{Name: "Bo", Email: "bo@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := parts(getPage(st, "/book?booking="+x.ID+"."+token).Body.String())
+	if !strings.Contains(old[0], "You are booked") || strings.Contains(old[0], "Haircut") || strings.Contains(old[1], "You are booked") {
+		t.Error("a booking of something no longer offered is shown nowhere, or as something else")
 	}
 }
 
@@ -243,7 +377,7 @@ func TestPausedBookingsTakeNone(t *testing.T) {
 	if body := getPage(st, "/book").Body.String(); strings.Contains(body, `name="slot"`) || !strings.Contains(body, "not being taken") {
 		t.Fatal("a paused site offers times")
 	}
-	if res := postTo(st, "/book/cut", url.Values{"page": {"book"}, "slot": {slot}}); res.Code != http.StatusSeeOther {
+	if res := postTo(st, "/book/cut", url.Values{"page": {"book"}, "slot": {slot}}); res.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("booking while paused: %d", res.Code)
 	}
 }
@@ -263,5 +397,50 @@ func TestABookingFormIsAToolForAVisitorsAgent(t *testing.T) {
 	setup.Paused = true
 	if strings.Contains(getPage(st, "/book").Body.String(), `toolname="book-cut"`) {
 		t.Fatal("a paused site offers a booking tool")
+	}
+}
+
+// A page for members takes bookings from whoever is signed in, and from
+// nobody else. It showed the times, and answered the booking with "not found".
+func TestAMembersPageTakesTheirBookings(t *testing.T) {
+	st, book, _, now := bookingSite(t)
+	theirs := published(t, map[string]any{
+		"index": map[string]any{"title": "Hart's Salon"},
+		"club": map[string]any{"title": "Club", MembersOnlyField: true, "sections": []any{
+			map[string]any{"booking": map[string]any{"title": "Book a cut", "service": "cut"}}}},
+	})
+	theirs.Layouts, theirs.Name, theirs.Index, theirs.Bookings = st.Layouts, st.Name, "index", st.Bookings
+	other, _ := memberSite(t, "open")
+	theirs.Members = other.Members
+	st = theirs
+
+	stranger, v := &visitor{t: t, st: st, site: "same-origin"}, &visitor{t: t, st: st, site: "same-origin"}
+	signUp(t, v, newDevice(t), "Ada", "")
+	page := v.do(http.MethodGet, "/club", nil, "").Body.String()
+	slot := reSlot.FindStringSubmatch(page)
+	if slot == nil {
+		t.Fatal("a member is shown no times")
+	}
+	read := signed(*now)
+	*now = now.Add(time.Minute)
+	send := url.Values{"page": {"club"}, "slot": {slot[1]}, "form_started": {read}, "name": {"Ada"}, "email": {"ada"}}
+	if w := v.form("/book/cut", send); !strings.Contains(w.Body.String(), `value="ada"`) {
+		t.Errorf("a mistake is not shown on their page: %d", w.Code)
+	}
+	send.Set("email", "ada@example.org")
+	if w := stranger.form("/book/cut", send); w.Code == http.StatusSeeOther {
+		t.Error("somebody not signed in booked on a page for members")
+	}
+	w := v.form("/book/cut", send)
+	made := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(made, "/club?booking=") {
+		t.Fatalf("a member's booking: %d %s", w.Code, made)
+	}
+	if all, err := book.List(*now, now.AddDate(0, 1, 0)); err != nil || len(all) != 1 {
+		t.Fatalf("%v %v", all, err)
+	}
+	made, _, _ = strings.Cut(made, "#")
+	if page := v.do(http.MethodGet, made, nil, "").Body.String(); !strings.Contains(page, "You are booked") {
+		t.Error("they are not shown what they booked")
 	}
 }

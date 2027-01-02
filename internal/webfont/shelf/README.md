@@ -2,7 +2,7 @@
 
 ## Quilzo UI
 
-`quilzo-ui.woff2` is derived from **Google Sans Flex** by The Google Sans
+`quilzo-ui.woff2` (kept in `internal/material`) is derived from **Google Sans Flex** by The Google Sans
 Flex Authors (https://github.com/googlefonts/googlesans-flex), licensed
 under the SIL Open Font License 1.1, whose text is in `OFL.txt` beside this
 file.

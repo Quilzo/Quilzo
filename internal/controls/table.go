@@ -147,7 +147,7 @@ var table = []Implementation{
 		Customer:  "Declares the organisation's parameters and sets operational values within them.",
 		Where:     []string{"internal/config", "internal/odp"}},
 	{Control: "CM-7", Title: "Least Functionality", Responsibility: Quilzo,
-		Statement: "What is not needed is off: extensions, agent cards and remote telemetry are off by default; the shield can switch a public feature off or to limited while it is under attack or affected by a flaw.",
+		Statement: "What is not needed is off: extensions and agent cards are off by default; the shield can switch a public feature off or to limited while it is under attack or affected by a flaw.",
 		Where:     []string{"internal/shield", "ext.enabled"}},
 	{Control: "CM-8", Title: "System Component Inventory", Responsibility: Quilzo,
 		Statement: "The binary describes itself: a CycloneDX 1.6 bill of materials from its build information (the Go standard library is its only dependency) and an inventory of every cryptographic algorithm it uses.",

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,10 +78,6 @@ func (st *Store) Get(form, id string) (Submission, error) {
 // Note writes a note beside a submission. One with the same label by the
 // same job is replaced, so a job that looks twice says it once.
 func (st *Store) Note(form, id string, n Note) error {
-	p, err := st.path(form, id)
-	if err != nil {
-		return err
-	}
 	n.Label = strings.Join(strings.Fields(plaintext.Clean(n.Label)), " ")
 	n.Text = strings.TrimSpace(plaintext.Clean(n.Text))
 	switch {
@@ -96,6 +93,31 @@ func (st *Store) Note(form, id string, n Note) error {
 	if n.At == 0 {
 		n.At = time.Now().Unix()
 	}
+	return st.change(form, id, func(s *Submission) error {
+		at := len(s.Notes)
+		for i, was := range s.Notes {
+			if was.By == n.By && strings.EqualFold(was.Label, n.Label) {
+				at = i
+			}
+		}
+		switch {
+		case at < len(s.Notes):
+			s.Notes[at] = n
+		case at >= MaxNotes:
+			return fmt.Errorf("there are %d notes beside it already, which is as many as are kept", MaxNotes)
+		default:
+			s.Notes = append(s.Notes, n)
+		}
+		return nil
+	})
+}
+
+// change rewrites one submission, one writer at a time.
+func (st *Store) change(form, id string, with func(*Submission) error) error {
+	p, err := st.path(form, id)
+	if err != nil {
+		return err
+	}
 	unlock, err := st.lock(form)
 	if err != nil {
 		return err
@@ -105,23 +127,97 @@ func (st *Store) Note(form, id string, n Note) error {
 	if err != nil {
 		return err
 	}
-	at := len(s.Notes)
-	for i, was := range s.Notes {
-		if was.By == n.By && strings.EqualFold(was.Label, n.Label) {
-			at = i
-		}
-	}
-	switch {
-	case at < len(s.Notes):
-		s.Notes[at] = n
-	case at >= MaxNotes:
-		return fmt.Errorf("there are %d notes beside it already, which is as many as are kept", MaxNotes)
-	default:
-		s.Notes = append(s.Notes, n)
+	if err := with(&s); err != nil {
+		return err
 	}
 	body, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
 	return atomicfile.Write(p, append(body, '\n'), 0o600)
+}
+
+// Reply is one answer somebody here gave: sent from here, or, with no words,
+// given another way.
+type Reply struct {
+	By   string `json:"by"`
+	At   int64  `json:"at"`
+	Text string `json:"text,omitempty"`
+}
+
+// MaxReplies is how many answers are kept beside one submission.
+const MaxReplies = 20
+
+// ErrAnswered is said when somebody else answered in the meantime.
+var ErrAnswered = errors.New("somebody answered this one while you were writing. Read theirs first, and send yours if it is still needed")
+
+// Answered writes an answer beside a submission that had seen of them when it
+// was written, so that two people do not answer one without knowing.
+func (st *Store) Answered(form, id string, seen int, r Reply) error {
+	r.Text = strings.TrimSpace(plaintext.Clean(r.Text))
+	switch {
+	case r.By == "":
+		return errors.New("an answer says who gave it")
+	case len([]rune(r.Text)) > MaxNoteText:
+		return fmt.Errorf("an answer is at most %d characters", MaxNoteText)
+	}
+	if r.At == 0 {
+		r.At = time.Now().Unix()
+	}
+	return st.change(form, id, func(s *Submission) error {
+		if len(s.Replies) >= MaxReplies {
+			return fmt.Errorf("there are %d answers beside it already, which is as many as are kept: write from your own mail from here on", MaxReplies)
+		}
+		if len(s.Replies) != seen {
+			return ErrAnswered
+		}
+		s.Replies = append(s.Replies, r)
+		return nil
+	})
+}
+
+// Unanswered takes an answer away again that could not be sent.
+func (st *Store) Unanswered(form, id string, r Reply) error {
+	r.Text = strings.TrimSpace(plaintext.Clean(r.Text))
+	return st.change(form, id, func(s *Submission) error {
+		s.Replies = slices.DeleteFunc(s.Replies, func(had Reply) bool { return had == r })
+		return nil
+	})
+}
+
+// From is the address a submission can be answered at, and "" where the form
+// asks for none, or holds it back from whoever reads the answers.
+func (f *Form) From(s Submission) string {
+	for _, fl := range f.Fields {
+		if fl.Kind == Email && !fl.Sensitive && s.Values[fl.Name] != "" {
+			return s.Values[fl.Name]
+		}
+	}
+	return ""
+}
+
+// Who is the name somebody gave, by the field that asks for one.
+func (f *Form) Who(s Submission) string {
+	for _, fl := range f.Fields {
+		if fl.Kind == Line && !fl.Sensitive && (strings.EqualFold(fl.Name, "name") || strings.Contains(strings.ToLower(fl.Label), "name")) {
+			return s.Values[fl.Name]
+		}
+	}
+	return ""
+}
+
+// Said is what somebody wrote: their longest answer in their own words.
+func (f *Form) Said(s Submission) string {
+	said := ""
+	for _, kind := range []Kind{Para, Line} {
+		for _, fl := range f.Fields {
+			if v := s.Values[fl.Name]; fl.Kind == kind && !fl.Sensitive && len(v) > len(said) {
+				said = v
+			}
+		}
+		if said != "" {
+			break
+		}
+	}
+	return said
 }

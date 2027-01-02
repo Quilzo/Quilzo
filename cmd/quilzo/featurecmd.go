@@ -2021,7 +2021,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			return d.Body, d.Notes, d.Invalid, nil
 		},
 		FromData: func(name string, data []byte, _ admin.Actor) ([]byte, string, int, string, []string, error) {
-			in, err := feature.Infer(name, data)
+			in, err := inferFrom(root, name, data)
 			if err != nil {
 				return nil, "", 0, "", nil, err
 			}
@@ -2107,7 +2107,8 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 				pr.By, pr.For, pr.What)
 			return body, from, pr.Notes, nil
 		},
-		Dismiss: func(id string, by admin.Actor) error { return dismissProposal(root, id, signedIn(by)) },
+		Dismiss:  func(id string, by admin.Actor) error { return dismissProposal(root, id, signedIn(by)) },
+		NotBuilt: func() []feature.Wanted { return notBuilt(root, time.Now()) },
 		Blanks: func() ([]string, map[string][]string, error) {
 			pages, err := draftPages(root)
 			if err != nil {
@@ -2126,6 +2127,13 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 				return 0, nil, err
 			}
 			return fillSite(root, values, caller)
+		},
+		FillOrLeave: func(values map[string]string, by admin.Actor) (int, []string, error) {
+			caller := signedIn(by)
+			if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
+				return 0, nil, err
+			}
+			return fillSiteWith(root, values, true, caller)
 		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
 		Around:    func() feature.Around { return jobsAround(root) },

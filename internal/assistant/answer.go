@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/guardrail"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/unfence"
 	"github.com/quilzo/quilzo/internal/untrusted"
@@ -115,6 +116,19 @@ func RespondTo(ctx context.Context, a Assistant, idx *Index, m Model,
 	if utf8.RuneCountInString(question) > MaxQuestion {
 		return ans, fmt.Errorf("that is over %d characters; ask it more briefly",
 			MaxQuestion)
+	}
+
+	// What is certain is said as it is, with a model and without one.
+	if idx != nil && idx.plain != nil {
+		if says, from := idx.plain(question); says != "" {
+			line := Sentence{Text: says, Supported: true}
+			for i, p := range from {
+				ans.Sources = append(ans.Sources, Hit{Passage: p, Score: 1})
+				line.Cites = append(line.Cites, i+1)
+			}
+			ans.Text, ans.Kept = says, []Sentence{line}
+			return ans, nil
+		}
 	}
 
 	previous = boundText(oneLine(previous), MaxQuestion)
@@ -572,31 +586,6 @@ func figureValue(f string) string {
 	return v
 }
 
-// asciiDigits is text with every decimal digit of another script written
-// as the ASCII digit it is. Figures knows only those, so a sentence that
-// said "£１２" in full-width digits stated no figure that Verify could hold
-// to the passage's "£120", and a page written with them had none either.
-func asciiDigits(text string) string {
-	return strings.Map(func(r rune) rune {
-		if r < 0x80 || !unicode.IsDigit(r) {
-			return r
-		}
-		// Every script's digits are ten in a row from its zero, and the
-		// table's ranges start at a zero.
-		for _, r16 := range unicode.Nd.R16 {
-			if rune(r16.Lo) <= r && r <= rune(r16.Hi) {
-				return '0' + (r-rune(r16.Lo))%10
-			}
-		}
-		for _, r32 := range unicode.Nd.R32 {
-			if rune(r32.Lo) <= r && r <= rune(r32.Hi) {
-				return '0' + (r-rune(r32.Lo))%10
-			}
-		}
-		return r
-	}, text)
-}
-
 // Verify checks one sentence against the passages it cites.
 //
 // Four tests, each cheap and each aimed at a failure that has been seen:
@@ -674,7 +663,7 @@ func Verify(sentence string, hits []Hit) Sentence {
 	}
 	// Figures are read with every digit in ASCII, in the sentence and in
 	// what it cites; the words are compared as they are written.
-	source, said := asciiDigits(cited.String()), asciiDigits(text)
+	source, said := plaintext.Digits(cited.String()), plaintext.Digits(text)
 	stated := map[string]bool{}
 	for _, f := range figureValues(source) {
 		stated[f.value] = true

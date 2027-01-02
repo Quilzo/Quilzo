@@ -279,7 +279,9 @@ func validActor(raw string) error {
 	if err != nil {
 		return fmt.Errorf("not a URL: %w", err)
 	}
-	if u.Scheme != "https" {
+	// The scheme is small letters in every address that is an id. With others
+	// it would be a second sender to everything that compares them.
+	if !strings.HasPrefix(raw, "https://") {
 		return fmt.Errorf(
 			"%q is not https. This server will make requests to whatever it "+
 				"stores here, so plaintext and odd schemes are refused at the "+

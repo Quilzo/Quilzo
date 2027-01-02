@@ -65,15 +65,23 @@ func TestASentFormGoesToThePageItNames(t *testing.T) {
 	}
 }
 
-// The plain page says the form's own thanks in the site's language, and
-// marks the words this program wrote as the English they are. It said
-// "Thank you" on every site and declared it English whatever it said.
+// The plain page says the form's own thanks in the site's language, and the
+// words this program wrote in it too, or marked as the English they are where
+// it has none. It said "Thank you" on every site and declared it English
+// whatever it said.
 func TestASentFormSaysItsOwnThanksInTheSitesLanguage(t *testing.T) {
 	st := withThanks(t, "Merci, nous répondons sous deux jours.", "")
 	st.Locales = &i18n.Config{Default: "fr", Locales: []i18n.Locale{"fr", "en"}}
 	body := post(t, st, "/form/contact", good()).Body.String()
 	for _, want := range []string{`<html lang="fr" dir="ltr">`, `<p>Merci, nous répondons sous deux jours.</p>`,
-		`<h1 lang="en" dir="ltr">Thank you</h1>`, `<a href="/" lang="en" dir="ltr">`} {
+		`<h1>Merci</h1>`, `<a href="/">Retour au site</a>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%s is not in %s", want, body)
+		}
+	}
+	st.Locales = &i18n.Config{Default: "sv", Locales: []i18n.Locale{"sv", "en"}}
+	body = post(t, st, "/form/contact", good()).Body.String()
+	for _, want := range []string{`<h1 lang="en" dir="ltr">Thank you</h1>`, `<a href="/" lang="en" dir="ltr">Back to the site</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%s is not in %s", want, body)
 		}

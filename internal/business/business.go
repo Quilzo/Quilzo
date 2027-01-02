@@ -96,6 +96,9 @@ var Kinds = []Kind{
 	{"dentist", "Dentist", "Dentist"},
 	{"clinic", "Doctor or clinic", "MedicalClinic"},
 	{"vet", "Vet", "VeterinaryCare"},
+	// schema.org has no word for a groomer or a dog walker, and one for a
+	// shop that sells pets would say something else of them.
+	{"pets", "Pet care or grooming", "LocalBusiness"},
 	{"childcare", "Childcare", "ChildCare"},
 	{"plumber", "Plumber", "Plumber"},
 	{"electrician", "Electrician", "Electrician"},
@@ -276,10 +279,19 @@ func link(s string) (string, error) {
 	return u.String(), nil
 }
 
+// Hours is one day's opening read as a day of Week is, for whatever else keeps
+// hours: closed is "".
+func Hours(s string) (string, error) { return hours(s) }
+
+// TimeOfDay reads "9", "9.30" or "1pm" as minutes after midnight, 24:00 being
+// the end of a day.
+func TimeOfDay(s string) (minutes int, ok bool) { return clock(strings.ToLower(s), true) }
+
 // hours is a day's opening in one form: "9-12.30, 1pm-5" is what people
 // write, and 09:00-12:30, 13:00-17:00 is what is kept.
 func hours(s string) (string, error) {
-	s = strings.ToLower(strings.TrimSpace(s))
+	typed := strings.TrimSpace(s) // a refusal says what they wrote, not what was made of it
+	s = strings.ToLower(typed)
 	if s == "" || s == "closed" || s == "-" {
 		return "", nil
 	}
@@ -288,7 +300,7 @@ func hours(s string) (string, error) {
 	}
 	s = strings.NewReplacer("\u2013", "-", "\u2014", "-", " to ", "-", " and ", ",", ";", ",", "&", ",").Replace(s)
 	var out []string
-	end := -1
+	end, day24 := -1, false // day24 once an hour was written past twelve
 	parts := strings.Split(s, ",")
 	if len(parts) > 4 {
 		return "", errors.New("that is more than four openings in one day")
@@ -296,17 +308,28 @@ func hours(s string) (string, error) {
 	for i, p := range parts {
 		a, b, ok := strings.Cut(p, "-")
 		from, ok1 := clock(a, false)
+		raw := from
 		to, ok2 := clock(b, true)
 		if !ok || !ok1 || !ok2 {
-			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", strings.TrimSpace(p))
+			return "", fmt.Errorf("%q is not opening hours; write 09:00-17:30, or leave it empty when closed", typed)
 		}
-		// "9-5" is a day's work and not a night's, and which of the two a time
-		// before the first one means is only certain when it is written whole.
-		if to < from && (from < 12*60 || strings.HasSuffix(strings.TrimSpace(a), "m")) && !reWhole.MatchString(strings.TrimSpace(b)) {
-			return "", fmt.Errorf("does %q end in the afternoon or at night? Write it whole, such as 09:00-17:00 or 9am-5pm", strings.TrimSpace(p))
+		// "9-5" is a day's work: a closing time written as a bare number
+		// before the opening one is the afternoon's or evening's, when that
+		// is still after opening. "9pm-2" and "18-2" are a night's. What was
+		// understood is written back whole, where it can be seen and put
+		// right.
+		if !day24 && from < end && from+12*60 >= end && from < 12*60 && !reWhole.MatchString(strings.TrimSpace(a)) {
+			from += 12 * 60 // the "2" of "9-1, 2-5"
 		}
-		if from == to || from < end || to < from && i < len(parts)-1 {
-			return "", fmt.Errorf("%q does not follow from what is before it", strings.TrimSpace(p))
+		day24 = day24 || from >= 13*60 && from == raw || to >= 13*60
+		if to < from && to+12*60 > from && !reWhole.MatchString(strings.TrimSpace(b)) {
+			to += 12 * 60
+		}
+		if from == to {
+			return "", fmt.Errorf("%q opens and closes at the same time; write such as 09:00-21:00", typed)
+		}
+		if from < end || to < from && i < len(parts)-1 {
+			return "", fmt.Errorf("%q has an opening that does not follow from the one before it", typed)
 		}
 		// Past midnight is how a bar closes: 18:00-02:00.
 		if end = to; to < from {

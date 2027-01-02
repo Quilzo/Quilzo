@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>Records</h1>
+<h1>{{if alone}}Lists{{else}}Records{{end}}</h1>
 
 {{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>{{else}}
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
@@ -13,8 +13,8 @@
   {{end}}
 </nav>
 {{else}}
-<p class="hint">No collections yet. A collection is many records of one shape,
-which is what an application holds rather than what a page does.</p>
+<p class="hint">{{if alone}}Your web app has no list yet. A list is many things of one kind: what you sell, your events, your team. <a href="/assist">Ask for one</a>.{{else}}No collections yet. A collection is many records of one shape,
+which is what an application holds rather than what a page does.{{end}}</p>
 {{end}}
 
 {{if .Selected}}
@@ -94,7 +94,7 @@ which is what an application holds rather than what a page does.</p>
   <p><label><input type="checkbox" name="dry_run" value="1"> Only check it: write nothing</label></p>
   <div class="auto-controls"><button type="submit" class="btn-tonal">Bring them in</button></div>
 </form>
-<p id="bring-hint" class="hint">An Excel workbook, a CSV from Google Sheets, Numbers, Airtable, Shopify or anything else, a JSON list, or for events a calendar file (.ics). Columns are matched to fields by name or label; a row with an id, or with the same value in the field above, changes that record rather than adding another, and an empty cell clears its field. Unless you say otherwise, nothing is brought in when a row cannot be. Up to {{.MaxUpload}} MB. A new kind of thing altogether? <a href="/make#make-data">Make one from a spreadsheet</a>.</p>
+<p id="bring-hint" class="hint">An Excel workbook, a CSV from Google Sheets, Numbers, Airtable, Shopify or anything else, a JSON list, or for events a calendar file (.ics). Columns are matched to fields by name or label; a row with an id, or with the same value in the field above, changes that record rather than adding another, and an empty cell clears its field. Unless you say otherwise, nothing is brought in when a row cannot be. Up to {{.MaxUpload}} MB.{{if not alone}} A new kind of thing altogether? <a href="/make#make-data">Make one from a spreadsheet</a>.{{end}}</p>
 {{end}}
 
 {{if and .CanWrite .Fields}}
@@ -107,8 +107,8 @@ which is what an application holds rather than what a page does.</p>
   {{range .Fields}}{{template "typedfield" .}}{{end}}
   <p><button type="submit">Save</button>{{if .EditID}} <a href="/records?c={{.Selected}}#write">Start a new record instead</a>{{end}}</p>
 </form>
-<p class="hint">The fields the type <code>{{.BlankType}}</code> declares. <a href="/records?c={{.Selected}}&amp;raw=1{{if .EditID}}&amp;edit={{.EditID}}{{end}}#write">Write it as JSON instead</a></p>
-{{else if .CanWrite}}
+{{if not alone}}<p class="hint">The fields the type <code>{{.BlankType}}</code> declares. <a href="/records?c={{.Selected}}&amp;raw=1{{if .EditID}}&amp;edit={{.EditID}}{{end}}#write">Write it as JSON instead</a></p>{{end}}
+{{else if and .CanWrite (not alone)}}
 <h2 id="write">{{if .EditID}}Change this record{{else}}Write a record{{end}}</h2>
 <form method="post" action="/records/save" class="stack">
   {{if and .Once (not .EditID)}}<input type="hidden" name="once" value="{{.Once}}">{{end}}

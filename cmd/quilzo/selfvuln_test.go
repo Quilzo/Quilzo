@@ -88,7 +88,7 @@ func TestASettingWeakenedByHandIsPutBackAndADecisionIsNot(t *testing.T) {
 // A value set before its setting asked for a reason is reported for one,
 // and not put back as though it had been edited in by hand.
 //
-// Extensions, remote telemetry, a Chromium of the operator's own, a burst
+// Extensions, a Chromium of the operator's own, a burst
 // over 200, more than 16 browsers and an extension's output over 16 MiB
 // were each taken from `quilzo config set` with no reason, as no reason
 // was asked for. Asked for now, a store upgraded with any of them held a
@@ -99,12 +99,11 @@ func TestASettingWeakenedByHandIsPutBackAndADecisionIsNot(t *testing.T) {
 func TestAValueSetBeforeItsSettingAskedWhyIsReportedNotPutBack(t *testing.T) {
 	root := shieldRoot(t)
 	was := map[string]string{
-		"ext.enabled":            "true",
-		"telemetry.allow_remote": "true",
-		"browser.path":           "/opt/chromium/chrome",
-		"api.rate.burst":         "500",
-		"browser.sessions":       "32",
-		"ext.max_output_bytes":   "33554432",
+		"ext.enabled":          "true",
+		"browser.path":         "/opt/chromium/chrome",
+		"api.rate.burst":       "500",
+		"browser.sessions":     "32",
+		"ext.max_output_bytes": "33554432",
 	}
 	body, err := json.Marshal(map[string]any{"values": was})
 	if err != nil {

@@ -28,7 +28,6 @@ func TestEveryFileReadMayBeReplacedMeanwhile(t *testing.T) {
 	allowed := map[string]int{
 		"internal/store/durability.go Open":  1,
 		"internal/browser/install.go Rename": 1,
-		"cmd/quilzo/copy.go Rename":          2,
 	}
 	seen, read := map[string]int{}, 0
 	for _, dir := range []string{"cmd", "internal"} {

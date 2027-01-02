@@ -235,7 +235,7 @@ func (s *Server) handleGatewayHeldCeremony(w http.ResponseWriter, r *http.Reques
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	proof, code, err := s.yesOf(r, p, approval.ForDecision, body)
 	if err != nil {
 		writeJSONError(w, code, err)
 		return
@@ -243,7 +243,7 @@ func (s *Server) handleGatewayHeldCeremony(w http.ResponseWriter, r *http.Reques
 	// The command line holds the signature to the call as it stands when
 	// it records the approval (approval.Approvals.Decide), so a call that
 	// changed after the challenge was issued is refused there.
-	if err := s.Integrations.Approve(id, s.approver(p), approval.Proof{Passkey: proof}, p.actor()); err != nil {
+	if err := s.Integrations.Approve(id, s.approver(p), proof, p.actor()); err != nil {
 		approvalError(w, err)
 		return
 	}

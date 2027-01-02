@@ -216,19 +216,18 @@ func revertedPath(root string) string { return filepath.Join(root, "self", "reve
 // earlier version and ask one of some values now. A value set then went
 // through `quilzo config set` like any other, and has no recorded reason
 // because none was asked, which is just how a value edited into the file
-// looks. Put back as one, an upgraded store had its extensions and remote
-// telemetry turned off, its agents sent to a pinned browser the machine may
+// looks. Put back as one, an upgraded store had its extensions turned
+// off, its agents sent to a pinned browser the machine may
 // not have, every integration's burst cut to 20, and a case opened about
 // each, on the server's first posture run. Such a value stays, and the
 // posture scan reports it as it reports any weaker value with no reason
 // (config.weakened, high), for a person to give the reason or put it back.
 var askedLater = map[string]bool{
-	"api.rate.burst":         true,
-	"browser.sessions":       true,
-	"ext.max_output_bytes":   true,
-	"telemetry.allow_remote": true,
-	"ext.enabled":            true,
-	"browser.path":           true,
+	"api.rate.burst":       true,
+	"browser.sessions":     true,
+	"ext.max_output_bytes": true,
+	"ext.enabled":          true,
+	"browser.path":         true,
 }
 
 // revertDrift puts back every setting running weaker than its default with

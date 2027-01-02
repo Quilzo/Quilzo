@@ -197,25 +197,32 @@ func (st *Site) formOffered(name string) bool {
 
 // pagesOffer reports whether one of these pages carries the form.
 func (st *Site) pagesOffer(pages map[string]any, name string) bool {
+	return len(st.pagesOffering(pages, name)) > 0
+}
+
+// pagesOffering is which of these pages do.
+func (st *Site) pagesOffering(pages map[string]any, name string) []string {
+	var on []string
 	posting := map[string]bool{}
 	for _, l := range st.Layouts.Names() {
 		if src, ok := st.Layouts.Source(l); ok && postsTo(src, "/form/"+name) {
 			posting[l] = true
 		}
 	}
-	for _, body := range pages {
+	for page, body := range pages {
 		if m, ok := body.(map[string]any); ok {
 			if named, _ := m["form"].(string); strings.TrimSpace(named) == name {
-				return true
+				on = append(on, page)
+				continue
 			}
 		}
 		if len(posting) > 0 {
 			if l, _, err := st.Layouts.For(body); err == nil && posting[l] {
-				return true
+				on = append(on, page)
 			}
 		}
 	}
-	return false
+	return on
 }
 
 // postsTo reports whether markup names this action as a whole path, so
@@ -285,7 +292,9 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
-		http.Error(w, "too many submissions from here, try again shortly", http.StatusTooManyRequests)
+		w.Header().Set("Cache-Control", "no-store")
+		st.plain(w, r, http.StatusTooManyRequests, plainPage{title: "Not sent yet",
+			text: "A lot was sent from here in a short time. Wait a minute, go back in your browser, and press the button again."})
 		return true
 	}
 	if l := st.Forms.Limit; l != nil && refused(l.Check(throttle.Subject{Source: source})) {
@@ -296,7 +305,8 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 	// after ParseForm is a limit that ran once the allocation had happened.
 	values, files, ok := readSubmission(w, r, f)
 	if !ok {
-		http.Error(w, "that submission could not be read", http.StatusBadRequest)
+		w.Header().Set("Cache-Control", "no-store")
+		st.plain(w, r, http.StatusBadRequest, plainPage{title: "Not sent", text: tooLarge(f)})
 		return
 	}
 
@@ -329,7 +339,7 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, f.Name, r)
 		}
-		st.formResult(w, r, f, forVisitor(err))
+		st.refuse(w, r, f, values, files, err)
 		return
 	}
 	if err := st.keep(r, name, source, sub); err != nil {
@@ -337,14 +347,25 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		// submission the form cannot take, in words, not as a fault. keep
 		// has audited it as refused.
 		if errors.Is(err, form.ErrFilesFull) {
-			st.formResult(w, r, f, forVisitor(err))
+			st.refuse(w, r, f, values, files, err)
 			return
 		}
-		http.Error(w, "that submission could not be stored",
-			http.StatusInternalServerError)
+		w.Header().Set("Cache-Control", "no-store")
+		st.plain(w, r, http.StatusInternalServerError, plainPage{title: "Not sent",
+			text: "What you sent could not be kept just now. Go back in your browser and try again in a few minutes."})
 		return
 	}
 	st.formResult(w, r, f, "")
+}
+
+// tooLarge says why a form could not be read at all, which is nearly always
+// that it was too much, and what to do.
+func tooLarge(f *form.Form) string {
+	if f.HasFiles() {
+		return fmt.Sprintf("That was too much to send at once: one file can be up to %d MB, and all of them together up to %d MB. "+
+			"Go back in your browser and choose a smaller file.", form.MaxFileBytes>>20, form.MaxUploadBytes>>20)
+	}
+	return "That was too much to send at once. Go back in your browser, make it shorter, and press the button again."
 }
 
 // keep stores an accepted submission and tells everything a submission

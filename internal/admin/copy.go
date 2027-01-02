@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/listen"
 )
 
 // A copy of everything, to keep: one encrypted file, in the browser of
@@ -27,6 +29,60 @@ type Copy struct {
 	Name func(now time.Time) string
 	// Write writes the file, encrypted with key, and records that it was.
 	Write func(w io.Writer, key string, by Actor) error
+	// Restore reads a copy and leaves it to be opened in the place of what is
+	// here the next time this starts. Nil where a copy is opened from a command line instead.
+	Restore func(file io.Reader, key string, by Actor) error
+	// Restored has this start once more, where a window can do that.
+	Restored func()
+}
+
+// restoredAfter is how long the page that says so is there first.
+const restoredAfter = 1500 * time.Millisecond
+
+// MaxCopy bounds a copy that is brought back, on the computer it is on: more
+// than anybody's pictures and films. It was a gigabyte, and a copy larger than
+// that was made without a word and could not be opened again.
+const MaxCopy = 64 << 30
+
+// handleRestore takes a copy to open again.
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	p, ok := s.requireAuth(w, r)
+	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	if s.Copy == nil || s.Copy.Restore == nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := func(e string) {
+		http.Redirect(w, r, "/transfer?"+url.Values{"e": {asNotice(e)}}.Encode(), http.StatusSeeOther)
+	}
+	listen.Receive(r)
+	r.Body = http.MaxBytesReader(w, r.Body, MaxCopy+1<<20)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		back(plainOr(err, "The file did not arrive whole. Choose it once more."))
+		return
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		back("Choose the file of the copy first.")
+		return
+	}
+	defer f.Close()
+	if err := s.Copy.Restore(f, strings.TrimSpace(r.PostFormValue("key")), p.actor()); err != nil {
+		back(err.Error())
+		return
+	}
+	s.render(w, r, "message.html", map[string]any{"Title": "The copy is ready", "Principal": p, "Heading": "The copy is ready",
+		"Body": "It opens here in a moment. Does this page stay? Then close this window, and open your web app again from Quilzo. What was here before is kept too, in a folder beside it whose name begins with “before”."})
+	if s.Copy.Restored != nil {
+		time.AfterFunc(restoredAfter, s.Copy.Restored)
+	}
 }
 
 func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +110,7 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 	if err := s.Copy.Write(out, key, p.actor()); err != nil {
 		if !out.begun {
 			w.Header().Del("Content-Disposition")
-			http.Redirect(w, r, "/transfer?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, "/transfer?"+url.Values{"e": {plainOr(err, asNotice(err.Error()))}}.Encode(), http.StatusSeeOther)
 			return
 		}
 		// Half a file must not pass for one: the line is cut, and the browser

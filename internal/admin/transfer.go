@@ -5,6 +5,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,13 +79,18 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/") {
 		return
 	}
+	formats, sources := exportChoices(), importChoices
+	if s.Desk != nil {
+		formats, sources = deskFormats, nil
+	}
 	s.render(w, r, "transfer.html", map[string]any{
 		"Nav": "transfer", "Title": "Transfer", "Principal": p,
-		"Formats": exportChoices(), "Sources": importChoices,
+		"Formats": formats, "Sources": sources,
 		"Starters": starter.All(),
 		"Message":  r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanCopy":  s.Copy != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
-		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanCopy":    s.Copy != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
+		"CanWrite":   s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanRestore": s.Copy != nil && s.Copy.Restore != nil,
 	})
 }
 
@@ -111,6 +117,15 @@ func exportChoices() []choice {
 		out = append(out, choice{string(f), label})
 	}
 	return out
+}
+
+// deskFormats are the same by what a person has them for. The kind of file is
+// the program's affair, going out and coming in (desktransfer.go); the
+// archive's is left out, for an archive is an organisation's.
+var deskFormats = []choice{
+	{string(export.WXR), "WordPress"},
+	{string(export.Markdown), "Text files, one for each page"},
+	{string(export.JSON), "Another Quilzo"},
 }
 
 // importChoices is every format the importer reads. The form's first option,
@@ -166,6 +181,10 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	if hidden > 0 {
 		s.transferRedirect(w, r, "", fmt.Sprintf("an export holds every page, and %s not yours "+
 			"to read; an administrator can say which", plural2(hidden, "one of them is", fmt.Sprintf("%d of them are", hidden))))
+		return
+	}
+	if s.Desk != nil {
+		s.deskExport(w, r, p, pages)
 		return
 	}
 	format := export.Format(r.FormValue("format"))
@@ -249,6 +268,10 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	if s.shieldedOff(w, "import") {
 		return
 	}
+	if s.Desk != nil {
+		s.deskImport(w, r, p)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImport)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		s.transferRedirect(w, r, "", fmt.Sprintf(
@@ -309,7 +332,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		// language, so a token issued `--locales fr` replaced the English
 		// page here, and started English pages.
 		for _, pg := range rep.Pages {
-			why := s.fieldsLimit(p, auth.ActEditDraft, pg.Name, pg.Fields)
+			why := cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, pg.Name, pg.Fields), s.hiddenReuse(p, pg.Name, pg.Fields))
 			if old, exists := pages[pg.Name]; exists && why == "" {
 				why = s.fieldsLimit(p, auth.ActEditDraft, pg.Name, old)
 			}

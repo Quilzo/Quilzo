@@ -1,0 +1,36 @@
+{{template "head" .}}
+<h1>Backup</h1>
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .CanCopy}}
+<h2>Keep a copy of everything</h2>
+<p>Your web app, what visitors sent and every version, in one locked file. Keep it on a memory stick or another computer, in case this one breaks.</p>
+<form method="post" action="/transfer/copy"><p class="actions"><button type="submit">Make a copy</button></p></form>
+{{end}}
+{{if .CanRestore}}
+<h2>Open a copy again</h2>
+<p>It takes the place of what is here now. What is here now is kept too, in a folder beside it whose name begins with “before”.</p>
+<form method="post" action="/transfer/restore" enctype="multipart/form-data" class="param-form">
+  <label for="r-file">The copy, a file that ends in .qzb{{template "req"}}</label>
+  <input id="r-file" type="file" name="file" accept=".qzb" required>
+  <label for="r-key">Its key{{template "req"}}</label>
+  <input id="r-key" name="key" type="text" class="mono" required maxlength="200" autocomplete="off" spellcheck="false">
+  <p class="actions"><button type="submit">Open this copy</button></p>
+</form>
+{{end}}
+<details><summary>Take your pages to another program<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>The words of every page, in one file that the other program can open. Your pictures do not go along. To have everything in another Quilzo, make a copy instead.</p>
+<form method="post" action="/transfer/export" class="inline">
+  <span class="pair"><label for="x-format">What for</label>
+  <select id="x-format" name="format">{{range .Formats}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></span>
+  <button type="submit" class="btn-tonal">Download</button>
+</form></details>
+{{if .CanWrite}}<details><summary>Bring pages in from another program<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/transfer/import" enctype="multipart/form-data" class="param-form">
+  <label for="i-file">The file{{template "req"}}</label>
+  <input id="i-file" type="file" name="file" accept=".xml,.json,.txt,.md,.zip" required aria-describedby="i-help">
+  <p class="hint" id="i-help">What WordPress gave you under Tools, Export. Or a text file, or many in a packed folder. Or what another Quilzo gave you.
+    The pages you have stay as they are, and nobody else sees the new ones before you publish.</p>
+  <p class="actions"><button type="submit" class="btn-tonal">Bring them in</button></p>
+</form></details>{{end}}
+{{template "foot" .}}

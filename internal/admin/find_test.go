@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,18 @@ func TestFindOffersTheScreensTheMenuOffers(t *testing.T) {
 	results := body[strings.Index(body, "<h1>Find</h1>"):]
 	if !strings.Contains(results, `<a href="/security/shield">Shield</a>`) {
 		t.Errorf("Find does not find Shield, which the menu beside it offers:\n%s", firstLines(results, 30))
+	}
+}
+
+// What an owner calls the thing finds the screen it is on.
+func TestFindKnowsWhatAShopkeeperCallsThings(t *testing.T) {
+	srv, token := setup(t)
+	for word, want := range map[string]string{"deposit": "/bookings", "voucher": "/pay", "products": "/make", "holiday": "/found", "opening hours": "/found",
+		"appointments": "/bookings", "poster": "/links", "spreadsheet": "/make"} {
+		body := get(t, srv, "/find?q="+url.QueryEscape(word), token).Body.String()
+		if !strings.Contains(body[strings.Index(body, "<h1>Find</h1>"):], `<a href="`+want+`">`) {
+			t.Errorf("%s does not find %s", word, want)
+		}
 	}
 }
 

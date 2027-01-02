@@ -43,11 +43,17 @@ const StripeVersion = "2024-06-20"
 // restricted key, test or live, without saying anything about it.
 func ValidStripeKey(k string) bool {
 	for _, p := range []string{"sk_test_", "sk_live_", "rk_test_", "rk_live_"} {
-		if strings.HasPrefix(k, p) && len(k) > len(p)+10 && !strings.ContainsAny(k, " \t\r\n") {
+		if strings.HasPrefix(k, p) && len(k) > len(p)+10 && len(k) <= 512 && strings.IndexFunc(k, notInKey) < 0 {
 			return true
 		}
 	}
 	return false
+}
+
+// notInKey is a character no Stripe key has: a space, or the dots of one
+// copied where Stripe shows only its ends.
+func notInKey(r rune) bool {
+	return r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
 }
 
 // Live reports whether the key takes real money.
@@ -176,9 +182,13 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 	if opts.had > 0 {
 		terms += "-" + strconv.Itoa(opts.had)
 	}
+	amount, err := charged(o.Amount, o.Currency)
+	if err != nil {
+		return Link{}, err
+	}
 	price := url.Values{
 		"currency":                             {strings.ToLower(o.Currency)},
-		"unit_amount":                          {strconv.FormatInt(o.Amount, 10)},
+		"unit_amount":                          {strconv.FormatInt(amount, 10)},
 		"product_data[name]":                   {o.Title},
 		"product_data[metadata][quilzo_offer]": {o.ID},
 	}
@@ -202,6 +212,15 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		"metadata[quilzo_offer]":  {o.ID},
 		"after_completion[type]":  {"hosted_confirmation"},
 	}
+	if o.OnBooking() {
+		// Nothing is delivered, and a note about posting would be wrong.
+		opts.Done, opts.ShipTo = "Your deposit is paid and your time is kept. You can close this page.", nil
+	}
+	codes, asked := opts.takesCode(o), "quilzo-link-"+terms+"-"+p.ID
+	if codes {
+		link.Set("allow_promotion_codes", "true")
+		asked += "-codes" // another request, so another key
+	}
 	if opts.Done != "" {
 		link.Set("after_completion[hosted_confirmation][custom_message]", opts.Done)
 	}
@@ -212,13 +231,17 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		ID  string `json:"id"`
 		URL string `json:"url"`
 	}
-	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, "quilzo-link-"+terms+"-"+p.ID, &l); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, asked, &l); err != nil {
 		return Link{}, err
 	}
 	if l.ID == "" || !Checkout(ProviderStripe, l.URL) {
 		return Link{}, fmt.Errorf("Stripe's payment link %q is not at its own checkout", l.URL)
 	}
-	return Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode()}, nil
+	made := Link{Offer: o, URL: l.URL, Provider: ProviderStripe, Ref: l.ID, Made: time.Now().UTC(), Mode: s.Mode(), Codes: codes}
+	if amount != o.Amount {
+		made.Charged = amount
+	}
+	return made, nil
 }
 
 // Retire stops a payment link selling. Its orders stay at Stripe.
@@ -289,6 +312,56 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 	if limit < 1 || limit > 100 {
 		limit = 25
 	}
+	got, _, err := s.orders(ctx, url.Values{"limit": {strconv.Itoa(limit)}, "status": {"complete"}})
+	return got, err
+}
+
+// maxOrderPages bounds how far checkouts are read, a hundred to a page.
+const maxOrderPages = 100
+
+// OrdersSince is every completed checkout of the account since a time, the
+// newest first.
+func (s *Stripe) OrdersSince(ctx context.Context, since time.Time) ([]Order, error) {
+	return s.every(ctx, url.Values{}, since)
+}
+
+// PaidThrough is every completed checkout of one link since a time, the
+// newest first. A link this account has no record of has none: it was
+// deleted, or lost with a test account's data, or the key is of another
+// account than the one it was made in.
+func (s *Stripe) PaidThrough(ctx context.Context, l Link, since time.Time) ([]Order, error) {
+	if !strings.HasPrefix(l.Ref, "plink_") {
+		return nil, fmt.Errorf("%q is not a Stripe payment link", l.Ref)
+	}
+	got, err := s.every(ctx, url.Values{"payment_link": {l.Ref}}, since)
+	var r *refusal
+	if errors.As(err, &r) && r.code == "resource_missing" {
+		return nil, nil
+	}
+	return got, err
+}
+
+// every reads page after page, back to a time.
+func (s *Stripe) every(ctx context.Context, q url.Values, since time.Time) ([]Order, error) {
+	q.Set("limit", "100")
+	q.Set("status", "complete")
+	q.Set("created[gte]", strconv.FormatInt(since.Unix(), 10))
+	var all []Order
+	for range maxOrderPages {
+		got, more, err := s.orders(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, got...)
+		if !more || len(got) == 0 {
+			return all, nil
+		}
+		q.Set("starting_after", got[len(got)-1].Ref)
+	}
+	return nil, fmt.Errorf("more than %d payments since %s, which is more than this reads", maxOrderPages*100, since.Format("2 January"))
+}
+
+func (s *Stripe) orders(ctx context.Context, q url.Values) ([]Order, bool, error) {
 	var page struct {
 		Data []struct {
 			ID              string `json:"id"`
@@ -297,6 +370,7 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 			Currency        string `json:"currency"`
 			PaymentStatus   string `json:"payment_status"`
 			PaymentLink     string `json:"payment_link"`
+			Reference       string `json:"client_reference_id"`
 			CustomerDetails *struct {
 				Email string `json:"email"`
 				Name  string `json:"name"`
@@ -306,15 +380,16 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 				Address address `json:"address"`
 			} `json:"shipping_details"`
 		} `json:"data"`
+		HasMore bool `json:"has_more"`
 	}
-	q := url.Values{"limit": {strconv.Itoa(limit)}, "status": {"complete"}}
 	if err := s.call(ctx, http.MethodGet, "/v1/checkout/sessions", q, "", &page); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]Order, 0, len(page.Data))
 	for _, d := range page.Data {
-		o := Order{Ref: d.ID, At: time.Unix(d.Created, 0).UTC(), Amount: d.AmountTotal,
-			Currency: strings.ToUpper(d.Currency), Paid: d.PaymentStatus == "paid", Link: d.PaymentLink}
+		in := strings.ToUpper(d.Currency)
+		o := Order{Ref: d.ID, At: time.Unix(d.Created, 0).UTC(), Amount: counted(d.AmountTotal, in),
+			Currency: in, Paid: d.PaymentStatus == "paid", Link: d.PaymentLink, From: d.Reference}
 		if d.CustomerDetails != nil {
 			o.Name, o.Email = d.CustomerDetails.Name, d.CustomerDetails.Email
 		}
@@ -323,7 +398,7 @@ func (s *Stripe) Orders(ctx context.Context, limit int) ([]Order, error) {
 		}
 		out = append(out, o)
 	}
-	return out, nil
+	return out, page.HasMore, nil
 }
 
 // address is a delivery address as Stripe sends one.

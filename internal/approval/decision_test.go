@@ -122,6 +122,29 @@ func TestADecisionIsRefusedWhatAnApprovalIsRefused(t *testing.T) {
 	}
 }
 
+// A button one person pressed at their own computer is kept as that, and is
+// never read as a hash somebody typed or a person a program proved.
+func TestAPressIsKeptAsAPress(t *testing.T) {
+	b := newBench(t, holds("lee", auth.ActApprove))
+	d := stepDecision(t, "r1/3", "accounts@example.com")
+	lee := b.person("lee")
+	lee.Console = true
+	out, err := b.m.Decide(lee, d, Proof{Console: &ConsoleProof{Typed: d.Digest(), Pressed: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Holds(b.root, b.m, d, out.Surface, out.Evidence, "lee"); err != nil {
+		t.Error(err)
+	}
+	e, err := LoadEvidence(b.root, out.Evidence)
+	if err != nil || e.Console == nil || !e.Console.Pressed || e.Console.Verified {
+		t.Errorf("%+v %v", e.Console, err)
+	}
+	if e.Digest() != out.Evidence {
+		t.Error("the evidence does not check against its own name")
+	}
+}
+
 // Several decisions that let the same thing happen are approved by one
 // signature over one surface naming each; it holds for each of them and
 // for nothing it does not name, and decisions that differ are not put

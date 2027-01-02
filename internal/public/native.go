@@ -400,7 +400,7 @@ func (st *Site) writeNative(w http.ResponseWriter, status int, path string, memb
 		return
 	}
 	w.WriteHeader(status)
-	_, _ = w.Write([]byte(st.native(nil, b.String(), path, member)))
+	_, _ = w.Write([]byte(InItsWords(st.native(nil, b.String(), path, member))))
 }
 
 // firstKept is the pages an app keeps on a device before anybody has read

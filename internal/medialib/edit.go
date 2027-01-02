@@ -161,7 +161,7 @@ func EditedName(parent media.File, e media.Edit) string {
 	var tag string
 	switch {
 	case e.Crop != nil:
-		tag = "cropped"
+		tag = "cut"
 	case strings.TrimSpace(e.Aspect) != "":
 		tag = strings.ReplaceAll(strings.TrimSpace(e.Aspect), ":", "-")
 	case e.Turn != 0:

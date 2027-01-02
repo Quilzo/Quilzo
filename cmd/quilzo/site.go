@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -128,6 +129,15 @@ type siteFlags struct {
 	api, apiWritable, confine                                       bool
 }
 
+// deskBox is the letterbox of a trial where the app runs on its owner's own
+// computer, and nil where it is served to everybody.
+func deskBox(root string) (*public.Letterbox, error) {
+	if !fileExists(deskFile(root)) {
+		return nil, nil
+	}
+	return public.Trial()
+}
+
 // serveSite serves the public site until it is stopped. It is apart from the
 // command that starts it, which knows every other `quilzo site` command, so
 // that a program holding the public part alone (front_js.go) holds only that.
@@ -213,7 +223,14 @@ func serveSite(root string, f siteFlags) error {
 	if err := analytics.Refold(analyticsDir(root), public.CountedAs); err != nil {
 		fmt.Fprintf(os.Stderr, "analytics: the days already kept could not be counted again: %v\n", err)
 	}
-	counter, cerr := analytics.Open(analyticsDir(root), nil)
+	open := analytics.Open
+	if runtime.GOOS == "js" {
+		// Online the program is put away between visitors (internal/analytics/held.go).
+		open = func(dir string, now func() time.Time) (*analytics.Counter, error) {
+			return analytics.OpenHeld(dir, filepath.Join(siteTempDir(root), "visitors-today.json"), now)
+		}
+	}
+	counter, cerr := open(analyticsDir(root), nil)
 	if cerr == nil {
 		go func() {
 			for range time.Tick(30 * time.Second) {
@@ -232,6 +249,9 @@ func serveSite(root string, f siteFlags) error {
 	run := siteRun{root: root, store: s, index: f.index, name: f.name, description: f.desc,
 		baseURL: f.baseURL, redirectFile: f.redirectFile, ref: serving.Ref,
 		redirects: redirects, counter: counter, shield: sh}
+	if run.box, err = deskBox(root); err != nil {
+		return err
+	}
 	build := run.build
 	st, serr := build(design, nil)
 	if serr != nil {
@@ -560,6 +580,9 @@ type siteRun struct {
 	// counter is nil when the counts could not be opened.
 	counter *analytics.Counter
 	shield  *shieldHost
+	// box is the trial: what somebody sends in their own app, on their own
+	// computer, is a try and is kept nowhere (internal/public/trial.go).
+	box *public.Letterbox
 }
 
 // build makes the site from a design, keeping what the site before it held
@@ -571,6 +594,7 @@ func (run siteRun) build(d *Design, prev *public.Site) (*public.Site, error) {
 	// manifest, the structured data and the provenance marking.
 	st, err := siteFor(run.root, d, siteOpts{
 		BaseURL: run.baseURL,
+		Box:     run.box,
 		Note: func(format string, a ...any) {
 			fmt.Fprintf(os.Stderr, format, a...)
 		},

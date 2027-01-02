@@ -37,6 +37,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/spend"
 )
 
 // Limits on one sheet.
@@ -63,6 +64,12 @@ type Options struct {
 	// or MonthFirst. Empty works it out from the column, and asks when it
 	// cannot.
 	Dates string
+	// Sold says that a type with a price and a currency is of things for
+	// sale, whose price is kept in pence. Money is the currency when neither
+	// the sheet nor the type says, GBP; empty leaves such a price a problem
+	// of its row.
+	Sold  bool
+	Money string
 }
 
 // Which comes first in a date written with slashes.
@@ -124,11 +131,7 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 	if len(body) > MaxBytes {
 		return nil, fmt.Errorf("larger than %d MB", MaxBytes>>20)
 	}
-	lay := separated
-	if IsWorkbook(body) {
-		lay = workbook
-	}
-	g, err := lay(body)
+	g, err := cells(body)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +164,10 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 			orders[ci] = o
 		}
 	}
+	priced, err := pricesOf(sh.Columns, raw, opts, g.decimalComma)
+	if err != nil {
+		return nil, err
+	}
 	for i, rec := range raw {
 		row := Row{Line: lines[i], Fields: map[string]any{}}
 		for ci, c := range sh.Columns {
@@ -184,12 +191,30 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 				row.Fields[c.Field] = guess(cell)
 				continue
 			}
+			if priced != nil && c.Field == schema.PriceField {
+				n, money, err := priced.read(rec, cell)
+				if err != nil {
+					row.Problems = append(row.Problems, fmt.Sprintf("%s: %v", c.Header, err))
+					continue
+				}
+				row.Fields[c.Field], row.Fields[schema.CurrencyField] = float64(n), money
+				continue
+			}
+			if c.Field == schema.CurrencyField && opts.Sold && opts.Type.Priced() {
+				if code, _, _ := spend.CurrencyIn(cell, opts.Money); code != "" {
+					cell = code
+				}
+			}
 			v, problem := value(f, cell, orders[ci], g.decimalComma)
 			if problem != "" {
 				row.Problems = append(row.Problems, fmt.Sprintf("%s: %s", c.Header, problem))
 				continue
 			}
 			row.Fields[c.Field] = v
+		}
+		if row.Fields[schema.CurrencyField] != nil {
+			// Said beside the price, with its own cell left empty.
+			row.Clear = slices.DeleteFunc(row.Clear, func(f string) bool { return f == schema.CurrencyField })
 		}
 		if len(rec) > len(sh.Columns) && !blank(rec[len(sh.Columns):]) {
 			row.Problems = append(row.Problems, "it has more cells than there are headings")
@@ -208,6 +233,23 @@ type grid struct {
 	notes  []string
 	// decimalComma is a sheet whose numbers may be written 1.250,00.
 	decimalComma bool
+}
+
+func cells(body []byte) (*grid, error) {
+	if IsWorkbook(body) {
+		return workbook(body)
+	}
+	return separated(body)
+}
+
+// Table is a workbook's first sheet as its headings and rows, and what is
+// worth saying about how it was read: for the reader that infers a type.
+func Table(body []byte) (header []string, rows [][]string, notes []string, err error) {
+	g, err := workbook(body)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return g.header, g.rows, g.notes, nil
 }
 
 // separated is a CSV's cells.
@@ -515,7 +557,7 @@ var alike = map[string][]string{
 	"image_alt":      {"alt"}, "alt_text": {"alt"}, "image_alt_text": {"alt"},
 	"author": {"byline"}, "post_author": {"byline"}, "date_published": {"published"},
 	"publish_date": {"published"}, "post_date": {"published"}, "categories": {"tags"},
-	"cost": {"price"}, "ticket_url": {"tickets"}, "tickets_url": {"tickets"},
+	"cost": {"price"}, "price_in_pence": {"price"}, "price_pence": {"price"}, "price_in_cents": {"price"}, "price_cents": {"price"}, "ticket_url": {"tickets"}, "tickets_url": {"tickets"},
 }
 
 // match says which field each column fills.

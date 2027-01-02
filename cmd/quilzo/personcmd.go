@@ -32,7 +32,7 @@ import (
 // bookings (`booking cancel --erase`), the newsletter (`newsletter
 // remove`), accounts (`member remove`), meetings (`meeting erase`) and the
 // register's subject map (`register erase`); records kept for members
-// (`memberdata erase`) made seven. An operator had to know all of them
+// (`memberdata erase`) made seven, and reviews eight. An operator had to know all of them
 // and find the person in each, and one missed was data kept that the
 // person was told had gone.
 //
@@ -162,7 +162,7 @@ func personDigest(root, addr string) string {
 // personHeld is one thing a store keeps about a person: what it is, where,
 // since when, for how long and why, and, asked for, what it holds.
 type personHeld struct {
-	// Store is which store keeps it: forms, bookings, newsletter,
+	// Store is which store keeps it: forms, bookings, reviews, newsletter,
 	// meetings, memberdata, members or register.
 	Store string `json:"store"`
 	// What it is, and Ref which one: an identifier, never a value.
@@ -222,6 +222,7 @@ var personStores = []struct {
 }{
 	{"forms", personForms},
 	{"bookings", personBookings},
+	{"reviews", personReviews},
 	{"newsletter", personNewsletter},
 	{"meetings", personMeetings},
 	// Before the accounts: an account removed takes its records with it
@@ -299,6 +300,8 @@ func personNotes() []string {
 			"every entry is part of a hash chain that still verifies after an erasure.",
 		"An address that left the newsletter, or was removed from it, is kept as a keyed hash so an older list " +
 			"imported again cannot put it back; the hash is not the address.",
+		"An address that asked not to be asked how it was is kept as a keyed hash, so that it is not asked again; " +
+			"the hash is not the address.",
 		"A meeting keeps the name its transcript gave a speaker beside the words taken out; it finds the person " +
 			"by the account they were said to be.",
 	}

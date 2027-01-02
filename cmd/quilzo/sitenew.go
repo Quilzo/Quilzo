@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
@@ -154,6 +155,8 @@ type siteBuilt struct {
 	Model string `json:"model,omitempty"`
 	// Fill is what its pages still need from the person, in their words.
 	Fill []string `json:"fill,omitempty"`
+	// NotBuilt is what they asked for that is set up on a screen of its own.
+	NotBuilt []feature.Wanted `json:"not_built,omitempty"`
 	// asked is the model that was asked, whether or not its answer was
 	// used, and used what that took.
 	asked string
@@ -239,7 +242,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 	if b.Description == "" && b.Name == "" {
 		return out, errors.New("say what the site is for")
 	}
-	if len(b.Description) > feature.MaxBrief {
+	if utf8.RuneCountInString(b.Description) > feature.MaxBrief {
 		return out, fmt.Errorf("a description is at most %d characters", feature.MaxBrief)
 	}
 	if len([]rune(b.Name)) > feature.MaxSiteName || strings.IndexFunc(b.Name, unicode.IsControl) >= 0 {
@@ -259,10 +262,13 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 		name = "Your site"
 	}
 	start, err := feature.BuildSite(feature.SiteBrief{Description: b.Description, Name: name, Kind: b.Kind,
-		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme}, caller.Name, time.Now())
+		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme, InPlaceOf: b.InPlaceOf, PagesOnly: b.PagesOnly, Writes: b.Writes}, caller.Name, time.Now())
 	if err != nil {
 		if b.Name == "" && why != "" {
-			return out, fmt.Errorf("%w; there is no model to suggest one, because %s", err, why)
+			// In the words of whoever is asked for it. Which model was looked
+			// for, and where, is on the Models screen and not the answer to a
+			// box left empty.
+			return out, errors.New("what is it called? With no model here to suggest a name, write one in")
 		}
 		return out, err
 	}
@@ -289,7 +295,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 			out.Notes = append(append(out.Notes, notes...), "the model's site did not pass the checks, so this is the builder's own: "+verr.Error())
 		} else {
 			if b.Name == "" && drafted.Name == start.Name {
-				drafted.Name = feature.PackageName(drafted.Site.Name)
+				drafted.Name = b.Package(drafted.Site.Name)
 			}
 			pkg, out.Notes, out.Model = drafted, append(out.Notes, notes...), out.asked
 			pkg = out.again(ctx, root, model, b, start, pkg)
@@ -297,6 +303,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 	}
 	out.Package = pkg
 	out.Fill = pkg.BlankWhats()
+	out.NotBuilt = feature.NotBuilt(b.Description, pkg)
 	out.Body, err = json.MarshalIndent(pkg, "", "  ")
 	if err != nil {
 		return out, err
@@ -407,6 +414,9 @@ func printBuiltSite(b siteBuilt) {
 	for _, n := range b.Notes {
 		w.Human("  %s%s%s\n", dim, n, reset)
 	}
+	for _, wanted := range b.NotBuilt {
+		w.Human("  %s\n", feature.NotBuiltNote(wanted))
+	}
 	if len(b.Fill) > 0 {
 		w.Human("\n%d things only you know, which the pages leave blank until you fill them in:\n", len(b.Fill))
 		for _, f := range b.Fill {
@@ -415,6 +425,49 @@ func printBuiltSite(b siteBuilt) {
 		w.Human("%safter installing: quilzo site fill \"%s=…\"; a page with a blank in it is not published%s\n",
 			dim, b.Fill[0], reset)
 	}
+}
+
+// notBuilt is what the site here was asked for and still does not have. It
+// stops being said once it is made, or a month on: by then a sentence that was
+// read wrongly has been said often enough.
+func notBuilt(root string, now time.Time) []feature.Wanted {
+	installed, err := loadInstalledFeatures(root)
+	if err != nil {
+		return nil
+	}
+	var out []feature.Wanted
+	for name, in := range installed {
+		p, _, err := loadFeaturePackage(root, name, in.Digest)
+		if err != nil || p.Site == nil || p.Made == nil || now.Sub(p.Made.At) > 31*24*time.Hour {
+			continue
+		}
+		for _, wanted := range feature.NotBuilt(p.Made.From, p) {
+			if !madeSince(root, wanted.Name) {
+				out = append(out, wanted)
+			}
+		}
+	}
+	return out
+}
+
+// madeSince says that the owner has set it up, or that whether they have
+// cannot be read, which its own screen says.
+func madeSince(root, want string) bool {
+	switch want {
+	case feature.WantBookings:
+		setup, err := loadBookingSetup(root)
+		return err != nil || setup != nil
+	case feature.WantDeposit:
+		st, err := loadPayState(root)
+		return err != nil || st.Provider != ""
+	case feature.WantShop:
+		sold, could, err := shelves(root)
+		return err != nil || sold != nil || len(could) > 0
+	case feature.WantHours:
+		d, err := loadBusiness(root)
+		return err != nil || d != nil && d.Hours != nil
+	}
+	return true
 }
 
 // siteKindsCmd is `quilzo site kinds`.
@@ -430,7 +483,8 @@ func siteKindsCmd() error {
 }
 
 // builderBlanks is every blank the installed packages' pages were written
-// with, and every one the assistant left, which is what the publish gate, `site fill` and Fill in look for.
+// with, every one the assistant left and every one a page or a part just made by
+// hand begins with, a second one of each too, which is what the publish gate, `site fill` and Fill in look for.
 // Two square brackets are not a blank on their own: a page about shell
 // scripts says [[ -f file ]], and a page somebody wrote is theirs.
 func builderBlanks(root string) (map[string]bool, error) {
@@ -454,6 +508,52 @@ func builderBlanks(root string) (map[string]bool, error) {
 	}
 	for _, what := range talked {
 		out[what] = true
+	}
+	pages, err := draftPages(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, page := range pages {
+		for _, b := range section.Unfilled(page) {
+			if first := admin.AskedFirst(b.What); out[first] || admin.AsksByHand(first) {
+				out[b.What] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+// builderWords is every text the installed features came with on their pages,
+// by which what somebody wrote on them since is known from it.
+func builderWords(root string) (map[string]bool, error) {
+	installed, err := loadInstalledFeatures(root)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	var add func(v any)
+	add = func(v any) {
+		switch t := v.(type) {
+		case string:
+			out[t] = true
+		case map[string]any:
+			for _, e := range t {
+				add(e)
+			}
+		case []any:
+			for _, e := range t {
+				add(e)
+			}
+		}
+	}
+	for name, in := range installed {
+		p, _, err := loadFeaturePackage(root, name, in.Digest)
+		if err != nil {
+			return nil, fmt.Errorf("the feature %s cannot be read to see what it wrote: %w", name, err)
+		}
+		for _, page := range p.Pages {
+			add(page.Body)
+		}
 	}
 	return out, nil
 }
@@ -503,10 +603,12 @@ func siteBlanks(pages map[string]any, known map[string]bool) (whats []string, on
 	return whats, on
 }
 
-// checkFill refuses a value that could not stand in a page as written.
+// checkFill refuses a value that could not stand in a page as written. It is
+// counted in letters, as the box it is written in does: a paragraph of Nepali
+// was refused as too long at a third of that.
 func checkFill(what, value string) error {
 	switch {
-	case len(value) > 2000:
+	case utf8.RuneCountInString(value) > 2000:
 		return fmt.Errorf("what goes in [[%s]] is over 2,000 characters", what)
 	case strings.Contains(value, "[[") || strings.Contains(value, "]]"):
 		return fmt.Errorf("what goes in [[%s]] has [[ or ]] in it, which is how a blank is written", what)
@@ -520,6 +622,12 @@ func checkFill(what, value string) error {
 // and records who did on each page it changed. It returns how many places
 // it filled and the pages it changed.
 func fillSite(root string, values map[string]string, caller *Caller) (int, []string, error) {
+	return fillSiteWith(root, values, false, caller)
+}
+
+// fillSiteWith is fillSite; leave has an empty value take what is said around
+// its blank with it.
+func fillSiteWith(root string, values map[string]string, leave bool, caller *Caller) (int, []string, error) {
 	known, err := builderBlanks(root)
 	if err != nil {
 		return 0, nil, err
@@ -544,10 +652,35 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 	if err != nil {
 		return 0, nil, err
 	}
+	empty := map[string]bool{}
+	for what, v := range values {
+		empty[what] = v == ""
+	}
+	var stock map[string]bool
+	details := false
+	if leave {
+		if stock, err = builderWords(root); err != nil {
+			return 0, nil, err
+		}
+		b, err := loadBusiness(root)
+		if err != nil {
+			return 0, nil, err
+		}
+		if details = b != nil; !details {
+			pages = feature.Unreached(pages, empty)
+		}
+	}
 	total := 0
 	var changed []string
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
-		filled, n := section.Fill(pages[name], values)
+		page, n := pages[name], 0
+		if leave {
+			if out, left := section.LeaveOut(page, empty, stock, details); left {
+				page, n = out, 1
+			}
+		}
+		filled, wrote := section.Fill(page, values)
+		n += wrote
 		if n == 0 {
 			continue
 		}
@@ -588,12 +721,13 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 	// (collab.MachineWrote). Said as a person's fill, under the name of
 	// the person the agent acted for, an agent's facts in the address, the
 	// prices and the hours went live with no person having read them.
+	byHand := changed
 	if caller.Kind == audit.KindAI {
-		msg = "mcp: " + msg
+		msg, byHand = "mcp: "+msg, nil
 	}
 	// Under the person it is written for: in a run, whoever started it
 	// (writesFor), and not whoever let its fill go ahead.
-	if err := saveDraftOver(root, s, pages, msg, caller.writesFor(), base); err != nil {
+	if err := saveDraftOver(root, s, pages, msg, caller.writesFor(), base, byHand...); err != nil {
 		return 0, nil, err
 	}
 	if err := markFilled(root, s, changed, caller); err != nil {

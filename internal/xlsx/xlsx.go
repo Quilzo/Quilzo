@@ -176,6 +176,9 @@ type Cell struct {
 	Text   string
 	Number float64
 	Date   time.Time
+	// Format is how the workbook shows a number, as a format code such as
+	// "£"#,##0.00, and "" where it says nothing.
+	Format string
 	// Formula is a formula's text, never worked out; Text is then the
 	// result the saving program cached.
 	Formula string
@@ -514,6 +517,7 @@ func stringItem(d *xml.Decoder, depth int) (string, error) {
 // at all (";;;"), and whether its font is the colour of its background.
 type styles struct {
 	date     map[int]bool
+	format   map[int]string
 	sections map[int][]string
 	unseen   map[int]bool
 	// hides says some style can hide a value, worked out once: most
@@ -523,7 +527,7 @@ type styles struct {
 }
 
 func (p *pkg) styles() (*styles, error) {
-	out := &styles{date: map[int]bool{}, sections: map[int][]string{}, unseen: map[int]bool{}}
+	out := &styles{date: map[int]bool{}, format: map[int]string{}, sections: map[int][]string{}, unseen: map[int]bool{}}
 	const part = "xl/styles.xml"
 	b, err := p.part(part)
 	if err != nil || b == nil {
@@ -599,6 +603,11 @@ func (p *pkg) styles() (*styles, error) {
 		out.date[i] = builtinDate(x.numFmt) || isCustom && isDateFormat(code)
 		if isCustom {
 			out.sections[i] = formatSections(code)
+			if len(code) <= maxFormat {
+				out.format[i] = code
+			}
+		} else if f := builtinFormat[x.numFmt]; f != "" {
+			out.format[i] = f
 		}
 		if x.font >= 0 && x.font < len(fonts) {
 			background := "FFFFFF" // a cell with no fill shows the sheet's own white
@@ -618,6 +627,14 @@ func (p *pkg) styles() (*styles, error) {
 	}
 	return out, err
 }
+
+// maxFormat is the longest format code a spreadsheet program writes.
+const maxFormat = 255
+
+// builtinFormat are the number formats a file names by their number alone that
+// show two decimals. Those that show money show it in whatever the computer
+// it is opened on uses, so no currency is said for them.
+var builtinFormat = map[int]string{2: "0.00", 4: "#,##0.00", 7: "#,##0.00", 8: "#,##0.00", 39: "#,##0.00", 40: "#,##0.00", 43: "#,##0.00", 44: "#,##0.00"}
 
 // colourOf is a colour element as six hexadecimal digits, upper case, or
 // "" for one this does not resolve: an ARGB value without its alpha, the
@@ -886,7 +903,7 @@ func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, st *s
 			if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
 				return fmt.Errorf("the cell %s!%s holds %q, which is not a number", clip(sh.Name), c.Ref, clip(raw))
 			}
-			c.Kind, c.Text, c.Number = Number, raw, n
+			c.Kind, c.Text, c.Number, c.Format = Number, raw, n, st.format[style]
 			if st.date[style] {
 				if t, ok := serialDate(n, wb.Date1904); ok {
 					c.Kind, c.Date = Date, t

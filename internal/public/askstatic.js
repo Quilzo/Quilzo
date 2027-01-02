@@ -508,7 +508,7 @@
       reply.appendChild(list);
     }
     log.appendChild(reply);
-    announce(ans.refused ? k.refusal : "Answered from " +
+    announce(ans.refused ? k.refusal : ans.sentences.join(" ") + " From " +
       (k.passages[ans.hits[0].i].header || "this site") + ".");
     reply.scrollIntoView({ block: "nearest" });
   }

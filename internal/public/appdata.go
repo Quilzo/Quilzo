@@ -334,7 +334,8 @@ type appTypedKey struct{}
 // whose writing was not taken, which is answered as that and not as a page.
 func sentBack(r *http.Request) bool {
 	t, _ := r.Context().Value(appTypedKey{}).(*appTyped)
-	return t != nil
+	b, _ := r.Context().Value(bookTypedKey{}).(*bookTyped)
+	return t != nil || b != nil || formBack(r) != nil
 }
 
 var appDone = map[string]string{"added": "Added.", "changed": "Saved.", "deleted": "Deleted.",

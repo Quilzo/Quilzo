@@ -84,10 +84,12 @@ func viewPath(p string) (*url.URL, error) {
 	if p == "" {
 		p = "/"
 	}
+	if strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return nil, errViewPath // another site's address
+	}
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	// //host is parsed as another site's address, and refused below.
 	if strings.ContainsAny(p, "\\\x00\r\n\t ") {
 		return nil, errViewPath
 	}

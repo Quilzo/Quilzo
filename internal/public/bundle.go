@@ -135,9 +135,16 @@ func (st *Site) Routes() ([]route, error) {
 		return nil, err
 	}
 
+	variants := map[string]string{}
+	if st.FilesOnly {
+		// Which visitor sees which is not for a file to choose.
+		variants = st.variants(pages)
+	}
 	names := make([]string, 0, len(pages))
 	for name := range pages {
-		names = append(names, name)
+		if _, other := variants[name]; !other {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 
@@ -191,6 +198,7 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/.well-known/tdmrep.json", file: ".well-known/tdmrep.json"},
 		{path: AssetLinksPath, file: strings.TrimPrefix(AssetLinksPath, "/")},
 		{path: SecurityTxtPath, file: strings.TrimPrefix(SecurityTxtPath, "/")},
+		{path: ProofPath, file: strings.TrimPrefix(ProofPath, "/")},
 		// The speculation rules, which a static host cannot switch on by
 		// itself: the API is reached through a Speculation-Rules header and a
 		// bucket does not send one. Included anyway, because a host that can
@@ -203,6 +211,8 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/offline", file: "offline/index.html"},
 		{path: "/llms.txt", file: "llms.txt"},
 		{path: "/catalogue.json", file: "catalogue.json"},
+		{path: ProductsPath, file: strings.TrimPrefix(ProductsPath, "/")},
+		{path: ProductLinesPath, file: strings.TrimPrefix(ProductLinesPath, "/")},
 		{path: atomPath, file: strings.TrimPrefix(atomPath, "/")},
 		{path: jsonPath, file: strings.TrimPrefix(jsonPath, "/")},
 		{path: "/.well-known/agent-card.json", file: ".well-known/agent-card.json"},
@@ -227,6 +237,13 @@ func (st *Site) Routes() ([]route, error) {
 				route{path: "/ask/" + n + "/knowledge.json",
 					file: "ask/" + n + "/knowledge.json", required: true})
 		}
+	}
+	if st.FilesOnly {
+		more, err := st.fileRoutes(pages, src)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
 	}
 	return out, nil
 }

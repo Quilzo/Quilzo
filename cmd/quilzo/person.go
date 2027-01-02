@@ -24,6 +24,7 @@ import (
 	"github.com/quilzo/quilzo/internal/meeting"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/rated"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/register/side"
 )
@@ -104,7 +105,10 @@ func personForms(q *personQuery) (personKept, error) {
 			h := personHeld{What: "a form submission", Ref: s.Form + "/" + s.ID, At: at}
 			if declared {
 				h.Kept = inDays(f.Retention()) + " after it was sent"
-				h.Until = keptUntil(at.Add(f.Retention()))
+				if s.Came > 0 {
+					h.Kept = inDays(f.Retention()) + " after it was fetched"
+				}
+				h.Until = keptUntil(time.Unix(s.Since(), 0).Add(f.Retention()))
 				h.Why = strings.TrimSpace(f.Purpose)
 				if h.Why == "" {
 					h.Why = strings.TrimSpace(f.Notice)
@@ -113,7 +117,12 @@ func personForms(q *personQuery) (personKept, error) {
 					h.Why += " (lawful basis: " + f.Basis + ")"
 				}
 			} else {
-				h.Kept = "until it is erased: the form is no longer declared, and nothing sweeps it"
+				keep := form.LongestKept()
+				if was := formSent(q.root, s.Ver); was != nil {
+					keep = was.Retention()
+				}
+				h.Kept = inDays(keep) + " after it came, as its form said"
+				h.Until = keptUntil(time.Unix(s.Since(), 0).Add(keep))
 				h.Why = "it was sent to the form " + s.Form + ", which the site no longer has"
 			}
 			if q.values {
@@ -148,6 +157,12 @@ func submissionValues(st *form.Store, s form.Submission) map[string]any {
 	v := map[string]any{"answers": s.Values}
 	if s.Source != "" {
 		v["sent_from"] = s.Source
+	}
+	if len(s.Replies) > 0 {
+		v["answered"] = s.Replies
+	}
+	if len(s.Notes) > 0 {
+		v["notes"] = s.Notes
 	}
 	withFileValues(v, s.Files, func(ref form.FileRef) (form.FileRef, []byte, error) {
 		_, data, err := st.File(s.Form, s.ID, ref.Field)
@@ -197,7 +212,11 @@ func personBookings(q *personQuery) (personKept, error) {
 			continue
 		}
 		ids = append(ids, d.ID)
-		h := personHeld{What: "a booking for " + d.Service, Ref: d.ID, At: d.At.UTC(),
+		what := "a booking for " + d.Service
+		if d.Service == "" {
+			what = "the reason a time was blocked"
+		}
+		h := personHeld{What: what, Ref: d.ID, At: d.At.UTC(),
 			Kept: inDays(keep) + " after the appointment", Why: "to keep the appointment, and to reach whoever made it about it"}
 		if x, err := book.Find(d.ID); err == nil {
 			h.Until = keptUntil(x.End().Add(keep))
@@ -225,12 +244,70 @@ func personBookings(q *personQuery) (personKept, error) {
 		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
 			n := 0
 			for _, id := range ids {
-				if err := cancelBooking(q.root, id, true, c); err != nil {
+				var untold errUntold
+				if err := cancelBooking(q.root, id, true, c); err != nil && !errors.As(err, &untold) {
 					return personErased{Erased: n}, err
 				}
 				n++
 			}
 			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personReviews is what they were asked about, and said, after a visit or an
+// order: filed under a keyed hash of the address the question went to.
+func personReviews(q *personQuery) (personKept, error) {
+	var k personKept
+	st := saidStore(q.root)
+	if _, err := os.Stat(st.Dir); errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	who, err := reviewWho(q.root, q.addr)
+	if err != nil {
+		return k, err
+	}
+	all, err := st.By(who)
+	if err != nil {
+		return k, err
+	}
+	answers, err := loadReviewAnswers(q.root)
+	if err != nil {
+		return k, err
+	}
+	var ids []string
+	for _, e := range all {
+		ids = append(ids, e.ID)
+		h := personHeld{What: "a review of " + e.What + ", shown on the site", Ref: e.ID, At: e.Asked.UTC(),
+			Kept: "until they take it back, or it is erased", Why: "they said how it was, for the next customer to read"}
+		if e.Said == nil {
+			h.What, h.Kept, h.Until = "a question how "+e.What+" was, not answered", inDays(rated.Keep)+" after it was asked", keptUntil(e.Asked.Add(rated.Keep))
+			h.Why = "to know their answer from anybody else's"
+		}
+		if q.values {
+			h.Values = map[string]any{"about": e.What, "day": e.Day}
+			if e.Said != nil {
+				h.Values["stars"], h.Values["words"], h.Values["name"], h.Values["said"] = e.Said.Stars, e.Said.Words, e.Said.Name, e.Said.At
+			}
+			if a := answers[e.ID]; a.Words != "" {
+				h.Values["answered"] = a.Words
+			}
+		}
+		k.held = append(k.held, h)
+	}
+	damaged, err := st.Unread()
+	if err != nil {
+		return k, err
+	}
+	for _, id := range damaged {
+		k.held = append(k.held, personHeld{What: "a review that cannot be read, which may be theirs", Ref: id,
+			Kept: "until somebody mends it or takes it away", Why: "damaged on the disk; look at it by hand", Unread: true})
+	}
+	if len(ids) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n, err := forgetReviews(q.root, ids, c)
+			return personErased{Erased: n}, err
 		}
 	}
 	return k, nil

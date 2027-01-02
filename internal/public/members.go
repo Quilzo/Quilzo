@@ -9,8 +9,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -442,7 +444,7 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 	if st.Members.Lockout != nil {
 		_, _ = st.Members.Lockout.Succeed(m.ID, sourceOf(r), time.Now())
 	}
-	replyJSON(w, http.StatusOK, map[string]any{"codes": codes})
+	replyJSON(w, http.StatusOK, map[string]any{"codes": codes, "file": st.codesFile(m.Name, codes)})
 }
 
 // signinStart is where a sign-in is counted against its address, as a
@@ -783,7 +785,7 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		if now, gerr := store.Get(m.ID); gerr == nil {
 			m = now
 		}
-		view := accountView{Member: m, SignedIn: true, Codes: codes}
+		view := accountView{Member: m, SignedIn: true, Codes: codes, CodesFile: st.codesFile(m.Name, codes)}
 		if err != nil {
 			view.Problem = "These codes work, and one or more of your old ones could not be stopped. Make new codes again to stop them."
 		}
@@ -887,6 +889,8 @@ type accountView struct {
 	// Prove offers the passkey prompt beside the problem (proveFirst).
 	Prove bool
 	Codes []string
+	// CodesFile saves them (codesFile).
+	CodesFile template.URL
 	// Filled in by renderAccount.
 	Site, Invite, Nonce, Message string
 	MemberPages                  []memberPage
@@ -1022,7 +1026,7 @@ func (st *Site) membersOnlyGate(w http.ResponseWriter, path string) {
 var accountTemplate = template.Must(template.New("account").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .V.SignedIn}}Your account{{else if .V.Recovering}}Add a passkey{{else}}Sign in{{end}} — {{.V.Site}}</title>
+<title>{{if .V.Codes}}Save your recovery codes{{else if .V.SignedIn}}Your account{{else if .V.Recovering}}Add a passkey{{else}}Sign in{{end}} — {{.V.Site}}</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/ask.css">
@@ -1034,13 +1038,9 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 {{if .V.Prove}}<p><button type="button" id="signin-button" class="qz-button">Use your passkey</button></p>{{end}}
 <p id="account-msg" class="qz-status" role="status"></p>
 {{if .V.Codes}}
-<section class="qz-turn" aria-labelledby="codes-h">
-  <h2 id="codes-h" tabindex="-1">Your new recovery codes</h2>
-  <p>Each one signs you in once if you lose your passkeys. Keep them somewhere safe; they are not shown again, and the old ones no longer work.</p>
-  <ol class="qz-codes">{{range .V.Codes}}<li>{{.}}</li>{{end}}</ol>
-</section>
-{{end}}
-{{if .V.SignedIn}}
+<h1 id="account-h" tabindex="-1">Save your recovery codes</h1>
+{{template "codes" .V}}
+{{else if .V.SignedIn}}
 <h1>Hello, {{.V.Member.Name}}</h1>
 {{with .V.Member.FailedBefore}}<p class="qz-notice" role="status">{{.}} failed sign-in{{if ne . 1}}s{{end}} to your account came before your last one. If {{if eq . 1}}it was{{else}}they were{{end}} not you, your passkey kept {{if eq . 1}}it{{else}}them{{end}} out.</p>{{end}}
 {{if .V.MemberPages}}<section class="qz-turn" aria-labelledby="pages-h">
@@ -1099,7 +1099,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 </section>
 <noscript><p class="qz-problem">Passkeys are a feature of your browser that a page reaches with JavaScript, so adding one needs it switched on.</p></noscript>
 {{else}}
-<h1 id="account-h">Sign in to {{.V.Site}}</h1>
+<h1 id="account-h" tabindex="-1">Sign in to {{.V.Site}}</h1>
 <section class="qz-turn" aria-labelledby="in-h">
   <h2 id="in-h">With a passkey</h2>
   <p>Your device signs you in with your fingerprint, face or screen lock. There is no password.</p>
@@ -1115,12 +1115,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
     <p><button type="submit" class="qz-button">Create an account with a passkey</button></p>
   </form>
 </section>
-<section id="account-codes" class="qz-turn" aria-labelledby="new-codes-h" hidden>
-  <h2 id="new-codes-h" tabindex="-1">Save your recovery codes</h2>
-  <p>Each one signs you in once if you lose your passkeys. Keep them somewhere safe; they are not shown again.</p>
-  <ol id="account-code-list" class="qz-codes"></ol>
-  <p><a class="qz-button" href="/account">I have saved them</a></p>
-</section>
+{{template "codes" .V}}
 <section class="qz-turn" aria-labelledby="rc-h">
   <h2 id="rc-h">Lost your passkey?</h2>
   <form method="post" action="/account/recover"><label for="code">A recovery code</label><br>
@@ -1132,7 +1127,37 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <p class="qz-small">An account here is a name and the passkeys that sign you in. Nothing else is kept, and deleting it deletes all of it.</p>
 </main>
 <script src="/account.js" nonce="{{.V.Nonce}}" defer></script>
-</body></html>`))
+</body></html>
+{{- /* The codes, on the page that makes new ones and, filled in by the script,
+after joining. The two buttons need the script and stay hidden without it; the
+file does not, being in the page already, and nor does the browser's Print. */ -}}
+{{define "codes"}}<section id="account-codes" class="qz-turn" aria-labelledby="account-h"{{if not .Codes}} hidden{{end}}>
+  <p>Each one signs you in once if you lose your passkeys. Keep them somewhere safe; they are not shown again{{if and .Codes (not .Problem)}}, and the old ones no longer work{{end}}.</p>
+  <ol id="account-code-list" class="qz-codes">{{range .Codes}}<li>{{.}}</li>{{end}}</ol>
+  <div class="qz-actions"><button type="button" id="codes-copy" class="qz-button-quiet" hidden>Copy them</button>
+  <a id="codes-file" class="qz-button-quiet" download="recovery-codes.txt" href="{{.CodesFile}}">Save as a file</a>
+  <button type="button" id="codes-print" class="qz-button-quiet" hidden>Print</button></div>
+  <noscript><p class="qz-small">To print them, choose Print in your browser's menu.</p></noscript>
+  <p id="codes-msg" class="qz-status" role="status"></p>
+  <p class="qz-actions"><a class="qz-button" href="/account">I have saved them</a></p>
+</section>{{end}}`))
+
+// codesFile is a member's recovery codes as a file to keep, written into the
+// link that saves it: the codes go nowhere to become one, and it works where
+// nothing runs.
+func (st *Site) codesFile(member string, codes []string) template.URL {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Recovery codes of %s for %s\r\n", member, st.siteName())
+	if st.BaseURL != "" {
+		b.WriteString(strings.TrimSuffix(st.BaseURL, "/") + "/account\r\n")
+	}
+	b.WriteString("\r\n")
+	for i, c := range codes {
+		fmt.Fprintf(&b, "%d. %s\r\n", i+1, c)
+	}
+	b.WriteString("\r\nEach one signs you in once if you lose your passkeys. Keep this somewhere safe.\r\n")
+	return template.URL("data:text/plain;charset=utf-8," + url.PathEscape(b.String())) // #nosec G203 -- every character outside the letters and digits is escaped
+}
 
 var gateTemplate = template.Must(template.New("gate").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

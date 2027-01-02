@@ -1051,7 +1051,7 @@ func (g *Gateway) completeOnce(ctx context.Context, consumers []string, p pick, 
 			continue
 		}
 		if why := g.cutOff(r.Name); why != "" {
-			errs = append(errs, r.Name+": "+why)
+			errs, last = append(errs, r.Name+": "+why), errCut
 			continue
 		}
 		m, err := g.model(r)
@@ -1409,6 +1409,8 @@ type Health struct {
 	Resting  bool
 	Until    time.Time
 	Failures int
+	// Cut is that it refused the key or the account, and is not asked.
+	Cut bool
 }
 
 // Health reports every route.
@@ -1419,6 +1421,9 @@ func (g *Gateway) Health() []Health {
 	for _, r := range g.cfg.Routes {
 		h := Health{Route: r, Failures: g.fails[r.Name], Until: g.downTil[r.Name]}
 		h.Resting = g.now().Before(h.Until)
+		if g.Cut != nil {
+			_, h.Cut = g.Cut(r.Name)
+		}
 		switch {
 		case r.KeySecret != "":
 			h.KeySet = g.HasSecret != nil && g.HasSecret(r.KeySecret)
@@ -1577,7 +1582,7 @@ func (l *Ledger) writeLocked() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := atomicfile.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

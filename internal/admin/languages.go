@@ -14,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/i18n"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Languages, in the interface.
@@ -77,6 +78,7 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Nav": "languages", "Title": "Languages", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
+		"Names": i18n.Names(), "Typed": plaintext.Clip(r.URL.Query().Get("l"), 60, ""),
 		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		// The languages are the whole site's, and visitors meet them at once.
 		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
@@ -140,7 +142,7 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 	data["CanGlossary"] = s.Languages.ChangeGlossary != nil && s.allows(p, auth.ActEditDraft, "/")
 	data["CanReviewer"] = s.Languages.SetReviewer != nil && len(cfg.Locales) > 1 && s.allows(p, auth.ActGrant, "/")
 
-	data["Default"] = cfg.Default
+	data["Default"], data["DefaultName"] = cfg.Default, cfg.Default.Called()
 	data["Locales"] = rows
 	data["States"] = stateRows
 	data["Stale"] = counts[i18n.Stale]
@@ -189,7 +191,7 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.FormValue("locale"))
 	l, err := i18n.ParseLocale(raw)
 	if err != nil {
-		s.langRedirect(w, r, "", err.Error())
+		http.Redirect(w, r, "/languages?"+url.Values{"e": {err.Error()}, "l": {plaintext.Clip(raw, 60, "")}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	cfg, err := s.Languages.Load()
@@ -208,8 +210,8 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.auditPub(p, "lang.init", "/", map[string]string{"locale": string(l)})
-		s.langRedirect(w, r, string(l)+" is the default language. Pages stay "+
-			"where they are; a second language goes under a prefix.", "")
+		s.langRedirect(w, r, l.Called()+" is the site's language. Pages stay "+
+			"where they are, and you can add a second language.", "")
 		return
 	}
 
@@ -225,8 +227,8 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditPub(p, "lang.add", "/", map[string]string{"locale": string(l)})
-	s.langRedirect(w, r, "added "+string(l)+". Its pages go under "+
-		string(l)+"/, and it reads "+l.Dir()+".", "")
+	s.langRedirect(w, r, l.Called()+" is added. Its pages go under /"+
+		string(l)+"/.", "")
 }
 
 // handleLanguageTranslated records that a page was translated from the source

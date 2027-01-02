@@ -28,6 +28,18 @@ type Index struct {
 	// meaning is the fourth, when a model makes embeddings: see Meaning.
 	meaning  *Meaning
 	meanings []vector.Vector
+	// plain answers what needs no search: see WithPlain.
+	plain func(question string) (says string, from []Passage)
+}
+
+// WithPlain gives the index an answer for the questions whose answer is kept
+// as it is and needs no search: where the business is, whether it is open on
+// a day, what a thing costs. It says "" for every other question.
+func (idx *Index) WithPlain(f func(question string) (says string, from []Passage)) *Index {
+	if idx != nil {
+		idx.plain = f
+	}
+	return idx
 }
 
 // Meaning is a ranker by what a passage means rather than the words it

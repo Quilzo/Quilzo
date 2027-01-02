@@ -21,6 +21,8 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listen"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -100,6 +102,13 @@ type FeatureHooks struct {
 	// Fill writes values in for blanks across the draft's pages; an empty
 	// value leaves its blank out.
 	Fill func(values map[string]string, by Actor) (filled int, pages []string, err error)
+	// FillOrLeave is Fill for a page that goes public the same moment: an
+	// empty value takes what was said around its blank with it
+	// (section.LeaveOut).
+	FillOrLeave func(values map[string]string, by Actor) (filled int, pages []string, err error)
+	// NotBuilt is what the site installed here was asked for and still does
+	// not have: bookings, things to buy, opening hours (feature.NotBuilt).
+	NotBuilt func() []feature.Wanted
 	// OnlyAdmin reports whether a person is the only administrator, who
 	// approves alone what two would otherwise approve.
 	OnlyAdmin func(name string) bool
@@ -142,9 +151,30 @@ func (s *Server) handleMake(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActInstall, "/") {
 		return
 	}
+	typed, useModel := feature.SiteBrief{}, true
+	if r.Method == http.MethodPost {
+		// "Build it without a model", pressed on the first screen, brings the
+		// sentence written there.
+		r.Body = http.MaxBytesReader(w, r.Body, designer.MaxFile+64<<10)
+		typed.Description, useModel = plaintext.Clip(strings.TrimSpace(r.FormValue("asked")), feature.MaxBrief, ""), false
+	}
+	s.renderMake(w, r, p, typed, useModel, r.URL.Query().Get("e"))
+}
+
+// renderMake is the screen, with what somebody typed for a site still in its
+// boxes: a form that comes back empty with an error on it is filled in twice.
+func (s *Server) renderMake(w http.ResponseWriter, r *http.Request, p principal, typed feature.SiteBrief, useModel bool, problem string) {
 	w.Header().Set("Cache-Control", "no-store")
-	data := map[string]any{"Title": "Make", "Nav": "make", "Principal": p,
-		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")}
+	data := map[string]any{"Title": "Make", "Nav": "make", "Principal": p, "Typed": typed, "UseModel": useModel,
+		"Message": r.URL.Query().Get("m"), "Error": problem}
+	if problem != "" && r.Method == http.MethodPost {
+		data["Status"] = http.StatusUnprocessableEntity
+	}
+	if r.URL.Query().Get("m") != "" && s.Store.GetRef(site.RefDraft) != "" {
+		if pages, err := site.PageIDsAt(s.Store, s.Store.GetRef(site.RefDraft)); err == nil && pages["index"] != "" {
+			data["See"] = "/change?page=index"
+		}
+	}
 	if s.Features == nil {
 		data["Unavailable"] = "This build was started without the feature store."
 		s.render(w, r, "make.html", data)
@@ -177,6 +207,9 @@ func (s *Server) handleMake(w http.ResponseWriter, r *http.Request) {
 			ready[i].Installed = installed[ready[i].Name]
 		}
 		data["Ready"] = ready
+	}
+	if s.Features.NotBuilt != nil {
+		data["NotBuilt"] = s.Features.NotBuilt()
 	}
 	if s.Features.Blanks != nil {
 		if whats, _, err := s.Features.Blanks(); err == nil {
@@ -237,7 +270,7 @@ func (s *Server) handleMakeSite(w http.ResponseWriter, r *http.Request) {
 		Scheme: r.FormValue("scheme"), Own: own}
 	built, err := s.Features.Site(r.Context(), b, r.FormValue("use_model") == "1", p.actor())
 	if err != nil {
-		makeBack(w, r, "", err)
+		s.renderMake(w, r, p, b, r.FormValue("use_model") == "1", err.Error())
 		return
 	}
 	s.renderCheck(w, r, p, built.Body, built.Notes, "", "", 0, "")
@@ -460,7 +493,12 @@ func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "Error": err.Error()})
 		return
 	}
-	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p,
+	// The screens it leads to are for whoever may set the site up.
+	var wanted []feature.Wanted
+	if s.Features.NotBuilt != nil && s.allows(p, auth.ActInstall, "/") {
+		wanted = s.Features.NotBuilt()
+	}
+	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "NotBuilt": wanted,
 		"Blanks": list, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")})
 }
 
@@ -557,12 +595,12 @@ func (s *Server) handleMakeFrom(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		makeBack(w, r, "", errors.New("choose a CSV or JSON file"))
+		makeBack(w, r, "", errors.New("choose a spreadsheet or a CSV file first"))
 		return
 	}
 	f, hdr, err := r.FormFile("data")
 	if err != nil {
-		makeBack(w, r, "", errors.New("choose a CSV or JSON file"))
+		makeBack(w, r, "", errors.New("choose a spreadsheet or a CSV file first"))
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 64<<20))
@@ -606,6 +644,9 @@ func (s *Server) renderCheck(w http.ResponseWriter, r *http.Request, p principal
 			data["Title"] = "Check " + pkg.Title
 			data["TakeSite"] = takeSite
 			data["Fill"] = pkg.BlankWhats()
+			if pkg.Site != nil && pkg.Made != nil {
+				data["NotBuilt"] = feature.NotBuilt(pkg.Made.From, pkg)
+			}
 			data["Reader"], data["Whole"] = s.readerFor(pkg)
 			data["MayGrant"] = s.allows(p, auth.ActGrant, "/")
 			data["Alone"] = card.Approvers >= 2 && s.Features.OnlyAdmin != nil && s.Features.OnlyAdmin(p.Name)
@@ -659,6 +700,7 @@ func (s *Server) handleMakeAct(w http.ResponseWriter, r *http.Request) {
 			makeBack(w, r, "", err)
 			return
 		}
+		s.keepFirst(p)
 		id, secrets, err := s.Features.Install(body, rows, r.FormValue("take_site") == "1", p.actor())
 		if err == nil {
 			err = let()

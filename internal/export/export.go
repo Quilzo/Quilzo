@@ -101,6 +101,10 @@ type Site struct {
 	// Licence is an SPDX URI. Only the crate format needs one, and it refuses
 	// to build without it rather than guessing on a depositor's behalf.
 	Licence string
+	// Words is what a page says, as HTML, for a page that is made of parts
+	// and has no body. WordPress has no such parts: it was given the title of
+	// every page and an empty page under it.
+	Words func(page any) string
 	// Publisher is who is depositing, for formats that record it.
 	Publisher string
 	// Collections are the records held in every collection, keyed by
@@ -633,6 +637,9 @@ func exportWXR(s Site, now time.Time) ([]File, error) {
 			title = name
 		}
 		body, _ := fields["body"].(string)
+		if strings.TrimSpace(body) == "" && s.Words != nil {
+			body = s.Words(fields)
+		}
 
 		when := now
 		if t, ok := s.Changed[name]; ok && !t.IsZero() {
@@ -711,12 +718,23 @@ func exportWXR(s Site, now time.Time) ([]File, error) {
 			Note: "where WordPress puts this page"})
 	}
 
-	out := []File{{Path: "content/wordpress-export.xml", Body: []byte(b.String())}}
+	out := []File{{Path: "content/wordpress-export.xml", Body: []byte(strings.Map(inXML, b.String()))}}
 	out = append(out, readme(WXR, s))
 	if f, ok := redirectFile(s); ok {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// inXML is a letter as XML can hold it. It has no way at all to write most
+// control marks, and a program that reads one in a page's words, where a word
+// processor left it, refuses the whole file and every page in it.
+func inXML(r rune) rune {
+	switch {
+	case r == '\t', r == '\n', r == '\r', r >= 0x20 && r <= 0xFFFD, r >= 0x10000:
+		return r
+	}
+	return ' '
 }
 
 // cdata neutralises the one sequence that can end a CDATA section early.

@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/theme"
 )
@@ -69,9 +71,27 @@ type SiteBrief struct {
 	// was decided, which whoever writes the pages keeps.
 	Own    *OwnDesign `json:"-"`
 	Design *Design    `json:"-"`
+	// InPlaceOf is the site package whose next version it is, the one
+	// installed, when it is to take that one's place.
+	InPlaceOf string `json:"-"`
+	// PagesOnly is a site that goes online as finished pages, with nothing
+	// there to answer a visitor (pagesonly.go).
+	PagesOnly bool `json:"-"`
+	// Writes is that people should be able to write to the owner there, which
+	// the owner was asked. A site of finished pages has no form otherwise.
+	Writes bool `json:"-"`
 }
 
-// MaxBrief bounds a brief: a paragraph, not a document.
+// Package is what the package of a site of that name is called: the one it
+// takes the place of, or the name's own.
+func (b SiteBrief) Package(site string) string {
+	if b.InPlaceOf != "" {
+		return b.InPlaceOf
+	}
+	return PackageName(site)
+}
+
+// MaxBrief bounds a brief, in letters: a paragraph, not a document.
 const MaxBrief = 2000
 
 // Bounds on what a built site holds, so a person can read all of it.
@@ -92,8 +112,9 @@ type SiteKind struct {
 	Picture string `json:"picture,omitempty"`
 	// words in a description suggest this kind.
 	words string
-	// pages are its pages before the ones every site has.
-	pages func(name string) []sitePage
+	// pages are its pages before the ones every site has, with the services
+	// the description names (asked.go).
+	pages func(name string, services []string) []sitePage
 	// data is what the people who sign in keep in it, for an app. An app has
 	// its own pages and the privacy page, and nothing a visitor to a website
 	// would look for: no contact page, no question box.
@@ -125,18 +146,23 @@ func SiteKindNamed(name string) (SiteKind, bool) {
 // GuessSiteKind reads which kind of site a description is for, by the words
 // in it. A description that names none is a business.
 func GuessSiteKind(description string) SiteKind {
-	words := map[string]bool{}
+	words, plural := map[string]bool{}, map[string]bool{}
 	for _, w := range strings.FieldsFunc(strings.ToLower(description), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-'
 	}) {
 		words[w] = true
-		words[strings.TrimSuffix(w, "s")] = true
+		if one, many := strings.CutSuffix(w, "s"); many {
+			words[one], plural[one] = true, true
+		}
 	}
 	best, score := siteKinds[0], 0
 	for _, k := range siteKinds {
 		n := 0
 		for _, w := range strings.Fields(k.words) {
-			if words[w] {
+			// An event is one of them: somebody who bakes for weddings and
+			// plays at parties has a trade, and was given a programme and a
+			// page to register on.
+			if words[w] && !(k.Name == "event" && plural[w]) {
 				n++
 			}
 		}
@@ -186,12 +212,8 @@ var siteKinds = []SiteKind{
 			"accountant accounting bookkeeping clinic dentist dental therapist therapy salon barber hairdresser " +
 			"garage repair cleaning cleaner builder firm practice tutor tutoring coach coaching landscaping " +
 			"gardener gardening vet physio physiotherapy decorator roofer locksmith removals",
-		pages: func(name string) []sitePage {
-			services := []any{
-				card("bolt", mark("your first service"), mark("what your first service is, and who it is for")),
-				card("handshake", mark("your second service"), mark("what your second service is, and who it is for")),
-				card("schedule", mark("your third service"), mark("what your third service is, and who it is for")),
-			}
+		pages: func(name string, named []string) []sitePage {
+			services := serviceCards(named)
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -228,7 +250,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#3355ff", Style: "signal", Picture: "/art/layers.jpg",
 		words: "app software saas platform product startup api tool plugin extension device gadget " +
 			"subscription dashboard automation integration",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -280,7 +302,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
 		words: "restaurant cafe café coffee bakery bakehouse bar pub bistro kitchen pizzeria pizza deli diner " +
 			"brewery takeaway catering tearoom food brunch patisserie wine",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -294,7 +316,7 @@ var siteKinds = []SiteKind{
 						sec("split", obj{"title": "Come and see us", "image": "", "alt": "", "paragraphs": []any{
 							mark("your address"), mark("your opening hours, in a sentence"),
 						}}),
-						cta("Hungry?", "The menu, the hours and how to find us are a click away.", "Find us", "/visit"),
+						cta("Hungry?", "Come and eat with us.", "Find us", "/visit"),
 					},
 				}},
 				{name: "menu", label: "Menu", body: obj{
@@ -336,7 +358,7 @@ var siteKinds = []SiteKind{
 		words: "portfolio photographer photography designer illustrator illustration artist art architect " +
 			"architecture maker potter ceramics painter painting creative freelance freelancer filmmaker " +
 			"animator animation sculptor jeweller weaver",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			work := []any{
 				obj{"image": "", "alt": "", "caption": mark("a piece of work")},
 				obj{"image": "", "alt": "", "caption": mark("another piece")},
@@ -373,7 +395,7 @@ var siteKinds = []SiteKind{
 		words: "charity nonprofit non-profit volunteer volunteering club community association society foundation " +
 			"church mosque temple synagogue school parish group trust cooperative co-op union scouts choir " +
 			"team league allotment residents",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -413,7 +435,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#c2185b", Style: "poster", Picture: "/art/stage.jpg",
 		words: "conference festival wedding event meetup summit workshop gig concert exhibition fair race " +
 			"marathon party celebration retreat hackathon launch reunion ceremony",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
@@ -462,7 +484,7 @@ var siteKinds = []SiteKind{
 		Colour:  "#0f766e", Style: "studio",
 		words: "sign-in signin login log-in account member task todo to-do chore rota tracker track tracking kanban board " +
 			"team teammate colleague staff shared together assign add keep done internal intranet",
-		pages: func(name string) []sitePage {
+		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{{name: "index", body: obj{
 				"title":        name,
 				"members_only": true,
@@ -568,7 +590,7 @@ func QuestionBox(siteName string, suggestions []string, contact bool) assistant.
 func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	b.Description = strings.TrimSpace(b.Description)
 	b.Name = strings.TrimSpace(b.Name)
-	if len(b.Description) > MaxBrief {
+	if utf8.RuneCountInString(b.Description) > MaxBrief {
 		return nil, fmt.Errorf("a description is at most %d characters", MaxBrief)
 	}
 	if b.Name == "" {
@@ -595,7 +617,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 		s.Scheme = b.Scheme
 	}
 	p := &Package{
-		Format: Format, Name: PackageName(b.Name), Version: "1.0.0", Title: clip(b.Name, 120),
+		Format: Format, Name: b.Package(b.Name), Version: "1.0.0", Title: clip(b.Name, 120),
 		Purpose: clip("The whole website of "+b.Name+": its pages, menus, forms, question box and look.", 600),
 		Made:    &Made{By: by, From: clip(b.Description, 600), At: now.UTC()},
 		Site:    s,
@@ -609,7 +631,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 			main.Items = append(main.Items, menu.Item{ID: sp.name, Label: sp.label, Kind: menu.Page, Target: sp.name, Order: order})
 		}
 	}
-	for _, sp := range kind.pages(b.Name) {
+	for _, sp := range kind.pages(b.Name, ServicesNamed(b.Description)) {
 		add(sp)
 	}
 	if kind.Picture != "" {
@@ -620,7 +642,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 			return nil, err
 		}
 		p.Menus = []menu.Menu{main}
-		finishSite(p)
+		finishSite(p, SiteBrief{})
 		return p, nil
 	}
 	if !hasPage(p, "about") {
@@ -648,7 +670,10 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	p.Menus = []menu.Menu{main}
 	p.Forms = append([]form.Form{contactForm()}, siteForms(kind.Name)...)
 	p.Chatbots = []assistant.Assistant{helpBot(b.Name, faqQuestions(p))}
-	finishSite(p)
+	if b.PagesOnly {
+		pagesOnly(p, b.Writes)
+	}
+	finishSite(p, b)
 	return p, nil
 }
 
@@ -724,8 +749,8 @@ func faqQuestions(p *Package) []string {
 
 // finishSite writes what a built site always has and nobody drafts: the
 // privacy page, from what the package collects, and the footer menu.
-func finishSite(p *Package) {
-	body := privacyPage(p)
+func finishSite(p *Package, b SiteBrief) {
+	body := privacyPage(p, b)
 	kept := p.Pages[:0]
 	for _, pg := range p.Pages {
 		if pg.Name != "privacy" {
@@ -770,7 +795,7 @@ func describePages(p *Package) {
 
 // privacyPage says what the site collects, from the package itself: so it
 // is true of the site, whoever wrote the rest.
-func privacyPage(p *Package) obj {
+func privacyPage(p *Package, b SiteBrief) obj {
 	where := map[string]string{}
 	for _, pg := range p.Pages {
 		if f, _ := pg.Body["form"].(string); f != "" {
@@ -783,7 +808,7 @@ func privacyPage(p *Package) obj {
 	}
 	ask := "use the contact form"
 	if !slices.ContainsFunc(p.Forms, func(f form.Form) bool { return f.Name == "contact" }) {
-		ask = "write to " + mark("an email address people can reach you at")
+		ask = "write to " + mark(askEmail)
 	}
 	paras := []any{
 		"The site is run by " + mark("the name of the person or organisation that runs this site") +
@@ -832,14 +857,21 @@ func privacyPage(p *Package) obj {
 				"stored, and is not sent anywhere else.")
 		}
 	}
+	about := "What this site collects about you, why, and for how long."
+	if b.PagesOnly {
+		if len(p.Forms) == 0 {
+			about = "What happens when you read this site."
+		}
+		paras = append(paras, truthOnline(p, b.Writes)...)
+	} else {
+		paras = append(paras, privacy.Served)
+	}
 	paras = append(paras,
-		"Reading this site sets no cookies. Visits are counted on the server as daily totals for each page, "+
-			"and nothing that identifies you is kept.",
 		"You can ask what we hold about you, and ask us to correct or delete it. You can also complain to "+
 			mark("your data protection authority, such as the ICO in the UK")+".")
 	return obj{
 		"title":    "Privacy",
-		"hero":     plainHero("What this site collects about you, why, and for how long."),
+		"hero":     plainHero(about),
 		"sections": []any{sec("prose", obj{"title": "", "paragraphs": paras})},
 	}
 }
@@ -945,6 +977,13 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 			r.WriteString("The home page, top to bottom: " + d.Shape + "\n")
 		}
 	}
+	if b.PagesOnly {
+		told := noAnswersHere
+		if b.Writes {
+			told = formsHere
+		}
+		r.WriteString(told)
+	}
 	for _, how := range b.How {
 		r.WriteString("\nHow this kind of work is done here. It does not change the form of your answer or the rules:\n<skill>\n" +
 			strings.TrimSpace(how) + "\n</skill>\n")
@@ -965,6 +1004,9 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 	if err != nil {
 		return nil, notes, err
 	}
+	if b.PagesOnly {
+		d.AppData, d.Accounts, d.Jobs = nil, "", nil
+	}
 	// What people keep in it before the pages that show it, and the jobs
 	// once its forms are settled, since they name them. What does not fit is
 	// left out and said: the site is whole without it.
@@ -976,8 +1018,11 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 	for _, err := range compileJobs(p, d.Jobs, around) {
 		notes = append(notes, "left out: "+err.Error())
 	}
+	if b.PagesOnly {
+		pagesOnly(p, b.Writes)
+	}
 	// Written again, now that what its jobs read is known.
-	finishSite(p)
+	finishSite(p, b)
 	return p, notes, nil
 }
 
@@ -1055,8 +1100,8 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		note("site: the look the model chose is hard to read, so the site keeps %s", start.Site.Colour)
 		s.Colour, s.Style = start.Site.Colour, start.Site.Style
 	}
-	if !reName.MatchString(p.Name) {
-		p.Name = PackageName(s.Name)
+	if !reName.MatchString(p.Name) || b.InPlaceOf != "" {
+		p.Name = b.Package(s.Name)
 	}
 	if t := strings.TrimSpace(p.Title); t == "" || len(t) > 120 {
 		p.Title = clip(s.Name, 120)
@@ -1183,7 +1228,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		}
 		seenItem[it.Target] = true
 		it.ID, it.Order, it.Note = it.Target, (i+1)*10, ""
-		if l := strings.TrimSpace(it.Label); l == "" || len(l) > menu.MaxLabel {
+		if l := strings.TrimSpace(it.Label); l == "" || utf8.RuneCountInString(l) > menu.MaxLabel {
 			it.Label = it.Target
 		}
 		items = append(items, it)
@@ -1202,7 +1247,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	main.Items = items
 	p.Menus = []menu.Menu{main}
 
-	finishSite(p)
+	finishSite(p, b)
 	return notes
 }
 

@@ -34,7 +34,6 @@ import (
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/gateway"
-	"github.com/quilzo/quilzo/internal/otlp"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/store"
 	waitlist "github.com/quilzo/quilzo/internal/waiting"
@@ -263,12 +262,6 @@ func agentUsage() error {
   draft "WHAT IT IS FOR" a model drafts one; the checker says what it could do; nothing is saved
   declare FILE [--widen] save a declaration written out, checked again on the way in; an
                          amendment that widens what it may do is refused until --widen, with the list
-  import FILE [--save] [-o DIR] [--from F] [--name N]
-                         bring in an agent from another platform: OpenAI Assistants, Claude Code
-                         subagents, Google ADK, Microsoft 365 Copilot, Agent Spec, Letta, Bedrock,
-                         CrewAI, AutoGen; says what was kept, changed, left out and is yours to decide
-  export NAME [--to F] [-o PATH]  the declaration in another platform's format
-  formats                what import reads and export writes
   sponsor NAME PERSON    who answers for it, a person who works here; it stops when they no longer can
   sends NAME [grant TOOL --why REASON | revoke TOOL]
                          the tools it sends through from runs nobody started without a person
@@ -762,9 +755,6 @@ func agentCheckRun(root string, args []string) error {
 			fmt.Printf("  %sit said, on its error stream: %s%s\n", dim, clip(e, 400), reset)
 		}
 	}
-	if out.TraceError != "" {
-		fmt.Printf("  %straces not sent: %s%s\n", dim, out.TraceError, reset)
-	}
 	sayReadings(out.Readings, out.ReadingsError)
 	if id == "" {
 		fmt.Printf("  %sthe run was not kept%s\n", dim, reset)
@@ -860,6 +850,18 @@ func agentCheckRun(root string, args []string) error {
 	return runErr
 }
 
+// runGate is pageGate for a run on somebody's behalf: it puts no block on a
+// page that they may not read themselves (hiddenReuse).
+func runGate(root string, c *Caller) func(string, map[string]any) error {
+	gate := pageGate(root)
+	return func(page string, body map[string]any) error {
+		if why := hiddenReuse(root, c, page, body); why != "" {
+			return errors.New(why)
+		}
+		return gate(page, body)
+	}
+}
+
 // pageGate is the type gate, as an agent executor takes it.
 //
 // Loaded per call rather than captured once: a run can outlive an operator
@@ -939,39 +941,6 @@ func shortCommit(s string) string {
 	return s
 }
 
-// tracerFor builds an OTLP exporter from configuration, or nil.
-//
-// Nil rather than an exporter that does nothing: a run with no collector
-// configured should not pay for encoding spans nobody receives, and the caller
-// checking for nil is clearer than an exporter with a silent no-op mode.
-func tracerFor(root string) *otlp.Exporter {
-	cfg, err := loadConfig(root)
-	if err != nil {
-		return nil
-	}
-	endpoint := cfg.Raw("telemetry.otlp_endpoint")
-	if strings.TrimSpace(endpoint) == "" {
-		return nil
-	}
-	e := &otlp.Exporter{
-		Endpoint:    endpoint,
-		AllowRemote: cfg.Bool("telemetry.allow_remote"),
-		Service:     nonBlank(cfg.Raw("site.name"), "quilzo"),
-		Version:     version,
-		Timeout:     cfg.Dur("telemetry.timeout"),
-	}
-	// A credential for a collector that wants one, from the environment rather
-	// than from configuration — the store is content-addressed and an object
-	// in it cannot be deleted, so a token written there is permanent.
-	if h := os.Getenv("QUILZO_OTLP_HEADER"); h != "" {
-		if k, v, ok := strings.Cut(h, ":"); ok {
-			e.Headers = map[string]string{
-				strings.TrimSpace(k): strings.TrimSpace(v)}
-		}
-	}
-	return e
-}
-
 func nonBlank(s, fallback string) string {
 	if strings.TrimSpace(s) == "" {
 		return fallback
@@ -987,8 +956,6 @@ type agentOutcome struct {
 	Started  time.Time
 	// Model is what chose the actions, empty when the manifest was walked.
 	Model string
-	// TraceError is why the run's trace did not reach a collector.
-	TraceError string
 	// Earned says why a model drove it below its declared autonomy, when it
 	// did.
 	Earned string
@@ -1665,7 +1632,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				// And written for whoever started the run, which the
 				// approval gate reads from the commit.
 				For:     from.startedBy(caller),
-				Gate:    pageGate(root),
+				Gate:    runGate(root, caller),
 				Propose: proposeCommit(root, s, m.Name, caller),
 				Written: func(page string) {
 					markAgentWrite(root, s, page, m.Name, out.Model, goal,
@@ -2059,25 +2026,6 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		}
 	}
 
-	// Traces, when a collector is configured.
-	//
-	// After Run rather than inside the Record hook, because the hook fires
-	// before the trace exists — and Run returns the trace on every path it can
-	// take, including the ones that ended badly, which are the runs worth
-	// tracing most.
-	//
-	// Fail-soft and loud. A collector that is down must not fail a run that
-	// otherwise worked, and a trace that silently vanished is worse than one
-	// that says it could not be sent.
-	if exp := tracerFor(root); exp != nil && from.Eval == nil {
-		spans, terr := otlp.FromTrace(trace, rc, m, started)
-		if terr == nil {
-			terr = exp.Export(context.Background(), spans)
-		}
-		if terr != nil {
-			out.TraceError = terr.Error()
-		}
-	}
 	return out, runErr
 }
 

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/x509"
@@ -17,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/httpsig"
 	"github.com/quilzo/quilzo/internal/rate"
 	"io"
@@ -67,6 +69,14 @@ type siteOpts struct {
 	// Commit, when set, is the one commit served, whatever Ref names: the
 	// leak check serves the commit about to be published (leakcheck.go).
 	Commit string
+	// FilesOnly is a site made to be put online as files (finishedsite.go).
+	FilesOnly bool
+	// Box is where what people send goes: the letterbox beside those files, or
+	// the trial on the owner's own computer (site.go). Nil has neither.
+	Box *public.Letterbox
+	// At is the moment its pages are made as at, for those that change with
+	// the date. Zero is now.
+	At time.Time
 	// Note receives the diagnostics a person watching a server start wants to
 	// see. Nil for callers that are not starting a server.
 	Note func(format string, a ...any)
@@ -235,6 +245,10 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Bookings = publicBookings(root)
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Zone = shopZone(root)
+	st.Reviews = publicReviews(root)
+	st.SellsTo = func() []string { return chatGPTCountries(root) }
+	st.Links = func() (*golink.Set, error) { return loadGoLinks(root) }
 	// The newsletter: sign-ups written by the site, never read back by it.
 	st.Newsletter = publicNewsletter(root)
 	// The declared assistants, served at /ask/NAME. Read per request, so one
@@ -412,7 +426,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		// Where somebody reports a problem with this site. Published only when
 		// an operator has said, because a security.txt with nothing in it
 		// answers the scanner that went looking and tells the person nothing.
-		if contact, cerr := securityContactFrom(cfg); cerr != nil {
+		if contact, cerr := securityContactFrom(cfg, cmp.Or(opt.At, time.Now())); cerr != nil {
 			return nil, cerr
 		} else if contact != nil {
 			st.Security = contact
@@ -436,6 +450,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		if name := cfg.Raw("site.catalogue"); name != "" {
 			st.Catalogue = name
 		}
+		st.OpenAIProof = strings.TrimSpace(cfg.Raw("site.openai_proof"))
 		// The site's events: a calendar at /events.ics, and Event data on
 		// each event's page.
 		st.Events = strings.TrimSpace(cfg.Raw("site.events"))
@@ -447,6 +462,10 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		buy := &payReader{root: root}
 		st.Buy = buy.Buy
 		st.BuyTag = buy.Tag
+		st.Till = buy.Till
+		if st.Bookings != nil {
+			st.Bookings.Deposit = buy.Deposit
+		}
 		// The feed, when a listing is named for it.
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name
@@ -631,6 +650,24 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if locales, lerr := loadLocales(root); lerr == nil && locales != nil &&
 		len(locales.Locales) > 1 {
 		st.Locales = locales
+	}
+	st.Letterbox = opt.Box
+	if opt.FilesOnly {
+		// Nothing answers there, so nothing that would is offered, but for
+		// what the letterbox takes and what a browser can do by itself.
+		st.FilesOnly = true
+		st.OfflineForms = false
+		st.Members, st.Boards, st.MemberData, st.Newsletter = nil, nil, nil, nil
+		st.Push, st.Share, st.Signals = nil, nil, nil
+		st.AgentCard = nil
+		if opt.Box == nil {
+			st.Bookings, st.Assistants = nil, nil
+		} else {
+			st.Assistants = st.Assistants.Quoting()
+		}
+	}
+	if !opt.At.IsZero() {
+		st.AsOf(opt.At)
 	}
 	return st, nil
 }
@@ -897,12 +934,14 @@ func chatbotQuestions(c *config.Config) *rate.Limiter {
 // securityContactFrom is the security contact the settings declare, nil
 // when they declare none: the site's security.txt, and the public
 // instance's (outpostcmd.go).
-func securityContactFrom(cfg *config.Config) (*public.SecurityContact, error) {
+func securityContactFrom(cfg *config.Config, now time.Time) (*public.SecurityContact, error) {
 	contact := strings.TrimSpace(cfg.Raw("security.contact"))
 	if contact == "" {
 		return nil, nil
 	}
-	expires := time.Now().Add(365 * 24 * time.Hour)
+	// A year from this month, and not from this second: what goes online as
+	// files is the same until something in it changed.
+	expires := time.Date(now.UTC().Year()+1, now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 	if raw := strings.TrimSpace(cfg.Raw("security.expires")); raw != "" {
 		when, perr := time.Parse("2006-01-02", raw)
 		if perr != nil {

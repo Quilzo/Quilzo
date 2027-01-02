@@ -198,8 +198,8 @@ h2 { font-size: 1.35rem; margin: 2rem 0 .75rem; }
 .lead { font-size: 1.1rem; max-width: 46rem; }
 a { color: var(--link); text-underline-offset: .15em; }
 a:focus-visible, .table-wrap:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.skip { position: absolute; left: -999px; top: 0; padding: .5rem 1rem; background: var(--bg); }
-.skip:focus { left: 1rem; }
+.skip { position: absolute; inset-inline-start: 0; top: -6rem; padding: .5rem 1rem; background: var(--bg); }
+.skip:focus { top: 0; }
 .table-wrap { overflow-x: auto; max-width: 100%; }
 table { border-collapse: collapse; width: 100%; min-width: 36rem; }
 caption { text-align: left; font-weight: 600; padding: .25rem 0 .5rem; }

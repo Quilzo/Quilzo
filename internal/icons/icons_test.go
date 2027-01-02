@@ -147,3 +147,21 @@ func extent(d string) (minX, minY, maxX, maxY float64, err error) {
 	}
 	return minX, minY, maxX, maxY, nil
 }
+
+// Somebody choosing one looks for "bank", not "account_balance".
+func TestEveryIconHasEverydayWords(t *testing.T) {
+	seen := map[string]string{}
+	for _, name := range Names() {
+		w := Words(name)
+		if w == "" || strings.Contains(w, "_") {
+			t.Errorf("%s has no everyday words", name)
+		}
+		if was, twice := seen[w]; twice {
+			t.Errorf("%s and %s are both called %q", was, name, w)
+		}
+		seen[w] = name
+	}
+	if len(words) != len(Names()) {
+		t.Errorf("%d are named and there are %d", len(words), len(Names()))
+	}
+}

@@ -1068,3 +1068,29 @@ func TestAPageNameTheStoreCannotHoldIsRefusedAs400(t *testing.T) {
 		t.Errorf("a name the store holds answered %d: %s", w.Code, w.Body)
 	}
 }
+
+// TestABlockNobodyMayReadIsNotPutOnAPage: it would show there.
+func TestABlockNobodyMayReadIsNotPutOnAPage(t *testing.T) {
+	s, _, tok := setup(t)
+	s.Writable = true
+	pages, err := site.PagesAt(s.Store, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"staff", "hours"} {
+		pages[name] = map[string]any{"title": name, "block": true, "sections": []any{map[string]any{"quote": map[string]any{"text": "Ada is let go"}}}}
+	}
+	if _, err := site.SaveDraft(s.Store, pages, "two blocks", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Policy.Grant(auth.Binding{Principal: "writer", Role: auth.RoleReader, Resource: "/staff", Deny: true}); err != nil {
+		t.Fatal(err)
+	}
+	for block, want := range map[string]int{"staff": http.StatusForbidden, "hours": http.StatusCreated} {
+		w := req(t, s, "PUT", "/api/v1/pages/new-"+block, tok, map[string]any{"title": "New",
+			"sections": []any{map[string]any{"block": map[string]any{"page": block}}}}, map[string]string{"If-None-Match": "*"})
+		if w.Code != want {
+			t.Errorf("a page showing %s answered %d %s", block, w.Code, w.Body)
+		}
+	}
+}

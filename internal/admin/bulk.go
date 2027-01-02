@@ -4,8 +4,10 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -107,6 +109,8 @@ func (s *Server) handleBulk(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case s.Desk != nil && slices.Contains(names, "index") && r.FormValue("checked") == "":
+		s.pagesBack(w, r, "", firstStays)
 	case r.FormValue("confirm-remove") != "":
 		s.bulkRemove(w, r, p, names)
 	case r.FormValue("remove") != "":
@@ -266,13 +270,19 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 			remaining[k] = v
 		}
 	}
+	again := s.toPutBack(names)
+	menusBack, err := s.outOfMenus(p, names, remaining)
+	if err != nil {
+		s.pagesBack(w, r, "", err.Error())
+		return
+	}
 	for _, name := range names {
 		if blockers := s.pointingAt(name, remaining); len(blockers) > 0 {
-			s.pagesBack(w, r, "", fmt.Sprintf(
+			s.pagesBack(w, r, "", s.stillUsed(name, blockers, fmt.Sprintf(
 				"%s is still used by %s, so none of this selection was "+
 					"removed. Remove those first, or they become links to a "+
 					"page that is not there.",
-				name, strings.Join(blockers, ", ")))
+				name, strings.Join(blockers, ", "))))
 			return
 		}
 	}
@@ -298,12 +308,18 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 		}
 	}
 
+	called := s.called(names[0])
 	msg := "remove " + strings.Join(names, ", ")
 	if len(names) > 4 {
 		msg = fmt.Sprintf("remove %d pages", len(names))
 	}
-	if _, err := site.SaveDraftFrom(s.Store, remaining, msg, p.Name,
-		r.FormValue("base")); err != nil {
+	if _, err := s.saveBeside(remaining, msg, p.Name, r.FormValue("base"), names...); err != nil {
+		menusBack()
+		var c *site.Conflict
+		if errors.As(err, &c) {
+			s.pagesBack(w, r, "", "Somebody changed "+strings.Join(c.Touches(names), ", ")+" while you had this open. Nothing was removed. Look at it, and choose again.")
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -325,8 +341,13 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	s.audit("page.delete", "/", map[string]string{
 		"by": p.Name, "pages": strings.Join(names, " "),
 	})
-	s.pagesBack(w, r, fmt.Sprintf(
+	gone, them := countOf(len(names), "page is", "pages are"), "them"
+	if len(names) == 1 {
+		gone, them = "“"+called+"” is", "it"
+	}
+	s.pagesGone(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
-		countOf(len(names), "page is", "pages are")), "")
+		countOf(len(names), "page is", "pages are")),
+		gone+" taken away. Publish, and your web app is without "+them+"."+s.leadHere(names, remaining)), again)
 }

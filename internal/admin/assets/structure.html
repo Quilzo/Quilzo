@@ -1,8 +1,8 @@
 {{template "head" .}}
 <h1>Structure</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 <p class="lead">
   The words content can be filed under, and the site's menus.
@@ -186,7 +186,7 @@
       <input id="m-parent" name="parent" spellcheck="false"
              placeholder="another entry's id"></p>
     <p><label for="m-order">Order</label>
-      <input id="m-order" name="order" inputmode="numeric" value="0"></p>
+      <input id="m-order" name="order" inputmode="numeric" placeholder="last"></p>
     <p><label for="m-note">Why</label>
       <input id="m-note" name="note"
              placeholder="for whoever finds this in two years"></p>

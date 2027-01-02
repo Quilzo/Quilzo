@@ -970,3 +970,43 @@ func TestWhatTryingFoundIsToldAsData(t *testing.T) {
 		t.Errorf("it is told as\n%s", ask[max(0, len(ask)-600):])
 	}
 }
+
+// TestPointingPastAReusedBlock: the page is drawn with a block's parts opened
+// out, so what somebody points at after one is counted that way, and a part of
+// the block is changed in the block.
+func TestPointingPastAReusedBlock(t *testing.T) {
+	part := func(id, words string) any {
+		return map[string]any{"id": id, "prose": map[string]any{"title": words}}
+	}
+	pages := map[string]any{
+		"index": map[string]any{"title": "Home", "sections": []any{
+			map[string]any{"id": "r", "block": map[string]any{"page": "foot"}}, part("cakes", "My cakes")}},
+		"foot": map[string]any{"block": true, "sections": []any{part("one", "Find us"), part("two", "Ask us")}},
+	}
+	placed, gone := Place([]Mark{{Page: "index", At: 3, Quote: "My cakes"}, {Page: "index", At: 2, Quote: "Ask us"},
+		{Page: "index", At: 4, Quote: "x"}}, pages)
+	if len(placed) != 2 || len(gone) != 1 {
+		t.Fatalf("placed %+v, gone %v", placed, gone)
+	}
+	if m := placed[0]; m.Page != "index" || m.Section != "cakes" || m.Field != "title" {
+		t.Errorf("pointing at the page's own part after a block is %+v", m)
+	}
+	if m := placed[1]; m.Page != "foot" || m.Section != "two" || m.Field != "title" {
+		t.Errorf("pointing at a block's part is %+v", m)
+	}
+}
+
+// A model is told what reaches nobody once it is online, and only where that
+// is so.
+func TestAModelIsToldWhatDoesNotAnswer(t *testing.T) {
+	a := Ask{Pages: map[string]any{}, Talk: &Talk{}, Turn: &Turn{Asked: "A form for orders"}}
+	if strings.Contains(a.Request(), "Nothing else there answers") {
+		t.Error("it is said of a site that answers")
+	}
+	a.Facts.OnlyPages = true
+	for _, want := range []string{"Nothing else there answers: no account", "a form, whose messages come to this computer", "and not by yourself"} {
+		if !strings.Contains(a.Request(), want) {
+			t.Errorf("it is not told %q", want)
+		}
+	}
+}

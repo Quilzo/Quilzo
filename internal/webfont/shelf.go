@@ -6,6 +6,7 @@ package webfont
 import (
 	"embed"
 
+	"github.com/quilzo/quilzo/internal/material"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -28,8 +29,14 @@ var shelves = []shelved{
 	{"quilzo-mono", theme.FaceMono, "quilzo-mono.woff2", "400", "normal"},
 }
 
-// Shelf is one of those files by its name, as the admin serves its own.
-func Shelf(file string) ([]byte, error) { return shelf.ReadFile("shelf/" + file) }
+// Shelf is one of those files by its name, as the admin serves its own. The
+// interface's typeface is internal/material's.
+func Shelf(file string) ([]byte, error) {
+	if file == "quilzo-ui.woff2" {
+		return material.Font, nil
+	}
+	return shelf.ReadFile("shelf/" + file)
+}
 
 // WithShelf is s with the shelf's faces for the stacks named, and whether
 // any was added. A file or family of the site's own by the same name wins.

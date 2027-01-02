@@ -39,6 +39,7 @@ import (
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -56,14 +57,17 @@ import (
 	"github.com/quilzo/quilzo/internal/crawl"
 	"github.com/quilzo/quilzo/internal/etag"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/golink"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/marking"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
@@ -116,6 +120,17 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Zone is the clock on the business's own wall, which its hours are on.
+	// Nil is the site's (listing.Zone).
+	Zone func() *time.Location
+	// Links are the owner's own short links, read per request.
+	Links func() (*golink.Set, error)
+	// Till is the checkout an address under /buy/ leads to, by the last
+	// part of its own address, and what it sells. See links.go.
+	Till func(end string) (to, offer string, ok bool)
+	// Reviews is what customers say about what they booked or bought; nil
+	// takes and shows none.
+	Reviews *Reviews
 	// Name and Description describe the site to a browser installing it.
 	Name        string
 	Description string
@@ -176,7 +191,10 @@ type Site struct {
 	// (searchIndex). A server started before a page was published could
 	// otherwise never find it.
 	IndexLive bool
-	searchMu  sync.Mutex
+	// shelf is what is for sale, worked out once (sitetools.go).
+	shelf shelf
+
+	searchMu sync.Mutex
 	// visibleIdx is the index a visitor's search is answered from: of the
 	// pages they may read now, and nothing else, kept under visibleKey
 	// until that set changes (visibleSearch).
@@ -267,6 +285,12 @@ type Site struct {
 	// site already writes decisions like that down — including which fields are
 	// public, so a feed cannot show more than a page does.
 	Feed string
+	// SellsTo is the countries the shop sells to, by their two letters, for
+	// the product list that has to say (products.go). Nil says none.
+	SellsTo func() []string
+	// OpenAIProof is the word that shows OpenAI the site is its owner's
+	// (sitetools.go); "" answers nothing.
+	OpenAIProof string
 	// Catalogue names the listing served at /catalogue.json for shopping
 	// agents. Empty means the route 404s, which is right for a site that sells
 	// nothing — and is deliberately not an empty document, because "no
@@ -326,6 +350,16 @@ type Site struct {
 	// The one deep OS integration this product can offer without client
 	// script: a manifest declaration and a form POST. See share.go.
 	Share *ShareTarget
+	// FilesOnly is a site made to be put online as files, where nothing
+	// answers (filesonly.go).
+	FilesOnly bool
+	// at is the moment it is drawn as it is at (AsOf). Zero is now.
+	at time.Time
+	// Letterbox is what takes the forms and bookings of such a site. Nil is
+	// a site that asks nobody for anything.
+	Letterbox *Letterbox
+	// making is what is worked out once while the files are made (ForFiles).
+	making *making
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
@@ -453,6 +487,7 @@ func (st *Site) Patterns() []Pattern {
 	add(SecurityTxtPath, st.securityTxt)
 	add("/.well-known/tdmrep.json", st.tdmRep)
 	add(AssetLinksPath, st.assetLinks)
+	add(ProofPath, st.proof)
 	add("/.well-known/agent-card.json", st.agentCard)
 	add("/.well-known/webfinger", st.webfinger)
 	add("/@", st.actor)
@@ -465,6 +500,8 @@ func (st *Site) Patterns() []Pattern {
 	// forbids.
 	add("/search", st.searchPage)
 	add("/catalogue.json", st.catalogue)
+	add(ProductsPath, st.productList)
+	add(ProductLinesPath, st.productList)
 	out = append(out, st.ucpRoutes()...)
 	// Both feed formats through one handler, which picks by suffix: the rows
 	// and their order come from the same listing, so a reader and a program
@@ -522,7 +559,22 @@ func (st *Site) Patterns() []Pattern {
 	add("GET /book/{file}", st.orPage(st.book))
 	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
+	if st.FilesOnly {
+		add("GET "+findPath, st.findIn)
+	}
+	if st.Letterbox != nil {
+		add("GET "+herePath, st.here)
+		add("GET "+lockPath, st.lock)
+		add(BookingPath, st.bookingHere)
+		if st.Letterbox.trial != nil {
+			st.trialPatterns(add)
+		}
+	}
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
+	add("GET /go/{name}", st.orPage(st.followLink))
+	add("GET /buy/{end}", st.orPage(st.goToPay))
+	add("GET /how-was-it/{id}/{token}", st.howWasIt)
+	add("POST /how-was-it/{id}/{token}", st.howWasIt)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
 	add("POST /newsletter/confirm", st.newsletterConfirm)
 	add("GET /newsletter/leave", st.newsletterLeave)
@@ -553,7 +605,7 @@ func (st *Site) Handler() http.Handler {
 	// the gate has decided whether there is one. See internal/compress for
 	// why gzip only, why the ETag comes back weak, and why this is applied
 	// here and not to the admin.
-	return compress.Responses(st.securityHeaders(st.crawlGate(st.marked(st.counted(mux)))))
+	return compress.Responses(st.securityHeaders(st.crawlGate(st.marked(st.boxed(st.counted(mux))))))
 }
 
 // orPage is a handler of the site's own that gives way to a page: what
@@ -1029,7 +1081,7 @@ func (st *Site) searchAPI(w http.ResponseWriter, r *http.Request) {
 
 	visible, oids, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	results := st.searchVisible(q, visible, oids, 20)
@@ -1218,8 +1270,39 @@ const defaultCSP = "default-src 'none'; img-src 'self' data:; " +
 	"style-src 'self' 'unsafe-inline'; script-src 'self'; manifest-src 'self'; " +
 	"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
-// pages returns the live content and the tree that names each page's hash.
+// pages returns the live content and the tree that names each page's hash:
+// for a site of files alone, without what needs an answer (filesonly.go).
 func (st *Site) pages() (map[string]any, map[string]string, error) {
+	if m := st.making; m != nil && m.pages != nil {
+		return maps.Clone(m.pages), m.hashes, nil
+	}
+	pages, tree, err := st.published()
+	if err != nil || !st.FilesOnly {
+		return pages, tree, err
+	}
+	out := make(map[string]any, len(pages))
+	for name, body := range pages {
+		out[name], _ = st.withoutAnswers(body)
+	}
+	// What a page says of what happens with what people do on it was true of
+	// another app: of this one on the owner's computer, or as it began.
+	was, now := privacy.Ours, []string(nil)
+	if st.Letterbox == nil {
+		was, now = privacy.OfLetterbox, privacy.Before
+	} else {
+		now = st.privacyNow(out)
+	}
+	for name, body := range out {
+		out[name], _ = privacy.Retold(body, was, now)
+	}
+	if st.making != nil {
+		st.making.pages, st.making.hashes = maps.Clone(out), tree
+	}
+	return out, tree, nil
+}
+
+// published is the live content as it was written.
+func (st *Site) published() (map[string]any, map[string]string, error) {
 	live := st.served()
 	if live == "" {
 		return nil, nil, fmt.Errorf("nothing is published")
@@ -1232,7 +1315,7 @@ func (st *Site) pages() (map[string]any, map[string]string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	out, visible := set.visibleAt(time.Now())
+	out, visible := set.visibleAt(st.moment())
 	return out, visible, nil
 }
 
@@ -1246,7 +1329,7 @@ func (st *Site) membersOnlyPages() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, _ := set.membersAt(time.Now())
+	out, _ := set.membersAt(st.moment())
 	return out, nil
 }
 
@@ -1263,7 +1346,7 @@ func (st *Site) memberPage(name string) (any, string, bool) {
 	if err != nil {
 		return nil, "", false
 	}
-	pages, ids := set.membersAt(time.Now())
+	pages, ids := set.membersAt(st.moment())
 	body, ok := pages[name]
 	return body, ids[name], ok
 }
@@ -1289,7 +1372,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	pages, tree, err := st.pages()
 	if err != nil {
-		st.notOpenYet(w, r)
+		st.nothingToShow(w, r)
 		return
 	}
 	body, ok := pages[name]
@@ -1320,6 +1403,11 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		// below this — experiments, the sitemap, feeds — ever sees it.
 		if mbody, oid, isMembers := st.memberPage(name); isMembers {
 			if _, in := st.signedIn(r); !in {
+				if a := formBack(r); a != nil {
+					// Signed out while they were writing.
+					st.formAlone(w, r, a)
+					return
+				}
 				st.membersOnlyGate(w, "/"+name)
 				return
 			}
@@ -1377,6 +1465,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	// An experiment on this page serves the variant's content at this
 	// address. See experiments.go.
+	// A booking whose deposit is not simply paid has a page of its own.
+	if r.URL.Query().Get("booking") != "" && len(bookingsOnPage(body)) > 0 && st.toDeposit(w, r, name) {
+		return
+	}
 	served, inExperiment, personal := name, false, false
 	if forMembers {
 		// No experiment and no personalisation on a members' page: both
@@ -1422,6 +1514,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	asked := consentAsked(run)
 	visitor := visitorConsent(r, asked)
 	onPage, boxed := pageScriptsFor(name, body, run, visitor, st.guarded(body))
+	onPage = st.aloneOnly(onPage)
 	if t := scriptsTag(onPage, boxed); t != "" {
 		from += "-" + t
 	}
@@ -1481,7 +1574,8 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(forDevice(r.Context()))
 		}
 	}
-	if launch {
+	copied := r.Header.Get(CopyHeader) != ""
+	if launch && !copied {
 		allowScript(w.Header(), agentHash)
 		allowFrameSelf(w.Header())
 	}
@@ -1554,12 +1648,18 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		st.unassembled(w, nil, "this page could not be assembled")
 		return
 	}
+	// A form that was not taken, to be shown again on this page.
+	again, onIt := formBack(r), false
 	draw := func() (string, string, error) {
 		html, stamps, err := st.draw(r, name, body, tree[served], args)
 		if err != nil {
 			return "", "", err
 		}
 		html = lang.in(html)
+		if again != nil {
+			html, onIt = again.into(html)
+		}
+		html = saysPage(html, name)
 		if live {
 			html = insertBeforeHead(html, liveScript())
 		}
@@ -1575,7 +1675,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		html = WithApp(html, body)
 		if launch {
 			html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
-			html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+			html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path, copied))
 		}
 		// The question, to a visitor who has one to answer, and the way back to
 		// it, to one who answered. Neither in a static copy, which asks nobody.
@@ -1597,7 +1697,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 			at = "/"
 		}
 		html = st.native(r, html, at, theirs)
-		html = st.annotateTools(html)
+		html = st.annotateTools(InItsWords(html))
 		return html, st.drawnTag(html, stamps), nil
 	}
 	var html, tag string
@@ -1605,6 +1705,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		html, tag, err = st.drawings.get(r.URL.Path+"\x00"+from, draw)
 	} else {
 		html, tag, err = draw()
+	}
+	if again != nil && (err != nil || !onIt) {
+		st.formAlone(w, r, again)
+		return
 	}
 	if err != nil {
 		problem := "this page could not be assembled"
@@ -1614,7 +1718,11 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		st.unassembled(w, err, problem)
 		return
 	}
-	w.Header().Set("ETag", tag)
+	if again != nil {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("ETag", tag)
+	}
 	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -1806,6 +1914,9 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	if st.LoadProvenance != nil {
 		if idx, err := st.LoadProvenance(); err == nil {
 			if rec, ok := idx.Get(page); ok && rec.ContentHash == hash {
+				if st.FilesOnly {
+					rec = *rec.Nameless()
+				}
 				b.WriteString(rec.MetaTags())
 				if ld, err := rec.JSONLD(); err == nil && rec.SourceType.RequiresDisclosure() {
 					b.WriteString(`<script type="application/ld+json">` + "\n")
@@ -1834,6 +1945,9 @@ func (st *Site) disclosureOf(page, hash string) string {
 	rec, ok := idx.Get(page)
 	if !ok || rec.ContentHash != hash {
 		return ""
+	}
+	if st.FilesOnly {
+		rec = *rec.Nameless()
 	}
 	return rec.Disclosure()
 }
@@ -1949,7 +2063,7 @@ func (st *Site) shortcuts(app bool) []map[string]any {
 	if app {
 		first, rest := st.tabs(false)
 		for _, t := range append(first, rest...) {
-			if t.Href != "/" && strings.HasPrefix(t.Href, "/") {
+			if t.Href != "/" && sameorigin.Path(t.Href) {
 				add(t.Label, t.Href)
 			}
 		}
@@ -2079,7 +2193,7 @@ func (st *Site) robots(w http.ResponseWriter, r *http.Request) {
 func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	pages, _, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		http.Error(w, st.whyNothing(), http.StatusServiceUnavailable)
 		return
 	}
 	names := make([]string, 0, len(pages))
@@ -2095,7 +2209,7 @@ func (st *Site) llms(w http.ResponseWriter, r *http.Request) {
 	}
 	if d, ok := st.business(); ok {
 		fmt.Fprintf(w, "## About the business\n\n")
-		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.now())), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(d.Text(st.Name, st.today())), "\n") {
 			fmt.Fprintf(w, "- %s\n", line)
 		}
 		fmt.Fprintf(w, "\n")
@@ -2318,7 +2432,8 @@ func (st *Site) formData(name string) map[string]any {
 	for _, fl := range f.Fields {
 		out := render.FormField{
 			Name: fl.Name, Label: fl.Label, Help: fl.Help,
-			Required: fl.Required,
+			Required: fl.Required, Autocomplete: fl.Autocomplete(),
+			Optional: fl.When == nil && fl.Optional(),
 		}
 		if fl.When != nil {
 			// Not required in the markup: a hidden control that is
@@ -2333,16 +2448,13 @@ func (st *Site) formData(name string) map[string]any {
 			out.Checkbox = true
 		case form.Choice:
 			out.Choices = fl.Choices
-		case form.Email:
-			out.Type = "email"
-		case form.Number:
-			out.Type, out.Step = "number", "any"
-		case form.Date:
-			out.Type = "date"
 		case form.File:
 			out.File, out.Accept = true, fl.AcceptTypes()
 		default:
-			out.Type = "text"
+			out.Type = fl.Input()
+			if fl.Kind == form.Number {
+				out.Step = "any"
+			}
 		}
 		fields = append(fields, out)
 	}
@@ -2393,6 +2505,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 	asked, _ := st.consentAsking()
 	src.Component = st.componentFor(visitorConsent(r, asked))
 	src.AppData = st.appDataFor(r)
+	src.Booking = st.bookingFor(r)
 	return src
 }
 
@@ -2412,14 +2525,14 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
-		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
+		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial
 	}
-	src.Members = st.membersOn()
+	src.Members = st.membersOn() && !st.FilesOnly
 	if st.Menus != nil {
 		if set, err := st.Menus(); err == nil {
 			src.Menus = set

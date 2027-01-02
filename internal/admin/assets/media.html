@@ -1,24 +1,24 @@
 {{template "head" .}}
-<h1>Media</h1>
+<h1>{{if alone}}Pictures and files{{else}}Media{{end}}</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-{{if .Undeclared}}<p class="notice">{{plural .Undeclared "image has" "images have"}} no rights
+{{if and .Undeclared (not alone)}}<p class="notice">{{plural .Undeclared "image has" "images have"}} no rights
 recorded. Publishing reports them, and one whose permission has ended stops a
 publication. Open Details on a picture's card to record them.</p>{{end}}
 
 <p class="lead">
   Pictures, recordings and documents for your pages:
-  {{plural (len .Files) "file" "files"}}, {{bytes .Total}} in all.
+  {{plural .Count "file" "files"}}, {{bytes .Total}} in all.
 </p>
-{{if .Hidden}}<p class="hint">{{if .All}}With the {{plural .Hidden "narrower copy" "narrower copies"}}
+{{if and .Hidden (not alone)}}<p class="hint">{{if .All}}With the {{plural .Hidden "narrower copy" "narrower copies"}}
   made for phones, each a file of its own. <a href="/media">List each picture once</a>{{else}}And
   {{plural .Hidden "narrower copy" "narrower copies"}} made for phones, listed with the
   picture each was made from. <a href="/media?all=1">Show them as files too</a>{{end}}</p>{{end}}
 
 {{if .CanWrite}}
-<h2>Upload</h2>
+<h2>{{if alone}}Bring one in{{else}}Upload{{end}}</h2>
 <form method="post" action="/media/upload" enctype="multipart/form-data">
   <p><label for="m-file">File {{template "req"}}</label>
     <input id="m-file" type="file" name="file" required>
@@ -30,26 +30,26 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       larger recordings than this — `quilzo media add` puts a full-length one
       in — and the number here is what is reasonable to ask of a form.
     */}}
-    <span class="hint">Up to {{.MaxUpload}}. For a longer recording use
-      <code>quilzo media add</code>, which has no limit.</span></p>
+    <span class="hint">{{if alone}}{{.Sizes}}{{else}}Up to {{.MaxUpload}}.{{end}}{{if not alone}} For a longer recording use
+      <code>quilzo media add</code>, which has no limit.{{end}}</span></p>
   <p><label for="m-alt">Description</label>
     <input id="m-alt" name="alt" size="60"
-           placeholder="what the image conveys, not that it is an image">
-    <span class="hint">Required for images, so people who cannot see them
-      know what they show.</span></p>
-  <p><input id="m-dec" type="checkbox" name="decorative" value="1"> <label for="m-dec">Decorative, and needs no description</label></p>
+           aria-describedby="m-alt-h" placeholder="Two women laughing over a cup of tea">
+    <span class="hint" id="m-alt-h">One sentence for people who cannot see it. A picture needs one,
+      unless it is only decoration.</span></p>
+  <p><input id="m-dec" type="checkbox" name="decorative" value="1"> <label for="m-dec">It is only decoration, and needs no description</label></p>
   {{/*
     A file already in the library keeps its description: it is one file
     wherever it is used, and a second upload of it silently replaced the first
     person's words on every page. Replacing them is asked for here.
   */}}
-  <p><input id="m-rep" type="checkbox" name="replace_alt" value="1"> <label for="m-rep">Replace the description it has, if it is already in the library</label></p>
-  <button type="submit">Upload</button>
+  <p><input id="m-rep" type="checkbox" name="replace_alt" value="1"> <label for="m-rep">{{if alone}}If it is here already, give it this description{{else}}Replace the description it has, if it is already in the library{{end}}</label></p>
+  <button type="submit">{{if alone}}Bring it in{{else}}Upload{{end}}</button>
 </form>
 <p class="hint">
-  Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.
-  Images are resized and their hidden metadata removed.
-  {{if not .HaveWebP}}WebP conversion is not installed here.{{end}}
+  {{if alone}}Pictures (JPG, PNG, GIF, WebP, AVIF), films (MP4, WebM), sound (MP3, OGG, WAV) and documents (PDF).{{else}}Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.{{end}}
+  Images are resized{{if alone}}, and where and when they were taken is removed from them{{else}} and their hidden metadata removed{{end}}.
+  {{if not (or .HaveWebP alone)}}WebP conversion is not installed here.{{end}}
 </p>
 {{/*
   What a recording gets, which depends on what is installed. Said here rather
@@ -57,7 +57,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   owed the reason, and "the tool is not on this machine" is a different answer
   from "this is broken".
 */}}
-{{if not .HaveFFmpeg}}
+{{if not (or .HaveFFmpeg alone)}}
 <p class="hint">
   A video is stored as it arrives, with no still image, because
   <code>ffmpeg</code> is not installed here.
@@ -65,8 +65,17 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 {{end}}
 {{end}}
 
-{{if not .Files}}
-<p>Nothing has been uploaded yet.</p>
+{{if or .Find .Paging.Needed}}
+<form method="get" action="/media" class="inline">
+  <span class="pair"><label for="m-find">Find one by its name or description</label>
+    <input id="m-find" type="search" name="find" value="{{.Find}}"></span>
+  <button type="submit" class="btn-tonal">Find</button>{{if .Find}} <a class="btn btn-text" href="/media">Show all</a>{{end}}
+</form>
+{{end}}
+{{if and (not .Files) .Find}}
+<p>None of your files is called that.</p>
+{{else if not .Files}}
+<p>{{if alone}}Nothing is here yet.{{else}}Nothing has been uploaded yet.{{end}}</p>
 {{else}}
 {{/*
   A library is pictures, so it is shown as pictures: a card for each file,
@@ -93,7 +102,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <div id="mf-{{.ID}}" class="menu rowmenu" popover>
           {{/* Editing makes a copy and never touches this file, which is why it
                sits beside Delete without being one of the dangerous things. */}}
-          {{if eq (printf "%s" .Kind) "image"}}<a href="/media/edit?id={{.ID}}">Crop<span class="sr"> {{.Name}}</span></a>{{end}}
+          {{if and (eq (printf "%s" .Kind) "image") (or (not alone) (editable .Format))}}<a href="/media/edit?id={{.ID}}">{{if alone}}Cut or turn{{else}}Crop{{end}}<span class="sr"> {{.Name}}</span></a>{{end}}
           <a href="/media/file/{{.ID}}">Open</a>
           <button type="submit" form="mdel-{{.ID}}" class="menu-danger">Delete</button>
         </div>
@@ -102,13 +111,14 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         </form>
         {{end}}
       </div>
-      <p class="hint media-meta">{{.Format}} {{.Kind}}{{if not .Inline}}, download only{{end}} · {{bytes .Size}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Seconds}} · {{printf "%.0f" .Seconds}}s{{end}} · {{ago .UploadedAt}}{{if .UploadedBy}} by {{.UploadedBy}}{{end}}</p>
+      <p class="hint media-meta">{{.Format}} {{.Kind}}{{if not .Inline}}{{if alone}}, which people download{{else}}, download only{{end}}{{end}} · {{bytes .Size}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Seconds}} · {{printf "%.0f" .Seconds}}{{if alone}} seconds{{else}}s{{end}}{{end}} · {{ago .UploadedAt}}{{if and .UploadedBy (not alone)}} by {{.UploadedBy}}{{end}}</p>
       <p class="media-alt">{{if .Alt}}{{.Alt}}{{else if eq (printf "%s" .Kind) "image"}}<span class="hint">Decorative: no description</span>{{end}}</p>
       <p class="media-tags">
-        {{if $r.State}}<span class="tag state-{{$r.State}}">rights: {{$r.State}}{{if $r.Ends}} until {{$r.Ends}}{{end}}</span>{{end}}
-        {{if .Width}}{{if .Focus}}<span class="tag">crops from {{.Focus.Position}}</span>{{end}}{{end}}
-        {{with index $.Copies .ID}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
-        {{with index $.StillOf .ID}}<span class="tag">still from {{.}}</span>{{end}}
+        {{if and $r.State (not alone)}}<span class="tag state-{{$r.State}}">rights: {{$r.State}}{{if $r.Ends}} until {{$r.Ends}}{{end}}</span>{{end}}
+        {{if .Width}}{{if .Focus}}<span class="tag">{{if alone}}shows the {{.Focus.Position}}{{else}}crops from {{.Focus.Position}}{{end}}</span>{{end}}{{end}}
+        {{with and (not alone) (index $.Copies .ID)}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
+        {{with index $.StillOf .ID}}<span class="tag">{{if alone}}a picture out of{{else}}still from{{end}} {{.}}</span>{{end}}
+        {{if and (eq (printf "%s" .Kind) "video") (not .Captions) (not .Silent)}}<span class="tag tag-warn">no captions yet</span>{{end}}
         {{if .RenditionOf}}<span class="tag">a narrower copy of {{with index $.Names .RenditionOf}}{{.}}{{else}}a picture no longer here{{end}}</span>{{end}}
         {{/* Both directions. Supersedes points backwards, so a reader looking
              at a retired picture has no way to know it was retired without
@@ -117,6 +127,28 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         {{$by := index $.ReplacedBy .ID}}
         {{if $by}}<strong>replaced by {{range $i, $n := $by}}{{if $i}} and {{end}}{{$n}}{{end}}</strong>{{end}}
       </p>
+      {{if eq (printf "%s" .Kind) "video"}}
+      <details class="media-more" id="captions-{{.ID}}"{{if and $.CanWrite (not .Captions) (not .Silent)}} open{{end}}>
+        <summary>Captions<span class="sr"> of {{.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+        {{if .Tracks}}<ul>{{range .Tracks}}<li>{{if .Label}}{{.Label}}{{else}}{{.Lang}}{{end}}{{if ne .Kind "captions"}} (a translation, not captions){{end}}: <a href="/media/file/{{.ID}}">open</a></li>{{end}}</ul>
+        {{else if .Silent}}<p class="hint">It has no sound, so it needs none.</p>
+        {{else}}<p class="hint">A page that shows this video cannot go live before it has captions: people who cannot hear would miss what is said.</p>{{end}}
+        {{if $.CanWrite}}
+        <form method="post" action="/media/captions" enctype="multipart/form-data" class="media-form">
+          <h3>{{if .Captions}}Add or replace captions{{else}}Add captions{{end}}</h3>
+          <input type="hidden" name="id" value="{{.ID}}">
+          <p><label for="vtt-{{.ID}}">Captions file</label>
+            <input id="vtt-{{.ID}}" type="file" name="file" accept=".vtt,text/vtt" aria-describedby="vtt-{{.ID}}-h">
+            <span class="hint" id="vtt-{{.ID}}-h">Its name ends in .vtt. YouTube and most programs that edit video can save one. It says who is speaking, and other sounds that matter.</span></p>
+          {{if $.CaptionFiles}}<p><label for="have-{{.ID}}">Or one that is here already</label>
+            <select id="have-{{.ID}}" name="track"><option value="">None</option>{{range $.CaptionFiles}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></p>{{end}}
+          <p><label for="spoken-{{.ID}}">Language of the captions</label>
+            <select id="spoken-{{.ID}}" name="lang">{{range $.Spoken}}<option value="{{.Tag}}" lang="{{.Tag}}">{{.Name}}</option>{{end}}</select></p>
+          <p class="media-buttons"><button type="submit">Add captions</button></p>
+        </form>
+        {{end}}
+      </details>
+      {{end}}
       <details class="media-more">
         <summary>Details<span class="chev">{{icon "expand_more"}}</span></summary>
         <div class="media-path">
@@ -124,25 +156,28 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
           <input id="addr-{{.ID}}" readonly value="/media/{{.ID}}" spellcheck="false">
         </div>
         {{if $r.State}}
-        <p class="hint">{{if .Rights.Licence}}{{.Rights.Licence}}{{if .Rights.Holder}} · {{.Rights.Holder}}{{end}}{{else}}No rights recorded.{{end}}</p>
+        <p class="hint">{{if .Rights.Licence}}{{with index $.WhyKnown .Rights.Licence}}{{.}}{{else}}{{.Rights.Licence}}{{end}}{{if .Rights.Holder}} · {{.Rights.Holder}}{{end}}{{else if alone}}You can note here whose picture it is. Nobody else sees it.{{else}}No rights recorded.{{end}}</p>
         {{if $.CanWrite}}
         <form method="post" action="/media/rights" class="media-form">
-          <h3>Rights</h3>
+          <h3>{{if alone}}Whose it is{{else}}Rights{{end}}</h3>
           <input type="hidden" name="id" value="{{.ID}}">
-          <p><label for="lic-{{.ID}}">What permits publishing this</label>
-            <input id="lic-{{.ID}}" name="licence" value="{{.Rights.Licence}}"
+          <p><label for="lic-{{.ID}}">{{if alone}}Why you may show it{{else}}What permits publishing this{{end}}</label>
+            {{if alone}}{{$l := .Rights.Licence}}<select id="lic-{{.ID}}" name="licence"><option value="">Choose</option>
+              {{range $.Whys}}<option value="{{.Value}}"{{if eq .Value $l}} selected{{end}}>{{.Label}}</option>{{end}}
+              {{if and $l (not (index $.WhyKnown $l))}}<option value="{{$l}}" selected>{{$l}}</option>{{end}}</select>
+            {{else}}<input id="lic-{{.ID}}" name="licence" value="{{.Rights.Licence}}"
                    placeholder="own-work, commissioned, CC-BY-4.0">
-            <span class="hint">A short name. The terms go in the note.</span></p>
-          <p><label for="hold-{{.ID}}">Who owns the underlying work</label>
+            <span class="hint">A short name. The terms go in the note.</span>{{end}}</p>
+          <p><label for="hold-{{.ID}}">{{if alone}}Who made it{{else}}Who owns the underlying work{{end}}</label>
             <input id="hold-{{.ID}}" name="holder" value="{{.Rights.Holder}}"></p>
-          <p><label for="until-{{.ID}}">Permission ends</label>
+          <p><label for="until-{{.ID}}">{{if alone}}The last day you may show it{{else}}Permission ends{{end}}</label>
             <input id="until-{{.ID}}" name="until" type="date" value="{{$r.Until}}">
-            <span class="hint">Empty means it does not end.</span></p>
-          <p><label for="note-{{.ID}}">Anything that does not fit a field</label>
+            <span class="hint">{{if alone}}Leave it empty if there is none.{{else}}Empty means it does not end.{{end}}</span></p>
+          <p><label for="note-{{.ID}}">{{if alone}}Anything else{{else}}Anything that does not fit a field{{end}}</label>
             <input id="note-{{.ID}}" name="note" value="{{.Rights.Note}}"
-                   placeholder="territory, medium, the campaign it is tied to"></p>
+                   {{if not alone}}placeholder="territory, medium, the campaign it is tied to"{{end}}></p>
           <p class="media-buttons">
-            <button type="submit">Record</button>
+            <button type="submit">{{if alone}}Save{{else}}Record{{end}}</button>
             <button type="submit" name="clear" value="1" class="danger">Clear</button>
           </p>
         </form>
@@ -158,21 +193,21 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
           stylesheet.
         */}}
         <form method="post" action="/media/focus" class="media-form">
-          <h3>Crop from</h3>
+          <h3>{{if alone}}What must be seen{{else}}Crop from{{end}}</h3>
           <input type="hidden" name="id" value="{{.ID}}">
           <input type="hidden" name="back" value="{{$.Here}}">
           <fieldset class="focusgrid">
-            <legend class="sr">Which part of {{.Name}} must survive a crop</legend>
+            <legend class="sr">{{if alone}}Which part of {{.Name}} must be seen{{else}}Which part of {{.Name}} must survive a crop{{end}}</legend>
             {{range index $.Spots .ID}}
             <label><input type="radio" name="at" value="{{.Value}}"
                    {{if .On}}checked{{end}}> {{.Label}}</label>
             {{end}}
           </fieldset>
           <p class="media-buttons">
-            <button type="submit">Crop from here</button>
+            <button type="submit">{{if alone}}Show this part{{else}}Crop from here{{end}}</button>
             <button type="submit" name="clear" value="1" class="btn-text">Back to the centre</button>
           </p>
-          <p class="hint">Every layout that already crops this picture uses it. Nothing else changes, and nothing is re-encoded.</p>
+          <p class="hint">{{if alone}}Where a page has room for only a part of this picture, it shows this one. The picture itself stays whole.{{else}}Every layout that already crops this picture uses it. Nothing else changes, and nothing is re-encoded.{{end}}</p>
         </form>
         {{end}}
         {{/*
@@ -186,11 +221,15 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <form method="post" action="/media/replace" class="media-form">
           <h3>Replace it everywhere</h3>
           <input type="hidden" name="id" value="{{.ID}}">
-          <label for="with-{{.ID}}">Replace {{.Name}} with</label>
+          {{if gt (len $others) 100}}{{/* Named by its address: a list of a thousand names on every card is a hundred thousand of them. */}}
+          <label for="with-{{.ID}}">The address of the one to show instead of {{.Name}}</label>
+          <input id="with-{{.ID}}" name="with" placeholder="/media/…" spellcheck="false" aria-describedby="with-{{.ID}}-h">
+          <span class="hint" id="with-{{.ID}}-h">Find that one, open its Details, and copy its address.</span>
+          {{else}}<label for="with-{{.ID}}">Replace {{.Name}} with</label>
           <select id="with-{{.ID}}" name="with">
             <option value="">Replace with…</option>
             {{range $others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-          </select>
+          </select>{{end}}
           <p class="media-buttons"><button type="submit">Replace</button></p>
         </form>
         {{end}}
@@ -199,11 +238,13 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   </li>
   {{end}}
 </ul>
+{{template "paging" .}}
 {{end}}
 
 <p class="hint">
-  To use a file on a page, put its address in a page field. Open Details on
-  its card to copy it.
+  {{if alone}}To put a picture on a page, open <a href="/change?page=index">Change it by hand</a> and press the picture that is there.
+  {{else}}To use a file on a page, put its address in a page field. Open Details on
+  its card to copy it.{{end}}
 </p>
 
 {{template "foot" .}}

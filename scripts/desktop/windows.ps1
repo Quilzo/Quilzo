@@ -1,90 +1,75 @@
 # SPDX-FileCopyrightText: 2026 Rashik Adhikari
 # SPDX-License-Identifier: Apache-2.0
 #
-# What Windows makes of the program: the name and icon it shows for the
-# file, scripts/install.ps1 and the Microsoft Store's package, each put on
-# this machine, opened and taken away again. For a machine that is thrown
-# away after: it trusts a certificate made here.
+# What Windows makes of a release: its scanner, the name and icon it shows
+# for each file, the line people paste, and the Microsoft Store's package,
+# each put on this machine, opened and taken away again. For a machine that
+# is thrown away after: it trusts a certificate made here.
 #
-#   powershell -File scripts/desktop/windows.ps1 QUILZO.EXE
-param([Parameter(Mandatory)][string]$Exe)
+#   powershell -File scripts/desktop/windows.ps1 -Bin bin -Version v0.5.0
+#
+# Bin is what `make windows` left: the zip, and the folder windows-ARCH.
+param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
-$Exe = (Resolve-Path $Exe).Path
+$Bin = (Resolve-Path $Bin).Path
+$arch = if ((Get-CimInstance Win32_OperatingSystem).OSArchitecture -like 'ARM*') { 'arm64' } else { 'amd64' }
+$in = Join-Path $Bin "windows-$arch"
 function Check([bool]$ok, [string]$what) { if (-not $ok) { throw "not so: $what" }; Write-Host "ok: $what" }
-function Answers([int]$port) {
-    foreach ($i in 1..60) {
-        try { $r = Invoke-WebRequest -UseBasicParsing "http://localhost:$port/" } catch { $r = $_.Exception.Response }
-        if ($r) { return $true }
-        Start-Sleep -Milliseconds 500
-    }
-    return $false
+
+Add-Type -AssemblyName System.Drawing
+$called = @{ 'Quilzo.exe' = 'Quilzo'; 'quilzo-studio.exe' = 'Quilzo studio' }
+foreach ($name in 'Quilzo.exe', 'quilzo-studio.exe') {
+    $exe = Join-Path $in $name
+    $says = (Get-Item $exe).VersionInfo
+    Check ($says.ProductName -eq 'Quilzo' -and $says.CompanyName -like '*Quilzo contributors') "$name says it is $($says.ProductName), by $($says.CompanyName)"
+    Check ($says.OriginalFilename -ceq $name -and $says.InternalName -ceq [IO.Path]::GetFileNameWithoutExtension($name) -and $says.FileDescription -ceq $called[$name]) "and which of the two: $($says.FileDescription)"
+    Check ("$($says.FileMajorPart).$($says.FileMinorPart).$($says.FileBuildPart)" -eq $Version.TrimStart('v')) "and which version: $($says.FileVersion)"
+    $drawn = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+    $blue = 0
+    foreach ($x in 0..($drawn.Width - 1)) { foreach ($y in 0..($drawn.Height - 1)) {
+        $p = $drawn.GetPixel($x, $y)
+        if ($p.A -gt 200 -and $p.R -lt 60 -and $p.B -gt 170) { $blue++ }
+    } }
+    Check ($blue -gt 100) "it has Quilzo's icon ($blue blue points of $($drawn.Width * $drawn.Height))"
 }
 
-$says = (Get-Item $Exe).VersionInfo
-Check ($says.ProductName -eq 'Quilzo' -and $says.CompanyName -like '*Quilzo contributors') "the file says it is $($says.ProductName), by $($says.CompanyName)"
-Check ($says.FileMajorPart + $says.FileMinorPart + $says.FileBuildPart -gt 0) "and which version: $($says.FileVersion)"
-Add-Type -AssemblyName System.Drawing
-$drawn = [System.Drawing.Icon]::ExtractAssociatedIcon($Exe).ToBitmap()
-$blue = 0
-foreach ($x in 0..($drawn.Width - 1)) { foreach ($y in 0..($drawn.Height - 1)) {
-    $p = $drawn.GetPixel($x, $y)
-    if ($p.A -gt 200 -and $p.R -lt 60 -and $p.B -gt 170) { $blue++ }
-} }
-Check ($blue -gt 100) "it has Quilzo's icon ($blue blue points of $($drawn.Width * $drawn.Height))"
+# Windows' own scanner, with the newest it knows. It is off on some machines,
+# and then says so.
+$scanner = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($scanner) {
+    & $scanner.FullName -SignatureUpdate | Select-Object -Last 2
+    foreach ($f in $in, (Join-Path $Bin "quilzo-windows-$arch.zip")) {
+        foreach ($i in 1..3) {
+            $said = & $scanner.FullName -Scan -ScanType 3 -File $f -DisableRemediation | Out-String
+            $code = $LASTEXITCODE
+            # It ends with 2 as well when it could not look, and says so.
+            $not = $code -eq 2 -and $said -match 'Failed with hr' -and $said -notmatch 'threat'
+            if (-not $not) { break }
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            Start-Sleep 10
+        }
+        Write-Host $said.Trim()
+        if ($code -eq 2 -and -not $not) { throw "Windows' scanner found something in $f" }
+        Write-Host $(if ($code -eq 0) { "ok: Windows' scanner finds nothing in $(Split-Path -Leaf $f)" } else { "Windows' scanner did not look at $(Split-Path -Leaf $f): $code" })
+    }
+} else { Write-Host "Windows' scanner is not on this machine" }
 
-# The installer, as somebody pastes it.
-$there = Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\quilzo.exe'
-$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Quilzo.lnk'
-$user = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
-function Kept { [string]$user.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
-$path = Kept
-$script = Get-Content -Raw (Join-Path $PSScriptRoot '..\install.ps1')
-$env:QUILZO_INSTALL = 'only'
-Invoke-Expression $script
-Check (Test-Path $there) 'the installer puts it under the account'
-Check (-not (Get-Item $there -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) 'Windows has no mark on it to warn about'
-Check ((New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -eq $there) 'it is in the Start menu'
-Check ([Environment]::GetEnvironmentVariable('Path', 'User') -like '*Programs\Quilzo*') 'a terminal finds it'
-$home1 = Join-Path $env:RUNNER_TEMP 'first'
-New-Item -ItemType Directory -Force $home1 | Out-Null
-$open = Start-Process $there -ArgumentList 'start', '--open=false', '--addr', '127.0.0.1:18090', '--site-addr', '127.0.0.1:18091' -WorkingDirectory $home1 -PassThru
-Check (Answers 18090) 'it opens'
-Invoke-Expression $script
-Check (Test-Path $there) 'a newer one goes in while the old one is open'
-Stop-Process $open
-$open.WaitForExit()
-$env:QUILZO_INSTALL = 'remove'
-Invoke-Expression $script
-Check (-not (Test-Path $link) -and -not (Test-Path (Split-Path $there))) 'and it is gone when asked'
-Check ((Kept) -ceq $path) "with the PATH as it was: $path, and now $(Kept)"
+# The line people paste, from files served here.
+Copy-Item (Join-Path $PSScriptRoot '..\install.ps1') $Bin
+$sums = foreach ($f in Get-ChildItem $Bin -File -Filter 'quilzo-windows-*.zip') { "$((Get-FileHash $f.FullName).Hash.ToLower())  $($f.Name)" }
+[IO.File]::WriteAllText((Join-Path $Bin 'SHA256SUMS'), (($sums -join "`n") + "`n"))
+$serve = Start-Process python -ArgumentList '-m', 'http.server', '18099', '--bind', '127.0.0.1', '--directory', "`"$Bin`"" -PassThru -WindowStyle Hidden
+try {
+    foreach ($i in 1..40) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18099/SHA256SUMS | Out-Null; break } catch { Start-Sleep -Milliseconds 250 } }
+    & (Join-Path $PSScriptRoot 'pasted.ps1') -Want $Version -From http://127.0.0.1:18099
+    # A file that was changed on the way is not kept.
+    [IO.File]::WriteAllText((Join-Path $Bin 'SHA256SUMS'), ("0" * 64 + "  quilzo-windows-$arch.zip`n"))
+    $refused = $false
+    $env:QUILZO_INSTALL = 'only'
+    try { Invoke-RestMethod http://127.0.0.1:18099/install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*not the file that was released*' }
+    Check $refused 'a file that is not the one released is refused'
+    [IO.File]::WriteAllText((Join-Path $Bin 'SHA256SUMS'), (($sums -join "`n") + "`n"))
+} finally { Stop-Process $serve }
 
-# The Store's package. The Store signs it with its own certificate; here one
-# is made for the test.
-$env:STORE_NAME = 'Quilzo.Test'; $env:STORE_PUBLISHER = 'CN=Quilzo test'; $env:STORE_PUBLISHER_NAME = 'Quilzo test'
-$work = Join-Path $env:RUNNER_TEMP 'store'
-go run ./scripts/desktop store v0.4.1 amd64 $Exe (Join-Path $work 'in')
-Check ($LASTEXITCODE -eq 0) "the package's files are laid out"
-$kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-$msix = Join-Path $work 'quilzo.msix'
-& $kit.FullName pack /o /d (Join-Path $work 'in') /p $msix | Select-Object -Last 3
-Check ($LASTEXITCODE -eq 0) 'makeappx takes the manifest and its pictures'
-$cert = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
-    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate -Cert $cert -FilePath (Join-Path $work 'test.cer') | Out-Null
-Import-Certificate -FilePath (Join-Path $work 'test.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
-& (Join-Path $kit.DirectoryName 'signtool.exe') sign /fd SHA256 /sha1 $cert.Thumbprint $msix
-Check ($LASTEXITCODE -eq 0) 'it is signed'
-Add-AppxPackage $msix
-$in = Get-AppxPackage Quilzo.Test
-Check ("$($in.Version)" -eq '1.4.1.0') "it installs, as $($in.PackageFullName)"
-$alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\quilzo.exe'
-Check ("$(& $alias version)" -like 'quilzo *') 'a terminal finds the one from the Store'
-$home2 = Join-Path $env:RUNNER_TEMP 'second'
-New-Item -ItemType Directory -Force $home2 | Out-Null
-$open = Start-Process $alias -ArgumentList 'start', '--open=false', '--addr', '127.0.0.1:18092', '--site-addr', '127.0.0.1:18093' -WorkingDirectory $home2 -PassThru
-Check (Answers 18092) 'it opens'
-Get-Process quilzo | Stop-Process
-Start-Sleep 1
-Remove-AppxPackage $in.PackageFullName
-Check (-not (Get-AppxPackage Quilzo.Test)) 'and it is taken away'
+& (Join-Path $PSScriptRoot 'package.ps1') -Bin $Bin -Version $Version
 Write-Host 'Windows knows it, installs it and opens it'

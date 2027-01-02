@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Command quilzo is a web app builder, where one AI agent builds the web app
-// and then does its daily work within limits the program holds: the command line, the admin, the assistant,
-// the public site and the interface for agents, in one program.
+// Command quilzo is the engine under Quilzo, the program for Windows that one
+// person uses on their own computer (cmd/quilzo-pc): the command line, the
+// admin, the assistant, the public site and the interface for agents, in one
+// program. The window shows the part of it that one person needs.
 //
 // The command line came first and that ordering was deliberate. A CMS whose
 // primitives only exist behind a web UI cannot be scripted, reviewed in a pull
@@ -15,6 +16,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -126,8 +128,9 @@ func lockPatience(v string) (time.Duration, error) {
 // It opens with the README's sentence about what Quilzo is, and a test
 // holds it there, because this sentence was out of date twice. What is
 // true of the content store is said under its own heading.
-const usageText = `quilzo: one AI agent builds your web app, then does its daily work,
-        within limits it can't talk its way past.
+const usageText = `quilzo: the engine under Quilzo, which is a program for Windows, for one person:
+        you say or press what you want, it makes your own web app on your own
+        computer, one button puts it online, and on a phone it feels like an app.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it
@@ -330,6 +333,9 @@ payments (the catalogue sold through the provider's own checkout; no card or ord
                                            the key: quilzo secret set stripe < key.txt (a restricted key)
   quilzo pay sync                          a payment link for each published price; runs after every publish
   quilzo pay orders [--limit N]            the latest paid checkouts, read from the provider and not kept
+  quilzo pay voucher                       the voucher codes buyers can type at the checkout, and how often each was used
+  quilzo pay voucher add CODE --off 10% [--until 2027-01-31] [--most N]   --off 5.00 --in GBP takes an amount off
+  quilzo pay voucher stop CODE             nobody can use it any more
   quilzo pay disable                       off at once, and every link retired
 
 business (who and where you are, said once for every page and for search engines; and what to do to be found)
@@ -339,12 +345,42 @@ business (who and where you are, said once for every page and for search engines
   quilzo business check                    what stands between the site and its customers, the most useful first
   quilzo business off                      forget the details; no page shows them
 
+letters (what customers get by themselves after they book or buy: booked, the day before, cancelled, paid, thank you)
+  quilzo letters show                      what each says, whether it goes, and how many went
+  quilzo letters on | off                  send them, for what is booked and bought from then on and visits to come, or stop
+  quilzo letters set KIND [--subject TEXT] [--words TEXT] [--stop | --send] [--usual]   change one
+  quilzo letters friend on [--to /PAGE] [--code CODE] [--words TEXT] | off   a page to pass on, in the thank-you letter
+  quilzo letters test ADDRESS              send yourself all of them
+  quilzo letters send                      send what is due now; the admin server does this by itself
+
+next (the one thing most worth doing this week, with its reason in your own figures)
+  quilzo next                              this week's; the same until Monday
+  quilzo next skip                         not for you: left out for three months, and the next one instead
+
+go (a link for each poster, card or listing, with its code to print, and what came of each)
+  quilzo go list [--days N]                each, with who came by it and who booked, wrote or went to pay
+  quilzo go add TITLE [--to /page] [--name NAME]   make one, or with --name change what one is called and opens
+  quilzo go code NAME FILE.svg|FILE.png    its code, to print
+  quilzo go remove NAME                    whatever it is printed on leads nowhere then
+
+reviews (what customers say about what they booked or bought, each by a link sent for it)
+  quilzo reviews list                      the average, and each with your answer
+  quilzo reviews answer ID TEXT            answer one, on the site under it; empty text takes your answer away
+  quilzo reviews hide ID --because WHY   private, abuse or advert: its words stay off the page, which says why; its stars count
+  quilzo reviews unhide ID                 show its words again
+
 bookings (appointments on the site: one calendar, its hours, its services; who booked is never on the site)
   quilzo booking example                   a setup to start from: time zone, weekly hours, closed dates, services
   quilzo booking setup [FILE]              show how the site takes bookings, or set it; a page offers times with
                                            a booking section naming a service
   quilzo booking list [--days N] [--past N]   who booked what, when
+  quilzo booking add SERVICE DATE TIME --name NAME [--phone N] [--email A] [--note TEXT]
+                                           write down a booking somebody made by telephone or in person
+  quilzo booking block DATE FROM-TO|all-day [--why TEXT]   a time nobody can book; cancel its ID to open it again
   quilzo booking cancel ID [--erase] [--yes]   cancel for the site; --erase forgets who booked as well
+  quilzo booking missed ID [--undo]        nobody came, so nobody is asked how it was
+  quilzo booking paid ID                   its deposit came another way, so it is kept
+  quilzo booking returned ID               you gave its deposit back, where it was paid
   quilzo booking pause | resume            stop and start taking new bookings
   quilzo booking feed [--off]              a calendar address for your phone: times and services, never names
 
@@ -491,15 +527,15 @@ the assistant
                                           what it could not answer, grouped, when chatbot.gaps keeps it
   quilzo assistant embed [NAME]             embed the site's passages now, for chatbot.embeddings
   quilzo assistant list | remove NAME
-  quilzo inbox list | show ASSISTANT/ID     visitors who asked a chatbot for a person
-  quilzo inbox reply ASSISTANT/ID "text"    answer one, as yourself; inbox close ends it
+  quilzo inbox list | show WHICH            everybody waiting: form enquiries, and visitors who asked a chatbot for a person
+  quilzo inbox reply WHICH "text"           answer one, an enquiry by mail; inbox close ends it
   quilzo member list | show ID              the site's accounts (site.members turns them on)
   quilzo member disable | enable | remove ID [--yes]   stop one signing in, or erase it
   quilzo member roles ID [ROLE,ROLE]       what somebody is here, such as manager, for the rules of your apps
   quilzo member invite [--people N] [--note T] | invites | revoke-invite HASH   sign-up by invitation
   quilzo board list | add NAME --title T --moderation pre|post | remove NAME   where members may write
   quilzo board held | recent | approve ID | delete ID    moderate what they wrote
-  quilzo analytics [--days N]              views, visitors, referrers, conversions; no cookie
+  quilzo analytics [--days N]              views, visitors, where buyers came from, conversions; no cookie
   quilzo experiment add NAME --page P --variant b=PAGE --goal G   an A/B test, no script or cookie
   quilzo experiment start|stop|remove NAME
   quilzo experiment list                   every test, running or not
@@ -763,6 +799,7 @@ interface
                                             SIGHUP (systemctl reload); the rate limits
                                             and the fediverse still wait for one
   quilzo studio [--addr HOST:PORT]         record the screen into the library
+  quilzo studio --templates=DIR            the admin for one person at this computer, run by the Quilzo window
   quilzo audit [DIR]                       templates that disable escaping
   quilzo scan [--fail-on SEV]              XSS, injection and leaked secrets
   quilzo scan --rules                      what is checked, and why
@@ -811,6 +848,18 @@ log transparency
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
 
   quilzo mcp [--list]                      the agent interface, over stdio
+
+online (a web app you put online from the Quilzo window; a command only looks, or asks you there)
+  quilzo online [status]                   where it is, when this computer last looked, what is new, what waits for you
+  quilzo online look                       what would go online now, and what stops it (then it ends with 3)
+  quilzo online fetch                      bring the messages and bookings that wait there to this computer, now
+  quilzo online test                       send a message the way a visitor does, and see it arrive
+  quilzo online put [--why TEXT]           ask to put online what is published. Open Quilzo and press Yes
+  quilzo online back [N] [--why TEXT]      ask to go back: N as status lists them, 1 is the one before
+  quilzo online down [--why TEXT]          ask to take it off the internet
+  quilzo online auto on|off [--why TEXT]   ask that what you publish goes by itself, or waits for your press
+  quilzo online pause|resume [--why TEXT]  ask to take no bookings for now, or to take them again
+  quilzo online backup [--why TEXT]        ask for a copy of everything
   quilzo __sandbox --allow DIR -- CMD       run CMD confined to DIR. Not a
                                             command you type: this program
                                             re-executes itself as this to put
@@ -981,10 +1030,20 @@ func commandLine() {
 	if isHelpFlag(cmd) {
 		cmd = "--help"
 	}
-	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	// Before anything asks about the store, since this decides which one.
+	if !rootSaid && !isStore(root) && aboutAStore(cmd, cmdArgs) {
+		if theirs, ok := personsStore(); ok {
+			root = theirs
+		}
+	}
+	designBeside(root)
+	invoked.cmd, invoked.args, invoked.root, invoked.rootSaid = cmd, cmdArgs, root, rootSaid
 	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
-		if err := goToStart(rootSaid); err != nil {
+		err := noneYet(rootSaid, besideWindow(), root)
+		if err == nil {
+			err = goToStart(rootSaid)
+		}
+		if err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
@@ -1067,6 +1126,15 @@ func commandLine() {
 	// fails is said, and the commands go on with what is where.
 	if err := moveSiteState(root); err != nil {
 		fmt.Fprintf(os.Stderr, "%s%v%s\n", noteYellow, err, noteReset)
+	}
+
+	// What one person's studio needs to open, before the first of it is read.
+	if cmd == "studio" && forOneDesk(cmdArgs) {
+		writable(root)
+		if mended := mendSmall(root); len(mended) > 0 {
+			record(root, audit.Record{Action: "store.mended", Resource: "/", Outcome: audit.Success, Principal: "quilzo studio",
+				Kind: audit.KindService, Verified: true, Detail: map[string]string{"files": strings.Join(mended, " ")}})
+		}
 	}
 
 	// The network boundary, applied once for every command before any of them
@@ -1333,6 +1401,8 @@ func commandLine() {
 		err = cmdTypes(root, cmdArgs)
 	case "mcp":
 		err = cmdMCP(root, cmdArgs)
+	case "online":
+		err = cmdOnline(root, cmdArgs)
 	case "timestamp", "stamp":
 		err = cmdTimestamp(root, cmdArgs)
 	case "studio":
@@ -1365,6 +1435,14 @@ func commandLine() {
 		err = cmdPay(root, cmdArgs)
 	case "booking":
 		err = cmdBooking(root, cmdArgs)
+	case "letters":
+		err = cmdLetters(root, cmdArgs)
+	case "next":
+		err = cmdNext(root, cmdArgs)
+	case "go":
+		err = cmdGo(root, cmdArgs)
+	case "reviews":
+		err = cmdReviews(root, cmdArgs)
 	case "business":
 		err = cmdBusiness(root, cmdArgs)
 	case "mail":
@@ -1462,7 +1540,7 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = nearestSubcommand(err)
+		err = overInTheirWords(root, cmd, nearestSubcommand(err))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.
@@ -1518,6 +1596,9 @@ func needStore(root string) error {
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the store at %s cannot be looked into: %w", root, err)
+	}
+	if err := noneYet(invoked.rootSaid, besideWindow(), root); err != nil {
+		return err
 	}
 	return fmt.Errorf("%w at %s; quilzo --root %s init makes one", errNoStore, root, root)
 }
@@ -1595,6 +1676,10 @@ var storelessWhole = map[string]bool{
 // what the two lists above name.
 func runsWithoutAStore(cmd string, args []string) bool {
 	if helpOrVersion[cmd] || strings.HasPrefix(cmd, "__") {
+		return true
+	}
+	// The studio makes the store it is about, as start does (onedesk.go).
+	if cmd == "studio" && forOneDesk(args) {
 		return true
 	}
 	if primary, ok := helpAliases[cmd]; ok {
@@ -2988,7 +3073,7 @@ func writeRendered(out *os.File, html string) {
 }
 
 func cmdAudit(args []string) error {
-	dir := "templates"
+	dir := cmp.Or(templatesAt, "templates")
 	pos, err := positionals(args, 1)
 	if err != nil {
 		return err
@@ -3052,8 +3137,8 @@ func printA11y(reports []*a11y.Report) {
 			if f.Severity == a11y.Blocking {
 				colour = red
 			}
-			fmt.Printf("    %s%s%s  %s (%s)\n      %s\n",
-				colour, f.Severity, reset, onOneLine(f.Rule), onOneLine(f.Criterion),
+			fmt.Printf("    %s%s%s  %s: %s (%s)\n      %s\n",
+				colour, f.Severity, reset, onOneLine(f.Plain().Title), onOneLine(f.Rule), onOneLine(f.Criterion),
 				onOneLine(f.Detail))
 			if f.Excerpt != "" {
 				fmt.Printf("      %s%s%s\n", dim, onOneLine(f.Excerpt), reset)

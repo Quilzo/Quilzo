@@ -275,6 +275,30 @@ func CanReuse(page, block string, pages map[string]any) error {
 	return nil
 }
 
+// NewlyShown is the first block a page would show that it did not before and
+// that whoever writes it may not read, or "". What a block says is shown on
+// every page it is on, so putting one there is a way to read it. One that was
+// there already stays: the rest of the page can still be written.
+func NewlyShown(before, after any, mayRead func(page string) bool) string {
+	had := map[string]bool{}
+	if m, ok := before.(map[string]any); ok {
+		list, _ := m["sections"].([]any)
+		for _, e := range list {
+			if b, is := BlockRef(e); is {
+				had[b] = true
+			}
+		}
+	}
+	m, _ := after.(map[string]any)
+	list, _ := m["sections"].([]any)
+	for _, e := range list {
+		if b, is := BlockRef(e); is && !had[b] && !mayRead(b) {
+			return b
+		}
+	}
+	return ""
+}
+
 // Blocks are the names of the blocks among pages, sorted.
 func Blocks(pages map[string]any) []string {
 	var out []string
@@ -284,5 +308,37 @@ func Blocks(pages map[string]any) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// Part is where one of the parts drawn on a page is kept.
+type Part struct {
+	Page string
+	At   int
+	// On is its place in the page's own list: the reuse, for a part that comes
+	// from a block.
+	On int
+}
+
+// PartsOf says, for each part ExpandBlocks would leave on a page, which page it
+// is on and which one it is there: its own page, or the block it comes from.
+// Somebody who touches a word in a reused part is changing the block.
+func PartsOf(name string, body any, pages map[string]any) []Part {
+	m, _ := body.(map[string]any)
+	sections, _ := m["sections"].([]any)
+	out := make([]Part, 0, len(sections))
+	for i, s := range sections {
+		ref, reused := BlockRef(s)
+		if !reused || IsBlock(body) {
+			out = append(out, Part{name, i, i})
+			continue
+		}
+		inner, _ := blockSections(pages[ref])
+		for j, is := range inner {
+			if _, nested := BlockRef(is); !nested {
+				out = append(out, Part{ref, j, i})
+			}
+		}
+	}
 	return out
 }

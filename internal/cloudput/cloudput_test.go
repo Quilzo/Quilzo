@@ -28,6 +28,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/public"
 )
 
 const acct = "0123456789abcdef0123456789abcdef"
@@ -47,19 +49,22 @@ type world struct {
 	// drop is how many answers are lost on the way, of every three.
 	drop, calls int
 	refuse      map[string]string
-	// ran is the versions of each program, the one that runs last; broken is
-	// one that never answers.
-	ran    map[string][]string
+	// ran is the versions of each program that were put there, the last one
+	// last; busy is the one of them that answers, which goes on doing so until
+	// the next is to take over at once; broken is one that never answers.
+	ran  map[string][]string
+	busy map[string]string
+	// stale is how many times the one before is still said to be running, and
+	// stays has nothing but the last one put there taken.
+	stale int
+	stays bool
+	// site answers for the site's own page.
+	site   func(http.ResponseWriter)
 	broken string
 }
 
 // runs is the version of a program that answers now.
-func (w *world) runs(name string) string {
-	if all := w.ran[name]; len(all) > 0 {
-		return all[len(all)-1]
-	}
-	return ""
-}
+func (w *world) runs(name string) string { return w.busy[name] }
 
 func (w *world) RoundTrip(r *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
@@ -134,18 +139,31 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 					ID         string `json:"version_id"`
 					Percentage int
 				}
+				Update struct{ Mode string } `json:"code_update_strategy"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			if in.Strategy != "percentage" || len(in.Versions) != 1 || in.Versions[0].Percentage != 100 || !slices.Contains(w.ran[name], in.Versions[0].ID) {
 				no(400, 10001, "not a deployment")
 				return
 			}
+			if all := w.ran[name]; w.stays && in.Versions[0].ID != all[len(all)-1] {
+				no(400, 10021, "a class was added")
+				return
+			}
 			w.ran[name] = append(w.ran[name], in.Versions[0].ID)
+			if in.Update.Mode == "immediate" {
+				w.busy[name] = in.Versions[0].ID
+			}
 			say(200, nil)
 			return
 		}
 		var out []any
-		for _, id := range slices.Backward(w.ran[name]) {
+		all := w.ran[name]
+		if w.stale > 0 && len(all) > 1 {
+			w.stale--
+			all = all[:len(all)-1]
+		}
+		for _, id := range slices.Backward(all) {
 			out = append(out, map[string]any{"id": "d-" + id, "versions": []any{map[string]any{"version_id": id, "percentage": 100}}})
 		}
 		say(200, map[string]any{"deployments": out})
@@ -187,9 +205,12 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 		}
 		w.made[name] = meta
 		if w.ran == nil {
-			w.ran = map[string][]string{}
+			w.ran, w.busy = map[string][]string{}, map[string]string{}
 		}
 		w.ran[name] = append(w.ran[name], fmt.Sprintf("%s-%d", name, len(w.ran[name])+1))
+		if w.busy[name] == "" {
+			w.busy[name] = w.ran[name][0]
+		}
 		w.order = append(w.order, name)
 		say(200, nil)
 	case at == "/zones":
@@ -233,6 +254,9 @@ func (w *world) office(rec http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/" {
+		if w.site != nil {
+			w.site(rec)
+		}
 		return
 	}
 	if r.URL.Path == "/signin" {
@@ -435,12 +459,27 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.order, w.calls = nil, 0
+	ran := maps.Clone(w.busy)
+	// Cloudflare may go on naming the one before for a moment.
+	patience = 12 * time.Second
+	was := c.Client.Transport
+	c.Client.Transport = after(func(r *http.Request) {
+		if r.Method == http.MethodPut {
+			w.stale = 1
+		}
+	}, was)
 	link, err := c.Renew(t.Context(), ask, at)
+	c.Client.Transport = was
 	if err != nil || link != "" {
 		t.Fatalf("%q, %v", link, err)
 	}
-	if !slices.Equal(w.order, []string{"shop-office", "shop"}) {
+	if !slices.Equal(w.order, []string{"shop", "shop-office"}) {
 		t.Errorf("put there in the order %v", w.order)
+	}
+	for _, name := range w.order {
+		if w.runs(name) == ran[name] {
+			t.Errorf("%s still runs %s of %v", name, ran[name], w.ran[name])
+		}
 	}
 	if w.given("shop-office", "BEGIN")+w.given("shop-office", "MOVE") != "" {
 		t.Error("a secret was set anew that nobody asked for")
@@ -484,12 +523,68 @@ func TestAReleaseThatDoesNotWorkIsTakenBack(t *testing.T) {
 		}
 		// One that cannot be put back is said to be so.
 		w.broken = fmt.Sprintf("%s-%d", broken, len(w.ran[broken])+1)
-		w.refuse = map[string]string{"POST /accounts/" + acct + "/workers/scripts/shop/deployments": "a class was added"}
+		w.stays = true
 		if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "could not be put back") {
 			t.Errorf("%s broke for good: %v", broken, err)
 		}
 	}
 }
+
+// A site that has published nothing says so with a 503, and is updated like any
+// other. The same number from a part whose program is not there is no answer.
+func TestASiteThatIsNotOpenYetIsUpdated(t *testing.T) {
+	quickly(t)
+	w, c := newWorld(t)
+	ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
+	at, _, err := c.PutOnline(t.Context(), ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.site = func(rec http.ResponseWriter) {
+		rec.Header().Set(public.NotOpen, public.NotOpenYet)
+		http.Error(rec, "Not open yet", 503)
+	}
+	if _, err := c.Renew(t.Context(), ask, at); err != nil {
+		t.Errorf("%v", err)
+	}
+	w.site = func(rec http.ResponseWriter) { http.Error(rec, "This is not answering just now", 503) }
+	if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "the site answered 503") {
+		t.Errorf("a site without its program passed for one that works: %v", err)
+	}
+}
+
+// What stops between the two parts goes back to what ran, and an office that was
+// not replaced is not started anew for it.
+func TestAReleaseThatStopsHalfwayIsTakenBack(t *testing.T) {
+	quickly(t)
+	w, c := newWorld(t)
+	ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
+	at, _, err := c.PutOnline(t.Context(), ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, office := w.runs("shop"), slices.Clone(w.ran["shop-office"])
+	w.refuse["PUT /accounts/"+acct+"/workers/scripts/shop-office"] = "too much"
+	if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "too much") || !strings.Contains(err.Error(), "the one before it runs again") {
+		t.Errorf("it said %v", err)
+	}
+	if w.runs("shop") != site || !slices.Equal(w.ran["shop-office"], office) {
+		t.Errorf("the site runs %s, not %s, and the office was put %v, not %v", w.runs("shop"), site, w.ran["shop-office"], office)
+	}
+}
+
+// after is a transport that tells f of each request once it is answered.
+func after(f func(*http.Request), t http.RoundTripper) http.RoundTripper {
+	return tripper(func(r *http.Request) (*http.Response, error) {
+		resp, err := t.RoundTrip(r)
+		f(r)
+		return resp, err
+	})
+}
+
+type tripper func(*http.Request) (*http.Response, error)
+
+func (t tripper) RoundTrip(r *http.Request) (*http.Response, error) { return t(r) }
 
 // quickly has what waits for the internet wait for hardly anything.
 func quickly(t *testing.T) {
@@ -514,7 +609,7 @@ func TestAnAccountWithoutAnAddressIsGivenOne(t *testing.T) {
 func TestWhatCloudflareRefusesIsSaidPlainly(t *testing.T) {
 	w, c := newWorld(t)
 	w.token = "another"
-	if _, err := c.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "does not accept this token") || strings.Contains(err.Error(), "good") {
+	if _, err := c.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "does not accept this key") || strings.Contains(err.Error(), "good") {
 		t.Errorf("it said %v", err)
 	}
 	for _, bad := range []string{"", "two words", "é", strings.Repeat("a", 600), "a\r\nX: y"} {
@@ -528,6 +623,23 @@ func TestWhatCloudflareRefusesIsSaidPlainly(t *testing.T) {
 	}
 	if u, err := url.Parse(TokenLink); err != nil || !json.Valid([]byte(u.Query().Get("permissionGroupKeys"))) {
 		t.Errorf("the link is not one: %v", err)
+	}
+}
+
+// As the real Cloudflare answers, tried on 1 January 2027: a key that ended is
+// told 403 as well, and so is one that may not do a thing.
+func TestAnEndedKeyIsNotOneThatMayNot(t *testing.T) {
+	for _, c := range []struct {
+		status, code int
+		ended        bool
+	}{{403, 9109, true}, {401, 10000, true}, {400, 6003, true}, {401, 1000, true}, {403, 0, false}, {403, 10000, false}, {404, 10007, false}, {500, 0, false}} {
+		if p := (&Problem{Status: c.status, Code: c.code}); p.KeyEnded() != c.ended {
+			t.Errorf("%d with code %d: ended %v", c.status, c.code, p.KeyEnded())
+		}
+	}
+	p := &Problem{Status: 403, Said: "No access to the specified resource.", At: "PUT " + asked("/accounts/0123456789abcdef0123456789abcdef/workers/scripts/my-shop?x=y")}
+	if p.Exactly() != "PUT /workers/scripts/my-shop: 403, code 0. No access to the specified resource." {
+		t.Error(p.Exactly())
 	}
 }
 

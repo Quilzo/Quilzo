@@ -59,6 +59,31 @@ build-all:
 		echo "  $$os/$$arch  $$(du -h bin/quilzo-$$os-$$arch$$ext | cut -f1)"; \
 	done
 
+# What somebody downloads: for each kind of processor a zip with the window
+# (Quilzo.exe) and the studio it opens beside it. The window carries the
+# SHA-256 of the studio and opens no other, so the studio is made first, and
+# is signed first where anybody signs it.
+WINDOWS ?= amd64 arm64
+windows: windows-studio windows-zip
+
+windows-studio:
+	$(GO) run ./scripts/desktop resource $(VERSION)
+	@for arch in $(WINDOWS); do \
+		mkdir -p bin/windows-$$arch; \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch $(GO) build $(SMALL) -ldflags="$(FLAGS)" \
+			-o bin/windows-$$arch/quilzo-studio.exe ./cmd/quilzo || exit 1; \
+	done
+
+windows-zip:
+	@for arch in $(WINDOWS); do \
+		sum=$$(sha256sum bin/windows-$$arch/quilzo-studio.exe | cut -c1-64); \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch $(GO) build $(SMALL) \
+			-ldflags="-s -w -H windowsgui -X main.version=$(VERSION) -X main.studioSum=$$sum" \
+			-o bin/windows-$$arch/Quilzo.exe ./cmd/quilzo-pc || exit 1; \
+		$(GO) run ./scripts/desktop zip bin/windows-$$arch bin/quilzo-windows-$$arch.zip || exit 1; \
+		ls -l bin/windows-$$arch bin/quilzo-windows-$$arch.zip; \
+	done
+
 # The GNU Coding Standards ask for these targets by name, and the reason is
 # packaging: a distribution's build recipe runs `make && make check && make
 # install DESTDIR=...` and does not read this file first. Missing one means a
@@ -127,5 +152,5 @@ release: test sbom build-all
 clean:
 	rm -rf bin
 
-.PHONY: all fmt test check cloud build build-all image sbom release \
+.PHONY: all fmt test check cloud build build-all windows windows-studio windows-zip image sbom release \
 	install uninstall dist clean distclean

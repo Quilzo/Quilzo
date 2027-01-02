@@ -40,6 +40,9 @@ const StartCookie = "quilzo_start"
 
 // startPath is where a sign-in lands.
 func startPath(r *http.Request) string {
+	if atDesk(r) {
+		return deskBuild.Path
+	}
 	if c, err := r.Cookie(StartCookie); err == nil && c.Value == "pages" {
 		return "/"
 	}
@@ -100,6 +103,11 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			text = one
 		}
 		lines = append(lines, todayLine{N: n, Text: text, Href: href, Warn: warn})
+	}
+	if visible["bookings"] {
+		today, tomorrow := s.bookedSoon(now)
+		add(today, "Booking still to come today", "Bookings still to come today", "/bookings", false)
+		add(tomorrow, "Booking tomorrow", "Bookings tomorrow", "/bookings", false)
 	}
 	if visible["review"] {
 		add(s.unpublishedFor(p), "Page changed in the draft and not published", "Pages changed in the draft and not published", "/review", false)
@@ -172,15 +180,14 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(n, "Decider answer to re-check", "Decider answers to re-check", "/decisions", false)
 		}
 	}
-	if visible["inbox"] && s.Inbox != nil && s.Inbox.List != nil {
-		if all, err := s.Inbox.List(); err == nil {
+	// Money somebody is owed.
+	if visible["bookings"] && s.Bookings != nil && s.Bookings.Unsettled != nil {
+		if list, err := s.Bookings.Unsettled(); err == nil {
 			n := 0
-			for _, c := range all {
-				if c.Waiting() {
-					n++
-				}
+			for _, b := range list {
+				n += b.When.ToGiveBack()
 			}
-			add(n, "Visitor waiting for a reply", "Visitors waiting for a reply", "/inbox", false)
+			add(n, "Deposit to give back", "Deposits to give back", "/bookings", true)
 		}
 	}
 	// The person's own connected accounts that stop working within the
@@ -256,13 +263,24 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// People who wait for an answer stand with what waits for a decision. They
+	// were a figure further down, counted without those who wrote through a
+	// form, under a heading that said nothing was waiting.
+	people, facts := 0, lines
+	if visible["inbox"] {
+		if people = s.peopleWaiting(p, now); people > 0 {
+			facts = append([]todayLine{{N: people, Text: plural2(people, "Person waiting for a reply", "People waiting for a reply"), Href: "/inbox"}}, lines...)
+		}
+	}
+
 	s.render(w, r, "today.html", map[string]any{
 		"Glance":  s.glance(p, visible, now),
+		"Next":    s.nextFor(p),
 		"Message": r.URL.Query().Get("m"),
 		"CanAsk":  s.askAllowed(p), "Answer": answer, "Views": views, "CanKeep": canKeep,
 		"Title": "Today", "Nav": "today", "Principal": p,
-		"Waiting": waiting, "WaitingTotal": total, "MoreWaiting": total - len(waiting),
-		"Brief": s.briefFor(p, briefFacts(all, lines, now), now, r.Header.Get(liveHeader) == ""),
+		"Waiting": waiting, "WaitingTotal": total + people, "People": people, "MoreWaiting": total - len(waiting),
+		"Brief": s.briefFor(p, briefFacts(all, facts, now), now, r.Header.Get(liveHeader) == ""),
 		"Lines": lines, "StartsHere": startPath(r) == "/today",
 		// Starting on Pages is offered only to somebody who may open it. It
 		// was offered to everybody, so an approver could choose to start on
@@ -271,6 +289,60 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		"OpensPages": visible["pages"],
 		"Date":       now.Format("Monday 2 January"),
 	})
+}
+
+// peopleWaiting is how many wait for a reply in the Inbox: those who wrote
+// through a form, and visitors who asked a chatbot for a person.
+func (s *Server) peopleWaiting(p principal, now time.Time) int {
+	if s.Inbox == nil {
+		return 0
+	}
+	wrote, _, _ := s.enquiryRows(p, now)
+	n := len(wrote)
+	if s.Inbox.List != nil {
+		all, _ := s.Inbox.List()
+		for _, c := range all {
+			if c.Waiting() {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// bookedSoon is how many bookings are still to come today, and how many
+// tomorrow, by the clock the bookings are on.
+func (s *Server) bookedSoon(now time.Time) (today, tomorrow int) {
+	if s.Bookings == nil || s.Bookings.List == nil || s.Bookings.Setup == nil {
+		return 0, 0
+	}
+	loc := time.UTC
+	if setup, err := s.Bookings.Setup(); err == nil && setup != nil {
+		if l, err := setup.Location(); err == nil {
+			loc = l
+		}
+	} else if s.Bookings.Clock != nil {
+		loc = s.Bookings.Clock()
+	}
+	list, err := s.Bookings.List(0, 2)
+	if err != nil {
+		return 0, 0
+	}
+	day := now.In(loc)
+	next := time.Date(day.Year(), day.Month(), day.Day()+1, 12, 0, 0, 0, loc)
+	for _, b := range list {
+		// Nor one that waits for its deposit: it may never be a booking.
+		if !b.When.Live() || b.When.Blocked || b.When.Held() || !b.When.End().After(now) {
+			continue
+		}
+		switch b.When.Start.In(loc).Format(time.DateOnly) {
+		case next.Format(time.DateOnly):
+			tomorrow++
+		case day.Format(time.DateOnly):
+			today++
+		}
+	}
+	return today, tomorrow
 }
 
 // unpublishedFor counts the pages changed in the draft and not yet live
@@ -433,6 +505,9 @@ func (s *Server) glance(p principal, visible map[string]bool, now time.Time) tod
 
 // startLabel names startPath's screen, for a link that goes there.
 func startLabel(r *http.Request) string {
+	if atDesk(r) {
+		return deskBuild.Label
+	}
 	if startPath(r) == "/" {
 		return "Pages"
 	}

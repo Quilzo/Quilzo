@@ -188,7 +188,7 @@ func sampleAsItWas(st Template) map[string]any {
 	var kept []any
 	for _, s := range st.Sample["sections"].([]any) {
 		sec := s.(map[string]any)
-		if sec["component"] == nil && sec["app_data"] == nil && sec["business"] == nil {
+		if sec["component"] == nil && sec["app_data"] == nil && sec["business"] == nil && sec["reviews"] == nil {
 			kept = append(kept, s)
 		}
 	}
@@ -199,7 +199,7 @@ func sampleAsItWas(st Template) map[string]any {
 // descriptionBefore is the sections sample's description as it was, which
 // counted the kinds of section and was out of date by four when the
 // component section made it five; and the component section is new to the
-// sample, as the app_data and business sections are after it. Each is put back before its
+// sample, as the app_data, business and reviews sections are after it. Each is put back before its
 // hash is compared.
 const descriptionBefore = "One layout, twenty-four kinds of section, arranged by the content rather than the markup."
 
@@ -210,6 +210,8 @@ const (
 		`{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}`
 	whenBefore = `{% if t.date %}<time datetime="{{ t.date }}">{{ t.date | date }}</time>{% end %}`
 )
+
+const stubLeads, stubLed = `href="/contact"`, `href="/start"`
 
 func asTheyWere(t *testing.T, name, src string) string {
 	t.Helper()
@@ -260,9 +262,24 @@ func TestExistingPagesRenderAsTheyDid(t *testing.T) {
 			t.Fatal(err)
 		}
 		body[section.Field].([]any)[0].(map[string]any)[section.IDField] = "s1"
-		out, err := tmpl.Render(layout, map[string]any{"page": decorated(body), "site": siteContext()})
+		// But for the page's title as its main heading, which it had none of
+		// (render's TestAPageWithoutAnOpeningOpensWithItsTitle).
+		page := decorated(body)
+		if page["head_title"] != "A page" {
+			t.Errorf("a page of only %s has no main heading", k.Name)
+		}
+		delete(page, "head_title")
+		out, err := tmpl.Render(layout, map[string]any{"page": page, "site": siteContext()})
 		if err != nil {
 			t.Fatal(err)
+		}
+		// What a new one says is not what anybody has published: its button leads
+		// to a page most sites have, where it led to one hardly any has.
+		if k.Name == "cta" || k.Name == "pricing" {
+			if !strings.Contains(out, stubLeads) {
+				t.Errorf("the button of a new %s does not lead to the page to reach somebody", k.Name)
+			}
+			out = strings.ReplaceAll(out, stubLeads, stubLed)
 		}
 		got["stub "+k.Name] = sum(out)
 	}
@@ -508,8 +525,8 @@ var readableNow, readableBefore = []string{
 
 // The components are what they were, with the opt-in rules after them and
 // the centred eyebrow, the page transitions, the meter, the rules that drew
-// words below their ratio, the shared gap and the centred buttons as the
-// changes.
+// words below their ratio, the shared gap, the centred buttons and what shut a
+// reader out (forReaders) as the changes.
 func TestTheComponentsOnlyGrew(t *testing.T) {
 	c := Components()
 	added := Backdrops()
@@ -517,6 +534,12 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		t.Fatal("the opt-in rules are not appended after the components")
 	}
 	before := strings.TrimSuffix(c, added)
+	for _, r := range forReaders {
+		if strings.Count(before, r[0]) != 1 {
+			t.Fatalf("%q is not where this test expects it", r[0])
+		}
+		before = strings.Replace(before, r[0], r[1], 1)
+	}
 	for name, now := range map[string]string{"the centred eyebrow's rule": centredEyebrow,
 		"the page transition": transitionsNow, "the meter's note": meterNote, "the meter's fill": meterFillNow,
 		"the shared gap": bandPaddingNow, "the centred buttons": centredActions,
@@ -528,6 +551,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 	before = strings.Replace(before, centredActions, "", 1)
 	before = strings.Replace(before, accountBeside, "", 1)
 	before = strings.Replace(before, ".timeline time, .timeline .when {", ".timeline time {", 1)
+	before = strings.Replace(before, ".slots legend { padding: 0; font-weight", ".slots legend { font-weight", 1)
 	before = strings.Replace(before, centredEyebrow, "", 1)
 	before = strings.Replace(before, bandPaddingNow, bandPaddingBefore, 1)
 	before = strings.Replace(before, transitionsNow, transitionsBefore, 1)
@@ -541,15 +565,16 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		before = strings.Replace(before, now, readableBefore[i], 1)
 	}
 	if got := sum(before); got != componentsBefore {
-		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons, the account link's row and a date in words: %s", got)
+		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons, the account link's row, a date in words and the heading over the free times: %s", got)
 	}
 }
 
 // Every rule the opt-in sheet adds selects a class only a page that asked
-// for a backdrop, a card picture, a component or a business's details carries,
+// for a backdrop, a card picture, a component, a business's details or its
+// reviews carries,
 // so no other page is restyled.
 func TestTheOptInRulesTouchOnlyWhatOptsIn(t *testing.T) {
-	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours)\b`)
+	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer)\b`)
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(Backdrops(), "")
 	for _, sel := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(css, -1) {
 		head := strings.TrimSpace(sel[1])

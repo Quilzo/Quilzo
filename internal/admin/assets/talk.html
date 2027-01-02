@@ -8,10 +8,10 @@
         <p><label for="t-title">Name</label>
           <input id="t-title" name="title" maxlength="80" value="{{.Title}}"></p>
         <p class="check"><input id="t-first" type="checkbox" name="show_first" value="1"{{if .Talk.ShowFirst}} checked{{end}}>
-          <label for="t-first">Show me each change before it goes into the draft</label></p>
+          <label for="t-first">Show me each change before it {{if alone}}is made{{else}}goes into the draft{{end}}</label></p>
         <p class="actions"><button type="submit" class="btn tonal" name="do" value="settings">Save</button>
           <button type="submit" class="btn-text danger" name="do" value="delete">Delete this conversation</button></p>
-        <p class="hint">Deleting it leaves the draft as it is.</p>
+        <p class="hint">Deleting it leaves {{if alone}}your web app{{else}}the draft{{end}} as it is.</p>
       </form>
       <p><a href="/assist">All conversations</a></p>
     </details>
@@ -37,14 +37,17 @@
     <div class="talk-send">
       <label for="t-mode" class="visually-hidden">What to do with it</label>
       <select id="t-mode" name="mode">
-        <option value="change">Change the site</option>
+        <option value="change">Change {{if alone}}it{{else}}the site{{end}}</option>
         <option value="plan">Plan it first</option>
         <option value="discuss">Only talk</option>
       </select>
       <button type="submit" data-send>Send</button>
     </div>
     {{template "showdesign" .}}
-    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
+    {{if alone}}{{with .Model}}<p class="hint">What you write goes to {{.}}, with the pages of your web app.</p>{{end}}
+    <p class="hint"><a href="https://github.com/Quilzo/Quilzo/issues/new" target="_blank" rel="noopener noreferrer">Report something bad{{template "newtab"}}</a> that the assistant wrote.
+      Everybody can read a report, so write nothing private in it.</p>
+    {{else if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>
   <form method="post" action="/assist/{{.Talk.ID}}" data-stop{{if not .Busy}} hidden{{end}}>
@@ -55,11 +58,11 @@
 
 <section class="talk-site" aria-labelledby="site-h">
   <div class="talk-bar">
-    <h2 id="site-h" class="visually-hidden">The draft</h2>
+    <h2 id="site-h" class="visually-hidden">{{if alone}}Your web app{{else}}The draft{{end}}</h2>
     <form method="get" action="/assist/{{.Talk.ID}}" class="inline">
       <label for="t-page">Page</label>
       <select id="t-page" name="page" data-page-pick>
-        {{$page := .Page}}{{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{.}}</option>{{end}}
+        {{$page := .Page}}{{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
       </select>
       <noscript><button type="submit" class="btn tonal">Show</button></noscript>
     </form>
@@ -69,13 +72,13 @@
       <button type="button" class="btn-text" data-width="full" aria-pressed="true">Full</button>
     </div>
     <button type="button" class="btn tonal" data-point aria-pressed="false" hidden>Point at it</button>
-    {{if .PublishNow}}<form method="post" action="/publish" class="inline">
+    {{if and alone .MayPublish}}<a class="btn" href="/review">Publish</a>{{else if .PublishNow}}<form method="post" action="/publish" class="inline">
       <input type="hidden" name="back" value="{{.Here}}">
       <button type="submit">Publish</button>
     </form>{{else if .MayPublish}}<a class="btn" href="/review">Review and publish</a>{{end}}
   </div>
   <div class="talk-frame" data-frame>
-    {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="The draft of {{.Page}}"></iframe>
+    {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="{{if alone}}{{pageSaid .Page}}{{else}}The draft of {{.Page}}{{end}}"></iframe>
     {{else}}<div class="emptystate"><p>Your site shows here as soon as it has a page.</p></div>{{end}}
   </div>
 </section>

@@ -26,7 +26,7 @@ import (
 // iconSymbol is which Material Symbol stands for which screen, for whoever
 // adds a screen and needs to fetch its icon.
 var iconSymbol = map[string]string{
-	"today": "today", "pages": "description", "records": "database", "types": "category",
+	"today": "today", "change": "edit", "pages": "description", "records": "database", "types": "category",
 	"structure": "account_tree", "listings": "view_list", "forms": "assignment", "bookings": "calendar_month",
 	"newsletter": "mail", "mail": "mail",
 	"media": "photo_library", "design": "palette", "sections": "dashboard_customize", "scripts": "code",
@@ -39,8 +39,8 @@ var iconSymbol = map[string]string{
 	"shield": "security", "signins": "login", "agents": "robot_2",
 	"people": "person", "members": "group", "boards": "forum", "provisioning": "sync", "sso": "badge", "access": "key", "passkeys": "passkey", "apps": "apps", "memory": "psychology",
 	"integrations": "extension", "models": "memory", "settings": "settings",
-	"found": "storefront",
-	"find":  "search", "start": "rocket_launch", "playground": "api",
+	"found": "storefront", "letters": "handshake", "links": "campaign", "reviews": "star",
+	"find": "search", "start": "rocket_launch", "playground": "api",
 	"profile": "account_circle", "accounts": "cloud",
 }
 

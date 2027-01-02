@@ -304,14 +304,12 @@ func TestALimitOfZeroIsRefusedRatherThanReadAsTheDefault(t *testing.T) {
 	}
 }
 
-// Sending agent traces off this network, running third-party code and
-// driving a Chromium nothing checked each give something up, and each was
-// taken from one administrator with nobody asked why, while
-// siem.stream.allow_remote, telemetry.allow_remote's neighbour, asked.
+// Running third-party code and driving a Chromium nothing checked each give
+// something up, and each was taken from one administrator with nobody asked
+// why.
 // Turned on they are weaker, saying what is given up; put back they are not.
-func TestRemoteTelemetryExtensionsAndAnUncheckedBrowserAreWeaker(t *testing.T) {
+func TestExtensionsAndAnUncheckedBrowserAreWeaker(t *testing.T) {
 	for _, tc := range []struct{ key, weaker, back, risk string }{
-		{"telemetry.allow_remote", "true", "false", "leave this network"},
 		{"ext.enabled", "true", "false", "third-party code"},
 		{"browser.path", "/opt/chromium/chrome", "", "/opt/chromium/chrome, which nothing checks"},
 	} {

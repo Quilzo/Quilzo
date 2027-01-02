@@ -10,7 +10,9 @@
 {{with .LiveAt}}<meta name="quilzo-live" content="{{.}}">{{end}}
 {{with .IdleSeconds}}<meta name="quilzo-idle" content="{{.}}">{{end}}
 {{if .IdleSeconds}}<meta name="quilzo-who" content="{{.Principal.Name}}">{{end}}
-<title>{{.Title}} — {{.Brand}}</title>
+{{/* What just happened comes first: it is what a screen reader says first,
+     and it needs no script. */}}
+<title>{{if .Error}}Problem: {{firstwords .Error}} — {{else if .Message}}{{firstwords .Message}} — {{end}}{{.Title}} — {{.Brand}}</title>
 <link rel="stylesheet" href="/style.css">
 {{if .BrandStyle}}<link rel="stylesheet" href="/brand.css">{{end}}
 {{/*
@@ -22,7 +24,7 @@
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">{{end}}
 <meta name="theme-color" content="#f8fafd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)">
-{{if .Nonce}}<script src="/admin.js" nonce="{{.Nonce}}" defer></script>{{end}}
+{{if .Nonce}}<script src="/admin.js" nonce="{{.Nonce}}" defer></script>{{with .Script}}<script src="{{.}}" nonce="{{$.Nonce}}" defer></script>{{end}}{{end}}
 </head>
 <body{{if .SidebarHidden}} class="nav-hidden"{{end}}>
 <a class="skip" href="#main">Skip to main content</a>
@@ -83,7 +85,7 @@
         {{icon "search"}}
       </a>
       {{template "themetoggle" .}}
-      {{with .Principal}}
+      {{with .Principal}}{{if not alone}}
       {{/*
         The account, as a round button with an initial, as every Google app
         and Chrome itself show it. It replaced a sentence in the bar — "Signed
@@ -102,7 +104,7 @@
         <a href="/profile">{{icon "account_circle"}}Your profile</a>
         <a href="/signout">{{icon "logout"}}Sign out</a>
       </div>
-      {{end}}
+      {{end}}{{end}}
     </div>
   </div>
 </header>
@@ -211,7 +213,13 @@
 */}}
 {{/* The logotype: the mark is the Q of the name, so the word is not
      spelled with two of them. Read out as the whole word. */}}
-{{define "lockup"}}<span class="lockup" role="img" aria-label="Quilzo"><svg class="mark lockup-q" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path class="mark-loop" d="{{.MarkLoop}}"/><path class="mark-tail" d="{{.MarkTail}}"/></svg><span aria-hidden="true">uilzo</span></span>{{end}}
+{{/* The word Quilzo, drawn, and not set in a typeface: one family of strokes
+     with the Q of the mark. The point is the end of the Q's tail and the dot
+     of the i, and it is what tells of things (style.css, "movement"). Where
+     somebody arrives, "lockup-hello", the word is drawn as they look. */}}
+{{define "lockup"}}<svg class="word" viewBox="0 0 75 24" role="img" aria-label="Quilzo" focusable="false">{{template "wordparts"}}</svg>{{end}}
+{{define "lockup-hello"}}<svg class="word hello" viewBox="0 0 75 24" role="img" aria-label="Quilzo" focusable="false">{{template "wordparts"}}</svg>{{end}}
+{{define "wordparts"}}<g class="s"><path class="q" pathLength="1" d="{{markline "loop"}}"/><path class="t" pathLength="1" d="{{markline "tail"}}"/></g><g class="s s2"><path class="u" pathLength="1" d="M24.6 8.65V14.25A4.1 4.1 0 0 0 32.8 14.25V8.65"/></g><g class="s s3"><path class="i" pathLength="1" d="M38.4 8.65V18.05"/></g><g class="s s4"><path class="l" pathLength="1" d="M44 2.4V18.05"/></g><g class="s s5"><path class="z" pathLength="1" d="M49.2 8.65H57.2L49.2 18.05H57.4"/></g><g class="s s6"><path class="o" pathLength="1" d="M66.85 8.65A4.85 4.85 0 1 1 66.84 8.65Z"/></g><g class="d"><g class="dx"><g class="dy"><circle class="r" cx="38.4" cy="3.7" r="2.1"/><circle cx="38.4" cy="3.7" r="2.1"/></g></g></g>{{end}}
 {{/* What every link that opens a new tab ends with: the mark somebody
      sees and the words a screen reader says. Used inside the link, so the
      words are part of its name (TestEveryNewTabSaysSo). */}}
@@ -386,9 +394,10 @@
   handle on this window and no address of the screen it was opened from.
 */}}
 <footer class="shell">
-  <p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help with this screen{{template "newtab"}}</a>
+  {{if alone}}<p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help{{template "newtab"}}</a></p>
+  {{else}}<p><a href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">Help with this screen{{template "newtab"}}</a>
     — the same link, in the same place, on every page.
-    <span class="nobreak"><a href="{{.DocsBase}}" target="_blank" rel="noopener noreferrer">All documentation{{template "newtab"}}</a>.</span></p>
+    <span class="nobreak"><a href="{{.DocsBase}}" target="_blank" rel="noopener noreferrer">All documentation{{template "newtab"}}</a>.</span></p>{{end}}
 </footer>
 </body>
 </html>
@@ -406,7 +415,7 @@
         <select id="f-{{.Key}}" name="{{.Key}}"{{if .Required}} required{{end}}
                 {{if .Help}}aria-describedby="h-{{.Key}}"{{end}}{{if .Invalid}} aria-invalid="true"{{end}}>
           {{if not .Required}}<option value="">— not set —</option>{{end}}
-          {{$sel := .Selected}}{{range .Choices}}<option value="{{.}}"{{if index $sel .}} selected{{end}}>{{.}}</option>{{end}}
+          {{$sel := .Selected}}{{range .Choices}}<option value="{{.}}"{{if index $sel .}} selected{{end}}>{{spaced .}}</option>{{end}}
         </select>
       {{else if .Long}}
         {{/*

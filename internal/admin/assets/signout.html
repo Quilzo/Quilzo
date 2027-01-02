@@ -23,7 +23,7 @@
 <body class="signin-page">
 <main id="main" class="signin">
   <section class="signin-panel">
-    <p class="brand">{{template "lockup" .}}</p>
+    <p class="brand">{{template "lockup-hello" .}}</p>
     <h1>Sign out?</h1>
     <p class="lead">{{with .Who}}Signed in as <strong>{{.}}</strong>. {{end}}Signing out ends this session, and nothing it started will continue.</p>
     {{with .IdP}}<p>Your session at {{.}} is its own, and goes on unless you sign out there as well.</p>{{end}}

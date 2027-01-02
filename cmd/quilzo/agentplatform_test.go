@@ -36,7 +36,40 @@ var notForAgents = map[string]string{
 	"site_report":    "an administrator's report",
 	"verify_store":   "an administrator's report",
 	"export_site":    "the whole site at once; a run reads it page by page",
+	"online_status":  "for whoever the web app is of, and an assistant they ask; a job ends at a draft or a proposal",
+	"online_look":    "as online_status",
+	"online_ask":     "as online_status, and nobody would know that it was a job that asked",
+	"answers_count":  "as online_status; a job reads what people sent through form_answers",
 	"site_import":    "reaches another site, which a run does through the browser or the web it declares",
+}
+
+// byAPerson are operations seen outside at once that the assistant does when the
+// person it is talking with says so, and no job ever (Caller.aJob).
+var byAPerson = map[string]bool{"review_answer": true, "letters_set": true, "link_add": true, "business_set": true}
+
+// A job started by hand acts as whoever started it, and is a job all the same.
+func TestNoJobDoesWhatAPersonDecides(t *testing.T) {
+	root, _ := siteStore(t)
+	setSite(t, root)
+	liveWith(t, root, map[string]any{"book": map[string]any{"title": "Book", "description": "Book a time."}})
+	for op := range byAPerson {
+		m := agent.Manifest{Name: "helper", Kind: agent.KindTask, Purpose: "help", Capabilities: []string{op}, Autonomy: agent.AutonomyDraft,
+			Budget: agent.Budget{Steps: 5, Tools: 1, Duration: agent.Duration(time.Minute)}}
+		args := map[string]map[string]any{"review_answer": {"id": "0123456789ab", "words": "Thank you."}, "letters_set": {"turn": "off"},
+			"link_add": {"title": "Van", "to": "/book"}, "business_set": {"phone": "+44 113 496 0000"}}[op]
+		call := func(who *Caller) error {
+			_, err := platformCall(root, storeAt(t, root), who, agent.NewSession(m, nil), "dana")(t.Context(), op, true, args)
+			return err
+		}
+		if err := call(asAdmin("dana")); err == nil || !strings.Contains(err.Error(), "job") {
+			t.Errorf("%s by a job: %v", op, err)
+		}
+		talking := asAdmin("dana")
+		talking.talk = true
+		if err := call(talking); err != nil && strings.Contains(err.Error(), "job") {
+			t.Errorf("%s for the person it talks with: %v", op, err)
+		}
+	}
 }
 
 // Every operation of the agent interface is one a run performs, itself or
@@ -68,7 +101,7 @@ func TestEveryOperationIsAnAgentsOrSaysWhyNot(t *testing.T) {
 		default:
 			t.Errorf("%s is neither performed for an agent nor said not to be", op.Name)
 		}
-		if bridged && op.Publishes {
+		if bridged && op.Publishes && !byAPerson[op.Name] {
 			t.Errorf("%s publishes, and a run publishes only by proposing", op.Name)
 		}
 		if w, ok := agentexec.Bridged[op.Name]; ok && w != op.Writes {

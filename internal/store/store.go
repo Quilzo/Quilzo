@@ -705,11 +705,16 @@ func (s *Store) appendRefLog(name, previous string, moves []string) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) && previous != "" && reID.MatchString(previous) {
 		lines = previous + " 0\n"
 	}
+	if b, err := atomicfile.Read(path); err == nil && len(b) > 0 && b[len(b)-1] != '\n' {
+		// A power cut left the last line without its end. What is added goes
+		// on a line of its own, or this move would be unreadable too.
+		lines = "\n"
+	}
 	now := time.Now().Unix()
 	for _, oid := range moves {
 		lines += fmt.Sprintf("%s %d\n", oid, now)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	f, err := atomicfile.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
@@ -785,7 +790,22 @@ func (s *Store) readRef(name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("where %s points could not be read, so nothing was changed: %w", name, err)
 	}
-	return strings.TrimSpace(string(body)), nil
+	at := strings.TrimSpace(string(body))
+	if reID.MatchString(at) {
+		return at, nil
+	}
+	// A disk that lost its power can leave the file with nothing in it, or
+	// with zeros. Taken for a store with no pages, the next save began an
+	// empty web app over everything there was. Where it pointed last is on
+	// the record of its moves.
+	if log, err := s.RefLog(name); err == nil {
+		for i := len(log) - 1; i >= 0; i-- {
+			if s.Has(log[i].Commit) {
+				return log[i].Commit, nil
+			}
+		}
+	}
+	return at, nil
 }
 
 // History walks back along first parents.

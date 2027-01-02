@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +21,12 @@ import (
 
 // Analytics is the site's traffic, counted without a script or a cookie.
 type Analytics struct {
+	// Read is the days, without the addresses that lead somewhere by now and
+	// the searches that find something: nobody can do anything about those.
 	Read func(days int) ([]analytics.Day, error)
+	// Buyers is where buyers came from in those days, with the owner's own
+	// links by name, and one sentence of it when there is enough to say one.
+	Buyers func(days []analytics.Day) ([]analytics.SourceRow, string)
 	// Redirect adds a redirect from an address nobody found to a page, as
 	// quilzo redirect add does. Nil offers none.
 	Redirect func(r seo.Redirect, by string) error
@@ -88,15 +95,19 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActEditDraft, "/") {
 		return
 	}
+	days := 30
+	if n, err := strconv.Atoi(r.URL.Query().Get("days")); err == nil && slices.Contains(visitSpans, n) {
+		days = n
+	}
+	if s.Desk != nil {
+		s.visitors(w, r, p, days)
+		return
+	}
 	data := map[string]any{"Nav": "analytics", "Title": "Analytics", "Principal": p}
 	if s.Analytics == nil || s.Analytics.Read == nil {
 		data["Unavailable"] = "This build was started without analytics."
 		s.render(w, r, "analytics.html", data)
 		return
-	}
-	days := 30
-	if n, err := strconv.Atoi(r.URL.Query().Get("days")); err == nil && (n == 7 || n == 30 || n == 90) {
-		days = n
 	}
 	list, err := s.Analytics.Read(days)
 	if err != nil {
@@ -105,20 +116,7 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := analytics.Summarise(list)
-	peak := 1
-	for _, d := range list {
-		if d.Views > peak {
-			peak = d.Views
-		}
-	}
-	const width, height = 600.0, 140.0
-	step := width / float64(len(list))
-	var bars []bar
-	for i, d := range list {
-		h := float64(d.Views) / float64(peak) * (height - 4)
-		bars = append(bars, bar{X: float64(i)*step + 1, Y: height - h, H: h,
-			W: step - 2, Label: d.Date, Views: d.Views})
-	}
+	bars, peak := barsOf(list, "", "")
 	if len(sum.Pages) > 15 {
 		sum.Pages = sum.Pages[:15]
 	}
@@ -127,22 +125,17 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	}
 	conv := ""
 	if sum.Visitors > 0 {
-		total := 0
-		for _, g := range sum.Goals {
-			total += g.Count
-		}
-		conv = fmt.Sprintf("%.1f%%", float64(total)/float64(sum.Visitors)*100)
+		conv = fmt.Sprintf("%.1f%%", float64(sum.Did)/float64(sum.Visitors)*100)
 	}
 	data["S"], data["Bars"], data["Days"], data["Peak"] = sum, bars, days, peak
 	data["Conversion"] = conv
+	if s.Analytics.Buyers != nil {
+		data["Buyers"], data["BuyersSay"] = s.Analytics.Buyers(list)
+	}
+	data["Enough"] = analytics.Enough
 	// What people looked for and did not find, and the page each most
 	// likely meant: offered as a redirect for a person to confirm.
-	var live []string
-	if pages, perr := site.PagesAt(s.Store, site.RefLive); perr == nil {
-		for name := range site.Visible(pages, time.Now()) {
-			live = append(live, name)
-		}
-	}
+	live := s.livePages()
 	var missing []missingRow
 	for i, m := range sum.Missing {
 		if i == 20 {
@@ -151,6 +144,10 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		row := missingRow{Ranked: m}
 		if m.Name != analytics.Other {
 			row.Suggest, _ = seo.Suggest(m.Name, live)
+			// Asked for before the page was there, and nothing to send on.
+			if from, err := seo.Path(m.Name); err == nil && from == "/"+row.Suggest {
+				continue
+			}
 		}
 		missing = append(missing, row)
 	}
@@ -162,4 +159,16 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 	data["CanRedirect"] = s.Analytics.Redirect != nil && s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["Message"], data["Error"] = r.URL.Query().Get("m"), r.URL.Query().Get("e")
 	s.render(w, r, "analytics.html", data)
+}
+
+// livePages are the pages a visitor can read now, by name.
+func (s *Server) livePages() []string {
+	var live []string
+	if pages, err := site.PagesAt(s.Store, site.RefLive); err == nil {
+		for name := range site.Visible(pages, time.Now()) {
+			live = append(live, name)
+		}
+	}
+	sort.Strings(live)
+	return live
 }

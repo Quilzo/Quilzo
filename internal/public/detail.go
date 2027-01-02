@@ -4,6 +4,7 @@
 package public
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,10 +18,12 @@ import (
 
 	"github.com/quilzo/quilzo/internal/etag"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/spend"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"github.com/quilzo/quilzo/internal/ucp"
 )
 
 // A page for one record, so a product has a URL.
@@ -125,6 +128,8 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 
 	args := firstOf(r.URL.Query())
 	theirs := st.ownTabs(w, r)
+	// A form that was not taken, to be shown again on this page.
+	again, onIt := formBack(r), false
 	draw := func() (string, string, error) {
 		row, err := st.findRecord(d, key, args)
 		if err != nil {
@@ -134,13 +139,17 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		if err != nil {
 			return "", "", err
 		}
-		html = st.native(r, html, r.URL.Path, theirs)
+		if again != nil {
+			html, onIt = again.into(html)
+		}
+		html = st.native(r, saysPage(html, path), r.URL.Path, theirs)
+		html = st.annotateTools(InItsWords(html))
 		return html, st.drawnTag(html, stamps), nil
 	}
 	h := w.Header()
 	// Whoever asks in the same second is given the same drawing, unless
 	// something on it is drawn for one visitor, as page decides it.
-	shared := r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == ""
+	shared := r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == "" && again == nil
 	control := "no-cache"
 	switch {
 	case len(appOn(body)) > 0 && st.memberDataOn(), len(bookingsOnPage(body)) > 0 && st.bookingsOn():
@@ -163,6 +172,10 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		html, tag, err = st.drawings.get(r.URL.Path+"\x00"+from, draw)
 	} else {
 		html, tag, err = draw()
+	}
+	if again != nil && (err != nil || !onIt) {
+		st.formAlone(w, r, again)
+		return true
 	}
 	if err == errNoRecord {
 		// The record's Markdown copy, when KEY.md is not a record's own key:
@@ -190,14 +203,21 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		return true
 	}
 	st.languageOf(base, base, nil).announce(h)
+	if again != nil {
+		control = "no-store"
+	} else {
+		h.Set("ETag", tag)
+	}
 	h.Set("Cache-Control", control)
-	h.Set("ETag", tag)
 	if control != "no-store" && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(html)))
+	if again != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
 	_, _ = io.WriteString(w, html)
 	return true
 }
@@ -276,7 +296,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 	out = st.languageOf(name, name, nil).in(out)
 	// The structured data, injected like the rest of the head so it cannot be
 	// missing from the one template nobody checked.
-	ld := productLD(row, st.Name)
+	ld := productLD(st.WithPages(d.Listing, []listing.Row{row})[0], st.Name, st.BaseURL)
 	if event {
 		// An event, not a product: a record with a name read through the
 		// events listing is somewhere to be, not something to buy.
@@ -314,7 +334,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 // empty. A JSON-LD block asserting an empty brand is a claim that this shop
 // has no brand, and structured data is read by machines that do not apply
 // charity to blank strings.
-func productLD(row listing.Row, siteName string) string {
+func productLD(row listing.Row, siteName, base string) string {
 	str := func(k string) string { v, _ := row[k].(string); return v }
 
 	name := str("name")
@@ -338,8 +358,23 @@ func productLD(row listing.Row, siteName string) string {
 			doc[key] = v
 		}
 	}
-	if siteName != "" {
-		doc["brand"] = map[string]any{"@type": "Brand", "name": siteName}
+	// Whose make it is, when the record says; the shop's own otherwise.
+	if brand := cmp.Or(strings.TrimSpace(str("brand")), siteName); brand != "" {
+		doc["brand"] = map[string]any{"@type": "Brand", "name": brand}
+	}
+	// Its picture and its address, read as every list of products reads them.
+	// A shopping result is a picture and a price: without the first there is
+	// none, and no product page here had said which picture was its own.
+	if p, bad := ucp.FromRow(row, base); bad == "" {
+		if len(p.Media) > 0 {
+			doc["image"] = p.Media[0].URL
+		}
+		if p.URL != "" {
+			doc["url"] = p.URL
+		}
+	}
+	if g := prodlist.GTIN(str("gtin")); prodlist.ValidGTIN(g) {
+		doc["gtin"] = g
 	}
 
 	// The offer. Price is the number, not the written-out string: a consumer

@@ -4,15 +4,24 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/ical"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Configuration in the admin.
@@ -131,6 +140,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var card *answersCard
+	if s.Desk != nil {
+		c := s.answersFor(p, "settings", freshNow{none: true})
+		card = &c
+	}
 	s.render(w, r, "settings.html", map[string]any{
 		"Title": "All settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
@@ -141,6 +155,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		// What the configured accent does, beside it: whether it is the
 		// links' and buttons' colour, in which scheme, and why not.
 		"BrandAccent": Brand{Colour: cfg.Raw("admin.brand.colour")}.AccentNote(),
+		"Few":         deskFew(cfg.Raw),
+		// What one person decides about what people send (answers.go).
+		"Card": card, "To": "settings", "Reach": s.reached(), "CanLet": s.Answers != nil && s.Answers.Let != nil,
 	})
 }
 
@@ -156,6 +173,29 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimSpace(r.FormValue("key"))
 	value := strings.TrimSpace(r.FormValue("value"))
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	if s.Desk != nil && !slices.ContainsFunc(deskSettings, func(d deskSetting) bool { return d.Key == key }) {
+		s.settingsProblem(w, r, "That is not one of the settings here.")
+		return
+	}
+
+	if s.Desk != nil {
+		// On one line, as a page prints it. With no name at all every page
+		// was headed "quilzo site", and the screen said that it was saved.
+		value = strings.Join(strings.Fields(plaintext.Clean(value)), " ")
+		if key == "site.name" && (value == "" || len([]rune(value)) > feature.MaxSiteName) {
+			s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters. People see it at the top of every page.", feature.MaxSiteName))
+			return
+		}
+	}
+
+	if s.Desk != nil && key == "site.timezone" {
+		// A city as people write it. They were told to choose from a list,
+		// and there was none.
+		if value = ical.ClockOf(value); value == "" {
+			s.settingsProblem(w, r, "No clock is called that. Write a large city near you, such as Kathmandu or London, or choose one from the list.")
+			return
+		}
+	}
 
 	cfg, err := s.Settings.Load()
 	if err != nil {
@@ -163,6 +203,11 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := cfg.Raw(key)
+	if was, sent := r.Form["was"]; s.Desk != nil && sent && before != was[0] && before != value {
+		// Two windows are open, and this one still had the old words.
+		s.settingsProblem(w, r, fmt.Sprintf("This was changed in another window in the meantime, to “%s”. What you wrote here is not saved: “%s”. If you want yours, write it once more and press Save.", before, value))
+		return
+	}
 	// Weaker than the default, or fewer approvers than now, waits for a
 	// second administrator; going back to the default can be the second.
 	if st, ok := config.Lookup(key); ok {
@@ -201,6 +246,10 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 				" — supply a reason to make this change")
 			return
 		}
+		if s.Desk != nil {
+			s.settingsProblem(w, r, strings.TrimPrefix(err.Error(), key+": "))
+			return
+		}
 		s.settingsProblem(w, r, err.Error())
 		return
 	}
@@ -228,8 +277,76 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
-	s.settingsBack(w, r, key+" is now "+cfg.Shown(key))
+	saved := "Saved."
+	if s.Desk != nil && key == "site.name" {
+		saved += s.stillCalled(before, cfg.Raw(key))
+	}
+	if s.Desk != nil && s.pagesNow().Site != "" {
+		// No publishing comes of it, and only publishing sends by itself.
+		saved += " People online see it once you send the changes, under Put it online."
+	}
+	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), saved))
 }
+
+// stillCalled says on which pages the name from before stands written. It is
+// in their words, which are the person's own and may mean it, so they are not
+// changed for them: but a web app that was renamed still said the old name in
+// large letters on its first page, and nobody told its owner.
+func (s *Server) stillCalled(before, now string) string {
+	if before == "" || strings.Contains(strings.ToLower(now), strings.ToLower(before)) {
+		return ""
+	}
+	pages, err := pagesAtOrNone(s, cmp.Or(s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)))
+	if err != nil {
+		return ""
+	}
+	var on []string
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		if saysName(pages[name], before) {
+			on = append(on, "“"+s.called(name)+"”")
+		}
+	}
+	switch {
+	case len(on) == 0:
+		return ""
+	case len(on) > 4:
+		on = append(on[:3], fmt.Sprintf("%d more", len(on)-3))
+	}
+	return fmt.Sprintf(" The name from before, “%s”, still stands in the words of %s. Change it there under Change it by hand.", before, listed(on))
+}
+
+// saysName is whether a name stands in the words of a page, by itself and not
+// as a piece of a longer word. Not every language has a space after a name:
+// Nepali writes "in Momo Ghar" as one word with it.
+func saysName(v any, name string) bool {
+	switch v := v.(type) {
+	case string:
+		for rest := v; ; {
+			i := strings.Index(rest, name)
+			if i < 0 {
+				return false
+			}
+			before, _ := utf8.DecodeLastRuneInString(rest[:i])
+			after, _ := utf8.DecodeRuneInString(rest[i+len(name):])
+			if !spaced(before) && !spaced(after) {
+				return true
+			}
+			rest = rest[i+len(name):]
+		}
+	case []any:
+		return slices.ContainsFunc(v, func(e any) bool { return saysName(e, name) })
+	case map[string]any:
+		for _, e := range v {
+			if saysName(e, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// spaced is a letter of a language that puts a space between its words.
+func spaced(r rune) bool { return unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic) }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {
 	http.Redirect(w, r, "/settings?m="+urlQueryEscape(msg), http.StatusSeeOther)
@@ -427,8 +544,6 @@ func settingGroupLabel(key string) string {
 		return "Shopping agents"
 	case "share":
 		return "Share target"
-	case "telemetry":
-		return "Telemetry"
 	case "media":
 		return "Media"
 	case "ext":

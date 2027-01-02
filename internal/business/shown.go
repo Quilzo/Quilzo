@@ -98,6 +98,34 @@ func (d Details) called(site string) string {
 	return site
 }
 
+// Where is how a customer comes to it, in a line or two for a letter, and ""
+// where there is nothing to say.
+func (d Details) Where() string {
+	switch d.Reach {
+	case Visit:
+		return strings.Join(d.lines(), ", ")
+	case Come:
+		return "We come to you."
+	}
+	return ""
+}
+
+// MapName is what somebody calls the place its listing is on.
+func (d Details) MapName() string {
+	u, err := url.Parse(d.Map)
+	if err != nil || d.Map == "" {
+		return ""
+	}
+	h := strings.ToLower(u.Hostname())
+	for part, name := range map[string]string{"google.": "Google", "g.page": "Google", "goo.gl": "Google", "bing.com": "Bing", "apple.com": "Apple Maps",
+		"yelp.": "Yelp", "tripadvisor.": "Tripadvisor", "openstreetmap.org": "OpenStreetMap"} {
+		if strings.Contains("."+h, "."+part) {
+			return name
+		}
+	}
+	return strings.TrimPrefix(h, "www.")
+}
+
 // lines is the address as it goes on a letter. One of somebody who goes to
 // their customers is the town alone.
 func (d Details) lines() []string {
@@ -189,6 +217,15 @@ func (d Details) said(h string) string {
 		out = append(out, a+" to "+b)
 	}
 	return strings.Join(out, ", ")
+}
+
+// Clock is a time of day as a door in that country says it.
+func Clock(t time.Time, country string) string {
+	s := t.Format("15:04")
+	if slices.Contains(twelve, country) {
+		return pm(s)
+	}
+	return s
 }
 
 func pm(s string) string {

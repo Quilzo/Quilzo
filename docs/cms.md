@@ -1,14 +1,27 @@
-# The Quilzo manual
+# The engine's reference
 
-Quilzo is a web app builder: one AI agent builds your web app, then does its
-daily work, within limits it can't talk its way past. This manual says how to
-use all of it.
+[Quilzo](../README.md) is a program for Windows, for one person on their own
+computer. If that is what you use, read [the guide](manual.md): it is short, and
+this is not.
 
-If you have never made a website, read [Start here](#start-here) and then only
-the part you need. The second half is a reference: you look things up in it, you
-do not read it through.
+This is the reference of the **engine** under it, for people who build on it or
+change it. The engine is the command `quilzo`. It keeps what is made, runs the
+screens where it is made, checks it and turns it into finished pages. It is older
+than the program and can do much more: several people with roles, sign-in for
+visitors, a public site that answers, jobs, agents and evidence for an assessor.
+The program shows the few parts that one person needs, and all of it is still here,
+tested and described.
 
-- [Start here](#start-here): run it, make something, publish it
+Two things follow, and are said once here:
+
+- **A server of your own is not the normal way any more.** This reference says how
+  to run the admin and the site as services, with a proxy, a container or on
+  Cloudflare. The engine can do that and the program does not offer it. No container
+  is published. The normal way online is [finished pages and a letterbox](#put-it-online).
+- **"Your site", "the admin" and "your team" are the engine's own words** for what it
+  runs. In the program there is one person and no sign-in.
+
+- [Start here](#start-here): build it, run it, make something, publish it
 - [Make a website and an app](#make-a-website-and-an-app): the conversation,
   pages, design, forms, bookings, a shop, a newsletter, phones
 - [An app people sign in to](#an-app-people-sign-in-to): accounts, what people
@@ -16,8 +29,8 @@ do not read it through.
 - [Bring things in, and take them out](#bring-things-in-and-take-them-out)
 - [Scripts your people write](#scripts-your-people-write)
 - [Jobs and agents](#jobs-and-agents): work that is done without you
-- [Put it online](#put-it-online): your own Cloudflare account, and a copy of
-  everything to keep
+- [Put it online](#put-it-online): finished pages and a letterbox in your own
+  Cloudflare account, and a copy of everything to keep
 - [Connections and models](#connections-and-models): the services and the model
   you use
 - [Work together and publish](#work-together-and-publish): drafts, reviews,
@@ -25,40 +38,32 @@ do not read it through.
 - [Signing in](#signing-in): who may do what
 - [Security and evidence](#security-and-evidence): the log, the shield, proofs
 - [The security programme](#the-security-programme): risks, controls, approvals
-- [Run it](#run-it): install it, put it on the internet, keep it running
+- [Run it](#run-it): build it, and run it as a service, which is not the normal way
 - [Every feature, and where it is](#every-feature-and-where-it-is): one table
 - [For developers](#for-developers): the interfaces, and how it is built
 
-Every screen of the admin has a Help link that opens the page about it in the
-[illustrated guide](https://quilzo.github.io). On the command line,
 `quilzo help` lists every command and `quilzo COMMAND --help` explains one.
 
 ## Start here
 
-Paste one line. On Windows, in Terminal or PowerShell:
-
-```powershell
-irm https://quilzo.io/install.ps1 | iex
-```
-
-On a Mac or Linux, in a terminal:
+You need Go 1.27 or later, on Windows, Linux or macOS. Build the engine:
 
 ```bash
-curl -fsSL https://quilzo.io/install.sh | sh
+git clone https://github.com/quilzo/quilzo
+cd quilzo
+go build -o quilzo ./cmd/quilzo
 ```
 
-It gets the program, checks it, puts it with your other programs and opens it.
-[INSTALL](../INSTALL) says what goes where, how to take it away, and how to take
-the file from the [latest release](https://github.com/Quilzo/Quilzo/releases/latest)
-yourself. From then on, open Quilzo as you open any program, or run:
+Put it where your shell finds it, and run:
 
 ```bash
 quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
-Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in. A passkey
-is how your phone or computer proves it is you, with a fingerprint, a face or a
-PIN. There is no password to remember.
+Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in.
+A passkey is how your phone or computer proves it is you, with a fingerprint, a face or a
+PIN. There is no password to remember. (The program for Windows needs neither: its window is
+the only way in.)
 
 Two addresses are then yours, on this computer only:
 
@@ -66,9 +71,14 @@ Two addresses are then yours, on this computer only:
 - `http://localhost:8081` is the **site**, what visitors will see. It says it is
   not open yet until you publish something.
 
+A browser hands your sign-in at `localhost` to every program opened at that name
+on this computer, whatever its port. So while you are signed in, do not open a
+program there that you do not trust, or keep Quilzo in a browser profile of its
+own.
+
 Your work is kept in a folder called `Quilzo` in your home folder, unless there
 is one where you run it or `--root` says where. Run `quilzo start` again
-whenever you want Quilzo running: it makes nothing twice. `--addr` and
+whenever you want it running: it makes nothing twice. `--addr` and
 `--site-addr` move the two addresses, and `--name` says who the first
 administrator is.
 
@@ -82,7 +92,8 @@ administrator is.
    makes sourdough, with opening hours and a way to order a cake." Press
    **Start**.
 4. The page beside the conversation shows what was made. Say what to change, or
-   press **Point at it** and click the thing you mean.
+   press **Point at it** and click the thing you mean. To write the words
+   yourself, open **Change a page** and press them.
 5. A blank such as `[[your address]]` is something only you know. Tell the
    assistant, or use Fill in on the Make screen. A page with a blank in it does
    not publish.
@@ -98,10 +109,10 @@ You see only the screens you may use.
 
 | Place | What is in it |
 |---|---|
-| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
-| **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
+| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Change a page, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
+| **Data** | Records, Types; Forms, Bookings, Letters, Reviews, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
-| **Activity** | Today, Approvals; Analytics, Get found, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
+| **Activity** | Today, Approvals; Analytics, Get found, Links, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
 | **Settings** | All settings, Mail; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
 
 Programme and Register have screens of their own beside them, for a team that
@@ -141,8 +152,8 @@ From `init --admin` on, the command line asks who is running it.
 
 ### What it runs on
 
-Linux, macOS and Windows, on amd64 and arm64, and as a container. It is one
-file with nothing to install beside it.
+The engine builds and runs on Linux, macOS and Windows, on amd64 and arm64. It is one
+file with nothing to install beside it. The program with the window is for Windows only.
 
 What a job runs on the machine itself needs Linux: a program of its own, its
 browser, the commands of its workspace and its desktop. They run in a box made of
@@ -150,29 +161,6 @@ Linux's namespaces, Landlock and seccomp, and are refused where there is none.
 Everything else runs on all three. On Windows a file is private by the folder it
 is in, so keep the store in your own profile's folder, such as
 `C:\Users\you\quilzo`.
-
-With your computer switched off, it runs on [your own Cloudflare
-account](#put-it-online).
-
-### How it compares
-
-Read on each one's own pages on 27 December 2026. They change, so follow the link
-before you decide.
-
-| | What they say | With Quilzo |
-|---|---|---|
-| **WordPress** | 11,334 new weaknesses were found around it in 2025, and 91% were in plugins ([Patchstack](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/)) | Forms, bookings, a shop, a newsletter, chatbots and accounts are parts of one program. No plugin to choose, update or be let down by |
-| | The second step at sign-in comes from a plugin ([handbook](https://developer.wordpress.org/advanced-administration/security/mfa/)) | Passkeys from the first minute, and no password anywhere |
-| **EmDash,** from Cloudflare | A theme is an Astro project, in TypeScript ([Cloudflare](https://blog.cloudflare.com/emdash-wordpress/)) | Say how it should look, show a picture of it, or pick a look. Nobody writes code unless they want to |
-| | Agents work on it from outside, by skills, a command line and MCP ([README](https://github.com/emdash-cms/emdash)) | The assistant is inside, beside the page it is making. Agents from outside may come in too, under the same rules |
-| **Lovable** | $25 or $50 a month for 100 credits; SCIM and audit logs are in the Enterprise plan ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | Free and open source. You pay the model you choose, or run your own. SCIM and a signed log are included |
-| | "Lovable hosts the published app for you" ([publishing](https://docs.lovable.dev/features/publish)) | It is on your own Cloudflare account or your own computer, and the makers of Quilzo see none of it |
-| **Framer** | $10 or $30 a month; single sign-on and SCIM are in the Enterprise plan ([pricing](https://www.framer.com/pricing)) | Single sign-on by SAML or OpenID Connect, and SCIM, are included |
-| **Wix** | A site "needs to be hosted and operated on Wix's servers" ([support](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere)) | One file holds everything, with every version, and opens on any computer |
-
-The names are their owners' and are used only to say what is compared.
-[A site you already have](#bringing-a-site-you-already-have) comes in by its
-address.
 
 ### What Quilzo leaves out
 
@@ -184,6 +172,7 @@ address.
 - It is not certified. It is built to help with an assessment, and says what
   [evidence](#evidence-for-an-assessor) it can show.
 - It is young: there is no version 1.0 and no paid support, and one maintainer.
+- Earlier versions than 0.5.0 are no longer offered.
 
 ---
 
@@ -206,6 +195,12 @@ quilzo site fill                                   # what only you know
 quilzo site fill "your address=4 Mill Lane, Leeds"
 quilzo publish
 ```
+
+What a sentence asks for and a page cannot hold is named, not left out in
+silence: taking bookings, a deposit, things to buy, and the hours you are open.
+Each needs something only you know, so once the site is installed **Make** and
+**Fill in** have a button to the screen each is made on, until it is. Services
+you name in the sentence are on the pages by those names.
 
 The kind of site (business, product, restaurant, portfolio, community, event,
 or app: something people sign in to and work in)
@@ -518,6 +513,55 @@ really asked, so it costs what 34 requests in the conversation cost, charged to
 you and held to the same limits. Run it before you change to a cheaper model,
 and after.
 
+### Changing a page by pressing on it
+
+Open **Change a page**, under Build. It shows the page as visitors get it. Press
+what you want to change: a word, a picture, a button, a card, or a whole part.
+Its box opens beside the page, or under it on a telephone. No model is needed,
+and nothing is public until you press **Publish**.
+
+- **Words** can be typed on the page itself or in the box. Enter saves; in a
+  long box it begins a new line, and pressing anything else saves. A pause saves
+  too. Escape brings back what the box held when you came to it.
+- **Pictures** are chosen from your library, or brought in there and then. One
+  sentence says what is in it, for people who cannot see it. The small picture
+  of a card is chosen from about a hundred, which are found by everyday words,
+  such as "bank", "tea" or "a birthday".
+- **Parts, cards, lines and columns** move, are copied and are taken away, each
+  by a button: a card of a part, a line in a price, a column of a table with the
+  boxes under it. Parts and cards can be dragged as well: by the handle that
+  shows when the pointer is over a part, or by the row of the part in the list. A
+  line you empty goes.
+- **Where a button goes** is written as you would say it: `020 7946 0123`,
+  `hello@example.com`, `example.com`, or the name of a page. It says where that
+  leads, and what cannot be an address is not published: you are taken to it.
+- **Something new** is chosen from drawings of every kind of part, and arrives
+  with words in it to write over.
+- **Things only you know**, such as your telephone number, are asked for one at
+  a time, with the sentence each stands in. One answer goes everywhere on the
+  page it is wanted, and each can be left out: a sentence that lost its end is
+  shown then, to keep, to change or to take away. Other pages that still ask for
+  something are named, because the site is published as a whole.
+- **Undo** and **Put back** are always at the top, in the same place. Undo says
+  what it would take back, or on a telephone what it took back, and the page
+  shows where that was.
+  Undo knows your own last change to this page however long ago it was, and leaves
+  other people's alone.
+
+It is made for hands that shake and for people who see little or nothing.
+Everything that can be dragged can be pressed. One press does one thing: a second
+one in the same place straight after it is not counted, and one made while the
+page is being drawn waits its turn. The buttons keep their places, the
+keyboard reaches all of it, and **Show as a list** gives the whole page as labelled
+boxes and buttons in reading order, with no script. Whoever chooses the list is
+given the list next time.
+
+If the connection goes, what you typed waits in the page and is saved when it is
+back. If somebody else changed the page meanwhile, both changes are kept, and
+where you both changed the same words you see theirs and yours and choose which
+stays. A page you may look at and not change says so. What is kept somewhere else,
+such as the questions of a form, says where when you press it.
+
 ### Pages and sections
 
 A page is a list of sections, and a section is one of a set of kinds: a big
@@ -526,8 +570,8 @@ timeline, quotes, prices, questions and answers, a table, people, text, a
 notice, a form, a booking, a list of records and more. `quilzo section kinds`
 lists them all.
 
-Change them on the page's editor, on the Sections screen with buttons, or from
-the command line:
+Change them [by pressing on the page](#changing-a-page-by-pressing-on-it), on the
+page's editor, on the Sections screen with buttons, or from the command line:
 
 ```bash
 quilzo section add index pricing           # arrives with content that can be shown
@@ -551,7 +595,9 @@ quilzo section blocks                      # every block, and the pages that reu
 
 A block has no address, is in no search result and is never served on its own. A
 block for members only is never put on a public page. A block inside a block
-shows nothing, and one a page still uses cannot be deleted.
+shows nothing, and one a page still uses cannot be deleted. Somebody who may
+not read a block cannot put it on a page, by any screen, command, assistant or the
+API: it would show there.
 
 **Layouts.** A page is drawn by a layout, a file in the `templates` folder. There
 is one to begin with, and a page can name another (`"layout": "catalogue"`). A
@@ -572,6 +618,11 @@ no includes, so a layout cannot run anything, and drawing a page always ends.
 There is no `else`: for the common cases an object also has `unlinked`,
 `no_image` and `no_slug`, which are there when the link, picture or address is
 not.
+
+A layout you have not changed since a release of Quilzo gave it to you is drawn
+as the newest release has it, so what is mended in it reaches your site when you
+update. One you have changed is yours and is drawn as it is, as is every layout
+of a site with a stylesheet of its own (`site.css`).
 
 ### Records, types and listings
 
@@ -603,6 +654,8 @@ Add them on the Media screen or with `quilzo media`.
 - A file is taken by what its bytes are and not by its name.
 - A picture needs a description before a page with it publishes, for people who
   cannot see it. A video needs captions, or a description if it has no sound.
+  Captions are a file whose name ends in `.vtt`: add it on the video's card, or
+  with `quilzo media captions`.
 - A photograph is turned the right way up, and what the camera wrote into it
   (where, when, which phone) is taken out.
 - A crop is a new picture and leaves the original as it was. A focal point says
@@ -633,6 +686,13 @@ kept, and the program deletes them when that time is over.
   topic is Returns. Write `"when": {"field": "topic", "is": "Returns"}`, or
   choose *Asked only when* on the screen. The server decides, so an answer to a
   question that was not asked is not kept.
+- **An answer that is missing or wrong** brings the form back on the page it
+  was on, a product's own page too, with everything written still in it, and
+  says beside each box what to do. A file has to be chosen again, which no page
+  can do for somebody, and an answer marked sensitive is asked for again and
+  never shown. This works for a form pasted into a page as well.
+- A box says "(optional)" when it is, and a browser is told which boxes are a
+  name, an address or a telephone number, so that it can fill them in.
 - **Spam** is held off with a hidden field and a check of how fast the form was
   filled in. There is no puzzle to solve.
 - **Export** as a spreadsheet, with nothing in it that a spreadsheet would run.
@@ -647,8 +707,9 @@ older than they should be.
 
 ### Design
 
-The Design screen, or `quilzo theme`, sets how the site looks. You choose from a
-list of named settings: colours for light and dark, typefaces, sizes, spacing,
+The Design screen, or `quilzo theme`, sets how the site looks. It begins with
+**Your colour**: pick one, and every other colour is made to go with it and to be
+read easily. Below it are looks, layouts, typefaces, and a list of named settings: colours for light and dark, typefaces, sizes, spacing,
 corners, borders. The parts underneath, such as how a card is built or where the
 ring round a selected button goes, are the program's, because that is what keeps
 the site usable by everybody.
@@ -806,10 +867,68 @@ quilzo business set hours="Tue-Fri 7:00-15:30; Sat 8:00-13:00" phone="+44 113 49
 quilzo business check
 ```
 
+**What to do next.** Today has one suggestion a week, with its reason in your
+own figures: somebody who has waited two days for an answer, a page read ninety
+times with nothing to do at the end of it, a search nine people made and found
+nothing for. It is chosen by fixed rules and not by a model, it stays the same
+until Monday, and when nothing stands out it says so. **Not for us** leaves one
+out for three months and shows the next. On the machine:
+
+```sh
+quilzo next          # this week's
+quilzo next skip     # not for you, and the next one instead
+```
+
+**Where buyers came from.** Analytics says, for each kind of place, how many
+came and how many of them booked, wrote or went to pay: search, maps, an AI
+assistant, a social network, your newsletter, or nowhere that says so. Below
+ten buyers it draws no conclusion. There is no cookie: where somebody came from
+is held in memory for the day beside a number that is thrown away when it is
+over, and only the totals are kept. Where the engine itself runs at Cloudflare and the site sleeps between
+visitors, the day's memory is one file that the public side alone can read and
+no backup holds; the next day's first visitor clears it, or the site itself
+within a day. So somebody who looks today and books tomorrow counts for
+tomorrow's place, and one person who books twice and writes counts once.
+
+**A link for each thing you print.** On **Links**, give a poster, a card, a
+van or a partner a link of its own, such as `yours.example/go/window`, with its
+code to scan, as a picture or as a drawing a printer can make any size. It
+opens a page of your site and nothing else, and the page it opens can be
+changed after it is printed. You see how many came by each and what they did.
+The codes are there once the site is online: the address of your own computer
+opens for nobody else.
+
+```sh
+quilzo go add "Poster in the window" --to /book
+quilzo go code poster-in-the-window window.png
+quilzo go list
+```
+
+When somebody who came by a link or from a place that said so goes to pay, the
+order at Stripe carries that one word, and the latest orders on Payments show
+it.
+
+**Your products in shopping searches.** A shop with a catalogue and an `https`
+address has a list at `/products.xml` for Google, Microsoft, Meta and Pinterest,
+made from the live prices and stock each time it is read. A shop that delivers to
+the United States, Canada or Mexico, where ChatGPT's shopping takes products for
+now, has one for it as well, at `/products.jsonl`. Get found says how many products are in it,
+which are left out and what each lacks, such as a picture, and how to hand the
+address in. That is done once, with an account of your own, and a listing at
+Google is free. Say there what delivery and returns cost, as your own pages say
+it. Being listed is not a promise of being shown.
+
+Something another firm made has a number under its barcode. Put it in a field
+called `gtin` and its maker in one called `brand`, and shopping searches can set
+it beside the same thing from other shops. Something you make yourself needs
+neither. A listing passes on only the fields it names, so the one your catalogue
+is made from has to name these two as well; Get found says so when it does not.
+
 **What people looked for and did not find.** The Analytics screen lists
 addresses people asked for that are not there, with the page each most likely
-meant and a **Redirect it** button, and searches that found nothing. Analytics
-uses no cookies. The same from the command line:
+meant and a **Redirect it** button, and searches that found nothing. One leaves
+the list once a page is there or a search finds something. Analytics uses no
+cookies. The same from the command line:
 
 ```bash
 quilzo redirect list
@@ -822,10 +941,24 @@ A redirect that would make a loop is refused, and none is made without you.
 **A visitor's own assistant** can ask the site. `/ask?query=…` answers with the
 published pages that match, as data (NLWeb); `streaming=false` sends it as one
 document, and `mode=summarize` or `generate` adds the answer the site's question
-box gives, with its sources. The same is offered over MCP at `/mcp`, as one
-read-only tool called `ask`. It answers only from what any visitor may read. On a
+box gives, with its sources. The same is offered over MCP at `/mcp`, as a
+read-only tool called `ask`, with one for each of the things customers ask most
+that the site has: `business_details` for when you are open and where you are,
+`products` for what you sell, and `free_times` for when somebody can come. Each
+answers as your pages would at that minute and gives the page to book or buy on;
+none of them books, buys or gives the address of a checkout. They answer only
+from what any visitor may read. On a
 page, WebMCP marks the forms such an assistant may fill in: search, a question, a
 form, a booking.
+
+**In Claude and ChatGPT.** Anybody can add your site to their own Claude with
+the address `https://yours.example/mcp`, under Connectors. To have it found
+there by people who do not know the address, you hand it in: to Claude's
+directory with a paid plan, and to OpenAI, who check first who you are and take
+shops that sell things, not downloads or digital services. Get found has the
+steps, and a place for the word OpenAI gives you to show that the site is yours
+(`site.openai_proof`). Whether they take it, and when they name you, is theirs to
+say and nobody can promise it.
 
 **What automated readers may do.** You can say whether your pages may be used
 for search, for training a model and for summaries, each by itself, with
@@ -875,6 +1008,11 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Every sentence names the page it came from.** With no model, a chatbot
   quotes your pages. With one, each sentence it writes is checked against the
   page it cites and left out if the page does not say it.
+- **It answers the plain questions in a line:** where you are, how to reach you, whether you are
+  open now, on Saturday or on New Year's Day, and what a thing costs. The answers
+  are your details under [Get found](#being-found-by-customers), your services
+  and prices under Bookings, and your products' prices, where a page shows them.
+  This is in English; in another language it finds the page that says so.
 - **It keeps nothing visitors ask,** unless you turn on `chatbot.gaps`. Then the
   questions it could not answer are kept, with personal details masked, so
   somebody can write the page that answers them (`quilzo assistant gaps NAME`).
@@ -889,33 +1027,136 @@ quilzo assistant ask help "How long does delivery take?"   # try it, and see why
 - **Test it** with questions and the pages that should answer them:
   `quilzo assistant eval NAME CASES.jsonl`.
 
+### Answering people
+
+The **Inbox**, under People, is everybody waiting for you in one list: what came
+through your forms from somebody who gave an address, and visitors who asked a
+chatbot for a person. Whoever has waited longest is on top, because the customer
+who waits is the one who buys elsewhere.
+
+Open one, write, and press **Send**. An enquiry is answered by mail in the
+business's name, and what they write back goes to the address you gave under
+[Your business](#being-found-by-customers). The answer is kept beside what they
+sent, so nobody answers it twice, and it goes when theirs does. If you rang them
+instead, press **I answered another way**. When somebody else answers while you
+are writing, yours is not sent: you are shown theirs, with your words still in
+the box. Without
+[mail](#the-mail-your-site-sends) the button opens your own mail program.
+
+**Suggest an answer** writes one from your published pages, with a greeting and
+your name around it, for you to finish. Where your pages do not answer, it says
+so and leaves the middle to you: it never makes up a price or a date. What they
+sent is read by a model only if the form tells people that one reads it, which
+it does once a job is let read its answers. Otherwise the pages are searched
+here and nothing is sent anywhere. A job's own draft is in the box already.
+
+```bash
+quilzo inbox
+quilzo inbox show enquiry/contact/3f9a1c22...
+quilzo inbox reply enquiry/contact/3f9a1c22... "Yes, from ten on Saturday."
+quilzo inbox reply enquiry/contact/3f9a1c22... "And on Sunday." --again   # answered once already
+```
+
+An enquiry is in the list for 30 days and stays under Forms for as long as the
+form keeps it. No job and no assistant can send an answer: a person does.
+
 ### Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here
-that is a section, like any other:
+that is a section, like any other. Say the hours and the services on the
+**Bookings** screen: the first time, its week is the one you gave under **Get
+found**. Hours are read as people write them, `9-5` or `9:00-12:30,
+13:30-17:00`, and money too, `£10`; a service needs a title and the minutes it
+takes, and its short name is made from the title. If something cannot be kept,
+the form comes back with everything you typed and says beside each box what to
+change. Then **Put it on a page** asks which page, and puts the free times at
+its end for you to look at and publish. From the command line it is a file:
 
 ```bash
 quilzo booking example > bookings.json    # hours, closed dates, services
 quilzo booking setup bookings.json
+quilzo section add contact booking        # the free times, on a page
 ```
 
-and a `booking` section naming a service on any page. The free times are worked
+A booking section names a service: a new one takes the first the page has no
+times for yet, and another is chosen from a list. If a section names a service
+that is not there, people read on that page that no bookings are taken, so
+Review and `quilzo publish` say so before it goes out. The free times are worked
 out when the page is asked for: within the hours, in the site's own time zone
 and by the clock on the wall on the day the clocks change, not on a closed
 date, not sooner than the notice, and clear of every booking and the time left
-after it. They are radio buttons drawn as chips, so there is no script. A
+after it. A day that is different under **Get found**, a holiday or a short day
+before one, is the same day here, and is not written twice. The hours each week
+are kept apart, since some people work only by appointment on a day the shop is
+shut; both screens say when somebody can book while you are closed. Times follow one
+another from the end of the booking before, so a quarter of an hour at nine
+does not take the morning with it. They are radio buttons drawn as chips, so there is no script. A
 visitor books one and is shown it on the same page, from an address only they
-were given, with a calendar file to add and a button to cancel. The time is
+were given (with a deposit, on a page to pay it first), with a calendar file to add and a button to cancel. The time is
 checked again under a lock as it is booked, so two visitors cannot both get it.
+If it was just taken, or a box is not right, the page is shown again with what
+they typed and says what to change. A telephone number is whatever they write.
+On a page for members, whoever is signed in can book and nobody else.
 
 A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
 by the site to offer free times; and who booked, which the site writes once and
 never reads. Names, addresses and telephone numbers are read on the Bookings
 screen and in `quilzo booking list`, and forgotten a set number of days after
 the appointment. `quilzo booking feed` makes a calendar address for the owner's
-phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own, deposits and
-recurring appointments are not here.
+phone that shows times and services, never names. It is one calendar. **How
+many at once** (`at_once` in the file) says how many can be booked for the same
+time, for two groomers or three tables, whatever each is booked for; staff with
+calendars of their own and recurring appointments are not here.
+
+**Somebody rings, or you are away.** On Bookings, **Add a booking yourself**
+writes down who rang and takes the time on the site too. It asks for a name;
+an email address is only needed if they want the letters. It may be outside
+your hours, which is then said. **Block a time** keeps one that nobody can
+book, with a reason only you see, and says how many bookings were in it before.
+**Open this time again** takes it off. For several days, write them under Get
+found, so that the site says you are closed.
+
+```bash
+quilzo booking add haircut 2026-12-22 14:00 --name "Mrs Hill" --phone "01234 567890"
+quilzo booking block 2026-12-23 13:00-14:30 --why dentist
+quilzo booking block 2026-12-24 all-day
+```
+
+**A deposit.** Fewer people forget an appointment they have paid something
+towards. Give a service a deposit under **How the site takes bookings**, say in
+one line when it comes back, and [turn payments on](#taking-payments). From then
+on the page says what the deposit is and when it comes back before anybody
+books. Somebody who picks a time has it held for half an hour while they pay on
+Stripe's own page, which is told the booking's number and nothing else about
+them.
+
+- Paid, the time is theirs, and only then are you told of the booking and are
+  they written to. It shows within a few minutes of paying.
+- Not paid, the time is free again. Quilzo asks Stripe first, and holds on while
+  Stripe does not answer: not knowing is not the same as not paid. Bookings says
+  so while it lasts.
+- Paid by a bank that takes its time, the hold goes on for up to three days, and
+  never into the last day before the appointment.
+- Paid late, it is theirs all the same if the time is still free. If somebody
+  else has it by then, or you or they had called it off, the deposit goes back.
+  It is looked for up to two weeks after.
+- Paid twice, both screens say how many payments go back. If you had written
+  down that it was paid another way, Bookings asks whether that is the same
+  money before anything goes back.
+- Quilzo never moves money. A deposit you owe is on Today and on Bookings,
+  however long ago the appointment was, until you give it back at Stripe and
+  press **I have given it back**.
+- With payments off, nobody is asked for a deposit, bookings are taken without
+  one, and the screen says so.
+
+In the file, `"deposit": 1500` on a service is 15.00 in the setup's `currency`,
+and `deposit_terms` is the line about when it comes back. `quilzo booking paid
+ID` keeps a time whose deposit came another way, and `quilzo booking returned
+ID` writes down that you gave one back.
+
+**Somebody did not come.** Press **Did not come** beside a booking that is over,
+or run `quilzo booking missed ID`, and they are not asked how it was. Once they
+have said, what they said stays.
 
 A feature package can carry the setup as a `bookings` block beside its booking
 page, which is how an agent proposes a site that takes bookings: its card says
@@ -1005,6 +1246,96 @@ An agent reads the posts through the listing (`run_listing`), writes one as
 a record, and proposes a blog for a site that has none with a package
 carrying a `blog` block.
 
+### Writing to customers
+
+**Letters**, under Data, are what a customer gets by themselves after they book
+or buy: that it is booked, a reminder the morning before, that it was called
+off, that it is paid, and thanks with a way to say how it was, the morning after
+a visit or a week after buying.
+The reminder is the one that fills empty chairs.
+
+They are off until somebody who may publish turns them on, and they need
+[mail](#the-mail-your-site-sends) and the site's own `https` address. Read each one on the screen,
+send yourself all five, change any of the words, or leave one out. `{when}`,
+`{what}`, `{where}` and the others there stand for the booking's own. The
+greeting, the dates and the buttons are in English for now; your own words can
+be in any language.
+
+- Nobody is written to about anything booked or bought before you turned them
+  on, except about a visit still to come: the reminder, that it is called off,
+  and thanks after it.
+- One address is told of at most three bookings it makes in a day, and reminded
+  of three for the same day, because it may be a stranger's. What somebody typed
+  as a note is never in a letter for the same reason. One that you call off is
+  always told of.
+- A mail server that is away is tried again, after a quarter of an hour and then
+  less and less often, for most of a day. The screen says how many could not be
+  sent, and Bookings marks whose letter has not gone while the visit is still to
+  come, so you can ring them.
+- A payment is thanked for when it was made with one of the site's own payment
+  links. A bank may take days: it is thanked for when it has gone through.
+- To write to a buyer, Quilzo reads their name and address from Stripe and keeps
+  neither.
+
+**Bring a friend.** The thank-you letter can end with a page to pass on, by a
+[link of your own](#being-found-by-customers), so you see how many come by it.
+Give a voucher code with it and the friend gets something off what you sell at a
+Buy button; it does nothing on a booking or its deposit. Once the code has ended,
+or has been used as often as it may, the letter leaves it out. Nobody is asked who they told, and nothing is
+given for telling: a list of who knows whom is about people who never agreed to
+be on one, and a prize brings people who want the prize.
+
+```bash
+quilzo letters                      # which are sent, and what each says
+quilzo letters test you@example.com
+quilzo letters on
+quilzo letters set before --subject "Tomorrow: {what}" --words "See you at {when}."
+quilzo letters friend on --to /shop --code WELCOME10
+```
+
+`quilzo serve` sends them. Without it running, put `quilzo letters send` in a
+timer.
+
+### What customers say
+
+The thank-you letter asks how it was, at most once in sixty days of the same
+person, however often they come. The link in it opens a page of your own
+site with five choices, a box for a few words and the name to show. What they
+say is on your site at once, wherever a page has a `reviews` section, with the
+average worked out from everybody's. They can come back to the same page to
+change it or take it back.
+
+Only somebody sent a link can say anything, once for each booking or order: a
+person who booked or bought here, and nobody else. Everybody is asked, and
+everybody is offered your listing on the map as well when you have given it under
+[Your business](#being-found-by-customers).
+
+On the **Reviews** screen you answer them, and your answer stands under theirs.
+The next customer reads how you deal with a complaint more closely than the
+complaint. Words that give somebody's private details away, or are abuse or an
+advert, can be kept off the page, with the name beside them; the page then says
+which, and the stars are still counted. When somebody changes what they said, you
+are told, and your answer is marked as from before it. A review cannot be taken off for being bad, because the law in
+many countries forbids it, and because a page of nothing but praise is not
+believed.
+
+```bash
+quilzo reviews
+quilzo reviews answer 3f9a1c22 "Thank you. We have a second fitter now."
+quilzo reviews hide 3f9a1c22 --because private
+```
+
+A site made before there were reviews, or with a layout of your own, may have no
+place for a `reviews` or a `business` section, and both screens say so. Choose
+your starter again under **Design**, or run `quilzo template use sections
+--force`: either keeps your words and replaces a layout of your own. To keep
+that one, whoever made it copies the parts with `s.reviews` and `s.business` from
+a starter's `page.html` into it.
+
+No stars are put in the data for search engines about the business itself:
+Google shows none that a business gathered about itself. What somebody said is
+kept without their address. Whoever asks to be left alone is not asked again.
+
 ### Keeping a newsletter
 
 A newsletter is a list of people who asked for one and the letters sent to
@@ -1056,8 +1387,8 @@ with DKIM: that is what lets a mail app trust the one-click headers.
 
 ### The mail your site sends
 
-Sign-up links, review codes, newsletters and alerts go out by a mail server of
-yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
+Sign-up links, review codes, newsletters, alerts and the note that tells you
+somebody booked or wrote go out by a mail server of yours. **Settings › Mail** takes what your mail service calls its SMTP settings:
 the server, a port, the address letters come from, and a user name and password.
 **Send a test** sends one letter and, where the server would not take it, says
 what it said.
@@ -1074,11 +1405,23 @@ server needs somebody who may let others in, and the address in
 `security.contact` is told by the way mail went out before, since every alert
 goes by it.
 
-On your own Cloudflare account the ports are 587, 465, 2525 and 2587. Cloudflare
+Where the engine itself runs at Cloudflare the ports are 587, 465, 2525 and 2587. Cloudflare
 lets no mail out by port 25, and mail services do not ask for it. Without a mail
 server the site works, and says where something needed one.
 
 ### A shop and its catalogue
+
+**From the spreadsheet you have.** On **Make**, under From a spreadsheet, choose
+it. A sheet with a column headed Price becomes a page of things to buy that
+everybody can see: the name, the description and the price, and Sold out where
+a Stock column says 0. Write prices as you do, £12.50, 12.50 or 12,50 €; where
+there is no sign, your country under **Get found** says which money it is. What
+else is in the sheet, such as what a thing cost you, is kept and only you see it.
+Your site's menu leads to the page once it is published. Publish it, then open
+**Payments** and press **Sell what is in** it.
+Payments names each thing on the list that is not for sale, with the reason and
+a link to put it right. On the Records screen a price is typed and shown in the
+same way; to programs it is a whole number of pence, with `currency` beside it.
 
 A product is a record, and a listing says which products are for sale. From that
 one listing come the shop page, a page for each product, the data search engines
@@ -1116,10 +1459,24 @@ of yours. `quilzo demo remove` takes it out again and leaves what you changed.
 
 Quilzo sells without holding card numbers, orders or addresses. The provider's hosted checkout takes the card and the
 address; Quilzo makes a payment link for each published price and shows a Buy
-button only where the link charges exactly what the page says:
+button only where the link charges exactly what the page says.
+
+**The key.** Stripe takes the cards and pays you, so you need an account there.
+Under **Payments**, press **Get the key from Stripe**, make a restricted key, and
+paste it in the box. The screen lists what the key has to be allowed. Quilzo
+tries it once, keeps it sealed as it keeps a model's key, and never shows it
+again. A key with `test` in it takes no real money, so you can buy from yourself
+first. Under **Change or remove the key** a new key of the same Stripe account
+takes over at once. One of another account, or for real money where the last was
+for trying, decides who is paid, so where there are two administrators the second
+one has to agree: turn payments off, paste it, and ask again. Removing the key
+turns payments off. This works in the same way on an online Quilzo. Quilzo needs
+no signing secret from Stripe, because it takes no messages from there: it asks.
+
+On the machine:
 
 ```bash
-quilzo secret set stripe < key.txt          # a restricted key is enough
+quilzo secret set stripe          # a restricted key is enough
 quilzo pay enable stripe --ship-to GB,IE    # a second administrator approves
 quilzo pay                                  # products for sale, links selling
 quilzo pay orders                           # read from Stripe, not kept here
@@ -1142,6 +1499,33 @@ replaced by the live one, the next `quilzo pay sync` (or publish) makes live
 links and the test-mode ones stop being offered, and a link deleted in Stripe's
 dashboard comes back. A live link a test key cannot see is taken off the site
 and named, to be retired in Stripe's dashboard.
+
+With [Letters](#writing-to-customers) on, Quilzo reads the orders of the last four
+weeks by itself, to thank whoever paid. It keeps what was bought and when, with
+the link that asks how it was, and never a name, an address or a card.
+
+**Voucher codes.** A word a buyer types at the checkout for something off, for
+somebody new or to bring somebody back. Make one under **Payments**: a part of
+the price up to 90%, or an amount less than your cheapest product costs, with a
+last day and a number of uses if you like. Stripe counts it and stops it. The
+checkout shows a box for a code only while there is one to type, because an empty
+box sends people away to look for a code. Nothing on the site announces it: tell
+people, or ask the assistant to put it on a page. The assistant can see which
+codes there are and cannot make one, since a code is money.
+
+```bash
+quilzo pay voucher add WELCOME10 --off 10% --until 2027-01-31 --most 100
+quilzo pay voucher add FIVER --off 5.00 --in GBP
+quilzo pay voucher                        # how often each was used
+quilzo pay voucher stop WELCOME10
+```
+
+A code takes something off; it is not a gift voucher somebody can spend. To sell
+one of those, add it to what you sell as any other thing, "Gift voucher, £45",
+write down who bought it, and take it off by hand when it is brought to you.
+
+A restricted key has to be allowed to write Coupons and Promotion Codes for this,
+beside Prices, Products and Payment Links.
 
 ### Crypto: what Quilzo does and refuses
 
@@ -1504,6 +1888,11 @@ never over a file that is there. Each answers for every store:
 - **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
   note. The calendar holds no name. Kept `keep_days` after the appointment,
   30 by default.
+- **Reviews**, in `reviews/ID.json`: what they said, the name they gave with it,
+  and links they were sent and have not used, found by a keyed hash of the
+  address the question went to. Kept until they take it back or it is erased; a
+  link nobody used, 90 days. That somebody asked not to be asked again is kept as
+  a hash alone, because it is what keeps them from being asked.
 - **The newsletter**, in `newsletter/subscribers/ID.json`, the id a keyed
   hash of the address: the address, a name an import brought, and what they
   agreed to. Kept until they leave or are removed; a week, if they never
@@ -1527,7 +1916,7 @@ never over a file that is there. Each answers for every store:
 `person erase` erases each through the code that store's own command
 erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
-who made it, the address as `newsletter remove` takes it off, a member's
+who made it, a review with your answer to it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
 deletes it with its passkeys, recovery codes, sessions, posts, records and
 the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
@@ -1678,6 +2067,10 @@ removes passkeys, makes new recovery codes and deletes the account. For those
 last four they show their passkey again, unless they signed in within the last
 fifteen minutes, so a browser left open, or a copy of its session, cannot take
 the account over. Removing a passkey signs them out everywhere else.
+
+Recovery codes are shown once, on a page about nothing else, where they can be
+copied, printed and saved as a file. The file is made in the page itself: the
+codes are not sent anywhere to become one, and are never shown again.
 
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
@@ -2273,7 +2666,9 @@ rest by hand. Each value is read as its field's kind: 14/11/2026 and
 14 November 2026 as a date, 7.30pm as a time, £1,250.00 as a number, Yes as
 true. A date that could be the 3rd of April or the 4th of March is asked
 about (`--dates dmy` or `mdy`) rather than read one way, and a value that is
-not its kind is reported with its line.
+not its kind is reported with its line. The price of something for sale is
+£12.50 or 12.50 in a sheet, and pence in the record; whole numbers alone, which
+could be either, are asked about, unless the sheet is one Quilzo wrote.
 
 A row is the record already there when its id column names it, or when its
 key field matches, the page link unless `--key` says another: that record is
@@ -2647,9 +3042,9 @@ the business of the people it concerns:
 
 What the job makes of a message goes beside it on the Forms screen, as a note,
 and goes when the message does. So does a run that was waiting for somebody
-about it. A drafted answer is a note with a Reply button
-that opens it in your own mail program, addressed and written, for you to read
-over and send. Nothing is sent from here.
+about it. A drafted answer is a note with an Answer button
+that opens it in the Inbox, for you to read over and send from there. Nothing is
+sent until you do.
 
 **What people keep in the app.** A job can start when somebody adds or changes
 [app data](#app-data-what-people-keep-in-your-apps), read that one record and
@@ -3523,12 +3918,17 @@ another program, which the model never sees, scores them.
 ### Staff hear what visitors are waiting on
 
 A visitor who asks a chatbot for a person and is never answered is the
-commonest way a chatbot fails. `notify.staff` says who is told, by mail or in a
-team channel:
+commonest way a chatbot fails, and a booking nobody saw is a customer at a
+locked door. Once [mail is set up](#the-mail-your-site-sends), a short letter
+goes to the email address you gave under **Get found** whenever a visitor books,
+cancels, writes or says how it was. Bookings, Inbox and Reviews each have a box,
+**Tell me by mail**, that says who is told: write another address in it, or
+press **Stop** beside one. The setting under it is `notify.staff`, which is
+`business` until somebody changes it, and also takes a team channel:
 
 ```
 quilzo secret set team-hook < slack-incoming-webhook.txt
-quilzo config set notify.staff mailto:team@example.com,secret:team-hook
+quilzo config set notify.staff business,mailto:team@example.com,secret:team-hook
 ```
 
 A channel's incoming-webhook address (Slack, Teams or Discord) is a credential,
@@ -3537,14 +3937,16 @@ names it (`secret:NAME`); an address given in the setting itself is refused. The
 notice is posted with the site's webhook client, which will not reach this
 machine or its network and does not follow redirects.
 
-`notify.events` says what staff are told about: a visitor asking for a person
-and a form sent, by default, and any event an agent can start from. An event is
+`notify.events` says what staff are told about: by default a visitor asking for
+a person, a form sent, a booking a visitor made or cancelled, a review, and an
+agent waiting for an answer; and any event an agent can start from. A booking
+you write down or cancel yourself is told to nobody. An event is
 named either way, by its own name (`page.published`) or by the one webhooks are
 told it by (`published`), and so it is in `quilzo webhook add --types` and an
-agent's `--on`. A notice says which chatbot or form and how many, never who or
-what they wrote:
+agent's `--on`. The subject is a few words, `New booking: Haircut`. The letter
+says for what and how many, and when a booking is, never who or what they wrote:
 
-> 2 visitors asked the chatbot "help" for a person. They are waiting in the Inbox.
+> A booking was made for "Haircut": Tuesday 22 December at 14:00. Who it is for is under Bookings.
 
 Notices are gathered a pass at a time, at most thirty go in an hour, and the
 rest are counted in the next. Each is in the audit log (`notify.staff`), naming
@@ -3645,46 +4047,78 @@ the Meetings screen, on the agent interface as `meeting_list`,
 
 ## Put it online
 
-What you make on your computer goes onto your own Cloudflare account, from the
-screen of that name under **Publishing**. It is then open to everybody with your
-computer switched off, and Cloudflare's free plan is enough to begin.
+What goes online is **finished pages**, which are files, and a **letterbox**, which is one
+small program with one database. Both are in the person's own Cloudflare account, and the
+free plan is enough. The engine stays on the computer, and that computer can be switched
+off. The [guide](manual.md#connect-cloudflare) says how a person does it. This is what
+happens under it.
 
-1. Press **Get a token from Cloudflare**. Their page opens with what is needed
-   already chosen. Sign in or make an account, press **Continue to summary**,
-   then **Create Token**, and copy it.
-2. Paste it, choose the name in the address, and press **Put it online**.
+**What is made.** The published version is written out as files: pages, the lists and
+calendars and the search that belong to them, style sheets, and the pictures a page
+shows, cleaned of the details hidden in them. `internal/finished` makes that set and
+reads it once more.
 
-It takes a minute or two and says how far it is. Then it gives you a link that
-signs you in there once: open it and make a passkey for the new address.
+- **It refuses** when it finds a secret key or a card number, or when a picture cannot be
+  cleaned.
+- **It shows** personal details, names of folders on the computer, links to addresses that
+  only this computer has, links that lead nowhere, and files other than pictures, which go
+  as they are.
+- **It leaves out** what does not work there yet: comments, the newsletter's sign-up, files
+  sent with a form, deposits, accounts, pages for members and a chatbot that asks a model. A
+  page gets a way to be in touch instead, when the store holds one.
+
+**What answers there.** The letterbox takes the forms, decides who gets a time, keeps the
+calendar that a phone follows, and counts visits. What somebody writes is locked in their
+browser to a key on the computer (`internal/letterbox`), so the letterbox keeps what it
+cannot read. It does read when something was sent and by which form, and when somebody
+booked and for what. It holds no key that opens anything: only the public halves of two, one
+to lock with and one to check by that an order comes from the computer. The computer fetches: it
+asks the letterbox with a signed order, and the letterbox never asks the computer.
+
+**How it goes.** `internal/cloudput` asks Cloudflare which files it does not have yet and
+sends those. The free plan takes up to 20,000 files, of up to 25 MB each. What it puts there
+carries a name that begins with `quilzo-app-`, and it never replaces or removes anything it
+did not put there itself. An earlier version can be put back, and all of it taken down.
+
+**Pages that go by the date,** a list of what is to come or an offer that ends, are made again
+in the first look of a new day, or when one of them begins or ends. First the same commit is made
+as at the moment it was made before. Only when that gives what is online to the last byte is it
+made with the date of now and sent, so nothing goes with it that nobody sent.
+
+### The engine itself at Cloudflare: not the normal way any more
+
+Before 0.5.0, Quilzo moved itself to a Cloudflare account and was worked on there. The
+program does not offer that any more. The code for it is still in `cloud/`, and this is
+what it does, for whoever runs one or builds on it.
 
 **Two parts go up.** Everybody talks to the one that holds what is published and
-what people keep in your apps. The other is yours: drafts, people, keys, the
-assistant and the activity log. The public one cannot change the site and holds
-none of the owner's keys.
+what people keep in the apps. The other is the owner's: drafts, people, keys, the
+assistant and the activity log. The public one cannot change the site. It does hold what
+the site answers with: the keys it signs and seals with, and the key of a model where a
+chatbot asks one. The other keys stay in the owner's part.
 
-**What moves** is everything you made and everything people sent, straight from
-your computer to your account. The makers of Quilzo see none of it. **What
-stays** is what belongs to one address or one computer: passkeys, sessions and
-tokens, so you invite your team from there; and running commands, the browser
-agents use, and models on your own computer.
+**What moves** is everything that was made and everything people sent, straight from
+the computer to the account. **What stays** is what belongs to one address or one
+computer: passkeys, sessions and tokens, running commands, the browser agents use, and
+models on that computer. The copy left behind says so on every screen and starts nothing
+by itself, so no letter is sent twice.
 
-The token is used for this and not kept: it is in no file, no log and on no
-page. You can delete it at Cloudflare afterwards.
+**How much of the day is used.** The free plan gives an account so much each day, from
+midnight UTC. The screen **Online** says how much of it is used. It counts this
+itself, so it is close and not exact. From 80% every screen says so.
 
-**What is left here is a copy.** Every screen of it says so, and it starts
-nothing by itself, so no letter is sent twice. **Work on this computer again**
-on the same screen makes it the one that works; what is online stays online
-until you delete it at Cloudflare.
+**A lost passkey there.** Set the secret `BEGIN` of the Worker that ends in `-office`, in
+Cloudflare's own settings, to `qzenrol_` and 52 random characters out of a–z and 2–7; then
+open `/enrol/` and that secret at its address. Whoever holds the Cloudflare account can
+always get back in.
 
-To put a newer Quilzo there, or your own domain, open the screen again and paste
-a token. What is kept there stays as it is. A domain is best chosen before
-people sign up, since a passkey belongs to an address.
+**Only encrypted.** Both addresses answer over https alone, and tell browsers to
+stay there. Cloudflare keeps what Quilzo prints, and no list of who asked for
+what, since an address can hold somebody's sign-in link.
 
-**How much of the day is used.** Cloudflare's free plan gives an account so much
-each day, from midnight UTC. Your Quilzo there has a screen, **Online**, that
-says how much of it is used: time awake, requests, what was written and read,
-and space. From 80% every screen says so, with what helps. It counts this
-itself, so it is close and not exact. The paid plan has no daily end.
+`go run ./cloud/build` makes the program that goes there, and `QUILZO_CLOUD` names the
+folder it made. It is checked against the fingerprint it was built with before anything
+is sent.
 
 ### A copy of everything, to keep
 
@@ -3706,27 +4140,9 @@ It asks for the key, reads and checks all of the file before anything is in
 place, and starts with a link to sign in by. Passkeys, sessions, tokens and the
 old addresses stay behind, as they belong to where it came from, and accounts
 you had connected are connected again: their passwords are not in the file.
-**Put it online** takes it to a Cloudflare account again.
 
 The file is a backup like any other, so `quilzo backup verify` checks
 it and `quilzo backup restore` opens it into a folder.
-
-**Lost your passkey there?** Another administrator can send you a link from
-**People**. If you are the only one, open the same screen on your computer,
-paste a token, tick **Give me a new link** and press the button: whoever holds
-the Cloudflare account can always get back in. The link works once, and the log
-says that one was made. Without that computer, set the secret `BEGIN` of the
-Worker that ends in `-office`, in Cloudflare's own settings, to `qzenrol_` and
-52 random characters out of a–z and 2–7; then open `/enrol/` and that secret at
-your Quilzo's address.
-
-**Only encrypted.** Both addresses answer over https alone, and tell browsers to
-stay there. Cloudflare keeps what Quilzo prints, and no list of who asked for
-what, since an address can hold somebody's sign-in link.
-
-The program that goes there is a file of the release you run, and Quilzo checks
-it against the fingerprint it was built with before anything is sent. One built
-by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.
 
 ### An outside assistant that builds the site
 
@@ -4641,6 +5057,13 @@ fingerprint of its own bytes (SHA-256), so nothing is ever written over, and
 | Marking | a page marked above what this installation may show |
 | A model's pages | one that neither says so to readers nor was reviewed by a person, with `compliance.ai_act` on |
 
+The Review screen says each thing accessibility found in plain words: what is
+wrong, who is shut out by it, the heading it is under and a link to mend it.
+What only makes a page worse is listed as worth mending and stops nothing: a
+description that is a file's name or no word at all, a table heading with
+nothing in it, a link that says "click here". The rule's name and its number in
+WCAG are under Details, and `quilzo publish` prints them.
+
 The first two can be passed with a written reason, which is recorded. The
 assistant and other agents cannot pass them. The rest cannot be passed: each has
 a fix.
@@ -4818,7 +5241,9 @@ is how somebody else's view reaches them.
 A site in more than one language keeps each translation as a page of its own
 under the language's name, `fr/about`, and records which version of the source
 it was made from. When the source changes, the translation is stale, and
-`quilzo lang check` says so without anybody having to remember.
+`quilzo lang check` says so without anybody having to remember. On the Languages
+screen and here a language can be written by its name, `French` or `Français`, or
+by its short code.
 
 ```bash
 quilzo lang init en
@@ -4887,6 +5312,21 @@ passkey, and the glossary and the reviewers are set there. An agent drafts with
 `translate_page` and finds what needs it with `check_translations`. The
 `translator` archetype is one that does those two things and cannot write a page
 any other way.
+
+**The words Quilzo says itself** are the few on every site that nobody there
+wrote: "Skip to main content", "Choose a time", "(optional)", the days of the
+week, what a form says when an answer is missing. On a page in Spanish, French,
+German, Italian, Portuguese, Dutch, Polish, Arabic, Hindi, Nepali, Chinese (in
+its simplified writing) or Japanese they are in that language. They are part of
+the program and were not written by a translator, so have somebody who speaks
+the language read a page through once. A sentence there are no certain words
+for stays English and is marked as English in the page, as all of them are in
+any other language, so a screen reader reads it by English rules. The time of a
+place keeps the place's English name.
+
+To say one of them your own way, write it in the page: a part's heading and
+the words on its button are fields of the part, a form's questions and thanks
+are the form's, and what you write stays as you wrote it.
 
 ### Backups
 
@@ -5589,8 +6029,6 @@ so somebody who finds a flaw in your site knows whom to tell.
   missing (OCSF, signed with RFC 9421). `quilzo siem stream status` says how far
   it has got, and `quilzo siem stream key --json` prints the keys to check it
   with. [A Falco plugin](../integrations/falco/README.md) can receive it.
-- **Traces:** `telemetry.otlp_endpoint` sends each agent run and model call as
-  OpenTelemetry.
 - One act has one name in the log, whichever screen or command did it, so
   `auth.granted` is every grant. A web address is written without its password,
   its query or a webhook's secret path.
@@ -5973,7 +6411,8 @@ with somebody's connected account only by them.
 
 Callers from outside are kept to the same rule:
 
-- **The agent interface:** `quilzo_write` takes an `idempotency_key`. Sent again
+- **The agent interface:** `quilzo_write` and `quilzo_publish` take an
+  `idempotency_key`. Sent again
   within a day with the same key, operation and arguments, it answers as the
   first time did, and nothing is written twice. The same key with other
   arguments is refused as invalid params. A run's own writes through the
@@ -6059,14 +6498,15 @@ quilzo review approve --surface HASH --note "read it"
 
 ## Run it
 
-This part is for whoever installs Quilzo and keeps it running.
+This part is for whoever builds the engine, or runs it as a service of their own. **Running
+it as a service is not the normal way any more.** The [program for Windows](../README.md)
+runs the engine for one person, on their own computer, and offers none of what is here.
 
 ### Getting started
 
-Take the latest release (a program for each platform, and the image
-`ghcr.io/quilzo/quilzo`), or build it from source as below.
-[INSTALL](../INSTALL) says how to check a release before you run it, and has the
-usual `make` targets.
+Build it from source, as below. [INSTALL](../INSTALL) has the usual `make` targets, and says
+how to check a file of a [release](https://github.com/Quilzo/Quilzo/releases/latest) before
+you run it.
 
 ### From source
 
@@ -6085,7 +6525,8 @@ quilzo init
 
 ### With Docker
 
-The image is `gcr.io/distroless/static-debian12:nonroot`: the binary, CA
+For people who work on the engine. No image is published: this builds one, on
+`gcr.io/distroless/static-debian12:nonroot`: the binary, CA
 certificates and a passwd entry. No shell, no package manager, no interpreter,
 no libc. It runs as nonroot.
 
@@ -6227,6 +6668,10 @@ words for its tab, and sends what the admin's own forms send, to the admin and
 nowhere else; every screen works without it.
 
 ### Deployment
+
+This is for whoever decides to run the engine on a server all the same, for people who
+work on one site together. The program does not offer it, and nothing about it is needed to
+[put finished pages online](#put-it-online).
 
 Run the admin on loopback behind whatever you already trust, and the site
 process on the interface facing the internet. They share a store directory and
@@ -6417,6 +6862,7 @@ none: `quilzo help` lists every command with its options.
 | make and change things by asking | Assistant | `quilzo assist` |
 | build a whole site or app from a sentence, or bring one in | Assistant, Make | `quilzo site new`, `quilzo site import` |
 | teach how work is done, and what must never happen | Skills and rules | `quilzo skill`, `quilzo rule` |
+| change what is on a page by pressing it | Change a page | `quilzo section` |
 | write and move pages | Pages, Sections | `quilzo add`, `quilzo section`, `quilzo move` |
 | draw one page with one layout | - | `quilzo render` |
 | choose the look | Design | `quilzo theme`, `quilzo template` |
@@ -6427,6 +6873,8 @@ none: `quilzo help` lists every command with its options.
 | record your screen into the library | - | `quilzo studio` |
 | ask people something | Forms | `quilzo form` |
 | take bookings | Bookings | `quilzo booking` |
+| write to whoever booked or bought | Letters | `quilzo letters` |
+| ask how it was, and answer | Reviews | `quilzo reviews` |
 | list what is on | Records | `quilzo events` |
 | keep a blog | Records | `quilzo blog` |
 | send a newsletter | Newsletter | `quilzo newsletter` |
@@ -6440,6 +6888,8 @@ none: `quilzo help` lists every command with its options.
 | answer them yourself | Inbox | `quilzo inbox` |
 | run scripts of your own | Scripts | `quilzo site scripts` |
 | say who and where you are, and be found | Get found | `quilzo business` |
+| know what to do next | Today | `quilzo next` |
+| have a link and a code for each poster and card, and see what each brought | Links | `quilzo go` |
 | see what is read, and test two versions | Analytics, Experiments | `quilzo analytics`, `quilzo experiment` |
 | show a page differently by language or device | Personalisation | `quilzo personalise` |
 | look at an example | - | `quilzo demo` |
@@ -6450,7 +6900,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
-| put it on your own Cloudflare account | Put it online | - |
+| put the finished pages in your own Cloudflare account | Put it online | `quilzo online` looks, and asks you there |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |
@@ -6589,7 +7039,7 @@ quilzo feature remove NAME               # and it is gone, with what it made
 
 - **From a sentence or a spreadsheet:** `quilzo feature draft "…"`, or
   `quilzo feature from FILE.csv`, which writes the package and its rows; install
-  them together with `--rows`.
+  them together with `--rows`. An Excel workbook is read as well.
 - **From what you made by hand:** `quilzo feature capture`.
 - **For somebody else:** `quilzo feature export NAME --sign` signs it with the
   log's keys, and `quilzo feature install FILE --keys head.pub.json` checks them.
@@ -6644,7 +7094,7 @@ are fuzzed.
   package you build with the store's tools. It makes no app for Apple's store.
 - Two people cannot type in the same paragraph at the same time and watch each
   other's cursor.
-- There is no version 1.0 yet, no commercial support, and fixes go into the next
+- There is no version 1.0 yet and no commercial support, and fixes go into the next
   release and not into older ones.
 
 ### Contributing

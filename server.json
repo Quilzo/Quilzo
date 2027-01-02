@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Quilzo/quilzo",
   "title": "Quilzo",
-  "description": "One AI agent builds your web app, then does its daily work, within limits you set. Self-hosted.",
+  "description": "For people who build on Quilzo: its engine's pages, drafts and publishing, as tools for an agent.",
   "repository": {
     "url": "https://github.com/Quilzo/Quilzo",
     "source": "github"
   },
-  "websiteUrl": "https://quilzo.github.io",
-  "version": "0.4.1",
+  "websiteUrl": "https://quilzo.io",
+  "version": "0.5.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/quilzo/quilzo:0.4.1",
+      "identifier": "ghcr.io/quilzo/quilzo:0.5.0",
       "transport": {
         "type": "stdio"
       },
@@ -20,7 +20,7 @@
         {
           "type": "named",
           "name": "--volume",
-          "description": "The Docker volume holding the Quilzo installation, as INSTALL makes it",
+          "description": "The Docker volume that holds the engine's store",
           "value": "{volume}:/srv",
           "isRequired": true,
           "variables": {

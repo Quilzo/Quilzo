@@ -262,6 +262,14 @@ func resolveCaller(root, explicitToken string) *Caller {
 	}, *tok)
 }
 
+// look reads the key once more, so that one revoked, run out or narrowed since
+// counts as it does now, and one made since is known.
+func (c *Caller) look(root string) {
+	now := resolveCaller(root, "")
+	c.Name, c.Role, c.Scope, c.Limits, c.Kind = now.Name, now.Role, now.Scope, now.Limits, now.Kind
+	c.Verified, c.Why, c.Credential, c.Actor, c.Model = now.Verified, now.Why, now.Credential, now.Actor, now.Model
+}
+
 // withActor is a token's caller with the agent acting for its person, when
 // one is: recorded as that agent acting, whatever surface it came in by.
 func withActor(c *Caller, tok auth.Token) *Caller {
@@ -462,6 +470,9 @@ func authorise(root string, c *Caller, action auth.Action, resource string) erro
 	// same three and one of the gaps was a privilege escalation. This surface
 	// had them all; being right is not the same as being the only one right.
 	if err := auth.CheckGranted(d, c.Role, c.Scope, c.Limits, action, resource); err != nil {
+		if !c.Role.AtLeast(auth.RoleAdmin) {
+			err = errOverKey{err}
+		}
 		return errBlocked{err}
 	}
 	// And a limit to some content types or languages, which only a page's
@@ -585,4 +596,14 @@ func changedNames(specs []string) []string {
 		}
 	}
 	return out
+}
+
+// aJob says whether this is a job of the site at work, or an assistant on
+// somebody's behalf, rather than a person or the assistant they are talking
+// with, whose every change they are asked about.
+//
+// Its run is asked too: a job started by hand acts with the role and the name
+// of whoever started it.
+func (c *Caller) aJob() bool {
+	return c.run != nil && !c.talk || strings.HasPrefix(c.Name, agent.PrincipalPrefix) || strings.HasPrefix(c.Actor, agent.PrincipalPrefix) && !c.talk
 }

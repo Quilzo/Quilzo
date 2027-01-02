@@ -12,11 +12,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/auth"
 	foundpkg "github.com/quilzo/quilzo/internal/found"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/starter"
@@ -49,6 +52,23 @@ func liveWith(t *testing.T, root string, more map[string]any) {
 // has.
 func servedPage(t *testing.T, root, path string) string {
 	t.Helper()
+	rec := httptest.NewRecorder()
+	siteAsServed(t, root).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s: %d", path, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+// siteAsServed is the store's site as quilzo site serves it.
+func siteAsServed(t *testing.T, root string) http.Handler {
+	t.Helper()
+	return servedNow(t, root).Handler()
+}
+
+// servedNow is the site itself, for a test that gives it more.
+func servedNow(t *testing.T, root string) *public.Site {
+	t.Helper()
 	st, ok := starter.Get("sections")
 	if !ok {
 		t.Fatal("no layout")
@@ -61,12 +81,7 @@ func servedPage(t *testing.T, root, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := httptest.NewRecorder()
-	served.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://harts.example"+path, nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("%s: %d", path, rec.Code)
-	}
-	return rec.Body.String()
+	return served
 }
 
 // setSite gives the site an address, without which nothing says whose it is.
@@ -115,7 +130,7 @@ func TestTheBusinessIsSaidOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := servedPage(t, root, "/contact")
-	for _, w := range []string{"Come and see us", "Hart &amp; Sons", "<span>4 Mill Lane</span>", `href="tel:+441134960000"`, "Tuesday to Friday", "07:00 to 15:30", `"@type":"Bakery"`, `"openingHoursSpecification"`} {
+	for _, w := range []string{"Come and see us", "Hart &amp; Sons", "<span><bdi>4 Mill Lane</bdi></span>", `href="tel:+441134960000"`, "Tuesday to Friday", "07:00 to 15:30", `"@type":"Bakery"`, `"openingHoursSpecification"`} {
 		if !strings.Contains(page, w) {
 			t.Errorf("%s is not on the page", w)
 		}
@@ -179,7 +194,7 @@ func TestWhoMayChangeTheBusiness(t *testing.T) {
 	}
 	var said string
 	for _, r := range ownRecords(t, root, "business.set") {
-		said += fmt.Sprintf("%+v", r)
+		said += fmt.Sprint(r.Detail)
 	}
 	if !strings.Contains(said, "kind, phone, reach, street, town") || strings.Contains(said, "496") || strings.Contains(said, "Leeds") {
 		t.Errorf("the record: %s", said)
@@ -228,5 +243,38 @@ func TestTheChecksLookAtWhatIsLive(t *testing.T) {
 	}
 	if err := h.Tell(admin.Actor{Name: "dana"}); err != nil || !is("told").Done {
 		t.Errorf("they are not told: %v", err)
+	}
+}
+
+// What a page shows by way of a block it reuses is on the page: for the check
+// of the first page, for the week's advice and for a friend's code.
+func TestABlockIsOnThePagesThatReuseIt(t *testing.T) {
+	root, _ := siteStore(t)
+	setSite(t, root)
+	liveWith(t, root, map[string]any{
+		"times": map[string]any{"title": "Times", "block": true, "sections": []any{
+			map[string]any{"booking": map[string]any{"title": "Book", "service": "consultation"}},
+			map[string]any{"prose": map[string]any{"text": "There is parking behind the shop."}}}},
+		"visit":   map[string]any{"title": "Visit us", "description": "Come and see us.", "sections": []any{map[string]any{"block": map[string]any{"page": "times"}}}},
+		"members": map[string]any{"title": "Members", "description": "For members.", "members_only": true, "body": "The wifi word is on the wall."}})
+	s, err := foundSite(root)
+	if err != nil || !s.Leads(s.Pages["visit"]) {
+		t.Errorf("a page with a booking form leads nowhere: %v %v", err, s.Pages["visit"])
+	}
+	for path, only := range map[string]bool{"/visit": true, "/visit#book": true, "/": false} {
+		if got := onlyBooks(root, path); got != only {
+			t.Errorf("onlyBooks(%s) is %v", path, got)
+		}
+	}
+	liveWith(t, root, map[string]any{"index": map[string]any{"title": "Home", "sections": []any{map[string]any{"block": map[string]any{"page": "times"}}}}})
+	if !onlyBooks(root, "/") {
+		t.Error("the first page takes bookings, and nobody is told that a code does nothing there")
+	}
+	days := []analytics.Day{{NoResults: map[string]int{"parking": 9, "wifi": 4}}}
+	if err := leaveOutMended(root, days, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if left := days[0].NoResults; len(left) != 1 || left["wifi"] != 4 {
+		t.Errorf("a visitor finds parking and not the members' page, and still said is %v", left)
 	}
 }

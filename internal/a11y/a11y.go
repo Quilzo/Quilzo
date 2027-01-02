@@ -32,8 +32,8 @@
 // reason expired — and a disclosure that outlives its reason is worse than no
 // disclosure, because somebody is relying on it.
 //
-// What still needs a human: alt text that is present but useless
-// ("image1.jpg"), a heading that is technically ordered but meaningless, and the
+// What still needs a human: whether a picture's description says what is in it
+// (one that is a file's name, or no word at all, is found here), a heading that is technically ordered but meaningless, and the
 // contrast of a hand-written site.css, which is served exactly as an operator
 // wrote it. Claiming otherwise would be the accessibility equivalent of a green
 // dashboard over an unaudited system.
@@ -46,8 +46,11 @@ package a11y
 import (
 	"fmt"
 	stdhtml "html"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -71,6 +74,9 @@ type Finding struct {
 	Page      string   `json:"page"`
 	Detail    string   `json:"detail"`
 	Excerpt   string   `json:"excerpt,omitempty"`
+	// Under is the heading above it on the page, which is how somebody finds
+	// it there.
+	Under string `json:"under,omitempty"`
 }
 
 func (f Finding) String() string {
@@ -118,9 +124,11 @@ var (
 		"a link that opens a new tab says so (3.2.5, technique G201)",
 		"the page declares a language (3.1.1)",
 		"the page has a title (2.4.2)",
-		"form inputs have labels (3.3.2)",
+		"form inputs have labels with words in them (3.3.2)",
+		"buttons have a name (4.1.2)",
+		"an id a label points at is used once (1.3.1)",
 		"no positive tabindex (2.4.3)",
-		"tables have header cells (1.3.1)",
+		"tables have header cells, with words in them (1.3.1)",
 		"no auto-playing media (1.4.2)",
 		"video carries a captions track (1.2.2)",
 		// Written without the criterion numbers on purpose. The report turns
@@ -207,9 +215,10 @@ func CheckWith(page, html string, opt Options) *Report {
 	r.checkLinks(tags, html)
 	r.checkLanguage(tags)
 	r.checkTitle(tags, html)
-	r.checkInputs(tags)
+	r.checkInputs(tags, html)
+	r.checkButtons(tags, html)
 	r.checkTabindex(tags)
-	r.checkTables(tags)
+	r.checkTables(tags, html)
 	r.checkAutoplay(tags)
 	r.checkCaptions(tags, html)
 	r.checkFrames(tags)
@@ -220,10 +229,59 @@ func CheckWith(page, html string, opt Options) *Report {
 		}
 		return r.Findings[i].Rule < r.Findings[j].Rule
 	})
+	from := map[string]int{}
 	for i := range r.Findings {
-		r.Findings[i].Page = page
+		f := &r.Findings[i]
+		f.Page = page
+		// The same markup twice is two findings, each under its own heading.
+		if at := strings.Index(html[from[f.Excerpt]:], f.Excerpt); f.Excerpt != "" && at >= 0 {
+			at += from[f.Excerpt]
+			from[f.Excerpt] = at + len(f.Excerpt)
+			f.Under = headingBefore(tags, html, at)
+		}
 	}
 	return r
+}
+
+// headingBefore is the words of the last heading above a place on the page.
+func headingBefore(tags []tag, html string, at int) string {
+	under := ""
+	for i, t := range tags {
+		if t.start > at {
+			break
+		}
+		if len(t.name) == 2 && t.name[0] == 'h' && t.name[1] >= '1' && t.name[1] <= '6' && !t.closing {
+			if said := words(tags, html, i); said != "" {
+				under = said
+			}
+		}
+	}
+	if r := []rune(under); len(r) > 80 {
+		return string(r[:80]) + "…"
+	}
+	return under
+}
+
+// words is what an element says: its text, and a picture's description where
+// one stands in it.
+func words(tags []tag, html string, at int) string {
+	inner := textUntilClose(tags, html, at, tags[at].name)
+	if said := strings.TrimSpace(stdhtml.UnescapeString(stripTags(inner))); said != "" {
+		return said
+	}
+	alt, _ := firstImageAlt(inner)
+	return strings.TrimSpace(stdhtml.UnescapeString(alt))
+}
+
+// called reports whether an element is given a name by an attribute with
+// something in it.
+func called(t tag) bool {
+	for _, a := range []string{"aria-label", "aria-labelledby", "title"} {
+		if strings.TrimSpace(t.attrs[a]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Report) add(rule string, sev Severity, criterion, detail, excerpt string) {
@@ -233,6 +291,10 @@ func (r *Report) add(rule string, sev Severity, criterion, detail, excerpt strin
 }
 
 // -- the checks ------------------------------------------------------------
+
+// sampleAlt is section.SampleAlt: what stands where a new picture's
+// description goes, kept the same by TestTheSampleDescriptionIsCaught there.
+const sampleAlt = "Describe what is in the picture, for somebody who cannot see it"
 
 func (r *Report) checkImages(tags []tag) {
 	for _, t := range tags {
@@ -253,15 +315,55 @@ func (r *Report) checkImages(tags []tag) {
 		if strings.TrimSpace(alt) == "" {
 			continue // explicitly decorative, which is a decision, not an omission
 		}
-		lower := strings.ToLower(strings.TrimSpace(alt))
-		if strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".png") ||
-			strings.HasSuffix(lower, ".gif") || strings.HasPrefix(lower, "image of") ||
-			lower == "image" || lower == "photo" || lower == "picture" {
+		if strings.TrimSpace(alt) == sampleAlt {
+			r.add("image-alt-is-the-sample", Blocking, "WCAG 1.1.1",
+				"a picture still has the example description. Say what is in the picture, "+
+					"or leave the description empty if it is only decoration",
+				t.raw)
+			continue
+		}
+		if saysNothing(alt) {
 			r.add("image-alt-is-not-a-description", Advisory, "WCAG 1.1.1",
 				fmt.Sprintf("alt text %q describes the file, not the content", alt),
 				t.raw)
 		}
 	}
+}
+
+// fileName is what a camera, a telephone or a computer calls a picture.
+var fileName = lazyre.New(`(?i)^\s*(?:\S.*\.(?:jpe?g|png|gif|webp|avif|heic|bmp|tiff?|svg)|(?:img|dsc[fn]?|dscn|pxl|p|wp|mvimg|image|photo|picture|screenshot|scan|untitled|whatsapp image)[-_ ]?\d[\d_\-:. ()at]*)\s*$`)
+
+// saysNothing reports whether a picture's description is certainly none: the
+// name of its file, a word for any picture, or no word at all. Certainly: a
+// word of one letter is a word in Chinese and not in English, and a finding
+// that is wrong is one people learn to pass over.
+func saysNothing(alt string) bool {
+	lower := strings.ToLower(strings.TrimSpace(stdhtml.UnescapeString(alt)))
+	switch lower {
+	case "image", "photo", "picture", "photograph", "img", "pic", "graphic", "logo image", "alt", "alt text",
+		"description", "untitled", "test", "asdf", "asdfgh", "qwerty", "abc", "xyz", "xxx", "todo", "tbd", "none", "null", "n/a":
+		return true
+	}
+	if strings.HasPrefix(lower, "image of") || fileName.MatchString(lower) {
+		return true
+	}
+	letters, latin, vowels := 0, 0, 0
+	for _, c := range lower {
+		if !unicode.IsLetter(c) {
+			continue
+		}
+		letters++
+		if c < 0x250 {
+			latin++
+			if c > 'z' || strings.ContainsRune("aeiouy", c) {
+				vowels++
+			}
+		}
+	}
+	// Letters that are in no word: "sdfgh". A few that stand for a name are
+	// written large, as BBC is.
+	return letters == 0 || latin == letters && (letters == 1 ||
+		vowels == 0 && !strings.Contains(lower, " ") && strings.TrimSpace(alt) != strings.ToUpper(strings.TrimSpace(alt)))
 }
 
 func (r *Report) checkHeadings(tags []tag) {
@@ -308,10 +410,7 @@ func (r *Report) checkLinks(tags []tag, html string) {
 		inner := textUntilClose(tags, html, i, "a")
 		text := strings.TrimSpace(stripTags(inner))
 		if text == "" {
-			if _, ok := t.attrs["aria-label"]; ok {
-				continue
-			}
-			if _, ok := t.attrs["title"]; ok {
+			if called(t) {
 				continue
 			}
 			// An image inside the link names it.
@@ -478,13 +577,44 @@ func (r *Report) checkTitle(tags []tag, html string) {
 	}
 }
 
-func (r *Report) checkInputs(tags []tag) {
-	labelled := map[string]bool{}
-	for _, t := range tags {
-		if t.name == "label" && !t.closing {
+func (r *Report) checkInputs(tags []tag, html string) {
+	// Which ids a label points at, and whether one of the labels says
+	// anything.
+	labelled, says := map[string]bool{}, map[string]bool{}
+	ids, twice := map[string]bool{}, map[string]tag{}
+	for i, t := range tags {
+		if t.closing {
+			continue
+		}
+		if t.name == "label" {
 			if f, ok := t.attrs["for"]; ok {
 				labelled[f] = true
+				says[f] = says[f] || words(tags, html, i) != ""
 			}
+		}
+		if id := t.attrs["id"]; id != "" {
+			if _, seen := twice[id]; ids[id] && !seen {
+				twice[id] = t
+			}
+			ids[id] = true
+		}
+	}
+	// A label is for the first thing with the id, so the second has none, and
+	// pressing its words changes the first.
+	pointed := map[string]bool{}
+	for f := range labelled {
+		pointed[f] = true
+	}
+	for _, t := range tags {
+		for _, id := range strings.Fields(t.attrs["aria-labelledby"]) {
+			pointed[id] = true
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(twice)) {
+		if pointed[id] {
+			r.add("id-used-twice", Blocking, "WCAG 1.3.1",
+				fmt.Sprintf("two things on the page have the id %q, and a label points at it: it is "+
+					"for the first, so the second has no name. Give each its own", id), twice[id].raw)
 		}
 	}
 
@@ -503,18 +633,20 @@ func (r *Report) checkInputs(tags []tag) {
 	// Found by running this checker over every screen in our own admin, which
 	// nothing had done: the test that ran it named six pages, and none of the
 	// six had a wrapped control.
-	inLabel := 0
-	wrapped := map[int]bool{}
+	inLabel, wordless := 0, false
+	wrapped, silent := map[int]bool{}, map[int]bool{}
 	for i, t := range tags {
 		switch {
 		case t.name == "label" && !t.closing:
 			inLabel++
+			wordless = words(tags, html, i) == ""
 		case t.name == "label" && t.closing:
 			if inLabel > 0 {
 				inLabel--
 			}
 		case inLabel > 0:
 			wrapped[i] = true
+			silent[i] = wordless
 		}
 	}
 
@@ -525,25 +657,54 @@ func (r *Report) checkInputs(tags []tag) {
 		if t.name != "input" && t.name != "select" && t.name != "textarea" {
 			continue
 		}
-		if wrapped[i] {
-			continue
-		}
 		if typ := strings.ToLower(t.attrs["type"]); typ == "hidden" ||
 			typ == "submit" || typ == "button" || typ == "reset" {
 			continue
 		}
-		if _, ok := t.attrs["aria-label"]; ok {
+		if called(t) || wrapped[i] && !silent[i] {
 			continue
 		}
-		if _, ok := t.attrs["aria-labelledby"]; ok {
+		id := t.attrs["id"]
+		if says[id] {
 			continue
 		}
-		if id, ok := t.attrs["id"]; ok && labelled[id] {
+		if wrapped[i] || labelled[id] {
+			r.add("label-has-no-words", Blocking, "WCAG 3.3.2",
+				"the label of a form control has no words in it, so nobody using a screen reader can "+
+					"tell what it wants", t.raw)
 			continue
 		}
 		r.add("input-has-no-label", Blocking, "WCAG 3.3.2",
 			"a form control has no label, so nobody using a screen reader can "+
 				"tell what it wants", t.raw)
+	}
+}
+
+// checkButtons refuses a button nobody can hear the name of: a picture with
+// no description in it, or nothing. It is announced as "button", which is
+// what a link with no text is refused for.
+func (r *Report) checkButtons(tags []tag, html string) {
+	for i, t := range tags {
+		if t.closing {
+			continue
+		}
+		named := true
+		switch typ := strings.ToLower(t.attrs["type"]); {
+		case t.name == "button":
+			named = called(t) || words(tags, html, i) != ""
+		case t.name == "input" && typ == "image":
+			named = called(t) || strings.TrimSpace(t.attrs["alt"]) != ""
+		case t.name == "input" && typ == "button":
+			named = called(t) || strings.TrimSpace(t.attrs["value"]) != ""
+		case t.name == "input" && (typ == "submit" || typ == "reset"):
+			// Without a value a browser writes one of its own on it.
+			value, given := t.attrs["value"]
+			named = called(t) || !given || strings.TrimSpace(value) != ""
+		}
+		if !named {
+			r.add("button-has-no-name", Blocking, "WCAG 4.1.2",
+				"a button has no words and no aria-label, so it is announced as just \"button\"", t.raw)
+		}
 	}
 }
 
@@ -562,16 +723,26 @@ func (r *Report) checkTabindex(tags []tag) {
 	}
 }
 
-func (r *Report) checkTables(tags []tag) {
-	depth := 0
+func (r *Report) checkTables(tags []tag, html string) {
+	depth, cells := 0, 0
 	hasHeader := false
-	for _, t := range tags {
+	for i, t := range tags {
 		switch {
 		case t.name == "table" && !t.closing:
 			depth++
+			cells = 0
 			hasHeader = false
+		case t.name == "td" && !t.closing:
+			cells++
 		case t.name == "th" && !t.closing:
 			hasHeader = true
+			cells++
+			// The corner, above the names of the rows and beside those of the
+			// columns, is often empty and heads neither.
+			if cells > 1 && !called(t) && words(tags, html, i) == "" {
+				r.add("table-heading-is-empty", Advisory, "WCAG 1.3.1",
+					"a heading of a table has no words, so what stands under it is read with no name", t.raw)
+			}
 		case t.name == "table" && t.closing:
 			if depth > 0 && !hasHeader {
 				r.add("table-has-no-headers", Advisory, "WCAG 1.3.1",

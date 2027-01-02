@@ -60,7 +60,8 @@ func ucpCatalogue(cfg *config.Config, st *public.Site) (*ucp.Catalog, error) {
 			if err != nil {
 				return nil, 0, err
 			}
-			return listing.Every(l, idx, nil, max)
+			rows, n, err := listing.Every(l, idx, nil, max)
+			return st.WithPages(st.Catalogue, rows), n, err
 		},
 		Limit: rate.PerHour(perHour, max(perHour/10, 10)),
 	}, nil

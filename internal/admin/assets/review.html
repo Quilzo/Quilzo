@@ -146,6 +146,12 @@
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul>
 </div>
 {{end}}
+{{if .NoService}}
+<div class="card warn">
+  {{range .NoService}}<p>{{.}}</p>{{end}}
+  <p class="hint">Nothing stops you from publishing. The services are under <a href="/bookings">Bookings</a>.</p>
+</div>
+{{end}}
 <h1>Review</h1>
 
 {{if .Saved}}<p class="notice ok" role="status">Saved <strong>{{.Saved}}</strong> to the draft.</p>{{end}}
@@ -153,6 +159,8 @@
 
 {{if .Nothing}}
 <p>Nothing to review — the draft matches what is live.</p>
+{{if and .LookWaits .CanPublish}}<p>The design was changed since the last publish, and the site still has the one before.</p>
+<form method="post" action="/publish"><p class="actions"><button type="submit">Publish the design</button></p></form>{{end}}
 {{else}}
 
 <h2>Changes</h2>
@@ -188,19 +196,25 @@
 <h2>Accessibility</h2>
 {{if .Reports}}
   {{if eq .Blocking 0}}
-    <p class="notice ok" role="status">No blocking failures.</p>
+    <p class="notice ok" role="status">Nothing found that shuts anybody out.</p>
   {{else}}
-    <p class="notice bad" role="alert">{{plural .Blocking "blocking failure" "blocking failures"}}. This content is unusable for someone.</p>
+    <p class="notice bad" role="alert">{{plural .Blocking "thing shuts" "things shut"}} somebody out, and {{if eq .Blocking 1}}has{{else}}have{{end}} to be mended before this goes live.</p>
   {{end}}
   {{range .Reports}}
     {{if .Findings}}
     <h3>{{.Page}}</h3>
     <ul class="findings">
-      {{range .Findings}}
+      {{range .Findings}}{{$said := .Plain}}{{$mend := mendAt .}}
       <li>
-        <span class="tag {{if eq (printf "%s" .Severity) "blocking"}}tag-bad{{else}}tag-warn{{end}}">{{.Severity}}</span>
-        <strong>{{.Rule}}</strong> ({{.Criterion}})
-        <p>{{.Detail}}</p>
+        <span class="tag {{if eq (printf "%s" .Severity) "blocking"}}tag-bad{{else}}tag-warn{{end}}">{{if eq (printf "%s" .Severity) "blocking"}}Must be mended{{else}}Worth mending{{end}}</span>
+        <strong>{{$said.Title}}</strong>{{with .Under}}, under “{{.}}”{{end}}
+        <p>{{$said.Why}}</p>
+        {{with $mend}}<p><a href="{{.}}">Mend it<span class="sr">: {{$said.Title}}</span></a></p>{{end}}
+        <details><summary>Details<span class="chev">{{icon "expand_more"}}</span></summary>
+          <p>{{.Detail}}</p>
+          <p class="hint">Rule <code>{{.Rule}}</code>{{with .Criterion}}, {{.}}{{end}}</p>
+          {{with .Excerpt}}<pre><code>{{.}}</code></pre>{{end}}
+        </details>
       </li>
       {{end}}
     </ul>

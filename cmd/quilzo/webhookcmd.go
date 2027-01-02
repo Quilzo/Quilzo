@@ -360,6 +360,16 @@ func tellOfBooking(root, eventType, service, id string) {
 	tellOfVisitor(root, webhook.Event{Type: eventType, Service: service, Ref: id})
 }
 
+// bookedHere is tellOfBooking for what somebody here did, which the event
+// says: whoever wrote a booking down is not mailed that there is one.
+func bookedHere(root, eventType, service, id string, c *Caller) {
+	ev := webhook.Event{Type: eventType, Service: service, Ref: id}
+	if e, ok := eventOfWebhook(ev); ok {
+		emitEvent(root, e, c)
+	}
+	go postWebhookEvent(root, ev)
+}
+
 // sendWebhookEvent stamps an event and posts it to every endpoint that
 // wants it.
 func sendWebhookEvent(root string, ev webhook.Event) {

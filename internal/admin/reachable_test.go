@@ -69,6 +69,7 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 		"/signin/passkey/verify":    "passkeyscript.html posts the assertion",
 		"/models/offers":            "admin.js asks which models a pasted key may use",
 		"/session/alive":            "admin.js says somebody is using the page",
+		"/change.js":                "change.html fetches it",
 		"/live":                     "admin.js listens to it, at the address the page's head carries",
 	}
 	for path := range byScript {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/media"
@@ -60,20 +61,36 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	oldID, newID := r.FormValue("id"), r.FormValue("with")
+	oldID, newID := r.FormValue("id"), strings.TrimPrefix(strings.TrimSpace(r.FormValue("with")), "/media/")
 	if newID == "" {
-		s.mediaRedirect(w, r, "", "choose the picture that replaces it")
+		s.mediaRedirect(w, r, "", "Choose the picture that replaces it.")
 		return
 	}
 	old, err := lib.Stat(oldID)
 	if err != nil {
-		s.mediaRedirect(w, r, "", "the picture being replaced: "+err.Error())
+		s.mediaRedirect(w, r, "", s.says("the picture being replaced: "+err.Error(), plainOr(err, notHereNow)))
 		return
 	}
 	next, err := lib.Stat(newID)
 	if err != nil {
-		s.mediaRedirect(w, r, "", "the picture replacing it: "+err.Error())
+		s.mediaRedirect(w, r, "", s.says("the picture replacing it: "+err.Error(), plainOr(err, notHereNow)))
 		return
+	}
+	if s.Desk != nil {
+		switch {
+		case old.ID == next.ID:
+			s.mediaRedirect(w, r, "", "That is the same one. Choose another.")
+			return
+		case old.Kind != next.Kind:
+			s.mediaRedirect(w, r, "", "“"+next.Name+"” is another kind of file, and the page has no place for that one there. Choose another.")
+			return
+		}
+		// The old one is wanted again after all. That it was replaced once is
+		// the library's affair, and no reason to refuse it.
+		if err := forgetSuccession(lib, old, next.ID); err != nil {
+			s.mediaRedirect(w, r, "", err.Error())
+			return
+		}
 	}
 	if err := checkReplacement(lib, old, next); err != nil {
 		s.mediaRedirect(w, r, "", err.Error())
@@ -106,15 +123,45 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		"rewritten": fmt.Sprint(changed),
 	})
 	if changed == 0 {
-		s.mediaRedirect(w, r, fmt.Sprintf(
+		s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 			"%s now supersedes %s. Nothing in the draft pointed at it, so "+
-				"only the library changed.", next.Name, old.Name), "")
+				"only the library changed.", next.Name, old.Name),
+			fmt.Sprintf("No page shows “%s”, so nothing was changed on your pages.", old.Name)), "")
 		return
 	}
-	s.mediaRedirect(w, r, fmt.Sprintf(
+	s.mediaRedirect(w, r, s.says(fmt.Sprintf(
 		"%s now supersedes %s, in %s in the draft. The commit this "+
 			"moved from is still stored, so History undoes it.",
-		next.Name, old.Name, countOf(changed, "place", "places")), "")
+		next.Name, old.Name, countOf(changed, "place", "places")),
+		fmt.Sprintf("“%s” is in the place of “%s” now, in %s on your pages. People see it after you publish.",
+			next.Name, old.Name, countOf(changed, "place", "places"))), "")
+}
+
+// notHereNow is a file that was on the screen and is gone.
+const notHereNow = "That one is not here any more. Look through the list, and choose again."
+
+// forgetSuccession takes back that id was replaced, by the file at the end of
+// whose line it stands.
+func forgetSuccession(lib *medialib.Library, at media.File, id string) error {
+	for range 64 {
+		if at.Supersedes == "" {
+			return nil
+		}
+		if at.Supersedes == id {
+			f, body, err := lib.Get(at.ID)
+			if err != nil {
+				return err
+			}
+			f.Supersedes, f.Renditions = "", nil
+			return lib.Put(f, body)
+		}
+		next, err := lib.Stat(at.Supersedes)
+		if err != nil {
+			return nil
+		}
+		at = next
+	}
+	return nil
 }
 
 // checkReplacement refuses a substitution that cannot mean what it looks like.
@@ -170,7 +217,7 @@ func successionStaysAChain(lib *medialib.Library, oldID, newID string) error {
 // than in the template because a template comparing every file to every other
 // file is a template doing a join, and the answer is the same for every row of
 // the same kind.
-func replacementsFor(files []media.File) map[string][]media.File {
+func replacementsFor(files, shown []media.File) map[string][]media.File {
 	byKind := map[media.Kind][]media.File{}
 	for _, f := range files {
 		if f.RenditionOf != "" {
@@ -184,7 +231,7 @@ func replacementsFor(files []media.File) map[string][]media.File {
 		})
 	}
 	out := map[string][]media.File{}
-	for _, f := range files {
+	for _, f := range shown {
 		if f.RenditionOf != "" {
 			continue
 		}

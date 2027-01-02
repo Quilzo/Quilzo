@@ -51,7 +51,7 @@ func WriteMany(files []One, mode os.FileMode) error {
 		return err
 	}
 	err = each(len(files), func(i int) error {
-		f, err := os.OpenFile(tmp[i], os.O_WRONLY, 0)
+		f, err := OpenFile(tmp[i], os.O_WRONLY, 0)
 		if err != nil {
 			return err
 		}

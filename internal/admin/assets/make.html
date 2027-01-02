@@ -1,7 +1,7 @@
 {{template "head" .}}
 <h1>Make</h1>
 <p class="lead">A feature is one package: the types, records, listings, forms, pages, menus, chatbots, agents and webhooks it needs. A whole site is one too. Check what it would store, show, send and change, install it as one decision, and take it back as one.</p>
-{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}{{with .See}} <a href="{{.}}">See your first page, and change it</a>{{end}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Secrets}}<section aria-labelledby="make-secrets" class="card"><h2 id="make-secrets">Webhook secrets</h2>
 <p>Each receiving server checks the signature with its secret. Copy them now; Quilzo shows them once.</p>
@@ -14,26 +14,27 @@
 <div class="auto-controls"><a class="btn" href="/make/proposal?id={{.ID}}">Read it</a>
 <form method="post" action="/make/proposal"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do" value="dismiss"><button type="submit" class="btn-text">Set aside</button></form></div></li>{{end}}</ul>
 </section>{{end}}
+{{template "notbuilt" .NotBuilt}}
 {{if .Blanks}}<div class="notice" role="status"><p><strong>{{.Blanks}} {{if eq .Blanks 1}}thing{{else}}things{{end}} to fill in</strong> before the pages they are on can be published: facts only you know, which the site builder left blank rather than make up. <a href="/make/fill">Fill them in</a></p></div>{{end}}
 {{if .CanSite}}<section aria-labelledby="make-site">
 <h2 id="make-site">Build a whole site</h2>
 <form method="post" action="/make/site" class="param-form"{{if .CanDesign}} enctype="multipart/form-data"{{end}}>
-  <label for="make-site-text">What is the site for? {{template "req"}}</label><textarea id="make-site-text" name="description" rows="3" maxlength="2000" required placeholder="A bakery in Leeds: sourdough and rye, open early, with a café upstairs"></textarea>
-  <label for="make-site-name">What is it called?</label><input id="make-site-name" name="name" maxlength="80" placeholder="Hart's Bakery">
+  <label for="make-site-text">What is the site for? {{template "req"}}</label><textarea id="make-site-text" name="description" rows="3" maxlength="2000" required placeholder="A bakery in Leeds: sourdough and rye, open early, with a café upstairs">{{with .Typed}}{{.Description}}{{end}}</textarea>
+  <label for="make-site-name">What is it called?</label><input id="make-site-name" name="name" maxlength="80" placeholder="Hart's Bakery"{{with .Typed}} value="{{.Name}}"{{end}}>
   <label for="make-site-kind">Kind of site</label><select id="make-site-kind" name="kind">
     <option value="">Read it from the description</option>
-    {{range .Kinds}}<option value="{{.Name}}">{{.Title}}: {{.Summary}}</option>{{end}}
+    {{range .Kinds}}<option value="{{.Name}}"{{if eq .Name $.Typed.Kind}} selected{{end}}>{{.Title}}: {{.Summary}}</option>{{end}}
   </select>
   <label for="make-site-style">Style</label><select id="make-site-style" name="style">
     <option value="">Chosen for you</option>
-    {{range .Styles}}<option value="{{.}}">{{.}}</option>{{end}}
+    {{range .Styles}}<option value="{{.}}"{{if eq . $.Typed.Style}} selected{{end}}>{{.}}</option>{{end}}
   </select>
   <label for="make-site-scheme">Colour schemes</label><select id="make-site-scheme" name="scheme" aria-describedby="make-site-scheme-hint">
     <option value="">Both, as each reader's system asks</option>
-    {{range .SiteSchemes}}{{if ne . "both"}}<option value="{{.}}">{{.}} only</option>{{end}}{{end}}
+    {{range .SiteSchemes}}{{if ne . "both"}}<option value="{{.}}"{{if eq . $.Typed.Scheme}} selected{{end}}>{{.}} only</option>{{end}}{{end}}
   </select>
   <span class="hint" id="make-site-scheme-hint">A site drawn dark is dark for every reader, and is checked in dark alone.</span>
-  <label for="make-site-colour">Main colour</label><input id="make-site-colour" name="colour" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#c2410c" aria-describedby="make-site-colour-hint">
+  <label for="make-site-colour">Main colour</label><input id="make-site-colour" name="colour" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#c2410c" aria-describedby="make-site-colour-hint" value="{{.Typed.Colour}}">
   <span class="hint" id="make-site-colour-hint">As #rrggbb. Left empty, the kind of site picks one; every palette is checked for contrast.</span>
 {{if .CanDesign}}  <fieldset>
     <legend>A design of your own</legend>
@@ -44,7 +45,7 @@
     <label for="make-design-address">A site you like</label><input id="make-design-address" name="design_address" type="url" maxlength="500" placeholder="https://" aria-describedby="make-design-address-hint">
     <span class="hint" id="make-design-address-hint">Its colours, kind of letters and corners are followed. Its words, pictures and logo are not taken.</span>
   </fieldset>
-{{end}}  <p><label><input type="checkbox" name="use_model" value="1" checked> A model designs it and writes the words, when one is allowed</label></p>
+{{end}}  <p><label><input type="checkbox" name="use_model" value="1"{{if .UseModel}} checked{{end}}> A model designs it and writes the words, when one is allowed</label></p>
   <div class="auto-controls"><button type="submit">Build it</button></div>
 </form>
 <p class="hint">You get pages, menus, a contact form, a privacy page written from what the forms collect, a question box that answers from the site's own pages, and a look. Nothing is made up: a price, an address or opening hours the description does not give is left as a blank for you to fill in. You read all of it before anything is installed. Without a model, the site needs a name.</p>
@@ -56,7 +57,7 @@
   <label for="make-import-name">What is it called?</label><input id="make-import-name" name="name" maxlength="80" placeholder="What the site calls itself">
   <label for="make-import-pages">How many pages to read</label><input id="make-import-pages" name="pages" type="number" min="1" max="400" value="40">
   <p><label><input type="checkbox" name="pictures" value="1" checked> Keep the pictures it describes</label></p>
-  <div class="auto-controls"><button type="submit">Read it</button></div>
+  <div class="auto-controls"><button type="submit">Read it<span class="visually-hidden">: your site</span></button></div>
 </form>
 <p class="hint">From Wix, Squarespace, Webflow, WordPress, Drupal or pages written by hand: its pages, its menus, its name and its colour, and redirects so its old addresses keep working. Read politely: robots.txt is obeyed, only that site is read, and its scripts and forms are left behind and named. You read it all before anything is installed.</p>{{end}}
 {{if .CanImportFile}}<h3 id="make-import-file">Or the file it exported</h3>
@@ -66,7 +67,7 @@
   <p id="make-import-file-site-hint" class="hint">A Ghost export needs it to bring its pictures; the others say it themselves.</p>
   <label for="make-import-file-name">What is it called?</label><input id="make-import-file-name" name="name" maxlength="80" placeholder="What the export calls it">
   <p><label><input type="checkbox" name="pictures" value="1" checked> Keep the pictures it describes</label></p>
-  <div class="auto-controls"><button type="submit">Read it</button></div>
+  <div class="auto-controls"><button type="submit">Read it<span class="visually-hidden">: the file it exported</span></button></div>
 </form>
 <p id="make-import-file-hint" class="hint">A WordPress or Squarespace export (.xml), a Ghost export (.json), or a zip of a site's files: the Markdown of Hugo, Jekyll, Eleventy, Astro, Docusaurus, Notion or Obsidian, or the pages Webflow exports. Its pages, and its posts as a blog with a page each, their pictures, its menu, and redirects from where each was. Drafts and posts for members stay behind. Up to {{.MaxExport}} MB.</p>{{end}}
 </section>{{end}}
@@ -91,11 +92,11 @@
 <section aria-labelledby="make-data">
 <h2 id="make-data">From a spreadsheet</h2>
 <form method="post" action="/make/from" enctype="multipart/form-data" class="param-form">
-  <label for="make-data-file">CSV or JSON file {{template "req"}}</label><input id="make-data-file" type="file" name="data" accept=".csv,text/csv,application/json,.json" required>
+  <label for="make-data-file">The spreadsheet {{template "req"}}</label><input id="make-data-file" type="file" name="data" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,.tsv,text/csv,application/json,.json" aria-describedby="make-data-hint" required>
   <label for="make-data-name">Call it</label><input id="make-data-name" name="name" maxlength="60" placeholder="The file's name">
-  <div class="auto-controls"><button type="submit" class="btn-tonal">Read it</button></div>
+  <div class="auto-controls"><button type="submit" class="btn-tonal">Read it<span class="visually-hidden">: the spreadsheet</span></button></div>
 </form>
-<p class="hint">Each column's kind comes from its values. Its rows are imported with the feature, once it is approved; the package itself carries no data.</p>
+<p class="hint" id="make-data-hint">From Excel, Google Sheets, Numbers or anything else that saves a sheet or a CSV, with a heading over each column. A column headed Price makes a page of things to buy, for everybody; any other list is for people who sign in. You read what it would make before anything is added.</p>
 </section>
 <section aria-labelledby="make-add">
 <h2 id="make-add">Add a feature</h2>

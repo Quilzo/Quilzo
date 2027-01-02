@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,6 +124,9 @@ func (s *Server) handleStructure(w http.ResponseWriter, r *http.Request) {
 			// told at the gate is being told at the worst moment.
 			data["WouldBreak"] = set.Broken(live)
 		}
+	}
+	if s.Desk != nil { // the links at the top first, as on the page
+		sort.SliceStable(menus, func(i, j int) bool { return menus[i].Name == "main" && menus[j].Name != "main" })
 	}
 	data["Menus"] = menus
 
@@ -291,18 +295,37 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 		m, _ = set.Get(name)
 	}
 
+	draft, _ := site.PagesAt(s.Store, site.RefDraft)
+	if s.Desk != nil && strings.TrimSpace(r.FormValue("item_label")) == "" {
+		s.structRedirect(w, r, "", "Write the words people press.")
+		return
+	}
 	if label := strings.TrimSpace(r.FormValue("item_label")); label != "" {
-		order, _ := strconv.Atoi(r.FormValue("order"))
+		// After what is there, unless a place was asked for: an entry with no
+		// order went to the front of the menu.
+		order, err := strconv.Atoi(strings.TrimSpace(r.FormValue("order")))
+		if err != nil {
+			for _, it := range m.Items {
+				order = max(order, it.Order+1)
+			}
+		}
 		it := menu.Item{
 			ID:     strings.TrimSpace(r.FormValue("id")),
 			Label:  label,
 			Kind:   menu.Kind(r.FormValue("kind")),
-			Target: strings.TrimSpace(r.FormValue("target")),
+			Target: pageNamed(draft, r.FormValue("target")),
 			Parent: strings.TrimSpace(r.FormValue("parent")),
 			Order:  order,
 			Note:   strings.TrimSpace(r.FormValue("note")),
 		}
 		if it.ID == "" {
+			// Pressed twice, or sent again with Back, it was there twice.
+			if s.Desk != nil && slices.ContainsFunc(m.Items, func(had menu.Item) bool {
+				return had.Label == it.Label && had.Kind == it.Kind && had.Target == it.Target && had.Parent == it.Parent
+			}) {
+				s.structRedirect(w, r, "It is in the menu already.", "")
+				return
+			}
 			it.ID = nextID(m)
 		}
 		replaced := false
@@ -319,13 +342,12 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 
 	// Validated against the draft, so an entry pointing at nothing is refused
 	// at the point somebody writes it rather than discovered by a reader.
-	draft, _ := site.PagesAt(s.Store, site.RefDraft)
 	if err := m.Validate(draft); err != nil {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	}
 	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -333,7 +355,7 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "menu.save", "/", map[string]string{
 		"menu": name, "item": r.FormValue("item_label")})
-	s.structRedirect(w, r, "saved "+name, "")
+	s.structRedirect(w, r, s.says("saved "+name, "It is in the menu."), "")
 }
 
 // handleMenuItemRemove deletes one entry.
@@ -350,7 +372,7 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 	name, id := r.FormValue("menu"), r.FormValue("id")
 	m, exists := set.Get(name)
 	if !exists {
-		s.structRedirect(w, r, "", "there is no menu "+name)
+		s.structRedirect(w, r, "", s.says("there is no menu "+name, "That menu is not there any more."))
 		return
 	}
 	kept := m.Items[:0]
@@ -367,13 +389,18 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 		}
 		kept = append(kept, it)
 	}
+	if !found && s.Desk != nil {
+		// Pressed twice, or taken out in another window: it is done.
+		s.structRedirect(w, r, "It is out of the menu already.", "")
+		return
+	}
 	if !found {
 		s.structRedirect(w, r, "", "that entry is not in "+name)
 		return
 	}
 	m.Items = kept
 	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
-		s.structRedirect(w, r, "", err.Error())
+		s.structRedirect(w, r, "", s.menuProblem(err))
 		return
 	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -381,7 +408,18 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditPub(p, "menu.item.remove", "/", map[string]string{
 		"menu": name, "item": id})
-	s.structRedirect(w, r, "removed the entry", "")
+	s.structRedirect(w, r, s.says("removed the entry", "It is out of the menu. The page is still there."), "")
+}
+
+// menuProblem is why a menu was not saved, as whoever pressed reads it.
+func (s *Server) menuProblem(err error) string {
+	switch {
+	case s.Desk == nil:
+		return err.Error()
+	case errors.Is(err, atomicfile.ErrChanged):
+		return "The menu was changed in another window just now. Here it is as it is now. Do it once more."
+	}
+	return plainOr(err, "It could not be put in the menu. Choose a page that is there, and write at most 80 letters.")
 }
 
 // nextID mints an identifier for a new entry.
@@ -398,6 +436,22 @@ func nextID(m *menu.Menu) string {
 		}
 		n++
 	}
+}
+
+// pageNamed is a page as somebody writes its name: "Prices", "/prices" and
+// "prices" are one page. Anything that is no page is left as it was written.
+func pageNamed(pages map[string]any, said string) string {
+	said = strings.TrimSpace(said)
+	name := strings.Trim(said, "/")
+	if _, ok := pages[name]; ok {
+		return name
+	}
+	for _, try := range []string{strings.ToLower(name), strings.ReplaceAll(strings.ToLower(name), " ", "-")} {
+		if _, ok := pages[try]; ok {
+			return try
+		}
+	}
+	return said
 }
 
 // structureWriter asks for the right to publish: a menu and a term are on
@@ -462,7 +516,7 @@ func (s *Server) brokenLinks(pages map[string]any) ([]string, error) {
 	}
 	var out []string
 	for _, p := range set.Broken(pages) {
-		out = append(out, p.String())
+		out = append(out, s.says(p.String(), "“"+p.Item+"” opens “"+s.called(p.Target)+"”, which is not there."))
 	}
 	return out, nil
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/quilzo/quilzo/internal/meeting"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/rated"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
@@ -757,5 +758,47 @@ func TestADamagedPostLeavesAnErasureUnfinished(t *testing.T) {
 	o, stderr, code = cliRun(t, root, token, "--json", "person", "find", anaTyped)
 	if code != 0 || strings.Contains(o, p.ID) {
 		t.Errorf("finding her after that: %d %s %s", code, o, stderr)
+	}
+}
+
+// What somebody said how it was is theirs as well: found, given to them and
+// forgotten, with the link they never used and what was answered.
+func TestAPersonsReviewsAreTheirs(t *testing.T) {
+	root, token, _ := withAna(t)
+	st, now := saidStore(root), time.Now()
+	for i, of := range []string{"service:cut", "offer:mug"} {
+		who, err := reviewWho(root, anaTyped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end, err := st.Ask("booking-"+of, "Haircut", of, who, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, tok, _ := strings.Cut(end, "/")
+		if i > 0 {
+			continue
+		}
+		if _, _, err := st.Say(id, tok, rated.Said{Stars: 2, Words: "The chair wobbled.", Name: anaName}, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := changeReviewAnswer(root, id, func(a *rated.Answer) error { a.Words, a.At = "We mended it.", now; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f := findAna(t, root, token); f.Counts["reviews"] != 2 {
+		t.Errorf("%d reviews: %+v", f.Counts["reviews"], f.Counts)
+	}
+	if o, _, _ := cliRun(t, root, token, "--json", "person", "find", anaTyped, "--values"); !strings.Contains(o, "The chair wobbled.") || !strings.Contains(o, "We mended it.") {
+		t.Errorf("what they said is not given to them: %s", firstLines(o, 60))
+	}
+	if n, err := forgetReviews(root, []string{rated.ID("booking-service:cut"), rated.ID("booking-offer:mug")}, asAdmin("dana")); n != 2 || err != nil {
+		t.Errorf("forgot %d: %v", n, err)
+	}
+	if b, _ := os.ReadFile(reviewAnswersPath(root)); strings.Contains(string(b), "mended") {
+		t.Error("the answer to it is still kept")
+	}
+	if f := findAna(t, root, token); f.Counts["reviews"] != 0 {
+		t.Errorf("still found: %+v", f.Counts)
 	}
 }

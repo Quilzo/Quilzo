@@ -68,10 +68,13 @@ type Locale string
 func ParseLocale(s string) (Locale, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", fmt.Errorf("a locale cannot be empty")
+		return "", fmt.Errorf("say which language, such as French or fr")
+	}
+	if l, ok := named(s); ok {
+		return l, nil
 	}
 	if len(s) > 20 {
-		return "", fmt.Errorf("%q is too long to be a language tag", s)
+		return "", fmt.Errorf("%q is not a language known here by name; write its short code, such as fr", s)
 	}
 
 	parts := strings.Split(s, "-")
@@ -85,7 +88,7 @@ func ParseLocale(s string) (Locale, error) {
 	lang := strings.ToLower(parts[0])
 	if !alpha(lang) || len(lang) < 2 || len(lang) > 3 {
 		return "", fmt.Errorf(
-			"%q does not start with a two or three letter language code", s)
+			"%q is not a language known here by name; write its short code, such as fr", s)
 	}
 	out := lang
 

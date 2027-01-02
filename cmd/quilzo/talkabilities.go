@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/collection"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -70,6 +72,20 @@ var talkAbilities = []talkAbility{
 		doing: "Checking", done: "Checked", on: "how the site is found"},
 	{op: "business_set", role: auth.RolePublisher, what: "change what the business says of itself, on every page at once", writes: true, asks: true,
 		doing: "Changing", done: "Changed", on: "the business's details"},
+	{op: "letters_read", role: auth.RoleAuthor, what: "read the letters customers get by themselves after they book or buy, whether they go, and how many went",
+		doing: "Reading", done: "Read", on: "the letters customers get"},
+	{op: "reviews_read", role: auth.RoleReader, what: "read what customers said about what they booked or bought, the average, and what was answered",
+		doing: "Reading", done: "Read", on: "the reviews"},
+	{op: "review_answer", role: auth.RolePublisher, what: "answer one, on the site under it, in the business's name", writes: true, asks: true,
+		doing: "Answering", done: "Answered", on: "a review"},
+	{op: "what_next", role: auth.RoleAuthor, what: "say the one thing most worth doing this week for the business, with its reason in the site's own figures",
+		doing: "Looking for", done: "Found", on: "what is most worth doing"},
+	{op: "buyers_read", role: auth.RoleReader, what: "read where visitors and buyers came from, and what came of each link and poster",
+		doing: "Reading", done: "Read", on: "where buyers came from"},
+	{op: "link_add", role: auth.RolePublisher, what: "make a short link with a code to print, for a poster, a card or a listing", writes: true, asks: true,
+		doing: "Making", done: "Made", on: "a link"},
+	{op: "letters_set", role: auth.RolePublisher, what: "turn those letters on or off, or change what one says", writes: true, asks: true,
+		doing: "Changing", done: "Changed", on: "the letters customers get"},
 	{op: "experiment_report", role: auth.RoleReader, what: "read how the A/B tests are going", here: hasExperiments,
 		doing: "Reading", done: "Read", on: "the A/B tests"},
 	{op: "booking_times", role: auth.RoleReader, what: "read the bookable services and their free times", here: hasBookings,
@@ -304,4 +320,24 @@ func toolsTake(root, person string, in agent.Integration) map[string]string {
 	toolsHeld[key] = toolsSaid{takes: takes, until: time.Now().Add(talkToolsFor)}
 	toolsMu.Unlock()
 	return takes
+}
+
+// aboutVisitors are the abilities that read or answer what visitors do. One
+// person's pages are put online finished, and nothing there takes any of it
+// (finishedsite.go).
+var aboutVisitors = []string{"member_records", "member_record_set", opFormAnswers, opFormNote, "site_analytics", "letters_read", "letters_set",
+	"reviews_read", "review_answer", "what_next", "buyers_read", "link_add", "experiment_report", "booking_times",
+	"newsletter_status", "propose_issue", "list_chatbot_gaps", "list_notes"}
+
+// aboutPagesAlone keeps a conversation to what works where the pages go.
+func aboutPagesAlone(a *admin.Assist) {
+	facts, abilities := a.Facts, a.Abilities
+	a.Facts = func() buildchat.Facts {
+		f := facts()
+		f.OnlyPages = true
+		return f
+	}
+	a.Abilities = func(by admin.Actor, reads bool) []buildchat.Ability {
+		return slices.DeleteFunc(abilities(by, reads), func(x buildchat.Ability) bool { return slices.Contains(aboutVisitors, x.Do) })
+	}
 }

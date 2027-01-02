@@ -36,8 +36,9 @@ import (
 var mdKeys = []string{"eyebrow", "lead", "subtitle", "intro", "summary", "description", "text", "body", "quote", "caption"}
 
 // mdSkip are fields that are never words. Not "listing": drawn, a listing
-// section carries its rows.
-var mdSkip = map[string]bool{"id": true, "icon": true, "image": true, "images": true, "video": true, "layout": true,
+// section carries its rows. columns are how many stand side by side, or the
+// heads of a table, which each of its rows says (mdCells).
+var mdSkip = map[string]bool{"id": true, "icon": true, "image": true, "images": true, "video": true, "layout": true, "columns": true,
 	"form": true, "style": true, "variant": true, "slug": true, "block": true,
 	"noindex": true, "canonical": true, "members_only": true, "expires": true, "starts": true}
 
@@ -56,14 +57,16 @@ func markdownOf(body any, feeds []any) string {
 	if t, _ := m["title"].(string); strings.TrimSpace(t) != "" {
 		fmt.Fprintf(&b, "# %s\n\n", oneLine(t))
 	}
-	mdWords(&b, m, 0)
-	if paras, ok := m["body_paragraphs"].([]any); ok {
-		for _, p := range paras {
-			if s, ok := p.(string); ok && strings.TrimSpace(s) != "" {
-				b.WriteString(strings.TrimSpace(s) + "\n\n")
-			}
+	// What the page opens with. Its own title is most often the page's.
+	if hero, ok := m["hero"].(map[string]any); ok {
+		if hero["title"] == m["title"] {
+			hero = maps.Clone(hero)
+			delete(hero, "title")
 		}
+		mdSection(&b, hero, 0)
 	}
+	mdWords(&b, m, 0)
+	mdParagraphs(&b, m["body_paragraphs"])
 	if sections, ok := m["sections"].([]any); ok {
 		for _, s := range sections {
 			sec, ok := s.(map[string]any)
@@ -72,10 +75,10 @@ func markdownOf(body any, feeds []any) string {
 			}
 			for _, k := range slices.Sorted(maps.Keys(sec)) {
 				inner, ok := sec[k].(map[string]any)
-				if !ok || mdSkip[k] {
+				if !ok || mdSkip[k] && k != "video" {
 					continue
 				}
-				if plain, _ := inner["plain"].(string); k == "business" {
+				if plain, _ := inner["plain"].(string); k == "business" || k == "reviews" {
 					// Its lines as they are said, each day with its hours.
 					mdSection(&b, map[string]any{"title": inner["title"], "intro": inner["intro"]}, 0)
 					for _, line := range strings.Split(strings.TrimSpace(plain), "\n") {
@@ -107,11 +110,15 @@ func mdSection(b *strings.Builder, m map[string]any, depth int) {
 		fmt.Fprintf(b, "%s %s\n\n", strings.Repeat("#", min(2+depth, 6)), oneLine(t))
 	}
 	mdWords(b, m, depth)
+	if by := mdBy(m); by != "" {
+		b.WriteString("— " + by + "\n\n")
+	}
+	mdParagraphs(b, m["paragraphs"])
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		// A video's caption tracks are a list the drawing adds, and are
 		// files, not words.
 		items, ok := m[k].([]any)
-		if !ok || mdSkip[k] || k == "body_paragraphs" || strings.HasSuffix(k, "_tracks") {
+		if !ok || mdSkip[k] || k == "body_paragraphs" || k == "paragraphs" || strings.HasSuffix(k, "_tracks") {
 			continue
 		}
 		wrote := false
@@ -123,7 +130,11 @@ func mdSection(b *strings.Builder, m map[string]any, depth int) {
 					wrote = true
 				}
 			case map[string]any:
-				if line := mdItem(v); line != "" {
+				line := mdCells(m["columns"], v["cells"])
+				if line == "" {
+					line = mdItem(v)
+				}
+				if line != "" {
 					fmt.Fprintf(b, "- %s\n", line)
 					wrote = true
 				}
@@ -132,6 +143,9 @@ func mdSection(b *strings.Builder, m map[string]any, depth int) {
 		if wrote {
 			b.WriteString("\n")
 		}
+	}
+	if to := mdButtons(m); to != "" {
+		b.WriteString(to + "\n\n")
 	}
 	// The way to the rows this page of them leaves out, as the page offers
 	// it (postsData). A blog's page shows ten posts and a link to the older
@@ -161,28 +175,98 @@ func mdWords(b *strings.Builder, m map[string]any, depth int) {
 	}
 }
 
-// mdItem is one list item: its title or label, a link when it has one, when
-// and where it is and what it costs, and its text.
-func mdItem(m map[string]any) string {
-	label := ""
-	for _, k := range []string{"title", "label", "name", "question", "value"} {
-		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
-			label = oneLine(s)
-			break
+// mdParagraphs writes a part's paragraphs, each on its own.
+func mdParagraphs(b *strings.Builder, v any) {
+	paras, _ := v.([]any)
+	for _, p := range paras {
+		if s, ok := p.(string); ok && strings.TrimSpace(s) != "" {
+			b.WriteString(strings.TrimSpace(s) + "\n\n")
 		}
 	}
+}
+
+// mdFirst is the first of these fields that says something.
+func mdFirst(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" && !reMediaID.MatchString(strings.TrimSpace(s)) {
+			return oneLine(s)
+		}
+	}
+	return ""
+}
+
+// mdBy is who said something, and what they do.
+func mdBy(m map[string]any) string {
+	by, role := mdFirst(m, "by"), mdFirst(m, "role")
+	if by == "" || role == "" {
+		return by
+	}
+	return by + ", " + role
+}
+
+// mdButtons are the one or two buttons under something, as links.
+func mdButtons(m map[string]any) string {
+	var out []string
+	for _, k := range []string{"cta", "secondary"} {
+		href, _ := m[k+"_href"].(string)
+		if words := mdFirst(m, k+"_label"); words != "" && safeHref(strings.TrimSpace(href)) {
+			out = append(out, "["+words+"]("+strings.TrimSpace(href)+")")
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// mdCells is one row of a table, each cell with the head of its column. A
+// table drawn in lines is one that only a program can read.
+func mdCells(heads, cells any) string {
+	row, _ := cells.([]any)
+	top, _ := heads.([]any)
+	var out []string
+	for i, c := range row {
+		said, _ := c.(string)
+		if said = oneLine(said); said == "" {
+			continue
+		}
+		if i < len(top) {
+			if head, _ := top[i].(string); oneLine(head) != "" {
+				said = oneLine(head) + ": " + said
+			}
+		}
+		out = append(out, said)
+	}
+	return strings.Join(out, " · ")
+}
+
+// mdItem is one list item: its title or label, a link when it has one, when
+// and where it is and what it costs, and its text, with who said it, what it
+// holds and where its button leads.
+func mdItem(m map[string]any) string {
+	label := mdFirst(m, "title", "label", "name", "question", "q", "value", "caption", "alt")
 	href, _ := m["href"].(string)
 	if href = strings.TrimSpace(href); label != "" && safeHref(href) {
 		label = "[" + label + "](" + href + ")"
 	}
+	// A figure beside what it counts.
+	if n := mdFirst(m, "value", "amount"); n != "" && label != "" && n != label {
+		label += ": " + n
+	}
 	if d := mdDetails(m); d != "" && label != "" {
 		label += " (" + d + ")"
 	}
-	text := ""
-	for _, k := range []string{"text", "answer", "summary", "description", "body"} {
-		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
-			text = oneLine(s)
-			break
+	text := mdFirst(m, "text", "answer", "a", "summary", "description", "body")
+	if by := mdBy(m); by != "" {
+		text = strings.TrimSpace(text + " — " + by)
+	}
+	has, _ := m["features"].([]any)
+	var all []string
+	for _, f := range has {
+		if f, ok := f.(string); ok && oneLine(f) != "" {
+			all = append(all, oneLine(f))
+		}
+	}
+	for _, more := range []string{strings.Join(all, ", "), mdButtons(m)} {
+		if more != "" {
+			text = strings.TrimSpace(text + " " + more)
 		}
 	}
 	switch {
@@ -195,23 +279,40 @@ func mdItem(m map[string]any) string {
 }
 
 // mdDetails is what a row says beside its name, as the page shows it: an
-// event's or a post's date in words, an event's place, and a price as
-// written out. A price stored as a number (pence) is not one a reader can
-// read, and the page shows the written one.
+// event's or a post's date in words, an event's place, what somebody does, by
+// how much a figure changed, and a price as written out. A price stored as a
+// number (pence) is not one a reader can read, and the page shows the written
+// one.
 func mdDetails(m map[string]any) string {
 	var out []string
-	for _, k := range []string{"when", "place"} {
-		if s, ok := m[k].(string); ok && oneLine(s) != "" {
-			out = append(out, oneLine(s))
+	for _, keys := range [][]string{{"when", "date"}, {"place"}, {"delta"}} {
+		if s := mdFirst(m, keys...); s != "" {
+			out = append(out, s)
 		}
 	}
-	for _, k := range []string{"price_display", "buy_price", "price"} {
-		if s, ok := m[k].(string); ok && oneLine(s) != "" {
-			out = append(out, oneLine(s))
-			break
+	if role := mdFirst(m, "role"); role != "" && mdFirst(m, "by") == "" {
+		out = append(out, role)
+	}
+	if price := mdFirst(m, "price_display", "buy_price", "price"); price != "" {
+		// "£24 /month" and "£24 a month" both stand as they were written.
+		if per := mdFirst(m, "period"); strings.HasPrefix(per, "/") {
+			price += per
+		} else if per != "" {
+			price += " " + per
 		}
+		out = append(out, price)
 	}
 	return strings.Join(out, " · ")
+}
+
+// PageWords is a page's words in order as Markdown, without its title: what a
+// person takes along who moves to another program.
+func PageWords(body any) string {
+	md := markdownOf(body, nil)
+	if strings.HasPrefix(md, "# ") {
+		_, md, _ = strings.Cut(md, "\n")
+	}
+	return strings.TrimSpace(md)
 }
 
 // safeHref is a link worth keeping in Markdown: a path on this site or an

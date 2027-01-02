@@ -86,6 +86,7 @@ var destinations = []destination{
 	{"decisions", "Decisions", "/decisions", "Build", "assist", "assistant", auth.ActEditDraft},
 	{"make", "Make", "/make", "Build", "assist", "make", auth.ActInstall},
 
+	{"change", "Change a page", "/change", "Build", "", "pages", auth.ActEditDraft},
 	{"pages", "Pages", "/", "Build", "", "pages", auth.ActView},
 	{"sections", "Sections", "/sections", "Build", "pages", "pages", auth.ActEditDraft},
 	{"structure", "Structure", "/structure", "Build", "pages", "structure", auth.ActView},
@@ -114,6 +115,8 @@ var destinations = []destination{
 	{"types", "Types", "/types", "Data", "records", "types", auth.ActView},
 	{"forms", "Forms", "/forms", "Data", "", "forms", auth.ActEditDraft},
 	{"bookings", "Bookings", "/bookings", "Data", "forms", "bookings", auth.ActEditDraft},
+	{"letters", "Letters", "/letters", "Data", "forms", "customers", auth.ActEditDraft},
+	{"reviews", "Reviews", "/reviews", "Data", "forms", "customers", auth.ActView},
 	{"newsletter", "Newsletter", "/newsletter", "Data", "forms", "newsletter", auth.ActEditDraft},
 	{"pay", "Payments", "/pay", "Data", "", "selling", auth.ActGrant},
 
@@ -121,7 +124,7 @@ var destinations = []destination{
 	{"access", "Access", "/access", "People", "people", "people", auth.ActGrant},
 	{"sso", "Single sign-on", "/sso", "People", "people", "sso", auth.ActGrant},
 	{"provisioning", "Provisioning", "/provisioning", "People", "people", "provisioning", auth.ActGrant},
-	{"inbox", "Inbox", "/inbox", "People", "", "chatbots", auth.ActEditDraft},
+	{"inbox", "Inbox", "/inbox", "People", "", "customers", auth.ActEditDraft},
 	{"members", "Members", "/members", "People", "", "members", auth.ActGrant},
 	{"boards", "Boards", "/boards", "People", "members", "members", auth.ActEditDraft},
 
@@ -132,7 +135,8 @@ var destinations = []destination{
 	// nothing waits unseen because it waited somewhere nobody opened.
 	{"approvals", "Approvals", "/approvals", "Activity", "today", "agents", auth.ActView},
 	{"analytics", "Analytics", "/analytics", "Activity", "", "growth", auth.ActEditDraft},
-	{"found", "Get found", "/found", "Activity", "analytics", "growth", auth.ActView},
+	{"found", "Get found", "/found", "Activity", "analytics", "found", auth.ActView},
+	{"links", "Links", "/links", "Activity", "analytics", "found", auth.ActEditDraft},
 	{"experiments", "Experiments", "/experiments", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"personalise", "Personalisation", "/personalise", "Activity", "analytics", "growth", auth.ActEditDraft},
 	{"logs", "Audit log", "/logs", "Activity", "", "logging", auth.ActView},
@@ -145,7 +149,7 @@ var destinations = []destination{
 	{"signins", "Sign-ins", "/security/signins", "Activity", "security", "signins", auth.ActGrant},
 
 	{"settings", "All settings", "/settings", "Settings", "", "settings", auth.ActEditDraft},
-	{"mail", "Mail", "/mail", "Settings", "settings", "settings", auth.ActGrant},
+	{"mail", "Mail", "/mail", "Settings", "settings", "customers", auth.ActGrant},
 	// Edit, because an author's agents are what act with what they
 	// connect: their own accounts elsewhere, for agents acting for them.
 	{"accounts", "Connections", "/connections", "Settings", "", "integrations", auth.ActEditDraft},
@@ -198,7 +202,7 @@ const DocsBase = "https://quilzo.github.io/"
 var docSections = map[string]bool{
 	// One page per screen, named by the destination table above.
 	"agent-interface": true, "agents": true, "api": true, "assistant": true,
-	"chatbots": true, "design": true, "forms": true,
+	"chatbots": true, "customers": true, "design": true, "forms": true, "found": true,
 	"growth": true, "integrations": true, "languages": true, "logging": true, "make": true, "media": true, "members": true,
 	"memory": true, "models": true, "pages": true, "passkeys": true, "people": true, "provenance": true,
 	"provisioning": true, "publishing": true, "research": true, "security": true, "settings": true, "shield": true, "signins": true, "sso": true,
@@ -331,10 +335,16 @@ func (s *Server) navigation(r *http.Request, p principal, current string) []navG
 		if g == nil {
 			g = &navGroup{Name: first.Group, Path: first.Path, Slug: sectionSlug(first.Group),
 				Icon: sectionPath[first.Group], IconFilled: sectionFilled[first.Group]}
+			if s.Desk != nil {
+				g.Icon, g.IconFilled = iconFor(deskIcons[first.Group]), filledFor(deskIcons[first.Group])
+			}
 			by[first.Group] = g
 		}
 		item := navItem{destination: first, Current: first.Key == current,
 			Icon: iconFor(first.Key), IconFilled: filledFor(first.Key)}
+		if icon := deskIcons[first.Key]; s.Desk != nil && icon != "" {
+			item.Icon, item.IconFilled = iconFor(icon), filledFor(icon)
+		}
 		if len(sub.Screens) > 1 {
 			for _, d := range sub.Screens {
 				here := d.Key == current
@@ -345,8 +355,12 @@ func (s *Server) navigation(r *http.Request, p principal, current string) []navG
 		g.HasCurrent = g.HasCurrent || item.Current || item.Within
 		g.Items = append(g.Items, item)
 	}
-	out := make([]navGroup, 0, len(groups))
-	for _, name := range groups {
+	places := groups
+	if s.Desk != nil {
+		places = deskPlaces
+	}
+	out := make([]navGroup, 0, len(places))
+	for _, name := range places {
 		if g := by[name]; g != nil {
 			out = append(out, *g)
 		}
@@ -563,18 +577,22 @@ func approver(pol *auth.Policy, name string) bool {
 
 // visibleTo is the destinations a principal may use.
 func visibleTo(s *Server, p principal) []destination {
-	out := make([]destination, 0, len(destinations))
-	for _, d := range destinations {
+	table := destinations
+	if s.Desk != nil {
+		table = deskDestinations()
+	}
+	out := make([]destination, 0, len(table))
+	for _, d := range table {
 		if d.Key != "today" && s.PolicyNow() != nil && !s.PolicyNow().Evaluate(p.Name, d.Needs, d.resource()).Allowed &&
 			!(underAnywhere[d.Key] && s.PolicyNow().AnywhereUnder(p.Name, d.Needs, d.resource())) &&
 			!(d.Key == "approvals" && approver(s.PolicyNow(), p.Name)) {
 			continue
 		}
-		if d.Key == "online" && s.Online == nil {
+		if d.Key == "online" && s.Online == nil && s.PagesOnline == nil {
 			continue
 		}
 		// Where it is online already there is nothing to put there.
-		if d.Key == "online" && s.Online.Used != nil {
+		if d.Key == "online" && s.Online != nil && s.Online.Used != nil {
 			d.Label = "Online"
 		}
 		// A screen of a feature the security profile switches off is
@@ -598,6 +616,9 @@ func visibleTo(s *Server, p principal) []destination {
 // and Sign-ins, and Get started linked every reader, author and publisher to
 // People, and each refused them at the end of the link.
 func (s *Server) opens(p principal, key string) bool {
+	if s.Desk != nil {
+		return slices.ContainsFunc(deskDestinations(), func(d destination) bool { return d.Key == key })
+	}
 	for _, d := range destinations {
 		if d.Key == key {
 			return s.allows(p, d.Needs, d.resource())
@@ -637,6 +658,8 @@ func (s *Server) clearCookie(w http.ResponseWriter, r *http.Request, name string
 // under the word everybody uses for it.
 func Screens() []find.Destination {
 	also := map[string][]string{
+		"change": {"edit", "undo", "heading", "words", "picture", "photo", "move", "button", "add a part", "text",
+			"phone number", "opening hours", "touch", "drag"},
 		"pages":         {"content", "article", "post", "page"},
 		"records":       {"data", "row", "collection", "record"},
 		"types":         {"schema", "field", "validation", "type"},
@@ -654,7 +677,11 @@ func Screens() []find.Destination {
 		"publishing":    {"environment", "staging", "promote", "schedule", "deploy"},
 		"history":       {"commit", "log", "rollback", "revert", "version"},
 		"transfer":      {"export", "import", "backup", "migrate"},
-		"pay":           {"shop", "sell", "checkout", "stripe", "payment", "order", "buy", "price"},
+		"pay":           {"shop", "sell", "checkout", "stripe", "payment", "order", "buy", "price", "deposit", "vouchers", "discounts", "gift vouchers", "products"},
+		"make":          {"products", "shop", "spreadsheets", "excel", "website", "build", "feature", "app"},
+		"bookings":      {"appointments", "deposits", "calendar", "reserve", "services", "diary", "times"},
+		"found":         {"opening hours", "holidays", "closed", "address", "phone number", "google", "map", "business"},
+		"links":         {"posters", "qr codes", "codes", "flyers", "print"},
 		"decentralised": {"ipfs", "permanent", "cid"},
 		"provenance":    {"ai", "source", "attribution", "c2pa", "credential"},
 		"security":      {"scan", "posture", "vulnerability", "hardening"},

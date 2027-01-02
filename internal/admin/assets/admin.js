@@ -33,6 +33,8 @@
 //   * a screen about something that changes (what waits, what runs, what
 //     came in) is brought up to date while it is open, without moving
 //     anything somebody is about to press or losing what they typed;
+//   * somebody who says their hours for the first time finds the clock of
+//     their own computer in the box for it, to look at and to change;
 //   * a form that saves is sent once: a second click while the first is on
 //     its way does nothing. Without the script the second is sent, and a
 //     new record's form is saved once all the same, by the server.
@@ -201,9 +203,6 @@
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       open();
-    } else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) {
-      var find = document.getElementById("findq");
-      if (find) { e.preventDefault(); find.focus(); }
     }
   });
 
@@ -499,6 +498,14 @@
       }
     });
 
+    // A frame's title is its name, for whoever hears the screen. Taken for a
+    // hint it was drawn over the page somebody was working on, and the frame
+    // was left with no name.
+    part.querySelectorAll("iframe[title]").forEach(function (f) {
+      f.setAttribute("aria-label", f.title);
+      f.removeAttribute("title");
+    });
+
     part.querySelectorAll("header.bar [title], .iconbutton[title], .rowmenu-open[title], svg [data-tip], [tabindex][title]").forEach(function (el) {
       if (el.hasAttribute("title")) {
         el.dataset.tip = el.getAttribute("title");
@@ -566,6 +573,12 @@
       navbox.scrollTop += hb.top - nb.top - (nb.height - hb.height) / 2;
     }
   }
+
+  // The clock of this computer, where nobody has said which one yet. The
+  // server cannot name it on every system, and a wrong one books everybody
+  // for another time.
+  var clock = document.querySelector("input[data-zone-here]");
+  if (clock) { clock.defaultValue = Intl.DateTimeFormat().resolvedOptions().timeZone || clock.defaultValue; }
 
   // The current tab, in view, where they are too many for the window.
   var tab = document.querySelector('.tabs a[aria-current="page"]');
@@ -701,6 +714,18 @@
     });
   });
 
+  // A long form whose every button saves what was typed: leaving it by any
+  // other way asks first.
+  document.querySelectorAll("form[data-unsaved]").forEach(function (form) {
+    // One that was refused comes back with what was typed in it.
+    var dirty = form.getAttribute("data-unsaved") === "yes";
+    form.addEventListener("input", function () { dirty = true; });
+    form.addEventListener("submit", function () { dirty = false; });
+    window.addEventListener("beforeunload", function (e) {
+      if (dirty) { e.preventDefault(); e.returnValue = ""; }
+    });
+  });
+
   // Connecting a model: once there is a key, the provider's own list of
   // what it may use fills the choice. With this off the server takes the
   // first of that list.
@@ -758,7 +783,7 @@
         });
     }
 
-    who.addEventListener("change", function () { clear(); if (here() || key.value) ask(); else key.focus(); });
+    who.addEventListener("change", function () { clear(); if (here() || key.value) ask(); });
     key.addEventListener("change", ask);
     key.addEventListener("paste", function () { setTimeout(ask, 0); });
     if (!model.options.length) clear();
@@ -803,9 +828,9 @@
     function pages() {
       var list = log.querySelector("[data-pages]"), had = names(), at = pick.value;
       if (!list) return [];
-      var now = Array.prototype.map.call(list.children, function (li) { return li.textContent; });
+      var said = {}, now = Array.prototype.map.call(list.children, function (li) { said[li.textContent] = li.title; return li.textContent; });
       if (now.join("\n") !== had.join("\n")) {
-        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(n, n); }));
+        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(said[n] || n, n); }));
         pick.value = now.indexOf(at) >= 0 ? at : now.indexOf("index") >= 0 ? "index" : now[0] || "";
       }
       return now.filter(function (n) { return had.indexOf(n) < 0; });
@@ -838,7 +863,7 @@
     }
 
     function put(html) {
-      var had = made(), open = {};
+      var had = made(), open = {}, was = busy();
       log.querySelectorAll("details[open]").forEach(function (d) {
         var t = d.closest(".turn");
         if (t) open[t.id + d.className] = true;
@@ -854,6 +879,8 @@
       if (low) log.scrollTop = log.scrollHeight;
       if (low && log.lastElementChild.lastElementChild) log.lastElementChild.lastElementChild.scrollIntoView({ block: "nearest" });
       stop.hidden = !busy();
+      if (was && !busy()) document.dispatchEvent(new CustomEvent("quilzo:told", { detail: log.querySelector(".turn:last-child .bad") ? "look" : "done" }));
+      else if (!was && busy()) document.dispatchEvent(new CustomEvent("quilzo:told", { detail: "work" }));
       var fresh = pages(), is = made(), at = "";
       Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
       if (!at) return;
@@ -1270,11 +1297,14 @@
       settle();
     }
 
+    // A part with data-fresh-still keeps its buttons where they are when it is
+    // drawn again, so a pointer that rests on it or a button that has the
+    // keyboard holds nothing up, unless it is being pressed.
     function inUse(part) {
-      var at = document.activeElement, chosen = window.getSelection();
-      return !!(at && part.contains(at) && at.matches("input,select,textarea,button") ||
+      var at = document.activeElement, chosen = window.getSelection(), still = part.hasAttribute("data-fresh-still");
+      return !!(at && part.contains(at) && at.matches(still ? "input,select,textarea" : "input,select,textarea,button") ||
         part.querySelector(":popover-open,[aria-busy=true]") ||
-        part.matches(":hover") && part.querySelector("form,button") ||
+        part.querySelector(still ? "button:active" : "form,button") && part.matches(":hover") ||
         chosen && !chosen.isCollapsed && part.contains(chosen.anchorNode) || typed(part));
     }
     function typed(part) {
@@ -1354,12 +1384,14 @@
       if (says && says !== now.getAttribute("data-fresh-says")) {
         now.setAttribute("data-fresh-says", says);
         said.textContent = says;
-      } else if (fresh) {
+      } else if (fresh && (says || !document.querySelector("[data-fresh-says]"))) {
+        // Where another part says in words what came, a number of rows would
+        // only talk over it, and count what is probably junk.
         said.textContent = fresh + " new.";
       }
     }
     document.addEventListener("click", function (e) {
-      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]")) {
+      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]:not([data-fresh-still])")) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -1378,6 +1410,128 @@
     listen();
   })();
 
+  // Back on the button that was pressed. A press that saves draws the screen
+  // again from its top, and somebody who works by keyboard, by switch or
+  // enlarged had to find their way down again for each. What happened is said
+  // where they are too, when the message is out of their sight.
+  (function () {
+    var KEEP = "quilzo-pressed", last = null, main = document.getElementById("main");
+    if (!main) return;
+    // By the words that are seen: those only heard may say its place, which is
+    // what the press changed.
+    function named(b) {
+      var c = b.cloneNode(true);
+      c.querySelectorAll(".visually-hidden, .sr").forEach(function (h) { h.remove(); });
+      return b.name + "=" + b.value + "|" + c.textContent.replace(/\s+/g, " ").trim().slice(0, 80);
+    }
+    // A form is known by what it is about: a part by its name, or, before it
+    // has one, by its place, which the press moves.
+    function at(form, going, placed) {
+      var held = {};
+      form.querySelectorAll("input[type=hidden]").forEach(function (i) { if (i.name !== "base") held[i.name] = i.value; });
+      if (held.id && !placed) delete held.at; else if ("at" in held) {
+        delete held.id;
+        if (going) held.at = +held.at + ({ up: -1, down: 1 }[held["do"]] || 0);
+      }
+      return form.getAttribute("action") + "|" + Object.keys(held).sort().map(function (k) { return k + "=" + held[k]; }).join("&");
+    }
+    main.addEventListener("submit", function (e) {
+      if (e.defaultPrevented || String(e.target.method).toLowerCase() !== "post" || !e.submitter) return;
+      try { sessionStorage.setItem(KEEP, JSON.stringify({ path: location.pathname, form: at(e.target, true), name: named(e.submitter), when: Date.now() })); } catch (x) { /* Nowhere to remember it. */ }
+    });
+    try { last = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); } catch (x) { /* Nothing remembered. */ }
+    if (!last || last.path !== location.pathname || Date.now() - last.when > 30000 || location.hash || document.querySelector("[autofocus]")) return;
+    var said = main.querySelector('.notice[role="alert"], .notice[role="status"]'), wrong = main.querySelector('[aria-invalid="true"]');
+    if (said && said.classList.contains("bad")) {
+      if (!wrong) said.tabIndex = -1;
+      (wrong || said).focus();
+      return;
+    }
+    // The same button of the same form, or the only one of its name.
+    function those(f) { return Array.prototype.filter.call(f.querySelectorAll("button"), function (b) { return named(b) === last.name && b.offsetParent && !b.disabled; }); }
+    var back = null;
+    Array.prototype.some.call(main.querySelectorAll('form[method="post"]'), function (f) { return (at(f) === last.form || at(f, false, true) === last.form) && (back = those(f)[0]); });
+    if (!back && those(main).length === 1) back = those(main)[0];
+    if (!back) { if (said) { said.tabIndex = -1; said.focus(); } return; }
+    back.focus({ preventScroll: true });
+    back.scrollIntoView({ block: "center", behavior: "instant" });
+    if (!said || said.getBoundingClientRect().bottom > 0) return;
+    var snack = document.createElement("div");
+    snack.className = "snack";
+    snack.setAttribute("aria-hidden", "true");
+    snack.textContent = said.textContent.replace(/\s+/g, " ").trim();
+    document.body.append(snack);
+    setTimeout(function () { snack.remove(); }, 8000);
+  })();
+
+  // What is wrong in a box that is folded away is opened, or the browser has
+  // nothing to show and a press on Save does nothing.
+  document.addEventListener("invalid", function (e) {
+    for (var d = e.target.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  }, true);
+
+  // The menu over the screen closes when the keyboard leaves it, so nobody is
+  // on a button they cannot see behind it.
+  (function () {
+    var menu = document.getElementById("sitenav");
+    if (menu && menu.hidePopover) document.addEventListener("focusin", function (e) {
+      if (!menu.contains(e.target) && menu.matches(":popover-open")) menu.hidePopover();
+    });
+  })();
+
+  // A picture without a description is stopped here, where the file is still
+  // chosen, and not after it was sent.
+  (function () {
+    var alt = document.getElementById("m-alt"), dec = document.getElementById("m-dec"), file = alt && alt.form.querySelector("input[type=file]");
+    if (!alt || !dec || !file) return;
+    function need() { alt.required = !dec.checked && !!file.files.length && /^image\//.test(file.files[0].type); }
+    file.addEventListener("change", need);
+    dec.addEventListener("change", need);
+  })();
+
+  // ---- The word in the bar tells --------------------------------------------
+  //
+  // hello, once for each visit; done and look, as the message this screen was
+  // opened with is good or bad; and whatever a script says happened, with
+  // document.dispatchEvent(new CustomEvent("quilzo:told", {detail: "done"})).
+  // It says nothing the words on the screen do not.
+  var word = document.querySelector(".bar .word"), TOLD = ["hello", "done", "look", "work"];
+  function told(what) {
+    if (!word || TOLD.indexOf(what) < 0) return;
+    TOLD.forEach(function (t) { word.classList.remove(t); });
+    word.getBoundingClientRect();
+    word.classList.add(what);
+  }
+  if (word) word.addEventListener("animationend", function () {
+    if (!word.getAnimations({ subtree: true }).some(function (a) { return a.playState === "running"; })) TOLD.forEach(function (t) { word.classList.remove(t); });
+  });
+  document.addEventListener("quilzo:told", function (e) { told(e.detail); });
+  var first = false;
+  try { first = !sessionStorage.getItem("quilzo-hello"); sessionStorage.setItem("quilzo-hello", "1"); } catch (e) { /* No room to remember: no greeting. */ }
+  if (first) {
+    document.documentElement.classList.add("waking");
+    setTimeout(function () { document.documentElement.classList.remove("waking"); }, 1200);
+    told("hello");
+  } else if (/[?&](m|e)=/.test(location.search)) {
+    told(document.querySelector("main .notice.bad") ? "look" : "done");
+  }
+
+  // A number counts to itself, once, where a screen is opened to read numbers.
+  // What a screen reader finds is the number from the start.
+  if (matchMedia("(prefers-reduced-motion: no-preference)").matches) document.querySelectorAll(".stats-row dd, .view-figure").forEach(function (dd) {
+    var m = /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*$/.exec(dd.textContent), to = m && +m[1].replace(/,/g, "");
+    if (!to || to < 5 || dd.children.length) return;
+    var said = document.createElement("span"), seen = document.createElement("span"), from = performance.now(), commas = m[1].indexOf(",") > 0, was = dd.textContent;
+    said.className = "visually-hidden"; said.textContent = m[1]; seen.setAttribute("aria-hidden", "true");
+    dd.replaceChildren(said, seen);
+    (function step(now) {
+      var k = Math.min(1, Math.max(0, now - from) / 700), n = Math.round(to * (1 - Math.pow(1 - k, 3)));
+      if (k >= 1) { dd.textContent = was; return; }
+      seen.textContent = commas ? n.toLocaleString("en-US") : String(n);
+      requestAnimationFrame(step);
+    })(from);
+  });
+
   // A form that saves, sent once. Asked last, so a form whose own handler
   // sends it some other way (and prevents this) is left to that handler; a
   // form that posts into a frame or another tab leaves this page where it
@@ -1392,6 +1546,8 @@
     if (form.dataset.sending) { e.preventDefault(); return; }
     form.dataset.sending = "1";
     form.setAttribute("aria-busy", "true");
+    // Only what takes a while is seen to be begun.
+    setTimeout(function () { if (form.dataset.sending) told("work"); }, 400);
     setTimeout(function () { release(form); }, 8000);
   });
   function release(form) {

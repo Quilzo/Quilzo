@@ -69,7 +69,8 @@ blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
 }
 /* The last thing said. */
 .section:has(> .wrap > .section-head.center > .actions) { background: var(--on-primary-container); color: var(--primary-container); margin: 0 clamp(.5rem, 1.2vw, 1.25rem) clamp(.5rem, 1.2vw, 1.25rem); border-radius: calc(var(--radius-xl) * 1.4); padding-block: clamp(5rem, 11vw, 11rem); }
-.section-head.center { max-width: 58rem; margin-bottom: 0; }
+.section-head.center { max-width: 58rem; }
+.section-head.center:has(> .actions) { margin-bottom: 0; }
 .section:has(> .wrap > .section-head.center > .actions) .lead { color: inherit; }
 .section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--primary-container); color: var(--on-primary-container); }
 .site-footer { background: transparent; border: 0; padding-block: 2.5rem 3rem; }
@@ -82,12 +83,8 @@ blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
 .timeline :is(time, .when) { font-family: inherit; font-weight: 500; }
 [id] { scroll-margin-top: var(--space-6); }
 
-/* On a phone the menu is one line to slide along, and nothing is held open
-   for the look of it. */
-@media (max-width: 40rem) {
-  .site-header .nav ul { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .site-header .nav ul::-webkit-scrollbar { width: 0; height: 0; }
-  .site-header .nav li { flex: none; }
-  .site-header .nav, .site-header .nav ul { min-width: 0; max-width: 100%; }
-  .grid > .card:not(:has(img)) { min-height: 0; }
-}
+/* On a phone nothing is held open for the look of it. */
+@media (max-width: 40rem) { .grid > .card:not(:has(img)) { min-height: 0; } }
+/* The header stays at the top where there is room (readers.css), and what a
+   keyboard or a link goes to stops below it. */
+@media (min-width: 60rem) and (min-height: 30rem) { html { scroll-padding-top: 7rem; } }

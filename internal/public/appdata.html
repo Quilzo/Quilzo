@@ -85,7 +85,7 @@
 <p><button type="submit" class="btn btn-tonal">Show</button>{{if .Clear}} <a href="{{.Clear}}" data-app-go>Show all</a>{{end}}</p></form>{{end}}
 </div>
 {{range .Within}}<p class="qz-app-of">{{.Label}}: <strong>{{.Says}}</strong></p>{{end}}
-{{if .WaitsAt}}<p class="notice"><a href="{{.WaitsAt}}" data-app-go>{{.Waiting}} {{if eq .Waiting 1}}waits{{else}}wait{{end}} for you to decide</a></p>{{else if .WaitsOnly}}<p class="qz-app-of">Those that wait for you to decide.</p>{{end}}
+{{if .WaitsAt}}<p class="notice"><a href="{{.WaitsAt}}" data-app-go>{{if eq .Waiting 1}}1 waits for you to decide{{else}}{{.Waiting}} wait for you to decide{{end}}</a></p>{{else if .WaitsOnly}}<p class="qz-app-of">Those that wait for you to decide.</p>{{end}}
 <div id="app-{{.Key}}-list"{{if .Live}} data-live="{{.Live}}" data-live-says="The list changed just now."{{end}}>
 {{if and (not .Items) (or (not .Board) .Tools)}}<p class="muted">{{if .Total}}Nothing here fits what you asked for.{{else if .Empty}}{{.Empty}}{{else}}Nothing here yet.{{end}}</p>{{end}}
 {{if .Board}}{{if or .Items (not .Tools)}}<div class="qz-app-board">{{range .Columns}}<section class="qz-app-col" data-app-col="{{.Name}}" aria-label="{{.Label}}, {{len .Items}}">

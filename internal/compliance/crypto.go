@@ -147,8 +147,10 @@ func Inventory() []Algorithm {
 			Name: "ECDSA over P-256/384/521", Package: "crypto/ecdsa, crypto/elliptic",
 			Purpose: "verifying ID tokens, CI jobs' identity tokens and DPoP proofs; " +
 				"signing DPoP proofs with a program's own key; signing a Web Push " +
-				"message's VAPID token (RFC 8292) with the site's own P-256 key",
-			Where: "oidc, federate, dpop, webpush", Use: Generated, Quantum: Broken,
+				"message's VAPID token (RFC 8292) with the site's own P-256 key; one of " +
+				"the two signatures on what this computer asks the letterbox of a web " +
+				"app that is online, with P-384",
+			Where: "oidc, federate, dpop, webpush, letterbox", Use: Generated, Quantum: Broken,
 			Note: "Verified for identity tokens and proofs of possession. Generated " +
 				"only on a program's side: `quilzo token keygen` makes a P-256 key that " +
 				"stays with the program, and `quilzo token proof` signs a DPoP proof " +
@@ -156,7 +158,9 @@ func Inventory() []Algorithm {
 				"because ES256 is what DPoP clients and libraries implement. With " +
 				"app.push on, the site makes one P-256 key (push.key, readable by the " +
 				"store's owner only) and signs each send's VAPID token with it, ES256 " +
-				"because that is what every browser's push service verifies.",
+				"because that is what every browser's push service verifies. The " +
+				"letterbox wants ML-DSA-87 beside P-384, so a break in either one " +
+				"forges no question.",
 		},
 		{
 			Name: "ECDH over P-256", Package: "crypto/ecdh",
@@ -167,8 +171,24 @@ func Inventory() []Algorithm {
 				"message recorded now could be read once a quantum computer exists. " +
 				"P-256 because RFC 8291 fixes it and browsers accept nothing else: " +
 				"the migration is the browsers' and the standard's. A notification " +
-				"is a line a site's person wrote for anybody who subscribed, which " +
-				"is why it is used for this and nothing private.",
+				"is a line a site's person wrote for anybody who subscribed.",
+		},
+		{
+			Name: "HPKE (RFC 9180), base mode with ML-KEM-1024 and P-384", Package: "crypto/hpke",
+			Purpose: "opening what somebody wrote in a form or a booking of a web " +
+				"app that is online, and locking the bookings made on this " +
+				"computer: MLKEM1024-P384, HKDF-SHA384, AES-256-GCM",
+			Where: "letterbox", Use: Generated, Quantum: Safe,
+			Note: "Locked in the visitor's browser and opened on the owner's " +
+				"computer, so that the host in between holds nothing it can read. " +
+				"Two key agreements are in every letter, and it stays closed as " +
+				"long as either holds: one recorded now is not opened by a " +
+				"quantum computer that breaks P-384. The browser does P-384 by " +
+				"itself; the sender's half of ML-KEM (FIPS 203) is a script of " +
+				"this project (internal/letterbox/js/kem.js), held to crypto/mlkem " +
+				"byte for byte, because Safari and Firefox have none. No laboratory has " +
+				"examined that script. Base mode says nothing of who wrote: anybody " +
+				"may write to a form.",
 		},
 		{
 			Name: "Ed25519", Package: "crypto/ed25519",
@@ -197,6 +217,16 @@ func Inventory() []Algorithm {
 				"forgeable by the time somebody checks it. Both ends of this " +
 				"one are this program, which is why it could be done here and " +
 				"not yet for federation.",
+		},
+		{
+			Name: "ML-DSA-87 (FIPS 204)", Package: "crypto/mldsa",
+			Purpose: "the second signature on what this computer asks the letterbox " +
+				"of a web app that is online",
+			Where: "letterbox", Use: Generated, Quantum: Safe,
+			Note: "Alongside ECDSA over P-384, and the letterbox wants both. It is " +
+				"made with a key for one web app on one computer, which is in no " +
+				"backup, and with a context of its own, so that no signature made " +
+				"for anything else fits.",
 		},
 		{
 			Name: "HKDF-SHA256", Package: "crypto/hkdf",
@@ -310,10 +340,11 @@ func Posture() string {
 			strings.Join(brokenVerified, " and "))
 	}
 
-	b.WriteString("What that means practically: there is no harvest-now, " +
-		"decrypt-later exposure,\nbecause nothing confidential is protected by " +
-		"an algorithm Shor's algorithm\nbreaks — encryption at rest is " +
-		"AES-256 and the store rests on hashes.\n\n")
+	b.WriteString("What that means for harvest-now, decrypt-later: what visitors " +
+		"write is locked so\nthat recording it does not help, and encryption at " +
+		"rest and backups are AES-256.\nWhat can be opened later is what runs over " +
+		"a connection whose other end does not\ntake a hybrid key exchange, and a " +
+		"push notification with words in it.\n\n")
 	if len(brokenGenerated) > 0 {
 		b.WriteString("The exposure that does exist is forgery rather than " +
 			"disclosure. A signature\nmade today with a broken algorithm can " +

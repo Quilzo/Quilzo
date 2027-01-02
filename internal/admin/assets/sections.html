@@ -38,10 +38,10 @@
 
 {{else}}
 
-<h1>Sections on {{.Page}}</h1>
+<h1>Sections on {{if alone}}“{{pageSaid .Page}}”{{else}}{{.Page}}{{end}}</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 {{if .IsBlock}}
 <div class="notice">
@@ -58,9 +58,9 @@
 {{end}}
 
 <p class="hint">
-  The order here is the order on the page. Every change is saved to the draft
-  and can be undone from History.
-  {{if .Layout}}This page uses the <code>{{.Layout}}</code> layout.
+  The order here is the order on the page. {{if alone}}Nobody sees a change until you publish.{{else}}Every change is saved to the draft,
+  which no visitor sees until it is published.{{end}}
+  {{if alone}}{{else if .Layout}}This page uses the <code>{{.Layout}}</code> layout.
   {{else}}This page uses the default layout.{{end}}
 </p>
 
@@ -102,9 +102,9 @@
   {{$page := .Page}}{{$base := .Base}}{{$count := .Count}}
   {{range .Sections}}
   <tr>
-    <th scope="row">{{.Index}}</th>
+    <th scope="row">{{add .Index 1}}</th>
     <td>
-      <code>{{.Kind}}</code>
+      <strong>{{partname .Kind}}</strong>
       {{if .Label}}<div class="hint">{{.Label}}</div>{{end}}
       {{if .Unknown}}<div class="hint warn">No layout renders a section of this
         kind, so it puts nothing on the page. It is either a kind that was
@@ -112,7 +112,7 @@
     </td>
     <td>{{if .Items}}{{plural .Items "item" "items"}}{{else}}<span class="hint">—</span>{{end}}</td>
     <td>{{if eq .Kind "block"}}<a href="/sections?page={{.Label}}">Edit the block<span class="visually-hidden"> {{.Label}}</span></a>
-      {{else}}<a href="/sections/fields?page={{$page}}&amp;at={{.Index}}">Edit</a>{{end}}</td>
+      {{else}}<a href="/sections/fields?page={{$page}}&amp;at={{.Index}}">Edit<span class="visually-hidden"> part {{add .Index 1}}, {{partname .Kind}}</span></a>{{end}}</td>
     <td>
       {{if not .First}}
       <form method="post" action="/sections/edit" class="inline">
@@ -121,7 +121,7 @@
         <input type="hidden" name="at" value="{{.Index}}">
         <input type="hidden" name="id" value="{{.ID}}">
         <input type="hidden" name="do" value="up">
-        <button type="submit">Move up</button>
+        <button type="submit">Move up<span class="visually-hidden">: part {{add .Index 1}}, {{partname .Kind}}</span></button>
       </form>
       {{end}}
       {{if not .Last}}
@@ -131,7 +131,7 @@
         <input type="hidden" name="at" value="{{.Index}}">
         <input type="hidden" name="id" value="{{.ID}}">
         <input type="hidden" name="do" value="down">
-        <button type="submit">Move down</button>
+        <button type="submit">Move down<span class="visually-hidden">: part {{add .Index 1}}, {{partname .Kind}}</span></button>
       </form>
       {{end}}
     </td>
@@ -142,7 +142,7 @@
         <input type="hidden" name="at" value="{{.Index}}">
         <input type="hidden" name="id" value="{{.ID}}">
         <input type="hidden" name="do" value="remove">
-        <button type="submit">Remove</button>
+        <button type="submit" class="danger">Remove<span class="visually-hidden">: part {{add .Index 1}}, {{partname .Kind}}</span></button>
       </form>
       {{if ne .Kind "block"}}{{if ne .Kind "notice"}}
       <form method="post" action="/sections/edit" class="inline">
@@ -151,9 +151,9 @@
         <input type="hidden" name="at" value="{{.Index}}">
         <input type="hidden" name="id" value="{{.ID}}">
         {{if .Backdrop}}<input type="hidden" name="do" value="nobackdrop">
-        <button type="submit">Take the backdrop away<span class="visually-hidden"> from section {{.Index}}</span></button>
+        <button type="submit">Take the backdrop away<span class="visually-hidden"> from part {{add .Index 1}}</span></button>
         {{else}}<input type="hidden" name="do" value="backdrop">
-        <button type="submit">Put a backdrop behind it<span class="visually-hidden">: section {{.Index}}</span></button>{{end}}
+        <button type="submit">Put a backdrop behind it<span class="visually-hidden">: part {{add .Index 1}}</span></button>{{end}}
       </form>
       {{end}}{{end}}
     </td>

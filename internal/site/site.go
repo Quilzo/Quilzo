@@ -147,6 +147,12 @@ func SaveDraftFrom(s *store.Store, pages map[string]any, message, author,
 // If-Match exists to prevent rather than a smaller version of it.
 func SaveDraftLocked(s *store.Store, pages map[string]any, message, author,
 	base string) (string, error) {
+	return saveDraft(s, pages, message, author, base, nil)
+}
+
+// saveDraft is SaveDraftLocked with what else the commit says of itself.
+func saveDraft(s *store.Store, pages map[string]any, message, author,
+	base string, meta map[string]string) (string, error) {
 
 	current := s.GetRef(RefDraft)
 	if current == "" {
@@ -189,7 +195,7 @@ func SaveDraftLocked(s *store.Store, pages map[string]any, message, author,
 	}
 	cid, err := s.PutCommit(store.Commit{
 		Tree: tree, Parents: parents, Message: message,
-		Author: author, At: time.Now().Unix(),
+		Author: author, At: time.Now().Unix(), Meta: meta,
 	})
 	if err != nil {
 		return "", err

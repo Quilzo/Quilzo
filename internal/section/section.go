@@ -62,6 +62,10 @@ type Kind struct {
 	Optional []string
 }
 
+// SampleAlt stands where a new picture's description goes. It is about no
+// picture, so a page that shows it under one is not published (internal/a11y).
+const SampleAlt = "Describe what is in the picture, for somebody who cannot see it"
+
 // kinds is the catalogue, in the order somebody building a page reads it.
 var kinds = []Kind{
 	{
@@ -220,11 +224,11 @@ var kinds = []Kind{
 			"items": []any{
 				map[string]any{"name": "Small", "price": "£0", "period": "/month",
 					"body": "For one person.", "features": []any{"A thing", "Another thing"},
-					"cta_label": "Start", "cta_href": "/start"},
+					"cta_label": "Start", "cta_href": "/contact"},
 				map[string]any{"name": "Larger", "price": "£24", "period": "/month",
 					"featured": "featured", "body": "For a team.",
 					"features":  []any{"Everything in Small", "And more"},
-					"cta_label": "Choose this", "cta_href": "/start"},
+					"cta_label": "Choose this", "cta_href": "/contact"},
 			},
 		},
 	},
@@ -238,7 +242,7 @@ var kinds = []Kind{
 			// picker is how a file gets attached.
 			"items": []any{
 				map[string]any{"image": "",
-					"alt":     "Describe what is in the picture, for somebody who cannot see it",
+					"alt":     SampleAlt,
 					"caption": "A caption"},
 			},
 		},
@@ -353,6 +357,12 @@ var kinds = []Kind{
 		},
 	},
 	{
+		Name: "reviews", Group: "closing", Summary: "What customers said about what they booked or bought, with the average: each from a link sent for one booking or order, so none can be written here.",
+		Stub: map[string]any{
+			"title": "What customers say", "intro": "", "of": "", "count": 6,
+		},
+	},
+	{
 		Name: "events", Group: "data", Summary: "What is on: the site's events still to come, with when and where, a link to each and a calendar to subscribe to.",
 		Stub: map[string]any{
 			"title": "What's on", "intro": "", "rows": float64(6),
@@ -393,7 +403,7 @@ var kinds = []Kind{
 		Name: "cta", Group: "closing", Summary: "A closing call to action, on the accent surface.",
 		Stub: map[string]any{
 			"title": "What next", "body": "Tell somebody the one thing to do.",
-			"cta_label": "Do it", "cta_href": "/start",
+			"cta_label": "Do it", "cta_href": "/contact",
 			"secondary_label": "", "secondary_href": "",
 		},
 	},
@@ -609,6 +619,11 @@ func InsertBlock(body any, block string, at int) (map[string]any, error) {
 // decoded content tree that other requests are reading, and writing into it
 // would change what a concurrent render sees.
 func Insert(body any, kind string, at int) (map[string]any, error) {
+	return InsertWith(body, kind, at, nil)
+}
+
+// InsertWith is Insert with some of the sample's values already the site's own.
+func InsertWith(body any, kind string, at int, own map[string]string) (map[string]any, error) {
 	k, known := Lookup(kind)
 	if !known {
 		return nil, fmt.Errorf(
@@ -627,9 +642,15 @@ func Insert(body any, kind string, at int) (map[string]any, error) {
 			taken[id] = true
 		}
 	}
+	fresh := cloneValue(k.Stub)
+	if m, ok := fresh.(map[string]any); ok {
+		for field, v := range own {
+			m[field] = v
+		}
+	}
 	entry := any(map[string]any{
 		IDField: freshID(taken),
-		k.Name:  cloneValue(k.Stub),
+		k.Name:  fresh,
 	})
 	next := make([]any, 0, len(list)+1)
 	next = append(next, list[:at]...)

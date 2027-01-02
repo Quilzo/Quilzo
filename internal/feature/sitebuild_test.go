@@ -147,6 +147,9 @@ func TestTheKindOfSiteIsReadFromTheDescription(t *testing.T) {
 		"Our two-day conference on soil science, with tickets":                 "event",
 		"An app that reminds people to water their plants":                     "product",
 		"Something nobody has a word for":                                      "business",
+		"I bake cakes at home in Leeds for birthdays and weddings":             "business",
+		"I play the violin at weddings, parties and concerts":                  "business",
+		"Our wedding in June: where to stay and what happens when":             "event",
 		"A sign-in app for my team: they add jobs, take one, and mark it done": "app",
 		"A board where our team keeps its tasks":                               "app",
 		"A site for our football team":                                         "community",
@@ -359,7 +362,7 @@ func TestEveryBuiltPageSaysWhatItIs(t *testing.T) {
 			p.Pages[i].Body["description"] = "Bread before dawn."
 		}
 	}
-	finishSite(p)
+	finishSite(p, SiteBrief{})
 	if d := pageBodies(p)["index"].(map[string]any)["description"]; d != "Bread before dawn." {
 		t.Errorf("a written description became %q", d)
 	}

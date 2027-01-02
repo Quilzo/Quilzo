@@ -147,15 +147,6 @@ func stepsAre(lines ...string) []tryStep {
 	return out
 }
 
-func firstRole(p *tryPage, role string) string {
-	for _, e := range p.Elements {
-		if e.Role == role {
-			return e.Ref
-		}
-	}
-	return ""
-}
-
 // A site's forms are used as a visitor would use them, and what they take
 // in goes to a copy thrown away after: the contact form sends, a time is
 // booked, the newsletter mails to confirm, and the store is as it was,
@@ -202,7 +193,18 @@ func TestATryUsesTheFormsAndKeepsNothing(t *testing.T) {
 	// was taken by a copy that is gone.
 	for range 2 {
 		start := try("/visit").Start
-		slot := firstRole(start, "radio")
+		// Not the first: that one goes off the page two hours before it is,
+		// which can be while this test runs.
+		var times []string
+		for _, e := range start.Elements {
+			if e.Role == "radio" {
+				times = append(times, e.Ref)
+			}
+		}
+		if len(times) < 6 {
+			t.Fatalf("only %d times are offered", len(times))
+		}
+		slot := times[5]
 		res = try("/visit", "fill "+slot+"=on", "fill Your name=Ada Test", "fill Your email=ada@example.org", "press Book")
 		last := res.Steps[len(res.Steps)-1]
 		if last.Refused != "" || last.Page == nil || last.Page.Status != 200 || !strings.HasPrefix(last.Page.Path, "/visit?booking=") {
@@ -267,7 +269,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Ref": reads, "Commit": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
 		"Security": reads, "Crawl": reads, "Fonts": reads, "ArtColours": reads, "Background": reads, "BackgroundDark": reads, "ThemeColour": reads,
 		"Stylesheet": reads, "BaseURL": reads, "Redirects": reads, "Locales": reads, "Listings": reads,
-		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads,
+		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads, "Business": reads, "Zone": reads, "Links": reads, "Till": reads, "SellsTo": reads, "OpenAIProof": reads, "Reviews": reads,
 		"UCP": reads, "AgentCard": reads, "StampKey": reads, "ToolsOff": reads, "ToolsTrial": reads,
 		"IconStyle": reads, "Scheme": reads, "Share": reads, "Offline": reads, "OfflineForms": reads, "Media": reads,
 		"Icon": reads, "IconMaskable": reads, "IconInitial": reads, "Screenshots": reads,
@@ -280,11 +282,13 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Assistants":  door,
 		"Personalise": unset, "Experiments": unset, "Shield": unset, "IndexLive": unset,
 		"RedirectsAt": unset, "IndexNowKey": unset, "LastChanged": unset,
+		"Letterbox": "set by serving on the owner's own computer, and for the finished copy",
+		"FilesOnly": "set for the finished copy that goes online, which has nothing to try",
 	}
 	// Within what is swapped, what each part is.
 	parts := map[string]map[string]string{
 		"Forms":      {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
-		"Bookings":   {"Setup": reads, "Book": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
+		"Bookings":   {"Setup": reads, "Deposit": reads, "Book": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
@@ -661,7 +665,7 @@ func TestATimeTakenOnTheSiteIsTakenInATry(t *testing.T) {
 			rest, _, _ = strings.Cut(rest, days[1].Label)
 		}
 		zone, _ := time.LoadLocation(setup.Zone)
-		return strings.Contains(rest, `radio "`+slot.Start.In(zone).Format("15:04")+`"`)
+		return strings.Contains(rest, `radio "`+day.Label+", "+slot.Start.In(zone).Format("15:04")+`"`)
 	}
 	if !offered() {
 		t.Fatalf("the first free time, %s %s, is not offered to begin with", day.Label, slot.Label)

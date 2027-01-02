@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -53,7 +54,7 @@ func siteWritable(root string) (dirs, files []string) {
 		submissionDir(root), postsDir(root), membersDir(root), memberDataDir(root), handoffDir(root), analyticsDir(root),
 		filepath.Dir(shield.Path(root)), filepath.Dir(fediverseFollowersPath(root)),
 		filepath.Dir(usagePath(root)), filepath.Dir(deliveriesPath(root)), siteTempDir(root),
-		bookingsDir(root), newsletterDir(root), siteEvents(root).Dir, gapsDir(root), chatActDir(root),
+		bookingsDir(root), newsletterDir(root), saidStore(root).Dir, siteEvents(root).Dir, gapsDir(root), chatActDir(root),
 	}
 	// The audit log, unless a separate writer keeps it: then the site hands
 	// records to it over its socket and writes none itself.
@@ -114,6 +115,7 @@ func prepareSite(root string, strict bool) ([]string, error) {
 	}
 	dirs, files := siteWritable(root)
 	var made []string
+	var refused []error
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			if !strict && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)) {
@@ -121,19 +123,36 @@ func prepareSite(root string, strict bool) ([]string, error) {
 					"until quilzo site --prepare is run as the store's owner%s\n", noteYellow, d, noteReset)
 				continue
 			}
-			return nil, fmt.Errorf("making %s for the confined site: %w", d, err)
+			// The others are made all the same, for who can do without one
+			// (prepareHosted).
+			refused = append(refused, fmt.Errorf("making %s for the confined site: %w", d, err))
+			continue
 		}
 		made = append(made, d)
 	}
 	for _, f := range files {
 		h, err := os.OpenFile(f, os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
-			return nil, fmt.Errorf("making %s for the confined site: %w", f, err)
+			return nil, errors.Join(append(refused, fmt.Errorf("making %s for the confined site: %w", f, err))...)
 		}
 		_ = h.Close()
 	}
-	return append(made, files...), nil
+	made = append(made, files...)
+	if len(refused) == 0 {
+		return made, nil
+	}
+	err := errors.Join(refused...)
+	if slices.ContainsFunc(refused, func(e error) bool { return !errors.Is(e, fs.ErrPermission) }) {
+		return made, err
+	}
+	return made, foldersRefused{err}
 }
+
+// foldersRefused is that everything is ready but some folders, which whoever
+// asked may not make.
+type foldersRefused struct{ error }
+
+func (e foldersRefused) Unwrap() error { return e.error }
 
 // errWritableAPIConfined refuses a writable content API on a site that is
 // confined. A PUT writes the draft: the object store, the refs, the ref lock
@@ -204,7 +223,7 @@ func checkSiteConfined(root string) error {
 	// And the newsletter's key: a site that could replace it could make
 	// every link already mailed stop working.
 	for _, name := range []string{"policy.json", "tokens.json", "config.json", "pay/links.json", "pay/pay.json",
-		"bookings.json", "business.json", "newsletter.key"} {
+		"bookings.json", "business.json", "newsletter.key", "reviews.json", "links.json"} {
 		path := filepath.Join(root, name)
 		f, err := os.OpenFile(path, os.O_WRONLY, 0)
 		if err == nil {

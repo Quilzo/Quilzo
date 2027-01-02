@@ -30,7 +30,7 @@ func TestOnlyTheSameKindMayStandIn(t *testing.T) {
 		pic("b", "two.png", media.Image),
 		pic("c", "film.mp4", media.Video),
 	}
-	got := replacementsFor(files)
+	got := replacementsFor(files, files)
 	for _, f := range got["a"] {
 		if f.Kind != media.Image {
 			t.Errorf("a %s was offered as a replacement for a picture", f.Kind)
@@ -59,7 +59,7 @@ func TestANarrowerCopyIsNeverOfferedNorAsked(t *testing.T) {
 	small.RenditionOf = "a"
 	files = append(files, small)
 
-	got := replacementsFor(files)
+	got := replacementsFor(files, files)
 	if _, offered := got["a480"]; offered {
 		t.Error("a narrower copy was given a replacement control of its own")
 	}
@@ -80,7 +80,7 @@ func TestTheChoicesAreInAStableOrder(t *testing.T) {
 		pic("c", "mango.png", media.Image),
 	}
 	for range 8 {
-		got := replacementsFor(files)["a"]
+		got := replacementsFor(files, files)["a"]
 		var names []string
 		for _, f := range got {
 			names = append(names, f.Name)

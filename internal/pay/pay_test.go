@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -30,12 +31,15 @@ const (
 // counted in listed rather than asked, so what a test says about the
 // requests that make and retire links is unchanged by a sync asking it.
 type fakeStripe struct {
-	mu      sync.Mutex
-	asked   []*http.Request
-	forms   []map[string]string
-	n       int
-	refuse  string
-	retired []string
+	// sessions answers for the checkouts, and used is how often a code was.
+	sessions func(url.Values) (int, string)
+	used     int
+	mu       sync.Mutex
+	asked    []*http.Request
+	forms    []map[string]string
+	n        int
+	refuse   string
+	retired  []string
 	// links are the payment links made, by id, with the mode that made
 	// them; active those still selling. page is how many a list answers
 	// at once.
@@ -119,9 +123,21 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, `{"error":{"code":"resource_missing","message":"No such payment_link: '%s'"}}`, id)
 			return
 		}
-		f.active[id] = false
-		f.retired = append(f.retired, id)
+		if form["active"] == "false" {
+			f.active[id] = false
+			f.retired = append(f.retired, id)
+		}
 		fmt.Fprint(w, `{}`)
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/coupons":
+		fmt.Fprintf(w, `{"id":"coupon_%d"}`, f.n)
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes"):
+		fmt.Fprintf(w, `{"id":"promo_%d"}`, f.n)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/promotion_codes/promo_"):
+		fmt.Fprintf(w, `{"id":"promo_1","active":true,"times_redeemed":%d}`, f.used)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions" && f.sessions != nil:
+		code, body := f.sessions(r.URL.Query())
+		w.WriteHeader(code)
+		fmt.Fprint(w, body)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions":
 		fmt.Fprint(w, `{"data":[{"id":"cs_1","created":1793000000,"amount_total":420,"currency":"gbp",
 			"payment_status":"paid","payment_link":"plink_2",
@@ -302,6 +318,29 @@ func TestSyncMakesLinksForPricesAndRetiresTheOldOnes(t *testing.T) {
 	// Gone from the catalogue: retired, nothing made.
 	if made, retired, err := Sync(context.Background(), s, b, nil, opts, time.Now()); err != nil || len(made) != 0 || len(retired) != 1 {
 		t.Fatalf("a product taken off sale: made %v retired %v, %v", made, retired, err)
+	}
+}
+
+// A link goes on selling while a page somewhere shows it still, and is closed
+// by the next sync once none does.
+func TestALinkThatIsShownStillIsNotClosed(t *testing.T) {
+	s, f := stripeAt(t)
+	b := &Book{}
+	dearer := sourdough
+	dearer.Amount += 50
+	shown := true
+	opts := Options{}.WithShown(func(ref string) bool { return shown })
+	if _, _, err := Sync(context.Background(), s, b, []Offer{sourdough}, opts, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	made, retired, err := Sync(context.Background(), s, b, []Offer{dearer}, opts, time.Now())
+	if err != nil || len(made) != 1 || len(retired) != 0 || len(f.retired) != 0 {
+		t.Errorf("a page shows the old price still: made %v, closed %v, %v", made, retired, err)
+	}
+	shown = false
+	made, retired, err = Sync(context.Background(), s, b, []Offer{dearer}, opts, time.Now())
+	if err != nil || len(made) != 0 || len(retired) != 1 || retired[0].Offer != sourdough {
+		t.Errorf("no page shows it any more: made %v, closed %v, %v", made, retired, err)
 	}
 }
 

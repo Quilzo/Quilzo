@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Your web app – Quilzo</title>
+<link rel="preload" href="/quilzo-ui.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/desk.css?{{.CSS}}">
+</head>
+<body class="between">
+<main id="main">
+{{if eq .Screen "wait"}}
+  <section role="status"><span class="load" aria-hidden="true"><i></i></span>
+  <h1>Opening your web app…</h1><p>The first time takes a little longer.</p></section>
+{{else}}
+  <section role="alert"><span class="name">{{logo ""}}</span>
+  {{if eq .Screen "stopped"}}<h1>This part of Quilzo stopped.</h1><p>What you saved is still there. Open it again and go on.</p>
+  {{else}}<h1>This did not open.</h1><p>{{.Why}}</p>{{end}}
+  <form method="post" action="/again"><input type="hidden" name="key" value="{{.Key}}"><button class="do" autofocus>Open again</button></form></section>
+{{end}}
+</main>
+</body>
+</html>

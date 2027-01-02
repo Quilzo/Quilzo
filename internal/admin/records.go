@@ -309,6 +309,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			body = editing
 		}
 		fields := s.withPictures(t, typedFields(t, body, nil))
+		priceShown(t, body, fields)
 		if kept != nil {
 			for i := range fields {
 				fields[i].Invalid = kept.Invalid[fields[i].Key]
@@ -337,6 +338,9 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			pg := paginate(r, len(all), recordsPageSize)
 			recs, total := collection.Query{Sort: r.URL.Query().Get("sort"),
 				Offset: pg.Offset, Limit: pg.Size}.Apply(all)
+			if t, ok := s.recordType(selected); ok {
+				recs = pricesInTable(t, recs)
+			}
 			data["Records"] = recs
 			data["Total"] = total
 			data["Columns"] = columnsOf(recs)
@@ -477,6 +481,11 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 				form[k] = v
 			}
 		}
+		if err := priceTyped(t, form, fields); err != nil {
+			coerceForm(t, form, fields)
+			s.recordRefused(w, r, p, coll, keptRecord{ID: id, Fields: fields, Problem: err.Error(), Invalid: map[string]bool{schema.PriceField: true}})
+			return
+		}
 		coerceForm(t, form, fields)
 	} else {
 		if raw == "" {
@@ -521,14 +530,14 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 			return idempotency.Answer{}, err == nil, err
 		})
 		if err == nil && replayed {
-			s.recordsBack(w, r, coll, "saved once: this form was sent again, and nothing was saved twice")
+			s.recordsBack(w, r, coll, s.says("saved once: this form was sent again, and nothing was saved twice", "Saved."))
 			return
 		}
 	} else {
 		err = write()
 	}
 	if err != nil {
-		kept := keptRecord{ID: id, Fields: fields, AsJSON: asJSON, JSON: raw, Problem: err.Error()}
+		kept := keptRecord{ID: id, Fields: fields, AsJSON: asJSON, JSON: raw, Problem: s.fault(err)}
 		var invalid *schema.Invalid
 		if errors.As(err, &invalid) {
 			kept.Invalid = map[string]bool{}
@@ -542,7 +551,7 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 	s.audit("records.write", "/"+coll, map[string]string{
 		"collection": coll, "by": p.Name})
 	s.happened("record.changed", coll)
-	s.recordsBack(w, r, coll, "saved")
+	s.recordsBack(w, r, coll, s.says("saved", "Saved."))
 }
 
 func (s *Server) handleRecordDelete(w http.ResponseWriter, r *http.Request) {
@@ -575,7 +584,7 @@ func (s *Server) handleRecordDelete(w http.ResponseWriter, r *http.Request) {
 	s.audit("records.delete", "/"+coll, map[string]string{
 		"collection": coll, "record": id, "by": p.Name})
 	s.happened("record.changed", coll)
-	s.recordsBack(w, r, coll, "deleted")
+	s.recordsBack(w, r, coll, s.says("deleted", "Deleted."))
 }
 
 // happened tells Happened, when there is one.

@@ -93,7 +93,7 @@ func TestAPageOpenedYesterdayIsTreatedAsEachRouteAlwaysTreatedIt(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"the form": "opened more than a day ago", "a booking": "old", "the sign-up": "person",
+		"the form": "open for more than a day", "a booking": "old", "the sign-up": "person",
 	} {
 		route := map[string]humanRoute{"the form": formRoute, "a booking": bookingRoute, "the sign-up": signUpRoute}[name]
 		if got := route(t, c, 0); got != want {
@@ -122,8 +122,8 @@ func formRoute(t *testing.T, c humanCase, _ int) string {
 		return fmt.Sprintf("told %v", *heard)
 	case len(subs) == 1:
 		return "person"
-	case strings.Contains(w.Body.String(), "opened more than a day ago"):
-		return "opened more than a day ago"
+	case strings.Contains(w.Body.String(), "open for more than a day"):
+		return "open for more than a day"
 	}
 	return fmt.Sprintf("answered %d: %s", w.Code, w.Body.String())
 }
@@ -143,13 +143,13 @@ func bookingRoute(t *testing.T, c humanCase, i int) string {
 	loc := w.Header().Get("Location")
 	switch {
 	case len(*heard) == 1 && (*heard)[0].kind == FormSpam && (*heard)[0].subject == "booking:cut" &&
-		strings.Contains(loc, "booking_error=refused"):
+		strings.Contains(w.Body.String(), "That was not accepted."):
 		return "spam"
 	case len(*heard) > 0:
 		return fmt.Sprintf("told %v", *heard)
-	case strings.Contains(loc, "booking_error=old"):
+	case strings.Contains(w.Body.String(), "opened more than a day ago"):
 		return "old"
-	case w.Code == http.StatusSeeOther && strings.Contains(loc, "booking=") && !strings.Contains(loc, "booking_error"):
+	case w.Code == http.StatusSeeOther && strings.Contains(loc, "booking="):
 		return "person"
 	}
 	return fmt.Sprintf("answered %d %s", w.Code, loc)

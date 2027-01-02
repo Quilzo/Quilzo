@@ -1,25 +1,28 @@
 {{template "head" .}}
-<h1>Design</h1>
+<h1>{{if alone}}Look{{else}}Design{{end}}</h1>
 
 {{if .Unavailable}}<p class="notice">{{.Unavailable}}</p>{{else}}
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .LayerDraftRefused}}<p class="notice bad" role="alert">The style layer was not saved:
   {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused. <a href="#layer">What was
   refused, with your text kept</a>.</p>{{end}}
 
+{{if not alone}}<p class="change-jump">On this screen: <a href="#your-colour">Your colour</a>, <a href="#look">Look</a>,
+  <a href="#layouts">Layouts</a>, <a href="#install-design">A design from a file</a>, <a href="#design-fonts">Typefaces</a>,
+  <a href="#every-setting">Every colour and size</a></p>
 <p class="hint">
   Colours, type, spacing and shape for the public site. Files are in
   <code>{{.Dir}}</code>. The preview here shows a change at once; the site
   serves it from its next publish, when the publish checks have read it.
 </p>
 
-{{if .Own}}
+{{end}}{{if .Own}}
 <div class="card bad">
-  <p><strong>Your own stylesheet is in use, so the settings below are switched off.</strong></p>
-  <p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
+  <p><strong>{{if alone}}Your web app has a look that somebody wrote by hand, so nothing can be chosen here.{{else}}Your own stylesheet is in use, so the settings below are switched off.{{end}}</strong></p>
+  {{if alone}}<p>It is the file <code>{{.Dir}}/site.css</code>. To choose a look here again, give that file another name.</p>{{else}}<p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
     and the contrast check does not cover it. To use these settings again,
-    delete or rename that file; to keep it, edit it by hand.</p>
+    delete or rename that file; to keep it, edit it by hand.</p>{{end}}
 </div>
 {{end}}
 <fieldset class="whileown"{{if .Own}} disabled{{end}}>
@@ -27,39 +30,53 @@
 
 {{if .Blocking}}
 <div class="card bad">
-  <p><strong>{{plural (len .Blocking) "contrast failure" "contrast failures"}}.</strong> The publish gate
+  {{if alone}}<p><strong>Some words would be hard to read with these colours.</strong> Choose your colour again below, and that is mended.</p>{{else}}<p><strong>{{plural (len .Blocking) "contrast failure" "contrast failures"}}.</strong> The publish gate
     refuses these, in the same way it refuses an image with no alternative
     text.</p>
   <ul>
   {{range .Blocking}}
     <li><code>{{.Token}}</code> ({{.Scheme}} scheme) — {{.Detail}}</li>
   {{end}}
-  </ul>
+  </ul>{{end}}
 </div>
 {{end}}
 
 {{if .Veil}}
 <div class="notice warn">
-  <p><strong>Words over a backdrop would be hard to read.</strong> A page with a
+  {{if alone}}<p><strong>Words on top of a picture would be hard to read.</strong> Choose your colour again below, and that is mended.</p>{{else}}<p><strong>Words over a backdrop would be hard to read.</strong> A page with a
     backdrop picture or video will not publish until this passes; pages
     without one are not affected.</p>
   <ul>
   {{range .Veil}}
     <li>{{.Scheme}} scheme — {{.Detail}}</li>
   {{end}}
-  </ul>
+  </ul>{{end}}
 </div>
 {{end}}
 
-{{if .Problems}}
+{{if and .Problems (not alone)}}
 <div class="card bad">
   <p><strong>{{plural (len .Problems) "value" "values"}} could not be used.</strong></p>
   <ul>{{range .Problems}}<li>{{.Detail}}</li>{{end}}</ul>
 </div>
 {{end}}
 
-<h2>Look</h2>
-<p class="hint">Corners, density and type for the whole site. A style never changes colour.</p>
+<h2 id="your-colour">Your colour</h2>
+<p class="hint">{{if alone}}Pick one, and your web app is drawn in colours that go with it and are easy to read.{{else}}Pick one, and the site is drawn in colours that go with it. Every colour made passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.{{end}}</p>
+<form method="post" action="/design/generate" class="design-look">
+  <div class="field"><label for="seed">Your colour</label>
+    <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
+  <fieldset><legend>{{if alone}}How strong{{else}}Scheme{{end}}</legend>
+    {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+  </fieldset>
+  <fieldset><legend>{{if alone}}How easy to read{{else}}Contrast{{end}}</legend>
+    {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
+  </fieldset>
+  <button type="submit">{{if alone}}Use this colour{{else}}Make the palette{{end}}</button>
+</form>
+
+<h2 id="look">Look</h2>
+<p class="hint">{{if alone}}The shapes and the letters of every page. Your colours stay as they are.{{else}}Corners, density and type for the whole site. A style never changes colour.{{end}}</p>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="style">
   <fieldset><legend>Style</legend>
@@ -77,7 +94,7 @@
   <input type="hidden" name="token" value="motion">
   <fieldset><legend>Motion</legend>
     {{range .Motions}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-    <p class="hint">Visitors who ask their system for reduced motion get none, whichever is chosen.</p>
+    <p class="hint">{{if alone}}Who has turned movement off on their telephone or computer sees none.{{else}}Visitors who ask their system for reduced motion get none, whichever is chosen.{{end}}</p>
   </fieldset>
   <button type="submit">Use this motion</button>
 </form>
@@ -85,21 +102,21 @@
   <input type="hidden" name="token" value="corner">
   <fieldset><legend>Corners</legend>
     {{range .Corners}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-    <p class="hint">A focused control shows its whole focus ring either way.</p>
+    {{if not alone}}<p class="hint">A focused control shows its whole focus ring either way.</p>{{end}}
   </fieldset>
   <button type="submit">Use these corners</button>
 </form>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="scheme">
-  <fieldset><legend>Colour schemes</legend>
+  <fieldset><legend>{{if alone}}Light or dark{{else}}Colour schemes{{end}}</legend>
     {{range .DrawnIn}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
   </fieldset>
-  <button type="submit">Draw the site this way</button>
+  <button type="submit">{{if alone}}Use this{{else}}Draw the site this way{{end}}</button>
 </form>
 
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="icons">
-  <fieldset><legend>Icons</legend>
+  <fieldset><legend>{{if alone}}Small drawings{{else}}Icons{{end}}</legend>
     <div class="style-grid">
     {{range .IconChoices}}<label class="style-card{{if .On}} on{{end}}">
       <input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}>
@@ -107,27 +124,13 @@
       <strong>{{.Label}}</strong>
     </label>{{end}}
     </div>
-    <p class="hint">Every icon a page names — on a feature card, for instance — is drawn this way.</p>
+    <p class="hint">{{if alone}}The small drawings on your pages are all drawn this way.{{else}}Every icon a page names — on a feature card, for instance — is drawn this way.{{end}}</p>
   </fieldset>
-  <button type="submit">Use these icons</button>
-</form>
-
-<h2>A palette from one colour</h2>
-<p class="hint">Every colour it makes passes the contrast check, over a backdrop picture too. It replaces the colours set now, and the veil over a backdrop where its words need a stronger one, and nothing else.</p>
-<form method="post" action="/design/generate" class="design-look">
-  <div class="field"><label for="seed">Your colour</label>
-    <input id="seed" name="seed" type="color" value="{{.Seed}}"></div>
-  <fieldset><legend>Scheme</legend>
-    {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-  </fieldset>
-  <fieldset><legend>Contrast</legend>
-    {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-  </fieldset>
-  <button type="submit">Make the palette</button>
+  <button type="submit">{{if alone}}Use these{{else}}Use these icons{{end}}</button>
 </form>
 </fieldset>
 
-<h2>Layouts</h2>
+{{if not alone}}<h2 id="layouts">Layouts</h2>
 <p class="hint">
   A page uses the layout named in its <code>layout</code> field, or
   <code>page</code> when it names none.
@@ -140,7 +143,7 @@
 {{end}}
 
 {{if or .CanInstall .InstallNeedsPublish}}
-<h2>Install a design</h2>
+<h2 id="install-design">Install a design</h2>
 <p class="hint">
   Replaces the layout and palette in <code>{{.Dir}}</code>. The preview here
   shows it at once; the site serves it from its next publish, when the
@@ -189,7 +192,7 @@
   outline. At most {{.LayerMax}} KiB. Saved to <code>{{.Dir}}/style.css</code>.
 </p>
 {{if .Own}}<p class="notice">It is not served while <code>{{.Dir}}/site.css</code> exists, which replaces everything a layer sits on.</p>{{end}}
-{{if .LayerError}}<p class="notice bad">{{.LayerError}}</p>{{end}}
+{{if .LayerError}}<p class="notice bad" role="alert">{{.LayerError}}</p>{{end}}
 {{if .LayerDraftRefused}}
 <div class="card bad">
   <p><strong>Not saved.</strong> {{plural (len .LayerDraftRefused) "rule is" "rules are"}} refused, so
@@ -272,17 +275,19 @@
   many are off the theme's default, which is the question you would have
   scrolled to answer.
 */}}
+<h2 id="every-setting">Every colour and size</h2>
+<p class="hint">For one thing at a time. Write a colour as <code>#</code> and three or six letters and digits, such as <code>#1a73e8</code>.</p>
 {{range .Groups}}
-<details class="settinggroup"{{if .Changed}} open{{end}}>
+<details class="settinggroup"{{if .Open}} open{{end}}>
 <summary>
   <h2>{{.Label}}</h2>
-  <span class="hint">{{len .Items}} token{{if ne (len .Items) 1}}s{{end}}{{if .Changed}}, {{.Changed}} changed{{end}}</span>
+  <span class="hint">{{len .Items}} setting{{if ne (len .Items) 1}}s{{end}}{{if .Changed}}, {{.Changed}} changed{{end}}</span>
   <span class="chev">{{icon "expand_more"}}</span>
 </summary>
 <div class="table-wrap">
 <table>
   <thead><tr>
-    <th scope="col">Token</th>
+    <th scope="col">Setting</th>
     <th scope="col">Light</th>
     <th scope="col">Dark</th>
     <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -291,35 +296,35 @@
   {{range .Items}}
   <tr>
     <th scope="row">
-      <code>{{.Token}}</code>
-      <div class="hint">{{.Summary}}</div>
+      {{.Label}}
+      <div class="hint">{{with .More}}{{.}} {{end}}<code>{{.Token}}</code></div>
     </th>
-    <td>{{if .Overridden}}<strong>{{.Light}}</strong>{{else}}{{.Light}}{{end}}</td>
-    <td>{{if .IsColour}}{{.Dark}}{{else}}<span class="hint">both schemes</span>{{end}}</td>
+    <td>{{if .IsColour}}{{swatch .Light}}{{end}}{{if .Overridden}}<strong>{{.Light}}</strong>{{else}}{{.Light}}{{end}}</td>
+    <td>{{if .IsColour}}{{swatch .Dark}}{{.Dark}}{{else}}<span class="hint">both schemes</span>{{end}}</td>
     <td>
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
         {{if .Stacks}}
-        <label class="visually-hidden" for="v-{{.Token}}">Value for {{.Token}}</label>
+        <label class="visually-hidden" for="v-{{.Token}}">{{.Label}}</label>
         <select id="v-{{.Token}}" name="light">
           <option value="">unchanged</option>
           {{range .Stacks}}<option value="{{.}}">{{.}}</option>{{end}}
         </select>
         {{else}}
-        <input name="light" value="{{.Light}}" size="10" spellcheck="false"
-          aria-label="Light value for {{.Token}}">
+        <input name="light" value="{{or .Typed .Light}}" size="10" spellcheck="false"
+          aria-label="{{.Label}}{{if .IsColour}}, light{{end}}"{{if .Wrong}} aria-invalid="true"{{end}}>
         {{if .IsColour}}
-        <input name="dark" value="{{.Dark}}" size="10" spellcheck="false"
-          aria-label="Dark value for {{.Token}}">
+        <input name="dark" value="{{or .TypedDark .Dark}}" size="10" spellcheck="false"
+          aria-label="{{.Label}}, dark"{{if .Wrong}} aria-invalid="true"{{end}}>
         {{end}}
         {{end}}
-        <button type="submit">Set</button>
+        <button type="submit">Set<span class="visually-hidden">: {{.Label}}</span></button>
       </form>
       {{if .Overridden}}
       <form method="post" action="/design/save" class="inline">
         <input type="hidden" name="token" value="{{.Token}}">
         <input type="hidden" name="reset" value="1">
-        <button type="submit">Reset</button>
+        <button type="submit">Reset<span class="visually-hidden">: {{.Label}}</span></button>
       </form>
       {{end}}
     </td>
@@ -337,10 +342,6 @@
 <ul class="hint">{{range .Advisory}}<li>{{.Detail}}</li>{{end}}</ul>
 {{end}}
 
-<p class="hint">
-  Write a colour as <code>#</code> and three or six hex digits, such as
-  <code>#1a73e8</code>.
-</p>
 
 {{with .Install}}
 <h2 id="install">Installed as an app</h2>
@@ -374,5 +375,6 @@
   The settings named here are under <a href="/settings">Settings</a>.</p>
 {{end}}
 
+{{end}}{{/* not alone */}}
 {{end}}
 {{template "foot" .}}

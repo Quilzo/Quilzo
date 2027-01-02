@@ -1,0 +1,74 @@
+{{template "head" .}}
+<h1>Bookings</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Problems}}{{template "kit-errors" .Problems}}<p class="notice">Nothing was kept yet. What you wrote is still in the boxes.</p>{{end}}
+{{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
+{{with .Card}}{{template "answers-card" .}}{{end}}
+{{template "bookings-feed" .}}
+{{if and .Unset (not .Rows)}}<section class="emptystate"><h2>Nobody can book with you yet</h2>
+<p>Say when you are open and what people can book. Then choose the page they book on.</p>
+<p class="actions"><a class="btn" href="#bookings-setup">Say when you are open</a></p></section>
+{{else}}{{if .Unset}}<p class="notice">Nobody can book any more. Those made stand.</p>{{end}}
+{{template "bookings-here" .}}
+<div data-fresh id="now">
+{{range .Crossed}}<section class="card urgent" role="alert">
+<h2>{{if eq (len .People) 2}}Two people have {{.When}}{{else}}{{len .People}} people have {{.When}}{{end}}</h2>
+<p>Call one of them, and then cancel that one below.</p>
+<ul class="plain-list">{{range .People}}<li><span><strong>{{or .Name "No name"}}</strong>, {{.Service}}{{if .Here}} <span class="hint">written down here</span>{{end}}</span>{{if .Dial}} <a class="btn tonal" href="tel:{{.Dial}}">Call {{.Phone}}</a>{{else if .Write}} <a class="btn tonal" href="{{.Write}}">Write to {{.Email}}</a>{{end}}</li>{{end}}</ul></section>{{end}}
+{{range .Late}}<section class="card urgent">
+<h2>{{or .Name "Somebody"}}, {{.Service}}</h2>
+<p>This was {{.Late}} at {{.When}}. Did you see them?</p>
+<p class="hint">This computer knew of it too late. If you were not there, tell them.</p>
+<p class="actions">{{if .Dial}}<a class="btn tonal" href="tel:{{.Dial}}">Call {{or .Name "them"}}</a>{{end}}{{if .Write}}<a class="btn tonal" href="{{.Write}}">Write to {{or .Name "them"}}</a>{{end}}</p></section>{{end}}
+{{if .Outside}}<p class="notice warn">{{plural .Outside "booking" "bookings"}} made before {{if eq .Outside 1}}is{{else}}are{{end}} outside your new hours. {{if eq .Outside 1}}It stands{{else}}They stand{{end}}: call {{if eq .Outside 1}}that person{{else}}those people{{end}}, or open at that time.</p>{{end}}
+{{if .Flood}}<details class="card urgent pages-more"><summary>{{len .Flood}} bookings came very fast, and a program probably made them<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/answers/do"><input type="hidden" name="to" value="bookings">
+<p>Take the tick away from any that is real. Nobody is told that a booking is cleared.</p>
+<ul class="plain-list">{{range .Flood}}<li><label><input type="checkbox" name="number" value="{{.ID}}" checked> <span>{{.Day}}, {{.When}}: {{or .Name "no name"}}, {{.Service}}</span></label></li>{{end}}</ul>
+<button type="submit" name="do" value="clear" class="btn-danger">Clear these {{len .Flood}} bookings</button></form></details>{{end}}
+
+<section aria-labelledby="bookings-ahead"><h2 id="bookings-ahead">Coming</h2>
+{{if .Setup.Paused}}<p class="notice">You take no new bookings just now. Those made stand.</p>{{end}}
+{{range .Days}}<h3 class="booked-day">{{.Day}}</h3><ul class="booked">{{range .Rows}}{{template "desk-booking" .}}{{end}}</ul>
+{{else}}<p>Nothing is booked yet.</p>{{end}}
+{{template "paging" .}}</section>
+{{if .Before}}<details class="pages-more"><summary>The last 30 days<span class="chev">{{icon "expand_more"}}</span></summary>
+{{range .Before}}<h3 class="booked-day">{{.Day}}</h3><ul class="booked">{{range .Rows}}{{template "desk-booking" .}}{{end}}</ul>{{end}}</details>{{end}}
+</div>
+<p class="hint">Who booked is forgotten {{plural .Keep "day" "days"}} after the appointment.</p>
+{{if and .CanSetup (not .Unset)}}<div class="confirmactions">
+{{if .Setup.Paused}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="resume"><button type="submit" class="btn-tonal">Take bookings again</button></form>
+{{else}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="pause"><button type="submit" class="btn-tonal">Take no new bookings</button></form>{{end}}
+</div>
+<details class="pages-more"><summary>See them in the calendar on your phone<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>{{if .Card.On}}A calendar app can follow your bookings by a secret address. It shows when each is and for what, and never who.{{else}}Once your web app is online, a calendar app can follow your bookings by a secret address.{{end}}</p>
+<div class="confirmactions"><form method="post" action="/bookings/act"><input type="hidden" name="do" value="feed"><button type="submit" class="btn-tonal">{{if .Setup.Feed}}Make a new address{{else}}Make the address{{end}}</button></form>
+{{if .Setup.Feed}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="feed-off"><button type="submit" class="btn-text">Turn the address off</button></form>{{end}}
+<a class="btn-text btn" href="/bookings/calendar.ics" download>Download them as a file, with names</a></div></details>{{end}}
+{{end}}
+{{template "bookings-place" .}}
+{{if .Unset}}{{template "bookings-setup" .}}{{else}}<details class="pages-more"{{if .Problems}}{{with .Form}}{{if .Faults}} open{{end}}{{end}}{{end}}><summary>Your hours, and what people can book<span class="chev">{{icon "expand_more"}}</span></summary>{{template "bookings-setup" .}}</details>{{end}}
+{{with .Card}}{{template "answers-waits" .}}{{end}}
+{{end}}
+{{template "foot" .}}
+
+{{define "desk-booking"}}<li id="b-{{.ID}}" class="card booked-one{{if .Cancelled}} gone{{end}}">
+  <p class="booked-time">{{if .Until}}{{slice .When 0 5}} <span>to {{.Until}}</span>{{else}}{{.When}}{{end}}</p>
+  <div class="booked-what">{{if .Blocked}}<p><strong>Nobody can book this</strong></p>{{with .Note}}<p>{{.}}</p>{{end}}
+  {{else}}<p><strong>{{or .Name "Forgotten"}}</strong>{{if .New}} <span class="tag tag-changed">new</span>{{end}}{{if .Cancelled}} <span class="tag">{{if eq .CancelledBy "visitor"}}they cancelled{{else}}cancelled{{end}}</span>{{end}}{{if .Missed}} <span class="tag">did not come</span>{{end}}{{if .Outside}} <span class="tag tag-warn">outside your hours</span>{{end}}</p>
+    <p class="hint">{{.Service}}{{if .Here}}, written down here{{end}}{{if .Held}}, waits for its deposit until {{.Held}}{{else if .DepositPaid}}, deposit paid{{else if .GiveBack}}, deposit to give back{{end}}</p>
+    {{with .Note}}<p class="booked-words">{{.}}</p>{{end}}
+    {{if or .Dial .Phone .Write}}<p class="booked-words">{{if .Dial}}<a href="tel:{{.Dial}}">{{.Phone}}</a>{{else}}{{.Phone}}{{end}}{{if .Write}} <a href="{{.Write}}">{{.Email}}</a>{{end}}</p>{{end}}{{end}}
+  {{if .There}}<p class="hint">Online too.</p>{{else if .Kept}}<p class="hint">Kept here. It goes online when there is internet. Until then people can still book it.</p>{{end}}
+  <div class="desk-buttons">{{if .Blocked}}{{if not .Past}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="blocked" value="1"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">Open this time again<span class="visually-hidden">: {{.Day}}, {{.When}}</span></button></form>{{end}}
+  {{else}}{{if .Missed}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="came"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">They came<span class="visually-hidden">: {{.Name}}, {{.Day}}</span></button></form>
+  {{else if .CanMiss}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="missed"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">Did not come<span class="visually-hidden">: {{.Name}}, {{.Day}}</span></button></form>{{end}}
+  {{if .Held}}{{if not .Past}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="paid"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">They paid another way<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}{{end}}
+  {{if or .GiveBack .MayBack .Twice}}<form method="post" action="/bookings/act"><input type="hidden" name="do" value="returned"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">I have given the deposit back<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
+  {{if not .Cancelled}}{{if not .Past}}<details><summary>Cancel<span class="visually-hidden"> {{.Name}}, {{.Day}}, {{.When}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+    <form method="post" action="/bookings/act"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="{{.ID}}">
+    <p>Tell {{or .Name "them"}} yourself: nothing is sent to them.</p>
+    <p><label class="check"><input type="checkbox" name="erase" value="1"> Forget who booked it too</label></p>
+    <button type="submit" class="btn-danger">Cancel this booking<span class="visually-hidden">: {{.Name}}, {{.Day}}, {{.When}}</span></button></form></details>{{end}}{{end}}{{end}}</div></div>
+</li>{{end}}

@@ -148,14 +148,16 @@ func (c *Cloudflare) PutOnline(ctx context.Context, w Way) (Place, string, error
 	return at, at.Admin + "/enrol/" + link, nil
 }
 
-// both uploads both parts, each knowing the other. The public one goes first
-// and alone, since a part can only be given another that is there.
+// both uploads both parts, each knowing the other. The public one goes first:
+// alone where there is no office yet, since a part can only be given another
+// that is there. And the office keeps some of its files with it, so an office
+// that is newer than it asks for a folder it does not know.
 func (c *Cloudflare) both(ctx context.Context, w Way, front, office Upload) error {
 	alone, joined := front, front
 	joined.Beside = office.Name
 	order := []Upload{alone, office, joined}
 	if front.Migration != "" && office.Migration != "" {
-		order = []Upload{office, joined}
+		order = []Upload{joined, office}
 	}
 	if last := joined.Part.Migrations; len(order) == 3 {
 		order[2].Migration = last[len(last)-1].Tag
@@ -167,8 +169,20 @@ func (c *Cloudflare) both(ctx context.Context, w Way, front, office Upload) erro
 		}
 	}
 	for _, u := range order {
+		was, there := "", u.Migration != ""
+		if there {
+			var err error
+			if was, err = c.Running(ctx, w.Account, u.Name); err != nil {
+				return err
+			}
+		}
 		if err := c.Put(ctx, w.Account, u, func(n int64) { gone += n; w.Say(Sending, gone, all) }); err != nil {
 			return err
+		}
+		if there {
+			if err := c.AtOnce(ctx, w.Account, u.Name, was); err != nil {
+				return err
+			}
 		}
 	}
 	for _, u := range []Upload{front, office} {
@@ -242,6 +256,10 @@ func (c *Cloudflare) back(ctx context.Context, account string, before map[string
 	for _, name := range sorted(before) {
 		if before[name] == "" {
 			return fmt.Errorf("the new release did not work, and Cloudflare does not say what ran before: %w. Try again", why)
+		}
+		// One that was not replaced is left at what it is doing.
+		if now, err := c.Running(ctx, account, name); err == nil && now == before[name] {
+			continue
 		}
 		if err := c.Back(ctx, account, name, before[name]); err != nil {
 			return fmt.Errorf("the new release did not work: %w. The one before could not be put back (%w). "+
@@ -433,8 +451,13 @@ func (d *door) holds(ctx context.Context, site string) error {
 	return nil
 }
 
-// serves is the site answering with a page of its own, whichever: one that
-// was never published answers that it is not open yet.
+// notOpen is public.NotOpen, which this does not import the site for.
+const notOpen, notOpenYet = "Site-Status", "not-open-yet"
+
+// serves is the site answering with a page of its own, whichever. One that has
+// published nothing says that it is not open yet, with a 503, which is also what
+// comes of a program that is not there or cannot read what it is to show: only
+// the first says so in a header (public.NotOpen).
 func (d *door) serves(ctx context.Context, site string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
 	if err != nil {
@@ -445,7 +468,7 @@ func (d *door) serves(ctx context.Context, site string) error {
 		return notYet{err}
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 500 {
+	if resp.StatusCode >= 500 && resp.Header.Get(notOpen) != notOpenYet {
 		return notYet{fmt.Errorf("the site answered %d", resp.StatusCode)}
 	}
 	return nil

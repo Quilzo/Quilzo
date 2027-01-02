@@ -242,6 +242,14 @@ func mergePage(name string, b, m, th any, out *Merged) {
 				}
 				continue
 			}
+			if (k == partsField || k == openingField) && inMine && inTheirs {
+				if joined, ok := mergeValue(bv, mv, tv); ok {
+					merged[k] = joined
+					out.TookMine = append(out.TookMine, name+"."+k)
+					out.TookTheirs = append(out.TookTheirs, name+"."+k)
+					continue
+				}
+			}
 			// A real disagreement. The current draft's value is kept, so the
 			// merged result is never a value nobody wrote.
 			if inTheirs {

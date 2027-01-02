@@ -51,6 +51,10 @@ var everydayTasks = []struct{ ask, op string }{
 	{"which pages still need translating", "check_translations"},
 	{"which data sources have stopped reporting", "source_stale"},
 	{"what images can I use on the site", "list_media"},
+	{"is my web app online, and where", "online_status"},
+	{"what stops it from going online", "online_look"},
+	{"take my web app down from the internet", "online_ask"},
+	{"how many people wrote or booked", "answers_count"},
 }
 
 // quilzo_find leads an agent to the operation each everyday task needs,
@@ -94,6 +98,7 @@ func TestFindLeadsEverydayTasksToTheirOperation(t *testing.T) {
 		}
 		if len(led) == 0 || led[0] != task.op {
 			wrong++
+			t.Logf("%q led to %v first, not %s", task.ask, led[:min(1, len(led))], task.op)
 			if !slices.Contains(led[:min(3, len(led))], task.op) {
 				t.Errorf("%q led to %v, without %s among the first three", task.ask, led[:min(3, len(led))], task.op)
 			}

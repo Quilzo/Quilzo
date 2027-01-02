@@ -68,7 +68,7 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	f, body, err := lib.Get(id)
 	if err != nil {
-		s.mediaRedirect(w, r, "", err.Error())
+		s.mediaRedirect(w, r, "", s.says(err.Error(), plainOr(err, notHereNow)))
 		return
 	}
 
@@ -77,7 +77,7 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 
 	if r.FormValue("clear") != "" {
 		if !was.Declared() && was.Until == 0 {
-			s.mediaRedirect(w, r, "nothing was recorded for that file.", "")
+			s.mediaRedirect(w, r, s.says("nothing was recorded for that file.", "Nothing was noted for that file."), "")
 			return
 		}
 		f.Rights = media.Rights{}
@@ -89,8 +89,8 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 			"cleared": "the whole record",
 			"was":     strings.TrimSpace(was.Licence + " / " + was.Holder),
 		})
-		s.mediaRedirect(w, r, f.Name+" is undeclared again. It will be listed "+
-			"as something to declare.", "")
+		s.mediaRedirect(w, r, s.says(f.Name+" is undeclared again. It will be listed "+
+			"as something to declare.", "What was noted for “"+f.Name+"” is taken away."), "")
 		return
 	}
 
@@ -106,19 +106,25 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 		when, perr := time.Parse("2006-01-02", until)
 		if perr != nil {
 			s.mediaRedirect(w, r, "",
-				"the date has to be YYYY-MM-DD; "+until+" is not")
+				s.says("the date has to be YYYY-MM-DD; "+until+" is not", "That is no day. Write it as year, month and day, like 2026-12-31."))
 			return
 		}
 		next.Until = when.UTC().Unix()
+		if s.Desk != nil {
+			// The screen of one person asks for the last day, and the picture
+			// may be shown until that day is over where they are. It was kept
+			// from being published from the day's first minute in Greenwich.
+			next.Until = time.Date(when.Year(), when.Month(), when.Day()+1, 0, 0, 0, 0, time.Local).Unix()
+		}
 	}
 	if verr := next.Validate(now); verr != nil {
-		s.mediaRedirect(w, r, "", verr.Error())
+		s.mediaRedirect(w, r, "", s.says(verr.Error(), "Look at it once more: choose why you may show it, and a last day that is not too far away."))
 		return
 	}
 	if !next.Declared() && next.Until == 0 {
 		s.mediaRedirect(w, r, "",
-			"name a licence or a holder — an empty record is the same as no "+
-				"record, and clearing is its own button")
+			s.says("name a licence or a holder — an empty record is the same as no "+
+				"record, and clearing is its own button", "Choose why you may show it, or write who made it. To take away what is noted, press Clear."))
 		return
 	}
 
@@ -131,7 +137,7 @@ func (s *Server) handleMediaRights(w http.ResponseWriter, r *http.Request) {
 		"licence": next.Licence, "holder": next.Holder,
 		"state": next.State(now, media.LapseWindow),
 	})
-	s.mediaRedirect(w, r, f.Name+": "+next.State(now, media.LapseWindow)+".", "")
+	s.mediaRedirect(w, r, s.says(f.Name+": "+next.State(now, media.LapseWindow)+".", "It is noted for “"+f.Name+"”."), "")
 }
 
 // rightsRow is one file's rights, in the shape the template reads.
@@ -146,10 +152,13 @@ type rightsRow struct {
 }
 
 // rightsOf describes a file's rights for the screen.
-func rightsOf(f media.File, now time.Time) rightsRow {
+func (s *Server) rightsOf(f media.File, now time.Time) rightsRow {
 	row := rightsRow{State: f.Rights.State(now, media.LapseWindow)}
 	if f.Rights.Until != 0 {
 		when := time.Unix(f.Rights.Until, 0).UTC()
+		if s.Desk != nil {
+			when = time.Unix(f.Rights.Until, 0).Add(-time.Second).Local()
+		}
 		row.Until = when.Format("2006-01-02")
 		row.Ends = when.Format("2 January 2006")
 	}

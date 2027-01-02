@@ -1,6 +1,7 @@
 > **Status: written, unsent.** Quilzo is licensed under Apache-2.0. The open
 > blocker is the one the proposal states below: the ASF adopts communities, and
-> this project has one maintainer.
+> this project has one maintainer. Quilzo is an independent project: it is not
+> accepted by, or donated to, any foundation.
 
 
 # Quilzo — Apache Incubator Proposal
@@ -34,8 +35,15 @@ An SGA can be filed as soon as a Champion asks for one.
 
 ## Abstract
 
-Quilzo is a web app builder: one AI agent builds your web app, then does its
-daily work, within limits it can't talk its way past. The agent has an
+Quilzo is a program for Windows, for one person: you say or press what you
+want, it makes your own web app on your own computer, one button puts it online,
+and on a phone it feels like an app. What goes online is finished files and a
+small letterbox, in the person's own account. Quilzo itself does not run there.
+
+It became that with version 0.5.0. Before, it was a web app builder that was put
+on a server. The engine it was then is still under the program, whole, and most
+of what follows is about that engine: the program shows the few parts of it that
+one person needs. What an agent may do is decided by the engine: an agent has an
 identity, a policy, a budget and a signed record, and a person approves the
 actions that matter.
 
@@ -47,10 +55,10 @@ the hash of its own bytes; publishing moves a pointer.
 
 ## Proposal
 
-Somebody who does not program says what they want, and Quilzo makes the web
-app: its pages, its accounts and data, and the chatbots that answer from it. What
-the assistant may do is enforced by the program and not by asking the model. The
-website comes with the capabilities a CMS is expected to have: content types,
+Somebody who does not program says or presses what they want, and Quilzo makes
+it: today a website or a web app, and their Downloads folder in order. What
+an assistant may do is enforced by the program and not by asking the model. The
+engine has the capabilities a CMS is expected to have: content types,
 media, taxonomies, menus, declared queries over structured data, forms,
 workflow, multiple languages, staged environments, scheduled publication, and
 an audit trail.
@@ -118,7 +126,7 @@ Discussed under *Who this helps* below.
 2. Move to ASF infrastructure and Apache-style governance; grow the committer
    base beyond one person, which is the project's principal risk.
 3. Cut a first Apache release. There is no 1.0 today; the release path is
-   already automated, reproducible, and produces an attested container image.
+   already automated and reproducible, and its files are attested.
 4. ~~Publish a measured prompt-injection benchmark result.~~ **Done since
    drafting** — see *AI*, below. The remaining work is independent
    verification: the harness is the project's own, and a number a project
@@ -277,6 +285,10 @@ argued with rather than taken on trust.
 
 ## Who this helps
 
+First, somebody at their own computer who wants a thing made and cannot program.
+That is who the program is for. What follows is what the engine under it can do
+for organisations that build on it.
+
 ### Government and regulated organisations
 
 FedRAMP 20x ended the era of the compliance PDF: since CR26 was finalised in
@@ -300,10 +312,11 @@ knows its own configuration better than one that must be described.
 - **EU AI Act Article 50** by refusing to publish unmarked AI-generated
   content.
 
-For air-gapped or classified deployment: one static binary with no dependency
-graph to review, a distroless container with no shell or package manager, no
-telemetry, no outbound request an operator did not configure, and the entire
-state in one directory.
+For an air-gapped or classified setting: one static binary with no dependency
+graph to review, no telemetry, no outbound request that nobody configured, and
+the entire state in one directory. The engine can be run that way from its
+source; the program for one person does not offer it, and nothing is published
+for it.
 
 *This is not an authorisation.* There is no ATO and no third-party assessment.
 These are the artefacts an assessment needs, produced continuously.
@@ -328,8 +341,8 @@ with a deliberate refusal to ever hold a payment credential.
 
 ## Current Status
 
-Working, tested, and used to build its own demonstration site. Not yet 1.0, and
-no backports to earlier tags. More than 170 packages and 5,000 test functions;
+Working and tested. Version 0.5.0 is a fresh start, and versions before it are no
+longer offered. Not yet 1.0, and no backports. More than 170 packages and 5,000 test functions;
 CI runs tests, `govulncheck`, gofmt and CodeQL on every pull request, with
 CodeQL a required check on `main`.
 
@@ -463,7 +476,7 @@ proposer would rather hear it than receive a probationary yes.
 ## Documentation
 
 - Source: <https://github.com/Quilzo/Quilzo>
-- Manual: <https://quilzo.github.io>
+- The guide and the engine's reference: `docs/manual.md` and `docs/cms.md` in-repo
 - `SECURITY.md`, `GOVERNANCE.md`, `CONTRIBUTING.md` in-repo
 
 ## Initial Source

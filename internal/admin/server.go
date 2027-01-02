@@ -53,6 +53,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -102,6 +103,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/lookout"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
@@ -132,6 +134,13 @@ type Server struct {
 	liveMu  sync.Mutex
 	liveN   int
 	liveBy  map[string]int
+	// The look one person's screen waits for, and when they looked at what
+	// people sent (answers.go).
+	looks lookRun
+	satMu sync.Mutex
+	sat   map[string]Sitting
+	// What came by the forms, as it was last read (messages.go).
+	messages messagesRead
 	// trails is which templates draw their own breadcrumb (ownTrails).
 	trails map[string]bool
 
@@ -349,6 +358,17 @@ type Server struct {
 	Copy *Copy
 	// Online puts this store on its owner's own account elsewhere.
 	Online *Online
+	// PagesOnline puts the finished pages of one person's own computer online,
+	// and takes the screen of Online where it is there.
+	PagesOnline *PagesOnline
+	// AsItWas keeps one person's web app whole, to go back to (aswas.go).
+	AsItWas *AsItWas
+	// Answers is what people send to it once it is online.
+	Answers *Answers
+	// Desk makes this the admin of one person at their own computer: they
+	// come in by a link the program hands their window, and are shown what
+	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
+	Desk *Desk
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -380,6 +400,20 @@ type Server struct {
 	Found *FoundHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
+	// Tell is who is told by mail that somebody booked, wrote or said how it
+	// was. Nil shows no box for it.
+	Tell *TellHooks
+	// Letters are what customers are sent by themselves. Nil shows the
+	// screen saying so.
+	Letters *LetterHooks
+	// Links are the owner's own short links, with their codes. Nil shows
+	// the screen saying so.
+	Links *LinkHooks
+	// Next is this week's one suggestion. Nil shows none.
+	Next *NextHooks
+	// Reviews are what customers say, and the owner's answers. Nil shows
+	// the screen saying so.
+	Reviews *ReviewHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -749,8 +783,47 @@ func (s *Server) ended(p principal) string {
 // the binary, and never author-supplied — so the stdlib's contextual escaping is
 // exactly right and there is no surface to remove.
 func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Layouts) (*Server, error) {
-	t, err := template.New("").Funcs(template.FuncMap{
-		"icon":      uiIcon,
+	srv := &Server{}
+	t, err := parseScreens(template.New("").Funcs(template.FuncMap{
+		"icon": uiIcon,
+		// Whether one person at their own computer is looking (desk.go), whom
+		// a screen tells nothing of passkeys, colleagues or a command line.
+		"alone":    func() bool { return srv.Desk != nil },
+		"pageSaid": func(name string) string { return srv.called(name) },
+		"artSmall": art.Small,
+		"kindSaid": kindSaid, "whyNot": whyNot,
+		// A part of a page, drawn small; every shape is this program's own.
+		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
+		"add":    func(a, b int) int { return a + b },
+		// What a part of a page is called on every screen, never its kind.
+		// A choice is kept as one word, and read as the words it is made of.
+		"spaced":   func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+		"partname": func(kind string) string { return section.PlainOf(kind).Name },
+		"swatch":   swatch,
+		"markline": markLine,
+		// Enough of a message to know it by, in a tab's name.
+		"firstwords": func(v any) string { return plaintext.Clip(fmt.Sprint(v), 90, "…") },
+		"count": func(n int) []int {
+			out := make([]int, max(0, n))
+			for i := range out {
+				out[i] = i
+			}
+			return out
+		},
+		"dict": func(kv ...any) (map[string]any, error) {
+			if len(kv)%2 != 0 {
+				return nil, errors.New("dict takes names and values")
+			}
+			out := map[string]any{}
+			for i := 0; i < len(kv); i += 2 {
+				k, ok := kv[i].(string)
+				if !ok {
+					return nil, errors.New("dict: a name is a string")
+				}
+				out[k] = kv[i+1]
+			}
+			return out, nil
+		},
 		"toneicon":  toneIcon,
 		"iconNames": icons.Names,
 		// signedOutIcon is the mark in the built-in colours, inline, for the
@@ -786,8 +859,12 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// severities is the order severities are listed in: worst first,
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
+		// editable is whether a picture of a kind can be cut and turned here.
+		"editable": media.Editable,
 		// plural is a count with its noun: "1 advisory", "8 advisories".
-		"plural": countOf,
+		"plural":   countOf,
+		"mendAt":   mendAt,
+		"paidFrom": public.PaidFrom,
 		// fixparts splits a fix into the command to run and the words
 		// after its shell comment, so the words are read as words.
 		"fixparts": fixParts,
@@ -826,13 +903,15 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// shown is a value from the audit log with its control characters
 		// made visible (logs.go).
 		"shown": shown,
-	}).ParseFS(assets, "assets/*.html")
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("admin templates: %w", err)
 	}
-	return &Server{Store: s, Policy: p, Tokens: ts, Layouts: layouts, briefs: &briefCache{}, asks: &askCache{},
-		proofs: &dpop.Replays{}, admitted: &federate.Replays{},
-		Records: collection.NewCache(), tpl: t, flashKey: newFlashKey(), trails: ownTrails()}, nil
+	srv.Store, srv.Policy, srv.Tokens, srv.Layouts = s, p, ts, layouts
+	srv.briefs, srv.asks = &briefCache{}, &askCache{}
+	srv.proofs, srv.admitted = &dpop.Replays{}, &federate.Replays{}
+	srv.Records, srv.tpl, srv.flashKey, srv.trails = collection.NewCache(), t, newFlashKey(), ownTrails()
+	return srv, nil
 }
 
 // ownTrails is which screens draw a breadcrumb trail of their own, longer
@@ -984,6 +1063,9 @@ func (s *Server) mfaEnforced(now time.Time) bool { return !now.Before(s.MFAFrom)
 // cognitive function test, which is what WCAG 2.2 3.3.8 is about.
 func (s *Server) authenticate(r *http.Request) (principal, error) {
 	s.refresh()
+	if s.Desk != nil {
+		return s.Desk.principal(r)
+	}
 	header := r.Header.Get("Authorization")
 	// A bearer token in any case of the scheme; anything else is presented
 	// whole, and refused as before.
@@ -1354,9 +1436,6 @@ func (s *Server) renderConflict(w http.ResponseWriter, r *http.Request, p princi
 	s.render(w, r, "conflict.html", map[string]any{"Status": http.StatusConflict,
 		"Nav": "pages", "Title": "Not saved", "Principal": p,
 		"Page": page, "Conflict": c,
-		// Whether the other change touched this page decides whether the
-		// person has to merge anything or can simply save again.
-		"Collides": len(c.Touches([]string{page})) > 0,
 	})
 }
 
@@ -1374,6 +1453,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		data["Nav"] = ""
 	}
 	navKey, _ := data["Nav"].(string)
+	if s.Desk != nil {
+		s.deskWords(data)
+	}
+	if own := deskPages[name]; s.Desk != nil && own != "" {
+		if name == "review.html" {
+			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
+		}
+		if name == "history.html" {
+			data["Online"] = s.sentByItself()
+		}
+		name = own
+	}
 
 	theme := themeOf(r)
 	next, nextLabel := nextTheme(theme)
@@ -1454,6 +1545,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	data["BrandStyle"] = s.Brand.Style()
 	data["DocURL"] = DocURL(docFor(navKey))
 	data["DocsBase"] = DocsBase
+	if s.Desk != nil {
+		data["DocURL"], data["DocsBase"] = deskHelp(navKey), deskHelp("")
+	}
 	// The mark, from the one place it is defined.
 	data["MarkPath"] = MarkPath
 	data["MarkLoop"], data["MarkTail"] = MarkLoop, MarkTail
@@ -1622,6 +1716,10 @@ func FileBody(r *http.Request) int64 {
 		return memberDecideBody
 	case memberBringPath:
 		return memberBringBody
+	case restorePath:
+		return MaxCopy + 1<<20
+	case importPath:
+		return MaxImport
 	}
 	return 0
 }
@@ -1638,9 +1736,17 @@ const uploadPath = "/media/upload"
 // bring it here (make.go).
 const exportUploadPath = "/make/import-file"
 
+// importPath is where pages are brought in (transfer.go). It was not among
+// these: a file of more than 2 MB was refused with the words that 64 is the
+// most.
+const importPath = "/transfer/import"
+
 // recordUploadPath is the third: a spreadsheet or calendar brought into a
 // collection.
 const recordUploadPath = "/records/import"
+
+// restorePath is where a copy to open again is sent (copy.go).
+const restorePath = "/transfer/restore"
 
 // LivePath is where an open screen hears that what it is about has changed
 // (live.go).
@@ -1902,6 +2008,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/today/start", s.handleTodayStart)
 	mux.HandleFunc("/today/ask", s.handleTodayAsk)
 	mux.HandleFunc("/today/pin", s.handleTodayPin)
+	mux.HandleFunc("/today/not", s.handleTodayNot)
 	mux.HandleFunc("/approvals", s.handleApprovals)
 	mux.HandleFunc("/research", s.handleResearch)
 	mux.HandleFunc("/research/", s.handleResearch)
@@ -1919,6 +2026,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
+	mux.HandleFunc("/tell", s.handleTell)
+	mux.HandleFunc("/reviews", s.handleReviews)
+	mux.HandleFunc("/reviews/do", s.handleReviewsDo)
+	mux.HandleFunc("/links", s.handleLinks)
+	mux.HandleFunc("/links/do", s.handleLinksDo)
+	mux.HandleFunc("/links/code", s.handleLinkCode)
+	mux.HandleFunc("/letters", s.handleLetters)
+	mux.HandleFunc("/letters/do", s.handleLettersDo)
+	mux.HandleFunc("/letters/look", s.handleLettersLook)
 	mux.HandleFunc("/newsletter", s.handleNewsletter)
 	mux.HandleFunc("/newsletter/act", s.handleNewsletterAct)
 	mux.HandleFunc("/newsletter/export.csv", s.handleNewsletterExport)
@@ -1952,6 +2068,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/boards/act", s.handleBoardsAct)
 	mux.HandleFunc("/members/act", s.handleMembersAct)
 	mux.HandleFunc("/inbox/act", s.handleInboxAct)
+	mux.HandleFunc("/inbox/enquiry", s.handleEnquiryAct)
 	mux.HandleFunc("/inbox/", s.handleConversation)
 	mux.HandleFunc("/assistants", s.handleAssistants)
 	mux.HandleFunc("/assistants/", s.handleAssistant)
@@ -1996,6 +2113,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/decentralised/bundle", s.handleBundleDownload)
 	mux.HandleFunc("/decentralised/verify", s.handleVerifyCID)
 	mux.HandleFunc("/design", s.handleDesign)
+	mux.HandleFunc("/change", s.handleChange)
 	mux.HandleFunc("/sections", s.handleSections)
 	mux.HandleFunc("/sections/edit", s.handleSectionEdit)
 	mux.HandleFunc("/sections/fields", s.handleSectionFields)
@@ -2006,10 +2124,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/design/font", s.handleDesignFont)
 	mux.HandleFunc("/online", s.handleOnline)
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
+	mux.HandleFunc("/answers/do", s.handleAnswersDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
+	mux.HandleFunc(restorePath, s.handleRestore)
 	mux.HandleFunc("/transfer/copy", s.handleCopy)
-	mux.HandleFunc("/transfer/import", s.handleImport)
+	mux.HandleFunc(importPath, s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
 	mux.HandleFunc("/assist/", s.handleTalk)
@@ -2044,6 +2164,7 @@ func (s *Server) Handler() http.Handler {
 	// record one in.
 	mux.HandleFunc("/media/rights", s.handleMediaRights)
 	mux.HandleFunc("/media/focus", s.handleMediaFocus)
+	mux.HandleFunc("/media/captions", s.handleMediaCaptions)
 	mux.HandleFunc("/media/pick", s.handleMediaPick)
 	mux.HandleFunc("/media/edit", s.handleMediaEdit)
 	mux.HandleFunc("/media/edit/preview", s.handleMediaEditPreview)
@@ -2191,13 +2312,19 @@ func (s *Server) Handler() http.Handler {
 	// not redirected from this origin, because a redirect would keep the admin
 	// answering for documentation it no longer has and make a dead external
 	// site look like a broken admin.
+	mux.HandleFunc("/build", s.handleBuild)
+	mux.HandleFunc("/build/", s.handleBuild)
 	mux.HandleFunc("/style.css", s.handleCSS)
 	mux.HandleFunc("/brand.css", s.handleBrandCSS)
 	mux.HandleFunc("/admin.js", s.handleJS)
+	mux.HandleFunc("/change.js", s.handleJS)
 	mux.HandleFunc("/fonts/quilzo-ui.woff2", s.handleFont)
 	mux.HandleFunc("/fonts/", s.handleSiteFont)
 	if s.Reports != nil {
 		mux.Handle(public.ReportsPath, s.Reports)
+	}
+	if s.Desk != nil {
+		return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.liveNotes(s.asScreens(s.deskGate(mux))))))))
 	}
 	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
@@ -2781,7 +2908,7 @@ func (s *Server) handleFont(w http.ResponseWriter, r *http.Request) {
 
 // handleJS serves the interface's one script. See assets/admin.js.
 func (s *Server) handleJS(w http.ResponseWriter, r *http.Request) {
-	b, err := assets.ReadFile("assets/admin.js")
+	b, err := assets.ReadFile("assets" + stdpath.Clean("/"+r.URL.Path))
 	if err != nil {
 		http.Error(w, "missing script", http.StatusInternalServerError)
 		return
@@ -2812,6 +2939,9 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 	// is one stat per request rather than a parse.
 	if s.ReloadTokens != nil {
 		s.ReloadTokens()
+	}
+	if s.Desk != nil {
+		return s.deskAuth(w, r)
 	}
 
 	sub := throttle.Subject{Source: sourceOf(r)}
@@ -3018,9 +3148,16 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	changed := map[string]bool{}
-	if draft != "" && live != "" && draft != live {
+	// One person is told which pages nobody has seen, before the first
+	// publish too. A team reads that the draft is not what is live.
+	fresh := map[string]bool{}
+	if draft != "" && (live != "" || s.Desk != nil) && draft != live {
 		if diffs, err := site.Diff(s.Store, live, draft); err == nil {
 			for _, c := range diffs {
+				if s.Desk != nil && c.Kind == "added" {
+					fresh[c.Path] = true
+					continue
+				}
 				changed[c.Path] = true
 			}
 		}
@@ -3060,6 +3197,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "pages.html", map[string]any{
 		"Titles":    titles,
+		"PutBack":   s.putBackOffers(p, r.URL.Query(), pages),
 		"Paging":    pg,
 		"PagePath":  "/",
 		"Shown":     shown,
@@ -3072,7 +3210,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Error":     r.URL.Query().Get("e"),
 		"Title":     "Pages", "Principal": p, "Names": names,
 		"Depth":   depth,
-		"Changed": changed, "Draft": draft, "Live": live,
+		"Changed": changed, "New": fresh, "Draft": draft, "Live": live,
 		"Unpublished": draft != "" && draft != live,
 		"CanEdit":     s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
@@ -3100,6 +3238,11 @@ func (s *Server) readableDraft(w http.ResponseWriter, r *http.Request, p princip
 	if s.Store.GetRef(site.RefDraft) == "" {
 		return map[string]any{}, true
 	}
+	if said, known := troubleSaid(err.Error()); known && s.Desk != nil {
+		s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError, "Nav": "pages", "Title": "Not just now", "Principal": p,
+			"Heading": "Your pages cannot be shown just now", "Body": said, "Back": crumb{Label: "Backup", Path: "/transfer"}})
+		return nil, false
+	}
 	s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError,
 		"Nav": "pages", "Title": "The draft cannot be read", "Principal": p,
 		"Heading": "The draft cannot be read",
@@ -3125,6 +3268,10 @@ func (s *Server) handleNewPage(w http.ResponseWriter, r *http.Request) {
 	// hold, so they were refused 403 for a page under /blog that the editor
 	// then let them write, and a deny on /legal was never asked at all.
 	if !s.canAnywhere(w, r, p, auth.ActEditDraft) {
+		return
+	}
+	if s.Desk != nil {
+		s.deskNewPage(w, r, p)
 		return
 	}
 	raw := strings.Trim(strings.TrimSpace(r.URL.Query().Get("name")), "/")
@@ -4085,7 +4232,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	pages[name] = body
 	// The page as this save leaves it, whose language the form may change
 	// (fieldsLimit), as well as the page as it was (can).
-	if why := s.fieldsLimit(p, auth.ActEditDraft, name, body); why != "" {
+	if why := cmp.Or(s.fieldsLimit(p, auth.ActEditDraft, name, body), s.hiddenReuse(p, name, body)); why != "" {
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusForbidden,
 			"Title": "Not permitted", "Principal": p,
 			"Heading": "This credential cannot do that",
@@ -4129,8 +4276,8 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	commit, err := site.SaveDraftFrom(s.Store, pages, msg, p.Name,
-		r.FormValue("__base"))
+	was := s.Store.GetRef(site.RefDraft)
+	commit, err := s.saveBeside(pages, msg, p.Name, r.FormValue("__base"), name)
 	if err != nil {
 		var c *site.Conflict
 		if errors.As(err, &c) {
@@ -4149,6 +4296,7 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	// editing the text of a live legal page left an entry saying it was
 	// published and nothing saying who changed what, while the same edit from
 	// a script was recorded in full.
+	s.byHand(p, was, commit)
 	s.audit("content.save", pageResource(name), map[string]string{
 		"by": p.Name, "commit": shortHash(commit), "message": msg,
 	})
@@ -4195,6 +4343,8 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
 	draft := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
+	mine, _ := s.accountFor(p, draft)
+	isMine := func(page string) bool { return mine[page] != "" }
 	changes, hidden := s.changesTo(p, draft)
 
 	reports, a11yErr := s.checkAll(draft)
@@ -4216,7 +4366,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		// every page carrying its mark.
 		provUnavailable = provErr.Error()
 	}
-	unmarkedShown, unmarkedHidden := s.readablePages(p, unmarked)
+	unmarkedShown, unmarkedHidden := s.readablePages(p, slices.DeleteFunc(unmarked, isMine))
 	// Pages already past their date and menu entries pointing at nothing,
 	// asked here as Publish will ask them: the reason box clears them as
 	// it clears the two above, and an editor met them only by being
@@ -4247,7 +4397,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 			}
 		}
 	}
-	aiActShown, aiActHidden := s.readablePages(p, aiActRefused)
+	aiActShown, aiActHidden := s.readablePages(p, slices.DeleteFunc(aiActRefused, isMine))
 	st := s.approvalFor(p, draft)
 	var ceremony map[string]any
 	n := ""
@@ -4264,6 +4414,13 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		var err error
 		if blanks, err = s.blanksFor(p); err != nil && problem == "" {
 			problem = err.Error()
+		}
+		if s.Desk != nil && r.Method == http.MethodPost {
+			// What they wrote beside the button is still theirs when it is
+			// not published: the boxes came back empty.
+			for i, given := 0, deskFills(r); i < len(blanks); i++ {
+				blanks[i].Value = given[blanks[i].What]
+			}
 		}
 	}
 	data := map[string]any{
@@ -4284,13 +4441,19 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Unmarked": unmarkedShown, "UnmarkedHidden": unmarkedHidden,
 		"Expired": expiredShown, "ExpiredHidden": expiredHidden,
 		"AIActRefused": aiActShown, "AIActHidden": aiActHidden,
-		"BrokenLinks": broken,
-		"Saved":       r.URL.Query().Get("saved"),
-		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
-		"Nothing":     draft == "" || draft == live,
-		"Staged":      staged,
-		"Promote":     promote,
-		"Blanks":      blanks,
+		"BrokenLinks": broken, "NoService": s.withoutService(p, draft),
+		"Saved":      r.URL.Query().Get("saved"),
+		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"Nothing":    draft == "" || draft == live,
+		"Unmade":     draft == "" && live == "",
+		"LookWaits":  s.lookWaits(),
+		"Staged":     staged,
+		"Promote":    promote,
+		"Blanks":     blanks,
+	}
+	if s.Desk != nil && draft != "" {
+		pages := site.PagesOf(s.Store, draft)
+		data["Nowhere"], data["Samples"], data["Stop"] = leadNowhere(pages), samplesOn(pages), s.stopsFor(draft, stale, broken)
 	}
 	if problem != "" {
 		data["Error"] = problem
@@ -4578,11 +4741,40 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if values := writtenIn(r); len(values) > 0 {
+	if s.Desk != nil {
+		// One press after another, and with a new web app and going back.
+		s.Desk.making.Lock()
+		defer s.Desk.making.Unlock()
+	}
+	// The draft as it is now goes live, and one person's screen says which it
+	// showed them: their press is a yes to that one.
+	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is published.
+			s.saidPublished(w, r, p, true)
+			return
+		}
+		if at == "" {
+			http.Redirect(w, r, "/review", http.StatusSeeOther)
+			return
+		}
+		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+		return
+	}
+	values := writtenIn(r)
+	if s.Desk != nil {
+		values = deskFills(r)
+	}
+	if len(values) > 0 {
 		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
 			return
 		}
-		if _, _, err := s.Features.Fill(values, p.actor()); err != nil {
+		fill := s.Features.Fill
+		if s.Desk != nil && s.Features.FillOrLeave != nil {
+			fill = s.Features.FillOrLeave
+		}
+		if _, _, err := fill(values, p.actor()); err != nil {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
@@ -4599,12 +4791,29 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	if s.Desk != nil {
+		if _, err := s.accountFor(p, draft); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, plainOr(err, "That you wrote these pages could not be written down, so nothing was published. Do it once more."))
+			return
+		}
+		if err := s.deskApproves(p, draft); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
 	// The design as the checks find it, so the publish records that one.
 	checked := s.designDigest()
 	waived, refusal := s.publishChecks(p, draft, reason)
 	if refusal != nil {
 		if left, err := s.blanksFor(p); refusal.gate == publishgate.Blanks && err == nil && len(left) > 0 {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, stillBlank(len(left)))
+			return
+		}
+		if s.Desk != nil && refusal.page == "review.html" {
+			refusal.data["Error"] = errReadFirst
+		}
+		if s.Desk != nil && refusal.page != "review.html" {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, errMendFirst)
 			return
 		}
 		s.showRefusal(w, r, refusal, nil)
@@ -4629,12 +4838,17 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
+	if s.Desk != nil {
+		_ = s.keepWas(p)
+		s.saidPublished(w, r, p, len(pub.Changes) == 0 && !designChanged)
+		return
+	}
 	verb := "are"
 	if len(pub.Changes) == 1 {
 		verb = "is"
 	}
-	body := fmt.Sprintf("%d change%s %s now live. The previous version is "+
-		"still stored, so rolling back moves a pointer.",
+	body := fmt.Sprintf("%d change%s %s now live. The version before is "+
+		"kept, so you can go back to it on History.",
 		len(pub.Changes), plural(len(pub.Changes)), verb)
 	switch {
 	case !designChanged && len(pub.Changes) == 0 && pub.Previous == pub.Published:
@@ -4989,9 +5203,9 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 			"Blocking":   blocking,
 			"CanPublish": true,
 			"Error": fmt.Sprintf(
-				"%d blocking accessibility failure%s. Fix them, or give a reason "+
-					"to publish anyway — it will be recorded.",
-				blocking, plural(blocking)),
+				"Not published. %s: mend what is listed under Accessibility, or "+
+					"say why it goes live anyway, which is recorded.",
+				countOf(blocking, "thing on the pages shuts somebody out", "things on the pages shut somebody out")),
 		}}
 	}
 
@@ -5384,6 +5598,11 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		head = live
 	}
 
+	if s.Desk != nil {
+		s.deskHistory(w, r, p, live)
+		return
+	}
+
 	type entry struct {
 		ID, Short, Message, Author string
 		Live, WasLive              bool
@@ -5400,8 +5619,14 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		was[c] = true
 	}
 	for _, h := range hist {
+		// What was changed is said in the page's own words to whoever may read
+		// every page it was to.
+		says := h.Commit.Message
+		if called, on := site.Did(h.Commit); called != "" && !slices.ContainsFunc(on, func(page string) bool { return !s.allows(p, auth.ActView, pageResource(page)) }) {
+			says = strings.Replace(says, plainMessage(says), called+" on "+strings.Join(on, ", "), 1)
+		}
 		entries = append(entries, entry{
-			ID: h.ID, Short: h.ID[:12], Message: h.Commit.Message,
+			ID: h.ID, Short: h.ID[:12], Message: says,
 			Author: h.Commit.Author, Live: h.ID == live, WasLive: was[h.ID],
 		})
 	}
@@ -5438,7 +5663,15 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActRollback, "/") {
 		return
 	}
+	if id := s.wholeAsked(r); id != "" {
+		s.goBackWhole(w, r, p, id)
+		return
+	}
 	target := r.FormValue("commit")
+	if s.Desk != nil {
+		s.goBackPages(w, r, p, target)
+		return
+	}
 	if target == "" {
 		http.Error(w, "no commit given", http.StatusBadRequest)
 		return
@@ -5469,6 +5702,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+
@@ -5492,13 +5726,16 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/"+name) {
 		return
 	}
-	pages, err := site.PagesAt(s.Store, site.RefDraft)
-	if err != nil {
-		if s.Store.GetRef(site.RefDraft) != "" {
+	// Read by its commit, so what is drawn and what is said to be drawn are
+	// one version though somebody saves in between.
+	base := s.Store.GetRef(site.RefDraft)
+	pages := map[string]any{}
+	if base != "" {
+		var err error
+		if pages, err = site.PagesAt(s.Store, base); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		pages = map[string]any{}
 	}
 	// The editor's unsaved form, posted into the preview beside it: the
 	// page as saving it would write it, rendered as a reader would get it,
@@ -5544,6 +5781,10 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, cerr.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
+	if touch && s.Desk != nil {
+		record = s.firstOfEach(name, body)
+	}
 	if record != nil {
 		s.sources(s.Store.GetRef(site.RefDraft), pages).WithRecord(ctx, record)
 	}
@@ -5554,11 +5795,21 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	// ?points=1 is the assistant's preview, which has to know the section
 	// that drew what somebody points at.
+	// ?touch=1 is the page to be changed by touching it, which has to know
+	// where every word on it came from as well (change.go).
 	var mark tmpl.Marker
-	if r.URL.Query().Get("points") == "1" {
+	if touch || r.URL.Query().Get("points") == "1" {
 		mark = markSections
 	}
-	out, err := tmpl.RenderMarked(layout, ctx, mark)
+	var (
+		out string
+		err error
+	)
+	if touch {
+		out, err = tmpl.RenderTraced(layout, ctx, mark)
+	} else {
+		out, err = tmpl.RenderMarked(layout, ctx, mark)
+	}
 	if err != nil {
 		http.Error(w, "template: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -5572,6 +5823,11 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			out = public.InLanguage(out, locales, name)
 		}
 	}
+	// Not where the words are changed by touching them: what is touched is
+	// what is stored.
+	if !touch {
+		out = public.InItsWords(out)
+	}
 	out = public.WithApp(out, body)
 
 	// The ways back into what you are looking at. See previewbar.go: the page
@@ -5583,7 +5839,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?plain=1 turns it off, for looking at the page exactly as a reader gets
 	// it. A toolbar with no way to take it off is a toolbar in every
 	// screenshot.
-	if r.URL.Query().Get("plain") != "1" {
+	if plain := r.URL.Query().Get("plain") == "1"; !plain && s.Desk != nil {
+		out = injectBar(out, deskBar(name))
+	} else if !plain {
 		var t schema.Type
 		typed := false
 		if s.TypeFor != nil {
@@ -5597,6 +5855,11 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		mayEdit := s.allowsAnywhere(p, auth.ActEditDraft) &&
 			s.allows(p, auth.ActEditDraft, "/"+name)
 		out = injectBar(out, previewBar(name, body, t, typed, mayEdit))
+	}
+	if touch {
+		st := s.changeStateOf(p, name, base, pages)
+		s.sinceDrawn(&st, r.URL.Query().Get("then"), pages, r.URL.Query()["at"])
+		out = insertAfterTag(out, "<head", changeMeta(st))
 	}
 
 	// The one document this origin may frame, and only this origin: the
@@ -5674,12 +5937,29 @@ func (s *Server) pageFromForm(pages map[string]any, name string, form url.Values
 // counted as a body change, history and approvals recorded one, and a
 // colleague's --merge of a real body edit was refused as "you both changed
 // this field". The CLI, the API and MCP all store \n, so the browser does too.
+//
+// A word processor ends its lines with marks of its own, and leaves others that
+// nobody sees and that no feed and no file for another program can hold. And
+// words that are only such marks are none: a page whose title was one space had
+// a line in every list with nothing to press.
 func formText(s string) string {
-	if !strings.Contains(s, "\r") {
-		return s
+	s = lineEnds.Replace(s)
+	said := false
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		said = said || !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
+		return r
+	}, s)
+	if !said {
+		return ""
 	}
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return s
 }
+
+// lineEnds are the ways a line ends, as a page has it.
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 // keepType is a value submitted for a field no type describes, in the type
 // the value it replaces had: every field of a page with no type, and the
@@ -5750,6 +6030,20 @@ func (s *Server) previewRecord(pages map[string]any, path string) (
 		return nil, http.StatusUnprocessableEntity, err
 	}
 	return map[string]any(row), 0, nil
+}
+
+// firstOfEach is the first thing of the list a page stands for, which one
+// person is shown the page with: without one it is a page with nothing on it.
+func (s *Server) firstOfEach(name string, body any) map[string]any {
+	d, each := render.DetailOf(body)
+	if !each || !d.Declared() {
+		return nil
+	}
+	_, rows, err := render.RecordRows(s.resolverAt(s.Store.GetRef(site.RefDraft)), name, d)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	return rows[0]
 }
 
 // followPreviewLink sends a link clicked inside a preview to the preview of

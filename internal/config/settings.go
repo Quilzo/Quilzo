@@ -21,6 +21,9 @@ import (
 	"github.com/quilzo/quilzo/internal/websearch"
 )
 
+// StaffBusiness in notify.staff is the address the business gives as its own.
+const StaffBusiness = "business"
+
 // Every setting, in one table.
 //
 // A table rather than scattered constants for the same reason the privilege
@@ -719,22 +722,28 @@ var settings = []Setting{
 			"so its program reaches the outside only through the run's own proxy.",
 	},
 	{
-		Key: "notify.staff", Kind: List, Default: "",
-		Summary: "who hears when a visitor asks for a person or sends a form: mailto: addresses, or secret:NAME for a webhook",
+		Key: "notify.staff", Kind: List, Default: StaffBusiness,
+		Summary: "who hears when a visitor books, sends a form or asks for a person: business, mailto: addresses, or secret:NAME for a webhook",
 		Why: "A visitor who asks a chatbot for a person and is never answered is the commonest " +
-			"way a chatbot fails, and nothing told anybody: the Inbox waited to be opened. Each " +
+			"way a chatbot fails, and nothing told anybody: the Inbox waited to be opened. " +
+			"business is the address the business gives as its own under Get found, once mail is " +
+			"set up, so that whoever takes bookings is told of them with nothing to find first; " +
+			"with nothing here nobody is told. Each other " +
 			"entry is a mailto: address, or secret:NAME naming a sealed credential that holds a " +
 			"Slack, Teams or Discord incoming-webhook address (quilzo secret set NAME), never the " +
-			"address itself: whoever has it can post as the site. A notice says which chatbot or " +
-			"form and how many, never who or what they wrote; notices are gathered a few seconds " +
-			"at a time, and at most thirty go in an hour.",
+			"address itself: whoever has it can post as the site. A notice says which chatbot, " +
+			"form or service and how many, and when a booking is, never who or what they wrote; " +
+			"notices are gathered a few seconds at a time, and at most thirty go in an hour. " +
+			"Bookings, Inbox and Reviews have a box, Tell me by mail, that adds an address here.",
 	},
 	{
-		Key: "notify.events", Kind: List, Default: "handoff.requested,form.submitted,approval.waiting",
+		Key: "notify.events", Kind: List, Default: "handoff.requested,form.submitted,booking.made,booking.cancelled,review.left,approval.waiting",
 		Summary: "what staff are told about (quilzo agent trigger events lists them)",
-		Why: "A visitor asking for a person, a form sent, and an agent waiting for a person to " +
-			"approve what it would do, by default: the things somebody is waiting on. A notice " +
-			"names the agent, never what it would do, and deciding is done signed in, under " +
+		Why: "By default what somebody is waiting on, or comes to the door with: a visitor asking " +
+			"for a person, a form sent, a booking made or cancelled by whoever booked, a customer " +
+			"saying how it was, and an agent waiting for a person to approve what it would do. A " +
+			"booking somebody here writes down or cancels is told to nobody. A notice names the " +
+			"agent, never what it would do, and deciding is done signed in, under " +
 			"Approvals. Any event an agent can start from may be added.",
 	},
 	{
@@ -1113,6 +1122,15 @@ var settings = []Setting{
 			"embeds behind a filter somebody assumed was private. Empty " +
 			"means no feed, which is the right default: a shop publishes " +
 			"one on purpose.",
+	},
+	{
+		Key: "site.openai_proof", Kind: Text, Default: "",
+		Summary: "the word OpenAI gives you to show that this site is yours, when you put it forward for ChatGPT",
+		Why: "A site's own tools for a visitor's assistant are at /mcp, and " +
+			"whoever puts them forward for ChatGPT is asked to show that the " +
+			"address is theirs, by answering one word at " +
+			"/.well-known/openai-apps-challenge. It is no secret: anybody can " +
+			"read it there. Empty means nothing is at that address.",
 	},
 	{
 		Key: "site.events", Kind: Text, Default: "",
@@ -1556,32 +1574,6 @@ var settings = []Setting{
 			"(…/templates/T:sanitizeUserPrompt); a generic classifier's is wherever it is served.",
 	},
 	{
-		Key: "telemetry.otlp_endpoint", Kind: Text, Default: "",
-		Summary: "an OpenTelemetry collector to send agent traces and model calls to",
-		Why: "Observability for agent runs: which step took the time, where " +
-			"the refusals fell, how a delegated run nests inside the one that " +
-			"asked for it. The audit log records what happened; a trace " +
-			"records its shape, which is the question somebody has at three " +
-			"in the morning. Every model call through the gateway at /v1 goes " +
-			"too, as one span naming the agent that spent the tokens and, by " +
-			"the audit log's handle rather than by name, the person who paid. " +
-			"Empty means no traces are sent and nothing is " +
-			"encoded. OTLP over HTTP with the JSON encoding, so there is no " +
-			"SDK in the binary.",
-	},
-	{
-		Key: "telemetry.allow_remote", Kind: Bool, Default: "false",
-		Summary: "permit a collector that is not on this machine or network",
-		Why: "Traces from an agent run carry the names of pages it read and " +
-			"the content types it was scoped to. Sending them to a hosted " +
-			"observability vendor is a disclosure, and it should be a " +
-			"sentence somebody typed rather than a consequence of pasting a " +
-			"URL. Loopback and private addresses need no flag. It takes a " +
-			"reason, as siem.stream.allow_remote does; it was turned on with " +
-			"nobody asked why.",
-		Weaker: onIsWeaker("agent traces, naming the pages runs read, leave this network"),
-	},
-	{
 		Key: "siem.stream.url", Kind: Text, Default: "",
 		Summary:  "a SIEM to push the audit log to as it is written",
 		Controls: []string{"AU-4(1)", "AU-6(4)", "AU-9(2)"},
@@ -1607,14 +1599,6 @@ var settings = []Setting{
 			"holds the log's key can turn back into names. Revealing them " +
 			"hands every name to the receiving system and to whoever can read it.",
 		Weaker: onIsWeaker("people's names leave in the audit stream"),
-	},
-	{
-		Key: "telemetry.timeout", Kind: Duration, Default: "5s",
-		Summary: "how long one trace export may take",
-		Why: "Telemetry must not outlive the thing it describes. There is no " +
-			"queue and no retry: an export that fails is reported and " +
-			"dropped, because a buffer that grows until the process dies has " +
-			"made the outage worse rather than more observable.",
 	},
 	{
 		Key: "site.agent_card", Kind: Bool, Default: "false",
@@ -2246,7 +2230,7 @@ func (s Setting) Validate(v string) error {
 			// the settings can read, and in every backup of them.
 			for _, c := range strings.Split(v, ",") {
 				c = strings.TrimSpace(c)
-				if c == "" {
+				if c == "" || c == StaffBusiness {
 					continue
 				}
 				scheme, rest, _ := strings.Cut(c, ":")
@@ -2264,7 +2248,7 @@ func (s Setting) Validate(v string) error {
 					return fmt.Errorf("a webhook's address is a credential: keep it sealed with " +
 						"quilzo secret set NAME, and give secret:NAME here")
 				default:
-					return fmt.Errorf("%q is neither mailto: nor secret:", c)
+					return fmt.Errorf("%q is neither business, mailto: nor secret:", c)
 				}
 			}
 		}

@@ -51,10 +51,10 @@ type Cloudflare struct {
 func With(token string) (*Cloudflare, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return nil, errors.New("paste the token Cloudflare gave you")
+		return nil, errors.New("paste the key Cloudflare gave you")
 	}
 	if len(token) > 512 || strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return nil, errors.New("that is not one of Cloudflare's tokens: copy it again, without anything around it")
+		return nil, errors.New("that is not a key from Cloudflare: copy it again, without anything around it")
 	}
 	return &Cloudflare{API: "https://api.cloudflare.com/client/v4", token: token,
 		Client: fetch.Speaking("cloud", fetch.Public, 15*time.Minute)}, nil
@@ -64,16 +64,36 @@ func With(token string) (*Cloudflare, error) {
 type Problem struct {
 	Status, Code int
 	Said         string
+	// At is what was asked, without the account.
+	At string
+	// After is how long it asks to be left alone.
+	After time.Duration
+}
+
+// KeyEnded says whether Cloudflare no longer knows the key at all. It says so
+// with 403 as well, the answer to a key it knows that may not do something,
+// and then only the code tells the two apart.
+func (p *Problem) KeyEnded() bool {
+	return p.Status == http.StatusUnauthorized || p.Code == 9109 || p.Code == 1000 || p.Code == 6003 ||
+		p.Code == 10000 && p.Status != http.StatusForbidden
+}
+
+// Exactly is what was asked and answered, for the record: what a person is
+// told does not say at which step Cloudflare refused.
+func (p *Problem) Exactly() string {
+	return strings.TrimSpace(fmt.Sprintf("%s: %d, code %d. %s", p.At, p.Status, p.Code, p.Said))
 }
 
 func (p *Problem) Error() string {
 	switch {
-	case p.Status == http.StatusUnauthorized, p.Code == 9109, p.Code == 10000 && p.Status != http.StatusForbidden, p.Code == 1000, p.Code == 6003:
-		return "Cloudflare does not accept this token. Make a new one and copy all of it"
+	case p.KeyEnded():
+		return "Cloudflare does not accept this key. Make a new one and copy all of it"
 	case p.Status == http.StatusForbidden:
 		return "this token may not do that. Make one with the button above, which chooses what it needs"
 	case p.Status == http.StatusTooManyRequests:
 		return "Cloudflare is asked too often just now. Try again in a few minutes"
+	case p.Status >= 500, p.Said == "" && p.Status/100 == 2:
+		return "Cloudflare is busy or being mended just now. Try again in a few minutes"
 	case p.Said == "":
 		return fmt.Sprintf("Cloudflare answered %d and did not say why", p.Status)
 	}
@@ -93,12 +113,12 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 	}
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("Cloudflare was not reached: %w", err)
+		return unreached(err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return fmt.Errorf("Cloudflare was not heard out: %w", err)
+		return unreached(err)
 	}
 	var said struct {
 		Success bool
@@ -109,7 +129,7 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 		Result json.RawMessage
 	}
 	if json.Unmarshal(raw, &said) != nil || !said.Success || resp.StatusCode/100 != 2 {
-		p := &Problem{Status: resp.StatusCode}
+		p := &Problem{Status: resp.StatusCode, After: afterOf(resp.Header), At: method + " " + asked(path)}
 		for i, e := range said.Errors {
 			if i == 0 {
 				p.Code = e.Code
@@ -123,6 +143,17 @@ func (c *Cloudflare) ask(ctx context.Context, method, path string, body io.Reade
 		return nil
 	}
 	return json.Unmarshal(said.Result, out)
+}
+
+// asked is a path without its account and without what follows a "?".
+func asked(path string) string {
+	path, _, _ = strings.Cut(path, "?")
+	if rest, ok := strings.CutPrefix(path, "/accounts/"); ok {
+		if _, after, ok := strings.Cut(rest, "/"); ok {
+			return "/" + after
+		}
+	}
+	return path
 }
 
 func (c *Cloudflare) send(ctx context.Context, method, path string, what, out any) error {
@@ -143,7 +174,7 @@ func (c *Cloudflare) Accounts(ctx context.Context) ([]Account, error) {
 		return nil, err
 	}
 	if len(got) == 0 {
-		return nil, errors.New("this token reaches no account. Make one with the button above, which chooses what it needs")
+		return nil, errors.New("this key reaches no account. Make one with the link above, which chooses what it needs")
 	}
 	for _, a := range got {
 		if !isID(a.ID) {
@@ -194,6 +225,8 @@ func (c *Cloudflare) Home(ctx context.Context, account, want string) (home strin
 type Script struct {
 	ID        string
 	Migration string `json:"migration_tag"`
+	// Tags are its marks, among them the one of the app it is (Tag).
+	Tags []string `json:"tags"`
 }
 
 // Scripts are the programs the account has.
@@ -349,11 +382,34 @@ func (c *Cloudflare) Running(ctx context.Context, account, name string) (string,
 	return got.Deployments[0].Versions[0].ID, nil
 }
 
-// Back has a version from before answer again. What the program keeps is not
-// touched by it, and Cloudflare refuses one from before a change to that.
+// AtOnce has what was just put there take the place of what is running. By
+// itself Cloudflare lets one that is busy go on as it was for five minutes
+// more, and who asks meanwhile is answered by it: whether the new one works, or
+// by an office that does not know the link its owner was just given.
+//
+// was is what ran before. While that is still what Cloudflare names, it is
+// asked again: the one before would be the one to take over.
+func (c *Cloudflare) AtOnce(ctx context.Context, account, name, was string) error {
+	var v string
+	err := again(ctx, patience/6, func() (err error) {
+		if v, err = c.Running(ctx, account, name); err == nil && (v == "" || v == was) {
+			err = notYet{fmt.Errorf("Cloudflare does not name the new release of %s yet", name)}
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return c.Back(ctx, account, name, v)
+}
+
+// Back has a version from before answer again, and at once. What the program
+// keeps is not touched by it, and Cloudflare refuses one from before a change
+// to that.
 func (c *Cloudflare) Back(ctx context.Context, account, name, version string) error {
 	return c.send(ctx, http.MethodPost, "/accounts/"+account+"/workers/scripts/"+name+"/deployments?force=true", map[string]any{
-		"strategy": "percentage", "versions": []map[string]any{{"percentage": 100, "version_id": version}}}, nil)
+		"strategy": "percentage", "versions": []map[string]any{{"percentage": 100, "version_id": version}},
+		"code_update_strategy": map[string]string{"mode": "immediate"}}, nil)
 }
 
 // Open gives a program its address under workers.dev.

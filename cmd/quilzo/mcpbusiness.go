@@ -31,8 +31,18 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, err
 		}
 		out := map[string]any{"points": foundpkg.Look(s)}
+		if s.Listed+len(s.Unlisted) > 0 {
+			left := s.Unlisted
+			if left == nil {
+				left = []foundpkg.Product{}
+			}
+			out["products_in_shopping_lists"], out["products_left_out"] = s.Listed, left
+		}
 		if s.Business != nil {
 			out["business"] = s.Business
+		}
+		if a := siteAsked(root, s); a.At != "" {
+			out["visitors_assistants_ask_at"] = a.At
 		}
 		b, err := mcpJSON(out)
 		return string(b), err
@@ -42,7 +52,7 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		args[f.Key] = f.What
 	}
 	srv.Register(mcp.Operation{
-		Name: "business_set", NeedsRole: "publisher", Writes: true,
+		Name: "business_set", NeedsRole: "publisher", Writes: true, Publishes: true,
 		Summary: "change what the business says of itself: name, kind, address, opening hours, holidays, telephone",
 		Detail: "On every page with a business section at once, and told to search engines and assistants. Only the pieces given change; " +
 			"one given empty is taken out. Never fill in what nobody told you. Where customers do not come to it, no street is kept.",
@@ -67,7 +77,7 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
-		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now())
+		said := "Kept, and on every page that shows it.\n" + d.Text(strings.TrimSpace(mustConfig(root).Raw("site.name")), time.Now().In(shopZone(root)()))
 		if m := d.Missing(); len(m) > 0 {
 			said += "Not said yet: " + strings.Join(m, ", ")
 		}

@@ -488,6 +488,9 @@ var notCommands = map[string]bool{
 	"handoff": true,
 	// The comment at the top of the service worker the public site serves.
 	"service": true,
+	// What a letter is locked for and what this computer signs, in front of
+	// the rest (internal/letterbox).
+	"letter": true, "pc": true,
 }
 
 // helpText returns the usage string as the program prints it.
@@ -835,5 +838,63 @@ func TestTheHelpsHeadingsDescribeWhatIsUnderThem(t *testing.T) {
 		if !seen {
 			t.Errorf("the help has no `quilzo %s` line", cmd)
 		}
+	}
+}
+
+// subsPage finds a command's own page of subcommands, and subsWord the word
+// each of its lines begins with. subsLine finds a usage written out whole.
+var (
+	subsPage = regexp.MustCompile("(?s)usage: quilzo ([a-z-]+) <?[a-z]+>?[^\n`]*\n(.*?)`")
+	subsWord = regexp.MustCompile(`(?m)^  ([a-z][a-z-]*)`)
+	subsLine = regexp.MustCompile("(?m)(?:^\\s+|usage: ?)quilzo ([a-z-]+) ([a-z][a-z-]*)")
+)
+
+// A command's own help names no subcommand the command does not have.
+//
+// The checks above go from the code to the help. Nothing went the other way:
+// bringing agents in from other platforms was taken out, and `quilzo agent`
+// went on offering import, export and formats, each of which printed the
+// same page again. A page of words is held to its own file, where its switch
+// is; a usage written out whole, to the command line as a whole.
+func TestACommandsHelpNamesNoSubcommandThatIsGone(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := map[string]string{}
+	var all strings.Builder
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src[f] = string(b)
+		all.Write(b)
+	}
+	words, lines := 0, 0
+	for f, s := range src {
+		for _, m := range subsPage.FindAllStringSubmatch(s, -1) {
+			for _, w := range subsWord.FindAllStringSubmatch(m[2], -1) {
+				words++
+				if !strings.Contains(s, `"`+w[1]+`"`) {
+					t.Errorf("%s: `quilzo %s` offers %q and never reads that word", f, m[1], w[1])
+				}
+			}
+		}
+		if f == "main.go" || f == "commandhelp.go" {
+			continue
+		}
+		for _, m := range subsLine.FindAllStringSubmatch(s, -1) {
+			lines++
+			if !strings.Contains(all.String(), `"`+m[2]+`"`) {
+				t.Errorf("%s offers `quilzo %s %s`, and nothing reads that word", f, m[1], m[2])
+			}
+		}
+	}
+	if words < 20 || lines < 200 {
+		t.Errorf("read %d words and %d lines of help; a pattern no longer finds them", words, lines)
 	}
 }

@@ -5,6 +5,7 @@ package listing
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/store"
@@ -111,6 +112,7 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 		// capability this language deliberately does not have.
 		rows := make([]any, 0, len(res.Rows))
 		for _, row := range res.Rows {
+			drawn(l, row)
 			rows = append(rows, map[string]any(row))
 		}
 		entry := map[string]any{
@@ -126,6 +128,25 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 		out[name] = entry
 	}
 	return out, nil
+}
+
+// drawn gives a row what a page draws it by and the record does not say. One
+// with neither a name nor a title is called by the first words it shows: a
+// list of samples by their code was a page of empty cards. And what is sold
+// out says so, where it had no Buy button and no word about it.
+func drawn(l *Listing, row Row) {
+	if row["availability"] == "sold_out" && row["availability_label"] == nil {
+		row["availability_label"] = "Sold out"
+	}
+	if row["name"] != nil || row["title"] != nil {
+		return
+	}
+	for _, f := range l.Fields {
+		if s, _ := row[f].(string); strings.TrimSpace(s) != "" {
+			row["title"] = s
+			return
+		}
+	}
 }
 
 // Context builds the full render context for a page.

@@ -4,6 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
+{{if .NoPlace}}<p class="notice" role="status">The layout of your site has no place for a <strong>business</strong> section, so none on a page would show. Every starter’s has: choosing yours again under <a href="/design">Design</a> brings it and keeps your words. It replaces a layout of your own: whoever made that one can add the section to it instead.</p>{{end}}
 <section aria-labelledby="found-todo">
 <h2 id="found-todo">{{if .Todo}}To do{{else}}Nothing left to do{{end}}</h2>
 {{if .Todo}}<ol class="found-list">{{range .Todo}}<li class="card" id="found-{{.ID}}">
@@ -12,6 +13,7 @@
 {{with .Detail}}<p class="found-detail">{{.}}</p>{{end}}
 <div class="auto-controls">{{if eq .Do "tell"}}<form method="post" action="/found/do"><button type="submit" name="do" value="tell" class="btn-tonal">Tell them</button></form>
 {{else if eq .Where "#business"}}<a class="btn tonal" href="#business">Fill in your details</a>
+{{else if eq .Where "#products"}}<a class="btn tonal" href="#products">See which</a>
 {{else if eq .Where "/online"}}<a class="btn tonal" href="/online">Put it online</a>
 {{else if eq .Where "/publishing"}}<a class="btn tonal" href="/publishing">Go to Publishing</a>
 {{else if eq .Where "/sections"}}<a class="btn tonal" href="/sections">Open Sections</a>
@@ -22,6 +24,44 @@
 {{if .Done}}<details><summary>Already right: {{len .Done}}<span class="chev">{{icon "expand_more"}}</span></summary>
 <ul>{{range .Done}}<li>{{.Good}}</li>{{end}}</ul></details>{{end}}
 </section>
+
+{{with .Products}}{{if .List}}<section aria-labelledby="products">
+<h2 id="products">Your products in shopping searches</h2>
+{{if .Unseen}}<p class="notice" role="status">Your records say more than the list does: {{range $i, $f := .Unseen}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}. Add {{if eq (len .Unseen) 1}}that field{{else}}those fields{{end}} to the listing named <code>{{.Catalogue}}</code>, or ask the assistant to.</p>{{end}}
+<p>{{if .Listed}}{{plural .Listed "product is" "products are"}} in a list that shopping searches read, with the price and stock your pages show, always as they are now.{{else}}None of your products is in the list yet: each lacks something it asks for.{{end}}</p>
+{{if .Unlisted}}<div class="table-wrap"><table><thead><tr><th scope="col">Left out</th><th scope="col">What it lacks</th></tr></thead><tbody>
+{{range .Unlisted}}<tr><th scope="row">{{or .Name .ID}}</th><td>{{range $i, $l := .Lacks}}{{if $i}}; {{end}}{{$l}}{{end}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="hint">Mend them under <a href="/records">Records</a>.</p>{{end}}
+<p class="hint">Something another firm makes has a number under its barcode: put it in a field called <code>gtin</code>, and its maker in one called <code>brand</code>. What you make yourself needs neither.</p>
+<details><summary>Hand it in, once<span class="chev">{{icon "expand_more"}}</span></summary>
+<ol>
+<li>Copy the address: <code>{{.List}}</code></li>
+<li>Open an account at Google Merchant Center, free of charge, and add your products from a file at an address. Give it this one. Google reads it again every day by itself.</li>
+<li>Say there what delivery costs and how long somebody may send a thing back. It must be what your own pages say.</li>
+<li>Microsoft, Meta and Pinterest take the same address.</li>
+{{if .Lines}}<li>ChatGPT’s shopping has a list of its own: <code>{{.Lines}}</code>. A shop applies to OpenAI first, and gives it when it is let in.</li>{{end}}
+</ol>{{if not .Lines}}<p class="hint">ChatGPT’s shopping has a list of its own. It takes products from shops that deliver to the United States, Canada or Mexico, and yours does not, by the countries set for payments.</p>{{end}}</details>
+</section>{{end}}{{end}}
+
+{{with .Asked}}{{if .At}}<section aria-labelledby="asked">
+<h2 id="asked">When somebody asks their own assistant</h2>
+<p>People ask Claude or ChatGPT where to go and what to buy. One that has your site added can ask it what your pages say{{if .Hours}}, when you are open{{end}}{{if .Sells}}, what you sell{{end}}{{if .Free}}, when you have a free time{{end}}, as it is at that minute. It books and buys nothing: it gives the page to do that on.</p>
+<details><summary>Put it forward, so that people can add it<span class="chev">{{icon "expand_more"}}</span></summary>
+<ol>
+<li>Copy the address: <code>{{.At}}</code></li>
+<li>Try it first. In Claude, add it under Connectors as one of your own, and ask when you are open.</li>
+<li>Claude: hand it in at <code>claude.ai/directory/manage</code>, with a paid plan. Say that it needs no sign-in.</li>
+<li>ChatGPT: hand it in at OpenAI, who check first who you are, and take shops that sell things and not downloads or digital services.</li>
+<li>Both ask for a page about privacy and a way to reach you. Whether they take it is theirs to say.</li>
+</ol>
+{{if $.CanProve}}<form method="post" action="/found/do" class="param-form">
+<label for="word">The word OpenAI gives you, to show that the site is yours</label>
+<input id="word" name="word" value="{{.Proof}}" maxlength="300" autocomplete="off" spellcheck="false">
+<p class="hint">Anybody can read it on your site, so it is no secret. Empty takes it away.</p>
+<div class="auto-controls"><button type="submit" name="do" value="prove">Save</button></div>
+</form>{{end}}</details>
+</section>{{end}}{{end}}
 
 <section aria-labelledby="business">
 <h2 id="business">Your business</h2>

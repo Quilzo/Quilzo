@@ -20,6 +20,7 @@
   ],
   "cmp": [
    "*",
+   "import",
    "signals"
   ],
   "compress/flate": [
@@ -29,8 +30,7 @@
    "*"
   ],
   "compress/zlib": [
-   "*",
-   "chatbots"
+   "*"
   ],
   "container/heap": [
    "*"
@@ -70,6 +70,9 @@
    "*",
    "chatbots",
    "forms"
+  ],
+  "crypto/hpke": [
+   "*"
   ],
   "crypto/mldsa": [
    "*"
@@ -187,7 +190,8 @@
    "mcp",
    "scim",
    "signals",
-   "signup"
+   "signup",
+   "uploads"
   ],
   "flag": [
    "*"
@@ -255,7 +259,6 @@
   "io": [
    "*",
    "api",
-   "chatbots",
    "forms",
    "import",
    "mcp",
@@ -264,6 +267,15 @@
    "uploads"
   ],
   "io/fs": [
+   "*"
+  ],
+  "iter": [
+   "*"
+  ],
+  "log": [
+   "*"
+  ],
+  "log/slog": [
    "*"
   ],
   "maps": [
@@ -332,6 +344,7 @@
    "import",
    "search-answers",
    "signals",
+   "signup",
    "uploads"
   ],
   "os": [
@@ -385,7 +398,8 @@
    "mcp",
    "scim",
    "signals",
-   "signup"
+   "signup",
+   "uploads"
   ],
   "sort": [
    "*",
@@ -442,6 +456,9 @@
   "syscall/js": [
    "*"
   ],
+  "testing/iotest": [
+   "*"
+  ],
   "text/template": [
    "*"
   ],
@@ -466,6 +483,7 @@
    "*",
    "boards",
    "chatbots",
+   "forms",
    "mcp",
    "signals",
    "signup"

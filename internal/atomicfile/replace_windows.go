@@ -48,6 +48,11 @@ const (
 	renamePosixSemantics  = 0x02
 	renameIgnoreReadOnly  = 0x40
 
+	// writeThrough has the disk hold the new name before the rename is said
+	// to be done. A folder cannot be flushed on Windows as it can elsewhere,
+	// so without it a power cut seconds later could take a saved file back.
+	writeThrough = 0x80000000
+
 	accessDelete      = 0x00010000
 	accessSynchronize = 0x00100000
 
@@ -59,16 +64,21 @@ const (
 	errorInvalidParameter syscall.Errno = 87
 )
 
-// patience is how long a file somebody else has open is waited for.
-const patience = 2 * time.Second
+// patience is how long a file somebody else has open is waited for, and
+// folderPatience a folder, in which each of many files may be.
+const patience, folderPatience = 2 * time.Second, 10 * time.Second
 
 // waiting tries again, with a growing pause, while the error is one that
 // passes.
 func waiting(passes func(error) bool, try func() error) error {
+	return waitingFor(patience, passes, try)
+}
+
+func waitingFor(most time.Duration, passes func(error) bool, try func() error) error {
 	start := time.Now()
 	for pause := time.Millisecond; ; pause = min(2*pause, 50*time.Millisecond) {
 		err := try()
-		if err == nil || !passes(err) || time.Since(start) > patience {
+		if err == nil || !passes(err) || time.Since(start) > most {
 			return err
 		}
 		time.Sleep(pause)
@@ -96,6 +106,16 @@ func Replace(from, to string) error {
 func heldOpen(err error) bool {
 	e, ok := err.(*os.LinkError)
 	return ok && (inUse(e.Err) || e.Err == syscall.ERROR_ACCESS_DENIED)
+}
+
+// Move gives a folder another name, which nothing has.
+//
+// Windows refuses that for as long as anybody has any file in it open, however
+// they opened it, and a virus scanner opens each file of a folder that was
+// just written. It says access is denied, as it does where it always will be,
+// so it is asked again for a while.
+func Move(from, to string) error {
+	return waitingFor(folderPatience, heldOpen, func() error { return os.Rename(from, to) })
 }
 
 // ReplaceIn is Replace for two names inside a folder, neither of which can
@@ -126,7 +146,7 @@ func renamePosix(from, to string) error {
 		return err
 	}
 	h, err := syscall.CreateFile(old, accessDelete|accessSynchronize, shareAll, nil,
-		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT|writeThrough, 0)
 	if err != nil {
 		return err
 	}
@@ -164,6 +184,29 @@ func Open(path string) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	return os.NewFile(uintptr(h), path), nil
+}
+
+// OpenFile is os.OpenFile for a file that is written to where it is: a lock, or
+// a log that grows. A program that reads it and lets nobody write meanwhile is
+// waited for, as it is where a file is replaced.
+func OpenFile(path string, flag int, mode os.FileMode) (f *os.File, err error) {
+	err = waiting(heldPath, func() error {
+		f, err = os.OpenFile(path, flag, mode)
+		return err
+	})
+	return f, err
+}
+
+// heldPath says a file was not opened, or not deleted, because somebody has it
+// open.
+func heldPath(err error) bool {
+	e, ok := err.(*os.PathError)
+	return ok && inUse(e.Err)
+}
+
+// remove deletes a file as soon as whoever reads it has let it go.
+func remove(path string) error {
+	return waiting(heldPath, func() error { return os.Remove(path) })
 }
 
 // Read is a whole file that may be replaced while it is read.

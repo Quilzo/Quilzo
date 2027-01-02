@@ -68,6 +68,8 @@ type RouteCheck struct {
 	Seconds string `json:"seconds,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Hint    string `json:"hint,omitempty"`
+	// Why is the error itself, for saying it in other words.
+	Why error `json:"-"`
 }
 
 // Summary is the check in a sentence or two.
@@ -499,5 +501,9 @@ func (s *Server) handleModelsCheck(w http.ResponseWriter, r *http.Request) {
 	if c.Error != "" {
 		key = "e"
 	}
-	http.Redirect(w, r, "/models?"+key+"="+url.QueryEscape(c.Route+": "+c.Summary()), http.StatusSeeOther)
+	said := c.Route + ": " + c.Summary()
+	if s.Desk != nil {
+		said = deskChecked(c)
+	}
+	http.Redirect(w, r, "/models?"+key+"="+url.QueryEscape(said), http.StatusSeeOther)
 }

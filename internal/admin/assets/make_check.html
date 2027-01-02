@@ -21,6 +21,9 @@
 {{if .Fill}}<h2>To fill in</h2>
 <p>Facts the description did not give, left blank rather than made up. After installing, <a href="/make/fill">Fill in</a> writes them into the pages; a page with a blank left is not published.</p>
 <ul class="import-notes">{{range .Fill}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .NotBuilt}}<h2>You asked for these too</h2>
+<p>They are not on the pages yet, because each needs something only you know. Once this is installed, Make has a button for each.</p>
+<ul class="import-notes">{{range .NotBuilt}}<li>{{.What}}</li>{{end}}</ul>{{end}}
 <h2>What it would change</h2>
 <div class="table-wrap"><table>
   <thead><tr><th scope="col">Change</th><th scope="col">Kind</th><th scope="col">Name</th></tr></thead>

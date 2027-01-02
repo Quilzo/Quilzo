@@ -1,0 +1,29 @@
+{{template "head" .}}
+<h1>Your assistant</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">An assistant reads what you ask for in your own words and changes your web app. You can use one that runs on this computer, or one from a company on the internet with a key from them.</p>
+{{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
+{{if .Health}}
+<h2>Connected</h2>
+<ul class="desk-list">
+  {{range $i, $h := .Health}}<li>
+    <div><strong>{{with index $.Known $h.Route.Provider}}{{if .Name}}{{.Name}}{{else}}{{$h.Route.Name}}{{end}}{{else}}{{$h.Route.Name}}{{end}}</strong> <span class="tag {{if $h.Cut}}tag-warn">said no{{else if $h.Resting}}tag-warn">having a rest{{else}}tag-ok">ready{{end}}</span>
+      {{if $h.Cut}}<div>It does not take its key any more, or its account has nothing left in it. Put that right, and then press “Try it”.</div>{{end}}
+      <div class="hint">{{$h.Route.Model}}{{with index $.Known $h.Route.Provider}}{{with .Where}}, answers from: {{.}}{{end}}{{end}}{{if $i}}. Used when the one before it does not answer{{end}}</div></div>
+    <div class="btn-group">
+      {{if $.Checks}}<form method="post" action="/models/check"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="btn-text" type="submit">Try it<span class="visually-hidden">: {{$h.Route.Name}}</span></button></form>{{end}}
+      {{if $i}}<form method="post" action="/models/change"><input type="hidden" name="op" value="route-first"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="btn-text" type="submit">Use it first<span class="visually-hidden">: {{$h.Route.Name}}</span></button></form>{{end}}
+      <form method="post" action="/models/change"><input type="hidden" name="op" value="route-remove"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="danger" type="submit">Take it away<span class="visually-hidden">: {{$h.Route.Name}}</span></button></form>
+    </div></li>{{end}}
+</ul>
+<p class="actions"><a class="btn" href="/assist">Ask it for something</a></p>
+{{else}}<p class="notice">None is connected yet. The ready beginnings under <a href="/build">Start here</a> need none.</p>{{end}}
+{{with .Connect}}<form method="post" action="/models/add" class="card">
+  <h2>{{if $.Health}}Connect another{{else}}Connect one{{end}}</h2>
+  {{template "modelconnect" .}}
+  <p class="actions"><button type="submit">Connect</button></p>
+</form>{{end}}
+<p class="hint">Email addresses, telephone numbers and bank accounts are taken out of what you write before it leaves this computer, and put back in the answer.</p>
+{{end}}
+{{template "foot" .}}

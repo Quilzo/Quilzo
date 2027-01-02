@@ -79,7 +79,7 @@
 {% end %}
 
 {% if page.head_title %}
-<div class="wrap">
+<div class="wrap{% if page.head_unseen %} visually-hidden{% end %}">
   <div class="section-head">
     {% if page.eyebrow %}<p class="eyebrow">{{ page.eyebrow }}</p>{% end %}
     <h1>{{ page.head_title }}</h1>
@@ -146,7 +146,7 @@
       <div class="card {{ f.tone }}">{% if f.image %}<div class="card-media"><img src="{{ f.image }}"{% if f.image_srcset %} srcset="{{ f.image_srcset }}" sizes="(min-width: 64rem) 24vw, (min-width: 46rem) 46vw, 92vw"{% end %} alt="{{ f.alt }}" width="800" height="500" loading="lazy"></div>{% end %}
         {% if f.icon_svg %}<span class="card-icon">{{ f.icon_svg }}</span>{% end %}
         {% if f.chip %}<p class="chip">{{ f.chip }}</p>{% end %}
-        <h3>{% if f.href %}<a class="card-link" href="{{ f.href }}">{{ f.title }}</a>{% end %}{% if f.unlinked %}{{ f.title }}{% end %}</h3>
+        {% if f.title %}<h3>{% if f.href %}<a class="card-link" href="{{ f.href }}">{{ f.title }}</a>{% end %}{% if f.unlinked %}{{ f.title }}{% end %}</h3>{% end %}
         {% if f.body %}<p>{{ f.body }}</p>{% end %}
       </div>
       {% end %}
@@ -173,7 +173,7 @@
         {% for t in s.tabs.items %}
         <div class="tab-panel">
           <div class="tab-text">
-            <h3>{{ t.title }}</h3>
+            {% if t.title %}<h3>{{ t.title }}</h3>{% end %}
             {% if t.body %}<p>{{ t.body }}</p>{% end %}
             {% if t.cta_href %}<p><a class="btn btn-tonal" href="{{ t.cta_href }}">{{ t.cta_label }}</a></p>{% end %}
           </div>
@@ -290,7 +290,7 @@
     <ol class="steps">
       {% for st in s.steps.items %}
       <li><div class="step-body">
-        <h3>{{ st.title }}</h3>
+        {% if st.title %}<h3>{{ st.title }}</h3>{% end %}
         {% if st.body %}<p>{{ st.body }}</p>{% end %}
       </div></li>
       {% end %}
@@ -307,7 +307,7 @@
       {% for t in s.timeline.items %}
       <li>
         {% if t.date_on %}<time datetime="{{ t.date_on }}">{{ t.date_on | date }}</time>{% end %}{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}
-        <h3>{{ t.title }}</h3>
+        {% if t.title %}<h3>{{ t.title }}</h3>{% end %}
         {% if t.body %}<p>{{ t.body }}</p>{% end %}
       </li>
       {% end %}
@@ -348,8 +348,8 @@
     <div class="pricing">
       {% for p in s.pricing.items %}
       <div class="plan {{ p.featured }}">
-        <h3>{{ p.name }}</h3>
-        <p class="price"><span class="amount">{{ p.price }}</span>{% if p.period %}<span class="period">{{ p.period }}</span>{% end %}</p>
+        {% if p.name %}<h3>{{ p.name }}</h3>{% end %}
+        {% if p.price %}<p class="price"><span class="amount">{{ p.price }}</span>{% if p.period %}<span class="period">{{ p.period }}</span>{% end %}</p>{% end %}
         {% if p.body %}<p>{{ p.body }}</p>{% end %}
         {% if p.features %}<ul>{% for f in p.features %}<li>{{ f }}</li>{% end %}</ul>{% end %}
         {% if p.cta_href %}<a class="btn" href="{{ p.cta_href }}">{{ p.cta_label }}</a>{% end %}
@@ -479,7 +479,7 @@
       {% for c in s.carousel.items %}
       <li class="card">
         {% if c.image %}<img src="{{ c.image }}"{% if c.image_srcset %} srcset="{{ c.image_srcset }}" sizes="(min-width: 64rem) 26vw, (min-width: 46rem) 42vw, 55vw"{% end %} alt="{{ c.alt }}" width="800" height="600" loading="lazy">{% end %}
-        <h3>{% if c.href %}<a class="card-link" href="{{ c.href }}">{{ c.title }}</a>{% end %}{% if c.unlinked %}{{ c.title }}{% end %}</h3>
+        {% if c.title %}<h3>{% if c.href %}<a class="card-link" href="{{ c.href }}">{{ c.title }}</a>{% end %}{% if c.unlinked %}{{ c.title }}{% end %}</h3>{% end %}
         {% if c.body %}<p>{{ c.body }}</p>{% end %}
       </li>
       {% end %}
@@ -662,20 +662,40 @@
     <div class="business">
       <div class="business-reach">
         <p class="business-name">{{ s.business.name }}</p>
-        {% if s.business.address %}<address>{% for a in s.business.address %}<span>{{ a }}</span>{% end %}</address>{% end %}
+        {% if s.business.address %}<address>{% for a in s.business.address %}<span><bdi>{{ a }}</bdi></span>{% end %}</address>{% end %}
         {% if s.business.area %}<p>We come to you: {{ s.business.area }}</p>{% end %}
-        {% if s.business.phone %}<p><a href="{{ s.business.call }}">{{ s.business.phone }}</a></p>{% end %}
+        {% if s.business.phone %}<p><a href="{{ s.business.call }}"><bdi>{{ s.business.phone }}</bdi></a></p>{% end %}
         {% if s.business.email %}<p><a href="mailto:{{ s.business.email }}">{{ s.business.email }}</a></p>{% end %}
         {% if s.business.map %}<p><a class="btn" href="{{ s.business.map }}" rel="noopener">Show it on a map</a></p>{% end %}
         {% if s.business.links %}<ul class="business-links">{% for l in s.business.links %}<li><a href="{{ l.href }}" rel="me noopener">{{ l.label }}</a></li>{% end %}</ul>{% end %}
       </div>
       {% if s.business.week %}<div class="business-hours">
         <h3>When we are open</h3>
-        <dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>
+        <dl>{% for d in s.business.week %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>
         {% if s.business.special %}<h4>Different on these days</h4>
-        <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd>{{ d.hours }}</dd></div>{% end %}</dl>{% end %}
+        <dl>{% for d in s.business.special %}<div><dt>{{ d.days }}</dt><dd><bdi>{{ d.hours }}</bdi></dd></div>{% end %}</dl>{% end %}
       </div>{% end %}
     </div>
+  </div>
+</section>
+{% end %}{% end %}{% if s.reviews %}{% if s.reviews.average %}
+<section class="section {{ s.reviews.tone }}{% if s.reviews.backdrop_on %} surface-media{% end %}" id="{{ s.id | default:reviews }}">{% if s.reviews.backdrop_on %}{% if s.reviews.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.reviews.backdrop_image %}<img src="{{ s.reviews.backdrop_url }}"{% if s.reviews.backdrop_url_srcset %} srcset="{{ s.reviews.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.reviews.backdrop_poster %}<img src="{{ s.reviews.backdrop_poster }}"{% if s.reviews.backdrop_poster_srcset %} srcset="{{ s.reviews.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.reviews.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.reviews.backdrop_poster %} poster="{{ s.reviews.backdrop_poster }}"{% end %}><source src="{{ s.reviews.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.reviews.title | default:What customers say }}</h2>
+      {% if s.reviews.intro %}<p class="lead">{{ s.reviews.intro }}</p>{% end %}
+      <p class="reviews-sum"><span class="reviews-stars" aria-hidden="true">{{ s.reviews.stars }}</span> <strong>{{ s.reviews.average }} out of 5</strong>, from {{ s.reviews.from }}</p>
+    </div>
+    <ul class="reviews">{% for r in s.reviews.rows %}
+      <li class="review">
+        <p><span class="reviews-stars" aria-hidden="true">{{ r.stars }}</span> <span class="reviews-told">{{ r.out_of }}</span></p>
+        {% if r.words %}<blockquote>{% for p in r.words %}<p>{{ p }}</p>{% end %}</blockquote>{% end %}
+        {% if r.hidden %}<p class="muted">{{ r.hidden }}</p>{% end %}
+        <p class="reviews-who"><strong>{{ r.who }}</strong><br>{{ r.what }}, {{ r.when }}</p>
+        {% if r.answer %}<div class="reviews-answer"><p><strong>{{ r.by }} answered</strong></p>{% for p in r.answer %}<p>{{ p }}</p>{% end %}</div>{% end %}
+      </li>{% end %}
+    </ul>
+    <p class="muted">Each is from somebody who booked or bought here. Every one is counted, whatever it says.</p>
   </div>
 </section>
 {% end %}{% end %}{% if s.newsletter %}
@@ -716,7 +736,7 @@
 {% end %}
 
 {% if s.booking %}
-<section class="section {{ s.booking.tone }}{% if s.booking.backdrop_on %} surface-media{% end %}" id="book">{% if s.booking.backdrop_on %}{% if s.booking.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.booking.backdrop_image %}<img src="{{ s.booking.backdrop_url }}"{% if s.booking.backdrop_url_srcset %} srcset="{{ s.booking.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_poster %}<img src="{{ s.booking.backdrop_poster }}"{% if s.booking.backdrop_poster_srcset %} srcset="{{ s.booking.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.booking.backdrop_poster %} poster="{{ s.booking.backdrop_poster }}"{% end %}><source src="{{ s.booking.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+<section class="section {{ s.booking.tone }}{% if s.booking.backdrop_on %} surface-media{% end %}" id="book{{ s.booking.nth }}">{% if s.booking.backdrop_on %}{% if s.booking.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.booking.backdrop_image %}<img src="{{ s.booking.backdrop_url }}"{% if s.booking.backdrop_url_srcset %} srcset="{{ s.booking.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_poster %}<img src="{{ s.booking.backdrop_poster }}"{% if s.booking.backdrop_poster_srcset %} srcset="{{ s.booking.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.booking.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.booking.backdrop_poster %} poster="{{ s.booking.backdrop_poster }}"{% end %}><source src="{{ s.booking.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">
     <div class="section-head">
       <h2>{{ s.booking.title | default:Book a time }}</h2>
@@ -746,28 +766,29 @@
     {% if s.booking.paused %}<p class="muted">Bookings are not being taken just now.</p>{% end %}
     {% if s.booking.none %}<p class="muted">No times are free just now. Please look again soon.</p>{% end %}
     {% if s.booking.open %}
-    <form class="booking-form" method="post" action="/book/{{ s.booking.service }}">
+    <form class="booking-form" method="post" action="/book/{{ s.booking.service }}#book">
       <input type="hidden" name="page" value="{{ s.booking.page }}">
       <fieldset class="slots">
         <legend>Choose a time ({{ s.booking.zone }})</legend>
+        {% if s.booking.wrong.slot %}<p class="state-critical">{{ s.booking.wrong.slot }}</p>{% end %}
         {% for d in s.booking.days %}
         <div class="slot-day">
           <p class="slot-date">{{ d.label }}</p>
-          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}" value="{{ t.value }}" required><label class="slot" for="slot-{{ t.id }}">{{ t.label }}</label>{% end %}</div>
+          <div class="slot-times">{% for t in d.slots %}<input class="slot-input" type="radio" name="slot" id="slot-{{ t.id }}{{ s.booking.nth }}" value="{{ t.value }}"{% if t.chosen %} checked{% end %} required><label class="slot" for="slot-{{ t.id }}{{ s.booking.nth }}"><span class="visually-hidden">{{ d.label }}, </span>{{ t.label }}</label>{% end %}</div>
         </div>
         {% end %}
       </fieldset>
       {% if s.booking.later %}<p><a href="{{ s.booking.later }}">Later dates</a></p>{% end %}
-      <p class="field"><label for="book-name-{{ s.booking.service }}">Your name</label>
-        <input id="book-name-{{ s.booking.service }}" name="name" type="text" autocomplete="name" maxlength="100" required></p>
-      <p class="field"><label for="book-email-{{ s.booking.service }}">Your email</label>
-        <input id="book-email-{{ s.booking.service }}" name="email" type="email" autocomplete="email" maxlength="254" required></p>
-      <p class="field"><label for="book-phone-{{ s.booking.service }}">Telephone <span class="hint">(optional)</span></label>
-        <input id="book-phone-{{ s.booking.service }}" name="phone" type="tel" autocomplete="tel" maxlength="30"></p>
-      <p class="field"><label for="book-note-{{ s.booking.service }}">Anything we should know <span class="hint">(optional)</span></label>
-        <textarea id="book-note-{{ s.booking.service }}" name="note" rows="3" maxlength="1000"></textarea></p>
-      <p class="hp"><label for="book-website-{{ s.booking.service }}">Leave this empty</label>
-        <input id="book-website-{{ s.booking.service }}" name="website_url" type="text" tabindex="-1" autocomplete="off"></p>
+      <p class="field"><label for="book-name-{{ s.booking.service }}{{ s.booking.nth }}">Your name</label>
+        <input id="book-name-{{ s.booking.service }}{{ s.booking.nth }}" name="name" type="text" autocomplete="name" maxlength="100" required value="{{ s.booking.typed.name }}"{% if s.booking.wrong.name %} aria-invalid="true" aria-describedby="book-name-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.name %}<span class="state-critical" id="book-name-wrong{{ s.booking.nth }}">{{ s.booking.wrong.name }}</span>{% end %}</p>
+      <p class="field"><label for="book-email-{{ s.booking.service }}{{ s.booking.nth }}">Your email</label>
+        <input id="book-email-{{ s.booking.service }}{{ s.booking.nth }}" name="email" type="email" autocomplete="email" maxlength="254" required value="{{ s.booking.typed.email }}"{% if s.booking.wrong.email %} aria-invalid="true" aria-describedby="book-email-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.email %}<span class="state-critical" id="book-email-wrong{{ s.booking.nth }}">{{ s.booking.wrong.email }}</span>{% end %}</p>
+      <p class="field"><label for="book-phone-{{ s.booking.service }}{{ s.booking.nth }}">Telephone <span class="hint">(optional)</span></label>
+        <input id="book-phone-{{ s.booking.service }}{{ s.booking.nth }}" name="phone" type="tel" autocomplete="tel" maxlength="60" value="{{ s.booking.typed.phone }}"{% if s.booking.wrong.phone %} aria-invalid="true" aria-describedby="book-phone-wrong{{ s.booking.nth }}"{% end %}>{% if s.booking.wrong.phone %}<span class="state-critical" id="book-phone-wrong{{ s.booking.nth }}">{{ s.booking.wrong.phone }}</span>{% end %}</p>
+      <p class="field"><label for="book-note-{{ s.booking.service }}{{ s.booking.nth }}">Anything we should know <span class="hint">(optional)</span></label>
+        <textarea id="book-note-{{ s.booking.service }}{{ s.booking.nth }}" name="note" rows="3" maxlength="1000"{% if s.booking.wrong.note %} aria-invalid="true" aria-describedby="book-note-wrong{{ s.booking.nth }}"{% end %}>{{ s.booking.typed.note }}</textarea>{% if s.booking.wrong.note %}<span class="state-critical" id="book-note-wrong{{ s.booking.nth }}">{{ s.booking.wrong.note }}</span>{% end %}</p>
+      <p class="hp"><label for="book-website-{{ s.booking.service }}{{ s.booking.nth }}">Leave this empty</label>
+        <input id="book-website-{{ s.booking.service }}{{ s.booking.nth }}" name="website_url" type="text" tabindex="-1" autocomplete="off"></p>
       <input type="hidden" name="form_started" value="{{ stamp }}">
       <p><button class="btn" type="submit">{{ s.booking.button | default:Book }}</button></p>
       <p class="muted">Your name and how to reach you are kept to look after this booking, and forgotten {{ s.booking.keep }} days after it.</p>
@@ -892,14 +913,14 @@
     <form class="stacked" method="post" action="/form/{{ form.name }}"{% if form.multipart %} enctype="multipart/form-data"{% end %}>
       {% for f in form.fields %}
       <p class="field" id="f-{{ f.name }}-field">
-        <label for="f-{{ f.name }}">{{ f.label }}</label>
-        {% if f.textarea %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.required %} required{% end %}></textarea>{% end %}
-        {% if f.choices %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.required %} required{% end %}>{% for c in f.choices %}<option value="{{ c }}">{{ c }}</option>{% end %}</select>{% end %}
-        {% if f.checkbox %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="checkbox" value="true"{% if f.required %} required{% end %}>{% end %}
-        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.step %} step="{{ f.step }}"{% end %}{% if f.required %} required{% end %}>{% end %}
-        {% if f.file %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="file" accept="{{ f.accept }}"{% if f.required %} required{% end %}>{% end %}
-        {% if f.help %}<span class="hint">{{ f.help }}</span>{% end %}
-        {% if f.when %}<span class="hint">{{ f.when }}</span>{% end %}
+        <label for="f-{{ f.name }}">{{ f.label }}{% if f.optional %} <span class="hint">(optional)</span>{% end %}</label>
+        {% if f.textarea %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.autocomplete %} autocomplete="{{ f.autocomplete }}"{% end %}{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}></textarea>{% end %}
+        {% if f.choices %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% for c in f.choices %}<option value="{{ c }}">{{ c }}</option>{% end %}</select>{% end %}
+        {% if f.checkbox %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="checkbox" value="true"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.step %} step="{{ f.step }}"{% end %}{% if f.autocomplete %} autocomplete="{{ f.autocomplete }}"{% end %}{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.file %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="file" accept="{{ f.accept }}"{% if f.described_by %} aria-describedby="{{ f.described_by }}"{% end %}{% if f.required %} required{% end %}>{% end %}
+        {% if f.help %}<span class="hint" id="f-{{ f.name }}-hint">{{ f.help }}</span>{% end %}
+        {% if f.when %}<span class="hint" id="f-{{ f.name }}-when">{{ f.when }}</span>{% end %}
       </p>
       {% end %}
       <p class="hp"><label for="f-website-url">Leave this empty</label>

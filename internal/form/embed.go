@@ -48,52 +48,60 @@ func Embed(f *Form) string {
 		if label == "" {
 			label = fl.Name
 		}
-		req := ""
+		at := esc(id(fl.Name))
+		// What every kind of box carries: what it is called, what a browser
+		// may fill it in with, and which words beside it are about it.
+		has := fmt.Sprintf(`id="%s" name="%s"`, at, esc(fl.Name))
+		if fl.Kind == Number {
+			// A browser takes whole numbers only, unless it is told.
+			has += ` step="any"`
+		}
+		if auto := fl.Autocomplete(); auto != "" {
+			has += ` autocomplete="` + auto + `"`
+		}
 		// A question asked only on an answer is never required in the
 		// markup: hidden or not, a required control nobody can see stops
 		// the form being sent. The server requires it when it is asked.
 		if fl.Required && fl.When == nil {
-			req = " required"
+			has += " required"
 		}
-		fmt.Fprintf(&b, "  <p>\n    <label for=\"%s\">%s</label>\n",
-			esc(id(fl.Name)), esc(label))
+		var hints, about string
+		hint := func(kind, words string) {
+			hints += fmt.Sprintf("    <span class=\"hint\" id=\"%s-%s\">%s</span>\n", at, kind, esc(words))
+			about += " " + at + "-" + kind
+		}
+		if fl.Help != "" {
+			hint("hint", fl.Help)
+		}
+		if fl.When != nil {
+			hint("when", f.Words(fl.When))
+		}
+		if about != "" {
+			has += ` aria-describedby="` + about[1:] + `"`
+		}
+		optional := ""
+		if fl.When == nil && fl.Optional() {
+			optional = ` <span class="hint">(optional)</span>`
+		}
+		fmt.Fprintf(&b, "  <p>\n    <label for=\"%s\">%s%s</label>\n", at, esc(label), optional)
 
 		switch fl.Kind {
 		case Para:
-			fmt.Fprintf(&b,
-				"    <textarea id=\"%s\" name=\"%s\" rows=\"5\"%s></textarea>\n",
-				esc(id(fl.Name)), esc(fl.Name), req)
+			fmt.Fprintf(&b, "    <textarea %s rows=\"5\"></textarea>\n", has)
 		case Choice:
-			fmt.Fprintf(&b, "    <select id=\"%s\" name=\"%s\"%s>\n",
-				esc(id(fl.Name)), esc(fl.Name), req)
+			fmt.Fprintf(&b, "    <select %s>\n", has)
 			for _, c := range fl.Choices {
 				fmt.Fprintf(&b, "      <option value=\"%s\">%s</option>\n", esc(c), esc(c))
 			}
 			b.WriteString("    </select>\n")
 		case Agree:
-			fmt.Fprintf(&b,
-				"    <input id=\"%s\" name=\"%s\" type=\"checkbox\" value=\"true\"%s>\n",
-				esc(id(fl.Name)), esc(fl.Name), req)
+			fmt.Fprintf(&b, "    <input type=\"checkbox\" value=\"true\" %s>\n", has)
 		case File:
-			fmt.Fprintf(&b,
-				"    <input id=\"%s\" name=\"%s\" type=\"file\" accept=\"%s\"%s>\n",
-				esc(id(fl.Name)), esc(fl.Name), esc(fl.AcceptTypes()), req)
+			fmt.Fprintf(&b, "    <input type=\"file\" accept=\"%s\" %s>\n", esc(fl.AcceptTypes()), has)
 		default:
-			// A browser takes whole numbers only, unless it is told.
-			if fl.Kind == Number {
-				req = " step=\"any\"" + req
-			}
-			fmt.Fprintf(&b,
-				"    <input id=\"%s\" name=\"%s\" type=\"%s\"%s>\n",
-				esc(id(fl.Name)), esc(fl.Name), inputType(fl.Kind), req)
+			fmt.Fprintf(&b, "    <input type=\"%s\" %s>\n", fl.Input(), has)
 		}
-		if fl.Help != "" {
-			fmt.Fprintf(&b, "    <span class=\"hint\">%s</span>\n", esc(fl.Help))
-		}
-		if fl.When != nil {
-			fmt.Fprintf(&b, "    <span class=\"hint\">%s</span>\n", esc(f.Words(fl.When)))
-		}
-		b.WriteString("  </p>\n")
+		b.WriteString(hints + "  </p>\n")
 	}
 
 	// The two fields nobody declared and everybody needs.
@@ -102,7 +110,7 @@ func Embed(f *Form) string {
        fills in every field it finds does. Keep it off-screen with CSS rather
        than display:none, and keep it out of the accessibility tree, or a
        screen reader user will fill it in and be silently refused. -->
-  <p style="position:absolute;left:-9999px" aria-hidden="true">
+  <p style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%%)" aria-hidden="true">
     <label for="%s">Leave this empty</label>
     <input id="%s" name="%s" type="text" tabindex="-1" autocomplete="off">
   </p>
@@ -124,21 +132,6 @@ func Embed(f *Form) string {
 	}
 	b.WriteString("\n  <p><button type=\"submit\">Send</button></p>\n</form>\n")
 	return b.String()
-}
-
-// inputType maps a kind onto the input type that gets the right keyboard on a
-// phone and the right validation in the browser. It is a convenience for the
-// person filling the form in; the server checks the value regardless.
-func inputType(k Kind) string {
-	switch k {
-	case Email:
-		return "email"
-	case Number:
-		return "number"
-	case Date:
-		return "date"
-	}
-	return "text"
 }
 
 func esc(s string) string { return html.EscapeString(s) }

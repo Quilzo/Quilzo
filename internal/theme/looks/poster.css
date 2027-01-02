@@ -7,13 +7,15 @@ h2 { font-size: clamp(2.5rem, 1.2rem + 5.4vw, 6.25rem); line-height: .92; font-w
 h3 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem); line-height: .96; font-weight: 750; letter-spacing: -.008em; }
 .brand { font-weight: 800; font-size: 1.5rem; }
 .btn { font-weight: 700; font-size: 1.1875rem; border-radius: var(--radius-pill); }
-.site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; color: var(--on-primary); position: absolute; inset-inline: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.site-header:has(+ main .hero:not(.hero-plain)) { background: var(--primary); color: var(--on-primary); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (min-width: 60rem) { .site-header:has(+ main .hero:not(.hero-plain)) { position: absolute; inset-inline: 0; } }
 .site-header:has(+ main .hero:not(.hero-plain)) :is(.brand, .nav a, .btn-quiet) { color: inherit; }
 .site-header:has(+ main .hero:not(.hero-plain)) .nav a[aria-current="page"] { background: transparent; text-decoration: underline; }
 .wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; }
 .hero { background: var(--primary); color: var(--on-primary); border-radius: 0; margin: 0; padding: 0; overflow: hidden; }
 /* An opening with no picture has no .hero-split to give it its room. */
 .hero:where(:not(.hero-plain):not(:has(> .hero-split))) { padding: 8.5rem var(--edge) clamp(3rem, 8vh, 6rem); }
+@media (max-width: 59.99rem) { .hero:where(:not(.hero-plain):not(:has(> .hero-split))) { padding-top: 3rem; } }
 /* The headline has the width of the sheet to itself, and the picture has its
    own place under it. Nothing here shares a place, so a title of any length
    pushes the rest down instead of going behind it. */
@@ -27,6 +29,7 @@ h3 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem); line-height: .96; font
 .hero .btn-lg:not(.btn-outlined) { background: var(--on-primary); color: var(--primary); }
 .hero-media { grid-area: media; align-self: stretch; min-height: 26rem; position: relative; }
 .hero-media img { position: absolute; inset: 0; border-radius: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; border-start-start-radius: 24rem; }
+@media (max-width: 59.99rem) { .hero-split { padding-top: 2rem; } }
 @media (max-width: 48rem) {
   .hero-split { min-height: 0; grid-template: "over" auto "title" auto "lead" auto "act" auto "media" auto / minmax(0, 1fr); }
   .hero-split .stack h1 { margin-bottom: 1.25rem; }

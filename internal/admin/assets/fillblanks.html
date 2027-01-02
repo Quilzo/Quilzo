@@ -6,5 +6,6 @@ brings its own button. */}}
   <label for="fill-{{$i}}" class="visually-hidden">{{$b.Label}}</label>
   <textarea id="fill-{{$i}}" name="value{{$i}}" rows="1" maxlength="2000"{{if $b.On}} aria-describedby="fill-{{$i}}-on"{{end}}></textarea>
   {{if $b.On}}<span class="hint" id="fill-{{$i}}-on">On {{range $j, $p := $b.On}}{{if $j}}, {{end}}<code>{{$p}}</code>{{end}}</span>{{end}}
-  <p><label class="fill-leave"><input type="checkbox" name="leave{{$i}}" value="1"> Leave it out<span class="visually-hidden">: {{$b.Label}}</span></label></p>
+  <p><label class="fill-leave"><input type="checkbox" name="leave{{$i}}" value="1"{{if $b.Leaves}} aria-describedby="fill-{{$i}}-reads"{{end}}> Leave it out<span class="visually-hidden">: {{$b.Label}}</span></label></p>
+  {{with $b.Leaves}}<div id="fill-{{$i}}-reads">{{range .}}<p class="hint">Left out, it reads: “<bdi>{{.}}</bdi>”</p>{{end}}</div>{{end}}
 </fieldset>{{end}}{{end}}

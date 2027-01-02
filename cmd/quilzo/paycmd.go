@@ -19,10 +19,12 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -55,6 +57,9 @@ type payState struct {
 	// what stopped the last attempt.
 	Synced  time.Time `json:"synced,omitempty"`
 	Problem string    `json:"problem,omitempty"`
+	// Unseen is why it could not be asked, the last time, which deposits
+	// were paid (depositcmd.go).
+	Unseen string `json:"unseen,omitempty"`
 }
 
 func loadPayState(root string) (payState, error) {
@@ -98,7 +103,7 @@ func payProvider(root, name string) (pay.Provider, error) {
 	if !pay.ValidStripeKey(key) {
 		return nil, errors.New("the stripe credential is not a Stripe secret or restricted key (sk_… or rk_…)")
 	}
-	return &pay.Stripe{Key: key}, nil
+	return stripeWith(key), nil
 }
 
 // payKeyMode is the mode of the provider's key, ModeLive or ModeTest, or
@@ -120,45 +125,54 @@ func payKeyMode(root, provider string) string {
 // liveOffers are what the published catalogue sells: every row of the
 // listing site.catalogue names, at the live site, that is an offer.
 func liveOffers(root string) ([]pay.Offer, error) {
+	out, _, err := liveShelf(root)
+	return out, err
+}
+
+// errNoCatalogue is a site that names no catalogue, so sells nothing.
+var errNoCatalogue = errors.New("nothing here has a price yet: name the listing of your products with site.catalogue, or give a service a deposit under Bookings")
+
+// catalogueOf is the listing site.catalogue names, and the records it is
+// taken from as they are live; no records while nothing is published.
+func catalogueOf(root string) (*listing.Listing, *collection.Index, error) {
 	cfg, err := loadConfig(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	name := strings.TrimSpace(cfg.Raw("site.catalogue"))
 	if name == "" {
-		return nil, errors.New("no catalogue is named, so there is nothing to sell; name its listing with site.catalogue")
+		return nil, nil, errNoCatalogue
 	}
+	l, idx, err := liveRecords(root, name)
+	if errors.Is(err, errNoListing) {
+		err = fmt.Errorf("site.catalogue names %q and no listing has that name", name)
+	}
+	return l, idx, err
+}
+
+var errNoListing = errors.New("there is no listing of that name")
+
+// liveRecords is a listing by name, and the records it is taken from as they
+// are live.
+func liveRecords(root, name string) (*listing.Listing, *collection.Index, error) {
 	set, err := loadListings(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	l, ok := set.Get(name)
 	if !ok {
-		return nil, fmt.Errorf("site.catalogue names %q and no listing has that name", name)
+		return nil, nil, errNoListing
 	}
 	s, err := open(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tree, err := liveTree(s)
 	if err != nil || tree == "" {
-		return nil, err
+		return l, nil, err
 	}
 	idx, err := collection.Build(s, tree, l.Collection, nil)
-	if err != nil {
-		return nil, err
-	}
-	rows, _, err := listing.Every(l, idx, nil, pay.MaxLinks)
-	if err != nil {
-		return nil, err
-	}
-	var out []pay.Offer
-	for _, r := range rows {
-		if o, ok := pay.OfferOf(r); ok {
-			out = append(out, o)
-		}
-	}
-	return out, nil
+	return l, idx, err
 }
 
 // liveTree is the tree the live site serves, or "" before anything is.
@@ -215,7 +229,9 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 		return made, retired, err
 	}
 	offers, err := liveOffers(root)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoCatalogue) {
+		// Nothing for sale is a catalogue to match as well: the last deposit
+		// taken off a service leaves a link to retire.
 		return fail(err)
 	}
 	prov, err := payProvider(root, st.Provider)
@@ -228,7 +244,11 @@ func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options, time.Now())
+	codes, err := loadVouchers(root)
+	if err != nil {
+		return fail(err)
+	}
+	made, retired, err = pay.Sync(ctx, prov, book, offers, st.Options.WithCodes(codes.Live(time.Now(), prov.Mode())).WithShown(shownOnline(root)), time.Now())
 	// The book is saved whatever happened: a link that was made is a link
 	// that exists, and forgetting it would make it again.
 	if serr := saveJSON(payBookPath(root), book); serr != nil && err == nil {
@@ -280,6 +300,22 @@ func (r *payReader) Buy(row map[string]any) (string, string) {
 		return "", ""
 	}
 	return r.book.Buy(row)
+}
+
+// Till is the checkout whose address ends so, while it sells.
+func (r *payReader) Till(end string) (to, offer string, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refresh()
+	if !r.on || end == "" {
+		return "", "", false
+	}
+	for _, l := range r.book.Links {
+		if l.Live() && strings.HasSuffix(l.URL, "/"+end) && pay.Checkout(l.Provider, l.URL) {
+			return l.URL, l.ID, true
+		}
+	}
+	return "", "", false
 }
 
 // Tag names the links as they stand, for a page's ETag; "" while nothing
@@ -359,8 +395,10 @@ func cmdPay(root string, args []string) error {
 		return nil
 	case "orders":
 		return payOrders(root, args[1:], caller)
+	case "voucher":
+		return payVoucherCmd(root, args[1:], caller)
 	}
-	return errMisused{fmt.Errorf("unknown pay command %q; try status, enable, disable, sync or orders", args[0])}
+	return errMisused{fmt.Errorf("unknown pay command %q; try status, enable, disable, sync, voucher or orders", args[0])}
 }
 
 func payStatus(root string) error {
@@ -372,14 +410,14 @@ func payStatus(root string) error {
 	if err != nil {
 		return err
 	}
-	offers, oerr := liveOffers(root)
+	offers, left, oerr := liveShelf(root)
 	mode := payKeyMode(root, st.Provider)
 	missing, stale := book.PlanFor(offers, mode)
 	live := book.SellingIn(mode)
 	_, kerr := readSecret(root, paySecret)
 	out := map[string]any{"provider": st.Provider, "options": st.Options, "by": st.By, "at": st.At,
 		"synced": st.Synced, "problem": st.Problem, "offers": len(offers), "live_links": live,
-		"to_make": len(missing), "to_retire": len(stale), "key": kerr == nil}
+		"to_make": len(missing), "to_retire": len(stale), "key": kerr == nil, "left_out": left}
 	if oerr != nil {
 		out["catalogue"] = oerr.Error()
 	}
@@ -392,7 +430,7 @@ func payStatus(root string) error {
 		w.Human("payments through %s, turned on by %s on %s\n", st.Provider, strings.Join(st.By, " and "), st.At.Format("2 Jan 2006"))
 	}
 	if kerr != nil {
-		w.Human("  %sno key: quilzo secret set stripe < key.txt (a restricted key: write Prices, Products and Payment Links, read Checkout Sessions)%s\n", yellow, reset)
+		w.Human("  %sno key: quilzo secret set stripe < key.txt (a restricted key: write Prices, Products, Payment Links, Coupons and Promotion Codes, read Checkout Sessions)%s\n", yellow, reset)
 	}
 	if oerr != nil {
 		w.Human("  %s%v%s\n", yellow, oerr, reset)
@@ -402,6 +440,13 @@ func payStatus(root string) error {
 			w.Human(", %d to make and %d to retire: quilzo pay sync", len(missing), len(stale))
 		}
 		w.Human("\n")
+		for i, l := range left {
+			if i == 10 {
+				w.Human("  %sand %d more; --json lists them all%s\n", dim, len(left)-i, reset)
+				break
+			}
+			w.Human("  %snot for sale: %s, because %s%s\n", dim, l.Name, l.Why, reset)
+		}
 	}
 	if st.Provider != "" && st.Problem != "" {
 		w.Human("  %sthe last sync stopped: %s%s\n", yellow, st.Problem, reset)
@@ -424,10 +469,9 @@ func payEnable(root string, args []string, caller *Caller) error {
 		return errMisused{errors.New("usage: quilzo pay enable stripe [--ship-to GB,IE] [--done \"…\"]")}
 	}
 	ch := dual.PayChange{Provider: pos[0], Done: strings.TrimSpace(*done)}
-	for _, c := range strings.Split(*shipTo, ",") {
-		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-			ch.ShipTo = append(ch.ShipTo, c)
-		}
+	var err error
+	if ch.ShipTo, err = business.ReadCountries(*shipTo); err != nil {
+		return err
 	}
 	on, err := requestPay(root, ch, *why, caller)
 	if err != nil || !on {
@@ -480,6 +524,7 @@ func applyPay(root string, ch dual.PayChange, by []string, caller *Caller) error
 	if err != nil {
 		return err
 	}
+	st.Unseen = ""
 	st.Provider, st.Options, st.By, st.At = ch.Provider, pay.Options{ShipTo: ch.ShipTo, Done: ch.Done}, by, time.Now().UTC()
 	if err := savePayState(root, st); err != nil {
 		return err
@@ -502,17 +547,13 @@ func payPending(root string) bool {
 	return false
 }
 
-// payDisable turns payments off at once, and retires every link it can.
+// payDisable is `quilzo pay disable`.
 func payDisable(root string, caller *Caller) error {
-	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-		return err
-	}
-	unlock, err := holdPay(root)
+	st, err := loadPayState(root)
 	if err != nil {
 		return err
 	}
-	defer unlock()
-	st, err := loadPayState(root)
+	retired, problem, err := turnPayOff(root, caller)
 	if err != nil {
 		return err
 	}
@@ -520,17 +561,38 @@ func payDisable(root string, caller *Caller) error {
 		w.Human("payments are already off\n")
 		return nil
 	}
+	w.Human("payments are off; %d payment link(s) retired at %s\n", retired, st.Provider)
+	if problem != "" {
+		w.Human("  %ssome links could not be retired, so retire them in the provider's dashboard: %s%s\n", yellow, problem, reset)
+	}
+	return nil
+}
+
+// turnPayOff turns payments off at once, and retires every link it can: how
+// many, and what stopped the rest.
+func turnPayOff(root string, caller *Caller) (retired int, problem string, err error) {
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+		return 0, "", err
+	}
+	unlock, err := holdPay(root)
+	if err != nil {
+		return 0, "", err
+	}
+	defer unlock()
+	st, err := loadPayState(root)
+	if err != nil || st.Provider == "" {
+		return 0, "", err
+	}
 	provider := st.Provider
-	st.Provider, st.Problem = "", ""
+	st.Provider, st.Problem, st.Unseen = "", "", ""
 	if err := savePayState(root, st); err != nil {
-		return err
+		return 0, "", err
 	}
 	// The buttons are gone now; the links at the provider go next, so a link
 	// somebody copied stops selling too.
-	retired, problem := 0, ""
 	book, err := loadPayBook(root)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	if _, stale := book.Plan(nil); len(stale) > 0 {
 		if prov, perr := payProvider(root, provider); perr == nil {
@@ -542,21 +604,14 @@ func payDisable(root string, caller *Caller) error {
 				problem = serr.Error()
 			}
 			if err := saveJSON(payBookPath(root), book); err != nil {
-				return err
+				return retired, problem, err
 			}
 		} else {
 			problem = perr.Error()
 		}
 	}
-	if err := recordE(root, caller.auditRecord("pay.disabled", "/", audit.Success, map[string]string{
-		"provider": provider, "retired": strconv.Itoa(retired)})); err != nil {
-		return err
-	}
-	w.Human("payments are off; %d payment link(s) retired at %s\n", retired, provider)
-	if problem != "" {
-		w.Human("  %ssome links could not be retired, so retire them in the provider's dashboard: %s%s\n", yellow, problem, reset)
-	}
-	return nil
+	return retired, problem, recordE(root, caller.auditRecord("pay.disabled", "/", audit.Success, map[string]string{
+		"provider": provider, "retired": strconv.Itoa(retired)}))
 }
 
 // payOrders is `quilzo pay orders [--limit N]`: the latest completed
@@ -591,6 +646,9 @@ func payOrders(root string, args []string, caller *Caller) error {
 			onOneLine(o.Name), onOneLine(o.Email))
 		if o.Ship != "" {
 			w.Human("    deliver to %s\n", onOneLine(o.Ship))
+		}
+		if from := public.PaidFrom(o.From); from != "" {
+			w.Human("    came from %s\n", from)
 		}
 	}
 	return nil
@@ -637,23 +695,33 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			if err != nil {
 				return admin.PayStatus{}, err
 			}
-			out := admin.PayStatus{Provider: st.Provider, Options: st.Options, By: st.By, At: st.At,
+			out := admin.PayStatus{Writes: buyersAreWrittenTo(root), Provider: st.Provider, Options: st.Options, By: st.By, At: st.At,
 				Synced: st.Synced, Problem: st.Problem, Waiting: payPending(root)}
-			if key, kerr := readSecret(root, paySecret); kerr == nil && pay.ValidStripeKey(key) {
-				out.Key, out.LiveKey = true, (&pay.Stripe{Key: key}).Live()
-			}
+			payKeyState(root, &out)
 			book, err := loadPayBook(root)
 			if err != nil {
 				return out, err
 			}
-			offers, oerr := liveOffers(root)
+			offers, left, oerr := liveShelf(root)
 			if oerr != nil {
 				out.Catalogue = oerr.Error()
+			}
+			out.LeftOut = left
+			if out.Shelf, out.Shelves, err = shelves(root); err != nil {
+				return out, err
 			}
 			mode := payKeyMode(root, st.Provider)
 			missing, stale := book.PlanFor(offers, mode)
 			out.Offers, out.ToMake, out.ToRetire = len(offers), len(missing), len(stale)
-			out.Live = book.SellingIn(mode)
+			for _, o := range offers {
+				if !o.OnBooking() {
+					out.Products++
+				}
+			}
+			out.Live, out.Currency = book.SellingIn(mode), "GBP"
+			if len(offers) > 0 {
+				out.Currency = offers[0].Currency
+			}
 			return out, nil
 		},
 		Enable: func(shipTo []string, done string, by admin.Actor) (bool, error) {
@@ -664,7 +732,22 @@ func payHooks(root string, signedIn func(admin.Actor) *Caller) *admin.PayHooks {
 			}
 			return on, err
 		},
-		Disable: func(by admin.Actor) error { return payDisable(root, signedIn(by)) },
+		Sell: func(name string, by admin.Actor) error { return sellFrom(root, name, signedIn(by)) },
+		Disable: func(by admin.Actor) error {
+			_, problem, err := turnPayOff(root, signedIn(by))
+			if err == nil && problem != "" {
+				err = fmt.Errorf("payments are off, and Stripe did not take back every link, so turn those off there: %s", problem)
+			}
+			return err
+		},
+		KeepKey: func(ctx context.Context, key string, by admin.Actor) (admin.PayKeyKept, error) {
+			return keepPayKey(ctx, root, key, signedIn(by))
+		},
+		DropKey:     func(by admin.Actor) (string, error) { return dropPayKey(root, signedIn(by)) },
+		Vouchers:    func(by admin.Actor) ([]admin.VoucherNow, error) { return vouchersNow(root, signedIn(by)) },
+		AddVoucher:  func(v pay.Voucher, by admin.Actor) (pay.Voucher, error) { return addVoucher(root, v, signedIn(by)) },
+		StopVoucher: func(code string, by admin.Actor) error { return stopVoucher(root, code, signedIn(by)) },
+		LastDay:     func(day string) (time.Time, error) { return lastDay(root, day) },
 		Sync: func(by admin.Actor) (int, int, error) {
 			caller := signedIn(by)
 			if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {

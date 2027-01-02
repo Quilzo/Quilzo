@@ -1,8 +1,8 @@
 {{template "head" .}}
 <h1>Forms</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 <p class="lead">
   What visitors sent through your forms. Each submission can be erased on its
@@ -97,16 +97,16 @@ the page, with its spam checks.</p>
         <a href="/forms/file?form={{$sub.Form}}&amp;id={{$sub.ID}}&amp;field={{.Field}}" download>Download<span class="visually-hidden"> {{$f.Label}}</span></a>{{end}}{{end}}{{end}}</td>
     {{end}}
     <td>
-      {{with $sub.Reply}}<a class="btn tonal" href="{{.}}">Reply<span class="visually-hidden"> by email</span></a>{{end}}
+      {{with $sub.Reply}}<a class="btn tonal" href="{{.}}">{{if $sub.Replies}}Answered{{else}}Answer{{end}}<span class="visually-hidden"> {{short $sub.ID}}</span></a>{{end}}
       <form method="post" action="/forms/submission/delete" class="inline">
         <input type="hidden" name="form" value="{{$sub.Form}}">
         <input type="hidden" name="id" value="{{$sub.ID}}">
-        <button type="submit" class="danger">Delete</button>
+        <button type="submit" class="danger">Delete<span class="visually-hidden"> {{short $sub.ID}}</span></button>
       </form>
     </td>
   </tr>
   {{if $sub.Notes}}<tr><td colspan="{{$.Columns}}" class="job-notes">
-    {{range $sub.Notes}}<div><p class="hint"><strong>{{.Label}}</strong> by {{.By}}, {{ago .At}}{{if .Reply}}. Reply opens it in your mail, for you to look over{{end}}</p>
+    {{range $sub.Notes}}<div><p class="hint"><strong>{{.Label}}</strong> by {{.By}}, {{ago .At}}{{if .Reply}}. Answer has it ready, for you to look over{{end}}</p>
     <p class="told">{{.Text}}</p></div>{{end}}</td></tr>{{end}}
   {{end}}
   </tbody>
@@ -124,7 +124,7 @@ the page, with its spam checks.</p>
   <span class="pair"><label for="q">Search submissions for</label>
   <input id="q" name="q" value="{{.Query}}" size="32"
          placeholder="dana@example.org"></span>
-  <button type="submit">Find</button>
+  <button type="submit">Find<span class="visually-hidden"> in what was sent</span></button>
 </form>
 {{if .Found}}
 <div class="table-wrap">
