@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -487,17 +486,15 @@ type aboutPage struct {
 	Hidden bool         `json:"hidden"`
 	Form   string       `json:"form"`
 	Forms  []formChoice `json:"forms,omitempty"`
-	// More is whether the page has boxes this screen does not know.
-	More bool `json:"more,omitempty"`
 }
 
-func (s *Server) aboutPage(name string, body any) *aboutPage {
+func (s *Server) aboutPage(body any) *aboutPage {
 	if s.Desk == nil {
 		return nil
 	}
 	m, _ := body.(map[string]any)
 	form, _ := m["form"].(string)
-	return &aboutPage{Hidden: seo.NoIndex(body), Form: form, Forms: s.formChoices(body), More: !s.allChangeable(name, body)}
+	return &aboutPage{Hidden: seo.NoIndex(body), Form: form, Forms: s.formChoices(body)}
 }
 
 // setAbout changes one of them.
@@ -529,47 +526,4 @@ func (s *Server) setAbout(body any, what, value string, out changed) (map[string
 		return nil, out, errors.New("that form is not there any more")
 	}
 	return nil, out, errors.New("that is not something to say of a page")
-}
-
-// allChangeable is whether everything the older editor has a box for can be
-// changed on the page itself. Where it cannot, that editor stays the way.
-func (s *Server) allChangeable(name string, body any) bool {
-	if s.TypeFor != nil {
-		if _, typed := s.TypeFor(name); typed {
-			return false
-		}
-	}
-	m, _ := body.(map[string]any)
-	if _, titled := m["title"].(string); !titled {
-		return false
-	}
-	for k, v := range m {
-		switch v.(type) {
-		case string, float64, int, int64, bool:
-			if !slices.Contains([]string{"title", "lead", "body", "description", "form", seo.NoIndexField, seo.CanonicalField}, k) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// changedThere is where one person changes a page who was led to the older
-// editor: the page itself. "" where that would have less than the editor does,
-// and for a page that is not written yet, which is begun there.
-func (s *Server) changedThere(p principal, name string, asked url.Values) string {
-	if s.Desk == nil {
-		return ""
-	}
-	_, pages, _, err := s.draftFor(p)
-	if err != nil || pages[name] == nil || !s.allChangeable(name, pages[name]) {
-		return ""
-	}
-	to := url.Values{"page": {name}}
-	for _, k := range []string{"m", "e"} {
-		if v := asked.Get(k); v != "" {
-			to.Set(k, v)
-		}
-	}
-	return "/change?" + to.Encode()
 }

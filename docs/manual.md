@@ -158,10 +158,13 @@ Open **Change it by hand**.
   row in the list at the side. **Move up** and **Move down** do the same. Escape puts it back.
 - **Add one more** puts another line in a list or a table. **Add a part** adds something new.
 - **Press on a link** and then on **Go to this page** to change the page it opens.
+- **Press on something that comes from a list**, and a button leads you to where it is kept. What
+  you change there is the same everywhere.
 - **Undo** says what it takes back. **Do it again** brings it back.
 - **Phone** and **Computer** show how it looks on each.
-- **More** has the rest: the colours, the links at the top, what searches show, and **Show as
-  a list**, which has the same page as boxes to fill in.
+- **More** has the rest: the colours, the links at the top, what searches show, what else is
+  kept with a page that came from elsewhere, and **Show as a list**, which has the same page as
+  boxes to fill in.
 
 **Look** has the colours, the letters and the shapes of the whole web app at once.
 **Links at the top** has the row of links that people press to go from page to page.

@@ -388,27 +388,22 @@ func TestADroppedPhotoIsOnThePageAndAskedAboutAfter(t *testing.T) {
 	}
 }
 
-// The older editor leads one person to the page itself. It stays where the page
-// has boxes this screen does not know, and for a page that is not there yet.
+// One person changes a page in one place: the older editor leads there, also for
+// a page that is not there, which is said as it is everywhere.
 func TestTheOlderEditorLeadsToThePage(t *testing.T) {
-	srv, b := bakery(t)
-	w := b.do(http.MethodGet, signFlash(srv.flashKey, "/page/visit?m=Saved."), nil)
-	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(to, "/change?") || !strings.Contains(to, "page=visit") || !strings.Contains(to, "m=Saved.") {
-		t.Errorf("/page/visit answered %d to %q", w.Code, w.Header().Get("Location"))
+	_, b := bakery(t)
+	w := b.do(http.MethodGet, "/page/visit", nil)
+	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || to != "/change?page=visit" {
+		t.Errorf("/page/visit answered %d to %q", w.Code, to)
 	}
-	if w := b.do(http.MethodGet, "/page/brand-new", nil); w.Code != http.StatusOK {
-		t.Errorf("a page to begin answered %d to %q", w.Code, w.Header().Get("Location"))
+	if w := b.do(http.MethodPost, "/save", url.Values{"__name": {"visit"}, "title": {"Gone"}}); w.Code != http.StatusNotFound {
+		t.Errorf("the older editor still saves for one person: %d", w.Code)
 	}
-	pages := draftPages(t, srv)
-	pages["visit"].(map[string]any)["hero_alt"] = "An older site's own box"
-	if _, err := site.SaveDraft(srv.Store, pages, "bring in a page", "editor"); err != nil {
-		t.Fatal(err)
+	if html := b.do(http.MethodGet, "/", nil).Body.String(); strings.Contains(html, `href="/page/`) {
+		t.Error("the pages lead to the older editor")
 	}
-	if w := b.do(http.MethodGet, "/page/visit", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "An older site&#39;s own box") {
-		t.Errorf("a box this screen does not know cannot be reached: %d", w.Code)
-	}
-	if html := b.do(http.MethodGet, "/change?page=visit", nil).Body.String(); !strings.Contains(html, `href="/page/visit"`) {
-		t.Error("nothing leads to what the page screen does not know")
+	if html := b.do(http.MethodGet, "/preview/visit", nil).Body.String(); !strings.Contains(html, `href="/change?page=visit"`) || strings.Contains(html, "/page/") || strings.Contains(html, "Arrange sections") {
+		t.Error("a page that is looked at does not lead to the one place it is changed in")
 	}
 	team, token := setup(t)
 	bakeryPages(t, team)

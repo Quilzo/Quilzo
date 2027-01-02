@@ -3329,10 +3329,6 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActView, "/"+name) {
 		return
 	}
-	if to := s.changedThere(p, name, r.URL.Query()); to != "" && r.Method == http.MethodGet {
-		http.Redirect(w, r, to, http.StatusSeeOther)
-		return
-	}
 
 	// The commit this form was rendered from. It travels back with the save so
 	// a change made in another tab, by another person, in the meantime is
@@ -5780,6 +5776,10 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, cerr.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
+	if touch && s.Desk != nil {
+		record = s.firstOfEach(name, body)
+	}
 	if record != nil {
 		s.sources(s.Store.GetRef(site.RefDraft), pages).WithRecord(ctx, record)
 	}
@@ -5793,7 +5793,6 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?touch=1 is the page to be changed by touching it, which has to know
 	// where every word on it came from as well (change.go).
 	var mark tmpl.Marker
-	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
 	if touch || r.URL.Query().Get("points") == "1" {
 		mark = markSections
 	}
@@ -5831,7 +5830,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?plain=1 turns it off, for looking at the page exactly as a reader gets
 	// it. A toolbar with no way to take it off is a toolbar in every
 	// screenshot.
-	if r.URL.Query().Get("plain") != "1" {
+	if plain := r.URL.Query().Get("plain") == "1"; !plain && s.Desk != nil {
+		out = injectBar(out, deskBar(name))
+	} else if !plain {
 		var t schema.Type
 		typed := false
 		if s.TypeFor != nil {
@@ -6003,6 +6004,20 @@ func (s *Server) previewRecord(pages map[string]any, path string) (
 		return nil, http.StatusUnprocessableEntity, err
 	}
 	return map[string]any(row), 0, nil
+}
+
+// firstOfEach is the first thing of the list a page stands for, which one
+// person is shown the page with: without one it is a page with nothing on it.
+func (s *Server) firstOfEach(name string, body any) map[string]any {
+	d, each := render.DetailOf(body)
+	if !each || !d.Declared() {
+		return nil
+	}
+	_, rows, err := render.RecordRows(s.resolverAt(s.Store.GetRef(site.RefDraft)), name, d)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	return rows[0]
 }
 
 // followPreviewLink sends a link clicked inside a preview to the preview of

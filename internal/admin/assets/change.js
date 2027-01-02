@@ -256,6 +256,8 @@
       });
     });
     if (best) return best;
+    // Words that come from a list are not the ones beside them on the page.
+    if (alone && part(n) && part(n).from && Array.prototype.some.call(target.childNodes, function (c) { return c.nodeType === 3 && c.data.trim(); }) && !within.some(function (it) { return it.host === target; })) return null;
     var pic = within.filter(function (it) { return (it.attr === "src" || it.attr === "poster" || it.attr === "icon") && (it.host === target || it.host.contains(target) || target.contains(it.host) && target.children.length < 3); })[0];
     if (pic) return pic;
     // Beside the words, on their own line: a short headline in the middle of a
@@ -522,7 +524,11 @@
   function renamed(f, was, now) {
     var p = part(f.n);
     if (!p || !was || !now || asked(now).length) return;
-    if (/^sections\.\d+\.\w+\.title$/.test(f.path)) p.called = short(now, 60);
+    if (/^sections\.\d+\.\w+\.title$/.test(f.path)) {
+      p.called = short(now, 60);
+      Array.prototype.forEach.call(inside.querySelectorAll("[data-names]"), function (e) { e.textContent = e.names(); });
+      if (chosen && !chosen.path && chosen.n === f.n && !filling) heading.textContent = nameOf(f.n);
+    }
     if (f.card && p.titles && p.titles[f.card - 1] === was) p.titles[f.card - 1] = short(now, 60);
     p.fields.forEach(function (g) { if (g.named && g.label.endsWith(" of " + was)) g.label = g.label.slice(0, -was.length) + now; });
   }
@@ -1089,7 +1095,8 @@
     }
     heading.textContent = bar ? "This is on every page" : own ? "This is a form" : words ? "This is kept somewhere else" : "This is the page itself";
     show(
-      el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
+      words && state.each ? eachOf() : words && state.lists ? leads(SAME, state.lists) : null,
+      words && (state.each || state.lists) ? null : el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
         : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
         : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
       own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
@@ -1588,8 +1595,8 @@
       var hint = el("p", { "class": "hint", text: "Press any words or picture on the page. Or choose a part here." });
       // On a telephone the page has the room until the list is asked for.
       if (small.matches && !state.readonly) show(el("details", { "class": "change-more", open: listed, on: { toggle: function () { if (listed !== this.open) turn(); listed = this.open; } } },
-        [el("summary", { text: "All parts of the page" }), toFill(), overview(), oneMorePart(), theRest()]));
-      else if (alone) show(toFill(), el("h3", { text: "Parts of this page" }), overview(), oneMorePart(), theRest());
+        [el("summary", { text: "All parts of the page" }), toFill(), eachOf(), overview(), oneMorePart(), theRest()]));
+      else if (alone) show(toFill(), eachOf(), bare() ? null : el("h3", { text: "Parts of this page" }), bare() ? null : overview(), oneMorePart(), theRest());
       else show(hint, toFill(), overview(), wholeSite());
       place();
       // Who filled in the last thing here is at the button that goes on.
@@ -1667,13 +1674,13 @@
     // A link on the page is pressed to change its words, and leads on from here.
     var to = with_.filter(function (o) { return o.kind === "link"; })[0], row = f.card && p && p.list;
     show(
-      el("p", { "class": "hint", text: where(what.n) }),
+      naming("p", { "class": "hint" }, function () { return where(what.n); }),
       shared(p),
       to ? goThere(pageOf(says(to))) : null,
       el("div", { "class": "change-fields" }, with_.map(box)),
       el("p", { "class": "actions" }, [el("button", { type: "button", text: "Done", on: { click: function () { keepAll(); choose(null, { focus: true }); } } }),
         row ? oneMore(p, f.n, f.card) : null]),
-      p ? fold("More", [smaller(f, p), el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", text: "The whole part: " + nameOf(what.n), on: { click: function () { choose({ n: what.n }, { focus: "heading" }); } } }))], what.whole) : null);
+      p ? fold("More", [smaller(f, p), el("p", { "class": "actions" }, naming("button", { type: "button", "class": "btn-tonal", on: { click: function () { choose({ n: what.n }, { focus: "heading" }); } } }, function () { return "The whole part: " + nameOf(what.n); }))], what.whole) : null);
     // One box alone is called by the heading over it.
     var only = with_.length === 1 && inside.querySelector(".change-fields label, .change-fields .change-label");
     if (only) only.classList.add("visually-hidden");
@@ -1797,6 +1804,15 @@
   function where(n) {
     return n < 0 ? "At the top of the page" : "Part " + (n + 1) + " of " + count() + ": " + nameOf(n);
   }
+  // naming is a line of the panel with a part's name in it, which is another
+  // one as soon as other words are written over the part.
+  function naming(tag, made, names) {
+    var e = el(tag, made);
+    e.dataset.names = "";
+    e.names = names;
+    e.textContent = names();
+    return e;
+  }
   function shared(p) {
     return p && p.shared ? el("p", { "class": "notice", text: "This part is shown on " + p.uses + (p.uses === 1 ? " page" : " pages") + ". Its words change on all of them." }) : null;
   }
@@ -1827,9 +1843,11 @@
       el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "All parts", on: { click: function () { choose(null, { focus: true }); } } })),
       el("p", { "class": "hint", text: alone && p && p.called ? "Part " + (n + 1) + " of " + count() : where(n) }),
       shared(p),
+      // What is not written on the page is changed where it is kept.
+      p && p.from && alone ? leads(SAME, p) : null,
       p ? acts("The whole part", "sections." + n, "part", p.first ? 1 : 2, p.last ? 1 : 3) : null,
       state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(n); } } }, [icon("add"), n < 0 ? "Add something below the top" : "Add something below this"])),
-      p && p.from ? el("p", {}, ["What it shows comes from another screen. ", el("a", { href: p.from, text: "Open " + (p.screen || "it") }), "."]) : null,
+      p && p.from && !alone ? el("p", {}, ["What it shows comes from another screen. ", el("a", { href: p.from, text: "Open " + (p.screen || "it") }), "."]) : null,
       el("div", { "class": "change-fields" }, out),
       looks.length ? el("details", {}, [el("summary", {}, ["How it looks", el("span", { "class": "chev" }, icon("expand_more"))]), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
   }
@@ -1865,6 +1883,16 @@
   }
 
   // overview is every part of the page, to go to without touching it.
+  // leads is the way to the screen where something is kept.
+  var SAME = "What it shows is kept in one place, and is the same everywhere.";
+  function leads(says, to) {
+    return el("div", { "class": "change-offer" }, [el("p", { text: says }),
+      el("p", { "class": "actions" }, el("a", { "class": "btn", href: to.from, text: "Change it under “" + (to.screen || "its own screen") + "”" }))]);
+  }
+  // eachOf says what a page is that stands for every thing in a list, and bare
+  // is whether that is all there is on it.
+  function eachOf() { return state.each ? leads("Each thing in that list has a page like this one. What it says is kept in one place, and is the same everywhere.", state.each) : null; }
+  function bare() { return !!state.each && !count(); }
   function overview() {
     var list = el("ol", { "class": "change-list" });
     for (var i = -1; i < count(); i++) (function (n) {
@@ -1881,7 +1909,7 @@
     return state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(count() - 1); } } }, [icon("add"), "Add a part"]));
   }
   // aboutIt is whether a value is about the page and not on it.
-  function aboutIt(f) { return f.path === "title" || f.path === "description"; }
+  function aboutIt(f) { return f.path === "title" || f.path === "description" || !!f.kept; }
   // theRest is what one person wants now and then: the other screens, and what
   // is said of this page elsewhere than on it.
   function theRest() {
@@ -1891,11 +1919,14 @@
     var hide = el("input", { type: "checkbox", id: "c-hidden", checked: a.hidden, disabled: !!state.readonly, on: { change: function () { about("hidden", hide.checked ? "1" : ""); } } });
     var form = a.forms && a.forms.length ? el("select", { id: "c-form", disabled: !!state.readonly, on: { change: function () { about("form", form.value); } } },
       [el("option", { value: "", text: "No form" })].concat(a.forms.map(function (f) { return el("option", { value: f.Name, text: f.Title, selected: f.Name === a.form }); }))) : null;
+    function boxes(kept) { return el("div", { "class": "change-fields" }, state.top.filter(function (f) { return aboutIt(f) && !f.kept === !kept && !blank(f); }).map(box)); }
+    var kept = boxes(true);
     return fold("More", [wholeSite(),
       el("h3", { text: "This page in searches" }),
-      el("div", { "class": "change-fields" }, state.top.filter(function (f) { return aboutIt(f) && !blank(f); }).map(box)),
+      boxes(false),
       el("p", { "class": "check" }, [hide, el("label", { "for": "c-hidden", text: "Leave this page out of searches" })]),
-      form ? el("div", { "class": "change-field" }, [el("label", { "for": "c-form", text: "A form at the foot of this page" }), form]) : null], restOpen);
+      form ? el("div", { "class": "change-field" }, [el("label", { "for": "c-form", text: "A form at the foot of this page" }), form]) : null]
+      .concat(kept.firstChild ? [el("h3", { text: "Also kept with this page" }), el("p", { "class": "hint", text: "It came with the page. Some of it is not seen on it." }), kept] : []), restOpen);
   }
   var restOpen = false;
   function wholeSite() {

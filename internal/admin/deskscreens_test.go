@@ -189,13 +189,13 @@ var closedToOnePerson = strings.Fields(`
 /letters /letters/do /letters/look /listings /listings/remove /listings/save /logs /mail /mail/do
 /make /make/act /make/check /make/draft /make/fill /make/from /make/import /make/import-file /make/pending/ /make/proposal /make/site
 /mcp /mcp/browser/ /mcp/gateway/ /members /members/act /memory /memory/act /memory/receipt /nav/order /newsletter /newsletter/act /newsletter/export.csv
-/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /passkeys /passkeys/challenge /passkeys/register /passkeys/remove 
+/notes /notes/add /notes/resolve /oauth/authorize /oauth/revoke /oauth/token /page/ /passkeys /passkeys/challenge /passkeys/register /passkeys/remove 
 /people /people/enrol /people/enrol/revoke /people/grant /people/pending /people/pending/ /people/review/close /people/review/decide
 /people/review/start /people/revoke /personalise /personalise/change /playground /profile /profile/session/end
 /provenance /provenance/review/ /provenance/set /provisioning /provisioning/act
 /publishing /publishing/environment /publishing/environment/remove /publishing/lock/release /publishing/promote /publishing/schedule
 /publishing/schedule/cancel /research /research/ /review/approval/ /review/approve /review/propose /reviews /reviews/do
-/saml/ /scim/v2/ /scripts /scripts/change /sections
+/saml/ /save /scim/v2/ /scripts /scripts/change /sections
 /security /security/agents /security/controls /security/controls/component /security/controls/ksi /security/controls/ssp
 /security/frameworks /security/frameworks/ /security/integrity /security/inventory /security/parameters /security/parameters/act
 /security/parameters/export /security/policy /security/rule/ /security/rules /security/scan /security/shield /security/shield/act
@@ -331,7 +331,7 @@ func TestEveryLinkOnOnePersonsScreensIsOpen(t *testing.T) {
 	}
 	// The screens that are drawn there. A template of a screen that is closed
 	// is not one of them, and one opened later is added by name.
-	for _, name := range []string{"pages.html", "edit.html", "media.html", "records.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "pagesonline.html",
+	for _, name := range []string{"pages.html", "media.html", "records.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "pagesonline.html",
 		"confirmremove.html", "build.html", "deskpublish.html", "deskpublished.html", "deskhistory.html", "deskmenus.html",
 		"deskmodels.html", "desksettings.html", "deskbackup.html", "deskcopy.html",
 		"deskforms.html", "deskbookings.html", "visitors.html", "desklinks.html", "pay.html"} {

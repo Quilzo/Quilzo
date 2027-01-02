@@ -3898,7 +3898,7 @@ td.job-notes { background: var(--surface-container-low); }
 .change-alone .change-fill h3 { font: var(--title-md); }
 /* Where somebody is who came by the keyboard: a line beside the heading. A ring
    round it would make a box to write in of it. */
-.change-alone .change-panel h2:focus { box-shadow: none; outline: none; }
+.change-alone .change-panel h2:focus { box-shadow: none; outline-color: transparent; }
 .change-alone .change-panel h2:focus-visible::before { content: ""; position: absolute; inset-inline-start: 4px; height: 1.5rem; margin-block-start: 2px; border-inline-start: 4px solid var(--primary); border-radius: 4px; }
 .change-alone .change-acts { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 .change-alone .change-acts button { padding-inline: 8px; gap: 4px; font-size: .875rem; }
