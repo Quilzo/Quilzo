@@ -402,9 +402,7 @@ func pathOf(p string, written bool) (string, error) {
 // decode: one leading slash, no query, no repeated or trailing slash, no
 // traversal and no control character.
 func pathKey(p string) (string, error) {
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
+	p = "/" + strings.TrimLeft(p, "/")
 	// A query string in a redirect source cannot be matched reliably — the
 	// order of parameters is not fixed — so it is refused rather than silently
 	// ignored, which would produce a rule that never fires.
@@ -521,9 +519,6 @@ func noControls(s string) error {
 // A relative reference cannot have a colon in its first path segment, which is
 // what makes this decidable — /a:b is a path, a:b is a URI.
 func schemeOf(s string) string {
-	if strings.HasPrefix(s, "/") {
-		return ""
-	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {

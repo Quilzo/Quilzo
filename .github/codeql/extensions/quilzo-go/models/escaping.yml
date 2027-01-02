@@ -22,6 +22,11 @@ extensions:
       # program, never content; the one marker there is (markSections in
       # internal/admin/talk.go) writes a number.
       - ["github.com/quilzo/quilzo/internal/tmpl", "", False, "RenderMarked", "", "", "ReturnValue[0]", "html-injection", "manual"]
+      # RenderTraced is the same walk over the same template with the same
+      # escaping. Beside a value it writes a comment that says where the
+      # value came from: names out of the layout, numbers and dots, never
+      # the value. TestTracedIsEscapedAsRenderIs holds both.
+      - ["github.com/quilzo/quilzo/internal/tmpl", "", False, "RenderTraced", "", "", "ReturnValue[0]", "html-injection", "manual"]
       # A SCIM reply is JSON under application/scim+json, and the admin sends
       # X-Content-Type-Options: nosniff on every response, so no browser
       # reads it as HTML. CodeQL loses the content type at the wrappers the

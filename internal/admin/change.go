@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
+	"html/template"
 	"maps"
 	"net/http"
 	"net/url"
@@ -437,7 +437,11 @@ func changeMeta(st changeState) string {
 	if err != nil {
 		return ""
 	}
-	return `<meta name="quilzo-change" content="` + html.EscapeString(string(b)) + `">`
+	var meta strings.Builder
+	meta.WriteString(`<meta name="quilzo-change" content="`)
+	template.HTMLEscape(&meta, b)
+	meta.WriteString(`">`)
+	return meta.String()
 }
 
 // changeViewCookie remembers whether somebody uses the list. It says nothing
