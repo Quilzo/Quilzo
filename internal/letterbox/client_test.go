@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,33 @@ func TestAWrongClockIsAskedBy(t *testing.T) {
 	}
 	if len(said) != 4 {
 		t.Errorf("four wrong clocks are told in %d ways", len(said))
+	}
+}
+
+// The letterbox takes no time twice. On a quick computer two questions are
+// asked in the same millisecond, and a clock that is put right stands still or
+// goes back for a moment.
+func TestEachQuestionIsSignedForALaterTime(t *testing.T) {
+	p := aPlace(t)
+	now := time.Now()
+	p.client.Now = func() time.Time { return now }
+	last := int64(0)
+	p.client.HTTP = &http.Client{Transport: answering(func(r *http.Request) (*http.Response, error) {
+		at, err := strconv.ParseInt(r.Header.Get("X-Quilzo-Time"), 10, 64)
+		if err != nil || at <= last {
+			t.Errorf("a question is signed for %d after one for %d: %v", at, last, err)
+		}
+		last = at
+		return p.sky.RoundTrip(r)
+	})}
+	for i := range 4 {
+		p.box.Offer.Rev++
+		if _, err := p.client.Call(t.Context(), letterbox.Ask{Offer: p.box.Offer}); err != nil {
+			t.Errorf("question %d: %v", i, err)
+		}
+		if i == 1 {
+			now = now.Add(-3 * time.Second)
+		}
 	}
 }
 

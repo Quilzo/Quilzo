@@ -17,6 +17,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -256,6 +257,28 @@ func TestAChangedLetterDoesNotOpen(t *testing.T) {
 		_, err := Open(k, letters()[0], append(append([]byte{2, 0, 0, 0, 1}, enc...), seal(string(words), filled)...))
 		if (err == nil) != (size == 1020) {
 			t.Errorf("one that says it is %d long: %v", size, err)
+		}
+	}
+}
+
+// A letter of another length was not locked by a page, and tells how long it
+// is. It is not opened, whoever locked it.
+func TestALetterOfAnotherLengthIsNotOpened(t *testing.T) {
+	k, a := testKeys(t), letters()[0]
+	n, pub, err := k.Public()
+	if err != nil {
+		t.Fatal(err)
+	}
+	words, err := a.words()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := binary.BigEndian.AppendUint32([]byte{lockKind}, n)
+	for size, opens := range map[int]bool{1024: true, 65536: true, 0: false, 3: false, 4: false, 1023: false, 1025: false, 1536: false, 3072: false, 65535: false, 131072: false} {
+		enc, seal := sender(t, sum384("one"), sum256(strconv.Itoa(size)), pub, string(boundTo(k.App, n)))
+		_, err := Open(k, a, slices.Concat(head, enc, seal(string(words), make([]byte, size))))
+		if (err == nil) != opens || err != nil && !errors.Is(err, ErrLocked) {
+			t.Errorf("one of %d bytes: %v", size, err)
 		}
 	}
 }

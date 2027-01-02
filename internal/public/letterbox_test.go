@@ -149,6 +149,10 @@ func TestThePagesWriteToTheLetterbox(t *testing.T) {
 		if writes {
 			tags += `<script defer src="` + js.Write.Path + `"></script>` + "\n"
 			allowed += " example.org" + js.Write.Path + " '" + js.LockSum + "'"
+			// The page knows what locks a letter by its sum, and takes no other.
+			if m := reData.FindStringSubmatch(page); m == nil || !strings.Contains(m[1], `"lock":"`+js.LockSum+`"`) {
+				t.Errorf("%s does not know the lock it may run", name)
+			}
 		}
 		if want := slices.Contains([]string{"contact/index.html", "book/index.html", "booking/index.html"}, name); writes != want {
 			t.Errorf("somebody writes on %s: %v", name, writes)

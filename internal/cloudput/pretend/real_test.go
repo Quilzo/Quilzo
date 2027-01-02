@@ -364,6 +364,13 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.pc("opening it", line{"shut": false}, nil)
 	a.page("a letter again", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(300), "key": 1, "stamp": a.stamp}, junk(1024))
 
+	renewed := *offer
+	renewed.Rev, renewed.Key = offer.Rev+1, 2
+	a.pc("the lock is changed", line{"offer": &renewed}, nil)
+	a.page("a letter with the key before", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(302), "key": 1, "stamp": a.stamp}, junk(1024))
+	a.page("a booking with the key before", "/1/book", "10.0.0.9", line{"service": "cut", "start": day + 13*3600, "id": id(303), "code": hash, "key": 1, "stamp": a.stamp}, junk(1024))
+	a.page("a letter with the new one", "/1/put", "10.0.0.9", line{"name": "contact", "ver": "5f0c1b2a3d4e5f60", "id": id(302), "key": 2, "stamp": a.stamp}, junk(1024))
+
 	another, err := letterbox.NewKeys(a.k.App)
 	if err != nil {
 		a.t.Fatal(err)

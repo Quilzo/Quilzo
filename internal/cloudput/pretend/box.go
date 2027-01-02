@@ -423,7 +423,7 @@ func (b *Box) put(a asked, sealed []byte) said {
 	}
 	f, ok := b.Offer.Forms[a.Name]
 	switch {
-	case !ok || !slices.Contains(f.Ver, a.Ver):
+	case !ok || !slices.Contains(f.Ver, a.Ver) || key < b.Offer.Key:
 		return no(404, "gone")
 	case b.shut() || b.Hours != nil && slices.Contains(b.Hours.Closed, a.Name):
 		return no(503, "closed")
@@ -467,7 +467,7 @@ func (b *Box) book(a asked, sealed []byte) said {
 	now := b.sky.now()
 	sv, ok := b.Offer.Services[a.Service]
 	switch {
-	case !ok || b.Hours == nil:
+	case !ok || b.Hours == nil || key < b.Offer.Key:
 		return no(404, "gone")
 	case b.shut():
 		return no(503, "closed")

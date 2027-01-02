@@ -150,6 +150,9 @@ type Offer struct {
 	Codes    []string                `json:"codes"`
 	// Views is how many visits are counted in a day.
 	Views int `json:"views"`
+	// Key is the oldest key that is still locked with. A page with one before
+	// it, that somebody left open, is told to be opened anew.
+	Key uint32 `json:"key,omitempty"`
 	// Home says at which address of the letterbox each address of the pages may
 	// ask. An address has its own, and what people leave at one is not for the
 	// other.

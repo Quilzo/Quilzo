@@ -258,6 +258,9 @@ func offerNow(root string, k *pagesKept, now time.Time) (o *letterbox.Offer, ane
 func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error) {
 	o := &letterbox.Offer{Forms: map[string]letterbox.FormOffer{testedForm: {Ver: []string{"0"}, Max: 1024}},
 		Services: map[string]letterbox.ServiceOffer{}, Views: countedADay}
+	if k.Box != nil {
+		o.Key = k.Box.Safe
+	}
 	live := k.live()
 	for _, s := range []*pagesSet{live, k.Going} {
 		if s == nil {
@@ -281,6 +284,9 @@ func offerOf(root string, k *pagesKept, now time.Time) (*letterbox.Offer, error)
 		if s.Box == nil {
 			continue
 		}
+		// The pages that people see are never shut out: those with the new key
+		// have to be there first.
+		o.Key = min(o.Key, s.Box.Key)
 		for _, v := range s.Box.Services {
 			if _, ok := o.Services[v.Name]; !ok {
 				o.Services[v.Name] = letterbox.ServiceOffer{Title: v.Title, Minutes: v.Minutes, Buffer: v.Buffer}

@@ -522,7 +522,9 @@ export class Letterbox extends DurableObject {
       if (this.rows("SELECT n FROM slip WHERE id = ?", id).length) return { ok: true, again: true };
       if (stale) return { no: stale };
       const { offer, hours } = this.s, form = named(offer.forms, name);
-      if (!form?.ver.includes(ver)) return { no: "gone" };
+      // A page that is older than the oldest key has to be opened anew: what it
+      // locks opens nowhere any more, or for somebody else as well.
+      if (!form?.ver.includes(ver) || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now) || hours?.closed.includes(name)) return { no: "closed" };
       if (sealed.length > form.max + OVER) return { no: "size" };
       const pot = potOf(name), over = this.over(pot, at.day, at.place);
@@ -569,7 +571,7 @@ export class Letterbox extends DurableObject {
       }
       if (stale) return { no: stale };
       const { offer, hours } = this.s, service = named(offer.services, name);
-      if (!service || !hours) return { no: "gone" };
+      if (!service || !hours || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now)) return { no: "closed" };
       if (hours.paused) return { no: "paused" };
       this.each("loose", now);
