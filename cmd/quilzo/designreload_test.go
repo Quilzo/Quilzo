@@ -26,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/provenance"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -735,8 +736,70 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
+// Who asks while a publish is being taken gets the new site whole. The pages
+// were read from the ref as it was by then and the name from the build before,
+// so a web app somebody had just gone back to stood there, for as long as the
+// build took, under the name of the other one. Where only a setting changed
+// nobody waits.
+func TestNobodySeesTheNewWordsUnderTheOldName(t *testing.T) {
+	root, tpl := fontSite(t)
+	rl := servedSite(t, root, tpl)
+	build, begun, goOn := rl.build, make(chan struct{}, 4), make(chan struct{})
+	rl.build = func(d *Design, prev *public.Site) (*public.Site, error) {
+		begun <- struct{}{}
+		<-goOn
+		return build(d, prev)
+	}
+	named := func(name string) {
+		t.Helper()
+		c, err := loadConfig(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Set("site.name", name, "", "a test"); err != nil {
+			t.Fatal(err)
+		}
+		if err := saveConfig(root, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := func() <-chan string {
+		got := make(chan string, 1)
+		go func() { got <- served(rl, "/").Body.String() }()
+		return got
+	}
+	named("Number 3")
+	editDraft(t, root, "index", "Newer words.")
+	commitLive(t, root)
+	first := ask()
+	<-begun
+	second := ask()
+	select {
+	case page := <-second:
+		t.Errorf("who came meanwhile did not wait, and read %.300s", page)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(goOn)
+	for _, got := range []<-chan string{first, second} {
+		if page := <-got; !strings.Contains(page, "Newer words.") || !strings.Contains(page, "Number 3") {
+			t.Errorf("the words and the name are not of one version: %.400s", page)
+		}
+	}
+	goOn = make(chan struct{})
+	named("Number 9")
+	first = ask()
+	<-begun
+	if page := <-ask(); !strings.Contains(page, "Number 3") {
+		t.Errorf("only the name changed, and somebody waited for it: %.300s", page)
+	}
+	close(goOn)
+	if page := <-first; !strings.Contains(page, "Number 9") {
+		t.Errorf("the new name is not there: %.300s", page)
+	}
+}
+
 // Requests served while the site is being built again get a whole site, the
-// one before or the one after, and never wait on the build.
+// one before or the one after.
 func TestRequestsDuringAReloadGetAWholeSite(t *testing.T) {
 	root, tpl := fontSite(t)
 	rl := servedSite(t, root, tpl)
