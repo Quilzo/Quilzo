@@ -6,15 +6,18 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // What one person's web app sells, for their card (internal/admin/deskgoods.go).
@@ -84,7 +87,15 @@ func openShop(root string, caller *Caller) (admin.ShopKept, error) {
 		return now, err
 	}
 	l := goods.List()
-	if had, ok := set.Get(cmp.Or(now.Listing, goods.Listing)); ok {
+	from := now.Listing
+	if from == "" {
+		// A list with prices that is here already is what is sold: a second
+		// one beside it would be another truth.
+		if _, could, err := shelves(root); err == nil && len(could) == 1 {
+			from = could[0].Name
+		}
+	}
+	if had, ok := set.Get(cmp.Or(from, goods.Listing)); ok {
 		l = *had
 		l.Fields = append(slices.Clone(l.Fields), shownMissing(l)...)
 		if len(had.Fields) == 0 {
@@ -129,6 +140,61 @@ func openShop(root string, caller *Caller) (admin.ShopKept, error) {
 		}
 	}
 	return shopKept(root)
+}
+
+// asGoods is a record somebody else than the card writes of a thing for sale,
+// as the card would have written it: an assistant that is asked for another
+// price says the price and no more, and the rest stays. A price may be in
+// words, such as £4.50. A new thing gets its address, comes after the others
+// and can be had unless it is said otherwise. Records of anything else are
+// given back as they came.
+func asGoods(root string, tx *store.Store, tree, coll, id string, fields map[string]any) (map[string]any, error) {
+	now, err := shopKept(root)
+	if err != nil || now.Collection == "" || now.Collection != coll {
+		return fields, err
+	}
+	idx, err := collection.Build(tx, tree, coll, nil)
+	if err != nil {
+		return nil, err
+	}
+	out, fresh, taken, last := map[string]any{}, true, map[string]bool{}, 0.0
+	for _, rec := range idx.Records {
+		p := goods.Of(rec)
+		if last = max(last, p.Place); rec.ID != id {
+			taken[p.Slug] = true
+			continue
+		}
+		fresh = false
+		maps.Copy(out, rec.Fields)
+	}
+	address := out["slug"]
+	for k, v := range fields {
+		if out[k] = v; v == nil {
+			delete(out, k)
+		}
+	}
+	if address != nil {
+		// Somebody may have kept it.
+		out["slug"] = address
+	}
+	said, words := fields[schema.PriceField].(string)
+	money, _ := fields[schema.CurrencyField].(string)
+	if words {
+		delete(out, schema.PriceField)
+	}
+	p := goods.Of(collection.Record{ID: id, Fields: out})
+	if words {
+		if err := p.SetPrice(strings.Join(strings.Fields(said), " "), cmp.Or(strings.ToUpper(money), now.Home)); err != nil {
+			return nil, err
+		}
+	}
+	if fresh {
+		p.Stock, p.Place = cmp.Or(p.Stock, goods.InStock), last+1
+	}
+	if p.Slug == "" || taken[p.Slug] {
+		p.Slug = goods.Address(p.Name, func(s string) bool { return taken[s] })
+	}
+	return p.Record().Fields, nil
 }
 
 // sayGoods keeps who makes what is sold, which is asked once for all of it.

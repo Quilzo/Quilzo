@@ -176,6 +176,9 @@ func WithoutNothing(pages map[string]any, listed, soon string) (map[string]any, 
 				hero = maps.Clone(hero)
 				hero["lead"] = soon
 				page["hero"] = hero
+				if page["description"] == Lead {
+					page["description"] = soon
+				}
 			}
 		}
 		if !less {
@@ -565,6 +568,14 @@ func Money(all []Product) string {
 		}
 	}
 	return out
+}
+
+// InItsMoney has a price that was written without any money be one, now that
+// somebody said which it is.
+func (p *Product) InItsMoney(money string) {
+	if was := *p; p.Words != "" && p.SetPrice(p.Words, money) != nil {
+		*p = was
+	}
 }
 
 // InMoney has the prices in one currency say the same figures in another.

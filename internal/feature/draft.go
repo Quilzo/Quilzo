@@ -49,6 +49,7 @@ type draftedJSON struct {
 	Jobs        []Job                 `json:"jobs"`
 	AppData     []AppDraft            `json:"app_data"`
 	Accounts    string                `json:"accounts"`
+	Sells       []Thing               `json:"sells"`
 }
 
 // DraftPrompt is the system prompt for drafting a package: the format, its
@@ -67,7 +68,7 @@ Keys you may use, all optional except name, title and purpose:
 - pages: [{name, body: {title, members_only, sections: [...]}}]. Page names are lower-case words joined by hyphens. A section is an object with one key, its kind. To show a listing: {"listing": {"name": "LISTING"}}. To write prose: {"prose": {"title": "...", "paragraphs": ["...", "..."]}}.
 - menus: [{name, label, items: [{id, label, kind: "page", target: PAGE, order}]}]: entries pointing at pages of this site.
 - chatbots: [{name, title}].
-` + AppDataPrompt + JobsPrompt + `
+` + ShopPrompt + AppDataPrompt + JobsPrompt + `
 Never add agents, webhooks, hosts, URLs to other servers, secrets or access rules. Prefer members_only true for pages that list records about people. Keep it small: only what the request needs.
 `)
 	if len(sectionKinds) > 0 {
@@ -133,7 +134,7 @@ func readDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 	}
 	allowed := map[string]bool{"name": true, "title": true, "purpose": true, "types": true, "collections": true,
 		"listings": true, "forms": true, "pages": true, "menus": true, "chatbots": true, "format": true, "version": true,
-		"jobs": true, "app_data": true, "accounts": true, "site": withSite}
+		"jobs": true, "app_data": true, "accounts": true, "sells": true, "site": withSite}
 	var dropped []string
 	for k := range keys {
 		if !allowed[k] {
@@ -191,6 +192,7 @@ func readDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 		}
 		p.Pages = append(p.Pages, pg)
 	}
+	p.drafted(d.Sells)
 	return p, d, notes, nil
 }
 

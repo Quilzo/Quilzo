@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -15,6 +16,8 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/cloudput"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
+	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -23,13 +26,11 @@ import (
 // and what is in its store.
 func earlyShop(t *testing.T) (r *oneDeskRun, dir string, s *store.Store) {
 	t.Helper()
+	humanOut(t)
 	dir = t.TempDir()
 	r = insideStudio(t, dir)
 	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Hill Bakery"}})
-	form := url.Values{"row-at": {"0", "1", "2"}, "row-name": {"Plum cake", "", ""}, "row-price": {"4.50", "", ""}}
-	if code, _, page := r.press("/found/do", form); code != http.StatusOK {
-		t.Fatalf("the card: %d %.300s", code, wordsIn(page))
-	}
+	(&sellingDesk{oneDeskRun: r}).puts("name", "Plum cake", "price", "£4.50")
 	s, err := store.Open(filepath.Join(dir, ".quilzo"))
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +38,10 @@ func earlyShop(t *testing.T) (r *oneDeskRun, dir string, s *store.Store) {
 	return r, dir, s
 }
 
-// saysAll is every page of a version, as words.
+// menuHours is a question on the pages of earlyShop that nobody answered.
+const menuHours = "[[when this menu is served]]"
+
+// saysAll is every page of a version and all that is sold, as words.
 func saysAll(t *testing.T, s *store.Store, commit string) string {
 	t.Helper()
 	pages, err := site.PagesAt(s, commit)
@@ -48,12 +52,24 @@ func saysAll(t *testing.T, s *store.Store, commit string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	c, err := s.GetCommit(cmp.Or(s.GetRef(commit), commit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, _, err := collection.List(s, c.Tree, goods.Collection, collection.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sold, err := json.Marshal(goods.In(recs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + string(sold)
 }
 
 // Whoever puts an unfinished web app before visitors, and however, loses none
-// of it: the pages they work on keep every question and the whole price table,
-// and visitors see neither a bracket nor an empty line.
+// of it: the pages they work on keep every question and what is sold, and
+// visitors see neither a bracket nor an empty line.
 func TestPuttingItOnlineEarlyLosesNothing(t *testing.T) {
 	ways := map[string]func(t *testing.T, r *oneDeskRun, root, templates string, s *store.Store){
 		"the button": func(t *testing.T, r *oneDeskRun, _, _ string, _ *store.Store) {
@@ -80,7 +96,7 @@ func TestPuttingItOnlineEarlyLosesNothing(t *testing.T) {
 			root := filepath.Join(dir, ".quilzo")
 			draft := s.GetRef(site.RefDraft)
 			before := saysAll(t, s, draft)
-			if !strings.Contains(before, "[[the price of the second dish or drink]]") || !strings.Contains(before, "Plum cake") {
+			if !strings.Contains(before, menuHours) || !strings.Contains(before, "Plum cake") {
 				t.Fatalf("it does not begin as it should: %.300s", before)
 			}
 			way(t, r, root, filepath.Join(dir, "templates"), s)
@@ -159,7 +175,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
 		t.Errorf("by itself: %+v", run)
 	}
-	if got := s.GetRef(site.RefDraft); got != second || !strings.Contains(saysAll(t, s, got), "[[the price of the second dish or drink]]") {
+	if got := s.GetRef(site.RefDraft); got != second || !strings.Contains(saysAll(t, s, got), menuHours) {
 		t.Error("going online by itself took something out of their own pages")
 	}
 
@@ -192,8 +208,9 @@ func TestAChangeIsSeenOnThisComputerAtOnce(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(menu, "Plum cake") || strings.Contains(menu, "[[") || s.GetRef(site.RefLive) != "" {
 		t.Errorf("before anything was put online: %d %.400s", code, wordsIn(menu))
 	}
-	r.press("/found/do", url.Values{"row-at": {"0"}, "row-name": {"Plum cake"}, "row-price": {"5"}, "phone": {"+44 113 496 0000"}})
-	if _, _, menu = visitor.get("/menu"); !strings.Contains(menu, ">5<") {
+	(&sellingDesk{oneDeskRun: r}).sets("Plum cake", "price", "£5")
+	r.press("/found/do", url.Values{"phone": {"+44 113 496 0000"}})
+	if _, _, menu = visitor.get("/menu"); !strings.Contains(menu, ">£5.00<") && !strings.Contains(menu, ">£5<") {
 		t.Errorf("a price was changed, and it says %.400s", wordsIn(menu))
 	}
 	if _, _, page := visitor.get("/contact"); !strings.Contains(page, "+44 113 496 0000") {

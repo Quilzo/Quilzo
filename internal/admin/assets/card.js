@@ -218,7 +218,7 @@
   }
   // keptGood has a line say what is kept of it now.
   function keptGood(g) {
-    var mark = form.querySelector('[name="g"][value="' + CSS.escape(g.key) + '"]'), row = mark && mark.closest("[data-line]");
+    var mark = form.querySelector(g.key ? '[name="g"][value="' + CSS.escape(g.key) + '"]' : '[data-id="' + CSS.escape(g.id) + '"]'), row = mark && mark.closest("[data-line]");
     if (!row) return;
     row.dataset.id = g.id;
     var box = price(row);

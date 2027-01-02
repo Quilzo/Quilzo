@@ -10,8 +10,8 @@ Words in **bold** are words you will see on the screen.
 - [Sort my downloads](#sort-my-downloads)
 - [Make a web app](#make-a-web-app)
 - [Your card](#your-card)
+- [What you sell](#what-you-sell)
 - [Change it](#change-it)
-- [Say it in a sentence](#say-it-in-a-sentence)
 - [Pictures](#pictures)
 - [Earlier versions](#earlier-versions)
 - [Connect Cloudflare](#connect-cloudflare)
@@ -117,7 +117,7 @@ when it has been told to. Quilzo looks for it, and tells you when it is on.
 Press **Make a web app**. A second window opens, called **Your web app**. The first time, it
 asks **What would you like to make?**
 
-- **Choose what it is like.** The pictures are finished pages: a business, a café or
+- **Choose what it is like.** The pictures are finished pages: a business, a shop, a café or
   restaurant, your own work, a club or charity, an event, and a product or app. Under each are
   some it is right for, such as a hairdresser, a bakery or a choir. Write its name, which you
   see on the picture at once, and press **Make it**. After a moment you see your own page.
@@ -144,7 +144,7 @@ has the word on it.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
 Quilzo does not make them up. Most of them stand on [your card](#your-card), which is the next
-thing you see. What you leave empty, visitors do not see, and it stays there for you to go on
+thing you see after you made a shop or a café. What you leave empty, visitors do not see, and it stays there for you to go on
 with, also when your web app is online already.
 
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
@@ -162,9 +162,10 @@ foot of each page, the page on privacy, and what search engines are told. The pa
 card shows it while you write.
 
 - It asks only for what your web app shows. One for your paintings has no opening hours.
-- **What you sell** is one line for each thing. Press Enter for the next. **Paste a list** takes
-  one over from a table, a letter or a message. Pull a line by its dots to another place, or use
-  the arrows. The small picture at the start of a line is for a photo beside it.
+- **What you sell** is one line for each thing, with its photo and its price.
+  [What you sell](#what-you-sell) says more.
+- **What it costs** is for work that you do, such as a haircut from 25. It is words on a page.
+  **Paste a list** takes one over from a table, a letter or a message.
 - **When you are open** understands *8 to 5*, *9 to 12 and 2 to 6* and *closed*. **Add days** is
   for the days that are different this year, such as a holiday.
 - **This can wait** has what nobody has to know on the first day, and says why somebody asks.
@@ -172,6 +173,39 @@ card shows it while you write.
 
 Two things are for the law in many countries: who runs it, and a way to reach you. You are
 asked for them when you put it online, if they are missing.
+
+## What you sell
+
+**A shop** is one of the pictures under **What would you like to make?**, and a café or restaurant
+has a menu that works the same way. Any other web app can begin to sell: press **Add what I
+sell** on your card.
+
+1. Choose your country. Then your prices are in its money.
+2. Write what it is, press Enter, write its price, press Enter. That is one thing in your shop.
+3. Press the small picture at the start of the line and choose a photo, or drop one on it.
+
+Each thing gets a page of its own, with its photo, its price and one button. The page of your
+shop shows them all, and your first page the first three. Change a price on the card, and it is
+another price everywhere.
+
+- **More about it** has the rest, and all of it can stay empty: a few words, whether people can
+  have it now, its barcode or your own number, and whether it is used.
+- **Do you make these yourself?** is asked once for everything. Say *yes*, and shopping searches
+  show the name of your shop as the maker. Say *no*, and nothing is claimed.
+- **A price such as “from 80”** is shown as you wrote it. Nobody can buy it with a card, and it is
+  not in shopping searches, because those want one price.
+- **A small photo** is said beside its line. Searches want 500 by 500 dots or more.
+- **Another name** keeps the address of the page once it was online, so that old links open it.
+- **The three examples** in a new shop are for you to see where things go. Nobody else sees them,
+  and an empty shop says *Coming soon*.
+- **A list from an earlier version**, which was words on a page, stays as it is until you press
+  **Give each its own page**. Nothing of it is lost, and **Undo** takes it back.
+
+When you go online, two lists go with it for free: one for Google, Microsoft, Meta and
+Pinterest, and for a shop that sells to the United States, Canada or Mexico one for ChatGPT. They
+have each thing with a photo and one price. Work, such as a haircut, is never in them. They are
+at the address of your web app with `/products.xml` or `/products.jsonl` behind it, and that
+address is what Google Merchant Center and the others ask for.
 
 ## Change it
 
@@ -200,25 +234,6 @@ moves, the corners, the small drawings, and a colour that you mix yourself.
 
 What you change is there to look at on this computer at once: press **Look at it in the
 browser**. Other people see it after you [put it online](#put-it-online).
-
-## Say it in a sentence
-
-Write what should be different in the box of **Ask for changes**, in the box above a page, or in
-Quilzo's first window. These need no assistant and no internet:
-
-- *the plum cake costs 5*, *add a cake: carrot cake 3.50*, *take away the plum cake*
-- *we are closed on Monday*, *open on Saturday from 9 to 1*, *closed from 24 to 26 December*
-- *our telephone is +44 113 496 0000*, *our address is 4 Market Square, Leeds*
-- *write Easter instead of Christmas*, *make it green*, *a new page about us*
-- *undo that*, *how do I change the picture?*
-
-Quilzo shows how it is and how it would be, and changes it after you press **Yes**. What it did
-not find exactly once it does not change: it shows you the two or three places to press. It
-understands short sentences in English, also with a slip of the pen. *Put it online* only
-opens that page: nothing goes online by a sentence.
-
-For more, such as *make the opening shorter*, you need [an assistant](#connect-a-model). Read
-what it wrote before you put it online. A model can be wrong about a price, a time or a name.
 
 ## Pictures
 
@@ -416,8 +431,13 @@ keeps the last of it for messages and bookings. The day begins again at midnight
 
 ## Payments
 
-You can sell what has a price in your lists. Stripe, a payment company, takes the cards and pays
-you. Make an account there and put its key in under **Payments**. Quilzo never sees a card and
+What stands on [your card](#what-you-sell) with a price can be bought. Until you take payments, the
+button on its page says **Ask about it** and leads to your contact page, or to your telephone
+number or email address.
+
+**Payments** tells you the next thing to do: write what you sell, put it online, and then let
+people pay with a card. Stripe, a payment company, takes the cards and pays you. Make an account
+there and put its key in. Then each thing has a **Buy** button. Quilzo never sees a card and
 keeps no order. The orders are at Stripe, and **Show the latest orders** reads them from there.
 
 Deposits for bookings do not work online yet.

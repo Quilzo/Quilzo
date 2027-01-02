@@ -144,14 +144,24 @@ func (s *Server) listNames(tree string) []string {
 	return names
 }
 
-// hasLists is whether there is a list, and true where that cannot be told:
-// the screen says what is wrong then.
+// hasLists is whether there is a list besides what one person sells, which
+// stands on their card, and true where that cannot be told: the screen says
+// what is wrong then.
 func (s *Server) hasLists() bool {
 	if s.Data == nil {
 		return true
 	}
 	tree, err := s.Data.Tree(s.Store)
-	return err != nil || len(s.listNames(tree)) > 0
+	if err != nil {
+		return true
+	}
+	names := s.listNames(tree)
+	if s.Desk != nil && s.Shop != nil && s.Shop.Look != nil {
+		if sold, err := s.Shop.Look(); err == nil && sold.Whole {
+			names = slices.DeleteFunc(names, func(n string) bool { return n == sold.Collection })
+		}
+	}
+	return len(names) > 0
 }
 
 // recordsScreen is the Records screen, for the collection and record the
@@ -223,6 +233,10 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			s.allows(p, auth.ActEditDraft, auth.DataResource(selected)),
 		"CanSheet":  selected != "" && s.Data.Sheet != nil,
 		"MaxUpload": MaxRecordUpload >> 20,
+	}
+	if s.Desk != nil && s.Shop != nil && s.Shop.Look != nil {
+		sold, err := s.Shop.Look()
+		data["OnCard"] = err == nil && selected != "" && sold.Collection == selected
 	}
 	// The fields rows can be matched by, the page link first and chosen
 	// unless asked otherwise.

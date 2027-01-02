@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/brand"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/medialib"
@@ -288,5 +290,34 @@ func TestALicenceIsRecordedByItsAddress(t *testing.T) {
 	}
 	if f.Rights.Licence != "CC0-1.0" || f.Rights.Holder != "Kenney" {
 		t.Errorf("recorded %+v", f.Rights)
+	}
+}
+
+// A shop of any size is looked at whole. A question with no limit is answered
+// with the first fifty, and a picture that may not be shown any more stood on
+// the sixtieth thing of a shop that had passed.
+func TestEveryRecordOfALargeShopIsLookedAt(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, next := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	if _, err := site.SaveDraft(s, map[string]any{"index": map[string]any{"title": "Home"}}, "pages", "test"); err != nil {
+		t.Fatal(err)
+	}
+	var recs []collection.Record
+	for i := range 120 {
+		recs = append(recs, collection.Record{Fields: map[string]any{"name": fmt.Sprintf("Pen %d", i), "image": "/media/" + old}})
+	}
+	putTestRecords(t, s, "products", recs)
+	content, err := contentAt(s, site.RefDraft)
+	if err != nil || len(content) != 121 {
+		t.Errorf("%d pages and things have their pictures looked at, want 121 (%v)", len(content), err)
+	}
+	if _, n, err := brandFindings(s, &brand.Rules{}, site.RefDraft); err != nil || n != 121 {
+		t.Errorf("%d pages and things are read for claims, want 121 (%v)", n, err)
+	}
+	if n, _, err := site.ReplaceAsset(s, old, next, "test"); err != nil || n != 120 {
+		t.Errorf("a new picture is put in %d of 120 places (%v)", n, err)
 	}
 }

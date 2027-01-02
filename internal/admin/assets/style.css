@@ -4315,6 +4315,7 @@ form.inline[role="search"] > .pair input { width: 100%; }
 [data-goods] .shopcard-lines li { grid-template-columns: 24px 56px minmax(0, 1fr) 7.5rem 40px; gap: .125rem .5rem; }
 [data-goods] .shopcard-photo { width: 56px; height: 56px; }
 [data-goods] .shopcard-lines .iconbutton[data-drop] { width: 40px; min-width: 40px; padding: 0; }
+.shopcard-lines li[id] { scroll-margin-top: 1rem; }
 .shopcard-note, .shopcard-more { grid-column: 3 / -1; margin: 0; }
 .shopcard-note { color: var(--on-surface-variant); font: var(--body-sm); }
 .shopcard-note:empty, .shopcard-lines li:has([data-name]:placeholder-shown) .shopcard-more { display: none; }

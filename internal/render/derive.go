@@ -332,6 +332,7 @@ func hasText(m map[string]any, key string) bool {
 func (s Sources) WithRecord(ctx map[string]any, row map[string]any) {
 	rec := decorate(row, 0, s.asks())
 	if m, ok := rec.(map[string]any); ok {
+		listing.Stock(m)
 		s.deriveBuy(m)
 		// Somebody who reads of a thing has one way on, and no more than one.
 		if _, said := m["ask_href"]; !said && s.Next != nil && !hasText(m, "buy_href") && hasText(m, listing.PriceDisplay) {

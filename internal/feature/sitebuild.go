@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/privacy"
@@ -119,8 +120,9 @@ type SiteKind struct {
 	// pages are its pages before the ones every site has, with the services
 	// the description names (asked.go).
 	pages func(name string, services []string) []sitePage
-	// sells is whether it has a shop in it (shop.go).
-	sells bool
+	// sells is whether it has a shop in it, and byPiece whether one person's
+	// has what stands on its menu as things for sale (shop.go).
+	sells, byPiece bool
 	// data is what the people who sign in keep in it, for an app. An app has
 	// its own pages and the privacy page, and nothing a visitor to a website
 	// would look for: no contact page, no question box.
@@ -324,7 +326,7 @@ var siteKinds = []SiteKind{
 		},
 	},
 	{
-		Name: "restaurant", Title: "A café, restaurant or bar",
+		Name: "restaurant", Title: "A café, restaurant or bar", byPiece: true,
 		Summary: "The food, when you are open, where to find you and how to get in touch.",
 		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
 		Names: []string{"Bakery", "Café", "Pub", "Food van", "Pizzeria", "Takeaway"},
@@ -748,7 +750,9 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 		Sells(p)
 	}
 	if b.PagesOnly {
-		soldByPiece(p)
+		if kind.byPiece {
+			soldByPiece(p)
+		}
 		pagesOnly(p, b.Writes)
 	}
 	finishSite(p, b)
@@ -1003,7 +1007,7 @@ func SitePrompt(kinds []section.Kind) string {
 	b.WriteString(`You write websites for Quilzo, a content platform. You are given a brief and a starting site, as one JSON package. Answer with the whole package rewritten for the brief, as one JSON object and nothing else.
 
 Rules:
-- Keep these keys and add no others but app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
+- Keep these keys and add no others but sells, app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
 - site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. Its look is decided already: leave style, colour, tokens and the rest as they are.
@@ -1015,6 +1019,7 @@ Rules:
 - menus: main lists the pages a visitor needs, in order; foot is written for you. Every entry is {id, label, kind: "page", target: PAGE, order}.
 - chatbots: when the starting site has one, called help, keep it; you may reword its title, greeting and suggestions.
 - A starting site with app_data and no contact page is an app. Make what the brief describes: its app_data, and index as the app itself, showing it. Add no contact page, form, chatbot or page about it unless the brief asks.
+` + ShopPrompt + `  A starting site with a page that shows a listing called ` + goods.Listing + ` is a shop: keep that page, and write what the brief says is sold as sells.
 ` + AppDataPrompt + `  Give a site app_data when the brief is for something people use: sign in, add to, keep track of, share. Then the page that shows it is what the site is for: put it in the menu, and link to it from the home page.
 ` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
 - The opening line is 2 to 7 words that nobody else in the trade could use. One action, said as what happens ("Book a table"), the same at the end. Never: seamless, elevate, unlock, solutions, passionate, "Learn more", "Get started".
@@ -1042,7 +1047,18 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 		*Package
 		Made    *Made      `json:"made,omitempty"`
 		AppData []AppDraft `json:"app_data,omitempty"`
+		// What a shop is made of is made here as well (shop.go).
+		Types       []struct{} `json:"types,omitempty"`
+		Collections []struct{} `json:"collections,omitempty"`
+		Listings    []struct{} `json:"listings,omitempty"`
+		Shop        string     `json:"shop,omitempty"`
+		Pages       []Page     `json:"pages,omitempty"`
 	}{Package: start}
+	for _, pg := range start.Pages {
+		if _, each := pg.Body["detail"]; !each {
+			shown.Pages = append(shown.Pages, pg)
+		}
+	}
 	for i := range start.AppData {
 		shown.AppData = append(shown.AppData, asDrafted(&start.AppData[i]))
 	}
@@ -1122,6 +1138,10 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	// The package itself.
 	p.Format, p.Version = Format, "1.0.0"
 	p.Types, p.Collections, p.Listings, p.Agents, p.Webhooks, p.Roles = nil, nil, nil, nil, nil, nil
+	if p.Shop = ""; start.Shop != "" || len(p.Things) > 0 {
+		Sells(p)
+		p.showsAll()
+	}
 	from := section.Heard{Said: []string{b.Description, b.Name}, Site: map[string]any{}}
 	for _, pg := range start.Pages {
 		from.Site[pg.Name] = pg.Body
@@ -1505,5 +1525,9 @@ func (p *Package) LeaveOutUnsaid(h section.Heard) (notes []string) {
 			notes = append(notes, fmt.Sprintf("page %s: left out what it quoted people as saying, %d in all, because nobody gave the words. Add real ones when you have them", pg.Name, n))
 		}
 	}
-	return notes
+	said := append(slices.Clone(h.Said), h.Read...)
+	for _, body := range h.Site {
+		section.Texts(body, func(_, text string) { said = append(said, text) })
+	}
+	return append(notes, p.leaveOutUnsaidPrices(said)...)
 }

@@ -71,6 +71,8 @@ func TestEveryPackageIsReachedBySomething(t *testing.T) {
 var notImported = map[string]string{
 	"internal/cloudput/pretend": "a Cloudflare for rehearsals, which the tests of the " +
 		"package above and of the screen use, and which the program must not have",
+	"internal/wish": "what somebody writes in one sentence about their card, understood without a " +
+		"model; it waits for the box it is written in, and no screen or manual speaks of it yet",
 	"internal/selfvuln/gen": "a release tool, run with go run: it writes the Go vulnerability " +
 		"database snapshot and the feature map internal/selfvuln embeds, and a " +
 		"test there fails when the embedded map no longer matches the source",

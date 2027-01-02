@@ -589,6 +589,12 @@ func requestFeature(root string, p *feature.Package, body []byte, caller *Caller
 	if err := featureNeeds(root, caller, p); err != nil {
 		return out, err
 	}
+	if rows == nil {
+		var err error
+		if rows, err = p.InTheShop(homeMoney(root)); err != nil {
+			return out, err
+		}
+	}
 	if rows != nil {
 		if err := p.CheckRows(rows.Collection, rows.Records); err != nil {
 			return out, err

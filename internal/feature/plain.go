@@ -76,7 +76,7 @@ func (p *Package) PlainLines() []string {
 		add(blogLine(p))
 	}
 	if p.Shop != "" {
-		add(shopLine(p))
+		add(sellsPlain(p)...)
 	}
 	for _, r := range p.Records {
 		add(recordsLine(r))

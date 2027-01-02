@@ -98,6 +98,8 @@ type Package struct {
 	Blog string `json:"blog,omitempty"`
 	// Shop names the listing that is what the site sells (see shop.go).
 	Shop string `json:"shop,omitempty"`
+	// Things are what is in the shop to begin with, one record for each.
+	Things []Thing `json:"things,omitempty"`
 	// Records are rows it brings into its collections, by reference (see
 	// records.go).
 	Records []RecordSet `json:"records,omitempty"`

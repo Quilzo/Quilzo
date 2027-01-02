@@ -362,7 +362,9 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Summary: "create or replace one record in a collection",
 		Detail: "The id is assigned by the store and never taken from the " +
 			"fields — an identifier that lives in the data is one somebody can " +
-			"edit. Leave it out to create.",
+			"edit. Leave it out to create. The whole record is written: send every field it is to have. In the " +
+			"collection of what the site sells, a field that is left out stays as it is, and price may be written as " +
+			"people write it, such as £4.50.",
 		Args: map[string]string{
 			"collection": "the collection name",
 			"fields":     "object of field names to values",
@@ -389,6 +391,10 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		var out collection.Record
 		err := s.Together(func(tx *store.Store) error {
 			tree, err := draftTree(tx)
+			if err != nil {
+				return err
+			}
+			fields, err := asGoods(root, tx, tree, name, id, fields)
 			if err != nil {
 				return err
 			}

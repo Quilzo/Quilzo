@@ -498,6 +498,7 @@ func talkFacts(root string) buildchat.Facts {
 		}
 	}
 	if types, err := schema.Load(root); err == nil && types != nil {
+		sold, _ := shopKept(root)
 		for coll, kind := range types.Collections {
 			line := coll + ": records of type " + kind
 			if t, ok := types.Registry.Get(kind); ok {
@@ -506,6 +507,9 @@ func talkFacts(root string) buildchat.Facts {
 					fields = append(fields, x.Name)
 				}
 				line += " (" + strings.Join(fields, ", ") + ")"
+			}
+			if coll == sold.Collection {
+				line += ". This is what the site sells"
 			}
 			f.Records = append(f.Records, line)
 		}

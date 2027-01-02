@@ -36,9 +36,31 @@ func bakeryPages(t *testing.T, srv *Server) {
 	for _, pg := range p.Pages {
 		pages[pg.Name] = pg.Body
 	}
+	menuInWords(pages)
 	if _, err := site.SaveDraft(srv.Store, pages, "make the site", "editor"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// menuInWords has the menu stand on its pages as words, as it did before things
+// for sale had records, and as it does for whoever writes one so by hand.
+func menuInWords(pages map[string]any) {
+	asks := func(s string) string { return "[[" + s + "]]" }
+	part := func(page string, body map[string]any) {
+		m := pages[page].(map[string]any)
+		parts := m["sections"].([]any)
+		parts[0] = body
+	}
+	dishes := [][2]string{{"your best-known dish", "the price of your best-known dish"}, {"a second dish or drink", "the price of the second dish or drink"},
+		{"a third dish", "the price of the third dish"}}
+	about := []string{"what is in your best-known dish", "what is in the second dish or drink", "what is in the third dish"}
+	var rows, cards []any
+	for i, d := range dishes {
+		rows = append(rows, map[string]any{"cells": []any{asks(d[0]), asks(d[1])}})
+		cards = append(cards, map[string]any{"icon": "star", "title": asks(d[0]), "body": asks(about[i])})
+	}
+	part("menu", map[string]any{"table": map[string]any{"title": "Food", "caption": "Dishes and prices", "columns": []any{"Dish", "Price"}, "rows": rows}})
+	part("index", map[string]any{"features": map[string]any{"title": "On the menu", "columns": "3", "items": cards}})
 }
 
 // bakery is one changed by one person, in the window on their own computer.

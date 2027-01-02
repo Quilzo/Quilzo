@@ -20,7 +20,7 @@
       <p class="hint" id="money-help">Then your prices are in its money.</p></div>{{end}}
     <p class="hint">One thing on each line, with its photo and its price. Press Enter for the next one.</p>
     <ol class="shopcard-lines" data-lines>
-      {{range $i, $n := .Goods}}<li data-line{{if $n.ID}} data-id="{{$n.ID}}"{{end}}>{{template "goodsline" dict "Good" $n "Sign" $.Sign "All" $now.Shop.Goods "Each" $.Each "First" (and $.New $now.Money (eq $i 0)) "Open" (and $n.ID (eq $n.ID $.Opened))}}</li>{{end}}
+      {{range $i, $n := .Goods}}<li data-line{{if $n.ID}} id="thing-{{$n.ID}}" data-id="{{$n.ID}}"{{end}}>{{template "goodsline" dict "Good" $n "Sign" $.Sign "All" $now.Shop.Goods "Each" $.Each "First" (and $.New $now.Money (eq $i 0)) "Open" (and $n.ID (eq $n.ID $.Opened))}}</li>{{end}}
     </ol>
     <template data-line-new><li data-line>{{template "goodsline" dict "Good" .NoGood "Sign" .Sign "All" $now.Shop.Goods "Each" .Each "First" false "Open" false}}</li></template>
     <noscript><p class="hint">To take a line away, empty it and press Save.</p></noscript>

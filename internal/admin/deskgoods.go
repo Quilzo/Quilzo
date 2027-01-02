@@ -77,6 +77,17 @@ func goodsShow(pages map[string]any, listed string) (all, each string) {
 	return all, each
 }
 
+// everyRecord is all there is in a collection. A question with no limit is
+// answered with the first fifty, and a card that showed those of a larger shop
+// would say that the rest are gone.
+func everyRecord(from *store.Store, tree, coll string) ([]collection.Record, error) {
+	idx, err := collection.Build(from, tree, coll, nil)
+	if err != nil {
+		return nil, err
+	}
+	return idx.Records, nil
+}
+
 // shopNow is what the web app sells from, and what is in it.
 func (s *Server) shopNow() (ShopKept, []goods.Product, error) {
 	if s.Shop == nil || s.Shop.Look == nil {
@@ -90,7 +101,7 @@ func (s *Server) shopNow() (ShopKept, []goods.Product, error) {
 	if err != nil {
 		return kept, nil, err
 	}
-	recs, _, err := collection.List(s.Store, tree, kept.Collection, collection.Query{})
+	recs, err := everyRecord(s.Store, tree, kept.Collection)
 	return kept, goods.In(recs), err
 }
 
@@ -121,7 +132,7 @@ func (s *Server) goodsAt(commit, coll string) ([]goods.Product, error) {
 	if err != nil {
 		return nil, err
 	}
-	recs, _, err := collection.List(s.Store, c.Tree, coll, collection.Query{})
+	recs, err := everyRecord(s.Store, c.Tree, coll)
 	return goods.In(recs), err
 }
 
@@ -271,10 +282,14 @@ type goodsKept struct {
 func (s *Server) goodsSaid(g *goodsChange, now cardNow) []goodsKept {
 	money := cmp.Or(goods.Money(g.after), now.Money)
 	var out []goodsKept
-	for _, key := range slices.Sorted(maps.Keys(g.ids)) {
-		if i := slices.IndexFunc(g.after, func(p goods.Product) bool { return p.ID == g.ids[key] }); i >= 0 {
-			p := g.after[i]
-			out = append(out, goodsKept{Key: key, ID: p.ID, Price: p.Typed(money), Alt: p.Alt, Note: s.goodsNote(p), Slug: p.Slug})
+	keys := map[string]string{}
+	for key, id := range g.ids {
+		keys[id] = key
+	}
+	for _, p := range g.after {
+		// Those too that changed with another, such as by the country.
+		if _, sent := keys[p.ID]; sent || slices.ContainsFunc(g.put, func(r collection.Record) bool { return r.ID == p.ID }) {
+			out = append(out, goodsKept{Key: keys[p.ID], ID: p.ID, Price: p.Typed(money), Alt: p.Alt, Note: s.goodsNote(p), Slug: p.Slug})
 		}
 	}
 	return out
@@ -310,6 +325,13 @@ func (s *Server) goodsNext(now cardNow, asked *goodsAsked, country string) (*goo
 				money = home
 			}
 			money = cmp.Or(money, home)
+			for i := range all {
+				// A price that came without any money, from a table or an
+				// assistant, waited for this.
+				if all[i].Words != "" {
+					all[i].InItsMoney(money)
+				}
+			}
 		}
 	}
 	at := func(id string) int { return slices.IndexFunc(all, func(p goods.Product) bool { return p.ID == id }) }
@@ -503,7 +525,7 @@ func (s *Server) goodsBack(p principal, coll, from, to, called string) error {
 		if err != nil {
 			return nil, err
 		}
-		recs, _, err := collection.List(s.Store, c.Tree, coll, collection.Query{})
+		recs, err := everyRecord(s.Store, c.Tree, coll)
 		for _, r := range recs {
 			out[r.ID] = r
 		}
