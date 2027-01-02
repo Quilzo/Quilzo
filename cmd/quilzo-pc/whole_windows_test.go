@@ -140,17 +140,32 @@ func onTop(hwnd uintptr) bool {
 	return root == hwnd
 }
 
-func middle(hwnd uintptr) (x, y int32) {
-	var r struct{ left, top, right, bottom int32 }
+type edges struct{ left, top, right, bottom int32 }
+
+func edgesOf(hwnd uintptr) (r edges) {
 	_, _, _ = user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	return r
+}
+
+func middle(hwnd uintptr) (x, y int32) {
+	r := edgesOf(hwnd)
 	return (r.left + r.right) / 2, (r.top + r.bottom) / 2
 }
 
 // click presses the mouse on something. To Windows that is somebody at this
 // window, which a message sent to it is not: it asks for that before it lets
 // a program come to the front.
-func click(hwnd uintptr) {
-	x, y := middle(hwnd)
+func click(hwnd uintptr) { clickAt(middle(hwnd)) }
+
+// raise presses the top edge of a window, where its name is: that brings it to
+// the front and does nothing in it. Which window Windows puts there when
+// another closes depends on what else is open.
+func raise(hwnd uintptr) {
+	r := edgesOf(hwnd)
+	clickAt((r.left+r.right)/2, r.top+16)
+}
+
+func clickAt(x, y int32) {
 	_, _, _ = user32.NewProc("SetCursorPos").Call(uintptr(x), uintptr(y))
 	for _, what := range []uintptr{2, 4} { // down, up
 		time.Sleep(50 * time.Millisecond)
@@ -766,6 +781,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 		}
 	}
 	t.until("only the talk is open", 15*time.Second, func() bool { return len(windowsOf(w.pid)) == 1 })
+	raise(w.hwnd)
 	t.reads(w, "Open my web app") // it offered to make one while it was behind
 	t.press(w, "Open my web app")
 	web = t.other(w, 10*time.Second)

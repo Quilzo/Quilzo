@@ -17,10 +17,10 @@
 <input id="ln-title-{{.Name}}" name="title" value="{{.Title}}" maxlength="{{$.MaxTitle}}" required>
 <label for="ln-to-{{.Name}}">The page it opens {{template "req"}}</label>
 <select id="ln-to-{{.Name}}" name="to" required>{{template "code-pages" index $.Opens .Name}}</select>
-<div class="auto-controls"><button type="submit" name="do" value="change">Save</button></div></form>
+<div class="auto-controls"><button type="submit" name="do" value="change">Save<span class="visually-hidden">: {{.Title}}</span></button></div></form>
 <form method="post" action="/links/do"><input type="hidden" name="name" value="{{.Name}}">
 <p class="hint">Removed, whatever it is printed on leads nowhere.</p>
-<button type="submit" name="do" value="remove" class="btn-danger">Remove this code</button></form></details></div>
+<button type="submit" name="do" value="remove" class="btn-danger">Remove this code<span class="visually-hidden">: {{.Title}}</span></button></form></details></div>
 </li>{{end}}</ul>
 {{if not .Now.Missing}}<p class="hint">A code holds your own address and nothing else, so it works for as long as your web app has that address. Print it at least 2 cm wide, dark on light, and try it with your own telephone first.</p>{{end}}{{end}}
 <section aria-labelledby="links-new" class="card"><h2 id="links-new">Make one</h2>

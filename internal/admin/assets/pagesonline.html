@@ -51,15 +51,16 @@
 </div>
 
 {{else if .Several}}
-<form method="post" action="/online/do" class="card">
+<div class="card">
   <h2>Which account?</h2>
   {{if .Pasted}}<p class="notice warn">This key opens {{len .Several}} accounts. Make one that opens only this one: whoever finds the key could change everything it opens.</p>{{end}}
   <p>You have more than one at Cloudflare. Your web app goes to the one you choose.</p>
-  <input type="hidden" name="do" value="choose">
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="choose">
   <fieldset class="pages-which"><legend>Your accounts {{template "req"}}</legend>
   {{range .Several}}<label><input type="radio" name="account" value="{{.ID}}" required> {{.Name}}</label>{{end}}</fieldset>
-  <p class="actions"><button type="submit">Use this one</button></p>
-</form>
+  <p class="actions"><button type="submit">Use this one</button></p></form>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="cancel"><button type="submit" class="btn-text">{{if .Pasted}}Put in another key{{else}}Not now{{end}}</button></form>
+</div>
 
 {{else if not .Connected}}
 <p class="lead">Your web app gets an address of its own that anybody can open, also when this computer is off. It is free.</p>
@@ -81,11 +82,17 @@
   <h2>{{if .Waits}}{{plural .Waits "message" "messages"}} may still be there{{else}}Messages may still be there{{end}}</h2>
   <p>Quilzo could not fetch what waits online, so nothing was deleted. Try again, or delete {{if eq .Waits 1}}it{{else}}them{{end}} unread?</p>
   <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Try again</button></form>
-  <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form></div>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form>
+  {{if .HalfDown}}{{template "pages-stay"}}{{end}}</div>
+</div>{{else if .HalfDown}}<div class="card urgent" role="status">
+  <h2>Taking it down was not finished</h2>
+  <p>Your pages are online still, and it may be that nobody can write to you there. Take it down once more, or keep it online.</p>
+  <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Take it down once more</button></form>
+  {{template "pages-stay"}}</div>
 </div>{{end}}
 {{if .NotMine}}<div class="card urgent worst" role="alert">
   <h2>Your pages online are not the ones you sent</h2>
-  <p>Somebody else may be able to change them. {{template "pages-old-way" .}} Then put yours back.</p>
+  <p>Somebody else may be able to change them. {{template "pages-old-way" .}} After that, put yours back.</p>
   {{with $.Look}}{{if not .Stops}}<form method="post" action="/online/do"><input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}"><p class="actions"><button type="submit">Put mine back</button></p></form>{{end}}{{end}}
 </div>
 {{else if .Unsure}}
@@ -157,6 +164,8 @@
 {{end}}
 {{template "answers-waits" .Card}}
 {{template "foot" .}}
+
+{{define "pages-stay"}}<form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Keep it online</button></form>{{end}}
 
 {{define "pages-goes"}}{{if .Letterbox}}Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here.{{else}}Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer.{{end}}{{end}}
 
