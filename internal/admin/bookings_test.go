@@ -302,7 +302,8 @@ func TestTheBookingsFormKeepsWhatWasTyped(t *testing.T) {
 		}
 	}
 
-	sent.Set("zone", "Europe/London")
+	// A city, as people write it.
+	sent.Set("zone", "london")
 	sent.Set("week_tue", "9:00-17:30")
 	sent.Set("closed", "2026-12-25: closed\r\n")
 	sent.Set("at_once", "2")

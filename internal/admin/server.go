@@ -791,7 +791,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"alone":    func() bool { return srv.Desk != nil },
 		"pageSaid": func(name string) string { return srv.called(name) },
 		"artSmall": art.Small,
-		"kindSaid": kindSaid,
+		"kindSaid": kindSaid, "whyNot": whyNot,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },

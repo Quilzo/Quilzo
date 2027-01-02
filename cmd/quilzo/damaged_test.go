@@ -31,7 +31,13 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 	r.sendsFile("/media/upload", url.Values{"alt": {"A picture"}}, "file", map[string][]byte{"photo.jpg": fromAPhone(t, 60, 40)})
 	r.press("/design/generate", url.Values{"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}})
 	r.press("/settings/save", url.Values{"key": {"site.timezone"}, "value": {"Asia/Kathmandu"}})
-	r.press("/forms/save", url.Values{"label": {"Write to us"}, "notice": {"We answer you and do nothing else with it."}, "field_label": {"Your name"}, "field_kind": {"text"}})
+	r.press("/forms/save", url.Values{"label": {"Write to us"}, "notice": {"We answer you and do nothing else with it."}, "field_label": {"Your name"}, "field_kind": {"line"}})
+	if _, at, page := r.press("/bookings/act", url.Values{"do": {"setup"}, "zone": {"kathmandu"}, "week_mon": {"9-5"}, "svc_title": {"A table"}, "svc_minutes": {"60"}}); !strings.Contains(at, "m=") {
+		t.Fatalf("no bookings are taken: %s %.300s", at, wordsIn(page))
+	}
+	if _, at, page := r.press("/answers/do", url.Values{"do": {"reach"}, "to": {"settings"}, "phone": {"+977 980 1234567"}}); strings.Contains(at, "e=") {
+		t.Fatalf("no telephone is kept: %s %.300s", at, wordsIn(page))
+	}
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("%d %s", code, said)
 	}
@@ -89,7 +95,7 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 			resp, _ := opened(t, r.ready.Open)
 			r.tab = &tab{t: t, origin: r.ready.Studio, client: &http.Client{Transport: keeps{resp.Cookies()[0]}}}
 			odd := ""
-			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist"} {
+			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist", "/forms", "/bookings"} {
 				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) {
 					odd += " " + path + "=" + http.StatusText(code) + " " + strings.Join(strings.Fields(wordsIn(page)), " ")[:min(200, len(strings.Join(strings.Fields(wordsIn(page)), " ")))] + ";"
 				}
@@ -105,8 +111,8 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 				differs += " (what was begun)"
 			}
 			// Gone on purpose or not, nobody can tell, and nothing puts the
-			// two that say which version it is back.
-			lost := how == "gone" && slices.Contains([]string{".quilzo/config.json", ".quilzo/menus.json", ".quilzo/refs/draft", ".quilzo/refs/live"}, f) || strings.HasPrefix(f, "templates/")
+			// two that say which version it is back, or a telephone number.
+			lost := how == "gone" && slices.Contains([]string{".quilzo/config.json", ".quilzo/menus.json", ".quilzo/business.json", ".quilzo/refs/draft", ".quilzo/refs/live"}, f) || strings.HasPrefix(f, "templates/")
 			if (odd != "" || differs != "") && !lost {
 				t.Errorf("%s %s: visitors see something else at%s; and %.700s", f, how, differs, odd)
 			}

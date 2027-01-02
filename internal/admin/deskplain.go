@@ -33,6 +33,8 @@ var troubles = []struct {
 			"Restart the computer and do it once more. If it says this again, a program that guards the computer may be in the way."},
 	{[]string{"input/output error", "i/o device error", "cyclic redundancy check", "file or directory is corrupted", "device is not ready", "network name is no longer available"},
 		"The disk of this computer did not answer as it should, so this could not be finished. Make a copy of what you have, under Backup, and keep it on another disk."},
+	{[]string{"json: unknown field"},
+		"A newer Quilzo than this one made something here, and this one cannot read it. Nothing of yours is lost. Get the newest Quilzo, and open your web app with it once more."},
 }
 
 // troubleSaid is a fault of the computer in words, and whether it was one.
@@ -68,6 +70,15 @@ func plainOr(err error, other string) string {
 		return said
 	}
 	return other
+}
+
+// whyNot is why something the assistant wanted was not done. The one who said
+// no to it is the one who reads it, and was told so by their own name.
+func whyNot(why string) string {
+	if strings.Contains(why, " declined this") {
+		return "you said no"
+	}
+	return why
 }
 
 // deskAnswer turns an answer of bare words into a screen. An address from

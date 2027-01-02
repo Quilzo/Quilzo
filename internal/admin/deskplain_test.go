@@ -78,12 +78,13 @@ func TestATroubleOfTheComputerIsSaidPlainly(t *testing.T) {
 		"open /home/me/.quilzo/config: permission denied",
 		"mkdir /x: read-only file system",
 		`read D:\q: Data error (cyclic redundancy check).`,
+		`the feature tea-house cannot be read to see what it left blank: this is not a feature package: json: unknown field "from_later"`,
 	} {
 		plain := deskSaid(said)
 		if strings.ContainsAny(plain, `/\:`) || strings.Contains(plain, ".tmp") || !regexp.MustCompile(`^[A-Z].*\.$`).MatchString(plain) {
 			t.Errorf("%q is said as %q", said, plain)
 		}
-		if !regexp.MustCompile(`once more|try again|Make a copy`).MatchString(plain) {
+		if !regexp.MustCompile(`once more|try again|Make a copy|newest Quilzo`).MatchString(plain) {
 			t.Errorf("%q leaves nobody a next step", plain)
 		}
 	}

@@ -113,6 +113,9 @@ type Assist struct {
 	running map[string]context.CancelFunc
 	people  map[string]int
 	waiting map[string]chan struct{}
+	// asking are the turns that wait for their person's yes or no, by the
+	// conversation, with whose they are.
+	asking map[string]string
 }
 
 // Tried is what trying a site found.
@@ -146,14 +149,18 @@ const (
 	// turnTimeout bounds a whole turn: the calls, the reading, the trying
 	// and any time spent waiting for the person.
 	turnTimeout = time.Hour
-	// maxTalking bounds the turns one person has under way at once.
-	maxTalking = 2
+	// maxTalking bounds the turns one person has under way at once, and
+	// maxAsking those with the ones that wait for that person.
+	maxTalking, maxAsking = 2, 8
 	// maxRounds bounds the times a model may ask to be shown more pages.
 	maxRounds = 2
 )
 
 // errManyTalking is a person with too much under way.
-var errManyTalking = errors.New("two of your conversations are being answered already; wait for one of them")
+var (
+	errManyTalking = errors.New("two of your conversations are being answered already; wait for one of them")
+	errManyAsking  = errors.New("eight of your conversations wait for you to say yes or no. Open one of them, and answer it first")
+)
 
 // begin takes a place for a turn.
 func (a *Assist) begin(person, id string, cancel context.CancelFunc) error {
@@ -165,8 +172,20 @@ func (a *Assist) begin(person, id string, cancel context.CancelFunc) error {
 	if _, busy := a.running[id]; busy {
 		return buildchat.ErrBusy
 	}
-	if a.people[person] >= maxTalking {
+	// One that waits for an answer keeps no model busy. Two that somebody had
+	// left unanswered kept them from asking anything else for an hour, and
+	// told them to wait.
+	asking := 0
+	for _, whose := range a.asking {
+		if whose == person {
+			asking++
+		}
+	}
+	switch {
+	case a.people[person]-asking >= maxTalking:
 		return errManyTalking
+	case a.people[person] >= maxAsking:
+		return errManyAsking
 	}
 	a.running[id] = cancel
 	a.people[person]++
@@ -184,9 +203,24 @@ func (a *Assist) end(person, id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.running, id)
+	delete(a.asking, id)
 	if a.people[person]--; a.people[person] <= 0 {
 		delete(a.people, person)
 	}
+}
+
+// asks says that a turn waits for its person, or does no more.
+func (a *Assist) asks(person, id string, waits bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !waits {
+		delete(a.asking, id)
+		return
+	}
+	if a.asking == nil {
+		a.asking = map[string]string{}
+	}
+	a.asking[id] = person
 }
 
 // stop asks a turn to stop, and reports whether there was one to ask.
