@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -265,8 +266,21 @@ func TestAPageTakenAwayByMistakeIsPutBack(t *testing.T) {
 		for _, m := range regexp.MustCompile(`type="hidden" name="([^"]*)" value="([^"]*)"`).FindAllStringSubmatch(form, -1) {
 			sent.Set(m[1], html.UnescapeString(m[2]))
 		}
-		_, _, page := r.press("/change", sent)
-		return wordsIn(page)
+		// A button is pressed twice by many, and the second press is no Undo of
+		// the words that were written before.
+		var said [6]string
+		var presses sync.WaitGroup
+		for i := range said {
+			presses.Go(func() { _, _, page := r.press("/change", sent); said[i] = wordsIn(page) })
+		}
+		presses.Wait()
+		for _, one := range said {
+			if one != said[0] {
+				t.Errorf("pressed again and again it says %.300q", said)
+				break
+			}
+		}
+		return said[0]
 	}
 	for _, way := range []struct {
 		path string

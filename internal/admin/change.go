@@ -872,14 +872,17 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 			}
 		}
 	}
-	if err == nil && s.Desk != nil && r.PostForm.Get("do") == "undo" && r.PostForm.Get("menu") != "" && !s.isInMenu(name) {
-		// It was in one before it was taken away (putBackOffers).
+	if err == nil && s.Desk != nil && r.PostForm.Get("do") == "undo" && r.PostForm.Get("menu") != "" {
+		// It was in one before it was taken away (putBackOffers). One press
+		// after another: two that came at once put it in twice.
+		s.Desk.making.Lock()
 		pages := site.PagesOf(s.Store, site.RefDraft)
-		if s.inMenu(p, name, cmp.Or(titleOf(pages[name]), wordsOf(name)), pages) == nil {
-			out.Say += " It is in the menu again, at the end."
+		if s.isInMenu(name) || s.inMenu(p, name, cmp.Or(titleOf(pages[name]), wordsOf(name)), pages) == nil {
+			out.Say += " It is in the menu again."
 		} else {
 			out.Say += " It is in no menu. Put it in yourself, under Links at the top."
 		}
+		s.Desk.making.Unlock()
 	}
 	if !asked {
 		to := url.Values{"page": {firstNonEmpty(out.Page, name)}}
@@ -2334,14 +2337,16 @@ func (s *Server) changeBack(p principal, name, once string, again bool) (changed
 		}
 		return s.whatCanGoBack(p, name, pages, out), nil
 	}
-	if done := site.Pressed(s.Store, p.Name, once); done != "" {
-		return did(done)
-	}
 	find, none, prefix, verb := site.LastChange, "there is nothing of yours to take back on this page", takenBack, "undo"
 	if again {
 		find, none, prefix, verb = site.LastUndone, "there is nothing to put back", putBack, "redo"
 	}
 	step, ok, err := find(s.Store, p.Name, shownOn(name, pages)...)
+	// Asked after that, so that what the other of two presses at once did in
+	// between is not taken for the change before it.
+	if done := site.Pressed(s.Store, p.Name, once); done != "" {
+		return did(done)
+	}
 	if err != nil {
 		return out, err
 	}

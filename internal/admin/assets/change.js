@@ -1129,7 +1129,7 @@
       words && state.each ? eachOf() : words && state.lists ? leads(SAME, state.lists) : null,
       words && (state.each || state.lists) ? null : el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
         : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
-        : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
+        : words ? "These words are not written on this page. They come from a list, or from the look of your " + (alone ? "web app." : "site.") : "Touch words or a picture to change them." }),
       own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
       alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });

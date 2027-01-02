@@ -5,6 +5,7 @@ package admin
 
 import (
 	"cmp"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -250,6 +251,9 @@ func (s *Server) pagesGone(w http.ResponseWriter, r *http.Request, msg string, a
 type putBackOffer struct {
 	Page, Title string
 	Listed      bool
+	// Press has a button that is pressed twice do it once (pressOf). The second
+	// would be an Undo of what was written before.
+	Press string
 }
 
 // putBackOffers are the pages named that one person took away last and can have
@@ -268,7 +272,7 @@ func (s *Server) putBackOffers(p principal, q url.Values, pages map[string]any) 
 		if err != nil {
 			continue
 		}
-		out = append(out, putBackOffer{Page: name, Title: cmp.Or(titleOf(was[name]), wordsOf(name)), Listed: slices.Contains(q["listed"], name)})
+		out = append(out, putBackOffer{Page: name, Title: cmp.Or(titleOf(was[name]), wordsOf(name)), Listed: slices.Contains(q["listed"], name), Press: rand.Text()})
 	}
 	return out
 }
