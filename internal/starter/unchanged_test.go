@@ -460,9 +460,12 @@ const accountBeside = `/* On a phone the account link stays beside the name, and
 @media (max-width: 40rem) { .site-header .wrap > .nav:has(~ .btn-quiet) { order: 1; flex-basis: 100%; margin-inline: calc(-1 * var(--space-4)); } }
 `
 
-// goodsFrame draws the photos of what is sold in frames of one size.
-const goodsFrame = `/* What is sold stands in frames of one size, whatever photos there are. */
+// goodsFrame draws the photos of what is sold in frames of one size, and keeps
+// the button under them apart.
+const goodsFrame = `/* What is sold stands in frames of one size, whatever photos there are, and
+   the button to the rest of it stands apart. */
 .card:has(> .price-line) > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+:is(.grid, .listing-rows) + .actions { margin-top: var(--space-6); }
 `
 
 var readableNow, readableBefore = []string{

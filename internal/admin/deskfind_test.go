@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,9 +131,12 @@ func TestAWordLeadsToThePageItStandsOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := principal{Name: "editor"}
-	for said, want := range map[string][2]string{
-		"change the price of the plum cake": {"/change?page=menu", "Plum cake"},
-		"we are closed on monday":           {"/change?page=visit", "We are closed on Monday, and on the first of May."},
+	// A price and the days somebody is open stand on the card, whatever page
+	// says them, and the page is found beside it.
+	for said, want := range map[string][3]string{
+		"change the price of the plum cake": {cardAt, "Your card has them", "/change?page=menu"},
+		"we are closed on monday":           {cardAt, "Your card has them", "/change?page=visit"},
+		"spelling mistake plum cake":        {"/change?page=menu", "Plum cake"},
 		"menu":                              {"/change?page=menu", "Your page"},
 		"the MENU":                          {"/change?page=menu", "Your page"},
 	} {
@@ -140,6 +144,9 @@ func TestAWordLeadsToThePageItStandsOn(t *testing.T) {
 		if len(places) == 0 || places[0].Path != want[0] || !strings.Contains(places[0].Says, want[1]) || strings.Contains(places[0].Says, "[[") {
 			t.Errorf("%q leads first to %+v", said, places)
 			continue
+		}
+		if want[2] != "" && !slices.ContainsFunc(append(places, pages...), func(h deskHit) bool { return h.Path == want[2] }) {
+			t.Errorf("%q does not find %s", said, want[2])
 		}
 		for _, h := range pages {
 			if h.Path == want[0] {

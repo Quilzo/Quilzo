@@ -1701,7 +1701,7 @@ func removeFeature(root, name string, caller *Caller) error {
 	if _, err := applyFeature(root, empty, in.Digest, plan, caller, []string{caller.Name}, ""); err != nil {
 		return err
 	}
-	if err := os.Remove(featureInstalledPath(root, in.Name)); err != nil {
+	if err := takeAway(root, keptInstalled+"/"+in.Name+".json"); err != nil {
 		return err
 	}
 	record(root, caller.auditRecord("feature.removed", "/", audit.Success, map[string]string{

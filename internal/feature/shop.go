@@ -7,11 +7,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/goods"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/schema"
@@ -116,7 +116,7 @@ func (p *Package) leaveOutUnsaidPrices(said []string) (notes []string) {
 	return notes
 }
 
-var anAmount = regexp.MustCompile(`\p{Nd}+(?:[.,]\p{Nd}+)*`)
+var anAmount = lazyre.New(`\p{Nd}+(?:[.,]\p{Nd}+)*`)
 
 // amounts are the numbers in some words, each written one way: 4,50 is 4.5.
 func amounts(text string) []string {
@@ -190,7 +190,7 @@ func sellsPlain(p *Package) []Line {
 
 // ShopPrompt is how a model says what is sold. What it writes becomes the same
 // records that the card of the site has.
-var ShopPrompt = `- sells: [{name, about, price, stock, image, alt}]: things for sale, when the site sells things one by one. Each becomes a line on the person's card and gets a page of its own with its picture, its price and a button, so never write a thing for sale, or its price, as words on a page. about is one or two sentences on it. price is as the person said it, with its money, such as "£4.50", and is left out when they did not say one: the card asks for it. stock is in_stock, made_to_order or sold_out. image is one of the pictures you are shown, or left out. A page shows everything with {"listing": {"name": "` + goods.Listing + `", "view": "cards"}}; "most": 3 shows the first three. Without such a page one called ` + goods.Page + ` is made. What somebody does for people, such as a haircut or an hour of work, is not a thing for sale: write that and what it costs in a table on a page. At most ` + fmt.Sprint(mostThings) + `.
+var ShopPrompt = `- sells: [{name, about, price, stock, image, alt}]: things sold one by one. Each is a line on the person's card and gets its own page with its picture, price and button, so never write one, or its price, as words on a page. about is a sentence or two. price is as the person said it, with its money, such as "£4.50"; leave it out when they said none, and the card asks. stock is in_stock, made_to_order or sold_out. image is a picture you are shown, or left out. {"listing": {"name": "` + goods.Listing + `", "view": "cards"}} shows all of them, and "most": 3 the first three; with no such page one called ` + goods.Page + ` is made. Work done for people, such as a haircut, is no thing for sale: put it and what it costs in a table. At most ` + fmt.Sprint(mostThings) + `.
 `
 
 // drafted puts what a model said is sold into the package it wrote: the shop

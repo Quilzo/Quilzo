@@ -118,7 +118,7 @@
   </details>
   {{end}}
   {{if and .CanSell (not $has.Sells) (not $now.Words)}}
-  <section class="shopcard-part shopcard-sell" aria-labelledby="h-shop">
+  <section class="shopcard-part" aria-labelledby="h-shop">
     <h2 id="h-shop">Do you sell things too?</h2>
     <p class="hint">Each gets a page of its own, with its photo and its price. You can take it back.</p>
     <p class="actions"><button type="submit" name="do" value="sell" class="btn-tonal" data-press>{{icon "add"}}Add what I sell</button></p>
@@ -161,7 +161,7 @@
 <label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
 <button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take it away</span></button>
 <p class="shopcard-note" data-note>{{$g.Note}}</p>
-<details class="shopcard-more" data-more{{if .Open}} open{{end}}><summary>More about it<span class="visually-hidden">: {{$g.Name}}</span></summary>
+<details class="shopcard-more" data-more{{if .Open}} open{{end}}><summary>More about it<span class="visually-hidden">: {{$g.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
 <div class="shopcard-where">
   <label class="wide">A few words<textarea name="g-{{$k}}-about" class="desk-fill" rows="1" maxlength="2000" data-part>{{$g.About}}</textarea></label>
   <label>Can people have it now?<select name="g-{{$k}}-stock" data-part><option value="in_stock"{{if or (eq $g.Stock "in_stock") (not $g.Stock)}} selected{{end}}>Yes, it is here</option>{{if eq $g.Stock "low_stock"}}<option value="low_stock" selected>Yes, a few are left</option>{{end}}<option value="made_to_order"{{if eq $g.Stock "made_to_order"}} selected{{end}}>I make it when somebody orders it</option><option value="sold_out"{{if eq $g.Stock "sold_out"}} selected{{end}}>No, it is sold out</option></select></label>
