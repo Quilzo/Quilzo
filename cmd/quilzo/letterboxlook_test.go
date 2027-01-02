@@ -271,7 +271,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	}
 	x, err := s.book().Find(number)
 	who, derr := s.book().ReadDetails(number)
-	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) {
+	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) || x.Came == nil || x.Came.Before(who.At) {
 		t.Errorf("the booking: %+v %+v %v %v", x, who, err, derr)
 	}
 	if day := s.today(); day.Views != 2 || day.Pages["/contact"].Views != 1 || day.Links["flyer"] != 1 {
@@ -327,7 +327,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	if got := s.look(); got.Messages+got.Bookings+got.Cancelled != 0 || s.asked != before+1 {
 		t.Errorf("a look with nothing new: %+v in %d questions", got, s.asked-before)
 	}
-	if x, err := s.book().Find(rang.ID); err != nil || x.Live() {
+	if x, err := s.book().Find(rang.ID); err != nil || x.Live() || x.Came != nil {
 		t.Errorf("%+v %v", x, err)
 	}
 	if _, err := s.book().ReadDetails(rang.ID); err == nil {

@@ -38,6 +38,8 @@ type deskBooked struct {
 	Outside bool
 	// Write opens the person's own mail program.
 	Write string
+	// Until is when a blocked time ends, where that is not the whole day.
+	Until string
 }
 
 // bookedDay is the bookings of one day.
@@ -87,7 +89,7 @@ func (s *Server) deskBookings(r *http.Request, p principal, data map[string]any,
 			row.Outside = true
 			outside++
 		}
-		if newlyBooked(b, time.Time{}) {
+		if newlyBooked(b, time.Time{}) && !b.Who.At.IsZero() {
 			flood = append(flood, b)
 		}
 		ahead = append(ahead, row)

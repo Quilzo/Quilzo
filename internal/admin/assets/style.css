@@ -917,7 +917,8 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 .card { border: 1px solid var(--outline-variant); border-radius: var(--shape-md);
   padding: 1rem 1.15rem; margin: 0 0 1.25rem; background: var(--surface-container-low); }
 .card.ok { border-left: 4px solid var(--primary); color: inherit; font-weight: inherit; }
-.card.bad { border-left: 4px solid var(--error); background: var(--error-container); }
+.card.bad { border-left: 4px solid var(--error); background: var(--error-container); color: var(--on-error-container); font-weight: inherit; }
+.card.warn { border-left: 4px solid var(--warning); color: inherit; font-weight: inherit; }
 .card p { margin: .2rem 0; }
 .card ul { margin: .4rem 0 0; padding-left: 1.1rem; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1865,6 +1866,8 @@ table.queue td:nth-child(5), table.queue td:nth-child(6) {
 .stats-row dt { font: var(--label-md); color: var(--on-surface-variant); }
 .stats-row dd { margin: .2rem 0 0; font-size: 1.6rem; font-weight: 700;
   font-variant-numeric: tabular-nums; }
+/* Four of them are four, or two and two, and never three and a last one. */
+@media (max-width: 860px) { .stats-row:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .chart { margin: 1rem 0; }
 .chart svg { width: 100%; height: 160px; display: block;
   border-bottom: 1px solid var(--outline-variant); }
@@ -4027,7 +4030,7 @@ details > [id] { scroll-margin-top: 6rem; }
 .looked-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
 .looked-now > div { flex: 1 1 16rem; min-width: 0; font-size: 1.0625rem; }
 .looked-now form { margin: 0; }
-.looked .notice { margin-block: .75rem; }
+.card .notice { margin-block: .75rem; }
 .looked .pages-which { margin: 0; }
 .looked-now { min-height: 44px; }
 .desk-messages + .pages-more { margin-top: 1.25rem; }
@@ -4037,7 +4040,7 @@ details > [id] { scroll-margin-top: 6rem; }
 .desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
 .desk-list li > a { display: flex; align-items: center; min-height: 44px; margin-block: -.25rem; }
 @media (min-width: 760px) {
-  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; }
+  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; align-items: baseline; }
 }
 .desk-messages .message-new { border-left: 4px solid var(--primary); }
 .booked { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
@@ -4048,6 +4051,7 @@ details > [id] { scroll-margin-top: 6rem; }
 .booked-what p { margin: 0 0 .25rem; }
 .booked-what a { margin-inline-end: .75rem; }
 .booked-time { flex: 0 0 auto; min-width: 5rem; margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.booked-time span { display: block; font-size: 1rem; font-weight: 400; }
 .booked-words { white-space: pre-line; }
 .booked .gone { background: var(--surface-container-low); border-style: dashed; }
 .booked .gone .booked-time { font-weight: 400; text-decoration: line-through; }

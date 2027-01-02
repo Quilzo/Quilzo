@@ -27,7 +27,8 @@ $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Quilzo.lnk'
 Check ((New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -eq $exe) 'it is in the Start menu'
 $listed = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quilzo'
 Check ($listed.DisplayVersion -eq $Want.TrimStart('v')) "Windows lists it, version $($listed.DisplayVersion)"
-Check (-not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'quilzo-*')) 'nothing is left where it was unpacked'
+$left = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'quilzo-*' | Where-Object Name -Match '^quilzo-[0-9a-f]{32}$') # other trials have folders there as well
+Check (-not $left) "nothing is left where it was unpacked $left"
 
 # Pasted once more it opens, and stays the one that is there.
 $env:QUILZO_INSTALL = ''
