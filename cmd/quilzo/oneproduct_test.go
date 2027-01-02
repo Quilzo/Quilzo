@@ -182,7 +182,7 @@ func TestOneProductIsTheSameInFivePlaces(t *testing.T) {
 			if code, _, page := r.press("/build", url.Values{"kind": {kind}, "name": {"Hill Bakery"}}); code != http.StatusOK {
 				t.Fatalf("there is no such beginning: %d %.300s", code, wordsIn(page))
 			}
-			if code, _, page := r.press("/found/do", url.Values{"country": {"GB"}, "phone": {"+44 113 496 0000"}}); code != http.StatusOK {
+			if code, _, page := r.press("/found/do", url.Values{"country": {"US"}, "phone": {"+1 503 555 0100"}}); code != http.StatusOK {
 				t.Fatalf("%d %.300s", code, wordsIn(page))
 			}
 			_, _, answer := r.sendsFileAs("/media/upload", url.Values{"alt": {"A plum cake on a plate"}}, "file",
@@ -233,16 +233,16 @@ func TestOneProductIsTheSameInFivePlaces(t *testing.T) {
 					t.Errorf("it is in %d of five places: %v", len(at), at)
 				}
 				for _, place := range []string{"/products.xml", "/products.jsonl", "the page's hidden data"} {
-					want := sold{"Plum cake", c.number, "GBP", "in_stock", "", up.ID + ".png"}
+					want := sold{"Plum cake", c.number, "USD", "in_stock", "", up.ID + ".png"}
 					if got := at[place]; got != want {
 						t.Errorf("%s says %+v, want %+v", place, got, want)
 					}
 				}
-				if got := at["its page"]; got.name != "Plum cake" || !strings.Contains(got.price, strings.TrimSuffix(c.number, ".00")) || !strings.Contains(got.price, "£") ||
+				if got := at["its page"]; got.name != "Plum cake" || !strings.Contains(got.price, strings.TrimSuffix(c.number, ".00")) || !strings.Contains(got.price, "$") ||
 					got.stock != "in_stock" || !strings.HasPrefix(got.picture, up.ID) {
 					t.Errorf("its page says %+v", got)
 				}
-				if got := at["the card"]; got.name != "Plum cake" || !slices.Contains([]string{c.typed, c.number}, strings.TrimPrefix(got.price, "£")) || got.picture != up.ID {
+				if got := at["the card"]; got.name != "Plum cake" || !slices.Contains([]string{c.typed, c.number}, strings.TrimPrefix(got.price, "$")) || got.picture != up.ID {
 					t.Errorf("the card says %+v", got)
 				}
 			}

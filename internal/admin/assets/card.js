@@ -27,6 +27,7 @@
       .then(function (r) { return r.json(); });
   }
   function fields(part) {
+    if (part.hasAttribute("data-goods")) return changedGoods(part);
     var body = new URLSearchParams();
     part.querySelectorAll("input[name], select[name], textarea[name]").forEach(function (f) {
       if (f.disabled || f.type === "radio" && !f.checked) return;
@@ -38,12 +39,18 @@
     if (busy || !waiting.size) return;
     var part = waiting.values().next().value;
     waiting.delete(part);
-    var rows = lines(), body = fields(part);
+    var rows = linesIn(part), body = fields(part);
+    if (body.toString() === "") { if (waiting.size) send(); return; }
     busy = true;
     post(body).then(function (a) {
       var beside = mark(part, a);
-      if (a.error) { say(beside ? "This is not kept yet." : a.error, !beside); return; }
-      took(a, part.hasAttribute("data-sells") ? rows : null);
+      if (a.error) {
+        body.forEach(function (_, k) { var f = part.querySelector('[name="' + CSS.escape(k) + '"]'); if (f) f.kept = null; });
+        orderToo = orderToo || body.has("order");
+        say(beside ? "This is not kept yet." : a.error, !beside);
+        return;
+      }
+      took(a, part.hasAttribute("data-sells") && !part.hasAttribute("data-goods") ? rows : null);
       if (a.changed) { say(a.say); show(part.dataset.at); }
     }).catch(function () { say("That could not be kept. Look whether Quilzo is still open, and write it once more.", true); })
       .then(function () { busy = false; if (waiting.size) send(); });
@@ -69,6 +76,14 @@
     undoWhat.textContent = a.undo || "";
     // Each line learns which one it is by now.
     if (rows && a.places) rows.forEach(function (row, i) { row.querySelector('[name="row-at"]').value = a.places[i]; });
+    (a.goods || []).forEach(keptGood);
+    form.querySelectorAll("[data-goods]").forEach(function (part) {
+      part.querySelector("[data-sum]").textContent = a.sum || "";
+      part.querySelector("[data-maker]").hidden = !a.sells;
+      var money = part.querySelector("[data-money]");
+      if (money && a.sign) money.remove();
+      if (a.sign) part.querySelectorAll(".shopcard-price").forEach(function (label) { signed(label, a.sign); });
+    });
     if (a.hours) form.querySelectorAll("[data-hours] [name]").forEach(function (f) {
       var key = f.name.replace("day-", "");
       if (f !== document.activeElement && a.hours[key] && f.value && !f.disabled) f.value = a.hours[key];
@@ -116,7 +131,7 @@
 
   function reveal() {
     var part = document.activeElement && partOf(document.activeElement);
-    var find = part && (part.hasAttribute("data-sells") ? "table, .plan" : part.hasAttribute("data-hours") ? ".business-hours, .business-waits" : ".business, .business-waits");
+    var find = part && (part.hasAttribute("data-sells") ? "table, .plan, .card, .grid" : part.hasAttribute("data-hours") ? ".business-hours, .business-waits" : ".business, .business-waits");
     var el = find && frame.contentDocument && frame.contentDocument.querySelector(find);
     if (el) el.scrollIntoView({ block: "center" });
   }
@@ -134,7 +149,7 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   window.addEventListener("pagehide", function () {
     clearTimeout(timer);
-    waiting.forEach(function (part) { navigator.sendBeacon("/found/do", fields(part)); });
+    waiting.forEach(function (part) { var body = fields(part); if (body.toString()) navigator.sendBeacon("/found/do", body); });
   });
   root.querySelector(".shopcard-undo").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -145,20 +160,82 @@
     }).catch(function () { say("That could not be taken back. Press it once more.", true); });
   });
 
-  // What is sold.
-  var list = form.querySelector("[data-lines]");
-  function lines() { return list ? Array.prototype.slice.call(list.querySelectorAll("[data-line]")) : []; }
-  function name(row) { return row.querySelector('[name="row-name"]'); }
-  function price(row) { return row.querySelector('[name="row-price"]'); }
-  function oneMore(after) {
-    var row = form.querySelector("[data-line-new]").content.firstElementChild.cloneNode(true);
-    row.querySelectorAll("button[hidden]").forEach(function (b) { b.hidden = false; });
-    if (after) after.after(row); else list.append(row);
-    return row;
+  // What is sold, and what work costs: each is a list of lines.
+  function linesIn(part) { return Array.prototype.slice.call(part.querySelectorAll("[data-line]")); }
+  function listOf(row) { return row.closest("[data-lines]"); }
+  function name(row) { return row.querySelector("[data-name]"); }
+  function price(row) { return row.querySelector("[data-price]"); }
+  var made = 0;
+  function oneMore(list, after) {
+    var copy = partOf(list).querySelector("[data-line-new]").content.firstElementChild.cloneNode(true);
+    made++;
+    copy.querySelectorAll('[name^="g-KEY-"]').forEach(function (f) { f.name = f.name.replace("KEY", "more" + made); });
+    copy.querySelectorAll('[name="g"]').forEach(function (f) { f.value = "more" + made; });
+    copy.querySelectorAll("button[hidden]").forEach(function (b) { b.hidden = false; });
+    var beside = after && after.nextElementSibling;
+    if (after) after.after(copy); else list.append(copy);
+    if (beside) orderToo = true;
+    started(copy);
+    return copy;
   }
+
+  // Of a thing for sale only what was changed here is sent, so that nothing is
+  // put back that somebody else changed meanwhile.
+  var orderToo = false, goneToo = [];
+  function saysNow(f) { return f.type === "checkbox" ? String(f.checked) : f.value; }
+  function boxes(row) { return Array.prototype.slice.call(row.querySelectorAll('[name^="g-"]')); }
+  function started(row) { boxes(row).forEach(function (f) { f.kept = saysNow(f); }); }
+  function key(row) { var k = row.querySelector('[name="g"]'); return k && k.value; }
+  function changedGoods(part) {
+    var body = new URLSearchParams(), list = part.querySelector("[data-lines]");
+    part.querySelectorAll("select[name=shop-country], [name=maker]:checked").forEach(function (f) {
+      if (f.value && f.kept !== f.value) { body.append(f.name, f.value); f.kept = f.value; }
+    });
+    linesIn(part).forEach(function (row) {
+      var k = key(row), fresh = !row.dataset.id, changed = boxes(row).filter(function (f) { return f.kept !== saysNow(f); });
+      // A line is a thing once it says what it is, and is kept until the cross
+      // is pressed: an empty box is one somebody is writing in.
+      if (!changed.length || !name(row).value.trim() && (fresh && !price(row).value.trim() || row.contains(document.activeElement))) return;
+      body.append("g", k);
+      body.append("g-" + k + "-id", row.dataset.id || "");
+      (fresh ? boxes(row) : changed).forEach(function (f) {
+        f.kept = saysNow(f);
+        if (/-(id|ticks)$/.test(f.name)) return;
+        if (f.type === "checkbox") { body.append("g-" + k + "-ticks", "1"); if (!f.checked) return; }
+        body.append(f.name, f.value);
+      });
+    });
+    goneToo.forEach(function (id) { body.append("gone", id); });
+    goneToo = [];
+    if (orderToo) body.append("order", linesIn(list).map(function (row) { return row.dataset.id || key(row); }).join(" "));
+    orderToo = false;
+    return body;
+  }
+  // keptGood has a line say what is kept of it now.
+  function keptGood(g) {
+    var mark = form.querySelector('[name="g"][value="' + CSS.escape(g.key) + '"]'), row = mark && mark.closest("[data-line]");
+    if (!row) return;
+    row.dataset.id = g.id;
+    var box = price(row);
+    if (box !== document.activeElement && box.kept === box.value) { box.value = g.price; box.kept = g.price; }
+    row.querySelector("[data-note]").textContent = g.note || "";
+    var own = row.querySelector("[data-its-page]");
+    if (own) { own.hidden = false; own.firstElementChild.href = own.firstElementChild.dataset.itsLink + g.slug + "?plain=1&waits=1"; }
+  }
+  function signed(label, sign) {
+    var is = label.querySelector(".shopcard-sign");
+    if (!is) {
+      is = document.createElement("span");
+      is.className = "shopcard-sign";
+      is.setAttribute("aria-hidden", "true");
+      label.querySelector("[data-price]").before(is);
+    }
+    is.textContent = sign;
+  }
+
   function picture(row, at, alt) {
-    row.querySelector('[name="row-image"]').value = at;
-    row.querySelector('[name="row-alt"]').value = alt || "";
+    row.querySelector("[data-image]").value = at;
+    row.querySelector("[data-alt]").value = alt || "";
     var img = row.querySelector("[data-photo-now]");
     if (!img) return;
     img.hidden = !at;
@@ -175,43 +252,49 @@
       .then(function (r) { return r.json(); }).then(function (a) {
         if (a.error) { say(a.error, true); return; }
         picture(row, "/media/" + a.id, a.alt || name(row).value);
+        if (!name(row).value.trim()) { say("Now write what it is."); name(row).focus(); }
         keep(row, true);
       }).catch(function () { say("“" + file.name + "” could not be brought in. Try once more.", true); });
   }
+  function moved(row) { orderToo = partOf(row).hasAttribute("data-goods") || orderToo; keep(row, true); }
   function move(row, by) {
     var to = by < 0 ? row.previousElementSibling : row.nextElementSibling;
     if (!to) return;
     if (by < 0) to.before(row); else to.after(row);
-    say("“" + (name(row).value || "This line") + "” is number " + (lines().indexOf(row) + 1) + " now.");
-    keep(row, true);
+    say("“" + (name(row).value || "This line") + "” is number " + (linesIn(partOf(row)).indexOf(row) + 1) + " now.");
+    moved(row);
   }
-  if (list) {
-    form.querySelector("[data-add]").addEventListener("click", function () { name(oneMore()).focus(); });
+  form.querySelectorAll("[data-sells]").forEach(function (part) {
+    var list = part.querySelector("[data-lines]");
+    linesIn(part).forEach(started);
+    part.querySelectorAll("select[name=shop-country], [name=maker]:checked").forEach(function (f) { f.kept = f.value; });
+    part.querySelector("[data-add]").addEventListener("click", function () { name(oneMore(list)).focus(); });
     list.addEventListener("click", function (e) {
       var row = e.target.closest("[data-line]"), b = e.target.closest("button");
       if (!row || !b) return;
       if (b.hasAttribute("data-up")) { move(row, -1); b.focus(); }
       if (b.hasAttribute("data-down")) { move(row, 1); b.focus(); }
       if (b.hasAttribute("data-drop")) {
-        var next = row.nextElementSibling || row.previousElementSibling || oneMore(row);
+        var next = row.nextElementSibling || row.previousElementSibling || oneMore(list, row);
+        if (row.dataset.id) goneToo.push(row.dataset.id);
         row.remove();
         name(next).focus();
         keep(list, true);
       }
     });
     list.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter" || e.isComposing || !e.target.matches('[name="row-name"], [name="row-price"]')) return;
+      if (e.key !== "Enter" || e.isComposing || !e.target.matches("[data-name], [data-price]")) return;
       e.preventDefault();
       var row = e.target.closest("[data-line]");
-      if (e.target.name === "row-name" && !price(row).value) { price(row).focus(); return; }
-      name(row.nextElementSibling || oneMore(row)).focus();
+      if (e.target.matches("[data-name]") && !price(row).value) { price(row).focus(); return; }
+      name(row.nextElementSibling || oneMore(list, row)).focus();
     });
     list.addEventListener("change", function (e) { if (e.target.matches("[data-photo]")) { bring(e.target.closest("[data-line]"), e.target.files[0]); e.target.value = ""; } });
     list.addEventListener("paste", function (e) {
       var text = e.clipboardData && e.clipboardData.getData("text/plain");
-      if (!text || !/[\n\t]/.test(text.trim())) return;
+      if (!text || !e.target.matches("[data-name], [data-price]") || !/[\n\t]/.test(text.trim())) return;
       e.preventDefault();
-      take(text, e.target.closest("[data-line]"));
+      take(part, text, e.target.closest("[data-line]"));
     });
     list.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); });
     list.addEventListener("drop", function (e) {
@@ -220,44 +303,44 @@
       e.preventDefault();
       bring(row, e.dataTransfer.files[0]);
     });
-    carry();
+    carry(list);
 
-    var pasting = form.querySelector("[data-pasting]"), box = form.querySelector("#card-paste");
-    form.querySelector("[data-paste]").addEventListener("click", function () { pasting.hidden = false; box.focus(); });
-    form.querySelector("[data-paste-not]").addEventListener("click", function () { pasting.hidden = true; form.querySelector("[data-paste]").focus(); });
-    form.querySelector("[data-paste-take]").addEventListener("click", function () { if (box.value.trim()) take(box.value, null); });
-  }
+    var pasting = part.querySelector("[data-pasting]"), box = part.querySelector("[data-paste-box]");
+    part.querySelector("[data-paste]").addEventListener("click", function () { pasting.hidden = false; box.focus(); });
+    part.querySelector("[data-paste-not]").addEventListener("click", function () { pasting.hidden = true; part.querySelector("[data-paste]").focus(); });
+    part.querySelector("[data-paste-take]").addEventListener("click", function () { if (box.value.trim()) take(part, box.value, null); });
+  });
   // take reads a pasted list and puts a line for each of it, in the empty ones
   // first.
-  function take(text, from) {
+  function take(part, text, from) {
     post(new URLSearchParams({ "do": "read", text: text })).then(function (a) {
-      var got = a.lines || [], rows = lines(), at = from ? rows.indexOf(from) : 0, last = null;
+      var list = part.querySelector("[data-lines]"), got = a.lines || [], rows = linesIn(part), at = from ? rows.indexOf(from) : 0, last = null;
       got.forEach(function (n) {
         while (at < rows.length && (name(rows[at]).value.trim() || price(rows[at]).value.trim())) at++;
-        last = at < rows.length ? rows[at++] : oneMore();
+        last = at < rows.length ? rows[at++] : oneMore(list);
         name(last).value = n.name;
         price(last).value = n.price;
       });
       if (!last) { say("There is nothing in it that reads like a list.", true); return; }
-      form.querySelector("[data-pasting]").hidden = true;
-      box.value = "";
+      part.querySelector("[data-pasting]").hidden = true;
+      part.querySelector("[data-paste-box]").value = "";
       name(last).focus();
       keep(list, true);
     }).catch(function () { say("The list could not be read. Press it once more.", true); });
   }
   // carry has a line follow the mouse or a finger by its handle.
-  function carry() {
+  function carry(list) {
     list.addEventListener("pointerdown", function (e) {
       var grip = e.target.closest("[data-drag]");
       if (!grip || e.button) return;
       e.preventDefault();
-      var row = grip.closest("[data-line]"), moved = false;
+      var row = grip.closest("[data-line]"), changed = false;
       grip.setPointerCapture(e.pointerId);
       row.classList.add("carried");
       function over(m) {
-        var on = lines().filter(function (r) { var b = r.getBoundingClientRect(); return r !== row && m.clientY > b.top && m.clientY < b.bottom; })[0];
+        var on = linesIn(partOf(list)).filter(function (r) { var b = r.getBoundingClientRect(); return r !== row && m.clientY > b.top && m.clientY < b.bottom; })[0];
         if (!on) return;
-        moved = true;
+        changed = true;
         var b = on.getBoundingClientRect();
         if (row.compareDocumentPosition(on) & Node.DOCUMENT_POSITION_FOLLOWING) { if (m.clientY > b.top + b.height / 2) on.after(row); }
         else if (m.clientY < b.top + b.height / 2) on.before(row);
@@ -265,13 +348,27 @@
       function end() {
         grip.removeEventListener("pointermove", over);
         row.classList.remove("carried");
-        if (moved) keep(row, true);
+        if (changed) moved(row);
       }
       grip.addEventListener("pointermove", over);
       grip.addEventListener("pointerup", end, { once: true });
       grip.addEventListener("pointercancel", end, { once: true });
     });
   }
+
+  // A press that changes what the card asks: the card is there anew after it.
+  form.querySelectorAll("[data-press]").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      b.disabled = true;
+      var body = new URLSearchParams({ "do": b.value }), country = form.querySelector("[name=shop-country]");
+      if (country && country.value) body.append("shop-country", country.value);
+      post(body).then(function (a) {
+        if (a.error) { b.disabled = false; say(a.error, true); return; }
+        location.replace("/found?m=" + encodeURIComponent(a.say) + "#h-goods");
+      }).catch(function () { b.disabled = false; say("That did not work. Press it once more.", true); });
+    });
+  });
 
   // When it is open.
   var hours = form.querySelector("[data-hours]");

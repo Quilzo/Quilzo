@@ -273,6 +273,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Found = foundHooks(root, signedIn)
+	srv.Shop = shopHooks(root, signedIn)
 	srv.Letters = lettersHooks(root, signedIn)
 	srv.Links = linksHooks(root, signedIn)
 	srv.Next = nextHooks(root, signedIn)

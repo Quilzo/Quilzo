@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/pricelist"
 	"github.com/quilzo/quilzo/internal/section"
@@ -33,8 +34,8 @@ import (
 // third time, on each page that says one, among questions about sentences. Here
 // they are on one screen, the page beside it fills in while they write, and
 // every page shows them from there: the details are internal/business, which
-// nothing else may say again, and the prices are the list on the page that has
-// it (internal/pricelist).
+// nothing else may say again, what is sold are records (deskgoods.go), and what
+// work costs is the list on the page that has it (internal/pricelist).
 //
 // A card asks only what the web app shows. One for somebody's paintings has no
 // opening hours and no prices on it.
@@ -73,17 +74,26 @@ type cardDays struct {
 
 // cardHas is what the web app shows, which is what the card asks for.
 type cardHas struct {
-	Sells, Hours, Reach, Owner, Goes bool
+	// Sells is a shop, and Does a list of prices that is words on a page.
+	Sells, Does, Hours, Reach, Owner, Goes bool
 	// On is the page beside each.
 	On map[string]string
 }
 
 // cardNow is the card as it stands.
 type cardNow struct {
-	Name  string
-	Is    map[string]string
-	Has   cardHas
-	Sells pricelist.List
+	Name string
+	Is   map[string]string
+	Has  cardHas
+	Does pricelist.List
+	// Words is whether what stands in Does are things that could be sold one by
+	// one, each with a page of its own.
+	Words bool
+	// Shop is what is sold from and Goods what is in it, in Money where a
+	// price does not say, "" where nobody knows it yet.
+	Shop  ShopKept
+	Goods []goods.Product
+	Money string
 	Days  []foundDay
 	// Alike is whether the days from Monday to Friday are, and Weekdays is how.
 	Alike    bool
@@ -108,6 +118,9 @@ type cardStep struct {
 	// name is what the web app was called, and from and to the pages before
 	// and after: the same where none changed.
 	name, from, to string
+	// goods is where the things for sale are, and maker and made who makes
+	// them, before and after.
+	goods, maker, made string
 }
 
 // cardStepsMost is how many can be taken back.
@@ -153,7 +166,7 @@ func showsOnCard(pages map[string]any) cardHas {
 		}
 	}
 	if l, ok := pricelist.Find(pages); ok {
-		has.Sells, has.On["sells"] = true, l.Page
+		has.Does, has.On["does"] = true, l.Page
 	}
 	// Somebody who goes to their customers has a list of what they do, and no
 	// page on where to find them.
@@ -206,7 +219,21 @@ func (s *Server) cardOf(pages map[string]any) (cardNow, error) {
 	if now.Is == nil {
 		now.Is = map[string]string{}
 	}
-	now.Sells, _ = pricelist.Find(pages)
+	now.Does, _ = pricelist.Find(pages)
+	_, now.Words = wordsForGoods(pages)
+	if now.Shop, now.Goods, err = s.shopNow(); err != nil {
+		return cardNow{}, fmt.Errorf("what you sell cannot be read: %w", err)
+	}
+	now.Money = cmp.Or(goods.Money(now.Goods), now.Shop.Home)
+	if now.Shop.Listing != "" {
+		all, _ := goodsShow(pages, now.Shop.Listing)
+		now.Has.Sells = all != "" || len(now.Goods) > 0
+		now.Has.On["sells"] = cmp.Or(all, "index")
+	}
+	if now.Words && now.Has.Sells {
+		// A shop has one list of what it sells. These are words on a page.
+		now.Words = false
+	}
 	now.Days = daysTyped(now.Is)
 	now.Weekdays, now.Alike = now.Days[0].Hours, true
 	for _, d := range now.Days[:5] {
@@ -269,14 +296,16 @@ func (s *Server) showCard(w http.ResponseWriter, r *http.Request, p principal, p
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	lines := now.Sells.Lines
+	lines := now.Does.Lines
 	if len(lines) == 0 {
 		lines = []pricelist.Line{{At: -1}}
 	}
 	q := r.URL.Query()
+	_, each := goodsShow(pages, now.Shop.Listing)
 	s.render(w, r, "deskcard.html", map[string]any{"Title": "Your card", "Nav": "found", "Principal": p, "Error": problem, "Message": q.Get("m"),
 		"Now": now, "Lines": lines, "Countries": business.Countries(), "Script": "/card.js", "Online": s.sentByItself(), "New": q.Get("new") == "1",
-		"Blank": pricelist.Line{At: -1}, "NoDay": cardDays{}})
+		"Blank": pricelist.Line{At: -1}, "NoDay": cardDays{}, "Goods": s.goodsLines(now), "NoGood": goodsLine{Key: "KEY"}, "Opened": q.Get("more"),
+		"Sum": goodsSum(now.Goods), "Sign": signOf(now.Money), "Each": each, "CanSell": s.Shop != nil && s.Shop.Open != nil})
 }
 
 // cardSaid is what a press on the card comes to.
@@ -287,8 +316,15 @@ type cardSaid struct {
 	Field string `json:"field,omitempty"`
 	// Lines are what a pasted list says, Places where each line that was sent
 	// stands now, and Hours each day as it was understood.
-	Lines   []pricelist.Line  `json:"lines,omitempty"`
-	Places  []int             `json:"places,omitempty"`
+	Lines  []pricelist.Line `json:"lines,omitempty"`
+	Places []int            `json:"places,omitempty"`
+	// Goods is each thing for sale that was sent, as it is kept.
+	Goods []goodsKept `json:"goods,omitempty"`
+	// Sum is what is still to be said of all of them, Sign the sign of their
+	// money, and Sells whether there are any.
+	Sum     string            `json:"sum,omitempty"`
+	Sign    string            `json:"sign,omitempty"`
+	Sells   bool              `json:"sells,omitempty"`
 	Hours   map[string]string `json:"hours,omitempty"`
 	Undo    string            `json:"undo"`
 	Changed bool              `json:"changed"`
@@ -325,9 +361,14 @@ func (s *Server) cardDo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, cardSaid{Lines: pricelist.Read(r.PostForm.Get("text"))})
 		return
 	}
-	if r.PostForm.Get("do") == "undo" {
+	switch r.PostForm.Get("do") {
+	case "undo":
 		said, err = s.cardBack(p)
-	} else {
+	case "sell":
+		said, err = s.shopOpen(p, false)
+	case "take":
+		said, err = s.shopOpen(p, true)
+	default:
 		said, err = s.cardSave(p, r.PostForm)
 	}
 	if err != nil {
@@ -382,7 +423,27 @@ func (s *Server) cardSave(p principal, form url.Values) (cardSaid, error) {
 			return cardSaid{}, boxed("name", err)
 		}
 	}
+	if c := strings.TrimSpace(form.Get("shop-country")); c != "" && pieces["country"] == "" {
+		pieces["country"] = c
+	}
 	do := cardDoing{p: p, base: base, pages: pages, was: now, pieces: pieces, lines: lines, name: name, answers: map[string]string{}}
+	if asked := goodsFrom(form); asked != nil || pieces["country"] != "" && pieces["country"] != now.Is["country"] && len(now.Goods) > 0 {
+		if asked == nil {
+			asked = &goodsAsked{}
+		}
+		if asked.used() && !now.Shop.Whole {
+			if now.Shop, err = s.Shop.Open(p.actor()); err != nil {
+				return cardSaid{}, err
+			}
+			do.was = now
+		}
+		if do.goods, err = s.goodsNext(now, asked, pieces["country"]); err != nil {
+			return cardSaid{}, err
+		}
+	}
+	if form.Has("maker") && form.Get("maker") != now.Shop.Goods {
+		do.maker, do.asked = form.Get("maker"), true
+	}
 	for i, what := range form["ask"] {
 		if i < len(form["answer"]) {
 			if says := plaintext.Clean(strings.TrimSpace(form["answer"][i])); says != "" {
@@ -392,7 +453,10 @@ func (s *Server) cardSave(p principal, form url.Values) (cardSaid, error) {
 	}
 	said, err := s.cardChange(do)
 	if err == nil && lines != nil {
-		said.Places = now.Sells.Places(lines)
+		said.Places = now.Does.Places(lines)
+	}
+	if err == nil && do.goods != nil {
+		said.Goods = s.goodsSaid(do.goods, now)
 	}
 	return said, err
 }
@@ -409,6 +473,10 @@ type cardDoing struct {
 	name    string           // "" leaves it
 	answers map[string]string
 	called  string
+	goods   *goodsChange // nil leaves what is sold
+	// maker is who makes what is sold, where asked says it was answered.
+	maker string
+	asked bool
 }
 
 // cardChange makes it, everywhere it shows, as one thing that can be taken back
@@ -433,16 +501,20 @@ func (s *Server) cardChange(do cardDoing) (cardSaid, error) {
 	if err != nil {
 		return cardSaid{}, err
 	}
-	if len(pieces) == 0 && len(pages) == 0 && !named {
+	sold := do.goods != nil && len(do.goods.put)+len(do.goods.gone) > 0
+	if len(pieces) == 0 && len(pages) == 0 && !named && !sold && !do.asked {
 		return s.cardAnswer(do.p, "", false)
 	}
-	step := cardStep{called: cmp.Or(do.called, cardCalledStep(pieces, do.lines != nil, named, do.answers)), was: map[string]string{}, set: do.was.Is["reach"] != "",
-		name: do.was.Name, from: s.Store.GetRef(site.RefDraft)}
-	for _, f := range business.Fields {
-		step.was[f.Key] = do.was.Is[f.Key]
+	called := cardCalledStep(pieces, do.lines != nil, named, do.answers)
+	if sold && do.goods.called != "" {
+		called = do.goods.called
+	} else if do.asked {
+		called = "say who makes them"
 	}
+	step := cardStep{called: cmp.Or(do.called, called), was: do.was.details(), set: do.was.Is["reach"] != "",
+		name: do.was.Name, from: s.Store.GetRef(site.RefDraft), maker: do.was.Shop.Goods, made: do.was.Shop.Goods}
 	if len(pages) > 0 {
-		at := do.was.Has.On["sells"]
+		at := do.was.Has.On["does"]
 		if _, ok := pages[at]; !ok {
 			at = slices.Sorted(maps.Keys(pages))[0]
 		}
@@ -450,7 +522,19 @@ func (s *Server) cardChange(do cardDoing) (cardSaid, error) {
 			return cardSaid{}, err
 		}
 	}
+	if sold {
+		step.goods = do.was.Shop.Collection
+		if err := s.goodsWrite(do.p, step.goods, do.goods.put, do.goods.gone, step.called); err != nil {
+			return cardSaid{}, err
+		}
+	}
 	step.to = s.Store.GetRef(site.RefDraft)
+	if do.asked {
+		if err := s.Shop.Say(do.maker, do.p.actor()); err != nil {
+			return cardSaid{}, boxed("maker", err)
+		}
+		step.made = do.maker
+	}
 	if named {
 		if err := s.nameSite(do.p, do.name); err != nil {
 			return cardSaid{}, err
@@ -461,13 +545,27 @@ func (s *Server) cardChange(do cardDoing) (cardSaid, error) {
 			return cardSaid{}, err
 		}
 	}
+	s.cardDone(step)
+	return s.cardAnswer(do.p, "Saved.", true)
+}
+
+// cardDone keeps a step, to be taken back.
+func (s *Server) cardDone(step cardStep) {
 	s.Desk.mu.Lock()
+	defer s.Desk.mu.Unlock()
 	s.Desk.cardSteps = append(s.Desk.cardSteps, step)
 	if n := len(s.Desk.cardSteps); n > cardStepsMost {
 		s.Desk.cardSteps = slices.Clone(s.Desk.cardSteps[n-cardStepsMost:])
 	}
-	s.Desk.mu.Unlock()
-	return s.cardAnswer(do.p, "Saved.", true)
+}
+
+// details are all of them as they stand, those that are not said by name too.
+func (now cardNow) details() map[string]string {
+	out := map[string]string{}
+	for _, f := range business.Fields {
+		out[f.Key] = now.Is[f.Key]
+	}
+	return out
 }
 
 // cardAnswer is the card as it stands after a press.
@@ -480,7 +578,7 @@ func (s *Server) cardAnswer(p principal, say string, changed bool) (cardSaid, er
 	if err != nil {
 		return cardSaid{}, err
 	}
-	out := cardSaid{Say: say, Undo: now.Undo, Hours: map[string]string{}, Changed: changed}
+	out := cardSaid{Say: say, Undo: now.Undo, Hours: map[string]string{}, Changed: changed, Sum: goodsSum(now.Goods), Sign: signOf(now.Money), Sells: len(now.Goods) > 0}
 	for _, d := range now.Days {
 		out.Hours[d.Key] = d.Hours
 	}
@@ -777,7 +875,15 @@ func (s *Server) cardBack(p principal) (cardSaid, error) {
 		if err != nil {
 			return cardSaid{}, err
 		}
+		if err := s.goodsBack(p, step.goods, step.from, step.to, step.called); err != nil {
+			return cardSaid{}, err
+		}
 		if err := s.cardPagesBack(p, step, pages); err != nil {
+			return cardSaid{}, err
+		}
+	}
+	if step.maker != step.made {
+		if err := s.Shop.Say(step.maker, p.actor()); err != nil {
 			return cardSaid{}, err
 		}
 	}
@@ -808,7 +914,9 @@ func (s *Server) cardBack(p principal) (cardSaid, error) {
 // cardPagesBack writes the pages as they were before a step, as a change of its
 // own, so that the history has both.
 func (s *Server) cardPagesBack(p principal, step cardStep, was map[string]any) error {
-	now, err := site.PagesAt(s.Store, step.to)
+	// What was sold is back by now, which made a version after the step's.
+	read := s.Store.GetRef(site.RefDraft)
+	now, err := site.PagesAt(s.Store, read)
 	if err != nil {
 		return err
 	}
@@ -818,12 +926,36 @@ func (s *Server) cardPagesBack(p principal, step cardStep, was map[string]any) e
 			changes[name] = m
 		}
 	}
-	if len(changes) == 0 {
+	if len(changes) > 0 {
+		at := slices.Sorted(maps.Keys(changes))[0]
+		if _, err := s.saveChange(p, at, "", read, "fill", rand.Text(), now, changes, changed{At: -1, Page: at, called: takenBack + step.called}); err != nil {
+			return err
+		}
+	}
+	var added []string
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		if _, had := was[name]; !had {
+			added = append(added, name)
+		}
+	}
+	if len(added) == 0 {
 		return nil
 	}
-	at := slices.Sorted(maps.Keys(changes))[0]
-	_, err = s.saveChange(p, at, "", step.to, "fill", rand.Text(), now, changes, changed{At: -1, Page: at, called: takenBack + step.called})
-	return err
+	back, err := s.outOfMenus(p, added, was)
+	if err != nil {
+		return err
+	}
+	read = s.Store.GetRef(site.RefDraft)
+	at, _, err := site.SaveDraftOver(s.Store, was, takenBack+step.called, p.Name, read)
+	if err != nil {
+		back()
+		return err
+	}
+	s.byHand(p, read, at)
+	for _, name := range added {
+		s.auditPub(p, "content.delete", "/"+name, map[string]string{"by": p.Name, "message": takenBack + step.called})
+	}
+	return nil
 }
 
 // siteName is what the web app is called.

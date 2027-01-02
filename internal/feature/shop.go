@@ -101,7 +101,7 @@ func shopPages(name string, _ []string) []sitePage {
 		{name: goods.Page, label: "Shop", body: obj{
 			"title":       "Shop",
 			"description": "Everything in the shop, with its price.",
-			"sections":    []any{goods.Part("", 0)},
+			"sections":    []any{goods.Part("Everything in the shop", 0)},
 		}},
 	}
 }

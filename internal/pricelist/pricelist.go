@@ -114,6 +114,59 @@ func (l List) read() []Line {
 	return out
 }
 
+// ByPiece is whether the lines are things that are sold one by one. What costs
+// so much a month is not, and has no place in a list of goods.
+func (l List) ByPiece() bool {
+	for _, r := range l.rows {
+		row, _ := r.(map[string]any)
+		if period, _ := row["period"].(string); l.kind == "pricing" && strings.TrimSpace(period) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// Besides is what stands beside a line that is neither its name nor its price:
+// the other columns of a table, or the words of a card.
+func (l List) Besides(at int) string {
+	if at < 0 || at >= len(l.rows) {
+		return ""
+	}
+	row, _ := l.rows[at].(map[string]any)
+	var says []string
+	if l.kind == "table" {
+		if cells := cellsOf(row); len(cells) > 2 {
+			says = cells[1 : len(cells)-1]
+		}
+	} else {
+		body, _ := row["body"].(string)
+		says = []string{body}
+		more, _ := row["features"].([]any)
+		for _, m := range more {
+			line, _ := m.(string)
+			says = append(says, line)
+		}
+	}
+	says = slices.DeleteFunc(says, func(s string) bool { return written(s) == "" })
+	return strings.Join(says, "\n")
+}
+
+// Instead is the page with something else in the place of the list, and the
+// words that stood over it.
+func (l List) Instead(pages map[string]any, part func(title, intro string) map[string]any) map[string]any {
+	now := clone(pages[l.Page])
+	parts, _ := now[section.Field].([]any)
+	was, _ := parts[l.part].(map[string]any)
+	list, _ := was[l.kind].(map[string]any)
+	title, _ := list["title"].(string)
+	intro, _ := list["intro"].(string)
+	if caption, _ := list["caption"].(string); intro == "" {
+		intro = caption
+	}
+	parts[l.part] = part(written(title), written(intro))
+	return now
+}
+
 func cellsOf(row map[string]any) []string {
 	list, _ := row["cells"].([]any)
 	out := make([]string, len(list))

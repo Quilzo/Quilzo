@@ -4311,6 +4311,27 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-lines li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 6.5rem auto; gap: .5rem; align-items: center; border-radius: var(--shape-sm); }
 .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: 24px minmax(0, 1fr) 6.5rem auto; }
 .shopcard-lines li.carried { background: var(--secondary-container); box-shadow: var(--elevation-3, 0 4px 12px rgb(0 0 0 / .2)); position: relative; z-index: 1; }
+.shopcard-note, .shopcard-more { grid-column: 3 / -1; margin: 0; }
+.shopcard-note { color: var(--on-surface-variant); font: var(--body-sm); }
+.shopcard-note:empty, .shopcard-lines li:has([data-name]:placeholder-shown) .shopcard-more { display: none; }
+.shopcard-more > summary { display: inline-flex; align-items: center; min-height: 32px; font: var(--label-lg); font-weight: 400; color: var(--primary); cursor: pointer; }
+.shopcard-more .shopcard-where { padding: .25rem 0 1rem; }
+.shopcard-more label { font-weight: 400; margin: 0; }
+.shopcard-more label input:not([type="checkbox"]), .shopcard-more label select, .shopcard-more label textarea { margin-top: .25rem; }
+.shopcard-more p { margin: 0; }
+.shopcard-tick { display: inline-flex; align-items: center; gap: .5rem; min-height: 48px; align-self: end; }
+.shopcard-tick input[type="checkbox"] { width: auto !important; }
+.shopcard-price { position: relative; }
+.shopcard-sign { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--on-surface-variant); pointer-events: none; }
+.shopcard-price:has(.shopcard-sign) input { padding-inline-start: 2.5rem; }
+.shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.shopcard-maker[hidden] { display: none; }
+.shopcard-maker legend { font: var(--title-md); padding: 0; margin: 0 0 .25rem; }
+.shopcard-maker label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; margin: 0; }
+.shopcard-money { margin-bottom: 1rem !important; }
+.shopcard-take { background: var(--secondary-container); color: var(--on-secondary-container); border-radius: var(--shape-md); padding: .75rem 1rem; margin-bottom: 1rem; }
+.shopcard-take p { margin: 0; }
+.shopcard-take .actions { margin: .5rem 0 0; }
 .shopcard-drag { visibility: hidden; cursor: grab; touch-action: none; height: 48px;
   background: radial-gradient(circle, var(--on-surface-variant) 1.6px, transparent 1.8px) center / 8px 8px content-box; padding: 12px 4px; }
 .shopcard-form.ready .shopcard-drag { visibility: visible; }

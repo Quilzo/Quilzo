@@ -400,6 +400,8 @@ type Server struct {
 	// Found reaches what the business says of itself and what stands between
 	// the site and its customers. Nil, and the screen says so.
 	Found *FoundHooks
+	// Shop is what one person's web app sells from (deskgoods.go).
+	Shop *ShopHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
 	// Tell is who is told by mail that somebody booked, wrote or said how it
