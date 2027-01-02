@@ -161,11 +161,43 @@ func TestAClockThatWasPutRightIsStillHeard(t *testing.T) {
 	if _, err := p.client.Call(t.Context(), letterbox.Ask{Offer: p.box.Offer}); err != nil {
 		t.Errorf("it is not heard: %v", err)
 	}
-	// Where nothing helps it ends, and says so.
+	// The clock that was wrong may also be the one there.
 	p.box.Last = time.Now().Add(time.Hour).UnixMilli()
-	calls := p.sky.Calls
-	if _, err := p.client.Call(t.Context(), letterbox.Ask{}); err == nil || p.sky.Calls-calls != 2 {
-		t.Errorf("%d questions, and then %v", p.sky.Calls-calls, err)
+	if _, err := p.client.Call(t.Context(), letterbox.Ask{Offer: p.box.Offer}); err != nil {
+		t.Errorf("after the clock there was put right it is not heard: %v", err)
+	}
+	// Where nothing helps it ends, and says so.
+	asked := 0
+	p.client.HTTP = &http.Client{Transport: answering(func(r *http.Request) (*http.Response, error) {
+		asked++
+		return says(401, fmt.Sprintf(`{"no":"time","now":%d,"last":5}`, time.Now().UnixMilli()))(r)
+	})}
+	if _, err := p.client.Call(t.Context(), letterbox.Ask{}); err == nil || asked != 2 {
+		t.Errorf("%d questions, and then %v", asked, err)
+	}
+}
+
+// Many questions go out while the clock shows one and the same time: it stands
+// still for a hundredth of a second on some computers. The answers to some get
+// lost, and another program of this computer asks between them. Each is taken
+// with the second try at the latest.
+func TestManyQuestionsInOneMoment(t *testing.T) {
+	p := aPlace(t)
+	still := time.Now()
+	p.sky.Now = func() time.Time { return still }
+	p.client.Now = p.sky.Now
+	for i := range 30 {
+		if i%3 == 1 {
+			p.sky.Cut = func(*http.Request) pretend.When { p.sky.Cut = nil; return pretend.After }
+		}
+		if i%3 == 2 {
+			p.box.Last += 7
+		}
+		calls := p.sky.Calls
+		_, err := p.client.Call(t.Context(), letterbox.Ask{Erase: []string{fmt.Sprintf("%032x", i)}})
+		if asked := p.sky.Calls - calls; (err != nil) != (i%3 == 1) || asked > 2 || i%3 == 0 && asked != 1 {
+			t.Fatalf("question %d was asked %d times, %v", i, asked, err)
+		}
 	}
 }
 
@@ -355,6 +387,15 @@ func TestTryingItOutSendsAndFetches(t *testing.T) {
 	if len(p.box.Letters) != 1 || p.box.Letters[0].ID != waiting || p.box.Safe != 0 || len(p.box.Seen) != 0 {
 		t.Errorf("trying it left %d letters, %d counts, and said that all up to %d is here", len(p.box.Letters), len(p.box.Seen), p.box.Safe)
 	}
+	var err error
+	for range 60 { // more often than one place may in a day
+		if err = p.client.Test(t.Context(), origin); err != nil {
+			break
+		}
+	}
+	if err == nil || strings.Contains(err.Error(), "online once more") {
+		t.Errorf("tried very often it says %v, and putting it online once more would change nothing", err)
+	}
 	if err := p.client.Test(t.Context(), "https://elsewhere.example"); err == nil {
 		t.Error("it works from pages that may not ask")
 	}
@@ -366,6 +407,31 @@ func TestTryingItOutSendsAndFetches(t *testing.T) {
 	p.box.Offer.Forms = map[string]letterbox.FormOffer{"contact": {Ver: []string{version}, Max: 4096}}
 	if err := p.client.Test(t.Context(), origin); err == nil {
 		t.Error("it works for a form that is not taken")
+	}
+	// What was fetched stays there for two weeks, and comes first for somebody
+	// who does not know how far this computer is.
+	p = aPlace(t)
+	for range 300 {
+		p.visitor.Write("contact", version, nil)
+	}
+	again := &letterbox.Client{At: p.client.At, Keys: p.keys, HTTP: p.client.HTTP}
+	if err := again.Test(t.Context(), origin); err == nil || p.box.Safe != 0 {
+		t.Errorf("300 wait, and it says %v; %d is told to be here", err, p.box.Safe)
+	}
+	for since, more := int64(0), true; more; {
+		got, err := p.client.Call(t.Context(), letterbox.Ask{Since: since})
+		if err != nil {
+			t.Fatal(err)
+		}
+		since, more = got.Last, got.More
+	}
+	if _, err := p.client.Call(t.Context(), letterbox.Ask{Since: p.box.Letters[299].N}); err != nil {
+		t.Fatal(err)
+	}
+	safe := p.box.Safe
+	again = &letterbox.Client{At: p.client.At, Keys: p.keys, HTTP: p.client.HTTP}
+	if err := again.Test(t.Context(), origin); err != nil || p.box.Safe != safe || len(p.box.Letters) != 300 {
+		t.Errorf("once they are fetched it says %v, %d letters are there", err, len(p.box.Letters))
 	}
 	// A letterbox that answers, and lets no browser read it.
 	p = aPlace(t)
