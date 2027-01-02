@@ -356,12 +356,10 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: secret, Path: "/",
-		HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		// No Secure flag, and no lie about it: this listens on loopback, the
-		// way the admin does, and is reached over whatever tunnel the
-		// operator already trusts. Setting Secure on a plain-http loopback
-		// origin means the cookie is never stored and the feature silently
-		// does not work.
+		// Secure, though this listens on loopback without TLS: Chromium since
+		// version 89 and Firefox since 75 keep such a cookie from 127.0.0.1
+		// and from localhost, and drop it from any other plain address.
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: true,
 		MaxAge: int((12 * time.Hour).Seconds()),
 	})
 	if s.Audit != nil {
