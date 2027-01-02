@@ -4120,7 +4120,7 @@ details > [id] { scroll-margin-top: 6rem; }
    that are rows of words with their buttons beside them. */
 .build-kinds, .looks, .do-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .build-kinds { gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
-.build-kinds.large { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 21rem)); margin-bottom: 2rem; }
+.build-kinds.large { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 19.5rem)); margin-bottom: 2rem; }
 .build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: .5rem .5rem 1rem; border-radius: var(--shape-xl); background: var(--surface-container-low); border: 1px solid var(--outline-variant); color: inherit; text-decoration: none; transition: border-radius var(--motion-fast-spatial-duration) var(--motion-fast-spatial), background-color var(--motion-fast-effects-duration) var(--motion-fast-effects); }
 .build-kinds a:hover { background: var(--surface-container-high); border-radius: var(--shape-lg-inc); }
 .build-kinds a > :not(.little) { padding: 0 .75rem; }
@@ -4224,7 +4224,10 @@ details > [id] { scroll-margin-top: 6rem; }
 .desk-setting input, .desk-setting select { width: 100%; max-width: 32rem; }
 .desk-changes { padding-left: 1.25rem; }
 .desk-fill { min-height: 3.5rem; field-sizing: content; }
-.desk-publish .actions { position: sticky; bottom: 0; z-index: 1; margin: 1rem 0 0; padding: .75rem 0; background: var(--surface); }
+.desk-publish .actions { margin: 1rem 0 0; padding: .75rem 0; }
+/* In sight while there is room for it: on a low window, or a large letter, it
+   lay over the boxes it belongs to. */
+@media (min-height: 40rem) { .desk-publish .actions { position: sticky; bottom: 0; z-index: 1; background: var(--surface); } }
 
 /* What people send to one person's web app (answers.go): the card that says
    when it was looked, and the lists of what came. Each row breaks where it has

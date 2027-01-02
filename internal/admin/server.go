@@ -1570,8 +1570,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	// into the order they chose.
 	if p, ok := data["Principal"].(principal); ok {
 		data["Nav"] = navKey
-		menu := s.navigation(r, p, navKey)
-		data["NavGroups"], data["Tabs"] = menu, tabsOf(menu, r.URL.Path)
+		menu, path := s.navigation(r, p, navKey), r.URL.Path
+		if name == "deskpublish.html" {
+			path = "/online" // the two halves of one press are one screen to them
+		}
+		data["NavGroups"], data["Tabs"] = menu, tabsOf(menu, path)
 		// The way up, from any screen below a destination; see layout.html.
 		if _, set := data["Crumb"]; !set && !s.trails[name] {
 			if c, found := s.crumbFor(r, p, navKey); found {

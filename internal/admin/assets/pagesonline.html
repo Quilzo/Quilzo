@@ -165,7 +165,8 @@
 {{end}}
 {{end}}
 {{end}}
-{{template "answers-waits" .Card}}
+{{if not .Now.Waiting}}{{with .Card}}{{with .Waits}}<details class="pages-more"><summary>What does not work online yet<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>{{.}}</p></details>{{end}}{{end}}{{end}}
 {{template "foot" .}}
 
 {{define "pages-stay"}}<form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Keep it online</button></form>{{end}}
