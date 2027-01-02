@@ -114,48 +114,63 @@ func TestWhoGetsAnApp(t *testing.T) {
 }
 
 // phone is a browser as a phone has it, with the app that is online at the
-// pretend Cloudflare opened from its icon.
+// pretend Cloudflare installed and opened from its icon.
 type phone struct {
 	*testing.T
-	ctx  context.Context
-	b    *cdp.Browser
-	p    *cdp.Page
-	d    *boxDesk
-	at   string
-	srv  *httptest.Server
-	gone atomic.Bool // the line is cut
+	ctx   context.Context
+	b     *cdp.Browser
+	p     *cdp.Page
+	at    string
+	pages *httputil.ReverseProxy
+	gone  atomic.Bool // the line is cut
 }
 
-// onAPhone puts what the desk has online, and opens the browser. Its name is
-// my-shop (puts), and the phone asks the pretend Cloudflare for it by that
-// address, over a line that can be cut.
+// onAPhone puts what the desk has online, and opens the browser. The phone
+// asks the pretend Cloudflare over a line that can be cut. A browser installs
+// what has a certificate it knows or is on this computer, so it is given the
+// pages at an address here, and the letterbox at its own.
 func onAPhone(t *testing.T, d *boxDesk, exe string) *phone {
 	t.Helper()
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)
 	}
-	ph := &phone{T: t, d: d, at: "https://my-shop." + d.sky.Home + ".workers.dev"}
-	sky := &httputil.ReverseProxy{Transport: d.sky, Director: func(r *http.Request) {
-		r.URL.Scheme, r.URL.Host = "https", r.Host
-		r.Header.Set("CF-Connecting-IP", "10.7.7.7")
+	ph, home := &phone{T: t}, d.sky.Home+".workers.dev"
+	line := func(to *httputil.ReverseProxy) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ph.gone.Load() {
+				panic(http.ErrAbortHandler)
+			}
+			to.ServeHTTP(w, r)
+		})
+	}
+	quiet := log.New(io.Discard, "", 0)
+	ph.pages = &httputil.ReverseProxy{Transport: d.sky, ErrorLog: quiet, Director: func(r *http.Request) {
+		r.URL.Scheme, r.URL.Host, r.Host = "https", "my-shop."+home, ""
 	}}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ph.gone.Load() {
-			panic(http.ErrAbortHandler)
-		}
-		sky.ServeHTTP(w, r)
-	}))
-	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
-	t.Cleanup(srv.Close)
-	ph.srv = srv
+	pages := httptest.NewUnstartedServer(line(ph.pages))
+	pages.Config.ErrorLog = quiet
+	pages.Start()
+	t.Cleanup(pages.Close)
+	ph.at = strings.Replace(pages.URL, "127.0.0.1", "my-shop.localhost", 1)
+	box := httptest.NewUnstartedServer(line(&httputil.ReverseProxy{Transport: d.sky, ErrorLog: quiet, Director: func(r *http.Request) {
+		r.URL.Scheme, r.URL.Host = "https", "my-shop-letterbox."+home
+		r.Header.Set("CF-Connecting-IP", "10.7.7.7")
+		r.Header.Set("Origin", "https://my-shop."+home)
+	}, ModifyResponse: func(r *http.Response) error {
+		r.Header.Set("Access-Control-Allow-Origin", ph.at)
+		return nil
+	}}))
+	box.Config.ErrorLog = quiet
+	box.StartTLS()
+	t.Cleanup(box.Close)
 	var cancel func()
 	ph.ctx, cancel = context.WithTimeout(t.Context(), 5*time.Minute)
 	t.Cleanup(cancel)
-	home := t.TempDir()
-	b, err := cdp.Launch(ph.ctx, cdp.Options{Path: exe, Profile: filepath.Join(home, "p"), Stderr: io.Discard,
-		Env: []string{"HOME=" + home, "TMPDIR=" + home, "LANG=C.UTF-8"},
+	dir := t.TempDir()
+	b, err := cdp.Launch(ph.ctx, cdp.Options{Path: exe, Profile: filepath.Join(dir, "p"), Stderr: io.Discard,
+		Env: []string{"HOME=" + dir, "TMPDIR=" + dir, "LANG=C.UTF-8"},
 		Args: []string{"--ignore-certificate-errors", "--hide-scrollbars",
-			"--host-resolver-rules=MAP *.workers.dev " + strings.TrimPrefix(srv.URL, "https://") + " , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"}})
+			"--host-resolver-rules=MAP *.workers.dev " + strings.TrimPrefix(box.URL, "https://") + " , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE *.localhost"}})
 	if err != nil {
 		t.Skipf("the browser does not start here: %v", err)
 	}
@@ -179,24 +194,18 @@ func (ph *phone) installs() {
 		ID string `json:"appId"`
 	}
 	ph.is(ph.p.Call(ph.ctx, "Page.getAppId", nil, &is))
-	var opened struct {
-		Target string `json:"targetId"`
+	var why struct {
+		Errors []struct {
+			ID string `json:"errorId"`
+		} `json:"installabilityErrors"`
 	}
-	ph.Logf("the app is %q", is.ID)
-	if err := ph.p.Call(ph.ctx, "PWA.install", map[string]any{"manifestId": is.ID}, nil); err != nil {
-		ph.Logf("on the page: %v", err)
-		var why, man map[string]any
-		ph.is(ph.p.Call(ph.ctx, "Page.getInstallabilityErrors", nil, &why))
-		ph.is(ph.p.Call(ph.ctx, "Page.getAppManifest", nil, &man))
-		delete(man, "manifest")
-		ph.Logf("why: %.1500v\nmanifest: %.2500v", why, man)
-		ph.is(ph.b.Call(ph.ctx, "", "PWA.install", map[string]any{"manifestId": is.ID, "installUrlOrBundleUrl": ph.at + "/"}, nil))
+	ph.is(ph.p.Call(ph.ctx, "Page.getInstallabilityErrors", nil, &why))
+	if len(why.Errors) > 0 {
+		ph.Errorf("the browser does not offer to install it: %+v", why.Errors)
 	}
-	ph.is(ph.b.Call(ph.ctx, "", "PWA.launch", map[string]any{"manifestId": is.ID}, &opened))
-	p, err := ph.b.Attach(ph.ctx, opened.Target)
-	ph.is(err)
-	ph.p = p
-	ph.until(`String(matchMedia("(display-mode: standalone)").matches)`, "true")
+	ph.is(ph.p.Call(ph.ctx, "PWA.install", map[string]any{"manifestId": is.ID}, nil))
+	ph.is(ph.p.Call(ph.ctx, "PWA.openCurrentPageInApp", map[string]any{"manifestId": is.ID}, nil))
+	ph.until(`String(matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay)").matches)`, "true")
 }
 
 func (ph *phone) call(method string, params any) {
@@ -258,8 +267,6 @@ func (ph *phone) until(js, want string) {
 }
 
 const (
-	// inView is where the page is, with its heading.
-	inView = `document.readyState === "complete" ? location.pathname + " " + (document.querySelector("h1") || {textContent: "no heading"}).textContent.trim() : ""`
 	// holds is that the worker has all there is to have.
 	holds = `navigator.serviceWorker.ready.then(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match("/offline")) return !!navigator.serviceWorker.controller; return false })`
 	// shown is the tabs, as somebody reads them, with a star at the one they
@@ -287,6 +294,15 @@ func (ph *phone) presses(css, words string) {
 	if err := ph.p.PersonClick(ph.ctx, x, y); err != nil {
 		ph.Fatal(err)
 	}
+}
+
+// goes is that press, and waits for the page it leads to, at path, to be there:
+// a press while the last page is still going away is lost.
+func (ph *phone) goes(css, words, path string) {
+	ph.Helper()
+	ph.says(`window.left = false; ""`)
+	ph.presses(css, words)
+	ph.until(`window.left === undefined ? document.readyState + location.pathname : "still on " + location.pathname`, "complete"+path)
 }
 
 // line cuts the line, or gives it back.
@@ -409,11 +425,10 @@ func TestEveryAppFromHereIsAnAppOnAPhone(t *testing.T) {
 				ph.line(line)
 				for _, to := range append(places, "/") {
 					if len(places) > 0 {
-						ph.presses(fmt.Sprintf(`.qz-tabs > a[href=%q]`, to), "")
+						ph.goes(fmt.Sprintf(`.qz-tabs > a[href=%q]`, to), "", to)
 					} else {
 						ph.opens(to)
 					}
-					ph.until("document.readyState + location.pathname", "complete"+to)
 					if got := ph.says(`(document.querySelector(".qz-tabs [aria-current]") || {getAttribute: () => "/"}).getAttribute("href")`); got != to {
 						t.Errorf("at %s the tab of %s is marked", to, got)
 					}
@@ -438,13 +453,15 @@ func TestEveryAppFromHereIsAnAppOnAPhone(t *testing.T) {
 // it is on somebody's phone. What they see is true as soon as they have a
 // line, and never half of one and half of the other.
 func TestWhatIsPutOnlineReachesThePhone(t *testing.T) {
-	d := newBoxDesk(t)
 	exe := testChromium(t)
+	d := newBoxDesk(t)
+	if err := cmdConfig(d.root, []string{"set", "site.icon", addIcon(t, d.root, 192)}); err != nil {
+		t.Fatal(err)
+	}
 	ph := onAPhone(t, d, exe)
 	home := func() string {
 		t.Helper()
-		ph.presses(".qz-tabs > a", "Home")
-		ph.until("document.readyState + location.pathname", "complete/")
+		ph.goes(".qz-tabs > a", "Home", "/")
 		return ph.says(`document.querySelector("main").innerText`)
 	}
 	kept := func() string {
@@ -453,8 +470,8 @@ func TestWhatIsPutOnlineReachesThePhone(t *testing.T) {
 	ph.opens("/")
 	ph.until(holds, "true")
 	first := kept()
-	ph.presses(".qz-tabs > a", "Contact")
-	ph.until(inView, "/contact Write to us")
+	ph.goes(".qz-tabs > a", "Contact", "/contact")
+	ph.until(`document.querySelector("h1").textContent`, "Write to us")
 
 	// What somebody writes without a line stays as they wrote it, and is sent
 	// by nobody behind their back.
