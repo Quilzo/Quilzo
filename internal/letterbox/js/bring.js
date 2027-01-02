@@ -42,7 +42,6 @@ const quilzoBring = (() => {
   }
 
   return (address, sum) => {
-    if (typeof quilzoSeal === "function") return Promise.resolve(quilzoSeal);
     if (!coming) {
       coming = fetched(address, sum);
       coming.catch(() => (coming = null));

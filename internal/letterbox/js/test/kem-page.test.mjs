@@ -33,6 +33,7 @@ async function site(t) {
   app.site = await app.listen((req, res) => {
     if (req.url === "/qz-lock.js") {
       way.asked++;
+      if (way.silent) return;
       return res.writeHead(way.status, { "content-type": "text/javascript", "cache-control": "max-age=3600" }).end(way.file);
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy":
@@ -68,6 +69,20 @@ test("where the lock does not come nothing is locked, and the next time it is as
   way.file = source;
   assert.equal(await open(Uint8Array.from(await lock(tab, "x")), { secret, app: shop, about }), "x");
   assert.equal(way.asked, 3);
+});
+
+test("a line that says nothing more is waited for half a minute, and then it is asked again", needsChrome, async (t) => {
+  const { app, way } = await site(t), tab = await app.open("/");
+  way.silent = true;
+  const got = await tab.run(() => {
+    // Half a minute goes by in a moment.
+    const was = window.setTimeout;
+    window.setTimeout = (work, ms) => was(work, ms === 30000 ? 50 : ms);
+    return Promise.race([lock("x").then(() => "it locked", () => "nothing came"), new Promise((back) => was(back, 5000, "it waits"))]);
+  });
+  assert.equal(got, "nothing came");
+  way.silent = false;
+  assert.equal(await open(Uint8Array.from(await lock(tab, "x")), { secret, app: shop, about }), "x");
 });
 
 test("what the page's policy does not know is not run", needsChrome, async (t) => {
