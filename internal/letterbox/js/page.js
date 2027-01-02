@@ -85,7 +85,8 @@
   // put writes a text, in which the telephone and the e-mail can be pressed.
   function put(el, text) {
     el.textContent = "";
-    const ways = [[box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
+    // Two brackets in a row are a blank somebody has to fill in, all over Quilzo.
+    const ways = [ [box.phone, "tel:" + String(box.phone).replace(/[^\d+]/g, "")], [box.email, "mailto:" + encodeURI(box.email)]];
     for (;;) {
       const [next] = ways.filter(([shown]) => shown && text.includes(shown)).sort((a, b) => text.indexOf(a[0]) - text.indexOf(b[0]));
       if (!next) break;
@@ -392,7 +393,9 @@
       },
       done(got) {
         HTMLFormElement.prototype.reset.call(form);
-        instead(form, booked(got, code));
+        // It may have been booked by an earlier press whose answer got lost, and
+        // called off by the shop since.
+        instead(form, got.state === "cancelled" ? cancelled(got) : booked(got, code));
       },
     });
     // Times that were looked up a while ago are old when somebody comes back.
@@ -419,7 +422,7 @@
     const plain = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\s+/g, " ");
     // A line is at most 75 bytes, and a letter at most 4.
     const fold = (text) => (bytes(text).length > 75 ? text.match(/.{1,18}/gu).join("\r\n ") : text);
-    return new Blob([["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
+    return new Blob([ ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Quilzo//Letterbox//EN", "BEGIN:VEVENT", `UID:${got.number}@quilzo`,
       "DTSTAMP:" + moment(Date.now() / 1000), "DTSTART:" + moment(got.start), ...(got.minutes ? ["DTEND:" + moment(got.start + got.minutes * 60)] : []),
       "SUMMARY:" + plain(`${title(got)}, ${box.shop}`), "DESCRIPTION:" + plain(say("keep")) + "\\n" + link, "URL:" + link,
       "END:VEVENT", "END:VCALENDAR", ""].map(fold).join("\r\n")], { type: "text/calendar" });
@@ -447,10 +450,12 @@
         make("a", { class: "btn btn-outlined", download: "booking.ics", href: URL.createObjectURL(entry(got, link)) }, say("calendar"))), news);
   }
 
+  const cancelled = (got) => notice(say("cancelled", { when: when(got) }), "positive");
+
   // mine is the page of one booking. Its number and code stand behind the # of
   // the address, which a browser sends to nobody.
   async function mine(place) {
-    const [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(location.hash) || [];
+    const { hash } = location, [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(hash) || [];
     if (!number) return;
     const tell = (...inside) => {
       const answer = make("div", { tabindex: "-1" }, ...inside);
@@ -460,9 +465,11 @@
       answer.focus();
     };
     const got = await ask("/1/mine", { number, code });
+    // Another link was opened meanwhile, and that one is answered by itself.
+    if (location.hash !== hash) return;
     if (!got || !got.ok) return tell(notice(got && got.no === "booking" ? say("wrong") : await failed(got, false), "critical"));
     got.number = number;
-    const gone = () => tell(notice(say("cancelled", { when: when(got) }), "positive"));
+    const gone = () => tell(cancelled(got));
     if (got.state === "cancelled") return gone();
     if (got.state === "past") return tell(notice(say("past"), "caution"));
 

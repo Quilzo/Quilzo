@@ -27,6 +27,11 @@ type Visitor struct {
 	// From is the internet address they ask from. Without one, each thing
 	// they send comes from another.
 	From string
+	// Stamp is what a page was given that is open already. Without one, a page
+	// is opened for each thing that is sent.
+	Stamp string
+	// Line is how they get there. nil is Sky.
+	Line http.RoundTripper
 }
 
 // Said is what the letterbox answered.
@@ -54,6 +59,9 @@ func (v *Visitor) Open(page, site, code string) Said {
 
 // stamp is what a page is given as it opens, without being counted again.
 func (v *Visitor) stamp() string {
+	if v.Stamp != "" {
+		return v.Stamp
+	}
 	return v.Ask("/1/hello", map[string]any{"page": "/", "count": false}, nil).Stamp
 }
 
@@ -129,7 +137,11 @@ func (v *Visitor) do(method, path string, body []byte) (s Said) {
 	if v.From == "" {
 		r.Header.Set("Cf-Connecting-Ip", v.Sky.another())
 	}
-	resp, err := v.Sky.RoundTrip(r)
+	var line http.RoundTripper = v.Sky
+	if v.Line != nil {
+		line = v.Line
+	}
+	resp, err := line.RoundTrip(r)
 	if err != nil {
 		return s
 	}

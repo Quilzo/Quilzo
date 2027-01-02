@@ -167,6 +167,7 @@ var (
 	notWords   = regexp.MustCompile(`(?s)<(script|style|svg)\b.*?</(?:script|style|svg)>|<[^>]*>`)
 	leadsTo    = regexp.MustCompile(`\s(?:href|src|action|formaction)="(/[^"#]*)`)
 	spaces     = regexp.MustCompile(`\s+`)
+	scripts    = regexp.MustCompile(`(?s)<script\b.*?</script>`)
 )
 
 func wordsIn(page string) string {
@@ -354,7 +355,7 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 			}
 			visitor := newTab(t, r.ready.Site)
 			code, _, front := visitor.get("/")
-			if code != http.StatusOK || strings.Contains(front, "[[") {
+			if code != http.StatusOK || strings.Contains(scripts.ReplaceAllString(front, ""), "[[") {
 				t.Fatalf("the web app answers %d: %.300s", code, front)
 			}
 			for _, m := range leadsTo.FindAllStringSubmatch(front, -1) {
@@ -435,6 +436,10 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	// says that it is coming.
 	if _, _, menu := visitor.get("/menu"); strings.Contains(menu, "<td></td>") || !strings.Contains(menu, "Coming soon.") {
 		t.Errorf("a page with nothing on it: %.500s", wordsIn(menu))
+	}
+
+	if _, _, contact := visitor.get("/contact"); strings.Contains(wordsIn(contact), "how to get in touch") || !strings.Contains(contact, "Coming soon.") {
+		t.Errorf("it says how to get in touch, and there is no way: %.500s", wordsIn(contact))
 	}
 
 	// A new page, by its title alone.

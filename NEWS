@@ -13,8 +13,9 @@ stays on your computer until you put it online yourself.
 
 What is new
 
-** A small window with a box to write in, and buttons for what it can do.  What you write for its built-in jobs is understood without an AI model
-   and without the internet.
+** A small window with a box to write in, and buttons for what it can do.  What
+   you write for its built-in jobs is understood without an AI model and
+   without the internet.
 ** "Sort my downloads" puts your Downloads in folders.  It shows you first, it
    never deletes or writes over a file, and it puts everything back when you
    ask.  It can do it each evening at 7.
@@ -25,10 +26,21 @@ What is new
    version you published.
 ** There is no password and no passkey.  Nothing but the window can open the
    place where you make it, and nothing outside this computer reaches it.
-** One press puts the finished pages online, in your own Cloudflare account.
-   Quilzo itself does not go there, and your computer can be switched off.
-   You see first which pages everybody can read, what is left out and which
-   personal details are in them.  It stops at a secret key or a card number.
+** Finished pages go online in your own Cloudflare account, which you connect
+   once.  Quilzo itself does not go there, and your computer can be switched
+   off.  You see first which pages everybody can read, what is left out and
+   which personal details are in them.  It stops at a secret key or a card
+   number.
+** Forms and bookings work online while your computer is off.  A small
+   letterbox in your own account keeps what people write, locked, until this
+   computer fetches it.  Customers has Messages, Bookings, Visitors and
+   Payments.
+** Visits are counted without a cookie and without telling anybody apart, and
+   a code on a poster says how many came by it.
+** Pages that go by the date, such as what is coming, are made again once a day
+   while your computer is on.
+** Commands and Claude can work here after one press in Settings.  What goes
+   online, comes down or is cancelled they can only ask you for.
 ** Only what changed is sent the next time.  An earlier version can be put
    back, all of it can be taken down, and Cloudflare can be disconnected.
 ** It is installed for you only, without an administrator, and is removed from
@@ -40,7 +52,8 @@ What is gone or put away
 ** Quilzo is no longer something you put on a server.  The program does not
    offer it.  The engine under it still can, and docs/cms.md says how, for
    people who build on it.
-** Quilzo no longer moves itself to Cloudflare.  Only finished pages go there.
+** Quilzo no longer moves itself to Cloudflare.  Finished pages and a
+   small letterbox go there.
 ** No container, no Homebrew formula and no download for a Mac or Linux is
    offered.  The source builds the engine on all three systems.
 ** Several people, roles, sign-in for a team, the audit log's screens, the
@@ -49,9 +62,9 @@ What is gone or put away
 
 What does not work yet
 
-** Forms, bookings, comments, the question box and signing in on pages that are
-   online.  Something would have to answer them.  They are left out, and the
-   page says how to reach you instead when you have told Quilzo.
+** Online: comments, files sent with a form, reviews, newsletters, letters to
+   whoever wrote or booked, deposits, accounts for visitors and a chatbot that
+   answers in words of its own.
 ** Making programs for Windows, or agents of your own.
 ** Other everyday jobs than sorting and finding your downloads.
 ** A small AI model of its own.  You can connect one that runs on your computer,

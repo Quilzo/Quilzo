@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -29,6 +30,9 @@ type Move struct {
 	// different when the move comes is another file, and stays.
 	Size int64     `json:"size"`
 	Mod  time.Time `json:"mod"`
+	// Made is when the file came to be on this disk, where the disk says so.
+	// It stays when somebody writes in the file.
+	Made time.Time `json:"made,omitzero"`
 }
 
 // Left is a file that stays, and why.
@@ -41,6 +45,12 @@ type Left struct {
 // person: a folder for all that nobody could tell would only be the same
 // pile in another place.
 const Unknown = "I could not tell what it is"
+
+// Other reasons a file stays, which somebody can be told more about.
+const (
+	StillNew = "it is new, and new files stay where you look for them"
+	PutBack  = "you put it back here, so it stays"
+)
 
 // Without gives the plan without the moves of some rules, and without some
 // files. They stay, for this time.
@@ -59,7 +69,7 @@ func (p Plan) Without(rules, files []string) Plan {
 // Put gives the plan with one file going to a folder the person named,
 // whether it was going elsewhere or staying.
 func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
-	fi, err := f.root.Lstat(name)
+	fi, err := f.Lstat(name)
 	if err != nil || !fi.Mode().IsRegular() || strings.ContainsAny(name, `/\`) {
 		return p, fmt.Errorf("“%s” is no longer there", name)
 	}
@@ -75,6 +85,10 @@ func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
 		}
 		taken[fold(m.To)] = true
 		out.Moves = append(out.Moves, m)
+		// "pictures" is "Pictures" to Windows, and is one folder here too.
+		if d := path.Dir(m.To); fold(d) == fold(folder) {
+			folder = d
+		}
 	}
 	for _, l := range p.Left {
 		if l.Name == name {
@@ -93,7 +107,7 @@ func (f *Folder) Put(p Plan, name, folder string) (Plan, error) {
 	if err != nil {
 		return p, err
 	}
-	out.Moves = append(out.Moves, Move{From: name, To: to, Rule: folder, Why: "you chose it", Size: fi.Size(), Mod: fi.ModTime()})
+	out.Moves = append(out.Moves, Move{From: name, To: to, Rule: folder, Why: "you chose it", Size: fi.Size(), Mod: fi.ModTime(), Made: made(fi)})
 	return out, out.Check()
 }
 
@@ -157,7 +171,8 @@ type How struct {
 
 // Bounds on one look.
 const (
-	// MaxSeen is how many files one look takes on.
+	// MaxSeen is how many files one look takes on. Where there are more,
+	// the next look, and the look of the next day, takes on others.
 	MaxSeen = 5000
 	// MaxInside is the largest file that is read for its words.
 	MaxInside = 40 << 20
@@ -209,7 +224,7 @@ func (f *Folder) Look(ctx context.Context, how How) (Plan, error) {
 		if err := ctx.Err(); err != nil {
 			return Plan{}, err
 		}
-		m := Move{From: it.name, Size: it.fi.Size(), Mod: it.fi.ModTime()}
+		m := Move{From: it.name, Size: it.fi.Size(), Mod: it.fi.ModTime(), Made: made(it.fi)}
 		var folder string
 		if first, ok := of[it.name]; ok {
 			folder, m.Rule, m.Why = copies, "Copies", fmt.Sprintf("it is the same, to the last letter, as “%s”", first)
@@ -265,20 +280,39 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 	// A name with one of these beside it is still arriving, or is open in
 	// a program that marks it so.
 	busy := map[string]string{}
+	var parts []time.Time // when files came that a program may need beside it
+	var folders []string
 	for _, e := range all {
 		n := e.Name()
+		if e.IsDir() {
+			folders = append(folders, fold(n))
+		} else if needed[ending(n)] {
+			if fi, err := e.Info(); err == nil {
+				parts = append(parts, arrived(fi))
+			}
+		}
 		if stem := strings.TrimSuffix(n, path.Ext(n)); coming[ending(n)] {
-			busy[fold(stem)] = "it is still arriving"
+			busy[fold(stem)] = arriving
 		}
 		// Office writes "~$" over the first two letters of a long name,
-		// and before a short one.
+		// and before a short one. One that lies there for days is left over
+		// from a program that fell.
 		if own, ok := strings.CutPrefix(n, "~$"); ok {
-			busy[fold(own)] = "it is open in another program"
+			if fi, err := e.Info(); err == nil && how.Now.Sub(fi.ModTime()) < 48*time.Hour {
+				busy[fold(own)] = inUse
+			}
 		}
 	}
+	// This program, and the second one beside it, stay together where they
+	// lie: one without the other makes no web apps.
 	var self fs.FileInfo
+	second := ""
 	if exe, err := os.Executable(); err == nil {
-		self, _ = os.Stat(exe)
+		if self, _ = os.Stat(exe); self != nil {
+			if fi, err := f.root.Lstat(filepath.Base(exe)); err == nil && os.SameFile(self, fi) {
+				second = "quilzo-studio.exe"
+			}
+		}
 	}
 	var out []item
 	for _, e := range all {
@@ -286,16 +320,23 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		if e.IsDir() {
 			continue
 		}
-		fi, err := f.root.Lstat(name)
+		stay := func(why string) { p.Seen++; p.Left = append(p.Left, Left{name, why}) }
+		// Before the file is looked at by its name, which would find another.
+		if why := oddName(name); why != "" {
+			if fi, err := e.Info(); err == nil && !Hidden(name, fi) {
+				stay(why)
+			}
+			continue
+		}
+		fi, err := f.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		stay := func(why string) { p.Seen++; p.Left = append(p.Left, Left{name, why}) }
 		if err != nil {
 			stay("Windows does not let me look at it")
 			continue
 		}
-		if hidden(name, fi) {
+		if Hidden(name, fi) {
 			continue // a program's own mark, which nobody sees lying there
 		}
 		if !fi.Mode().IsRegular() {
@@ -309,7 +350,7 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 			stay("its name has a broken letter in it")
 			continue
 		}
-		if self != nil && os.SameFile(self, fi) {
+		if second != "" && (fold(name) == second || os.SameFile(self, fi)) {
 			stay("it is Quilzo itself")
 			continue
 		}
@@ -318,27 +359,61 @@ func (f *Folder) list(how How, back map[string]bool, p *Plan) ([]item, error) {
 		switch why := busy[fold(name)]; {
 		case why != "":
 			stay(why)
-		case len(cut) > 2 && busy[string(cut[2:])] == "it is open in another program":
-			stay("it is open in another program")
+		case len(cut) > 2 && (busy[string(cut[2:])] == inUse || busy[string(cut[1:])] == inUse):
+			stay(inUse)
 		case coming[ending(name)]:
-			stay("it is still arriving")
+			stay(arriving)
 		case fi.ModTime().After(how.Now.Add(24*time.Hour)) || it.arrived.After(how.Now.Add(24*time.Hour)):
 			stay("its date is in the future, so its date or this computer's clock is wrong")
 		case how.Now.Sub(it.arrived) < justNow || how.Now.Sub(fi.ModTime()) < justNow:
 			stay("it came a moment ago")
 		case how.Now.Sub(it.arrived) < how.Fresh:
-			stay("it is new, and new files stay where you look for them")
-		case !how.Again && back[mark(name, fi.Size(), fi.ModTime())]:
-			stay("you put it back here, so it stays")
-		case len(out) == MaxSeen:
-			stay(fmt.Sprintf("there are more than %d files; this one's turn comes next time", MaxSeen))
+			stay(StillNew)
+		case Kind(name) == Program && slices.ContainsFunc(parts, func(t time.Time) bool { return it.arrived.Sub(t).Abs() < time.Hour }):
+			stay("a part of it may lie beside it, so they stay together")
+		case (ending(name) == "html" || ending(name) == "htm") && slices.ContainsFunc(folders, func(d string) bool {
+			return strings.HasPrefix(d, fold(strings.TrimSuffix(name, path.Ext(name)))+"_")
+		}):
+			stay("its pictures lie in a folder beside it, so they stay together")
+		case !how.Again && (back[mark(name, fi.Size(), fi.ModTime())] || back[madeMark(name, made(fi))]):
+			stay(PutBack)
 		default:
 			p.Seen++
 			out = append(out, it)
 		}
 	}
-	return out, nil
+	return f.turn(out, how.Now, p), nil
 }
+
+// Why a file stays that a program is not done with.
+const (
+	arriving = "it has not arrived whole yet"
+	inUse    = "it is open in another program"
+)
+
+// turn gives the files this look takes on, and puts the others into the
+// plan as staying. Taking the first ones each time would never come to the
+// last where many of the first are ones nobody can tell.
+func (f *Folder) turn(all []item, now time.Time, p *Plan) []item {
+	n := int64(len(all))
+	if n <= MaxSeen {
+		return all
+	}
+	f.looks.CompareAndSwap(0, now.Unix()/(24*60*60))
+	looks := f.looks.Add(1) - 1
+	from := ((looks%n*MaxSeen)%n + n) % n
+	var out []item
+	for i, it := range all {
+		if at := (int64(i) - from + n) % n; at < MaxSeen {
+			out = append(out, it)
+			continue
+		}
+		p.Left = append(p.Left, Left{it.name, later})
+	}
+	return out
+}
+
+var later = fmt.Sprintf("I look at %d files at a time, and its turn comes another time", MaxSeen)
 
 // inside gives the words of a file that may be read.
 func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) string {
@@ -351,6 +426,12 @@ func (f *Folder) inside(it item, read func(string, io.ReaderAt, int64) string) s
 	}
 	defer r.Close()
 	return read(it.name, r, it.fi.Size())
+}
+
+// Takes says whether a file could go to a folder of this name.
+func (f *Folder) Takes(name string) bool {
+	to, err := place(name)
+	return err == nil && to == name && f.notAFolder(name) == ""
 }
 
 // notAFolder says why files cannot go to a folder that is there already,
@@ -368,6 +449,9 @@ func (f *Folder) notAFolder(folder string) string {
 		case !fi.IsDir():
 			return fmt.Sprintf("“%s” is not a folder, or is a link to another place", at)
 		}
+		if _, err := f.root.Lstat(path.Join(at, ".git")); err == nil {
+			return fmt.Sprintf("the folder “%s” is somebody's project, so nothing goes into it", at)
+		}
 	}
 	return ""
 }
@@ -384,7 +468,7 @@ func (f *Folder) free(ctx context.Context, folder string, it item, taken map[str
 		if tooLong(f.full(to)) && !tooLong(f.full(it.name)) {
 			return "", "", errors.New("its name is too long for a folder in here: other programs could not open it")
 		}
-		fi, err := f.root.Lstat(to)
+		fi, err := f.Lstat(to)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			if !taken[fold(to)] {
@@ -393,8 +477,8 @@ func (f *Folder) free(ctx context.Context, folder string, it item, taken map[str
 		case err != nil:
 			return "", "", fmt.Errorf("a name like this cannot be made in “%s”", folder)
 		case twins && fi.Mode().IsRegular() && fi.Size() == it.fi.Size() && it.fi.Size() > 0 && Here(fi) && Here(it.fi):
-			a, errA := f.sum(ctx, it.name)
-			b, errB := f.sum(ctx, to)
+			a, errA := f.sum(ctx, it.name, fi.Size())
+			b, errB := f.sum(ctx, to, fi.Size())
 			if ctx.Err() != nil {
 				return "", "", ctx.Err()
 			}
@@ -430,12 +514,27 @@ func (f *Folder) copiesAmong(ctx context.Context, items []item) (map[string]stri
 			}
 			return a.name < b.name
 		})
+		// Pictures as they come out of a camera, and sound, are often equally
+		// large, and few are the same. Most are told apart by how they begin.
+		begins, same := map[string][32]byte{}, map[[32]byte]int{}
+		for _, it := range group {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if s, err := f.sum(ctx, it.name, beginning); err == nil {
+				begins[it.name] = s
+				same[s]++
+			}
+		}
 		first := map[[32]byte]string{}
 		for _, it := range group {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			s, err := f.sum(ctx, it.name)
+			if s, ok := begins[it.name]; !ok || same[s] < 2 {
+				continue
+			}
+			s, err := f.sum(ctx, it.name, it.fi.Size())
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -481,14 +580,18 @@ func (u until) Read(p []byte) (int, error) {
 	return u.r.Read(p)
 }
 
-func (f *Folder) sum(ctx context.Context, name string) (out [32]byte, err error) {
+// beginning is how much of two equally large files is compared first.
+const beginning = 64 << 10
+
+// sum tells a file's first n bytes from any others.
+func (f *Folder) sum(ctx context.Context, name string, n int64) (out [32]byte, err error) {
 	r, err := f.root.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		return out, err
 	}
 	defer r.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, until{ctx, r}); err != nil {
+	if _, err := io.Copy(h, io.LimitReader(until{ctx, r}, n)); err != nil {
 		return out, err
 	}
 	h.Sum(out[:0])

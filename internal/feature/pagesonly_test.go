@@ -6,6 +6,7 @@ package feature
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,100 @@ func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
 	}
 }
 
+// Whatever is left empty of a beginning, a visitor reads no half of it: no
+// heading over nothing, no blank, and no promise of a way to get in touch where
+// nobody gave one.
+func TestWhatIsLeftEmptyOfABeginningLeavesNoHalf(t *testing.T) {
+	asks := []string{askPhone, askEmail, askAddress}
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		p, err := BuildSite(SiteBrief{Name: "Sample", Kind: k.Name, PagesOnly: true}, "dana", time.Now())
+		if err != nil {
+			t.Fatal(k.Name, err)
+		}
+		stock, whats := map[string]bool{}, map[string]bool{}
+		for _, pg := range p.Pages {
+			eachText(pg.Body, func(s string) { stock[s] = true })
+			for _, b := range section.Unfilled(pg.Body) {
+				whats[b.What] = true
+			}
+		}
+		// Nothing written; one thing alone; all but one.
+		tries := map[string]func(string) bool{"nothing": func(string) bool { return false }, "all": func(string) bool { return true }}
+		for one := range whats {
+			tries["only "+one] = func(w string) bool { return w == one }
+			tries["all but "+one] = func(w string) bool { return w != one }
+		}
+		tries["all but how to get in touch"] = func(w string) bool { return !slices.Contains(asks, w) }
+		for name, wrote := range tries {
+			gone, values := map[string]bool{}, map[string]string{}
+			for w := range whats {
+				values[w] = ""
+				if gone[w] = !wrote(w); wrote(w) {
+					values[w] = "Something"
+				}
+			}
+			pages := map[string]any{}
+			for _, pg := range p.Pages {
+				pages[pg.Name] = pg.Body
+			}
+			reached := slices.ContainsFunc(asks, wrote)
+			for at, body := range Unreached(pages, gone) {
+				body, _ = section.LeaveOut(body, gone, stock, false)
+				body, _ = section.Fill(body, values)
+				page := body.(map[string]any)
+				b, _ := json.Marshal(page)
+				where := k.Name + ", " + name + ": /" + at
+				if strings.Contains(string(b), "[[") {
+					t.Errorf("%s has a blank left: %s", where, b)
+				}
+				if !reached {
+					for _, promise := range saidOfForms {
+						if strings.Contains(string(b), `"`+promise+`"`) {
+							t.Errorf("%s says %q, and nobody can be reached", where, promise)
+						}
+					}
+				}
+				hero, _ := page["hero"].(map[string]any)
+				parts, _ := page["sections"].([]any)
+				for _, s := range parts {
+					for kind, v := range s.(map[string]any) {
+						part, _ := v.(map[string]any)
+						for _, list := range []string{"items", "rows", "paragraphs"} {
+							if l, has := part[list].([]any); has && (len(l) == 0 || len(l) == 1 && l[0] == "") {
+								t.Errorf("%s has a heading over nothing: %s %v", where, kind, part)
+							}
+						}
+						if kind != "business" {
+							hero = nil // something is there to read
+						}
+					}
+				}
+				if lead, _ := hero["lead"].(string); hero != nil && lead == "" {
+					t.Errorf("%s says nothing at all: %s", where, b)
+				}
+			}
+		}
+	}
+}
+
+func eachText(v any, do func(string)) {
+	switch t := v.(type) {
+	case string:
+		do(t)
+	case map[string]any:
+		for _, e := range t {
+			eachText(e, do)
+		}
+	case []any:
+		for _, e := range t {
+			eachText(e, do)
+		}
+	}
+}
+
 // What a model adds that needs an answer is not kept, whatever it was told.
 func TestAModelsSiteOfPagesHasNoFormEither(t *testing.T) {
 	b := SiteBrief{Name: "Momo House", Kind: "restaurant", Description: "A momo restaurant", PagesOnly: true}
@@ -82,6 +177,50 @@ func TestAModelsSiteOfPagesHasNoFormEither(t *testing.T) {
 		}
 		if (pg.Name == "index" || pg.Name == "contact") && !reachable(pg.Body) {
 			t.Errorf("/%s had a form, and nothing says how to get in touch: %s", pg.Name, body)
+		}
+	}
+}
+
+// Where the owner said that people should be able to write to them, the form is
+// there, and everything it says is true: who reads it, and that there is no
+// question box.
+func TestASiteOfPagesPeopleWriteTo(t *testing.T) {
+	promises := regexp.MustCompile(`(?i)question box|box below|ask a question|straight away|counted on the server|asks you for nothing`)
+	for _, k := range SiteKinds() {
+		if k.Name == "app" {
+			continue
+		}
+		b := SiteBrief{Name: "Sample", Kind: k.Name, Description: "A small place by the lake", PagesOnly: true, Writes: true}
+		p, err := BuildSite(b, "dana", time.Now())
+		if err != nil {
+			t.Fatal(k.Name, err)
+		}
+		if len(p.Forms) == 0 || len(p.Chatbots) > 0 {
+			t.Errorf("%s: it has %d forms and %d question boxes", k.Name, len(p.Forms), len(p.Chatbots))
+		}
+		on := map[string]bool{}
+		for _, pg := range p.Pages {
+			body, _ := json.Marshal(pg.Body)
+			if at := promises.FindIndex(body); at != nil {
+				t.Errorf("%s: /%s says %q", k.Name, pg.Name, body[max(0, at[0]-60):min(len(body), at[1]+40)])
+			}
+			f, _ := pg.Body["form"].(string)
+			on[f] = true
+			if pg.Name == "contact" && !reachable(pg.Body) {
+				t.Errorf("%s: whoever has no script cannot get in touch", k.Name)
+			}
+			if pg.Name == "privacy" && !strings.Contains(string(body), "locked in your browser. Sample opens it on its own computer.") {
+				t.Errorf("%s: the privacy page says %s", k.Name, body)
+			}
+		}
+		for _, f := range p.Forms {
+			if !on[f.Name] {
+				t.Errorf("%s: no page shows the form %s", k.Name, f.Name)
+			}
+		}
+		ask, err := SiteRequest(b, p)
+		if err != nil || !strings.Contains(ask, "Its forms work there") || strings.Contains(ask, "Give it no form,") {
+			t.Errorf("%s: a model is not told that forms work: %v", k.Name, err)
 		}
 	}
 }

@@ -43,8 +43,12 @@ func (s Service) ready(now time.Time) bool {
 
 // servicesOf are the services as they are for a person, nil when there are
 // none to connect here.
+//
+// One person at their own computer has none: people sign in to a service in
+// their browser, which brings them back there and not to the window, and no
+// page that goes online has a use for one.
 func (s *Server) servicesOf(person string) []Service {
-	if s.Connections == nil || s.Connections.Services == nil || s.Connections.Connect == nil {
+	if s.Desk != nil || s.Connections == nil || s.Connections.Services == nil || s.Connections.Connect == nil {
 		return nil
 	}
 	all, err := s.Connections.Services(person)
@@ -82,8 +86,8 @@ func (r *turnRun) wants(asked []string) {
 			}
 			w = buildchat.Wanted{Title: svc.Title, What: svc.What, Address: svc.Address}
 		default:
-			r.refused = append(r.refused, "connecting "+clipTitle(a)+", which is not a service with a button here. Paste its "+
-				"address in the conversation, or on the Connections screen")
+			r.refused = append(r.refused, "connecting "+clipTitle(a)+r.s.says(", which is not a service with a button here. Paste its "+
+				"address in the conversation, or on the Connections screen", ", which finished pages have no use for"))
 			continue
 		}
 		if !slices.Contains(r.t.Connect, w) && len(r.t.Connect) < buildchat.MaxConnect {

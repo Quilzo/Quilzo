@@ -33,6 +33,8 @@
 //   * a screen about something that changes (what waits, what runs, what
 //     came in) is brought up to date while it is open, without moving
 //     anything somebody is about to press or losing what they typed;
+//   * somebody who says their hours for the first time finds the clock of
+//     their own computer in the box for it, to look at and to change;
 //   * a form that saves is sent once: a second click while the first is on
 //     its way does nothing. Without the script the second is sent, and a
 //     new record's form is saved once all the same, by the server.
@@ -571,6 +573,12 @@
       navbox.scrollTop += hb.top - nb.top - (nb.height - hb.height) / 2;
     }
   }
+
+  // The clock of this computer, where nobody has said which one yet. The
+  // server cannot name it on every system, and a wrong one books everybody
+  // for another time.
+  var clock = document.querySelector("input[data-zone-here]");
+  if (clock) { clock.defaultValue = Intl.DateTimeFormat().resolvedOptions().timeZone || clock.defaultValue; }
 
   // The current tab, in view, where they are too many for the window.
   var tab = document.querySelector('.tabs a[aria-current="page"]');
@@ -1289,11 +1297,14 @@
       settle();
     }
 
+    // A part with data-fresh-still keeps its buttons where they are when it is
+    // drawn again, so a pointer that rests on it or a button that has the
+    // keyboard holds nothing up, unless it is being pressed.
     function inUse(part) {
-      var at = document.activeElement, chosen = window.getSelection();
-      return !!(at && part.contains(at) && at.matches("input,select,textarea,button") ||
+      var at = document.activeElement, chosen = window.getSelection(), still = part.hasAttribute("data-fresh-still");
+      return !!(at && part.contains(at) && at.matches(still ? "input,select,textarea" : "input,select,textarea,button") ||
         part.querySelector(":popover-open,[aria-busy=true]") ||
-        part.matches(":hover") && part.querySelector("form,button") ||
+        part.querySelector(still ? "button:active" : "form,button") && part.matches(":hover") ||
         chosen && !chosen.isCollapsed && part.contains(chosen.anchorNode) || typed(part));
     }
     function typed(part) {
@@ -1373,12 +1384,14 @@
       if (says && says !== now.getAttribute("data-fresh-says")) {
         now.setAttribute("data-fresh-says", says);
         said.textContent = says;
-      } else if (fresh) {
+      } else if (fresh && (says || !document.querySelector("[data-fresh-says]"))) {
+        // Where another part says in words what came, a number of rows would
+        // only talk over it, and count what is probably junk.
         said.textContent = fresh + " new.";
       }
     }
     document.addEventListener("click", function (e) {
-      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]")) {
+      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]:not([data-fresh-still])")) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -1450,6 +1463,12 @@
     document.body.append(snack);
     setTimeout(function () { snack.remove(); }, 8000);
   })();
+
+  // What is wrong in a box that is folded away is opened, or the browser has
+  // nothing to show and a press on Save does nothing.
+  document.addEventListener("invalid", function (e) {
+    for (var d = e.target.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  }, true);
 
   // The menu over the screen closes when the keyboard leaves it, so nobody is
   // on a button they cannot see behind it.

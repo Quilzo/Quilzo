@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/business"
 )
 
 // Every way things can stand has one thing to press, and says what will be
@@ -58,7 +60,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Waiting = "https://dash.example/say-yes"
 	page("https://dash.example/say-yes", "Not now", `http-equiv="refresh"`)
 	now.Waiting, now.Several = "", []OnlineAccount{{ID: "one", Name: "Mine <b>"}, {ID: "two", Name: "Ours"}}
-	page(`value="one"`, "Mine &lt;b&gt;", "Which account?")
+	page(`value="one"`, "Mine &lt;b&gt;", "Which account?", `name="do" value="cancel"`, "Not now")
 	now.Several, now.Connected, now.Account = nil, true, "Mine"
 	lookErr = errors.New("nothing is published yet")
 	page("Nothing is published yet.", "Go to Publish", `!value="put"`)
@@ -72,7 +74,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1}}
 	page("It is online", "Everybody sees what you published", `value="b1"`, `!value="b2"`, "Take it down", `!Send the changes`, "1 page")
 	now.Changed = true
-	page("Send the changes", "You published something new")
+	page("Send the changes", "You changed something on this computer")
 	now.Run = &PagesRun{Doing: "Sending your pages", Percent: 40}
 	page("Sending your pages", "40%", `value="stop"`, `!value="put"`)
 	now.Run = &PagesRun{Over: true, Problem: "The line was cut."}
@@ -80,7 +82,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Run = &PagesRun{Over: true, Done: "The changes are online"}
 	page("!The changes are online", "It is online", now.Site, "Send the changes") // something newer waits
 	now.Run.Done, now.Back = "The earlier one is online again", true              // and it was gone back to
-	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You published something new")
+	page("The earlier one is online again", "You went back to the one from", "Send the changes", "!You changed something on this computer")
 	now.Run.Done, now.Back = "The changes are online", false
 	page("!<time datetime=\"" + now.Earlier[1].When.Format(time.RFC3339) + "\">" + now.Earlier[1].When.Format("2 January, 15:04:05"))
 	now.Earlier[0].Close, now.Earlier[1].Close = true, true
@@ -185,4 +187,96 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 	if got := page(); strings.Contains(got, "until you send it") {
 		t.Errorf("with nothing online, it says: %s", got)
 	}
+}
+
+// With a letterbox the screen says what goes there and what does not, what the
+// looks are, and what each way out keeps.
+func TestPutItOnlineWithALetterbox(t *testing.T) {
+	srv, b, box := customers(t)
+	now, did := PagesNow{Connected: true, Name: "bakery", Account: "Mine", TokenLink: "https://dash.example/make"}, ""
+	look := PagesLook{Seen: "abc", Files: 9, Pages: []PagesPage{{"/", "Home"}}}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
+		Down:       func(Actor) error { did = "down"; return nil },
+		DownUnread: func(Actor) error { did = "unread"; return nil },
+		Stay:       func(Actor) error { did = "stay"; return nil }}
+	var kept *business.Details // held to the rules details are held to
+	srv.Found = foundOver(&kept, new(bool))
+	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
+	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
+		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
+	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}})
+	if at := w.Header().Get("Location"); !strings.Contains(at, "e=Write+a+telephone") {
+		t.Errorf("nothing is taken for an answer: %s", at)
+	}
+	b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}, "phone": {" +977 980 1234567 "}})
+	if kept == nil || kept.Phone != "+977 980 1234567" {
+		t.Fatalf("kept: %+v", kept)
+	}
+	b.page(t, "/online", "!How else can people reach you?")
+	now.Connected = false
+	b.page(t, "/online", goes)
+	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
+	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one", `name="do" value="cancel"`, "Put in another key")
+	now.Several, now.Pasted, now.Connected = nil, false, true
+
+	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
+	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1, NoBooking: true}}
+	b.page(t, "/online", "Only the pages change. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
+		"First Quilzo fetches what is waiting. Then everything there is deleted.", "Do not look while Quilzo is closed", "Renew the lock", "My computer or a copy of it was stolen", "When and what somebody booked is not locked")
+	now.Back, now.Changed = true, true
+	b.page(t, "/online", "You went back to the one from", "They take the place of the earlier one.")
+	now.Back, now.Changed = false, false
+	b.page(t, "/online", "!They take the place of the earlier one.")
+	box.is(func(n *AnswersNow) { n.WhileClosed = false })
+	b.page(t, "/online", "only while it is open", "Look while it is closed too")
+	now.Unread, now.Waits = true, 14
+	b.page(t, "/online", "14 messages may still be there", "Try again, or delete them unread?")
+	b.page(t, "/online", "!Keep it online")
+	now.HalfDown = true
+	b.page(t, "/online", "14 messages may still be there", "Keep it online", "!Taking it down was not finished")
+	now.Unread = false
+	b.page(t, "/online", "Taking it down was not finished", "Take it down once more", "Keep it online", "!may still be there")
+	now.HalfDown = false
+	for do, want := range map[string]string{"down": "down", "unread": "unread", "stay": "stay"} {
+		did = ""
+		if b.do(http.MethodPost, "/online/do", url.Values{"do": {do}}); did != want {
+			t.Errorf("%s did %q", do, did)
+		}
+	}
+	srv.PagesOnline.DownUnread = nil
+	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"unread"}}).Header().Get("Location"); !strings.Contains(at, "e=Nothing+waits+there") {
+		t.Errorf("with nothing to delete it goes to %s", at)
+	}
+	srv.PagesOnline.Stay = nil
+	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"stay"}}).Header().Get("Location"); !strings.Contains(at, "e=It+is+online") {
+		t.Errorf("with nothing to keep it goes to %s", at)
+	}
+	now.NotMine, now.Changed = true, true
+	body := b.page(t, "/online", "Your pages online are not the ones you sent", "find Quilzo among the apps you allowed", "Put mine back", "!Everybody sees what you published", "!delete the old one")
+	if strings.Count(body, `value="put"`) != 1 {
+		t.Error("there are two ways to send the same")
+	}
+	now.Pasted = true
+	b.page(t, "/online", "Make a new key at Cloudflare", "delete the old one there", "!among the apps you allowed")
+	now.NotMine = false
+	look.Looks = []PagesSay{{At: "/", What: "Something is small."}, {At: "/shop", What: "Something else."}}
+	b.page(t, "/online", "<strong>The first page:</strong> Something is small.", "<strong>/shop</strong> Something else.")
+	look.Looks = nil
+
+	// Without one nothing of it is claimed.
+	now.NotMine, srv.Answers = false, nil
+	b.page(t, "/online", "!letterbox", "!Renew the lock", "!Messages and bookings stay", "!looks every 15 minutes")
+}
+
+// Settings has what one person decides about it, where there is something to
+// decide.
+func TestSettingsLetsCommandsWorkHere(t *testing.T) {
+	srv, b, box := customers(t)
+	withSettings(t, srv, nil)
+	b.page(t, "/settings", "Let commands and Claude work here", "nothing of that happens before you press Yes in this window")
+	box.is(func(n *AnswersNow) { n.Let = true })
+	b.page(t, "/settings", "Let them work here no more", "!Let commands and Claude work here</button>")
+	b.page(t, "/settings?m=Saved.")
+	srv.Answers = nil
+	b.page(t, "/settings", "!Commands and Claude")
 }

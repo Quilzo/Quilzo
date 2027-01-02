@@ -18,7 +18,7 @@ var mediaAddress = lazyre.New(`/media/([0-9a-f]{64})`)
 func mendAt(f a11y.Finding) string {
 	if f.OfMedia() {
 		if m := mediaAddress.FindStringSubmatch(f.Excerpt); m != nil {
-			return "/media#captions-" + m[1]
+			return "/media?show=" + m[1] + "#captions-" + m[1]
 		}
 		return "/media"
 	}

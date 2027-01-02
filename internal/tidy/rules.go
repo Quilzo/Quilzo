@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/search"
 )
 
 // Rule says which files go to one folder. A file fits it by a word in its
@@ -154,21 +156,29 @@ func tokens(s string, name bool) []string {
 		default:
 			b.WriteRune(unicode.ToLower(r))
 		}
-		last = r
+		if !unicode.IsMark(r) { // which belongs to the letter before it
+			last = r
+		}
 	}
 	end()
 	return out
 }
 
 func ready(s string, name bool) words {
-	return words(" " + strings.Join(tokens(s, name), " ") + " ")
+	return words(" " + letters(s, name) + " ")
+}
+
+// letters are the words of a text with one space between, and without the
+// marks on letters. A Mac writes "é" as two, and most people type it as "e".
+func letters(s string, name bool) string {
+	return search.FoldLetters(strings.Join(tokens(s, name), " "))
 }
 
 // has reports whether a word or a few words in a row stand in a text, also
 // with an s at the end. Written without spaces or with endings joined on,
 // as Chinese or Nepali is, a word is found inside another.
 func (w words) has(word string) bool {
-	t := strings.Join(tokens(word, false), " ")
+	t := letters(word, false)
 	if t == "" {
 		return false
 	}
@@ -251,6 +261,9 @@ var kindWords = map[string]string{
 	Table: "a table", Slides: "a set of slides", Packed: "a packed file", Program: "a program",
 	Code: "a file for a program or a web page", Other: "of no kind I know",
 }
+
+// KindInWords is a kind of file, as a person says it.
+func KindInWords(kind string) string { return kindWords[kind] }
 
 // Starter is a set of rules to begin with. They are the person's to change.
 func Starter() []Rule {

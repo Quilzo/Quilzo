@@ -91,7 +91,21 @@ var (
 	ErrNotWindows = errors.New("windows of its own are for Windows")
 	// ErrNoView is a Windows without the web view.
 	ErrNoView = errors.New("the part of Windows that shows pages (WebView2) is not on this computer")
+	// ErrCutOff is a file that did not come, and ErrFull one for which the
+	// disk has no room.
+	ErrCutOff = errors.New("it was cut off")
+	ErrFull   = errors.New("the disk is full")
 )
+
+// cutOff is why a file did not come, by the web view's number for it. Where
+// the room ends in the middle of a file it does not always name that, so the
+// disk is asked as well. A file the person stopped was stopped by them.
+func cutOff(why int32, full bool) error {
+	if why == 3 || full && why != 26 && why != 27 {
+		return ErrFull
+	}
+	return fmt.Errorf("%w (%d)", ErrCutOff, why)
+}
 
 // Host is the made-up name a window's pages have. It has one part before
 // the ending, so to the web view each app is a site of its own, and none
@@ -140,6 +154,23 @@ func elsewhere(address string) string {
 	return `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Not shown here</title>` +
 		`<style>body{font:16px "Segoe UI Variable","Segoe UI",sans-serif;display:grid;place-items:center;text-align:center;min-height:90vh;margin:1rem}</style>` +
 		`<p>This part comes from ` + html.EscapeString(from) + `.<br>You see it here when you open the page in your browser.</p>`
+}
+
+// brief is what a page says in a box, as much of it as leaves the box's own
+// buttons on the screen.
+func brief(s string) string {
+	const lines, letters = 16, 1000
+	cut := false
+	if l := strings.Split(s, "\n"); len(l) > lines {
+		s, cut = strings.Join(l[:lines], "\n"), true
+	}
+	if r := []rune(s); len(r) > letters {
+		s, cut = string(r[:letters]), true
+	}
+	if cut {
+		s += "…"
+	}
+	return s
 }
 
 // free is a name for a file that no other has yet.

@@ -307,6 +307,11 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		if why := depositsWait(root, setup); why != "" {
 			say["deposits_not_asked"] = why
 		}
+		// Somebody may have booked online since: the times are as this
+		// computer knew them then.
+		if at := lastLooked(root, featureDesignDir); at != nil {
+			say["online_last_looked"] = at
+		}
 		b, err := mcpJSON(say)
 		return string(b), err
 	})

@@ -4,6 +4,7 @@
 package section
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -178,20 +179,21 @@ func Fill(body any, values map[string]string) (any, int) {
 // sentence is where one sentence ends and the next begins.
 var sentence = lazyre.New(`([.!?।。！？])[ \t]+`)
 
-// shapes are the fields nobody reads as words: a picture's symbol, where a
-// button goes. A part with nothing else left says nothing.
-var shapes = map[string]bool{"icon": true, "style": true, "surface": true, "id": true, "href": true, "align": true, "size": true, "ratio": true}
+// shapes are the fields nobody reads as words, with how a part looks (IsLook):
+// where a button goes, how large something is. A part with nothing else left
+// says nothing.
+var shapes = map[string]bool{"id": true, "href": true, "size": true, "ratio": true}
 
 // beside are the fields that stand beside what somebody reads: a heading over
-// it, a question before its answer.
-var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, headings: true}
+// it, a question before its answer, "a month" after a price.
+var beside = map[string]bool{"title": true, "caption": true, "eyebrow": true, "alt": true, "q": true, "label": true, "period": true}
 
 // tells is whether words left under a key say something by themselves. A
 // heading the site builder put there for every site does not; one that
 // somebody wrote themselves is theirs, and is never taken from them.
 func tells(key, words string, stock map[string]bool) bool {
 	switch {
-	case words == "" || shapes[key] || strings.HasSuffix(key, "_href"):
+	case words == "" || shapes[key] || IsLook(key) || strings.HasPrefix(key, "backdrop") || strings.HasSuffix(key, "_href"):
 		return false
 	case beside[key] || strings.HasSuffix(key, "_label"):
 		return !stock[words] || blank.MatchString(words)
@@ -208,19 +210,27 @@ const Soon = "Coming soon."
 // which is right for somebody who reads the page after; a page that went
 // public the same moment said "The site is run by." over a table of empty
 // boxes. A page with nothing left says that it is coming, because others lead
-// to it. stock is the words the site builder wrote: what somebody wrote
+// to it: also where the builder's own sentence led to what is gone, as "This
+// is how to get in touch." does. stock is the words the site builder wrote: what somebody wrote
 // themselves beside a blank stays, whatever becomes of the blank. The page
 // passed in is not changed, and the answer is whether anything was left out.
-func LeaveOut(body any, gone, stock map[string]bool) (any, bool) {
+//
+// details is whether the business's own details are known. The part that draws
+// them draws nothing without, so a page with that one part has nothing on it.
+func LeaveOut(body any, gone, stock map[string]bool, details bool) (any, bool) {
 	out, left, _ := leaveOut(body, "", gone, stock)
 	page, ok := out.(map[string]any)
 	if !left || !ok {
 		return body, false
 	}
 	parts, had := page[Field].([]any)
+	bare := !slices.ContainsFunc(parts, func(part any) bool {
+		m, _ := part.(map[string]any)
+		return details || m["business"] == nil
+	})
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
-	if had && len(parts) == 0 && hero != nil && strings.TrimSpace(lead) == "" {
+	if had && bare && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
 		hero["lead"] = Soon
 	}
 	return page, true
