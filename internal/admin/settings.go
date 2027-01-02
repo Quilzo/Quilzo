@@ -198,6 +198,11 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := cfg.Raw(key)
+	if was, sent := r.Form["was"]; s.Desk != nil && sent && before != was[0] && before != value {
+		// Two windows are open, and this one still had the old words.
+		s.settingsProblem(w, r, fmt.Sprintf("This was changed in another window in the meantime, to “%s”. What you wrote here is not saved: “%s”. If you want yours, write it once more and press Save.", before, value))
+		return
+	}
 	// Weaker than the default, or fewer approvers than now, waits for a
 	// second administrator; going back to the default can be the second.
 	if st, ok := config.Lookup(key); ok {

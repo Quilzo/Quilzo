@@ -4,7 +4,7 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{range .Few}}<form method="post" action="/settings/save" class="desk-setting">
-  <input type="hidden" name="key" value="{{.Key}}">
+  <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="was" value="{{.Value}}">
   <label for="s-{{.ID}}">{{.Label}}</label>
   {{if .Choices}}{{$now := .Value}}<select id="s-{{.ID}}" name="value" aria-describedby="s-{{.ID}}-help">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $now}} selected{{end}}>{{.Label}}</option>{{end}}</select>
   {{else}}<input id="s-{{.ID}}" name="value" type="text" maxlength="300" value="{{.Value}}" aria-describedby="s-{{.ID}}-help"{{with .Hint}} placeholder="{{.}}"{{end}}{{if .Among}} list="s-{{.ID}}-list"{{end}}>{{if .Among}}<datalist id="s-{{.ID}}-list">{{range .Among}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}{{end}}

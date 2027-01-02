@@ -177,9 +177,42 @@ func TestTheStudioIsOpenedTwice(t *testing.T) {
 			}
 		}
 	}
+	// What a setting is, changed in one while the other still had the old
+	// words, is told and not written over. The same words are no quarrel.
+	const mine, theirs = "We sell tea and cakes", "We sell tea"
+	saves := func(r *oneDeskRun, value, was string) string {
+		_, at, _ := r.press("/settings/save", url.Values{"key": {"site.description"}, "value": {value}, "was": {was}})
+		said, _ := url.QueryUnescape(at)
+		return said
+	}
+	if _, _, page := b.get("/settings"); !strings.Contains(page, `name="was" value=""`) {
+		t.Error("the screen does not say what it was when it was opened")
+	}
+	if said := saves(a, theirs, ""); strings.Contains(said, "e=") {
+		t.Errorf("it is not saved: %s", said)
+	}
+	if said := saves(b, mine, ""); !strings.Contains(said, "changed in another window") || !strings.Contains(said, mine) || !strings.Contains(said, theirs) {
+		t.Errorf("it is written over: %s", said)
+	}
+	if said := saves(b, theirs, ""); strings.Contains(said, "e=") {
+		t.Errorf("the same words: %s", said)
+	}
+	if said := saves(b, mine, theirs); strings.Contains(said, "e=") {
+		t.Errorf("once more: %s", said)
+	}
+	if _, _, page := a.get("/settings"); !strings.Contains(page, mine) {
+		t.Error("what was written once more is not there")
+	}
+	// The same line of a menu, from both and twice, is there once.
+	for _, r := range []*oneDeskRun{a, b, a} {
+		r.press("/structure/menu", url.Values{"menu": {"main"}, "item_label": {"Come by for tea"}, "kind": {"page"}, "target": {"index"}})
+	}
 	// One publishes what the other has made, and both show it.
 	if code, said := a.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
 		t.Errorf("%d %.300s", code, said)
+	}
+	if _, _, page := newTab(t, a.ready.Site).get("/"); strings.Count(page, ">Come by for tea<") != 1 {
+		t.Errorf("a visitor finds it in the menu %d times", strings.Count(page, ">Come by for tea<"))
 	}
 	for _, r := range []*oneDeskRun{a, b} {
 		if code, _, _ := newTab(t, r.ready.Site).get("/page-3-of-1"); code != http.StatusOK {
