@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +158,9 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	srv, b := bakery(t)
 	pages := draftPages(t, srv)
 	pages["index"].(map[string]any)["title"] = "Second Try"
+	srv.Features = &FeatureHooks{Installed: func() ([]feature.Installed, error) {
+		return []feature.Installed{{Name: "second-try", Owns: []feature.Ref{feature.SiteRef}}}, nil
+	}}
 	if _, err := site.SaveDraft(srv.Store, pages, "feature second-try 1.0.0", "editor"); err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +169,80 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	}
 	if a := b.press(url.Values{"do": {"undo"}}); a.Error == "" {
 		t.Errorf("a page of the site before is back: %q", a.Say)
+	}
+}
+
+// The hours stand in a table on one page and in a sentence on others. Whichever
+// of them is changed, the rest say so too; what is no list of hours any more
+// leaves the table alone, and whoever wrote it is told.
+func TestTheHoursAreTheSameInTheTableAndTheSentence(t *testing.T) {
+	srv, b := bakery(t)
+	b.did(url.Values{"do": {"fill"}, "asks": {"weekday hours", "Saturday hours", "Sunday hours"}, "value": {"7 to 2", "8 to 1", "shut"}})
+	pages := draftPages(t, srv)
+	table, sentence := hoursIn(pages), hoursSaid(pages)
+	at := whereSaid(pages["index"], sentence)
+	if sentence != "Open Monday to Friday 7 to 2, Saturday 8 to 1. Closed on Sunday." || len(at) != 1 {
+		t.Fatalf("the hours are %q, in %v", sentence, at)
+	}
+	cell := func(days string) string {
+		says, _ := section.Get(draftPages(t, srv)[table.page], table.cells[days])
+		return says
+	}
+	shut := cell("Sunday")
+	a := b.did(say(at[0], "Open Monday to Friday 7 to 3. Closed on Saturday and Sunday."))
+	if cell("Monday to Friday") != "7 to 3" || cell("Saturday") != "Closed" || cell("Sunday") != shut || !strings.Contains(a.Say, "table") || a.Also != nil {
+		t.Errorf("the table says %q, %q and %q, and the answer is %+v", cell("Monday to Friday"), cell("Saturday"), cell("Sunday"), a)
+	}
+	for name, body := range draftPages(t, srv) {
+		if len(whereSaid(body, sentence)) > 0 {
+			t.Errorf("%s still says the old hours", name)
+		}
+	}
+	// And all of it goes back with one Undo.
+	b.did(url.Values{"do": {"undo"}})
+	if cell("Saturday") != "8 to 1" || hoursSaid(draftPages(t, srv)) != sentence {
+		t.Errorf("after Undo the table says %q", cell("Saturday"))
+	}
+	a = b.did(say(at[0], "Open whenever the lights are on."))
+	if cell("Monday to Friday") != "7 to 2" || a.Also == nil || a.Also.Table != table.page || a.Also.Called == "" {
+		t.Errorf("the table says %q, and the answer is %+v", cell("Monday to Friday"), a.Also)
+	}
+	for _, says := range []string{"Open Monday to Friday 7.30 to 2.", "Closed on Monday to Friday and Saturday and Sunday.", "Open Monday to Friday 9-5, Saturday 9-5, Sunday 10, and 4."} {
+		if got := hoursRead(says); len(got) == 0 {
+			t.Errorf("nothing is read in %q", says)
+		}
+	}
+}
+
+// An answer that comes when it was given already, a moment ago or in another
+// window, says so in a way the screen can go on from.
+func TestAnAnswerGivenTwiceIsGoneOnFrom(t *testing.T) {
+	srv, b := bakery(t)
+	base, asks := srv.Store.GetRef(site.RefDraft), section.Unfilled(draftPages(t, srv)["index"])[0].What
+	answer := func() url.Values {
+		return url.Values{"do": {"fill"}, "base": {base}, "asks": {asks}, "value": {"Bread, baked here"}}
+	}
+	if a := b.did(answer()); a.Filled {
+		t.Error("the first answer is taken for the second")
+	}
+	now := srv.Store.GetRef(site.RefDraft)
+	if a := b.press(answer()); !a.Filled || !a.Redraw || a.Base != now || a.Error == "" {
+		t.Errorf("the second is answered with %+v", a)
+	}
+	other := answer()
+	other.Set("value", "Cakes")
+	if a := b.press(other); !a.Filled || a.Base != now {
+		t.Errorf("another answer, later, is answered with %+v", a)
+	}
+	if srv.Store.GetRef(site.RefDraft) != now {
+		t.Error("the same answer made another version")
+	}
+	// The same press sent again, because its answer did not arrive, was no
+	// second answer.
+	once := url.Values{"do": {"fill"}, "base": {now}, "press": {"a-press-of-its-own"}, "asks": {"your address"}, "value": {"4 Market Square"}}
+	first := b.did(once)
+	if a := b.did(once); a.Base != first.Base {
+		t.Errorf("sent again, it is answered with %+v", a)
 	}
 }
 
@@ -276,6 +354,12 @@ func TestTheSameWordsElsewhereAreOffered(t *testing.T) {
 	cell.Set("page", "visit")
 	if a := b.did(cell); a.Also != nil {
 		t.Errorf("Saturday is to be changed with Monday: %+v", a.Also)
+	}
+	// The same words on the page that is looked at are on "this page".
+	twice := url.Values{"do": {"copy"}, "path": {"sections.1"}, "whole": {"1"}}
+	b.did(twice)
+	if a := b.did(say("sections.1.split.title", "Visit the shop")); a.Also == nil || !slices.Equal(a.Also.On, []string{"this page"}) {
+		t.Errorf("the words stand on this page too, and it was said that %+v", a.Also)
 	}
 	team, token := changeSite(t)
 	if _, a := touch(t, team, token, say("sections.0.features.title", "About")); a.Also != nil || a.Error != "" {
@@ -403,27 +487,22 @@ func TestADroppedPhotoIsOnThePageAndAskedAboutAfter(t *testing.T) {
 	}
 }
 
-// The older editor leads one person to the page itself. It stays where the page
-// has boxes this screen does not know, and for a page that is not there yet.
+// One person changes a page in one place: the older editor leads there, also for
+// a page that is not there, which is said as it is everywhere.
 func TestTheOlderEditorLeadsToThePage(t *testing.T) {
-	srv, b := bakery(t)
-	w := b.do(http.MethodGet, signFlash(srv.flashKey, "/page/visit?m=Saved."), nil)
-	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(to, "/change?") || !strings.Contains(to, "page=visit") || !strings.Contains(to, "m=Saved.") {
-		t.Errorf("/page/visit answered %d to %q", w.Code, w.Header().Get("Location"))
+	_, b := bakery(t)
+	w := b.do(http.MethodGet, "/page/visit", nil)
+	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || to != "/change?page=visit" {
+		t.Errorf("/page/visit answered %d to %q", w.Code, to)
 	}
-	if w := b.do(http.MethodGet, "/page/brand-new", nil); w.Code != http.StatusOK {
-		t.Errorf("a page to begin answered %d to %q", w.Code, w.Header().Get("Location"))
+	if w := b.do(http.MethodPost, "/save", url.Values{"__name": {"visit"}, "title": {"Gone"}}); w.Code != http.StatusNotFound {
+		t.Errorf("the older editor still saves for one person: %d", w.Code)
 	}
-	pages := draftPages(t, srv)
-	pages["visit"].(map[string]any)["hero_alt"] = "An older site's own box"
-	if _, err := site.SaveDraft(srv.Store, pages, "bring in a page", "editor"); err != nil {
-		t.Fatal(err)
+	if html := b.do(http.MethodGet, "/", nil).Body.String(); strings.Contains(html, `href="/page/`) {
+		t.Error("the pages lead to the older editor")
 	}
-	if w := b.do(http.MethodGet, "/page/visit", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "An older site&#39;s own box") {
-		t.Errorf("a box this screen does not know cannot be reached: %d", w.Code)
-	}
-	if html := b.do(http.MethodGet, "/change?page=visit", nil).Body.String(); !strings.Contains(html, `href="/page/visit"`) {
-		t.Error("nothing leads to what the page screen does not know")
+	if html := b.do(http.MethodGet, "/preview/visit", nil).Body.String(); !strings.Contains(html, `href="/change?page=visit"`) || strings.Contains(html, "/page/") || strings.Contains(html, "Arrange sections") {
+		t.Error("a page that is looked at does not lead to the one place it is changed in")
 	}
 	team, token := setup(t)
 	bakeryPages(t, team)
@@ -484,5 +563,28 @@ func TestThePageIsTheScreenForOnePerson(t *testing.T) {
 	bakeryPages(t, team)
 	if html := get(t, team, "/change?page=index", token).Body.String(); !strings.Contains(html, "change-second") || strings.Contains(html, "change-alone") {
 		t.Error("the screen of a team is the one of one person")
+	}
+}
+
+// One person with the page open in two windows is not told of somebody else.
+func TestTwoWindowsOfOnePersonAreNotTwoPeople(t *testing.T) {
+	srv, b := bakery(t)
+	drawn := srv.Store.GetRef(site.RefDraft)
+	in := func(window url.Values) url.Values {
+		window.Set("drawn", drawn)
+		window.Set("base", drawn)
+		window.Set("was", "Come and see us")
+		return window
+	}
+	b.did(in(say("sections.1.split.title", "Visit us")))
+	a := b.press(in(say("sections.1.split.title", "Find us")))
+	if a.Clash != "changed" || a.Theirs != "Visit us" || a.Kept != "Find us" {
+		t.Fatalf("the second window was answered %+v", a)
+	}
+	if !strings.Contains(a.Error, "another window") || strings.Contains(strings.ToLower(a.Error), "somebody") {
+		t.Errorf("one person is told %q", a.Error)
+	}
+	if got := valueAt(t, srv, "index", "sections.1.split.title"); got != "Visit us" {
+		t.Errorf("the page says %q before anybody chose", got)
 	}
 }

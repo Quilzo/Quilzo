@@ -27,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
@@ -136,6 +137,8 @@ type changeField struct {
 	Wrong string `json:"-"`
 	// Named is whether the label says by itself which one it is.
 	Named bool `json:"named,omitempty"`
+	// Kept is one the page holds and does not show (keptboxes.go).
+	Kept bool `json:"kept,omitempty"`
 }
 
 // Before and After are the label in two: which card it is in, which stands
@@ -181,6 +184,17 @@ type changeState struct {
 	Hours []hourAsk `json:"hours,omitempty"`
 	// About is what one person says of the page that is not seen on it.
 	About *aboutPage `json:"about,omitempty"`
+	// Each is where a list is kept, on a page that stands for every thing in
+	// it and says nothing of its own.
+	Each *keptUnder `json:"each,omitempty"`
+	// Lists is the same for what a page shows of a list beside its parts.
+	Lists *keptUnder `json:"lists,omitempty"`
+}
+
+// keptUnder is the screen something is changed on, and what it is called.
+type keptUnder struct {
+	From   string `json:"from"`
+	Screen string `json:"screen"`
 }
 
 // keptWords are words somebody typed in a part that is gone by now.
@@ -255,7 +269,9 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			st.Top = append(st.Top, changeField{Path: "hero." + f.Path, Label: label, Kind: kindOf(f), Value: f.Value, Look: section.IsLook(f.Path)})
 		}
 	}
-	if named {
+	// A page with no name is given one here, but for the one that shows the
+	// entries of a list, which are called by their own.
+	if named || s.Desk != nil && body["detail"] == nil {
 		st.Top = append(st.Top, changeField{Path: "title", Label: "Name of the page, in its tab and in searches", Kind: "words", Value: title})
 	}
 	// A page brought in from elsewhere is one text.
@@ -264,13 +280,22 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			st.Top = append(st.Top, changeField{Path: k, Label: section.FieldWords("page", k), Kind: "long", Value: v})
 		}
 	}
+	if s.Desk != nil {
+		st.Top = append(st.Top, s.keptBoxes(name, body, st.Top)...)
+		if d, each := render.DetailOf(body); each {
+			st.Each = s.listedUnder(d.Listing)
+		}
+		if name, _ := body["listings"].(string); name != "" {
+			st.Lists = s.listedUnder(name)
+		}
+	}
 	uses := site.BlockUses(pages)
 	drawn := site.PartsOf(name, body, pages)
 	for n, at := range drawn {
 		kept := pages[at.Page]
 		kind, _ := section.KindAt(kept, at.At)
 		plain := section.PlainOf(kind)
-		from, screen := s.partFrom(plain.From)
+		from, screen := s.shownFrom(kept, at.At, plain)
 		part := changePart{N: n, Kind: kind, Name: plain.Name, From: from, Screen: screen, First: at.On == 0,
 			Last: at.On == drawn[len(drawn)-1].On, Lines: section.LinesOf(kind), Fields: []changeField{}}
 		if list, _ := kept.(map[string]any)[section.Field].([]any); at.At < len(list) {
@@ -303,7 +328,9 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			if sort, _ := section.FileKind(c.Path); sort == string(media.Image) {
 				c.AltPath = c.Path[:strings.LastIndexByte(c.Path, '.')+1] + "alt"
 			}
-			c.Choices = s.choicesFor(kind, f.Path, f.Value)
+			if c.Choices = s.choicesFor(kind, f.Path, f.Value); kind == "listing" && len(c.Choices) > 0 {
+				c.Label = "Which list it shows"
+			}
 			part.Fields = append(part.Fields, c)
 			part.name(c, f.Path)
 		}
@@ -331,7 +358,7 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 	st.Undo, st.Redo = back.Undo, back.Redo
 	st.Waits = s.waitingElsewhere(p, name, pages)
 	if s.Desk != nil {
-		st.Hours, st.About = hoursAsked(pages), s.aboutPage(name, body)
+		st.Hours, st.About = hoursAsked(pages), s.aboutPage(body)
 	}
 	return st
 }
@@ -604,9 +631,6 @@ func (s *Server) renderChange(w http.ResponseWriter, r *http.Request, p principa
 		}
 		data["Files"], data["More"] = files, more
 		data["State"], data["Kinds"] = st, s.partKinds()
-		if st.About != nil && st.About.More {
-			data["Older"] = "/page/" + name
-		}
 		if list {
 			data["Icons"] = drawings()
 		}
@@ -673,7 +697,7 @@ func (s *Server) wroteIn(name string, pages map[string]any, typed url.Values) (m
 		if err != nil {
 			continue
 		}
-		was, had := section.Get(then[at.part.Page], at.path)
+		was, had := s.valueOn(at.part.Page, then[at.part.Page], at.path)
 		if value == formText(was) || value == "" && (!had || blankOf(was) != "") {
 			continue
 		}
@@ -685,7 +709,7 @@ func (s *Server) wroteIn(name string, pages map[string]any, typed url.Values) (m
 			left = append(left, keptWords{section.FieldWords(at.where.Kind, at.where.Field), value})
 			continue
 		}
-		says, _ := section.Get(pages[at.part.Page], at.path)
+		says, _ := s.valueOn(at.part.Page, pages[at.part.Page], at.path)
 		wrote[now] = changeField{Path: path, Value: value, Changed: says != was && says != value, Theirs: says}
 	}
 	return wrote, left
@@ -757,6 +781,8 @@ type changed struct {
 	// Also is where else the old words stand, and Asks the question to go to.
 	Also *also  `json:"also,omitempty"`
 	Asks string `json:"asks,omitempty"`
+	// Filled is for an answer that came when it was given already.
+	Filled bool `json:"filled,omitempty"`
 	// called is what the change is called on Undo and in the history, when
 	// that is more than what was done, and on the card or column that was moved,
 	// as chosenBeside reads it.
@@ -797,7 +823,12 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 	}
 	out, err := s.change(p, name, r.PostForm)
 	if err != nil {
-		out = changed{Error: strings.TrimSuffix(sentenceCase(s.fault(err)), ".") + ".", At: -1}
+		said := s.fault(err)
+		if s.Desk != nil {
+			said = inTwoWindows(err, said)
+		}
+		out = changed{Error: strings.TrimSuffix(sentenceCase(said), ".") + ".", At: -1}
+		out.Filled = errors.Is(err, errFilled)
 		// The page is not as it was drawn, or the change would have been made:
 		// it is drawn again, from the version that says so.
 		if head := s.Store.GetRef(site.RefDraft); head != "" && head != r.PostForm.Get("base") {
@@ -849,7 +880,7 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 		if s.isInMenu(name) || s.inMenu(p, name, cmp.Or(titleOf(pages[name]), wordsOf(name)), pages) == nil {
 			out.Say += " It is in the menu again."
 		} else {
-			out.Say += " It is in no menu. Put it in one under Menus."
+			out.Say += " It is in no menu. Put it in yourself, under Links at the top."
 		}
 		s.Desk.making.Unlock()
 	}
@@ -924,6 +955,9 @@ func spotAt(name string, pages map[string]any, path string) (touched, error) {
 	at.where, err = section.Find(pages[at.part.Page], at.path)
 	return at, err
 }
+
+// errFilled is for an answer to what is asked nowhere any more.
+var errFilled = errors.New("that is filled in already. This is how the page stands now")
 
 var errPartGone = errors.New("that part of the page is not there any more. This is how the page stands now")
 
@@ -1143,7 +1177,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 	// A box says what it showed when somebody began to write in it. When that
 	// is not what is there, they would write over words they never saw.
 	if seen, says := form["was"]; says && (do == "words" || do == "picture") {
-		if now, _ := section.Get(pages[at.part.Page], at.path); formText(seen[0]) != formText(now) {
+		if now, _ := s.valueOn(at.part.Page, pages[at.part.Page], at.path); formText(seen[0]) != formText(now) {
 			return out, clashed{now}
 		}
 	}
@@ -1240,6 +1274,9 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		out.Say = savedWords
 		return s.saveChange(p, name, "", read, do, once, was, changes, out)
 	case "fill":
+		if site.Pressed(s.Store, p.Name, once) == "" && !s.stillAsked(name, read, answersOf(form)) {
+			return out, errFilled
+		}
 		if changes, out, err = s.fillIn(p, name, pages, answersOf(form), out); err != nil {
 			return out, err
 		}
@@ -1277,7 +1314,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		if value, err = s.valueFor(at, value, pages); err != nil {
 			return out, err
 		}
-		old, _ := section.Get(body, at.path)
+		old, _ := s.valueOn(target, body, at.path)
 		out.called = calledChange(at.path, old, value)
 		if value == "" {
 			next = withoutLine(body, at.path)
@@ -1286,10 +1323,10 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			out.Say = fmt.Sprintf("The %s is taken away. Undo puts it back.", wordForLine(at.path))
 			break
 		}
-		if next, err = section.Set(body, at.path, value); err != nil {
+		if next, err = s.setOn(target, body, at.path, value); err != nil {
 			return out, err
 		}
-		out.Now, _ = section.Get(next, at.path)
+		out.Now, _ = s.valueOn(target, next, at.path)
 		out.Path = path
 		out.Say = savedWords
 		if kindOf(section.Editable{Path: at.path}) == "link" {
@@ -1302,7 +1339,17 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		if isSaid(at.path) {
 			now := maps.Clone(pages)
 			now[target] = next
-			out.Also = s.alsoSaid(p, now, old, out.Now)
+			out.Also = s.alsoSaid(p, name, now, old, out.Now)
+			if s.Desk != nil {
+				switch _, moved, stays := withHours(pages, map[string]map[string]any{target: next}); {
+				case moved:
+					out.Say, out.Also, out.Redraw = "Saved. The table of hours says so too.", nil, true
+				case stays:
+					out.Also = cmp.Or(out.Also, &also{Was: old, Now: out.Now})
+					out.Also.Table = hoursIn(pages).page
+					out.Also.Called = pageInWords(s, out.Also.Table)
+				}
+			}
 		}
 	case "picture":
 		var alt string
@@ -1375,12 +1422,16 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			return out, errPartGone
 		}
 		if !whole {
-			next, err = smaller()
+			if next, err = smaller(); err == nil && of == "" {
+				next = s.copiedAnew(pages, name, next, at, false)
+			}
 			out.Say, out.called = fmt.Sprintf("There are two of that %s now. Change the second one.", entry), "copy "+oneMore(entry)
 			out.on = beside(at, of, 1)
 			break
 		}
-		next, err = section.Copy(body, at.part.On)
+		if next, err = section.Copy(body, at.part.On); err == nil {
+			next = s.copiedAnew(pages, name, next, at, true)
+		}
 		out.Say, out.called = fmt.Sprintf("There are two of “%s” now. Change the second one.", title(at.n)), fmt.Sprintf("copy “%s”", title(at.n))
 		out.At = at.n + 1
 	case "remove":
@@ -1421,9 +1472,12 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 		} else {
 			kind := form.Get("kind")
 			if next, err = section.InsertWith(pages[name], kind, place, s.siteOwn(pages[name], kind, "")); err == nil {
-				next = leadTo(next, place, pages)
+				next = leadTo(s.withOwnWords(pages, next, place, kind), place, pages)
 			}
 			out.Say, out.called = fmt.Sprintf("“%s” is on the page. Change its words to yours.", section.PlainOf(kind).Name), fmt.Sprintf("add “%s”", section.PlainOf(kind).Name)
+			if s.Desk != nil && ownWords(kind) != nil {
+				out.Say = fmt.Sprintf("“%s” is on the page. Press a dashed box to write in it.", section.PlainOf(kind).Name)
+			}
 		}
 		out.At = at.n + 1
 	default:
@@ -1496,7 +1550,7 @@ func (s *Server) setFields(name string, pages map[string]any, form url.Values) (
 		}
 		kept := at.part.Page
 		value := formText(form.Get(key))
-		was, had := section.Get(pages[kept], at.path)
+		was, had := s.valueOn(kept, pages[kept], at.path)
 		// The box of a blank is empty until somebody fills it in, and of a
 		// headline nobody wrote too.
 		if had && formText(was) == value || value == "" && (!had || blankOf(was) != "") {
@@ -1536,7 +1590,7 @@ func (s *Server) setFields(name string, pages map[string]any, form url.Values) (
 		if n++; n == 1 {
 			called = calledChange(at.path, was, value)
 		}
-		if next[kept], err = section.Set(next[kept], at.path, value); err != nil {
+		if next[kept], err = s.setOn(kept, next[kept], at.path, value); err != nil {
 			return nil, nil, "", fmt.Errorf("“%s”: %w", label, err)
 		}
 		if value == "" {
@@ -1636,6 +1690,9 @@ func (s *Server) newFault(page string, before, next any) string {
 // target the one the button was about, "" for words alone.
 func (s *Server) saveChange(p principal, name, target, read, do, once string, before map[string]any, changes map[string]map[string]any, out changed) (changed, error) {
 	pages := maps.Clone(before)
+	if s.Desk != nil {
+		changes, _, _ = withHours(before, changes)
+	}
 	changes, more := s.followed(p, before, changes)
 	out.Redraw = out.Redraw || more
 	var words []string // the pages with words of their own changed beside it
@@ -1828,7 +1885,7 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 		}
 	}
 	if places == 0 {
-		return nil, out, errors.New("that is filled in already. This is how the page stands now")
+		return nil, out, errFilled
 	}
 	now := maps.Clone(pages)
 	for kept, next := range changes {
@@ -1869,6 +1926,8 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 	switch n := len(left); {
 	case strings.HasPrefix(asks[0], asksPicture):
 		// Said of a picture that was just brought in, and not to go on.
+	case n == 0 && s.Desk != nil && !waitsAnywhere(now):
+		out.Say = "That was the last one. Everything is filled in."
 	case n == 0:
 		out.Say += " Nothing on this page is left to fill in."
 	case n == 1:
@@ -1878,6 +1937,40 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 	}
 	out.At, out.Redraw, out.Loose = firstChanged(name, pages, now), true, loose
 	return changes, out, nil
+}
+
+// stillAsked is whether any of this is asked for on the page as it is by now.
+// It may have been answered since it was drawn, in another window or a moment
+// ago: joined to that, a late answer would be lost and said to be filled in.
+func (s *Server) stillAsked(name, drawn string, answers map[string]string) bool {
+	now := s.Store.GetRef(site.RefDraft)
+	if now == "" || now == drawn {
+		return true
+	}
+	pages, err := site.PagesAt(s.Store, now)
+	if err != nil || pages[name] == nil {
+		return true // What is wrong is said where it is saved.
+	}
+	on := shownOn(name, pages)
+	if s.Desk != nil {
+		on = slices.Collect(maps.Keys(pages))
+	}
+	return slices.ContainsFunc(on, func(page string) bool {
+		return slices.ContainsFunc(section.Unfilled(pages[page]), func(b section.Blank) bool {
+			_, answered := answers[b.What]
+			return answered
+		})
+	})
+}
+
+// waitsAnywhere is whether anything is left to fill in on any page.
+func waitsAnywhere(pages map[string]any) bool {
+	for _, body := range pages {
+		if len(section.Unfilled(body)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // fillPage is a page with the answers in it, and in how many places. On a page
@@ -2036,6 +2129,87 @@ func (s *Server) partFrom(path string) (from, screen string) {
 		}
 	}
 	return "", ""
+}
+
+// soldAt is where one person says what they sell and what it costs.
+const soldAt = cardAt + "#h-goods"
+
+// shownFrom is the screen on which what a part shows is changed. A list shows
+// what is kept under Lists, and a price on a page is one of those: it is changed
+// where it is kept, and is the new one everywhere.
+func (s *Server) shownFrom(body any, at int, kind section.Plain) (from, screen string) {
+	if s.Desk == nil || kind.Kind != "listing" {
+		return s.partFrom(kind.From)
+	}
+	name, _ := section.Get(body, fmt.Sprintf("%s.%d.listing.name", section.Field, at))
+	return s.listedFrom(name)
+}
+
+// listedFrom is the same for a list by its name.
+func (s *Server) listedFrom(name string) (from, screen string) {
+	in := ""
+	if s.Listings != nil && s.Listings.Load != nil {
+		if set, err := s.Listings.Load(); err == nil {
+			for _, l := range set.Listings {
+				if l.Name == name {
+					in = l.Collection
+				}
+			}
+		}
+	}
+	if from, screen = s.partFrom("/records"); from != "" && in != "" {
+		from += "?c=" + url.QueryEscape(in)
+	}
+	if card, _ := s.partFrom(cardAt); card != "" && in != "" && s.sellsFrom(in) {
+		return soldAt, "What you sell"
+	}
+	return from, screen
+}
+
+// sellsFrom is whether what is in a collection is what the shop sells.
+func (s *Server) sellsFrom(coll string) bool {
+	if s.Shop == nil || s.Shop.Look == nil {
+		return false
+	}
+	kept, err := s.Shop.Look()
+	return err == nil && kept.Collection == coll
+}
+
+// listsToShow are the lists a part can show, by what they are called: one person
+// chooses among them, and has no name of one to write.
+func (s *Server) listsToShow(now string) []fieldChoice {
+	if s.Listings == nil || s.Listings.Load == nil {
+		return nil
+	}
+	set, err := s.Listings.Load()
+	if err != nil {
+		return nil
+	}
+	var out []fieldChoice
+	has := false
+	for _, l := range set.Listings {
+		if has = has || l.Name == now; l.Name == now || len(l.Params) == 0 {
+			out = append(out, fieldChoice{l.Name, cmp.Or(l.Label, l.Name)})
+		}
+	}
+	if !has && len(out) > 0 {
+		says := "Choose a list"
+		if now != "" {
+			says = now + " (not there any more)"
+		}
+		out = append([]fieldChoice{{now, says}}, out...)
+	}
+	return out
+}
+
+// listedUnder is listedFrom for what is not a part, nil when one person has no
+// screen for it.
+func (s *Server) listedUnder(name string) *keptUnder {
+	from, screen := s.listedFrom(name)
+	if from == "" {
+		return nil
+	}
+	return &keptUnder{from, screen}
 }
 
 // partKinds are the parts that can be added to a page.

@@ -127,7 +127,7 @@ func withoutQuestions(root string, pages map[string]any, card business.Details) 
 	open := map[string]bool{}
 	for _, page := range pages {
 		for _, b := range section.Unfilled(page) {
-			if known[b.What] || admin.AsksPage(b.What) {
+			if first := admin.AskedFirst(b.What); known[b.What] || known[first] || admin.AsksByHand(first) {
 				open[b.What] = true
 			}
 		}

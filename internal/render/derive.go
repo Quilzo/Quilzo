@@ -10,6 +10,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -145,6 +146,9 @@ func decorate(v any, depth int, ask asks) any {
 	case map[string]any:
 		out := make(map[string]any, len(t)+3)
 		for k, vv := range t {
+			if lines, ok := vv.([]any); ok {
+				vv = withoutEmptyLines(k, lines)
+			}
 			out[k] = decorate(vv, depth+1, ask)
 		}
 		// What a part of an app asks for is by the names of its fields, and
@@ -189,6 +193,17 @@ func decorate(v any, depth int, ask asks) any {
 	default:
 		return v
 	}
+}
+
+// withoutEmptyLines is a list as it is drawn. A line that is there to be
+// written on, and was not, was a bullet with nothing beside it. The boxes of a
+// table keep their places, and its headings do unless none was written.
+func withoutEmptyLines(key string, lines []any) []any {
+	empty := func(v any) bool { s, text := v.(string); return text && strings.TrimSpace(s) == "" }
+	if key == "cells" || key == "columns" && slices.ContainsFunc(lines, func(v any) bool { return !empty(v) }) || !slices.ContainsFunc(lines, empty) {
+		return lines
+	}
+	return slices.DeleteFunc(slices.Clone(lines), empty)
 }
 
 // derive writes the negations onto one object.

@@ -105,8 +105,7 @@
         <button type="button" class="rowmenu-open" popovertarget="row-{{.}}"
                 title="More for {{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}">{{icon "more_vert"}}<span class="visually-hidden">More for {{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</span></button>
         <div id="row-{{.}}" class="menu rowmenu" popover>
-          {{if alone}}<a href="/change?page={{.}}">Change it</a>
-          <a href="/page/{{.}}">Its form, and how searches show it</a>{{else}}<a href="/page/{{.}}">{{if $.CanEdit}}Edit{{else}}View{{end}}</a>{{end}}
+          {{if alone}}<a href="/change?page={{.}}">Change it</a>{{else}}<a href="/page/{{.}}">{{if $.CanEdit}}Edit{{else}}View{{end}}</a>{{end}}
           <a href="/preview/{{.}}">{{if alone}}Look at it{{else}}Preview{{end}}</a>
           {{if $.CanEdit}}<button type="submit" form="del-{{.}}" class="menu-danger">{{if alone}}Remove{{else}}Remove from the draft{{end}}</button>{{end}}
         </div>

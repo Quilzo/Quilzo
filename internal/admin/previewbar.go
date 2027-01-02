@@ -70,6 +70,12 @@ func esc(s string) string { return html.EscapeString(s) }
 // neither has to be trusted to have done the other's job.
 func urlArg(s string) string { return html.EscapeString(url.QueryEscape(s)) }
 
+// deskBar is what one person has over a page they look at: the way back to
+// where they change it.
+func deskBar(page string) string {
+	return `<div class="qz-bar"><a class="qz-pill" href="/change?page=` + urlArg(page) + `"><span class="qz-name">Change this page</span></a></div>`
+}
+
 // previewBar returns the panel to inject into a preview.
 //
 // It is built from what the page actually carries: its type's fields when it
@@ -285,6 +291,7 @@ const PreviewBarCSS = `
   padding:.4em .8em .4em .45em;border:1px solid var(--qz-line);border-radius:999px;
   background:var(--qz-bg);color:var(--qz-fg);font:inherit;font-weight:600;
   box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer;opacity:.92}
+.qz-bar a.qz-pill{padding:.7em 1.2em;text-decoration:none}
 .qz-bar .qz-pill:hover,.qz-bar .qz-pill:focus-visible{opacity:1}
 .qz-bar :focus-visible{outline:2px solid var(--qz-accent);outline-offset:2px}
 .qz-bar .qz-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;

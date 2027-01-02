@@ -49,7 +49,7 @@ var plain = map[string]Said{
 	"multiple-h1": {"The page has more than one main heading",
 		"Somebody who listens to a page goes to its main heading first, and cannot tell which this is. Keep one, and make the others headings of a part."},
 	"heading-level-skipped": {"A heading skips a step",
-		"Somebody who listens goes from heading to heading, and looks for one that is missing. Make it the size that comes next after the heading above it."},
+		"Somebody who listens goes from heading to heading, and looks for one that is missing. Write a heading over that part too, or make this one the size that comes next after the one above it."},
 	"no-h1": {"The page has no main heading",
 		"Somebody who listens goes to the main heading first, to hear where they are. Give the page an opening, or a title."},
 	"image-link-has-no-name": {"A picture you can press does not say where it goes",

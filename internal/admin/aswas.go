@@ -160,7 +160,7 @@ func (s *Server) goBackPages(w http.ResponseWriter, r *http.Request, p principal
 	}
 	s.audit("rollback", "/", map[string]string{"by": p.Name, "commit": shortHash(target), "changes": strconv.Itoa(len(pub.Changes))})
 	s.tell("rolled-back", pub)
-	tell("m", wentBack[s.thenOnline(p)]+" That is its pages. Its name, its menus and its look are the ones of now.")
+	tell("m", wentBack[s.thenOnline(p)]+" That is its pages. Its name, its links at the top and its look are the ones of now.")
 }
 
 // wholeVersions is the list of them, with what was published before they were

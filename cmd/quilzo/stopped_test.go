@@ -188,7 +188,7 @@ func TestTheFewSettingsInEveryWay(t *testing.T) {
 	}
 	_, _, page := r.get("/structure")
 	m := regexp.MustCompile(`name="menu" value="(main)"><input type="hidden" name="id" value="([^"]+)"`).FindStringSubmatch(page)
-	if m == nil || !strings.Contains(wordsIn(page), "The menu at the bottom") {
+	if m == nil || !strings.Contains(wordsIn(page), "At the bottom of every page") {
 		t.Fatalf("the menus: %.600s", wordsIn(page))
 	}
 	for _, want := range []string{"It is out of the menu.", "It is out of the menu already."} {
