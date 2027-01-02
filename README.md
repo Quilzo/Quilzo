@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Your own shop or website, made on your own Windows computer. One button puts it online, and the orders, bookings and messages come to you.</strong></p>
+<p align="center"><strong>A program for Windows, for one person: you say or press what you want, it makes your own web app on your own computer, one button puts it online, and on a phone it feels like an app.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Quilzo/Quilzo/actions/workflows/ci.yml"><img src="https://github.com/Quilzo/Quilzo/actions/workflows/ci.yml/badge.svg" alt="The state of the tests"></a>
@@ -26,18 +26,22 @@
      cards that say what it can do, and the list at the side. The pictures in
      docs/screenshots now are of the older program, so none of them is used here. -->
 
-Quilzo is for one person with something to sell or to show:
+With it you:
 
-- **Write once what you sell:** a name, a price and a photo. Each thing gets a card and a page
-  of its own, and search engines are told the same. Change the price in one place, and it
-  changes in all of them.
-- **Get orders, bookings and messages,** also while your computer is off. What people send
-  is locked in their own browser, and only your computer can open it. An order is agreed
-  when you say yes, and not before.
-- **Change it by pressing on it.** Start from a ready one, or describe it. Then press any
-  words or picture on the page and change them. There is always an **Undo**.
-- **Put it online with one button,** in your own Cloudflare account, where the free plan is
-  enough. Nobody takes a share of what you sell.
+- **make what you need:** a website, a shop, bookings, a menu, a club, an event or your own
+  work. Say it, or start from a ready one, and put in what is yours.
+- **change it by pressing on it.** Press any words or picture on the page and change them.
+  There is always an **Undo**.
+- **put it online with one button,** in your own Cloudflare account, where the free plan is
+  enough.
+- **give people an app.** It opens in any browser. Installed from there it has its own icon
+  and the whole screen, and it opens without the internet with the pages it has. No app
+  store is needed.
+- **get messages, bookings and orders,** also while your computer is off. What people send is
+  locked in their own browser, and only your computer can open it.
+- **sell,** if you want to: write each thing once, with its price and a photo, and it is right
+  on every page and for search engines. An order is agreed when you say yes, and not before.
+  Nobody takes a share.
 
 It also puts your Downloads folder in order: it shows you first what it would do, it never
 deletes a file, and you can put every file back.
@@ -68,9 +72,10 @@ you made stays.
 
 ## Your first five minutes
 
-1. **Make a web app.** Press the button for it, choose a picture, such as a shop, a café or a
-   business, and give it a name. It is there to look at in a moment.
-2. **Write what you sell** on your card: a name, Enter, a price, Enter. Drop a photo on it.
+1. **Make a web app.** Press the button for it, choose a picture, such as a business, a café or a
+   club, and give it a name. It is there to look at in a moment.
+2. **Put in what is yours** on your card: when you are open, how to reach you, and what you
+   sell, if you do. Each is written once and is right on every page.
 3. **Press on a word and change it.** The same with a picture. **Undo** takes it back.
 4. **Put it online** when you like it. You see first what everybody will see.
 5. **Sort your downloads.** In the first window, press **Show me**, or write *sort my
@@ -129,6 +134,7 @@ Found a weak spot? Please tell us privately, as [SECURITY.md](SECURITY.md) says.
 
 ## What it does not do yet
 
+- Make web apps that people sign in to, or games.
 - Take an order in the European Union, Britain or India. People there press **Ask the shop**.
 - Take comments, files, reviews, deposits or sign-ins on pages that are online, or send
   newsletters and letters to your customers.
