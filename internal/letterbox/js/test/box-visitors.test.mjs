@@ -216,6 +216,12 @@ test("the calendar on a telephone", needsRuntime, async (t) => {
     const got = await calendar(wrong);
     assert.deepEqual([got.status, await got.text()], [404, ""], wrong);
   }
+  // A letter of several bytes is never cut in two.
+  const title = "कपाल काट्ने र दाह्री मिलाउने, 😀 ".repeat(5).trim();
+  await box.pc({ offer: offerOf({ rev: 2, services: { cut: { title, minutes: 45, buffer: 15 } } }) });
+  const long = new TextDecoder("utf-8", { fatal: true }).decode(await (await calendar(SECRET + ".ics")).arrayBuffer());
+  assert.ok(long.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+  assert.ok(long.replaceAll("\r\n ", "").includes("SUMMARY:" + title.replaceAll(",", "\\,")));
   await box.pc({ hours: hoursOf(box.now(), { rev: 2, feed: "" }) });
   assert.equal((await calendar(SECRET + ".ics")).status, 404, "the address was taken back");
 });

@@ -773,7 +773,7 @@ function plain(text) {
 function fold(line) {
   let out = "", size = 0;
   for (const letter of line) {
-    const bytes = utf8(letter).length;
+    const bytes = letter < "\x80" ? 1 : utf8(letter).length;
     if (size + bytes > 75) {
       out += "\r\n ";
       size = 1;
