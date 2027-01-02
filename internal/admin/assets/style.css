@@ -4030,7 +4030,7 @@ details > [id] { scroll-margin-top: 6rem; }
 .looked-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
 .looked-now > div { flex: 1 1 16rem; min-width: 0; font-size: 1.0625rem; }
 .looked-now form { margin: 0; }
-.looked .notice { margin-block: .75rem; }
+.card .notice { margin-block: .75rem; }
 .looked .pages-which { margin: 0; }
 .looked-now { min-height: 44px; }
 .desk-messages + .pages-more { margin-top: 1.25rem; }
@@ -4040,7 +4040,7 @@ details > [id] { scroll-margin-top: 6rem; }
 .desk-messages h3 { margin: 0; overflow-wrap: anywhere; }
 .desk-list li > a { display: flex; align-items: center; min-height: 44px; margin-block: -.25rem; }
 @media (min-width: 760px) {
-  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; }
+  .desk-messages dl { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr; gap: 0 1.25rem; align-items: baseline; }
 }
 .desk-messages .message-new { border-left: 4px solid var(--primary); }
 .booked { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }

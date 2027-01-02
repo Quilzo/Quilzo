@@ -60,7 +60,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Waiting = "https://dash.example/say-yes"
 	page("https://dash.example/say-yes", "Not now", `http-equiv="refresh"`)
 	now.Waiting, now.Several = "", []OnlineAccount{{ID: "one", Name: "Mine <b>"}, {ID: "two", Name: "Ours"}}
-	page(`value="one"`, "Mine &lt;b&gt;", "Which account?")
+	page(`value="one"`, "Mine &lt;b&gt;", "Which account?", `name="do" value="cancel"`, "Not now")
 	now.Several, now.Connected, now.Account = nil, true, "Mine"
 	lookErr = errors.New("nothing is published yet")
 	page("Nothing is published yet.", "Go to Publish", `!value="put"`)
@@ -215,7 +215,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	now.Connected = false
 	b.page(t, "/online", goes)
 	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
-	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one")
+	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one", `name="do" value="cancel"`, "Put in another key")
 	now.Several, now.Pasted, now.Connected = nil, false, true
 
 	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
