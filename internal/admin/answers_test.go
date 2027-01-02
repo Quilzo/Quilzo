@@ -567,8 +567,19 @@ func TestAWishWaitsForAPress(t *testing.T) {
 	}
 	b.page(t, "/settings", "!asks to put")
 
+	// A yes to going back is pressed without the list, so it says which one and
+	// what does not open there.
+	box.wishes = []Wish{{ID: "w4", Do: "back", Build: "b1", By: "Claude"}, {ID: "w5", Do: "back", Build: "gone"}}
+	srv.PagesOnline.Now = func() (PagesNow, error) {
+		return PagesNow{Connected: true, Site: "https://bakery.example.workers.dev", Earlier: []PagesSet{{Build: "b2", Live: true},
+			{Build: "b1", When: time.Date(2026, 12, 29, 18, 18, 0, 0, time.Local), NoBooking: true}}}, nil
+	}
+	if body := b.page(t, "/forms", "Claude asks to go back to the one from 29 December, 18:18.", "A command asks to go back to an earlier one online."); strings.Count(body, noBookingThere) != 1 {
+		t.Error("what going back does to the links for bookings is not said once")
+	}
+	box.wishes = []Wish{{ID: "w1", Do: "put", By: "Claude", Why: "The prices are new."}}
+
 	// The first time a name is chosen, so it begins on the screen for that.
-	box.wishes = box.wishes[:1]
 	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{Connected: true}, nil }
 	if body := b.page(t, "/build", "Claude asks to put this online.", "press Put it online"); strings.Contains(body, `name="do" value="yes"`) || !strings.Contains(body, `name="do" value="no"`) {
 		t.Error("a yes is offered for what a yes cannot do")
@@ -647,6 +658,28 @@ func TestVisitorsSaysWhatWasCounted(t *testing.T) {
 	b.page(t, "/links", "Put it online first.", "!Download to print")
 	if w := b.do(http.MethodGet, "/links/code?name=poster&as=png", nil); w.Code != http.StatusNotFound {
 		t.Errorf("a code for no address: %d", w.Code)
+	}
+}
+
+// A screen that says only where the web app is does not have it made anew to
+// find out whether it changed. That took as long as sending it, on every
+// screen and every time one brought itself up to date.
+func TestOnlyPutItOnlineAsksWhetherItChanged(t *testing.T) {
+	srv, b, _ := customers(t)
+	srv.Links = &LinkHooks{Now: func(int) (LinksNow, error) {
+		return LinksNow{Links: []LinkRow{{Link: golink.Link{Name: "poster", Title: "Poster", To: "/"}}, {Link: golink.Link{Name: "card", Title: "Card", To: "/"}}}}, nil
+	}, Code: func(string, string) ([]byte, error) { return nil, errors.New("only for a team") }}
+	whole, asked := srv.PagesOnline.Now, 0
+	srv.PagesOnline.Brief = whole
+	srv.PagesOnline.Now = func() (PagesNow, error) { asked++; return whole() }
+	for _, at := range append(slices.Clone(customerScreens), "/links", "/review", "/history") {
+		if b.page(t, at); asked != 0 {
+			t.Errorf("%s has the web app made %d times", at, asked)
+			asked = 0
+		}
+	}
+	if b.page(t, "/online"); asked != 1 {
+		t.Errorf("Put it online has it made %d times, before it looks at what goes", asked)
 	}
 }
 

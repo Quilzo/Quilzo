@@ -25,6 +25,9 @@ import (
 // PagesOnline puts the finished pages online.
 type PagesOnline struct {
 	Now func() (PagesNow, error)
+	// Brief is Now without Changed and LookWaits, for a screen that only says
+	// where it is: to find those out, the whole web app is made. Nil is Now.
+	Brief func() (PagesNow, error)
 	// Look is what would go now, made for it.
 	Look func() (PagesLook, error)
 
@@ -74,11 +77,8 @@ const (
 // is sent at once, ItWaits where a press sends it, and NotOnline where there
 // is nothing.
 func (s *Server) sentByItself() AfterPublish {
-	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
-		return NotOnline
-	}
-	switch now, err := s.PagesOnline.Now(); {
-	case err != nil || now.Site == "":
+	switch now := s.pagesNow(); {
+	case now.Site == "":
 		return NotOnline
 	case now.Auto && now.Connected:
 		return ItGoes
@@ -180,6 +180,18 @@ type PagesSet struct {
 	// one that is online has.
 	NoBooking bool
 }
+
+// said is when it was sent, as the list of the earlier ones says it.
+func (p PagesSet) said() string {
+	if p.Close {
+		return p.When.Format("2 January, 15:04:05")
+	}
+	return p.When.Format("2 January, 15:04")
+}
+
+// noBookingThere is what going back to one without a page for bookings does,
+// in the words of the list (pagesonline.html).
+const noBookingThere = "Links to see or cancel a booking will not open there."
 
 // PagesLook is what would go.
 type PagesLook struct {
