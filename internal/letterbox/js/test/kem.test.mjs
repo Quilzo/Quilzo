@@ -27,9 +27,10 @@ async function withKnown({ ephemeral, random }, work) {
     publicKey: await subtle.importKey("jwk", jwk, curve, true, []),
   };
   subtle.generateKey = async () => known;
-  // The lock draws twice and uses the first.
+  // The lock draws twice and uses the first. That the second is another shows in
+  // its last byte only.
   let drawn = 0;
-  crypto.getRandomValues = (out) => (out.set(Buffer.from(random, "hex").map((b) => b ^ drawn)), drawn++, out);
+  crypto.getRandomValues = (out) => (out.set(Buffer.from(random, "hex").map((b, i) => (i < 31 ? b : b ^ drawn))), drawn++, out);
   try {
     return await work();
   } finally {
@@ -206,8 +207,12 @@ test("what is secret is never divided, and never compared", () => {
   // The functions that secrets go through: the remainder and the division of a
   // processor take longer for some numbers than for others.
   const from = code.indexOf("const times"), to = code.indexOf("const ZETA"), ways = code.slice(code.indexOf("function ntt"), code.indexOf("const three"));
-  for (const part of [code.slice(from, to), ways, code.slice(code.indexOf("function noise"), code.indexOf("const four"))]) {
+  const last = code.slice(code.indexOf("const seed = pub"), code.indexOf("return { shared: mixed"));
+  for (const part of [code.slice(from, to), ways, code.slice(code.indexOf("function noise"), code.indexOf("const four")), last]) {
     assert.ok(part.length > 200);
     assert.doesNotMatch(part.replace(/\/\/.*$/gm, ""), / [/%] |\bif\b/);
   }
+  // What was drawn is held against what was drawn next to the last byte, and
+  // not only as far as they are the same.
+  assert.match(code, /function draw\(\) \{\n[^\n]*\n\s*if \(!one\.reduce\(/);
 });

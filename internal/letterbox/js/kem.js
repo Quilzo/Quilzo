@@ -288,10 +288,11 @@ const quilzoSeal = (() => {
   }
 
   // draw gives 32 bytes that nobody can guess. A browser that only says it drew
-  // them gives the same twice, and then ML-KEM would hide nothing.
+  // them gives the same twice, and then ML-KEM would hide nothing. They are
+  // looked at to the end, for how soon they differ would say a little of them.
   function draw() {
     const [one, two] = [0, 0].map(() => crypto.getRandomValues(new Uint8Array(32)));
-    if (one.every((b, i) => b === two[i])) throw new Error("this browser cannot lock a letter");
+    if (!one.reduce((apart, b, i) => apart | (b ^ two[i]), 0)) throw new Error("this browser cannot lock a letter");
     return one;
   }
 

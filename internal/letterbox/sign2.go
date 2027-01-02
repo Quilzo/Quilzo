@@ -78,9 +78,9 @@ func (s SignKey) Public() []byte {
 	return append(point, b.PublicKey().Bytes()...)
 }
 
-// signed is what is signed of a question: for which web app it is, when it was
+// toSign is what is signed of a question: for which web app it is, when it was
 // asked, and the sum of all it says.
-func signed(app, at string, body []byte) []byte {
+func toSign(app, at string, body []byte) []byte {
 	sum := sha256.Sum256(body)
 	return []byte("quilzo pc 2\n" + app + "\n" + at + "\n" + hex.EncodeToString(sum[:]))
 }
@@ -93,7 +93,7 @@ func (s SignKey) Question(app string, at int64, body []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	words := signed(app, strconv.FormatInt(at, 10), body)
+	words := toSign(app, strconv.FormatInt(at, 10), body)
 	sum := sha512.Sum384(words)
 	x, y, err := ecdsa.Sign(rand.Reader, a, sum[:])
 	if err != nil {
@@ -124,7 +124,7 @@ func IsQuestion(pub []byte, app, at string, body []byte, sign string) bool {
 	if err != nil {
 		return false
 	}
-	words := signed(app, at, body)
+	words := toSign(app, at, body)
 	sum := sha512.Sum384(words)
 	x, y := new(big.Int).SetBytes(got[:ecdsaLen/2]), new(big.Int).SetBytes(got[ecdsaLen/2:ecdsaLen])
 	return mldsa.Verify(b, words, got[ecdsaLen:], signFor) == nil && ecdsa.Verify(a, sum[:], x, y)

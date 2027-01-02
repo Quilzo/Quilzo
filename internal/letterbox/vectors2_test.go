@@ -409,7 +409,7 @@ func writeSigns2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	words := signed(v.App, v.At, []byte(v.Body))
+	words := toSign(v.App, v.At, []byte(v.Body))
 	bare, err := pq.Sign(nil, words, &mldsa.Options{})
 	if err != nil {
 		t.Fatal(err)
