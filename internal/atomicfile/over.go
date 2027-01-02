@@ -46,7 +46,7 @@ func WriteOver(path string, data []byte, mode os.FileMode, seen *Seen) error {
 	}
 	defer unlock()
 	if seen.read {
-		cur, err := os.ReadFile(path)
+		cur, err := Read(path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}

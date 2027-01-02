@@ -351,7 +351,7 @@ func auditReady(root string) error {
 	if _, err := openAudit(root); err != nil {
 		return refuse(err.Error())
 	}
-	f, err := os.OpenFile(auditPath(root), os.O_WRONLY|os.O_APPEND|os.O_CREATE, keyMode(root))
+	f, err := atomicfile.OpenFile(auditPath(root), os.O_WRONLY|os.O_APPEND|os.O_CREATE, keyMode(root))
 	if err != nil {
 		return refuse(err.Error())
 	}

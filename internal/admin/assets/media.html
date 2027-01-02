@@ -12,13 +12,13 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
   Pictures, recordings and documents for your pages:
   {{plural .Count "file" "files"}}, {{bytes .Total}} in all.
 </p>
-{{if .Hidden}}<p class="hint">{{if .All}}With the {{plural .Hidden "narrower copy" "narrower copies"}}
+{{if and .Hidden (not alone)}}<p class="hint">{{if .All}}With the {{plural .Hidden "narrower copy" "narrower copies"}}
   made for phones, each a file of its own. <a href="/media">List each picture once</a>{{else}}And
   {{plural .Hidden "narrower copy" "narrower copies"}} made for phones, listed with the
   picture each was made from. <a href="/media?all=1">Show them as files too</a>{{end}}</p>{{end}}
 
 {{if .CanWrite}}
-<h2>Upload</h2>
+<h2>{{if alone}}Bring one in{{else}}Upload{{end}}</h2>
 <form method="post" action="/media/upload" enctype="multipart/form-data">
   <p><label for="m-file">File {{template "req"}}</label>
     <input id="m-file" type="file" name="file" required>
@@ -30,7 +30,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       larger recordings than this — `quilzo media add` puts a full-length one
       in — and the number here is what is reasonable to ask of a form.
     */}}
-    <span class="hint">Up to {{.MaxUpload}}.{{if not alone}} For a longer recording use
+    <span class="hint">{{if alone}}{{.Sizes}}{{else}}Up to {{.MaxUpload}}.{{end}}{{if not alone}} For a longer recording use
       <code>quilzo media add</code>, which has no limit.{{end}}</span></p>
   <p><label for="m-alt">Description</label>
     <input id="m-alt" name="alt" size="60"
@@ -43,8 +43,8 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
     wherever it is used, and a second upload of it silently replaced the first
     person's words on every page. Replacing them is asked for here.
   */}}
-  <p><input id="m-rep" type="checkbox" name="replace_alt" value="1"> <label for="m-rep">Replace the description it has, if it is already in the library</label></p>
-  <button type="submit">Upload</button>
+  <p><input id="m-rep" type="checkbox" name="replace_alt" value="1"> <label for="m-rep">{{if alone}}If it is here already, give it this description{{else}}Replace the description it has, if it is already in the library{{end}}</label></p>
+  <button type="submit">{{if alone}}Bring it in{{else}}Upload{{end}}</button>
 </form>
 <p class="hint">
   {{if alone}}Pictures (JPG, PNG, GIF, WebP, AVIF), films (MP4, WebM), sound (MP3, OGG, WAV) and documents (PDF).{{else}}Accepted: {{range $i, $a := .Accepted}}{{if $i}}, {{end}}{{$a}}{{end}}.{{end}}
@@ -75,7 +75,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
 {{if and (not .Files) .Find}}
 <p>None of your files is called that.</p>
 {{else if not .Files}}
-<p>Nothing has been uploaded yet.</p>
+<p>{{if alone}}Nothing is here yet.{{else}}Nothing has been uploaded yet.{{end}}</p>
 {{else}}
 {{/*
   A library is pictures, so it is shown as pictures: a card for each file,
@@ -102,7 +102,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <div id="mf-{{.ID}}" class="menu rowmenu" popover>
           {{/* Editing makes a copy and never touches this file, which is why it
                sits beside Delete without being one of the dangerous things. */}}
-          {{if eq (printf "%s" .Kind) "image"}}<a href="/media/edit?id={{.ID}}">Crop<span class="sr"> {{.Name}}</span></a>{{end}}
+          {{if and (eq (printf "%s" .Kind) "image") (or (not alone) (editable .Format))}}<a href="/media/edit?id={{.ID}}">{{if alone}}Cut or turn{{else}}Crop{{end}}<span class="sr"> {{.Name}}</span></a>{{end}}
           <a href="/media/file/{{.ID}}">Open</a>
           <button type="submit" form="mdel-{{.ID}}" class="menu-danger">Delete</button>
         </div>
@@ -111,13 +111,13 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         </form>
         {{end}}
       </div>
-      <p class="hint media-meta">{{.Format}} {{.Kind}}{{if not .Inline}}, download only{{end}} · {{bytes .Size}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Seconds}} · {{printf "%.0f" .Seconds}}s{{end}} · {{ago .UploadedAt}}{{if .UploadedBy}} by {{.UploadedBy}}{{end}}</p>
+      <p class="hint media-meta">{{.Format}} {{.Kind}}{{if not .Inline}}{{if alone}}, which people download{{else}}, download only{{end}}{{end}} · {{bytes .Size}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Seconds}} · {{printf "%.0f" .Seconds}}{{if alone}} seconds{{else}}s{{end}}{{end}} · {{ago .UploadedAt}}{{if and .UploadedBy (not alone)}} by {{.UploadedBy}}{{end}}</p>
       <p class="media-alt">{{if .Alt}}{{.Alt}}{{else if eq (printf "%s" .Kind) "image"}}<span class="hint">Decorative: no description</span>{{end}}</p>
       <p class="media-tags">
         {{if and $r.State (not alone)}}<span class="tag state-{{$r.State}}">rights: {{$r.State}}{{if $r.Ends}} until {{$r.Ends}}{{end}}</span>{{end}}
-        {{if .Width}}{{if .Focus}}<span class="tag">crops from {{.Focus.Position}}</span>{{end}}{{end}}
-        {{with index $.Copies .ID}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
-        {{with index $.StillOf .ID}}<span class="tag">still from {{.}}</span>{{end}}
+        {{if .Width}}{{if .Focus}}<span class="tag">{{if alone}}shows the {{.Focus.Position}}{{else}}crops from {{.Focus.Position}}{{end}}</span>{{end}}{{end}}
+        {{with and (not alone) (index $.Copies .ID)}}<span class="tag">{{plural . "narrower copy" "narrower copies"}} for phones</span>{{end}}
+        {{with index $.StillOf .ID}}<span class="tag">{{if alone}}a picture out of{{else}}still from{{end}} {{.}}</span>{{end}}
         {{if and (eq (printf "%s" .Kind) "video") (not .Captions) (not .Silent)}}<span class="tag tag-warn">no captions yet</span>{{end}}
         {{if .RenditionOf}}<span class="tag">a narrower copy of {{with index $.Names .RenditionOf}}{{.}}{{else}}a picture no longer here{{end}}</span>{{end}}
         {{/* Both directions. Supersedes points backwards, so a reader looking

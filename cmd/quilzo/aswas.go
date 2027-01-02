@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
@@ -47,22 +49,57 @@ const maxAsItWas = 4000
 
 func asItWasPath(root string) string { return filepath.Join(root, "as-it-was.json") }
 
+// goingBack names the web app that is being put back, for as long as that
+// takes: a computer that is switched off in the middle of it finishes at the
+// next start, and nobody has the pages of one with the menu of another. On a
+// line of its own it has the version that was left (goingNote).
+func goingBack(root string) string { return filepath.Join(root, "going-back") }
+
+// goingNote is what it says. The version that was left is how a later start
+// knows a note that stayed by mistake, because something held the file or
+// because it could not be finished: somebody has worked since, and putting the
+// web app back once more would take all of that away.
+func goingNote(id, left string) []byte { return []byte(id + "\n" + left) }
+
+// backRoom is how much room is kept to put a web app back in: its settings, its
+// menus and its design are less.
+const backRoom = 3 << 20
+
+func roomFile(root string) string { return filepath.Join(root, "room-to-go-back") }
+
+// roomToGoBack takes it, and give gives it back. It is a file that is there
+// for its size alone; one that was left when the computer went off is gone at
+// the next start.
+func roomToGoBack(root string) (give func(), err error) {
+	at := roomFile(root)
+	// Not zeros: a disk that packs its files would keep no room for them.
+	b := make([]byte, backRoom)
+	_, _ = rand.Read(b)
+	give = func() { _ = atomicfile.Remove(at) }
+	if err := atomicfile.Write(at, b, 0o600); err != nil {
+		give()
+		return nil, err
+	}
+	return give, nil
+}
+
 // besidePages is what makes a web app what it is, besides its pages.
 type besidePages struct {
-	App *keptApp `json:"app"`
-	// Forms and Wrote do not make it another web app: the forms, of which one
-	// it shows may be gone by then, and who wrote each page.
-	Forms []byte                       `json:"forms"`
-	Wrote map[string]provenance.Record `json:"wrote"`
+	keptApp
+	// Forms and Wrote do not make it another web app: the forms as they were,
+	// and who wrote each page.
+	Forms []byte                       `json:"forms,omitempty"`
+	Wrote map[string]provenance.Record `json:"wrote,omitempty"`
 }
 
 // besideNow reads it as it is now, for the pages of a commit.
 func besideNow(root, dir string, s *store.Store, commit string) (besidePages, error) {
 	var b besidePages
-	var err error
-	if b.App, err = readKeptApp(root, dir); err != nil {
+	kept, err := readKeptApp(root, dir)
+	if err != nil {
 		return b, err
 	}
+	b.keptApp = *kept
 	if b.Forms, err = atomicfile.Read(formsPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return b, err
 	}
@@ -86,8 +123,7 @@ func besideNow(root, dir string, s *store.Store, commit string) (besidePages, er
 // is names a web app by what it is: the same pages with the same things beside
 // them are the same one.
 func (b besidePages) is(commit string) (string, error) {
-	b.Forms, b.Wrote = nil, nil
-	all, err := json.Marshal(b)
+	all, err := json.Marshal(b.keptApp)
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +150,7 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 		return now, b, err
 	}
 	was := publishedDesign(root)
-	now.Name, now.Public = b.App.Settings["site.name"], now.Commit == live && (was == "" || was == designNow(dir))
+	now.Name, now.Public = b.Settings["site.name"], now.Commit == live && (was == "" || was == designNow(dir))
 	return now, b, nil
 }
 
@@ -152,70 +188,78 @@ func loadAsItWas(root string) ([]asItWas, error) {
 	return list, loadJSON(asItWasPath(root), &list)
 }
 
+// wasCalled is the one of that name, with what is beside its pages.
+func wasCalled(root string, s *store.Store, id string) (went asItWas, to besidePages, err error) {
+	list, err := loadAsItWas(root)
+	if err != nil {
+		return went, to, err
+	}
+	i := slices.IndexFunc(list, func(w asItWas) bool { return w.ID == id })
+	if i < 0 {
+		return went, to, admin.ErrNoSuchWas
+	}
+	return list[i], to, s.GetBlob(list[i].Beside, &to)
+}
+
 // goBackTo makes the web app the one it was. It is written down as it is now
 // first, unless what is there is half of something, and is that again when
 // this stops halfway.
 func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Caller) (went asItWas, err error) {
-	list, err := loadAsItWas(root)
+	went, to, err := wasCalled(root, s, id)
 	if err != nil {
-		return went, err
-	}
-	i := slices.IndexFunc(list, func(w asItWas) bool { return w.ID == id })
-	if i < 0 {
-		return went, admin.ErrNoSuchWas
-	}
-	went = list[i]
-	var to besidePages
-	if err := s.GetBlob(went.Beside, &to); err != nil {
 		return went, err
 	}
 	now, from, err := webAppNow(root, dir, s)
+	give := func() {}
 	if err == nil && !half {
-		_, err = keepAsItWas(root, dir, s)
+		if _, err = keepAsItWas(root, dir, s); err == nil {
+			give, err = roomToGoBack(root)
+		}
 	}
 	if err != nil {
 		return went, err
 	}
-	// A computer that is switched off from here on finishes at the next start.
-	if err := atomicfile.Write(goingBack(root), []byte(id), 0o600); err != nil {
+	defer give()
+	draft := s.GetRef(site.RefDraft)
+	if err := atomicfile.Write(goingBack(root), goingNote(id, draft), 0o600); err != nil {
 		return went, err
 	}
-	defer func() { _ = atomicfile.Remove(goingBack(root)) }()
+	done := func() { _ = atomicfile.Remove(goingBack(root)) }
 	// The pages first, and only over those that were written down: nothing
 	// else is changed when somebody saved meanwhile.
-	draft := s.GetRef(site.RefDraft)
-	if draft != "" && draft != now.Commit {
-		return went, admin.ErrWasMoved
-	}
-	if s.CompareAndSwapRef(site.RefDraft, draft, went.Commit) != nil {
+	if draft != "" && draft != now.Commit || s.CompareAndSwapRef(site.RefDraft, draft, went.Commit) != nil {
+		done()
 		return went, admin.ErrWasMoved
 	}
 	undo := func() {
+		give()
 		_ = from.putBack(root, dir, s, now.Commit, caller)
 		_ = s.CompareAndSwapRef(site.RefDraft, went.Commit, now.Commit)
+		done()
 	}
 	if err := to.putBack(root, dir, s, went.Commit, caller); err != nil {
 		undo()
 		return went, err
 	}
-	if !went.Public || half && s.GetRef(site.RefLive) == went.Commit {
-		return went, nil
+	if went.Public && site.WasLive(s, went.Commit) && !(half && s.GetRef(site.RefLive) == went.Commit) {
+		_, undoDesign, err := markDesignPublished(root, dir, "")
+		if err == nil {
+			_, err = site.Publish(s, went.Commit)
+		}
+		if err != nil {
+			undoDesign()
+			undo()
+			return went, err
+		}
 	}
-	_, undoDesign, err := markDesignPublished(root, dir, "")
-	if err == nil {
-		_, err = site.Publish(s, went.Commit)
-	}
-	if err != nil {
-		undoDesign()
-		undo()
-		return went, err
-	}
+	done()
 	return went, nil
 }
 
 // finishGoingBack finishes what a start finds begun.
 func finishGoingBack(root, dir string) error {
-	id, err := atomicfile.Read(goingBack(root))
+	_ = atomicfile.Remove(roomFile(root))
+	b, err := atomicfile.Read(goingBack(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -226,22 +270,42 @@ func finishGoingBack(root, dir string) error {
 	if err != nil {
 		return err
 	}
-	// The file may have come with a copy, and name nothing that is here.
-	if _, err = goBackTo(root, dir, s, string(id), true, resolveCaller(root, "")); errors.Is(err, admin.ErrNoSuchWas) {
-		err = atomicfile.Remove(goingBack(root))
+	id, left, _ := strings.Cut(string(b), "\n")
+	went, to, err := wasCalled(root, s, id)
+	if errors.Is(err, admin.ErrNoSuchWas) {
+		// Nobody was going there: the note may have come with a copy.
+		return atomicfile.Remove(goingBack(root))
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if draft := s.GetRef(site.RefDraft); draft != left && draft != went.Commit {
+		return atomicfile.Remove(goingBack(root))
+	}
+	if err := to.putBack(root, dir, s, went.Commit, resolveCaller(root, "")); err != nil {
+		return err
+	}
+	if err := s.SetRef(site.RefDraft, went.Commit); err != nil {
+		return err
+	}
+	// Only what was published: the list may have come with a copy.
+	if went.Public && site.WasLive(s, went.Commit) {
+		if _, _, err := markDesignPublished(root, dir, ""); err != nil {
+			return err
+		}
+		if _, err := site.Publish(s, went.Commit); err != nil {
+			return err
+		}
+	}
+	return atomicfile.Remove(goingBack(root))
 }
 
 // putBack puts what is beside the pages of a commit in its place again.
 func (b besidePages) putBack(root, dir string, s *store.Store, commit string, caller *Caller) error {
-	if b.App == nil {
-		return errors.New("what was written down of it is not whole")
-	}
-	if err := b.App.put(root, dir, caller); err != nil {
+	if err := b.put(root, dir, caller); err != nil {
 		return err
 	}
-	if err := b.formsAgain(root, s, commit); err != nil {
+	if err := b.formsAgain(root); err != nil {
 		return err
 	}
 	ids, err := site.PageIDsAt(s, commit)
@@ -261,9 +325,10 @@ func (b besidePages) putBack(root, dir string, s *store.Store, commit string, ca
 	})
 }
 
-// formsAgain puts back the forms its pages show that are gone. The others stay
-// as they are: what people sent is under them.
-func (b besidePages) formsAgain(root string, s *store.Store, commit string) error {
+// formsAgain puts back the forms as they were, and leaves those made since:
+// what people sent is under them. One that is the same but for taking no more
+// messages stays closed, since somebody closed it.
+func (b besidePages) formsAgain(root string) error {
 	var had form.Set
 	if b.Forms == nil {
 		return nil
@@ -271,36 +336,22 @@ func (b besidePages) formsAgain(root string, s *store.Store, commit string) erro
 	if err := json.Unmarshal(b.Forms, &had); err != nil {
 		return err
 	}
-	pages, err := site.PagesAt(s, commit)
-	if err != nil {
-		return err
-	}
-	shown := map[string]bool{}
-	var look func(v any)
-	look = func(v any) {
-		switch t := v.(type) {
-		case map[string]any:
-			if name, ok := t["form"].(string); ok {
-				shown[name] = true
-			}
-			for _, e := range t {
-				look(e)
-			}
-		case []any:
-			for _, e := range t {
-				look(e)
-			}
-		}
-	}
-	look(pages)
 	set, err := loadForms(root)
 	if err != nil {
 		return err
 	}
+	asks := func(f form.Form) string {
+		f.Closed = false
+		return f.Version()
+	}
 	changed := false
 	for _, f := range had.Forms {
-		if shown[f.Name] && !slices.ContainsFunc(set.Forms, func(g form.Form) bool { return g.Name == f.Name }) {
+		i := slices.IndexFunc(set.Forms, func(g form.Form) bool { return g.Name == f.Name })
+		switch {
+		case i < 0:
 			set.Forms, changed = append(set.Forms, f), true
+		case asks(set.Forms[i]) != asks(f):
+			set.Forms[i], changed = f, true
 		}
 	}
 	if !changed {
@@ -342,5 +393,6 @@ func asItWasHooks(root, dir string, s *store.Store) *admin.AsItWas {
 			_, err := goBackTo(root, dir, s, id, true, sessionCaller(by))
 			return err
 		},
+		Room: func() (func(), error) { return roomToGoBack(root) },
 	}
 }

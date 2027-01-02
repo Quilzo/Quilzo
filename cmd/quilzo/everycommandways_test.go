@@ -762,11 +762,11 @@ func TestABareCommandIsItsList(t *testing.T) {
 // serves are the commands that go on until they are stopped.
 var serves = map[string]bool{"serve": true, "start": true, "studio": true, "site": true, "mcp": true}
 
-// waitsFor is how long a line may take, and goesOn is how one ends that is not
+// lineTakes is how long a line may take, and goesOn is how one ends that is not
 // over by then: a server, which goes on until it is stopped. It has only as
 // long as it takes to say that it is there.
 const (
-	waitsFor   = 90 * time.Second
+	lineTakes  = 90 * time.Second
 	serverSays = 6 * time.Second
 	goesOn     = 99
 )

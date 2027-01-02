@@ -17,6 +17,7 @@ func FuzzParseActivity(f *testing.F) {
 		`{"@context":"https://www.w3.org/ns/activitystreams","id":"https://a.example/1","type":"Follow","actor":"https://a.example/u","object":"https://b.example/actor"}`,
 		`{"type":"Undo","actor":"https://a.example/u","object":{"id":"https://a.example/1","type":"Follow"}}`,
 		`{"type":"Delete","actor":"https://u:p@a.example/u","object":[[]]}`, `{"type":" ","actor":"http://a"}`, `[]`, `{"type":"Follow","actor":{"id":1}}`,
+		`{"type":"Follow","actor":"httpS://a.example/u"}`,
 	} {
 		f.Add([]byte(s))
 	}

@@ -323,9 +323,9 @@
         if (r.status === 403) throw { said: "You may look at this page and not change it." };
         if (r.status === 429 || r.status > 501) throw { lost: "Quilzo does not answer just now." };
         return r.json().catch(function () { throw { said: "Quilzo could not save that. What you wrote is still here. Try once more." }; });
-      }, function () { throw { lost: "There is no connection." }; }).catch(function (e) {
+      }, function () { throw { lost: "There is no connection.", off: true }; }).catch(function (e) {
         if (!e || !e.lost) throw e;
-        tell("Not saved yet. " + e.lost + " It is tried again by itself: leave this open.", true);
+        tell("Not saved yet. " + (alone && e.off ? "Quilzo is not open just now. Open it again and leave this open: it is tried again by itself." : e.lost + " It is tried again by itself: leave this open."), true);
         return pause(Math.min(20000, 1500 * Math.pow(2, tries))).then(function () { return once(tries + 1); });
       });
     }
@@ -338,8 +338,12 @@
     tell(answer.say || "Saved.");
     return answer;
   }
+  // alone is the program of one person, who signs in nowhere.
+  var alone = root.hasAttribute("data-alone");
   function failed(e) {
-    if (e && e.signed) tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
+    if (e && e.undo) back(e.undo, ""); // The page was taken away, and comes back with it.
+    if (e && e.signed && alone) tell("Quilzo was started again since. What you wrote is still here. Press Open my web app in the Quilzo window, then change something here.", true);
+    else if (e && e.signed) tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
     else if (e && (e.said || e.error)) tell(e.said || e.error, true);
   }
   function back(undo, redo) {
@@ -871,9 +875,9 @@
     var own = form && /^\/form\//.test(form.getAttribute("action") || ""), words = !bar && !own && Array.prototype.some.call(target.childNodes, function (n) { return n.nodeType === 3 && n.data.trim(); });
     heading.textContent = bar ? "This is on every page" : own ? "This is a form" : words ? "This is kept somewhere else" : "This is the page itself";
     show(
-      el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
+      el("p", { text: bar ? "The menu, the name and the foot of your " + (alone ? "web app" : "site") + " are changed in one place, and change on every page."
         : own ? "What it asks, and what it says, is kept with your forms."
-        : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
+        : words ? "These words are not written on this page. They come from a list, or from the look of your " + (alone ? "web app." : "site.") : "Touch words or a picture to change them." }),
       own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: "/forms", text: "Open your forms" })) : null,
       wholeSite(), overview());
     heading.focus({ preventScroll: true });
@@ -1273,18 +1277,25 @@
       looks.length ? el("details", {}, [el("summary", {}, ["How it looks", el("span", { "class": "chev" }, icon("expand_more"))]), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
   }
 
+  // called is a page by what the list above it calls it: an address says
+  // little, and nothing at all of a page with a Nepali title.
+  function called(name) {
+    var is = Array.prototype.filter.call(root.querySelector("[data-pick]").options, function (o) { return o.value === name; })[0];
+    return is ? is.text : name;
+  }
+
   // toFill is what only the owner knows and the page still waits for.
   function toFill() {
     var all = blanks(), also = state.waits || [];
     if (!all.length && !also.length || state.readonly) return null;
     // The site is published as a whole, so what other pages ask for counts.
-    var others = also.length ? el("div", {}, [el("p", { "class": "hint", text: all.length ? "Asked for on other pages too, before the site can be published:" : "Your site can be published once they are filled in or left out." }),
-      el("p", { "class": "actions" }, also.slice(0, 6).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?page=" + encodeURIComponent(w.page), text: (w.page === "index" ? "The first page" : w.page) + ": " + w.n }); })),
-      also.length > 6 ? el("p", { "class": "hint", text: "And " + (also.length - 6) + " more pages." }) : null]) : null;
+    var others = also.length ? el("div", {}, [el("p", { "class": "hint", text: all.length ? "Asked for on other pages too, before " + (alone ? "your web app" : "the site") + " can be published:" : "Your " + (alone ? "web app" : "site") + " can be published once they are filled in or left out." }),
+      el("p", { "class": "actions" }, also.slice(0, 6).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?page=" + encodeURIComponent(w.page), text: called(w.page) + ": " + w.n }); })),
+      also.length > 6 ? el("p", { "class": "hint", text: "And " + (also.length - 6) + (also.length === 7 ? " more page." : " more pages.") }) : null]) : null;
     if (!all.length) return el("div", { "class": "change-fill" }, [el("h3", { text: "This page is ready. Other pages ask for things only you know" }), others]);
     return el("div", { "class": "change-fill" }, [
       el("h3", { text: all.length === 1 ? "One thing only you know" : all.length + " things only you know" }),
-      also.length ? null : el("p", { "class": "hint", text: "The site can be published once they are filled in or left out." }),
+      also.length ? null : el("p", { "class": "hint", text: (alone ? "Your web app" : "The site") + " can be published once they are filled in or left out." }),
       el("ul", { "class": "change-list" }, all.slice(0, 4).map(function (b) {
         return el("li", {}, el("button", { type: "button", "class": "change-go", "data-row": "fill " + b.asks, on: { click: function () { choose(b, { focus: "box" }); } } },
           el("strong", { text: big(b.asks) })));
@@ -1476,7 +1487,7 @@
     var pick = el("select", { id: id, "aria-describedby": id + "-e", disabled: state.readonly }, [
       el("option", { value: "", text: "Nowhere yet" }),
       lost ? el("option", { value: to_, text: "A page that is not there: " + to_ }) : null,
-      el("optgroup", { label: "A page of yours" }, pages.map(function (n) { return el("option", { value: n === "index" ? "/" : "/" + n, text: n === "index" ? "The first page" : n }); })),
+      el("optgroup", { label: "A page of yours" }, pages.map(function (n) { return el("option", { value: n === "index" ? "/" : "/" + n, text: called(n) }); })),
       el("optgroup", { label: "Somewhere else" }, [el("option", { value: "tel", text: "Call a telephone number" }), el("option", { value: "mailto", text: "Write to a mail address" }), el("option", { value: "https", text: "Another website" })])
     ]);
     pick.value = lost ? to_ : own ? (own === "index" ? "/" : "/" + own) : kind || (v ? "https" : "");

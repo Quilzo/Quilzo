@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -72,19 +73,21 @@ func onlyPages(words ...string) map[string]any {
 // of their work and what comes next, and never with a path or a number.
 func TestATroubleOfTheComputerIsSaidPlainly(t *testing.T) {
 	for _, said := range []string{
-		"cannot store blob: write /home/me/.quilzo/store/objects/.tmp-1: no space left on device",
-		`write C:\Users\me\AppData\Local\Quilzo\store\refs\draft: There is not enough space on the disk.`,
-		`rename C:\a C:\b: The process cannot access the file because it is being used by another process.`,
+		"cannot store blob: write /home/me/.quilzo/store/objects/.tmp-1: " + syscall.ENOSPC.Error(),
 		`open C:\Users\me\draft: Access is denied.`,
 		"open /home/me/.quilzo/config: permission denied",
 		"mkdir /x: read-only file system",
 		`read D:\q: Data error (cyclic redundancy check).`,
+		`the feature tea-house cannot be read to see what it left blank: this is not a feature package: json: unknown field "from_later"`,
+		"object 00db7f09c47dca59ce2c8b792611c65c22a230b4eb10386cc8dc05aec784db00 does not hash to its own id; the store has been corrupted or altered",
+		"no object 00db7f09c47dca59ce2c8b792611c65c22a230b4eb10386cc8dc05aec784db00",
+		"the feature tea-house cannot be read to see what it left blank: the stored copy of tea-house 30c99411dbf1 no longer has the digest it was kept under",
 	} {
 		plain := deskSaid(said)
 		if strings.ContainsAny(plain, `/\:`) || strings.Contains(plain, ".tmp") || !regexp.MustCompile(`^[A-Z].*\.$`).MatchString(plain) {
 			t.Errorf("%q is said as %q", said, plain)
 		}
-		if !regexp.MustCompile(`once more|Make a copy`).MatchString(plain) {
+		if !regexp.MustCompile(`once more|try again|open it again|Make a copy|newest Quilzo`).MatchString(plain) {
 			t.Errorf("%q leaves nobody a next step", plain)
 		}
 	}
@@ -131,13 +134,13 @@ func TestAPlainAnswerIsAScreenForOnePerson(t *testing.T) {
 	}
 	// What failed underneath is not a blank page either.
 	broken := srv.asScreens(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "write /x/.tmp-1: no space left on device", http.StatusInternalServerError)
+		http.Error(w, "write /x/.tmp-1: "+syscall.ENOSPC.Error(), http.StatusInternalServerError)
 	}))
 	w := httptest.NewRecorder()
 	req := b.request(http.MethodGet, "/build", nil)
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	srv.Desk.Guard(broken).ServeHTTP(w, req)
-	if body := w.Body.String(); w.Code != http.StatusInternalServerError || !strings.Contains(body, "The disk of this computer is full") || strings.Contains(body, ".tmp") {
+	if body := w.Body.String(); w.Code != http.StatusInternalServerError || !strings.Contains(body, "There is no room left on the disk of this computer") || strings.Contains(body, ".tmp") {
 		t.Errorf("a full disk is said as %d %.300s", w.Code, body)
 	}
 }
@@ -156,10 +159,16 @@ func TestPublishPressedTwiceSaysThatItIsPublished(t *testing.T) {
 		all.Go(func() { said[i] = b.document(http.MethodPost, "/publish", press).Body.String() })
 	}
 	all.Wait()
+	first := 0
 	for i, s := range said {
-		if !strings.Contains(s, "<h1>It is published</h1>") {
+		if strings.Contains(s, "<h1>It is published</h1>") {
+			first++
+		} else if !strings.Contains(s, "<h1>It was published already</h1>") {
 			t.Errorf("press %d is told %s", i, said1(s))
 		}
+	}
+	if first != 1 {
+		t.Errorf("it was published %d times", first)
 	}
 	if srv.Store.GetRef(site.RefLive) != shown {
 		t.Error("what was shown is not public")
@@ -175,9 +184,17 @@ func TestPublishPressedTwiceSaysThatItIsPublished(t *testing.T) {
 }
 
 // Going back takes the pages one works on back too, forward again as well,
-// and never away what was not published yet.
+// and what was not published yet is written down before it goes.
 func TestGoingBackTakesTheDraftAlong(t *testing.T) {
 	srv, b := atTheDesk(t)
+	kept, full := map[string]bool{}, false
+	srv.AsItWas = &AsItWas{List: func() ([]Was, error) { return nil, nil }, Keep: func() (Was, error) {
+		if full {
+			return Was{}, syscall.ENOSPC
+		}
+		kept[srv.Store.GetRef(site.RefDraft)] = true
+		return Was{}, nil
+	}}
 	var versions []string
 	for _, w := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"} {
 		versions = append(versions, saveAs(t, srv, onlyPages("index", w, "page-"+w, w), true))
@@ -202,26 +219,31 @@ func TestGoingBackTakesTheDraftAlong(t *testing.T) {
 		want string
 	}{{9, "ten"}, {0, "one"}, {10, "eleven"}, {0, "one"}, {5, "six"}} {
 		said := b.led(http.MethodPost, "/rollback", url.Values{"commit": {versions[to.n]}})
-		if !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "did not publish yet") {
+		if !strings.Contains(said, "Your web app is that one again.") {
 			t.Errorf("going back says %.600s", said)
 		}
 		at(to.want)
 	}
-	// Something not published is kept, and said to be.
+	// Something not published is kept, and nothing is done where it cannot be.
 	mine := saveAs(t, srv, onlyPages("index", "not yet"), false)
-	said := b.led(http.MethodPost, "/rollback", url.Values{"commit": {versions[2]}})
-	if srv.Store.GetRef(site.RefDraft) != mine {
-		t.Error("what was not published is gone")
+	full = true
+	if said := b.led(http.MethodPost, "/rollback", url.Values{"commit": {versions[2]}}); srv.Store.GetRef(site.RefDraft) != mine || !strings.Contains(said, "no room left") {
+		t.Errorf("with a full disk it says %.600s", said)
 	}
-	if !strings.Contains(said, "did not publish yet is kept") {
-		t.Errorf("nothing says that it is kept: %.600s", said)
+	full = false
+	if b.led(http.MethodPost, "/rollback", url.Values{"commit": {versions[2]}}); !kept[mine] {
+		t.Error("what was not published is gone")
 	}
 	// Pressed again on the one that is there.
 	if said := b.led(http.MethodPost, "/rollback", url.Values{"commit": {versions[2]}}); !strings.Contains(said, "that one again") {
 		t.Errorf("%.300s", said)
 	}
-	if srv.Store.GetRef(site.RefDraft) != mine {
-		t.Error("a second press took what was not published")
+	// And one that nobody published, or that is none.
+	for _, no := range []string{mine, "", strings.Repeat("a", 64), "../../policy"} {
+		live := srv.Store.GetRef(site.RefLive)
+		if said := b.led(http.MethodPost, "/rollback", url.Values{"commit": {no}}); srv.Store.GetRef(site.RefLive) != live || !strings.Contains(said, "That one is not in the list any more. Choose another one.") {
+			t.Errorf("back to %q: %.600s", no, said)
+		}
 	}
 }
 

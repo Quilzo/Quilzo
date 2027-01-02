@@ -150,6 +150,7 @@ func (r *oneDeskRun) press(path string, form url.Values) (int, string, string) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", "null")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Sec-Fetch-Dest", "document")
 	res, err := r.client.Do(req)
 	if err != nil {
 		r.t.Fatal(err)
@@ -167,7 +168,6 @@ var (
 	notWords   = regexp.MustCompile(`(?s)<(script|style|svg)\b.*?</(?:script|style|svg)>|<[^>]*>`)
 	leadsTo    = regexp.MustCompile(`\s(?:href|src|action|formaction)="(/[^"#]*)`)
 	spaces     = regexp.MustCompile(`\s+`)
-	scripts    = regexp.MustCompile(`(?s)<script\b.*?</script>`)
 )
 
 func wordsIn(page string) string {
@@ -355,7 +355,7 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 			}
 			visitor := newTab(t, r.ready.Site)
 			code, _, front := visitor.get("/")
-			if code != http.StatusOK || strings.Contains(scripts.ReplaceAllString(front, ""), "[[") {
+			if code != http.StatusOK || strings.Contains(boxScript.ReplaceAllString(front, " "), "[[") {
 				t.Fatalf("the web app answers %d: %.300s", code, front)
 			}
 			for _, m := range leadsTo.FindAllStringSubmatch(front, -1) {

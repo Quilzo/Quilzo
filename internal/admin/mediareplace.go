@@ -68,13 +68,29 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 	}
 	old, err := lib.Stat(oldID)
 	if err != nil {
-		s.mediaRedirect(w, r, "", "the picture being replaced: "+err.Error())
+		s.mediaRedirect(w, r, "", s.says("the picture being replaced: "+err.Error(), plainOr(err, notHereNow)))
 		return
 	}
 	next, err := lib.Stat(newID)
 	if err != nil {
-		s.mediaRedirect(w, r, "", "the picture replacing it: "+err.Error())
+		s.mediaRedirect(w, r, "", s.says("the picture replacing it: "+err.Error(), plainOr(err, notHereNow)))
 		return
+	}
+	if s.Desk != nil {
+		switch {
+		case old.ID == next.ID:
+			s.mediaRedirect(w, r, "", "That is the same one. Choose another.")
+			return
+		case old.Kind != next.Kind:
+			s.mediaRedirect(w, r, "", "“"+next.Name+"” is another kind of file, and the page has no place for that one there. Choose another.")
+			return
+		}
+		// The old one is wanted again after all. That it was replaced once is
+		// the library's affair, and no reason to refuse it.
+		if err := forgetSuccession(lib, old, next.ID); err != nil {
+			s.mediaRedirect(w, r, "", err.Error())
+			return
+		}
 	}
 	if err := checkReplacement(lib, old, next); err != nil {
 		s.mediaRedirect(w, r, "", err.Error())
@@ -119,6 +135,33 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		next.Name, old.Name, countOf(changed, "place", "places")),
 		fmt.Sprintf("“%s” is in the place of “%s” now, in %s on your pages. People see it after you publish.",
 			next.Name, old.Name, countOf(changed, "place", "places"))), "")
+}
+
+// notHereNow is a file that was on the screen and is gone.
+const notHereNow = "That one is not here any more. Look through the list, and choose again."
+
+// forgetSuccession takes back that id was replaced, by the file at the end of
+// whose line it stands.
+func forgetSuccession(lib *medialib.Library, at media.File, id string) error {
+	for range 64 {
+		if at.Supersedes == "" {
+			return nil
+		}
+		if at.Supersedes == id {
+			f, body, err := lib.Get(at.ID)
+			if err != nil {
+				return err
+			}
+			f.Supersedes, f.Renditions = "", nil
+			return lib.Put(f, body)
+		}
+		next, err := lib.Stat(at.Supersedes)
+		if err != nil {
+			return nil
+		}
+		at = next
+	}
+	return nil
 }
 
 // checkReplacement refuses a substitution that cannot mean what it looks like.

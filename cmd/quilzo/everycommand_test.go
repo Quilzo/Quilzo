@@ -43,7 +43,7 @@ type ownShop struct {
 	// key is what one person's commands come with, and owner an
 	// administrator's token, which nobody has who only pressed a switch.
 	key, owner string
-	// wait is how long a line may take, waitsFor unless it says otherwise.
+	// wait is how long a line may take, lineTakes unless it says otherwise.
 	wait time.Duration
 	// env is what is set besides, for a line that is tried in a bad place.
 	env []string
@@ -78,7 +78,7 @@ func (s *ownShop) types(t *testing.T, token, line string) lineSaid {
 	}
 	wait := s.wait
 	if wait == 0 {
-		wait = waitsFor
+		wait = lineTakes
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()

@@ -719,7 +719,7 @@ func (s *Store) appendRefLog(name, previous string, moves []string) error {
 	for _, oid := range moves {
 		lines += fmt.Sprintf("%s %d\n", oid, now)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	f, err := atomicfile.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}

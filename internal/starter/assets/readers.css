@@ -27,6 +27,9 @@ main .btn { max-width: 100%; white-space: normal; text-align: center; }
 :where(.section-head, .hero, .stack) > * { max-width: 100%; }
 .tab-list, .tab, .tab span, .period, .donut-figure { min-width: 0; max-width: 100%; }
 .price { flex-wrap: wrap; }
+/* The day and the place of an event stand in a chip, and ran off a telephone:
+   "from 10 in the morn". */
+.chip { max-width: 100%; padding-block: var(--space-1); overflow-wrap: anywhere; }
 .faq summary, .tab span, .section-head > *, .hero :is(h1, .lead), .price .amount, :is(p, .actions, .plan) > .btn, .donut-figure { overflow-wrap: anywhere; }
 
 /* A telephone number and a change run their own way whatever way the page

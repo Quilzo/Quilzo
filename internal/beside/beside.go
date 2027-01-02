@@ -36,6 +36,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
@@ -156,7 +157,7 @@ func (s Studio) Start(ctx context.Context) (*Running, error) {
 	r := &Running{cmd: exec.Command(s.Exe, s.Args...), lines: make(chan answer, 4), browse: s.Browse, again: s.Again, answer: s.Answer, done: make(chan struct{})} // #nosec G204 -- this program's own second half
 	r.cmd.Dir = s.Dir
 	if s.Log != "" {
-		if f, err := os.OpenFile(s.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+		if f, err := atomicfile.OpenFile(s.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
 			defer f.Close()
 			r.cmd.Stderr = f
 		}

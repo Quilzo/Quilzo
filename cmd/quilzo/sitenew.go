@@ -672,8 +672,9 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 		if err != nil {
 			return 0, nil, err
 		}
-		details = b != nil
-		pages = feature.Unreached(pages, empty)
+		if details = b != nil; !details {
+			pages = feature.Unreached(pages, empty)
+		}
 	}
 	total := 0
 	var changed []string

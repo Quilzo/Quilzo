@@ -102,10 +102,12 @@ func (e Edit) Validate() error {
 				"they disagree; pass one")
 	}
 	if b := e.Crop; b != nil {
-		if b.W <= 0 || b.H <= 0 {
+		// Asked the other way about, so that "NaN", which is smaller than
+		// nothing and larger than nothing, is refused as well.
+		if !(b.W > 0) || !(b.H > 0) {
 			return fmt.Errorf("a crop with no width or no height keeps nothing")
 		}
-		if b.X < 0 || b.Y < 0 || b.X+b.W > 100.0001 || b.Y+b.H > 100.0001 {
+		if !(b.X >= 0) || !(b.Y >= 0) || !(b.X+b.W <= 100.0001) || !(b.Y+b.H <= 100.0001) {
 			return fmt.Errorf(
 				"the box runs outside the picture: %g,%g %g×%g is measured in "+
 					"percentages and has to fit inside 100 by 100",
@@ -389,6 +391,9 @@ func greyscale(src image.Image) image.Image {
 	return dst
 }
 
+// Editable is whether a picture of this kind can be read to change it.
+func Editable(format string) bool { return format == "png" || format == "jpeg" || format == "gif" }
+
 // Derive makes the bytes of an edited copy.
 //
 // Everything the upload pipeline does, in the same order and for the same
@@ -405,9 +410,7 @@ func Derive(format string, body []byte, e Edit, focus *Focus, opt Options) (
 		return Optimised{}, err
 	}
 	opt = opt.withDefaults()
-	switch format {
-	case "png", "jpeg", "gif":
-	default:
+	if !Editable(format) {
 		return Optimised{}, fmt.Errorf(
 			"this edits PNG, JPEG and GIF, and %s is not one of them: there "+
 				"is no decoder here for it", format)

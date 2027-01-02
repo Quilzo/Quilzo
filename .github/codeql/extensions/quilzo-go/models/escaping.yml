@@ -33,6 +33,14 @@ extensions:
       # bytes pass through on the way out and reported provisioning
       # requests as cross-site scripting.
       - ["github.com/quilzo/quilzo/internal/scim", "", False, "reply", "", "", "Parameter[2]", "html-injection", "manual"]
+      # internal/cloudput/pretend stands in for Cloudflare in the tests and is
+      # in no program that is given out. What it hands back to this computer
+      # is application/octet-stream with X-Content-Type-Options: nosniff: a
+      # line of JSON and the locked letters, as it was sent them. CodeQL
+      # follows it from there into every response writer of the product, none
+      # of which it is ever given. TestAnAnswerIsNoPage holds the headers.
+      - ["github.com/quilzo/quilzo/internal/cloudput/pretend", "", False, "hand", "", "", "Parameter[1]", "html-injection", "manual"]
+      - ["github.com/quilzo/quilzo/internal/cloudput/pretend", "", False, "hand", "", "", "Parameter[2]", "html-injection", "manual"]
       # A page's Markdown copy (/NAME.md) is sent as text/markdown with
       # X-Content-Type-Options: nosniff, so no browser reads it as HTML, and
       # it is drawn with no request arguments, so nothing a request carries
