@@ -79,6 +79,7 @@ func TestATroubleOfTheComputerIsSaidPlainly(t *testing.T) {
 		"mkdir /x: read-only file system",
 		`read D:\q: Data error (cyclic redundancy check).`,
 		`the feature tea-house cannot be read to see what it left blank: this is not a feature package: json: unknown field "from_later"`,
+		"the feature tea-house cannot be read to see what it left blank: the stored copy of tea-house 30c99411dbf1 no longer has the digest it was kept under",
 	} {
 		plain := deskSaid(said)
 		if strings.ContainsAny(plain, `/\:`) || strings.Contains(plain, ".tmp") || !regexp.MustCompile(`^[A-Z].*\.$`).MatchString(plain) {

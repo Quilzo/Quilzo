@@ -35,6 +35,8 @@ var troubles = []struct {
 		"The disk of this computer did not answer as it should, so this could not be finished. Make a copy of what you have, under Backup, and keep it on another disk."},
 	{[]string{"json: unknown field"},
 		"A newer Quilzo than this one made something here, and this one cannot read it. Nothing of yours is lost. Get the newest Quilzo, and open your web app with it once more."},
+	{[]string{"no longer has the digest"},
+		"A file your web app was made from is broken, so this could not be finished. Your pages are still there. Close Quilzo and try again. If it says this again, open a copy you made before, under Backup."},
 }
 
 // troubleSaid is a fault of the computer in words, and whether it was one.

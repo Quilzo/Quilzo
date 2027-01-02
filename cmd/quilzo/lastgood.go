@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/feature"
 )
 
 // A second copy of the small files one person's web app needs to open.
@@ -47,12 +49,31 @@ func smallFiles(root string) []string {
 	return files
 }
 
+// sound is whether a file can be read. A package is called by what is in it
+// too, so of that one a single letter that changed is known: the studio opened
+// with it, and published nothing any more.
+func sound(rel string, b []byte) bool {
+	if !json.Valid(b) {
+		return false
+	}
+	at, file := path.Split(rel)
+	if !strings.HasPrefix(at, "features/packages/") {
+		return true
+	}
+	p, err := feature.Decode(bytes.NewReader(b))
+	if err != nil {
+		return false
+	}
+	is, err := p.Digest()
+	return err == nil && is+".json" == file
+}
+
 // keepGood copies each of those files that can be read. What fails is left for
 // the next time: nothing waits for it.
 func keepGood(root string) {
 	for _, rel := range smallFiles(root) {
 		b, err := atomicfile.Read(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil || !json.Valid(b) {
+		if err != nil || !sound(rel, b) {
 			continue
 		}
 		to := filepath.Join(root, lastGoodDir, filepath.FromSlash(rel))
@@ -80,16 +101,17 @@ func mendSmall(root string) (mended []string) {
 			return nil
 		}
 		at := filepath.Join(root, rel)
+		rel = filepath.ToSlash(rel)
 		b, err := atomicfile.Read(at)
-		if name, is := strings.CutPrefix(filepath.ToSlash(filepath.Dir(rel)), "features/packages/"); is && os.IsNotExist(err) &&
+		if name, is := strings.CutPrefix(path.Dir(rel), "features/packages/"); is && os.IsNotExist(err) &&
 			fileExists(featureInstalledPath(root, name)) && os.MkdirAll(filepath.Dir(at), 0o700) == nil {
 			err = nil
 		}
-		if err != nil || json.Valid(b) {
+		if err != nil || sound(rel, b) {
 			return nil
 		}
 		good, err := atomicfile.Read(p)
-		if err != nil || !json.Valid(good) {
+		if err != nil || !sound(rel, good) {
 			return nil
 		}
 		if len(b) > 0 {
@@ -99,7 +121,7 @@ func mendSmall(root string) (mended []string) {
 			fmt.Fprintf(os.Stderr, "  %s cannot be read, and its copy could not be put there: %v\n", rel, err)
 			return nil
 		}
-		mended = append(mended, filepath.ToSlash(rel))
+		mended = append(mended, rel)
 		return nil
 	})
 	return mended

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -63,7 +64,10 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 		t.Fatalf("only %d files: %s", len(files), files)
 	}
 	for _, f := range files {
-		for _, how := range []string{"emptied", "cut", "gone"} {
+		for _, how := range []string{"emptied", "cut", "gone", "one letter"} {
+			if how == "one letter" && !strings.HasPrefix(f, ".quilzo/features/packages/") {
+				continue // in any other file nobody can tell
+			}
 			at := t.TempDir()
 			if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
 				t.Fatal(err)
@@ -81,6 +85,8 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 				err = os.WriteFile(p, b[:len(b)/2], 0o600)
 			case "gone":
 				err = os.Remove(p)
+			case "one letter":
+				err = os.WriteFile(p, bytes.Replace(b, []byte("the"), []byte("tha"), 1), 0o600)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -96,7 +102,7 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 			r.tab = &tab{t: t, origin: r.ready.Studio, client: &http.Client{Transport: keeps{resp.Cookies()[0]}}}
 			odd := ""
 			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist", "/forms", "/bookings"} {
-				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) {
+				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) || strings.Contains(page, "could not be looked over") {
 					odd += " " + path + "=" + http.StatusText(code) + " " + strings.Join(strings.Fields(wordsIn(page)), " ")[:min(200, len(strings.Join(strings.Fields(wordsIn(page)), " ")))] + ";"
 				}
 			}
