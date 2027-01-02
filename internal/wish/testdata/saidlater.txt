@@ -1,0 +1,79 @@
+# Said after the rules were written and mended on said.txt, by people they were
+# not made for, to see how they do. They are changed for what stands here only
+# where they did something wrong.
+
+== Grace, a florist's mother, 69, who types with one finger | bakery
+plum cake 4.60 please => price Plum cake 4.60
+the price of apple tart is 3.95 from today => price Apple tart 3.95
+i want the coffee to be 2.75 => price Coffee 2.75
+could the coffee be 2.75 => nothing
+coffee should be 2.75 => price Coffee 2.75
+coffee used to be 2.75 => nothing
+tea and coffee are 2.50 each => nothing
+tea costs the same as coffee => nothing
+take the tea off the list => gone Tea
+take the tea off the list for now => nothing
+we have run out of tea => nothing
+add hot chocolate at 3.10 => add Hot chocolate 3.10
+please add hot chocolate to the menu, 3.10 => add Hot chocolate 3.10
+hot chocolate 3.10 => nothing
+closed this saturday => days 2027-01-02 2027-01-02 closed
+closed next wednesday => days 2027-01-06 2027-01-06 closed
+closed on the 6th of january => days 2027-01-06 2027-01-06 closed
+closed on the 6th => nothing
+closed between christmas and new year => nothing
+closed on boxing day => days 2027-12-26 2027-12-26 closed
+open on sundays too => nothing
+open on sundays from 10 to 2 => hours sunday 10:00-14:00
+we open at 7 => nothing
+saturday 8 to 2 => hours saturday 08:00-14:00
+mondays 8-5, tuesdays closed => nothing
+the phone number is wrong => nothing
+new phone 01134960321 => phone 01134960321
+write "Served until four" instead of "Served all day" => text menu Served until four.
+say summer instead of Christmas => text index Fresh bread every morning, and our Summer cake on Fridays.
+the word Christmas is wrong => nothing
+take out the word Christmas => nothing
+make the letters bigger => nothing
+make the page green please => colour Green
+make the plum cake green => nothing
+can i have it in violet => nothing
+make a page for the christmas market => page The christmas market
+make a page => nothing
+undo that please => undo
+no, undo => undo
+how do i put it online => at online
+
+== Sam, 12, for the scouts' cake sale | bakery
+change the name to Scout Cakes => called Scout Cakes
+call the bakery Scout Cakes => called Scout Cakes
+call me Sam => nothing
+plum cake costs 50p => nothing
+plum cake costs 3 quid => nothing
+plum cake costs three => price Plum cake 3.00
+plum cake costs 3,50 => price Plum cake 3.50
+plum cake costs 3.5 => price Plum cake 3.50
+plum cake costs 3.505 => nothing
+plum cake costs -3 => nothing
+plum cake costs 999999 => price Plum cake 999999.00
+plum cake costs £3 => price Plum cake 3.00
+plum cake costs 3 or maybe 4 => nothing
+plum cake costs 3 on fridays => nothing
+plum cake costs 3 until may => nothing
+plum cake costs 3 for scouts => nothing
+plum cake cost 3 yesterday => nothing
+plum cake costs 3!!! => price Plum cake 3.00
+PLUM CAKE COSTS 3 => price Plum cake 3.00
+plum  cake   costs  3 => price Plum cake 3.00
+"plum cake" costs "3" => price Plum cake 3.00
+plum-cake costs 3 => price Plum cake 3.00
+change plum cake to apple tart => nothing
+change plum cake to cherry cake => name Plum cake Cherry cake
+swap plum cake and apple tart => nothing
+move plum cake to the top => nothing
+delete plum cake and tea => gone Plum cake; gone Tea
+delete plum cake, no wait => nothing
+make a new page called plum cake costs 3 => page Plum cake costs 3
+publish my homework => nothing
+go online and find a recipe => nothing
+send it to my teacher => nothing

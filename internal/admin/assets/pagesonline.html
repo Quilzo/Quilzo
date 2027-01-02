@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>Put it online</h1>
-{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{else if .Kept}}<p class="notice ok" role="status">Your web app is ready. {{if .Now.Connected}}Now it goes online.{{else}}One step is left.{{end}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{template "answers-wishes" .Card}}
 
@@ -32,7 +32,7 @@
   <h2>It did not work</h2>
   <p>{{.Run.Problem}}</p>
   {{if and .Other $.Look (not $.Look.Stops)}}
-  <p>If <strong>{{.Other}}</strong> is this web app, put there from another computer or before you opened a copy of it, what you published here can take its place. If it is another one of yours, choose another name below.</p>
+  <p>If <strong>{{.Other}}</strong> is this web app, put there from another computer or before you opened a copy of it, what you made here can take its place. If it is another one of yours, choose another name below.</p>
   <form method="post" action="/online/do"><input type="hidden" name="do" value="mine"><input type="hidden" name="seen" value="{{$.Look.Seen}}">
     <p class="actions"><button type="submit" class="btn-outlined">It is this one, take its place</button></p></form>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit" class="btn-text">All right</button></form>
@@ -105,27 +105,29 @@
 <div class="card ok" role="status">
   <h2>{{if and .Run .Run.Done (or .Back (not .Changed))}}{{.Run.Done}}{{else}}It is online{{end}}</h2>
   <p class="lead"><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></p>
-  {{if and .Changed .Back}}<p>You went back to the one from {{template "pages-when" .Since}}. What you published after it is still on this computer.</p>
-  {{else if .Changed}}<p>You changed something on this computer since then. Online is still the one from {{template "pages-when" .Since}}.</p>
+  {{if $.New}}<p>You changed something since then. People still see the one from {{template "pages-when" .Since}}.</p>
+  <p class="actions"><a class="btn" href="/review">Put the change online</a> <a class="btn tonal" href="{{.Site}}" target="_blank" rel="noopener noreferrer">What people see now{{template "newtab"}}</a></p>
+  {{else if and .Changed .Back}}<p>You went back to the one from {{template "pages-when" .Since}}. What you put online after it is still on this computer.</p>
+  {{else if .Changed}}<p>You changed something since then. People still see the one from {{template "pages-when" .Since}}.</p>
   {{else}}{{if .Run}}{{with .Run.Note}}<p>{{.}}</p>{{end}}{{end}}
-  <p>Everybody sees what you published here. It was sent on {{template "pages-when" .Since}}.</p>
-  {{if .LookWaits}}<p>You changed the look since then. It goes online when you publish it. <a href="/review">Go to Publish</a></p>{{end}}
-  <p class="actions"><a class="btn" href="{{.Site}}" target="_blank" rel="noopener noreferrer">Open it{{template "newtab"}}</a></p>{{end}}
+  <p>People see what you see here. It was sent on {{template "pages-when" .Since}}.</p>
+  <p class="actions"><a class="btn" href="{{.Site}}" target="_blank" rel="noopener noreferrer">What people see now{{template "newtab"}}</a> <a class="btn tonal" href="/change?page=index">Change it</a></p>{{end}}
 </div>
 {{end}}
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
 {{if $.AskReach}}{{template "pages-reach" $}}{{end}}
-{{with $.Look}}{{if and (not $.Now.NotMine) (or $.Now.Changed $.Now.Unsure)}}
+{{with $.Look}}{{if and (not $.Now.NotMine) (not $.New) (or $.Now.Changed $.Now.Unsure)}}
 <h2>What is sent</h2>
 {{template "pages-look" .}}
 {{if not .Stops}}<form method="post" action="/online/do">
   <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
-  <p class="actions"><button type="submit">{{if $.Now.Unsure}}Send it once more{{else}}Send the changes{{end}}</button></p>
+  <p class="actions"><button type="submit">{{if $.Now.Unsure}}Send it once more{{else}}Put the change online{{end}}</button></p>
 </form>{{end}}{{end}}{{end}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="{{if .Auto}}0{{else}}1{{end}}">
-  <p class="pages-so"><span>{{if .Auto}}When you publish, it goes online by itself.{{else}}When you publish, it waits here until you send it.{{end}}</span>
-  <button type="submit" class="btn-text">{{if .Auto}}Let me send it myself{{else}}Send it by itself{{end}}</button></p>
+  <p class="pages-so"><span>{{if .Auto}}<em>Put the change online</em> sends it at once.{{else}}<em>Put the change online</em> shows you first what is sent.{{end}}</span>
+  <button type="submit" class="btn-text">{{if .Auto}}Show me first{{else}}Send it at once{{end}}</button></p>
+  <p class="hint">What you change stays here until you press that. By itself Quilzo only finishes what was cut off, and makes pages that show a date new when the day changes.</p>
 </form>
 {{if $.Letterbox}}{{template "pages-looks" $}}{{end}}
 {{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
@@ -144,7 +146,7 @@
 {{else}}
 <p class="lead">Cloudflare is connected. One press, and anybody can open your web app.</p>
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>
-<p class="actions"><a class="btn" href="/review">Go to Publish</a></p>{{end}}
+<p class="actions"><a class="btn" href="/review">Look at what is missing</a></p>{{end}}
 {{if $.AskReach}}{{template "pages-reach" $}}{{end}}
 {{with $.Look}}{{if .Stops}}{{template "pages-look" .}}{{else}}
 <form method="post" action="/online/do">
@@ -167,7 +169,7 @@
 
 {{define "pages-stay"}}<form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Keep it online</button></form>{{end}}
 
-{{define "pages-goes"}}{{if .Letterbox}}Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here.{{else}}Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer.{{end}}{{end}}
+{{define "pages-goes"}}{{if .Letterbox}}Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here.{{else}}Only finished pages go there. Quilzo, what you work on and everything else stay on this computer.{{end}}{{end}}
 
 {{define "pages-reach"}}<section class="card" aria-labelledby="reach-h"><h2 id="reach-h">How else can people reach you?</h2>
   <p>People can write or book in your web app. Where that cannot be taken just then, the page says your telephone number or your email address instead. You are asked this once.</p>
@@ -182,7 +184,7 @@
 {{define "pages-lock"}}{{with .Card}}{{if and .On (not .Other)}}<details class="pages-more"{{if .OldLock}} open{{end}}><summary>The lock on what people send<span class="chev">{{icon "expand_more"}}</span></summary>
   <p id="lock">What people write is locked in their own browser, and only this computer, or an encrypted copy of it, has the key. When and what somebody booked is not locked: the letterbox has to know which times are taken.</p>
   {{if .OldLock}}<p class="notice">The lock is more than a year old. A new one costs nothing and is made at once.</p>{{end}}
-  {{if and $.Now.Back $.Now.Changed}}<p class="notice">A new lock goes there with your pages, and those are the ones you published last. They take the place of the earlier one.</p>{{end}}
+  {{if and $.Now.Back $.Now.Changed}}<p class="notice">A new lock goes there with your pages, and those are the ones you made last. They take the place of the earlier one.</p>{{end}}
   <form method="post" action="/answers/do"><input type="hidden" name="to" value="online"><button type="submit" name="do" value="renew" class="btn-tonal">Renew the lock</button></form>
   <h3>My computer or a copy of it was stolen</h3>
   <p>Then change the locks from a computer you still have. What people send from then on has a new lock, the calendar on your phone needs a new address, and your pages are sent again.</p>

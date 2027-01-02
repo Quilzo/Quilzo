@@ -12,6 +12,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/icons"
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/section"
 )
 
@@ -341,6 +342,10 @@ func TestEveryBuiltPageSaysWhatItIs(t *testing.T) {
 		for _, built := range []*Package{p, repaired} {
 			for name, page := range pageBodies(built) {
 				body, _ := page.(map[string]any)
+				if _, each := render.DetailOf(body); each {
+					// One page for every record: each says what it is itself.
+					continue
+				}
 				d, _ := body["description"].(string)
 				hero, _ := body["hero"].(map[string]any)
 				lead, _ := hero["lead"].(string)

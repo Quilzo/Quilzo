@@ -13,7 +13,7 @@
   {{end}}
 </nav>
 {{else}}
-<p class="hint">{{if alone}}Your web app has no list yet. A list is many things of one kind: what you sell, your events, your team. <a href="/assist">Ask for one</a>.{{else}}No collections yet. A collection is many records of one shape,
+<p class="hint">{{if alone}}Your web app has no list yet. A list is many things of one kind: your events, your team. What you sell is <a href="/found#h-goods">on your card</a>. Anything else you can <a href="/assist">ask for</a>.{{else}}No collections yet. A collection is many records of one shape,
 which is what an application holds rather than what a page does.{{end}}</p>
 {{end}}
 
@@ -25,6 +25,7 @@ which is what an application holds rather than what a page does.{{end}}</p>
   <span class="row-send"><button type="submit">Search</button></span>
 </form>
 
+{{if .OnCard}}<p class="notice">This is what you sell. It is easier <a href="/found#h-goods">on your card</a>, with its photos and its prices.</p>{{end}}
 <div data-fresh id="now">
 <p class="hint">{{plural .Total "record" "records"}} in {{.Selected}}{{if .CanSheet}} · <a href="/records/export?c={{.Selected}}" download>Download as a spreadsheet</a>{{end}}</p>
 

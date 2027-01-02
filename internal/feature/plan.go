@@ -152,6 +152,10 @@ func (p *Package) Block(r Ref) any {
 		if p.Blog != "" && r == BlogRef {
 			return p.Blog
 		}
+	case ShopRef.Kind:
+		if p.Shop != "" && r == ShopRef {
+			return p.Shop
+		}
 	}
 	return nil
 }

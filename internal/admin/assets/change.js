@@ -24,6 +24,9 @@
   var heading = root.querySelector("[data-now]");
   var inside = root.querySelector("[data-in]");
   var clashes = root.querySelector("[data-trouble]");
+  var offer = root.querySelector("[data-offer]");
+  // For one person the page is the screen, and is drawn to fit it.
+  var alone = root.classList.contains("change-alone");
   var said = root.querySelector("[data-said]");
   var kinds = root.querySelector("[data-kinds]");
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -66,10 +69,17 @@
     var from = document.querySelector("[data-icon=" + name + "] svg");
     return from ? from.cloneNode(true) : null;
   }
-  // tell says what happened, where it is seen and where it is heard.
+  // tell says what happened, where it is seen and where it is heard. Over the
+  // page, good news goes by itself: it stands beside Undo as well.
+  var quiet = 0;
+  // saidThere is for what stands at the box it is about: seen there, and heard.
+  function saidThere() { said.classList.add("beside"); }
   function tell(words, bad) {
     said.textContent = words;
     said.classList.toggle("bad", !!bad);
+    said.classList.remove("gone", "beside");
+    clearTimeout(quiet);
+    if (alone && !bad) quiet = setTimeout(function () { said.classList.add("gone"); }, 7000);
     document.dispatchEvent(new CustomEvent("quilzo:told", { detail: bad ? "look" : "done" }));
     if (!calm.matches && said.animate) said.animate([{ opacity: .2, transform: "translateY(-3px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
     // With large letters the line is above what is seen: it is said below too.
@@ -85,6 +95,23 @@
     return words.length > most ? words.slice(0, most).trim() + "…" : words;
   }
   function doc() { try { return frame.contentDocument; } catch (e) { return null; } }
+
+  // ---- How large the page is drawn -----------------------------------------
+
+  // "Computer" is the page as a computer shows it, laid out at least this wide
+  // and drawn smaller to fit, and "Phone" is as wide as one. What lies over the
+  // page is larger by as much as the page is smaller (--qz), and a place on it
+  // is a place on the screen after size times.
+  var COMPUTER = 1120, PHONE = 390, size = 1, shape = "full", wide = window.matchMedia("(min-width: 60rem)");
+  function toFit() {
+    var w = holder.clientWidth, h = holder.clientHeight, own = w, d = doc();
+    if (!alone || !w || !h) return;
+    if (wide.matches) own = shape === "phone" ? Math.min(PHONE, w) : Math.max(w, Math.min(COMPUTER, w / .6));
+    size = Math.min(1, w / own);
+    [["--w", Math.round(own) + "px"], ["--h", Math.ceil(h / size) + "px"], ["--s", size]].forEach(function (v) { holder.style.setProperty(v[0], v[1]); });
+    if (d && d.documentElement) d.documentElement.style.setProperty("--qz", 1 / size);
+    place();
+  }
 
   // ---- Reading the page ---------------------------------------------------
 
@@ -113,8 +140,51 @@
   // plainWords is whether what a text mark holds is words alone, which can be
   // typed over where they are. Prose with headings and links in it is not.
   function plainWords(it) {
-    for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) if (n.nodeType !== 3) return false;
+    for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) if (n.nodeType !== 3 && !isHole(n)) return false;
     return true;
+  }
+
+  // A place that waits to be filled in stands in brackets in the page, and is
+  // drawn as a box with quiet words in it, a hole, which is pressed to write in
+  // it. It keeps what it asks for (asks) and the words it is among (of).
+  var GAPS = /(\[\[[^\[\]\n]{1,120}\]\])/;
+  function isHole(n) { return n.nodeType === 1 && n.classList.contains("qz-blank"); }
+  function soften(within) {
+    var d = within.ownerDocument, walk = d.createTreeWalker(within, NodeFilter.SHOW_TEXT), found = [], n;
+    while ((n = walk.nextNode())) if (n.data.indexOf("[[") >= 0 && !/^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(n.parentElement.tagName)) found.push(n);
+    found.forEach(function (n) {
+      var parts = n.data.split(GAPS);
+      if (parts.length > 1) n.replaceWith.apply(n, parts.map(function (w, i) {
+        if (!(i % 2)) return w;
+        var hole = d.createElement("span"), asks = w.slice(2, -2).trim();
+        hole.className = "qz-blank";
+        hole.asks = asks;
+        // Within a sentence it goes on as the sentence does.
+        hole.says = parts[i - 1].trim() ? asks : big(asks);
+        hole.textContent = hole.says;
+        return hole;
+      }).filter(function (w) { return w !== ""; }));
+    });
+    // Whose words they are in.
+    items.forEach(function (it) {
+      if (it.attr || !it.from.isConnected) return;
+      for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) {
+        if (n.nodeType !== 1) continue;
+        (isHole(n) ? [n] : n.querySelectorAll(".qz-blank")).forEach(function (h) { h.of = it; });
+      }
+    });
+  }
+  function holes(asks) {
+    var d = doc();
+    return d && d.body ? Array.prototype.filter.call(d.querySelectorAll(".qz-blank"), function (h) { return asks.indexOf(h.asks) >= 0; }) : [];
+  }
+  // pour shows an answer in every place on the page that waits for it, while
+  // it is written.
+  function pour(asks, value) {
+    holes([asks]).forEach(function (h) {
+      if (!typing || typing.host !== h) h.textContent = value || h.says;
+      h.classList.toggle("qz-full", !!value);
+    });
   }
   // asDrawn is whether what is drawn is what is kept, to the letter, so that
   // typing on it changes what was typed and nothing else. Lines, and spaces
@@ -125,7 +195,7 @@
   }
   function wordsAt(it) {
     var out = "";
-    for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) out += n.textContent;
+    for (var n = it.from.nextSibling; n && n !== it.to; n = n.nextSibling) out += isHole(n) ? "[[" + n.asks + "]]" : n.textContent;
     return out;
   }
   function range(it) {
@@ -179,7 +249,7 @@
     items.forEach(function (it) {
       if (it.attr) return;
       rects(it).forEach(function (r) {
-        var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), far = Math.hypot(dx, dy);
+        var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), far = Math.hypot(dx, dy) * size;
         if (far <= 3 && r.width * r.height < least) { least = r.width * r.height; best = it; }
         else if (far < least2) { least2 = far; near = it; }
       });
@@ -187,10 +257,11 @@
     if (best) return best;
     var pic = items.filter(function (it) { return (it.attr === "src" || it.attr === "poster" || it.attr === "icon") && (it.host === target || it.host.contains(target) || target.contains(it.host) && target.children.length < 3); })[0];
     if (pic) return pic;
-    if (near && partAt(near.from) === partAt(target)) return near;
     // Beside the words, on their own line: a short headline in the middle of a
-    // wide one.
-    return items.filter(function (it) { return !it.attr && it.host === target; })[0]
+    // wide one. Its own line comes before words that are nearer on another.
+    var own = items.filter(function (it) { return !it.attr && it.host === target; });
+    if (near && (!own.length || own.indexOf(near) >= 0) && partAt(near.from) === partAt(target)) return near;
+    return own[0]
       || items.filter(function (it) { return it.attr === "href" && it.host.contains(target); })[0] || null;
   }
 
@@ -266,12 +337,20 @@
     (words.match(/\[\[[^\[\]\n]{1,120}\]\]/g) || []).forEach(function (m) { m = m.slice(2, -2).trim(); if (out.indexOf(m) < 0) out.push(m); });
     return out;
   }
+  // The opening hours are asked as one: three days, and the sentence on them is
+  // made of the days. askOf is the question a blank belongs to.
+  var HOURS = "your opening hours, in a sentence";
+  function days() { return state.hours || []; }
+  function askOf(asks) { return days().some(function (h) { return h.asks === asks; }) ? HOURS : asks; }
+  function isPicture(asks) { return /^what is in the picture/.test(asks); }
+  function asking(asks) { return asks === HOURS && days().length ? "When are you open?" : isPicture(asks) ? "What is in the picture?" : big(asks); }
   // blanks are what the page still waits for, each once, with where it is
   // wanted first and in how many places.
   function blanks() {
     var out = [];
     for (var n = -1; n < count(); n++) fieldsOf(n).forEach(function (f) {
       asked(says(f)).forEach(function (a) {
+        a = askOf(a);
         var had = out.filter(function (b) { return b.asks === a; })[0];
         if (had) had.places++; else out.push({ n: n, path: f.path, asks: a, places: 1 });
       });
@@ -280,11 +359,18 @@
   }
   function big(words) { return words.charAt(0).toUpperCase() + words.slice(1); }
   function count() { return state.parts.length; }
-  function nameOf(n) { return n < 0 ? "The top of the page" : part(n).name; }
-  // sample is the first words of a part, to tell two of a kind apart.
+  function nameOf(n) { return n < 0 ? "The top of the page" : part(n).called || part(n).name; }
+  // sample is the first words of a part, to tell two of a kind apart, or what
+  // kind it is when it is called by its words.
   function sample(n) {
+    if (part(n) && part(n).called) return part(n).name;
     var f = fieldsOf(n).filter(function (f) { return !f.look && says(f) && (f.kind === "words" || f.kind === "long"); })[0], now = f && says(f);
-    return f ? short(asked(now).length ? "To fill in: " + asked(now)[0] : now, 40) : "";
+    return !f ? "" : !asked(now).length ? short(now, 40) : alone ? "To fill in" : short("To fill in: " + asked(now)[0], 40);
+  }
+  // cardName is what a card or a row is called: by its heading, or counted.
+  function cardName(p, card) {
+    var says = p.titles && p.titles[card - 1] || "";
+    return says && !(alone && p.fields.some(function (f) { return f.card === card && blank(f) === says; })) ? says : p.entry + " " + card;
   }
 
   // ---- Sending ------------------------------------------------------------
@@ -311,7 +397,7 @@
   // or the answer that got lost, it is done once.
   function send(what) {
     var body = new URLSearchParams();
-    Object.keys(what).forEach(function (k) { if (what[k] != null) body.set(k, what[k]); });
+    Object.keys(what).forEach(function (k) { if (what[k] != null) [].concat(what[k]).forEach(function (v) { body.append(k, v); }); });
     body.set("page", page);
     body.set("base", state.base);
     body.set("press", mark());
@@ -338,8 +424,6 @@
     tell(answer.say || "Saved.");
     return answer;
   }
-  // alone is the program of one person, who signs in nowhere.
-  var alone = root.hasAttribute("data-alone");
   function failed(e) {
     if (e && e.undo) back(e.undo, ""); // The page was taken away, and comes back with it.
     if (e && e.signed && alone) tell("Quilzo was started again since. What you wrote is still here. Press Open my web app in the Quilzo window, then change something here.", true);
@@ -405,12 +489,14 @@
     w.sent = w.value;
     return send({ "do": "words", path: w.f.path, drawn: w.f.at, was: w.f.unlisted ? null : w.was, value: w.sent, redraw: w.f.redraw ? "1" : "" }).then(took).then(function (a) {
       var saved = a.now === undefined ? w.sent : a.now, more = w.value !== w.sent;
+      if (alone) renamed(w.f, w.was, saved);
       w.was = w.f.value = since[k] = wrote[k] = saved;
       w.f.unlisted = false;
       every(function (f) { if (keyOf(f) === k) f.value = saved; });
       w.sent = null;
       if (!more) delete waiting[k];
       wrong(w.f, "");
+      offers(a.also, k, saved);
       if (a.gone && !more) redraw({ n: w.f.n, gone: w.f.path });
       else if (a.redraw || w.f.at !== state.drawn && !byKey(k)) redraw({ key: k, quiet: true });
       if (more) return put(k);
@@ -432,37 +518,82 @@
       if (e.redraw) redraw({ key: k, quiet: true });
     });
   }
+  // renamed calls by the new words what is called by the ones that changed: a
+  // part by its heading, a card by its title, a box of a table by its row.
+  function renamed(f, was, now) {
+    var p = part(f.n);
+    if (!p || !was || !now || asked(now).length) return;
+    if (/^sections\.\d+\.\w+\.title$/.test(f.path)) p.called = short(now, 60);
+    if (f.card && p.titles && p.titles[f.card - 1] === was) p.titles[f.card - 1] = short(now, 60);
+    p.fields.forEach(function (g) { if (g.named && g.label.endsWith(" of " + was)) g.label = g.label.slice(0, -was.length) + now; });
+  }
   function keepAll() {
     Object.keys(waiting).forEach(function (k) { keep(waiting[k].f); });
-    if (answered()) fill(filling, answered(), false);
+    if (answered().length) fill(filling, answered(), false);
     return line;
   }
-  function unsaved() { return Object.keys(waiting).length > 0 || sending > 0 || !!answered(); }
+  function unsaved() { return Object.keys(waiting).length > 0 || sending > 0 || answered().length > 0; }
 
-  // filling is what only the owner knows and is being asked for, with its box.
-  // Whatever is pressed next, what was written in the box is kept.
+  // filling is what only the owner knows and is being asked for: its questions
+  // (qs), each with its box. Whatever is pressed next, what was written in a box
+  // is kept.
   var filling = null, tried = {};
   function answered() {
-    var v = filling ? filling.input.value.trim() : "";
-    return v && v !== filling.sent ? v : "";
+    return filling ? filling.qs.filter(function (q) { var v = q.input.value.trim(); return v && v !== q.sent; }) : [];
   }
-  // fill puts it in every place on the page that asks for it, and goes on to
-  // the next thing asked for when somebody said so.
-  function fill(ask, value, next) {
-    var what = { "do": "fill", asks: ask.asks, value: value };
-    ask.sent = value;
-    tried[ask.asks] = value;
+  // fill puts the answers in every place that asks for them, or leaves those
+  // places out, and goes on to the next thing asked for when somebody said so.
+  function fill(ask, qs, next, out) {
+    var what = { "do": "fill", asks: [], value: [] };
+    qs.forEach(function (q) {
+      q.sent = tried[q.asks] = out ? "" : q.input.value.trim();
+      what.asks.push(q.asks);
+      what.value.push(q.sent);
+    });
+    if (out && ask.hours) { what.asks.push(HOURS); what.value.push(""); }
+    function forget() { qs.forEach(function (q) { delete tried[q.asks]; }); }
     function no(e) {
       if (filling !== ask) return;
       ask.why.textContent = e.error;
       ask.why.hidden = false;
-      ask.input.setAttribute("aria-invalid", "true");
-      ask.input.focus();
+      qs[0].input.setAttribute("aria-invalid", "true");
+      qs[0].input.focus();
+      saidThere();
     }
-    if (next) return act(what, function (a) { delete tried[ask.asks]; return { next: true, loose: a.loose }; }, no);
-    line = line.then(function () { return send(what); }).then(took).then(function () { delete tried[ask.asks]; redraw({ quiet: true }); }).catch(function (e) { failed(e); no(e); });
+    if (next) {
+      // What is asked next is what comes after this on the page.
+      var onPage = !!(typing && typing.q), order = blanks().map(function (b) { return b.asks; }), i = order.indexOf(askOf(qs[0].asks));
+      settle();
+      return act(what, function (a) {
+        forget();
+        // What is in a picture is asked where the picture was put, and is not
+        // the beginning of everything else the page waits for.
+        if (isPicture(qs[0].asks)) { var more = blanks().filter(function (b) { return isPicture(b.asks) && b.asks !== qs[0].asks; })[0]; return more ? { asks: more.asks } : { see: a.at }; }
+        return { next: true, loose: a.loose, onPage: onPage, rest: order.slice(i + 1) };
+      }, no);
+    }
+    line = line.then(function () { return send(what); }).then(took).then(function () { forget(); redraw({ quiet: true }); }).catch(function (e) { failed(e); no(e); });
     return line;
   }
+
+  // offers says where else the words stood that were changed in one place, and
+  // changes them there too when somebody says so.
+  var offered = null;
+  function offers(also, k, now) {
+    if (!also) {
+      // Written on and saved once more, it is the same change.
+      if (offered && offered.k === k) offered.now = now;
+      return;
+    }
+    offered = { k: k, was: also.was, now: now };
+    var on = also.on.length > 3 ? also.on.slice(0, 3).join(", ") + " and " + (also.on.length - 3) + " more" : also.on.length > 1 ? also.on.slice(0, -1).join(", ") + " and " + also.on[also.on.length - 1] : also.on[0];
+    offer.replaceChildren(el("section", { "class": "change-offer", "aria-label": "The same words elsewhere" }, [
+      el("p", { text: "“" + short(also.was, 60) + "” also stands on " + on + "." }),
+      el("p", { "class": "actions" }, [
+        el("button", { type: "button", "class": "btn-tonal", text: "Change it there too", on: { click: function () { var o = offered; offers0(); heading.focus({ preventScroll: true }); keepAll(); act({ "do": "alike", was: o.was, value: o.now }, function () { return { quiet: true }; }); } } }),
+        el("button", { type: "button", "class": "btn-text", text: "Leave it there", on: { click: function () { offers0(); heading.focus({ preventScroll: true }); } } })])]));
+  }
+  function offers0() { offered = null; offer.replaceChildren(); }
 
   // trouble shows what two people wrote in one place, or somebody in a place
   // that is gone. Neither is thrown away until the person here has said so.
@@ -536,9 +667,10 @@
   // not see it happen. Something else waits its turn.
   var steady = 0, doing = "", going = 0;
   function act(what, then, no) {
-    var same = [what["do"], what.path, what.of, what.asks, what.kind, what.block, what.to].join(" ");
+    var same = [what["do"], what.path, what.of, what.asks, what.kind, what.block, what.to, what.pictures].join(" ");
     if (same === doing && (going || performance.now() < steady)) return line;
     doing = same;
+    if (/do$/.test(what["do"])) offers0();
     keepAll();
     if (what.path && !what.drawn) what.drawn = shownAt;
     panel.setAttribute("aria-busy", "true");
@@ -715,7 +847,10 @@
       every(function (f) { if (keyOf(f) in saved) f.value = saved[keyOf(f)]; });
     } else back(state.undo, state.redo);
     read(d);
+    soften(d.body);
     listen(d);
+    over = -1;
+    toFit();
     if (to && to.key) {
       var one = byKey(to.key);
       to.n = one ? one.n : to.n;
@@ -748,7 +883,11 @@
         return;
       }
     }
-    if (to && to.next) { goOn(to.loose || [], true); return; }
+    if (to && to.next) { goOn(to.loose || [], true, to.onPage, to.rest); return; }
+    if (to && to.asks) {
+      var ask = blanks().filter(function (b) { return b.asks === to.asks; })[0];
+      if (ask) { choose(ask, { drawn: true, focus: "box" }); if (to.show) glow(ask.n); return; }
+    }
     if (!to || to.n === undefined || to.n >= count() || to.n < 0 && !to.path) {
       choose(null, { drawn: true });
       if (to && to.see !== undefined) { see(to.see); glow(to.see); }
@@ -778,11 +917,11 @@
 
   // goOn is the next thing to do for somebody who is filling the page in: a
   // sentence that lost its end, or the next thing asked for.
-  function goOn(loose, drawn) {
+  function goOn(loose, drawn, onPage, rest) {
     loose = loose.filter(function (l) { return field(l.path) && says(field(l.path)).indexOf(l.says) >= 0; });
-    var ask = blanks()[0];
+    var all = blanks(), ask = all.filter(function (b) { return rest && rest.indexOf(b.asks) >= 0; })[0] || all[0];
     if (loose.length) choose({ n: field(loose[0].path).n, path: loose[0].path, loose: loose }, { drawn: drawn, focus: "heading" });
-    else choose(ask || null, { drawn: drawn, focus: ask ? "box" : true });
+    else choose(ask || null, { drawn: drawn, focus: ask ? "box" : true, onPage: onPage });
   }
 
   function hands() {
@@ -826,7 +965,7 @@
     // leave, a form does not send. What opens and closes still does, so the
     // answer under a question can be reached.
     d.addEventListener("submit", function (e) { e.preventDefault(); }, true);
-    d.addEventListener("pointerdown", function (e) { mouse = e.pointerType === "mouse"; }, true);
+    ["pointerdown", "pointerover"].forEach(function (p) { d.addEventListener(p, function (e) { mouse = e.pointerType === "mouse"; }, true); });
     d.addEventListener("mousedown", function (e) {
       if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) e.preventDefault();
     }, true);
@@ -836,13 +975,14 @@
       e.preventDefault();
       e.stopPropagation();
       var f = frame.getBoundingClientRect();
-      last = { x: e.clientX + f.left, y: e.clientY + f.top, on: "the page" };
+      last = { x: e.clientX * size + f.left, y: e.clientY * size + f.top, on: "the page" };
       var opens = e.target.closest("summary"), tab = e.target.closest("label");
       if (opens) opens.parentElement.open = true;
       if (tab && tab.control && tab.control.type === "radio") tab.control.checked = true;
-      var it = touched(e.clientX, e.clientY, e.target);
+      var hole = e.target.closest(".qz-blank"), it = hole && hole.of || touched(e.clientX, e.clientY, e.target);
       if (it) {
-        choose({ n: partAt(it.from || it.host), path: it.path, it: it }, { touch: true, x: e.clientX, y: e.clientY, mouse: mouse && e.detail > 0 });
+        choose({ n: partAt(it.from || it.host), path: it.path, it: it, asks: hole && hole.of && !state.readonly ? hole.asks : undefined },
+          { touch: true, x: e.clientX, y: e.clientY, mouse: mouse && e.detail > 0, hole: hole });
         return;
       }
       var n = partAt(e.target);
@@ -850,15 +990,37 @@
       elsewhere(e.target);
     }, true);
     d.addEventListener("mouseover", function (e) {
-      if (!mouse || typing) return;
-      var it = e.target.closest && !e.target.closest(".qz-grip,.qz-ring") && touched(e.clientX, e.clientY, e.target);
+      if (!mouse || typing || held || !e.target.closest || e.target.closest(".qz-grip,.qz-ring")) return;
+      var it = touched(e.clientX, e.clientY, e.target), n = partAt(e.target);
       ring("hover", it ? rects(it) : [], it ? it.path : "");
+      // The handle is there as soon as the pointer is on a part.
+      if (n !== over) { over = n; grips(); }
     });
     d.addEventListener("mouseleave", function () { ring("hover", []); });
+    d.addEventListener("dragover", carried);
+    d.addEventListener("dragleave", function (e) { if (!e.relatedTarget) aimed(null); });
+    d.addEventListener("drop", put_);
     d.addEventListener("keydown", keys);
     frame.contentWindow.addEventListener("resize", place);
     d.addEventListener("scroll", place, true);
     d.addEventListener("load", place, true);
+  }
+
+  // leadsTo is the page of this site a link opens, as it is called, or "".
+  function pageOf(href) {
+    var to = (href || "").replace(/[?#].*$/, "").replace(/^\/preview(?=\/|$)/, "").replace(/^\//, "").replace(/\/$/, "");
+    if (!/^\//.test(href || "") || /^\/\//.test(href)) return null;
+    return Array.prototype.filter.call(root.querySelector("[data-pick]").options, function (o) { return o.value === (to || "index"); })[0] || null;
+  }
+  // goThere goes to another page to change it, with what was typed here saved.
+  function goThere(opt) {
+    if (!opt || opt.value === page) return null;
+    return el("button", { type: "button", "class": "btn-tonal change-to", on: { click: function () {
+      keepAll().then(function () { location.href = "/change?page=" + encodeURIComponent(opt.value); });
+    } } }, [icon("right"), "Go to this page", el("span", { text: opt.text })]);
+  }
+  function allParts() {
+    return el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "All parts", on: { click: function () { choose(null, { focus: true }); } } }));
   }
 
   // elsewhere is what is not kept on this page: what stands on every page, a
@@ -873,13 +1035,24 @@
     place();
     var bar = target.closest("header,nav,footer"), block = target.closest("section,form"), form = block && (block.matches("form") ? block : block.querySelector("form"));
     var own = form && /^\/form\//.test(form.getAttribute("action") || ""), words = !bar && !own && Array.prototype.some.call(target.childNodes, function (n) { return n.nodeType === 3 && n.data.trim(); });
+    if (alone && bar) {
+      var foot = !!target.closest("footer"), link = target.closest("a");
+      heading.textContent = foot ? "The foot of every page" : "Links at the top";
+      show(
+        link ? goThere(pageOf(link.getAttribute("href"))) : null,
+        el("p", { "class": "hint", text: foot ? "It is kept in one place and is the same on every page." : "They are the same on every page." }),
+        el("p", { "class": "actions" }, el("a", { "class": "btn btn-tonal", href: "/structure", text: foot ? "Change these links" : "Change the links at the top" })),
+        allParts());
+      heading.focus({ preventScroll: true });
+      return;
+    }
     heading.textContent = bar ? "This is on every page" : own ? "This is a form" : words ? "This is kept somewhere else" : "This is the page itself";
     show(
-      el("p", { text: bar ? "The menu, the name and the foot of your " + (alone ? "web app" : "site") + " are changed in one place, and change on every page."
-        : own ? "What it asks, and what it says, is kept with your forms."
+      el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
+        : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
         : words ? "These words are not written on this page. They come from a list, or from the look of your " + (alone ? "web app." : "site.") : "Touch words or a picture to change them." }),
-      own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: "/forms", text: "Open your forms" })) : null,
-      wholeSite(), overview());
+      own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
+      alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });
   }
 
@@ -889,18 +1062,25 @@
   // page itself holds nothing of it and is what a visitor gets.
   // What moves by itself is still while it is being changed, and a bar that
   // stays in sight does not lie over what was chosen.
-  var LOOK = "html.qz-touch *{animation:none!important}html.qz-touch header{position:static!important}html.qz-touch{cursor:default}html.qz-touch a,html.qz-touch button,html.qz-touch summary,html.qz-touch label,html.qz-touch input{cursor:pointer}" +
-    ".qz-ring{position:absolute;z-index:2147483000;pointer-events:none;box-sizing:border-box;border-radius:8px;outline:3px solid #0b57d0;box-shadow:0 0 0 5px #fff}" +
-    ".qz-hover{outline:2px dashed #0b57d0;box-shadow:none;background:rgb(11 87 208/.08)}" +
-    ".qz-part{outline:2px solid #7b4dff;outline-offset:-2px;box-shadow:inset 0 0 0 4px #fff;border-radius:0}" +
+  var LOOK = "html.qz-touch *{animation:none!important}html.qz-touch header{position:static!important}html.qz-touch{cursor:default;scroll-behavior:auto!important}html.qz-touch a,html.qz-touch button,html.qz-touch summary,html.qz-touch label,html.qz-touch input{cursor:pointer}" +
+    ".qz-ring{position:absolute;z-index:2147483000;pointer-events:none;box-sizing:border-box;border-radius:8px;outline:calc(3px*var(--qz,1)) solid #0b57d0;box-shadow:0 0 0 calc(5px*var(--qz,1)) #fff}" +
+    ".qz-hover{outline:calc(2px*var(--qz,1)) dashed #0b57d0;box-shadow:none;background:rgb(11 87 208/.08)}" +
+    ".qz-part{outline:calc(2px*var(--qz,1)) solid #7b4dff;outline-offset:-2px;box-shadow:inset 0 0 0 calc(4px*var(--qz,1)) #fff;border-radius:0}" +
     ".qz-glow{outline:4px solid #7b4dff;outline-offset:-4px;box-shadow:none;background:rgb(123 77 255/.14)}" +
+    ".qz-lift{outline:none;box-shadow:none;background:rgb(123 77 255/.2);border-radius:0}" +
+    ".qz-blank{outline:calc(1.5px*var(--qz,1)) dashed color-mix(in srgb,currentColor 60%,transparent);background:color-mix(in srgb,currentColor 7%,transparent);border-radius:.3em;padding:.05em .35em;margin:0 .1em;cursor:text!important;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration:none}" +
+    ".qz-blank:hover{background:color-mix(in srgb,currentColor 14%,transparent)}.qz-now{outline-style:solid}" +
+    ".qz-full{background:none}" +
     ".qz-typing{outline:none;cursor:text!important;min-width:1ch}" +
-    ".qz-grip{position:absolute;z-index:2147483001;inset-inline-end:8px;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#7b4dff;color:#fff;font:700 24px/1 system-ui;cursor:grab;touch-action:none;user-select:none;box-shadow:0 0 0 2px #fff,0 2px 8px rgb(0 0 0/.35)}" +
-    ".qz-card{background:#0b57d0}.qz-drop{outline:4px solid #7b4dff;outline-offset:2px;background:rgb(123 77 255/.14);box-shadow:none}" +
-    ".qz-held{cursor:grabbing}" +
-    ".qz-land{position:absolute;z-index:2147483001;inset-inline:0;height:6px;border-radius:3px;background:#7b4dff;box-shadow:0 0 0 2px #fff;pointer-events:none}" +
-    "@media (prefers-reduced-motion:no-preference){.qz-hover,.qz-on,.qz-land{transition:left .16s ease-out,top .16s ease-out,width .16s ease-out,height .16s ease-out}}" +
-    "@media (forced-colors:active){.qz-ring{outline-color:Highlight}.qz-grip{border:2px solid ButtonText}.qz-land{background:Highlight;forced-color-adjust:none}}";
+    ".qz-blank.qz-typing{display:inline-block;min-width:3ch;outline:calc(3px*var(--qz,1)) solid #0b57d0;box-shadow:0 0 0 calc(5px*var(--qz,1)) #fff;background:none}" +
+    ".qz-blank.qz-typing:empty::before{content:attr(data-says);opacity:.75}" +
+    ".qz-grip{position:absolute;z-index:2147483001;inset-inline-end:calc(8px*var(--qz,1));width:calc(44px*var(--qz,1));height:calc(44px*var(--qz,1));display:grid;place-items:center;border-radius:calc(14px*var(--qz,1));background:#7b4dff;color:#fff;font:700 calc(24px*var(--qz,1))/1 system-ui;cursor:grab;touch-action:none;user-select:none;box-shadow:0 0 0 calc(2px*var(--qz,1)) #fff,0 2px 8px rgb(0 0 0/.35)}" +
+    ".qz-card{background:#0b57d0}.qz-drop{outline:calc(4px*var(--qz,1)) solid #7b4dff;outline-offset:2px;background:rgb(123 77 255/.14);box-shadow:none}" +
+    ".qz-held{cursor:grabbing}.qz-carry,.qz-carry *{cursor:grabbing!important;user-select:none!important}" +
+    ".qz-land{position:absolute;z-index:2147483001;inset-inline:calc(8px*var(--qz,1));height:calc(6px*var(--qz,1));border-radius:99px;background:#7b4dff;box-shadow:0 0 0 calc(2px*var(--qz,1)) #fff;pointer-events:none}" +
+    ".qz-say{position:absolute;z-index:2147483002;pointer-events:none;box-sizing:border-box;max-width:min(90vw,calc(300px*var(--qz,1)));padding:calc(8px*var(--qz,1)) calc(14px*var(--qz,1));border-radius:calc(12px*var(--qz,1));background:#2b2930;color:#fff;font:500 calc(14px*var(--qz,1))/1.35 system-ui;box-shadow:0 2px 8px rgb(0 0 0/.35);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    "@media (prefers-reduced-motion:no-preference){.qz-hover,.qz-on,.qz-drop{transition:left .16s ease-out,top .16s ease-out,width .16s ease-out,height .16s ease-out}.qz-grip{animation:qz-in .16s ease-out!important}@keyframes qz-in{from{opacity:0;scale:.8}}}" +
+    "@media (forced-colors:active){.qz-ring{outline-color:Highlight}.qz-blank{outline-color:CanvasText}.qz-grip,.qz-say{border:2px solid ButtonText}.qz-land{background:Highlight;forced-color-adjust:none}}";
   function dress(d) {
     try {
       var sheet = new d.defaultView.CSSStyleSheet();
@@ -914,7 +1094,7 @@
     var d = doc(), box = rings[kind];
     if (box && (box.ownerDocument !== d || !boxes.length)) { box.remove(); box = rings[kind] = null; }
     if (!d || !d.documentElement || !boxes.length) return;
-    var w = d.defaultView, gap = kind === "on" || kind === "hover" ? 5 : 0;
+    var w = d.defaultView, gap = kind === "on" || kind === "hover" ? 5 / size : 0;
     // Lines of one text are one thing.
     var r = Array.prototype.reduce.call(boxes, function (a, r) {
       return { left: Math.min(a.left, r.left), top: Math.min(a.top, r.top), right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) };
@@ -940,8 +1120,9 @@
       ring("hover", []);
       var box = chosen && chosen.n >= 0 ? around(chosen.n) : null;
       ring("part", box ? [box] : []);
-      grip(box);
-      ring("on", chosen && chosen.it ? rects(chosen.it) : []);
+      grips();
+      // A place to be filled in has an edge of its own.
+      ring("on", chosen && chosen.it && !(filling && holes(filling.about).length) ? rects(chosen.it) : []);
     });
   }
   function see(n) {
@@ -963,40 +1144,124 @@
 
   // ---- Dragging a part: one more way, never the only one -------------------
 
-  var held = null;
-  function grip(box) {
+  // over is the part the pointer is on, and held what is being dragged.
+  var held = null, over = -1, handles = {};
+  function grips() {
     var d = doc();
-    if (held || !d) return;
-    d.querySelectorAll(".qz-grip").forEach(function (g) { g.remove(); });
-    if (!box || state.readonly || !mouse) return;
-    var f = chosen.path && field(chosen.path), cards = f && f.card ? cardsOf(chosen.n) : [], card = cards[f && f.card - 1], top = Math.max(box.top, 0) + 8;
-    if (count() > 1) handle("Drag to move this part. Move up and Move down do the same.", top, null, null);
-    if (!card || cards.filter(Boolean).length < 2) return;
-    var at = card.getBoundingClientRect(), y = at.top + 8, right = d.documentElement.clientWidth - at.right + 8;
+    if (held || !d || !d.documentElement) return;
+    var n = mouse && over >= 0 && over < count() ? over : chosen ? chosen.n : -1, box = n >= 0 && !state.readonly && !(typing && typing.q) && count() > 1 ? around(n) : null;
+    var top = box ? Math.max(box.top, 0) + 8 / size : 0;
+    handle("part", box && box.bottom > 0 && { n: n, top: top, title: "Drag to move this part. Move up and Move down do the same." });
+    // A card has one of its own while it is chosen.
+    n = chosen && !state.readonly && !(typing && typing.q) ? chosen.n : -1;
+    var f = n >= 0 && chosen.path && field(chosen.path), cards = f && f.card ? cardsOf(n) : [], card = cards[f && f.card - 1];
+    if (!card || cards.filter(Boolean).length < 2) { handle("card", null); return; }
+    var at = card.getBoundingClientRect(), y = at.top + 8 / size, right = d.documentElement.clientWidth - at.right + 8 / size;
     // Beside the handle of the part, and not over it.
-    if (count() > 1 && right < 60 && y < top + 52) y = top + 52;
-    handle("Drag to move this " + part(chosen.n).entry.toLowerCase() + ". Move up and Move down do the same.", y, right, { cards: cards, i: f.card - 1, path: f.path });
+    if (box && right < 60 / size && Math.abs(y - top) < 52 / size) y = top + 52 / size;
+    handle("card", { n: n, top: y, right: right, title: "Drag to move this " + part(n).entry.toLowerCase() + ". Move up and Move down do the same.", card: { cards: cards, i: f.card - 1, path: f.path } });
   }
-  function handle(title, top, right, card) {
-    var d = doc(), g = d.createElement("div");
-    g.className = "qz-grip" + (card ? " qz-card" : "");
-    g.setAttribute("aria-hidden", "true");
-    g.title = title;
-    g.textContent = "⠿";
-    g.style.top = top + d.defaultView.scrollY + "px";
-    if (card) { g.style.right = right + "px"; g.style.insetInlineStart = "auto"; }
-    d.documentElement.append(g);
-    g.addEventListener("pointerdown", function (e) {
-      e.preventDefault();
-      g.setPointerCapture(e.pointerId);
-      held = { n: chosen.n, x: e.clientX, y: e.clientY, to: card ? card.i : chosen.n, card: card, line: d.createElement("div"), at: 0, drawn: state.drawn };
-      held.line.className = "qz-land";
-      g.classList.add("qz-held");
-      glide();
-    });
-    g.addEventListener("pointermove", function (e) { if (held) { held.x = e.clientX; held.y = e.clientY; } });
-    g.addEventListener("pointerup", function () { drop(true); });
-    g.addEventListener("pointercancel", function () { drop(false); });
+  // handle shows one where it belongs, and is the same one wherever that is, so
+  // that it is not taken away under the pointer that goes to it.
+  function handle(kind, to) {
+    var d = doc(), g = handles[kind];
+    if (g && (!to || g.ownerDocument !== d)) { g.remove(); g = handles[kind] = null; }
+    if (!to) return;
+    if (!g) {
+      g = handles[kind] = d.createElement("div");
+      g.className = "qz-grip" + (kind === "card" ? " qz-card" : "");
+      g.setAttribute("aria-hidden", "true");
+      g.textContent = "⠿";
+      d.documentElement.append(g);
+      g.addEventListener("pointerdown", function (e) {
+        if (e.button) return;
+        e.preventDefault();
+        g.setPointerCapture(e.pointerId);
+        lift({ n: g.to.n, card: g.to.card, x: e.clientX, y: e.clientY, grip: g });
+      });
+      g.addEventListener("pointermove", function (e) { if (held && held.grip === g) { held.x = e.clientX; held.y = e.clientY; } });
+      g.addEventListener("pointerup", function () { drop(true); });
+      g.addEventListener("pointercancel", function () { drop(false); });
+      g.addEventListener("lostpointercapture", function () { drop(false); });
+    }
+    g.to = to;
+    g.title = to.title;
+    g.style.top = to.top + d.defaultView.scrollY + "px";
+    if (to.right !== undefined) { g.style.right = to.right + "px"; g.style.insetInlineStart = "auto"; }
+  }
+  // lift takes a part or a card up. Escape puts it back, wherever the keys go.
+  function lift(what) {
+    var d = doc();
+    held = what;
+    held.to = what.card ? what.card.i : what.n;
+    held.drawn = state.drawn;
+    held.frame = d.defaultView;
+    held.frame.addEventListener("keydown", letBack, true);
+    window.addEventListener("keydown", letBack, true);
+    d.documentElement.classList.add("qz-carry");
+    if (held.grip) held.grip.classList.add("qz-held");
+    ring("hover", []);
+    glide();
+  }
+  function letBack(e) {
+    if (e.key !== "Escape" || !held) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    drop(false);
+    tell("It stays where it was.");
+  }
+  // slots are the places between the parts, from above the first to below the
+  // last: where the line goes, and which part comes after it.
+  function slots() {
+    var out = [], before = null, end = 0;
+    for (var i = 0; i < count(); i++) {
+      var b = around(i);
+      if (!b) continue;
+      out.push({ at: i, y: before ? (before.bottom + b.top) / 2 : b.top });
+      before = b;
+      end = i + 1;
+    }
+    if (before) out.push({ at: end, y: before.bottom });
+    return out;
+  }
+  function nearest(y) {
+    return slots().reduce(function (a, b) { return a && Math.abs(a.y - y) <= Math.abs(b.y - y) ? a : b; }, null);
+  }
+  // placed is a place between the parts in words.
+  function placed(at, n) {
+    return at === n || at === n + 1 ? "Here, where it was" : at <= 0 ? "First, above “" + nameOf(0) + "”" : (at >= count() ? "Last, below “" : "Below “") + nameOf(Math.min(at, count()) - 1) + "”";
+  }
+  // over the page, while something is dragged: a line where it will be, and
+  // words beside the pointer. Both stay in sight.
+  var signs = {};
+  function sign(kind, words) {
+    var d = doc(), e = signs[kind];
+    if (e && (words === null || e.ownerDocument !== d)) { e.remove(); e = signs[kind] = null; }
+    if (words === null || !d) return null;
+    if (!e) {
+      e = signs[kind] = d.createElement("div");
+      e.className = "qz-" + kind;
+      e.setAttribute("aria-hidden", "true");
+      d.documentElement.append(e);
+    }
+    if (e.textContent !== words) e.textContent = words;
+    return e;
+  }
+  function landAt(slot) {
+    var w = doc().defaultView, e = sign("land", slot ? "" : null);
+    if (e) e.style.top = Math.max(2 / size, Math.min(w.innerHeight - 8 / size, slot.y - 3 / size)) + w.scrollY + "px";
+  }
+  function sayAt(words, x, y) {
+    var w = doc().defaultView, e = sign("say", words);
+    if (!e) return;
+    var wide = doc().documentElement.clientWidth - e.offsetWidth - 8 / size, high = w.innerHeight - e.offsetHeight - 8 / size;
+    e.style.left = Math.max(8 / size, Math.min(wide, x - e.offsetWidth - 20 / size)) + w.scrollX + "px";
+    e.style.top = Math.max(8 / size, Math.min(high, y + 20 / size)) + w.scrollY + "px";
+  }
+  // roll moves the page on by itself when something is held near its edge.
+  function roll(y) {
+    var w = doc().defaultView, edge = 70 / size, by = y < edge ? y - edge : y > w.innerHeight - edge ? y - w.innerHeight + edge : 0;
+    if (by) w.scrollBy({ top: Math.max(-24, Math.min(24, by / 4)) / size, behavior: "instant" });
   }
   // cardsOf is what each card of a part is drawn in: the largest thing round
   // what it says that holds nothing of another card. A card that shares its
@@ -1019,40 +1284,44 @@
     });
   }
   // glide follows the hand: the line where it would land, and the page moving
-  // under it at the edges.
+  // under it at the edges. Where things are is asked anew each time, since the
+  // page has moved.
   function glide() {
     if (!held) return;
-    var d = doc(), w = d.defaultView, best = Infinity;
-    if (held.y < 60) w.scrollBy(0, -12);
-    else if (held.y > w.innerHeight - 60) w.scrollBy(0, 12);
+    roll(held.y);
+    if (held.grip) held.grip.style.top = held.y - 22 / size + held.frame.scrollY + "px";
     if (held.card) {
+      var best = Infinity;
       held.card.cards.forEach(function (c, i) {
         var r = c && c.getBoundingClientRect();
         if (!r || !r.width) return;
         var far = Math.hypot(Math.max(r.left - held.x, 0, held.x - r.right), Math.max(r.top - held.y, 0, held.y - r.bottom));
-        if (far < best) { best = far; held.to = i; ring("drop", [r]); }
+        if (far < best) { best = far; held.to = i; held.box = r; }
       });
-      requestAnimationFrame(glide);
-      return;
+      if (held.box) ring("drop", [held.box]);
+      sayAt(held.to === held.card.i ? "Here, where it was" : "In the place of “" + cardName(part(held.n), held.to + 1) + "”", held.x, held.y);
+    } else {
+      var slot = nearest(held.y), from = around(held.n);
+      if (slot) held.to = slot.at > held.n ? slot.at - 1 : slot.at;
+      ring("lift", from ? [from] : []);
+      landAt(slot && held.to !== held.n ? slot : null);
+      if (slot) sayAt(placed(slot.at, held.n), held.x, held.y);
     }
-    for (var i = 0; i < count(); i++) {
-      var b = around(i);
-      if (!b) continue;
-      [[b.top, i], [b.bottom, i + 1]].forEach(function (edge) {
-        var far = Math.abs(edge[0] - held.y);
-        if (far < best) { best = far; held.at = edge[0]; held.to = edge[1] > held.n ? edge[1] - 1 : edge[1]; }
-      });
-    }
-    held.line.style.top = held.at + w.scrollY - 2 + "px";
-    if (!held.line.isConnected) d.documentElement.append(held.line);
     requestAnimationFrame(glide);
   }
   function drop(put) {
     if (!held) return;
     var was = held;
     held = null;
-    was.line.remove();
+    was.frame.removeEventListener("keydown", letBack, true);
+    window.removeEventListener("keydown", letBack, true);
+    was.frame.document.documentElement.classList.remove("qz-carry");
+    if (was.grip) was.grip.classList.remove("qz-held");
+    sign("land", null);
+    sign("say", null);
     ring("drop", []);
+    ring("lift", []);
+    over = -1;
     // Words that were open on the page are saved first: it is drawn again.
     if (put) left();
     if (was.card) {
@@ -1065,6 +1334,151 @@
     if (put && was.to !== was.n) act({ "do": "to", path: "sections." + was.n, to: was.to, drawn: was.drawn });
     else place();
   }
+
+  // pullable lets a row of the list of parts be pulled to another place. With a
+  // finger it is the handle that is pulled, for the list itself is moved with
+  // one.
+  function pullable(list) {
+    var pull = null, line = el("li", { "class": "change-land", "aria-hidden": "true" });
+    function rows() { return Array.prototype.filter.call(list.querySelectorAll("[data-n]"), function (r) { return Number(r.getAttribute("data-n")) >= 0; }); }
+    function put(way) {
+      var was = pull;
+      pull = null;
+      window.removeEventListener("keydown", back, true);
+      if (!was || !was.on) return;
+      line.remove();
+      was.row.classList.remove("pulled");
+      list.classList.remove("pulling");
+      if (way && was.to !== was.n) act({ "do": "to", path: "sections." + was.n, to: was.to }, function (a) { return { see: a.at }; });
+    }
+    function back(e) {
+      if (e.key !== "Escape" || !pull || !pull.on) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      put(false);
+      tell("It stays where it was.");
+    }
+    function follow() {
+      if (!pull || !pull.on) return;
+      var b = panel.getBoundingClientRect(), best = Infinity, at = 0, y = 0, top = list.getBoundingClientRect().top;
+      if (pull.y < b.top + 48) panel.scrollTop -= 8; else if (pull.y > b.bottom - 48) panel.scrollTop += 8;
+      rows().forEach(function (r, i) {
+        var q = r.getBoundingClientRect();
+        [[q.top - 3, i], [q.bottom + 3, i + 1]].forEach(function (edge) { var far = Math.abs(edge[0] - pull.y); if (far < best) { best = far; at = edge[1]; y = edge[0]; } });
+      });
+      pull.to = at > pull.n ? at - 1 : at;
+      line.style.top = y - top - 2 + "px";
+      line.hidden = pull.to === pull.n;
+      requestAnimationFrame(follow);
+    }
+    list.addEventListener("pointerdown", function (e) {
+      var row = e.target.closest("[data-n]"), n = row ? Number(row.getAttribute("data-n")) : -1;
+      if (n < 0 || e.button || count() < 2 || state.readonly || e.pointerType !== "mouse" && !e.target.closest(".change-pull")) return;
+      pull = { n: n, to: n, row: row, x: e.clientX, y: e.clientY, from: e.clientY, side: e.clientX, id: e.pointerId };
+      window.addEventListener("keydown", back, true);
+    });
+    list.addEventListener("pointermove", function (e) {
+      if (!pull) return;
+      pull.y = e.clientY;
+      if (pull.on || Math.hypot(pull.y - pull.from, e.clientX - pull.side) < 6) return;
+      pull.on = true;
+      list.setPointerCapture(pull.id);
+      pull.row.classList.add("pulled");
+      list.classList.add("pulling");
+      list.append(line);
+      follow();
+    });
+    list.addEventListener("pointerup", function () { if (pull && pull.on) { dragged = performance.now(); put(true); } else put(false); });
+    list.addEventListener("pointercancel", function () { put(false); });
+    return list;
+  }
+  // A row that was pulled was not pressed.
+  var dragged = -9999;
+
+  // ---- A photo from the computer, dropped on the page -----------------------
+
+  // aim is where a picture goes that is let go here: in the place of the picture
+  // under the pointer, in the empty place of a part, or between two parts.
+  function aim(x, y, target, many) {
+    var best = null, least = Infinity, n = partAt(target), box = n >= 0 && around(n), slot = nearest(y);
+    items.forEach(function (it) {
+      var f = it.attr === "src" && field(it.path);
+      if (!f || f.kind !== "picture") return;
+      rects(it).forEach(function (r) {
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && r.width * r.height < least) { least = r.width * r.height; best = { f: f, box: r, says: "In the place of this picture" }; }
+      });
+    });
+    if (best && !many) return best;
+    if (!many && !target.closest("header,footer")) {
+      var empty = fieldsOf(n).filter(function (f) { return f.kind === "picture" && !f.look && !f.value; })[0];
+      var top = n < 0 && slots()[0], host = n < 0 && target.closest("section");
+      if (n < 0 && host && (!top || y < top.y)) box = host.getBoundingClientRect();
+      var edge = box ? Math.min(60 / size, (box.bottom - box.top) / 4) : 0;
+      if (empty && box && y > box.top + edge && y < box.bottom - edge) return { f: empty, box: box, says: n < 0 ? "The picture at the top" : "The picture of “" + nameOf(n) + "”" };
+    }
+    return { slot: slot || { at: 0, y: y }, says: placed(slot ? slot.at : 0, -9) };
+  }
+  function aimed(to, x, y) {
+    ring("drop", to && to.box ? [to.box] : []);
+    landAt(to && to.slot || null);
+    sayAt(to ? to.says : null, x, y);
+  }
+  function files(e) { return Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+  function carried(e) {
+    if (!files(e)) return;
+    e.preventDefault();
+    if (state.readonly) { e.dataTransfer.dropEffect = "none"; return; }
+    e.dataTransfer.dropEffect = "copy";
+    ring("hover", []);
+    roll(e.clientY);
+    aimed(aim(e.clientX, e.clientY, e.target, e.dataTransfer.items.length > 1), e.clientX, e.clientY);
+  }
+  function put_(e) {
+    if (!files(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    aimed(null);
+    var list = Array.prototype.slice.call(e.dataTransfer.files);
+    if (state.readonly || !list.length) return;
+    var to = aim(e.clientX, e.clientY, e.target, list.length > 1), at = state.drawn;
+    left();
+    settle();
+    bring(list).then(function (ids) { if (ids.length) placePictures(ids, to, at); });
+  }
+  // bring takes pictures in, one after another: they are made smaller where they
+  // are too large, and where they were taken is taken out of them.
+  function bring(list) {
+    var ids = [], wrongs = [], turnOf = Promise.resolve();
+    sending++;
+    panel.setAttribute("aria-busy", "true");
+    list.forEach(function (file, i) {
+      turnOf = turnOf.then(function () {
+        tell(list.length > 1 ? "Bringing in picture " + (i + 1) + " of " + list.length + "…" : "Bringing the picture in…", false);
+        var body = new FormData();
+        body.append("file", file);
+        body.append("later", "1");
+        return fetch("/media/upload", { method: "POST", body: body, credentials: "same-origin", redirect: "manual", headers: { "X-Quilzo-Change": "1" } })
+          .then(function (r) { return r.json(); }).then(function (a) { if (a.error) throw a; if (ids.indexOf(a.id) < 0) ids.push(a.id); })
+          .catch(function (a) { wrongs.push(a && a.error || "“" + file.name + "” could not be brought in. Try once more."); });
+      });
+    });
+    return turnOf.then(function () {
+      sending--;
+      panel.removeAttribute("aria-busy");
+      if (wrongs.length) setTimeout(function () { tell(wrongs[0], true); }, ids.length ? 1500 : 0);
+      return ids;
+    });
+  }
+  function placePictures(ids, to, drawn) {
+    function then(a) { return { n: a.at, asks: a.asks, show: true }; }
+    if (to.f) act({ "do": "picture", path: to.f.path, drawn: drawn, was: to.f.value || "", value: "/media/" + ids[0] }, then);
+    else act({ "do": "add", path: to.slot.at > 0 ? "sections." + (to.slot.at - 1) : "", drawn: drawn, kind: "gallery", pictures: ids.join(" ") }, then);
+  }
+  // Dropped beside the page, a file would be opened by the browser in the place
+  // of everything.
+  function beside(e) { return files(e) && !e.target.closest("input[type=file]"); }
+  window.addEventListener("dragover", function (e) { if (beside(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } });
+  window.addEventListener("drop", function (e) { if (beside(e)) { e.preventDefault(); tell("Drop the picture on the page, where you want it.", true); } });
 
   // ---- Choosing ------------------------------------------------------------
 
@@ -1083,7 +1497,8 @@
       var hint = el("p", { "class": "hint", text: "Press any words or picture on the page. Or choose a part here." });
       // On a telephone the page has the room until the list is asked for.
       if (small.matches && !state.readonly) show(el("details", { "class": "change-more", open: listed, on: { toggle: function () { if (listed !== this.open) turn(); listed = this.open; } } },
-        [el("summary", { text: "All parts of the page" }), toFill(), overview(), wholeSite()]));
+        [el("summary", { text: "All parts of the page" }), toFill(), overview(), oneMorePart(), theRest()]));
+      else if (alone) show(toFill(), el("h3", { text: "Parts of this page" }), overview(), oneMorePart(), theRest());
       else show(hint, toFill(), overview(), wholeSite());
       place();
       if (how.focus || had) heading.focus({ preventScroll: true });
@@ -1093,13 +1508,16 @@
     var f = what.path && field(what.path);
     // Words with a blank in them: the blank is what is asked for, and the rest
     // is written already.
-    if (f && !what.asks && !what.whole && !what.loose && !state.readonly && !blank(f)) what.asks = asked(says(f))[0];
+    if (f && !what.asks && !what.whole && !what.loose && !state.readonly) what.asks = asked(says(f))[0];
     if (f && what.loose) showLoose(what, f); else if (f && what.asks) showAsk(what, f); else if (f) showValue(what, f); else showPart(what.n);
     place();
     panel.scrollTop = 0;
     if (!calm.matches && !how.quiet && inside.animate) inside.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
     if (how.quiet) return;
-    if (!how.touch && what.it) middle(what.it.host);
+    // The place on the page that the question is about is written in there too.
+    var hole = filling ? how.hole || holes(filling.about)[0] : null;
+    if (!how.touch && (hole || what.it)) middle(hole || what.it.host);
+    if (hole && (how.hole && how.mouse || how.onPage) && filling.qs.some(function (q) { return q.asks === hole.asks; })) { typeGap(hole, filling); return; }
     var box = f && (inside.querySelector("[aria-invalid=true]") || inside.querySelector("input,textarea,select,button"));
     if (how.mouse && f && !filling && !what.loose && what.it && !what.it.attr && asDrawn(what.it, f) && !state.readonly) { typeOn(what.it, f, how); return; }
     // A finger that touched words may only have meant to move them, and a
@@ -1153,13 +1571,36 @@
     var over = !f.look && what.it && what.it.host.closest("a") && items.filter(function (i) { return i.attr === "href" && i.host === what.it.host.closest("a"); })[0];
     if (over && !with_.some(function (o) { return o.path === over.path; }) && field(over.path)) with_.push(field(over.path));
     heading.textContent = f.label;
+    // A link on the page is pressed to change its words, and leads on from here.
+    var to = with_.filter(function (o) { return o.kind === "link"; })[0], row = f.card && p && p.list;
     show(
       el("p", { "class": "hint", text: where(what.n) }),
       shared(p),
+      to ? goThere(pageOf(says(to))) : null,
       el("div", { "class": "change-fields" }, with_.map(box)),
-      el("p", { "class": "actions" }, el("button", { type: "button", text: "Done", on: { click: function () { keepAll(); choose(null, { focus: true }); } } })),
-      p ? smaller(f, p) : null,
-      p ? el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", text: "The whole part: " + p.name, on: { click: function () { choose({ n: what.n }, { focus: "heading" }); } } })) : null);
+      el("p", { "class": "actions" }, [el("button", { type: "button", text: "Done", on: { click: function () { keepAll(); choose(null, { focus: true }); } } }),
+        row ? oneMore(p, f.n, f.card) : null]),
+      p ? fold("More", [smaller(f, p), el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", text: "The whole part: " + nameOf(what.n), on: { click: function () { choose({ n: what.n }, { focus: "heading" }); } } }))], what.whole) : null);
+    // One box alone is called by the heading over it.
+    var only = with_.length === 1 && inside.querySelector(".change-fields label, .change-fields .change-label");
+    if (only) only.classList.add("visually-hidden");
+  }
+  // fold keeps what is wanted now and then behind a word.
+  function fold(title, inner, open) {
+    return el("details", { "class": "change-fold", open: !!open, on: { toggle: function () { if (resting) restOpen = this.open; } } }, [el("summary", {}, [title, el("span", { "class": "chev" }, icon("expand_more"))])].concat(inner));
+  }
+  // oneMore adds a card or a row like the one it stands by, or the last, and
+  // has its first words chosen to be written over.
+  function oneMore(p, n, card) {
+    if (state.readonly || !p.cards) return null;
+    return el("button", { type: "button", "class": "btn-tonal", "data-does": "one more", on: { click: function () {
+      var path = "sections." + n + "." + p.kind + "." + p.list + "." + ((card || p.cards) - 1) + ".x", first = null;
+      act({ "do": "copy", path: path }, function (a) {
+        var start = "sections." + a.at + "." + p.kind + "." + p.list + ".";
+        fieldsOf(n).forEach(function (f) { if (!first && f.card === (card || p.cards) && !f.look && (f.kind === "words" || f.kind === "long")) first = f.path.split(".").slice(5).join("."); });
+        return { n: a.at, path: start + (card || p.cards) + "." + first, focus: "box", show: true };
+      });
+    } } }, [icon("add"), "Add one more"]);
   }
 
   // smaller are the things done to less than a part: the line of a card, the
@@ -1167,8 +1608,8 @@
   function smaller(f, p) {
     var out = el("div"), m = /\.(columns|cells)\.(\d+)$/.exec(f.path), l = !m && f.card && /^(sections\.\d+\.[a-z_]+\.[a-z_]+\.\d+\.[a-z_]+)\.(\d+)$/.exec(f.path);
     if (l) out.append(acts("This line", f.path, "line", Number(l[2]) + 1, linesIn(f.n, l[1])) || "");
+    if (f.card) out.append(acts(p.titles && p.titles[f.card - 1] ? "“" + p.titles[f.card - 1] + "”" : "This " + p.entry.toLowerCase(), f.path, "card", f.card, p.cards) || "", oneMoreLine(p, f.n, f.card) || "");
     if (m) out.append(acts("This column", f.path, "column", Number(m[2]) + 1, p.columns) || "");
-    if (f.card) out.append(acts("This " + p.entry.toLowerCase(), f.path, "card", f.card, p.cards) || "", oneMoreLine(p, f.n, f.card) || "");
     return out;
   }
   // more leads to what can be done to less than a part, for somebody who uses
@@ -1190,58 +1631,77 @@
   }
 
   // showAsk asks for one thing only the owner knows, beside the words it goes
-  // into.
+  // into, or for the days of the opening hours together. What is written here is
+  // seen on the page in every place it goes to, and the other way round.
   function showAsk(what, f) {
-    var b = blanks().filter(function (b) { return b.asks === what.asks; })[0] || { places: 1 }, all = !blank(f), long = !all && f.kind === "long";
-    var phone = /phone/i.test(what.asks), mail = /mail/i.test(what.asks), shows = [];
-    var input = el(long ? "textarea" : "input", { id: "b-ask", type: long ? null : "text", rows: long ? 3 : null, dir: "auto", "aria-describedby": "b-ask-h b-ask-e",
-      inputmode: phone ? "tel" : mail ? "email" : null, autocomplete: phone ? "tel" : mail ? "email" : "off" });
+    var group = askOf(what.asks), hours = group === HOURS && days().length ? days() : null, picture = isPicture(group);
+    var b = blanks().filter(function (b) { return b.asks === group; })[0] || { places: 1 }, all = !blank(f) && !hours, long = picture || all && f.kind === "long", shows = [];
     var why = el("p", { id: "b-ask-e", "class": "hint bad", hidden: true });
-    input.value = tried[what.asks] || "";
-    var ask = { asks: what.asks, input: input, why: why };
-    function put() {
-      if (input.value.trim()) { fill(ask, input.value.trim(), true); return; }
-      why.textContent = "Write it here first, or leave it out.";
-      why.hidden = false;
-      input.focus();
-    }
-    input.addEventListener("input", function () {
-      why.hidden = true;
-      input.removeAttribute("aria-invalid");
-      shows.forEach(function (m) { m.textContent = input.value || what.asks; });
+    var qs = (hours || [{ asks: group, days: asking(group) }]).map(function (h, i) {
+      var phone = /phone/i.test(h.asks), mail = /mail/i.test(h.asks), id = "b-ask" + (i ? "-" + i : "");
+      var input = el(long ? "textarea" : "input", { id: id, type: long ? null : "text", rows: long ? 3 : null, dir: "auto", "aria-describedby": "b-ask-h b-ask-e",
+        inputmode: phone ? "tel" : mail ? "email" : null, autocomplete: phone ? "tel" : mail ? "email" : "off" });
+      input.value = tried[h.asks] || "";
+      input.addEventListener("input", function () {
+        why.hidden = true;
+        input.removeAttribute("aria-invalid");
+        shows.forEach(function (m) { m.textContent = input.value || h.asks; });
+        pour(h.asks, input.value);
+      });
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.isComposing && !long) { e.preventDefault(); ask.put(); }
+        // Half an answer is not one: it is let go, and nothing is filled in.
+        if (e.key === "Escape" && input.value) { e.stopPropagation(); e.preventDefault(); ask.let(q); }
+      });
+      var q = { asks: h.asks, label: h.days, input: input };
+      return q;
     });
-    input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.isComposing && !long) { e.preventDefault(); put(); }
-      // Half an answer is not one: it is let go, and nothing is filled in.
-      if (e.key === "Escape" && input.value) {
-        e.stopPropagation();
-        e.preventDefault();
-        delete tried[what.asks];
-        ask.sent = undefined;
-        input.value = "";
-        input.dispatchEvent(new Event("input"));
-        tell("What you wrote is let go. Nothing was filled in.");
+    var ask = { qs: qs, why: why, hours: !!hours, about: hours ? hours.map(function (h) { return h.asks; }).concat(HOURS) : [group] };
+    ask.put = function () {
+      var empty = qs.filter(function (q) { return !q.input.value.trim(); })[0];
+      if (!empty) { fill(ask, qs, true); return; }
+      // With one day written the next one is asked for, and not refused.
+      if (!hours || qs.every(function (q) { return !q.input.value.trim(); })) {
+        why.textContent = hours ? "Write the hours first, or leave them out." : "Write it here first, or leave it out.";
+        why.hidden = false;
       }
-    });
-    heading.textContent = big(what.asks);
+      empty.input.focus();
+    };
+    ask.let = function (q) {
+      delete tried[q.asks];
+      q.sent = undefined;
+      q.input.value = "";
+      q.input.dispatchEvent(new Event("input"));
+      tell("What you wrote is let go. Nothing was filled in.");
+    };
+    var photo = picture && fieldsOf(what.n).filter(function (o) { return o.alt === f.path; })[0], pic = photo && /^\/?media\/([0-9a-f]+)/.exec(photo.value || "");
+    heading.textContent = asking(group);
     show(
-      el("p", { "class": "hint", id: "b-ask-h", text: "Only you know this." + (b.places > 1 ? " It goes in " + b.places + " places on this page." : "") + " " + where(what.n) + "." }),
-      el("div", { "class": "change-field" }, [el("label", { "for": "b-ask", text: big(what.asks) }), input, why]),
-      all ? el("blockquote", { "class": "change-ask", dir: "auto" }, says(f).split(/(\[\[[^\[\]\n]{1,120}\]\])/).map(function (w, i) {
+      el("p", { "class": "hint", id: "b-ask-h", text: picture ? "One sentence, for people who cannot see it. “Two women laughing over a cup of tea.”"
+        : hours ? "For instance “7 to 2”. Write “closed” for a day you are shut."
+        : alone ? "Only you know this. Write it once: it goes everywhere it belongs."
+        : "Only you know this." + (b.places > 1 ? " It goes in " + b.places + " places on this page." : "") + " " + where(what.n) + "." }),
+      pic ? el("img", { "class": "change-pic", src: "/media/file/" + pic[1], alt: "" }) : null,
+      el("div", { "class": "change-field" }, qs.reduce(function (out, q) {
+        return out.concat(el("label", { "for": q.input.id, "class": hours ? null : "visually-hidden", text: q.label }), q.input);
+      }, []).concat(why)),
+      all && !picture ? el("blockquote", { "class": "change-ask", dir: "auto" }, says(f).split(GAPS).map(function (w, i) {
         if (!(i % 2)) return w;
-        var asks = w.slice(2, -2).trim(), m = el("mark", { text: asks === what.asks && input.value || asks });
-        if (asks === what.asks) shows.push(m);
+        var asks = w.slice(2, -2).trim(), m = el("mark", { text: asks === group && qs[0].input.value || asks });
+        if (asks === group) shows.push(m);
         return m;
       })) : null,
-      el("p", { "class": "actions" }, [el("button", { type: "button", text: "Put it in", on: { click: put } }),
-        el("button", { type: "button", "class": "btn-text", text: "Leave this out", on: { click: function () { input.value = ""; fill(ask, "", true); } } })]),
-      el("p", { "class": "actions" }, [all ? el("button", { type: "button", "class": "btn-text", text: "Change all of these words", on: { click: function () { choose({ n: what.n, path: f.path, whole: true }, { focus: "box" }); } } }) : null,
-        el("button", { type: "button", "class": "btn-text", text: "All parts", on: { click: function () { choose(null, { focus: true }); } } })]));
+      el("p", { "class": "actions" }, [el("button", { type: "button", text: "Put it in", on: { click: ask.put } }),
+        el("button", { type: "button", "class": "btn-text", text: picture ? "It is only decoration" : hours ? "Leave the hours out" : "Leave this out", on: { click: function () { qs.forEach(function (q) { q.input.value = ""; }); fill(ask, qs, true, true); } } })]),
+      el("p", { "class": "actions" }, [all && !picture ? el("button", { type: "button", "class": "btn-text", text: "Change all of these words", on: { click: function () { choose({ n: what.n, path: f.path, whole: true }, { focus: "box" }); } } }) : null,
+        el("button", { type: "button", "class": "btn-text", text: picture ? "Later" : "All parts", on: { click: function () { choose(null, { focus: true }); } } })]));
     filling = ask;
+    qs.forEach(function (q) { if (q.input.value) pour(q.asks, q.input.value); });
+    place();
   }
 
   function where(n) {
-    return n < 0 ? "At the top of the page" : "Part " + (n + 1) + " of " + count() + ": " + part(n).name;
+    return n < 0 ? "At the top of the page" : "Part " + (n + 1) + " of " + count() + ": " + nameOf(n);
   }
   function shared(p) {
     return p && p.shared ? el("p", { "class": "notice", text: "This part is shown on " + p.uses + (p.uses === 1 ? " page" : " pages") + ". Its words change on all of them." }) : null;
@@ -1250,25 +1710,28 @@
   // showPart is a part as a whole: moved, copied, taken away, and every word
   // in it in reading order.
   function showPart(n) {
-    var p = part(n), fields = fieldsOf(n), looks = fields.filter(function (f) { return f.look; }), card = 0, out = [];
+    var p = part(n), fields = fieldsOf(n).filter(function (f) { return n >= 0 || !alone || !aboutIt(f); }), looks = fields.filter(function (f) { return f.look; }), card = 0, out = [];
     heading.textContent = nameOf(n);
     fields.filter(function (f) { return !f.look; }).forEach(function (f) {
+      // A card of one box needs no heading that says what is in the box.
+      var lone = alone && p && f.card && fields.filter(function (g) { return g.card === f.card; }).length === 1;
       if (p && f.card && f.card !== card) {
         if (card) out.push(oneMoreLine(p, n, card));
         card = f.card;
-        out.push(el("div", { "class": "change-card" }, [el("h3", { text: p.entry + " " + card }), more(f, p.entry.toLowerCase() + " " + card)]));
+        if (!lone) out.push(el("div", { "class": "change-card" }, [el("h3", { text: cardName(p, card) }), more(f, p.titles && p.titles[card - 1] || p.entry.toLowerCase() + " " + card)]));
       }
       var one = box(f), m = p && /\.columns\.(\d+)$/.exec(f.path), l = p && p.lines && f.card && new RegExp("\\." + p.lines + "\\.(\\d+)$").exec(f.path);
-      if (m || l) {
+      if (m || l || lone) {
         one.classList.add("change-has-more");
-        one.append(more(f, m ? "column " + (Number(m[1]) + 1) : "line " + (Number(l[1]) + 1) + " in " + p.entry.toLowerCase() + " " + f.card) || "");
+        one.append(more(f, lone ? p.entry.toLowerCase() + " " + card : m ? "column " + (Number(m[1]) + 1) : "line " + (Number(l[1]) + 1) + " in " + p.entry.toLowerCase() + " " + f.card) || "");
       }
       out.push(one);
     });
     if (card) out.push(oneMoreLine(p, n, card));
+    if (p && p.list) out.push(el("p", { "class": "actions" }, oneMore(p, n)));
     show(
       el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-text", text: "All parts", on: { click: function () { choose(null, { focus: true }); } } })),
-      el("p", { "class": "hint", text: where(n) }),
+      el("p", { "class": "hint", text: alone && p && p.called ? "Part " + (n + 1) + " of " + count() : where(n) }),
       shared(p),
       p ? acts("The whole part", "sections." + n, "part", p.first ? 1 : 2, p.last ? 1 : 3) : null,
       state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(n); } } }, [icon("add"), n < 0 ? "Add something below the top" : "Add something below this"])),
@@ -1286,35 +1749,65 @@
 
   // toFill is what only the owner knows and the page still waits for.
   function toFill() {
-    var all = blanks(), also = state.waits || [];
+    var all = blanks(), also = state.waits || [], more = also.reduce(function (n, w) { return n + w.n; }, 0);
     if (!all.length && !also.length || state.readonly) return null;
+    function calls(w) { return w.page === "index" ? "The first page" : w.called || w.page; }
     // The site is published as a whole, so what other pages ask for counts.
-    var others = also.length ? el("div", {}, [el("p", { "class": "hint", text: all.length ? "Asked for on other pages too, before " + (alone ? "your web app" : "the site") + " can be published:" : "Your " + (alone ? "web app" : "site") + " can be published once they are filled in or left out." }),
-      el("p", { "class": "actions" }, also.slice(0, 6).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?page=" + encodeURIComponent(w.page), text: called(w.page) + ": " + w.n }); })),
-      also.length > 6 ? el("p", { "class": "hint", text: "And " + (also.length - 6) + (also.length === 7 ? " more page." : " more pages.") }) : null]) : null;
-    if (!all.length) return el("div", { "class": "change-fill" }, [el("h3", { text: "This page is ready. Other pages ask for things only you know" }), others]);
-    return el("div", { "class": "change-fill" }, [
-      el("h3", { text: all.length === 1 ? "One thing only you know" : all.length + " things only you know" }),
-      also.length ? null : el("p", { "class": "hint", text: (alone ? "Your web app" : "The site") + " can be published once they are filled in or left out." }),
+    function others(most) {
+      return [el("p", { "class": "actions" }, also.slice(0, most).map(function (w) { return el("a", { "class": "btn btn-tonal", href: "/change?" + (alone ? "fill=1&" : "") + "page=" + encodeURIComponent(w.page), text: calls(w) + ": " + w.n }); })),
+        also.length > most ? el("p", { "class": "hint", text: "And " + (also.length - most) + " more pages." }) : null];
+    }
+    if (!all.length) return el("div", { "class": "change-fill" }, [el("h3", { text: alone ? "This page is filled in. Go on with" : "This page is ready. Other pages ask for things only you know" }),
+      alone ? null : el("p", { "class": "hint", text: "Your site can be published once they are filled in or left out." })].concat(others(alone ? 3 : 6)));
+    var title = el("h3", { text: all.length === 1 ? "One thing only you know" : all.length + " things only you know" });
+    if (alone) return el("div", { "class": "change-fill" }, [title,
+      el("p", { "class": "hint", text: big(all.slice(0, 3).map(function (b) { return b.asks === HOURS && days().length ? "when you are open" : b.asks; }).join(", ")) + (all.length > 3 ? " and " + (all.length - 3) + " more." : ".") }),
+      el("p", { "class": "actions" }, el("button", { type: "button", "data-row": "fill", text: all.length === 1 ? "Fill it in" : "Fill them in", on: { click: function () { choose(blanks()[0], { focus: "box" }); } } })),
+      also.length ? el("p", { "class": "hint", text: "Other pages ask for " + more + " more." }) : null]);
+    return el("div", { "class": "change-fill" }, [title,
+      also.length ? null : el("p", { "class": "hint", text: "The site can be published once they are filled in or left out." }),
       el("ul", { "class": "change-list" }, all.slice(0, 4).map(function (b) {
         return el("li", {}, el("button", { type: "button", "class": "change-go", "data-row": "fill " + b.asks, on: { click: function () { choose(b, { focus: "box" }); } } },
-          el("strong", { text: big(b.asks) })));
+          el("strong", { text: asking(b.asks) })));
       })),
-      all.length > 4 ? el("p", { "class": "hint", text: "And " + (all.length - 4) + " more after these." }) : null, others]);
+      all.length > 4 ? el("p", { "class": "hint", text: "And " + (all.length - 4) + " more after these." }) : null,
+      also.length ? el("p", { "class": "hint", text: "Asked for on other pages too, before the site can be published:" }) : null].concat(also.length ? others(6) : []));
   }
 
   // overview is every part of the page, to go to without touching it.
   function overview() {
     var list = el("ol", { "class": "change-list" });
     for (var i = -1; i < count(); i++) (function (n) {
-      list.append(el("li", {}, el("button", { type: "button", "class": "change-go", "data-row": "part " + n, on: {
-        click: function () { choose({ n: n }, { focus: "heading" }); see(n); },
+      list.append(el("li", {}, el("button", { type: "button", "class": "change-go", "data-row": "part " + n, "data-n": n, on: {
+        click: function () { if (performance.now() - dragged < 300) return; choose({ n: n }, { focus: "heading" }); see(n); },
         mouseenter: function () { var b = n >= 0 && around(n); ring("hover", b ? [b] : []); },
         mouseleave: function () { ring("hover", []); }
-      } }, [el("strong", { text: nameOf(n) }), el("span", { text: sample(n) })])));
+      } }, [el("strong", { text: nameOf(n) }), el("span", { text: sample(n) }),
+        n >= 0 && count() > 1 && !state.readonly ? el("i", { "class": "change-pull", "aria-hidden": "true", title: "Drag to move it", text: "⠿" }) : null])));
     })(i);
-    return list;
+    return pullable(list);
   }
+  function oneMorePart() {
+    return state.readonly ? null : el("p", { "class": "actions" }, el("button", { type: "button", "class": "btn-tonal", on: { click: function () { adding(count() - 1); } } }, [icon("add"), "Add a part"]));
+  }
+  // aboutIt is whether a value is about the page and not on it.
+  function aboutIt(f) { return f.path === "title" || f.path === "description"; }
+  // theRest is what one person wants now and then: the other screens, and what
+  // is said of this page elsewhere than on it.
+  function theRest() {
+    var a = state.about;
+    if (!a) return wholeSite();
+    function about(what, value) { act({ "do": "about", what: what, value: value }, function () { return { quiet: true }; }); }
+    var hide = el("input", { type: "checkbox", id: "c-hidden", checked: a.hidden, disabled: !!state.readonly, on: { change: function () { about("hidden", hide.checked ? "1" : ""); } } });
+    var form = a.forms && a.forms.length ? el("select", { id: "c-form", disabled: !!state.readonly, on: { change: function () { about("form", form.value); } } },
+      [el("option", { value: "", text: "No form" })].concat(a.forms.map(function (f) { return el("option", { value: f.Name, text: f.Title, selected: f.Name === a.form }); }))) : null;
+    return fold("More", [wholeSite(),
+      el("h3", { text: "This page in searches" }),
+      el("div", { "class": "change-fields" }, state.top.filter(function (f) { return aboutIt(f) && !blank(f); }).map(box)),
+      el("p", { "class": "check" }, [hide, el("label", { "for": "c-hidden", text: "Leave this page out of searches" })]),
+      form ? el("div", { "class": "change-field" }, [el("label", { "for": "c-form", text: "A form at the foot of this page" }), form]) : null], restOpen);
+  }
+  var restOpen = false;
   function wholeSite() {
     var bar = root.querySelector("[data-whole]");
     return bar ? bar.content.cloneNode(true) : null;
@@ -1341,7 +1834,7 @@
         } } }, [icon(pic), name]);
     }
     return el("div", { "class": "change-acts", role: "group", "aria-labelledby": id }, [
-      el("h3", { id: id, text: title }),
+      el("h3", { id: id, "class": alone && of === "part" ? "visually-hidden" : null, text: title }),
       button("up", of !== "column" ? "Move up" : right ? "Move right" : "Move left", of === "column" ? (right ? "right" : "left") : "up", false, at > 1 ? "" : "It is the first already."),
       button("down", of !== "column" ? "Move down" : right ? "Move left" : "Move right", of === "column" ? (right ? "left" : "right") : "down", false, at < most ? "" : "It is the last already."),
       button("copy", "Another like it", "copy"),
@@ -1359,6 +1852,7 @@
     if (to && !to.parentNode.hidden) input = to;
     at.textContent = why;
     at.hidden = !why;
+    if (why && input.checkVisibility()) saidThere();
     if (why) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
     var go = at.parentNode.querySelector(".change-let-go"), can = why && k in waiting && waiting[k].refused !== undefined;
     if (go) go.remove();
@@ -1380,7 +1874,7 @@
     if (f.kind === "picture") return pictureBox(f, id);
     if (f.kind === "icon") return iconBox(f, id);
     if (f.choices && f.choices.length) return choiceBox(f, id);
-    if (!state.readonly && !blank(f) && asked(says(f)).length && !(chosen && chosen.whole)) return gapBox(f);
+    if (!state.readonly && !(blank(f) && !alone) && asked(says(f)).length && !(chosen && chosen.whole)) return gapBox(f);
     if (f.kind === "link") return linkBox(f, id);
     if (f.kind === "file") return el("div", { "class": "change-field" }, [el("p", { "class": "change-label", text: f.label }), el("p", {}, el("a", { href: "/change?view=list&page=" + encodeURIComponent(page), text: "Choose it on the list" }))]);
     if (f.kind === "long") input = el("textarea", { id: id, rows: 3 });
@@ -1426,17 +1920,20 @@
   }
   // labelOf leaves to the ear what the heading above says: which card it is in.
   function labelOf(f, id) {
-    var cut = f.card && chosen && !chosen.path ? f.label.indexOf(", ") + 2 : 0;
+    var cut = f.card && !f.named && chosen && !chosen.path ? f.label.indexOf(", ") + 2 : 0;
     return cut < 3 ? el("label", { "for": id, text: f.label })
       : el("label", { "for": id }, [el("span", { "class": "visually-hidden", text: f.label.slice(0, cut) }), big(f.label.slice(cut))]);
   }
   // gapBox is words with something in them that only the owner knows.
   function gapBox(f) {
+    // For one person it is the box that stands on the page.
+    if (alone && blank(f)) return el("div", { "class": "change-field" }, el("button", { type: "button", "class": "change-gap", text: isPicture(blank(f)) ? "Say what is in the picture" : big(askOf(blank(f)) === HOURS ? "when you are open" : short(blank(f), 60)),
+      on: { click: function () { choose({ n: f.n, path: f.path, asks: blank(f) }, { focus: "box" }); } } }));
     return el("div", { "class": "change-field" }, [el("p", { "class": "change-label", text: f.label }),
-      el("p", { dir: "auto" }, says(f).split(/(\[\[[^\[\]\n]{1,120}\]\])/).map(function (w, i) { return i % 2 ? el("mark", { text: w.slice(2, -2).trim() }) : w; })),
+      blank(f) ? null : el("p", { dir: "auto" }, says(f).split(GAPS).map(function (w, i) { return i % 2 ? el("mark", { text: w.slice(2, -2).trim() }) : w; })),
       el("p", { "class": "actions" }, asked(says(f)).map(function (a) {
-        return el("button", { type: "button", "class": "btn-tonal", text: "Fill in: " + short(a, 40), on: { click: function () { choose({ n: f.n, path: f.path, asks: a }, { focus: "box" }); } } });
-      }).concat(el("button", { type: "button", "class": "btn-text", text: "Change all of these words", on: { click: function () { choose({ n: f.n, path: f.path, whole: true }, { focus: "box" }); } } })))]);
+        return el("button", { type: "button", "class": "btn-tonal", text: isPicture(a) ? "Say what is in the picture" : "Fill in: " + short(askOf(a) === HOURS ? "when you are open" : a, 40), on: { click: function () { choose({ n: f.n, path: f.path, asks: a }, { focus: "box" }); } } });
+      }).concat(blank(f) ? [] : el("button", { type: "button", "class": "btn-text", text: "Change all of these words", on: { click: function () { choose({ n: f.n, path: f.path, whole: true }, { focus: "box" }); } } })))]);
   }
   // iconBox is the small picture of a card, which has a name and is drawn in
   // the way the whole site draws them.
@@ -1466,6 +1963,7 @@
       if (typing && typing.it === it) return;
       while (it.from.nextSibling && it.from.nextSibling !== it.to) it.from.nextSibling.remove();
       it.to.before(it.host.ownerDocument.createTextNode(value));
+      if (value.indexOf("[[") >= 0) soften(it.host);
     });
     var on = items.some(function (it) { return it.path === at; });
     // Words that were not on the page, or are drawn with headings and links,
@@ -1610,6 +2108,54 @@
     host.addEventListener("blur", left);
     place();
   }
+  // typeGap is typing into a place that waits to be filled in. What is typed is
+  // in the box of the question too, from where it is saved.
+  function typeGap(hole, ask) {
+    var q = ask.qs.filter(function (q) { return q.asks === hole.asks; })[0], d = hole.ownerDocument;
+    hole.setAttribute("contenteditable", "plaintext-only");
+    if (hole.contentEditable !== "plaintext-only") hole.setAttribute("contenteditable", "true");
+    hole.setAttribute("role", "textbox");
+    hole.setAttribute("aria-label", q.label);
+    hole.setAttribute("data-says", hole.says);
+    hole.textContent = q.input.value;
+    hole.classList.add("qz-typing");
+    typing = { host: hole, q: q, ask: ask };
+    hole.focus({ preventScroll: true });
+    var r = d.createRange(), s = d.getSelection();
+    r.selectNodeContents(hole);
+    r.collapse(false);
+    s.removeAllRanges();
+    s.addRange(r);
+    hole.addEventListener("input", gapTyped);
+    hole.addEventListener("paste", pasted);
+    hole.addEventListener("keydown", gapKey);
+    hole.addEventListener("blur", settle);
+    place();
+  }
+  function gapTyped() {
+    typing.q.input.value = wordsTyped();
+    // The last letter taken out may leave a line behind, and the words that say
+    // what belongs here are shown where there is nothing.
+    if (!wordsTyped().trim()) typing.host.textContent = "";
+    typing.q.input.dispatchEvent(new Event("input"));
+  }
+  function gapKey(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    var t = typing;
+    if (e.key === "Enter") {
+      e.preventDefault(); e.stopPropagation();
+      // Of the days of the week the next one comes, where it stands.
+      var left = t.ask.qs.filter(function (q) { return !q.input.value.trim(); })[0], next = left && t.q.input.value.trim() && holes([left.asks])[0];
+      if (next) { settle(); typeGap(next, t.ask); } else t.ask.put();
+    }
+    if (e.key === "Escape") {
+      e.preventDefault(); e.stopPropagation();
+      var had = t.q.input.value;
+      settle();
+      if (had) t.ask.let(t.q); else choose(null, {});
+      heading.focus({ preventScroll: true });
+    }
+  }
   function between(it, n) {
     return !!(it.from.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING && it.to.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
   }
@@ -1640,12 +2186,21 @@
       heading.focus({ preventScroll: true });
     }
   }
-  function left() { if (typing) { var f = typing.f; settle(); keep(f); } }
+  function left() { if (typing) { var f = typing.f; settle(); if (f) keep(f); } }
   // settle ends typing on the page and leaves it as it was drawn.
   function settle() {
     if (!typing) return;
     var t = typing;
     typing = null;
+    if (t.q) {
+      [["input", gapTyped], ["paste", pasted], ["keydown", gapKey], ["blur", settle]].forEach(function (l) { t.host.removeEventListener(l[0], l[1]); });
+      ["contenteditable", "role", "aria-label"].forEach(function (a) { t.host.removeAttribute(a); });
+      t.host.classList.remove("qz-typing");
+      t.host.textContent = t.q.input.value || t.host.says;
+      place();
+      if (later) { var then = later; later = null; redraw(then); }
+      return;
+    }
     ["input", "paste", "keydown", "blur"].forEach(function (e, i) { t.host.removeEventListener(e, [typed, pasted, typedKey, left][i]); });
     ["contenteditable", "role", "aria-label"].forEach(function (a) { t.host.removeAttribute(a); });
     t.host.classList.remove("qz-typing");
@@ -1742,12 +2297,19 @@
           return el("div", { role: "listitem" }, el("button", { type: "button", "class": "pic", on: { click: function () { use(p.id); } } },
             [el("img", { src: "/media/file/" + p.id, alt: p.alt || p.name, loading: "lazy", decoding: "async" }), el("span", { "aria-hidden": "true", text: short(p.alt || p.name, 40) })]));
         }));
+        if (alone) { had = had || a.pictures.length > 0; own.hidden = !had; finds.hidden = !a.more && !find.value; }
         if (!a.pictures.length) grid.append(el("p", { "class": "hint", text: find.value ? "None of your pictures is called that." : "You have no pictures yet. Bring one in above." }));
         if (a.more) grid.append(el("p", { "class": "hint", text: "And " + a.more + " more. Search to find one." }));
       }).catch(function () { grid.replaceChildren(el("p", { "class": "hint bad", text: "Your pictures could not be fetched. Close this and try again." })); });
     }
+    // One person sees it on the page first and is asked what is in it there.
+    function atOnce(one) {
+      shown.close();
+      bring([one]).then(function (ids) { if (ids.length) placePictures(ids, { f: f }, f.at); });
+    }
     file.addEventListener("change", function () {
       if (!file.files[0]) return;
+      if (alone) { atOnce(file.files[0]); return; }
       if (address) URL.revokeObjectURL(address);
       about.hidden = false;
       why.textContent = "";
@@ -1775,10 +2337,16 @@
     });
     var late = 0;
     find.addEventListener("input", function () { clearTimeout(late); late = setTimeout(look, 250); });
-    var shown = dialog(f.value ? "Change the picture" : "Choose a picture", el("div", { "class": "change-scroll" }, [
-      el("div", { "class": "change-field" }, [el("label", { "for": "c-file", text: "Bring one from this device" }), file]), about,
-      el("h3", { text: "Or use one of yours" }),
-      el("div", { "class": "change-field" }, [el("label", { "for": "c-find", text: "Search your pictures" }), find]), grid]));
+    var finds = el("div", { "class": "change-field", hidden: alone }, [el("label", { "for": "c-find", text: "Search your pictures" }), find]), had = false;
+    var own = el("div", { hidden: alone }, [el("h3", { text: alone ? "Or one you have here" : "Or use one of yours" }), finds, grid]);
+    var into = alone ? el("label", { "class": "change-into", on: {
+      dragover: function (e) { if (files(e)) { e.preventDefault(); e.stopPropagation(); into.classList.add("over"); } },
+      dragleave: function () { into.classList.remove("over"); },
+      drop: function (e) { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer.files[0]) atOnce(e.dataTransfer.files[0]); }
+    } }, [file, icon("image"), el("strong", { text: "Choose a photo from your computer" }), el("span", { text: "or drop it here" })])
+      : el("div", { "class": "change-field" }, [el("label", { "for": "c-file", text: "Bring one from this device" }), file]);
+    if (alone) { file.className = "visually-hidden"; file.autofocus = true; }
+    var shown = dialog(f.value ? "Change the picture" : "Choose a picture", el("div", { "class": "change-scroll" }, [into, about, own]));
     look();
   }
 
@@ -1791,8 +2359,7 @@
       var again = e.key.toLowerCase() === "y" || e.shiftKey;
       if (!root.querySelector(again ? "[data-redo]" : "[data-undo]").disabled) act({ "do": again ? "redo" : "undo" }, after);
     }
-    if (e.key === "Escape" && held) { drop(false); return; }
-    if (e.key === "Escape" && filling) filling.input.value = "";
+    if (e.key === "Escape" && filling) filling.qs.forEach(function (q) { q.input.value = ""; pour(q.asks, ""); });
     if (e.key === "Escape" && chosen && !document.querySelector("dialog[open]")) choose(chosen.path && chosen.n >= 0 ? { n: chosen.n } : null, { focus: "heading" });
   }
   function after(a) { return { see: a.at }; }
@@ -1826,7 +2393,8 @@
       var b = e.target.closest("[data-width]");
       if (!b) return;
       widths.querySelectorAll("[data-width]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
-      holder.setAttribute("data-at", b.getAttribute("data-width"));
+      holder.setAttribute("data-at", shape = b.getAttribute("data-width"));
+      toFit();
       setTimeout(place, 300);
     });
   }
@@ -1840,6 +2408,21 @@
     fit();
   }
 
+  // refit also brings back what was just pressed, when the panel that opened for
+  // it took its place on a narrow screen.
+  function refit() {
+    toFit();
+    var at = chosen && performance.now() - came < 1500 && (filling && holes(filling.about)[0] || chosen.it && chosen.it.host), b = at && at.isConnected && at.getBoundingClientRect(), h = b && frame.contentWindow.innerHeight;
+    if (b && b.height < h && (b.top < 0 || b.bottom > h)) middle(at);
+  }
+  if (window.ResizeObserver) new ResizeObserver(refit).observe(holder); else window.addEventListener("resize", toFit);
+  toFit();
+  if (alone && said.textContent && !said.classList.contains("bad")) tell(said.textContent);
+  // Who goes on to the next page is asked its first question at once.
+  if (alone && /[?&]fill=1&/.test(location.search)) {
+    go = { next: true };
+    history.replaceState(null, "", location.href.replace("fill=1&", ""));
+  }
   frame.addEventListener("load", framed);
   if (doc() && doc().readyState === "complete" && doc().querySelector('meta[name="quilzo-change"]')) framed();
 })();

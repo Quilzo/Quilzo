@@ -132,7 +132,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
         <summary>Captions<span class="sr"> of {{.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
         {{if .Tracks}}<ul>{{range .Tracks}}<li>{{if .Label}}{{.Label}}{{else}}{{.Lang}}{{end}}{{if ne .Kind "captions"}} (a translation, not captions){{end}}: <a href="/media/file/{{.ID}}">open</a></li>{{end}}</ul>
         {{else if .Silent}}<p class="hint">It has no sound, so it needs none.</p>
-        {{else}}<p class="hint">A page that shows this video cannot go live before it has captions: people who cannot hear would miss what is said.</p>{{end}}
+        {{else}}<p class="hint">A page that shows this video cannot go {{if alone}}online{{else}}live{{end}} before it has captions: people who cannot hear would miss what is said.</p>{{end}}
         {{if $.CanWrite}}
         <form method="post" action="/media/captions" enctype="multipart/form-data" class="media-form">
           <h3>{{if .Captions}}Add or replace captions{{else}}Add captions{{end}}</h3>

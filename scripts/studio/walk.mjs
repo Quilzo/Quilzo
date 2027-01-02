@@ -8,7 +8,8 @@
 // alone, and through every screen its menu shows, wide and narrow, light and
 // dark. Each is photographed into OUT and looked at for what a person would
 // meet: an error, a script that failed, a screen wider than the window, a
-// control with no name, words too faint to read.
+// control with no name, words too faint to read. At the end a page is changed
+// on the page itself: filled in, gone along, dragged, and given a photo.
 //
 // It asks for changes too, of a small model of its own that answers what it is
 // told to, where nothing else is at the address a model on this computer has.
@@ -20,6 +21,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const [quilzo, outArg, kind = "restaurant"] = process.argv.slice(2);
 if (!quilzo || !outArg) { console.error("node scripts/studio/walk.mjs QUILZO OUT [KIND]"); process.exit(2); }
@@ -118,6 +120,8 @@ const check = async (name) => {
 let presses = 0;
 const at = (name) => js(`(()=>{const b=[...document.querySelectorAll('main button,main a:not(.tabs a),main summary,main input:is([type=checkbox],[type=radio])')].find(e=>e.checkVisibility()&&((e.labels?.[0]?.textContent||e.getAttribute('aria-label')||[...e.childNodes].map(n=>n.textContent).join('')).trim().replace(/\\s+/g,' ')).startsWith(${JSON.stringify(name)}));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+Math.min(r.height/2,60)]})()`);
 const press = async (name) => {
+  // What is asked beside the name of a new web app needs an answer.
+  if (name === "Make it") await js("document.querySelector('main input[type=radio][name=write][value=yes]')?.click()");
   const p = await at(name);
   if (!p) throw new Error(`no "${name}" on ${await js("location.pathname")}:\n${(await js("document.querySelector('main').innerText")).slice(0, 600)}`);
   presses++;
@@ -243,6 +247,89 @@ try {
   await focusOn("Publish"); n = loads; await enter(); await settled(n);
   if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
   await shot("07-keyboard");
+
+  // Changing a page on the page itself: what is pressed, written, dragged and
+  // dropped on it, where it is drawn smaller than it is.
+  await size(1280, 860);
+  where = "a page to change"; await go(ready.studio + "/build"); await press("Make something else"); await press("A café, restaurant or bar");
+  await type("Hill Bakery"); await press("Put it in the place"); await press("Make it");
+  const open = async (page) => { await go(ready.studio + "/change?view=page&page=" + page); await until("!!document.querySelector('[data-row]')"); };
+  const held = "document.querySelector('[data-frame] iframe:not(.coming)')";
+  const inPage = (e) => js(`((w,d)=>(${e}))(${held}.contentWindow,${held}.contentDocument)`);
+  const said = () => js("document.querySelector('[data-said]').textContent");
+  const now = () => js("document.querySelector('[data-now]').textContent");
+  const must = (is, what) => { if (!is) note(where, what); };
+  // spot is where words or a thing of the page are, on the screen.
+  const spot = async (find) => {
+    const p = await js(`(()=>{const f=${held},d=f.contentDocument,t=d.createTreeWalker(d.body,4),w=${JSON.stringify(find)};let e=/^[.#a-z-]+$/.test(w)&&d.querySelector(w),n;while(!e&&(n=t.nextNode()))if(n.data.includes(w))e=n.parentElement;if(!e)return null;
+      let r=e.getBoundingClientRect();if(r.top<70||r.bottom>f.contentWindow.innerHeight-70){e.scrollIntoView({block:'center',behavior:'instant'});r=e.getBoundingClientRect()}const q=f.getBoundingClientRect(),s=q.width/f.offsetWidth;return [q.left+(r.left+r.width/2)*s,q.top+(r.top+r.height/2)*s]})()`);
+    if (!p) throw new Error(`no "${find}" on the page that is changed`);
+    return p;
+  };
+  const mouse = (type, [x, y], down) => send("Input.dispatchMouseEvent", { type, x, y, ...(down ? { button: "left", clickCount: 1 } : {}) });
+  const touch = async (find) => { const p = await spot(find); await mouse("mouseMoved", p); await mouse("mousePressed", p, true); await mouse("mouseReleased", p, true); await sleep(250); };
+  // pull takes hold of something and brings it where until is so.
+  const pull = async (from, to, until_) => {
+    await mouse("mouseMoved", from); await mouse("mousePressed", from, true);
+    for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", [from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8], true); await sleep(20); }
+    await until(until_, 8000);
+  };
+  const parts = () => inPage("[...d.querySelectorAll('main h2')].map(h=>h.textContent).join('|')");
+  const changed = async (what) => { await until(`document.querySelector('[data-said]').textContent.includes(${JSON.stringify(what)})&&!document.querySelector('[data-frame] .coming')`); await sleep(700); };
+
+  where = "the page as the screen"; await open("index"); await shot("13-change"); await check(where);
+  const share = await js("(()=>{const r=document.querySelector('[data-frame]').getBoundingClientRect();return r.width*r.height/(innerWidth*innerHeight)})()");
+  console.log(`the page has ${Math.round(share * 100)} % of the window`);
+  must(share > .6, "the page has little of the window");
+  must(await js("document.documentElement.scrollHeight<=innerHeight"), "the window scrolls beside the page");
+  must(await inPage("w.innerWidth") >= 1000, "a computer is shown narrower than one");
+  must(!(await inPage("d.body.innerText")).includes("[["), "a place to fill in is in brackets");
+
+  where = "filling in on the page"; await touch("Your address"); await type("4 Market Square"); await shot("14-filling-in");
+  must(await js("document.querySelector('#b-ask').value") === "4 Market Square", "what is typed on the page is not in the box");
+  await enter(); await changed("pages now"); must(/open/.test(await now()), "the next thing is not asked for: " + await now());
+  await type("7 to 2"); await enter(); await type("8 to 1"); await enter(); await type("closed"); await enter(); await changed("Filled in.");
+  must((await inPage("d.body.innerText")).includes("Saturday 8 to 1. Closed on Sunday."), "the hours are not a sentence");
+  await open("visit"); must((await inPage("d.body.innerText")).includes("4 Market Square"), "the address is asked for again on another page");
+
+  await go(ready.studio + "/change?fill=1&page=contact"); await until("!!document.querySelector('#b-ask')");
+  must(!(await js("location.search")).includes("fill") && !/address/.test(await now()), "going on with the next page asks " + await now());
+
+  where = "going along a link"; await open("index"); await touch("See the menu"); await shot("15-link"); await check(where); await press("Go to this page");
+  must((await js("location.search")).includes("page=menu"), "the link led to " + await js("location.search"));
+  await touch("Your best-known dish"); await type("Country loaf"); await enter(); await changed("Filled in."); await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(200);
+  await touch("The price of your best-known dish"); await type("£4.20"); await enter(); await changed("Filled in.");
+  await touch("£4.20"); must(await now() === "The price of Country loaf", "a box of a table is called " + await now());
+  await press("Add one more"); await changed("two of that row"); await shot("16-one-more"); await check(where);
+
+  where = "dragging a part"; await open("index"); const order = await parts();
+  await mouse("mouseMoved", await spot("Hungry?")); await sleep(300);
+  const top = "/^First/.test(" + held + ".contentDocument.querySelector('.qz-say')?.textContent)", high = await js("document.querySelector('[data-frame]').getBoundingClientRect().top+20");
+  let grip = await spot(".qz-grip"); await pull(grip, [grip[0], high], top); await shot("17-dragging");
+  must(await inPage("(()=>{const r=d.querySelector('.qz-land').getBoundingClientRect();return r.top>=0&&r.bottom<=w.innerHeight})()"), "the line is not in sight");
+  await key("Escape", "Escape", 27); await sleep(200); await mouse("mouseReleased", [grip[0], high], true); await sleep(600);
+  must(await parts() === order, "Escape did not put it back");
+  await mouse("mouseMoved", await spot("Hungry?")); await sleep(300); grip = await spot(".qz-grip"); await pull(grip, [grip[0], high], top); await mouse("mouseReleased", [grip[0], high], true); await changed("is moved.");
+  must((await parts()).startsWith("Hungry?"), "the part is not first: " + await parts());
+  await press("All parts"); await sleep(800);
+  const row = (n) => js(`(()=>{const r=document.querySelector('[data-n="${n}"]');r.scrollIntoView({block:'nearest'});const q=r.getBoundingClientRect();return [q.x+q.width/2,q.y+q.height/2]})()`);
+  const first = await row(0), last = await row(2); await pull(first, [last[0], last[1] + 18], "!!document.querySelector('.change-land')"); await shot("18-pulling-a-row"); await mouse("mouseReleased", [last[0], last[1] + 18], true); await changed("is moved.");
+  must(await parts() === order, "a row that was pulled is not where it was let go: " + await parts());
+
+  where = "a photo from the computer";
+  const photo = fileURLToPath(new URL("../../internal/art/shelf/arches.jpg", import.meta.url));
+  const let_go = async (p) => { const data = { items: [], files: [photo], dragOperationsMask: 1 }; for (const type of ["dragEnter", "dragOver", "dragOver"]) { await send("Input.dispatchDragEvent", { type, x: p[0], y: p[1], data }); await sleep(80); } await shot("19-a-photo"); await send("Input.dispatchDragEvent", { type: "drop", x: p[0], y: p[1], data }); };
+  await open("index"); const was = await inPage("d.querySelector('main img').src"); await let_go(await spot("img")); await changed("The picture is changed.");
+  must(await inPage("d.querySelector('main img').src") !== was, "the photo did not take the picture's place");
+  must(/What is in the picture/.test(await now()), "nobody is asked what is in it: " + await now()); await shot("20-asked"); await check(where);
+  await type("Arches in the sun."); await press("Put it in"); await changed("has its sentence");
+  must(await inPage("d.querySelector('main img').alt") === "Arches in the sun.", "the sentence is not with the picture");
+
+  where = "back and again"; must(/picture/.test(await js("document.querySelector('[data-undo]').textContent")), "Undo does not say what it takes back");
+  await press("Undo"); await changed("Taken back"); await press("Do it again"); await changed("Done again");
+  await press("Phone"); await sleep(400); must(await inPage("w.innerWidth") <= 400, "a phone is shown as wide as " + await inPage("w.innerWidth")); await shot("21-phone");
+  await go(ready.studio + "/page/index"); must(await js("location.pathname") === "/change", "the older editor does not lead to the page");
+  for (const [w, h, scheme] of [[1280, 860, "dark"], [960, 700, "light"], [640, 430, "light"], [400, 800, "dark"]]) { where = `changing a page (${w}, ${scheme})`; await size(w, h); await look(scheme); await open("index"); await check(where); await shot(`22-change-${w}`); }
 } catch (e) { note(where, "stopped: " + e.message); process.exitCode = 1; await shot("stopped").catch(() => {}); }
 
 ws.close(); browser.kill(); model.close(); model.closeAllConnections();

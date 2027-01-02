@@ -97,7 +97,7 @@ func (s *Server) deskExport(w http.ResponseWriter, r *http.Request, p principal,
 // wordsToTake are the words of a page, without the sentences that still wait for
 // something only its owner knows.
 func wordsToTake(page any) string {
-	out, _ := section.LeaveOut(page, unwritten(page), nil, false)
+	out, _ := section.LeaveOut(page, unwritten(page), nil, nil)
 	return public.PageWords(out)
 }
 
@@ -261,7 +261,7 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 	fresh := map[string]map[string]any{}
 	for _, one := range in {
 		fields, title := asDeskPage(one)
-		name := freeName(pages, fresh, one.Name, title)
+		name := comesAs(pages, fresh, one.Name, title)
 		if name != one.Name {
 			moved[one.Name] = name
 		}
@@ -454,7 +454,7 @@ func asDeskPage(one importer.Page) (fields map[string]any, title string) {
 	}
 	title = plaintext.Clip(title, 78, "…")
 	if parts, ok := one.Fields[section.Field].([]any); ok && len(parts) > 0 {
-		out, _ := section.LeaveOut(one.Fields, unwritten(one.Fields), nil, false)
+		out, _ := section.LeaveOut(one.Fields, unwritten(one.Fields), nil, nil)
 		return maps.Clone(out.(map[string]any)), title
 	}
 	text, _ := one.Fields["body"].(string)
@@ -478,9 +478,9 @@ func titleIn(fields map[string]any) string {
 	return t
 }
 
-// freeName is the address of a page that comes in: its own, where that is free
+// comesAs is the address of a page that comes in: its own, where that is free
 // and is one a page can have.
-func freeName(pages map[string]any, fresh map[string]map[string]any, name, title string) string {
+func comesAs(pages map[string]any, fresh map[string]map[string]any, name, title string) string {
 	taken := func(n string) bool { return pages[n] != nil || fresh[n] != nil }
 	if name == "" || name == "index" && taken(name) || strings.HasPrefix(name, "imported") {
 		name = addressFor(title)

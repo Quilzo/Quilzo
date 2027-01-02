@@ -140,7 +140,7 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 	now := asItWas{At: time.Now().UTC(), Commit: s.GetRef(site.RefDraft)}
 	live := s.GetRef(site.RefLive)
 	if now.Commit == "" {
-		now.Commit = live
+		now.Commit = site.MadeFrom(s, live)
 	}
 	if now.Commit == "" {
 		return now, besidePages{}, nil
@@ -152,8 +152,12 @@ func webAppNow(root, dir string, s *store.Store) (asItWas, besidePages, error) {
 	if now.ID, err = b.is(now.Commit); err != nil {
 		return now, b, err
 	}
+	theirs, err := visitorsOf(root, s, now.Commit)
+	if err != nil {
+		return now, b, err
+	}
 	was := publishedDesign(root)
-	now.Name, now.Public = b.Settings["site.name"], now.Commit == live && (was == "" || was == designNow(dir))
+	now.Name, now.Public = b.Settings["site.name"], theirs == live && (was == "" || was == designNow(dir))
 	return now, b, nil
 }
 
@@ -204,6 +208,23 @@ func wasCalled(root string, s *store.Store, id string) (went asItWas, to besideP
 	return list[i], to, s.GetBlob(list[i].Beside, &to)
 }
 
+// visitorsAgain is what visitors get of one that is put back, and "" for one that
+// nobody but its owner ever saw: the list of them may have come with a copy, and
+// the store knows what was before visitors. They get it with the card of today.
+func visitorsAgain(root string, s *store.Store, went asItWas) (string, error) {
+	if !went.Public {
+		return "", nil
+	}
+	pubs, err := site.Publications(s)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(pubs, func(p string) bool { return p == went.Commit || site.MadeFrom(s, p) == went.Commit }) {
+		return "", nil
+	}
+	return visitorsOf(root, s, went.Commit)
+}
+
 // goBackTo makes the web app the one it was. It is written down as it is now
 // first, unless what is there is half of something, and is that again when
 // this stops halfway.
@@ -244,10 +265,13 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 		undo()
 		return went, err
 	}
-	if went.Public && site.WasLive(s, went.Commit) && !(half && s.GetRef(site.RefLive) == went.Commit) {
+	if theirs, err := visitorsAgain(root, s, went); err != nil {
+		undo()
+		return went, err
+	} else if theirs != "" && !(half && s.GetRef(site.RefLive) == theirs) {
 		_, undoDesign, err := markDesignPublished(root, dir, "")
 		if err == nil {
-			_, err = site.Publish(s, went.Commit)
+			_, err = site.Publish(s, theirs)
 		}
 		if err != nil {
 			undoDesign()
@@ -291,12 +315,15 @@ func finishGoingBack(root, dir string) error {
 	if err := s.SetRef(site.RefDraft, went.Commit); err != nil {
 		return err
 	}
-	// Only what was published: the list may have come with a copy.
-	if went.Public && site.WasLive(s, went.Commit) {
+	theirs, err := visitorsAgain(root, s, went)
+	if err != nil {
+		return err
+	}
+	if theirs != "" {
 		if _, _, err := markDesignPublished(root, dir, ""); err != nil {
 			return err
 		}
-		if _, err := site.Publish(s, went.Commit); err != nil {
+		if _, err := site.Publish(s, theirs); err != nil {
 			return err
 		}
 	}

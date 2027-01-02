@@ -626,7 +626,7 @@ func (o *pagesOnline) say(what string, done, of int64) {
 
 var (
 	errMended  = errors.New("something has to be mended first. The page says what")
-	errChanged = errors.New("what is published changed while you were looking. Look once more, and press again")
+	errChanged = errors.New("something changed while you were looking. Look once more, and press again")
 )
 
 func (o *pagesOnline) put(name, seen string, by admin.Actor) error {
@@ -871,7 +871,7 @@ func (o *pagesOnline) back(build string, by admin.Actor) error {
 // errOldLock is an earlier set that locks what people write with a key
 // somebody else may have.
 var errOldLock = errors.New("that one is from before you changed the lock, and would lock what people write with the old key. " +
-	"Go back to those pages here instead, publish them, and they go online with the new one")
+	"Go back to those pages here instead, and put them online with the new one")
 
 func (o *pagesOnline) down(by admin.Actor) error { return o.takeDown(by, false) }
 

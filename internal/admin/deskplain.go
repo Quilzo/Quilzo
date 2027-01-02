@@ -5,6 +5,7 @@ package admin
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"runtime"
 	"strings"
@@ -176,11 +177,26 @@ func (s *Server) asScreens(next http.Handler) http.Handler {
 	})
 }
 
-// saidPublished says that it is published. same is that it was already.
+// saidPublished goes on to where it goes online, which is the other half of the
+// same press: to the account there, to what is looked at first, or to what is
+// on its way. same is that there was nothing new in it.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {
-	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
-		"Site": s.siteAddress(), "Same": same, "Online": s.thenOnline(p)})
+	s.thenOnline(p)
+	if s.PagesOnline != nil && s.PagesOnline.Now != nil {
+		http.Redirect(w, r, "/online?kept=1", http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Your web app is ready", "Principal": p, "Nav": "review",
+		"Site": s.siteAddress(), "Same": same})
 }
+
+// What is said when a press did not put anything online.
+var errOtherSince = errors.New("something changed while this page was open, so nothing went online. This is how it is now: look, and press once more")
+
+const (
+	sayReadFirst = "It is not online yet. Read what was found below. Mend it, or tick the box at the end and put it online all the same."
+	sayMendFirst = "It is not online yet. Mend what is said below first."
+)
 
 // accountFor writes down who wrote the pages that the computer went off over,
 // between the page and the note of who wrote it: where every change since the

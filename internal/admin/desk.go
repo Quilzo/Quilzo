@@ -72,6 +72,9 @@ type Desk struct {
 	came    *cameIn
 	cameSum [32]byte
 	cameAt  string
+
+	// cardSteps are what was done on the card, to be taken back (deskcard.go).
+	cardSteps []cardStep
 }
 
 type deskLink struct {

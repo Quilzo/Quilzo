@@ -90,6 +90,9 @@ func blanksIn(body any, tight bool) []Blank {
 	return out
 }
 
+// Texts calls each for every text on a page, in the order somebody reads it.
+func Texts(body any, each func(path, text string)) { walk("", body, each) }
+
 // walk calls each for every text in v, in the order somebody reads it.
 func walk(path string, v any, each func(path, s string)) {
 	switch t := v.(type) {
@@ -216,25 +219,37 @@ const Soon = "Coming soon."
 // blank. The page passed in is not changed, and the answer is whether anything
 // was left out.
 //
-// details is whether the business's own details are known. The part that draws
-// them draws nothing without, so a page with that one part has nothing on it.
-func LeaveOut(body any, gone, stock map[string]bool, details bool) (any, bool) {
+// details is whether the business's own details say anything to show in a part
+// that shows them (business.Details.Says), by what that part shows. It draws
+// nothing without, so a page with that one part has nothing on it.
+func LeaveOut(body any, gone, stock map[string]bool, details func(show string) bool) (any, bool) {
 	out, left, _ := leaveOut(body, "", gone, stock)
 	page, ok := out.(map[string]any)
-	if !left || !ok {
+	if !ok {
 		return body, false
 	}
 	parts, had := page[Field].([]any)
+	waits := false
 	bare := !slices.ContainsFunc(parts, func(part any) bool {
 		m, _ := part.(map[string]any)
-		return details || m["business"] == nil
+		b, _ := m["business"].(map[string]any)
+		if b == nil {
+			return true
+		}
+		show, _ := b["show"].(string)
+		draws := details != nil && details(show)
+		waits = waits || !draws
+		return draws
 	})
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
 	// A page people can write to somebody on is there already.
 	form, _ := page["form"].(string)
-	if had && bare && form == "" && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
-		hero["lead"] = Soon
+	if (left || waits) && had && bare && form == "" && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
+		hero["lead"], left = Soon, true
+	}
+	if !left {
+		return body, false
 	}
 	return page, true
 }

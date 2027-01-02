@@ -116,7 +116,9 @@ func contentAt(s *store.Store, ref string) (map[string]map[string]any, error) {
 					"collection %s could not be read, so nothing in it was "+
 						"checked: %w", name, ierr)
 			}
-			recs, _ := idx.Query(collection.Query{})
+			// Every one of them: a question with no limit is answered with the
+			// first fifty.
+			recs := idx.Records
 			for _, rec := range recs {
 				content[name+"/"+rec.ID] = rec.Fields
 			}

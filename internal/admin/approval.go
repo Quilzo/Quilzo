@@ -155,6 +155,8 @@ type approvalState struct {
 // configured is always, and the browser published an agent's draft that
 // the command line and the machine interface refused.
 func (s *Server) approvalFor(p principal, draft string) approvalState {
+	// What visitors get of a version is approved with it.
+	draft = site.MadeFrom(s.Store, draft)
 	if s.Approvals == nil || s.Approvals.Policy == nil {
 		return approvalState{}
 	}

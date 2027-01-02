@@ -482,10 +482,14 @@ var fadedNotText = map[string]string{
 	"details::details-content":       "a disclosure that is closed; open, it is drawn in full",
 	"details[open]::details-content": "drawn in full",
 	".word .d .r":                    "the ring the dot of the i sends out",
-	`.change-panel[aria-busy="true"] .change-acts`: "buttons that answer nothing while the last press is done",
-	`.change-panel[aria-busy="true"] .actions`:     "buttons that answer nothing while the last press is done",
-	".wfbars .bar:hover path":                      "a bar of a chart, pointed at",
-	".wfbars a:focus-visible path":                 "a bar of a chart, focused",
+	".shopcard-photo input":          "the file box under the picture of a line, which the picture stands for",
+	".shopcard-moves":                "the arrows of a line, which are there when it is pointed at or worked on",
+	".shopcard-lines li:hover .shopcard-moves":        "drawn in full",
+	".shopcard-lines li:focus-within .shopcard-moves": "drawn in full",
+	`.change-panel[aria-busy="true"] .change-acts`:    "buttons that answer nothing while the last press is done",
+	`.change-panel[aria-busy="true"] .actions`:        "buttons that answer nothing while the last press is done",
+	".wfbars .bar:hover path":                         "a bar of a chart, pointed at",
+	".wfbars a:focus-visible path":                    "a bar of a chart, focused",
 }
 
 // opacities is the opacity each selector in a stylesheet is given.

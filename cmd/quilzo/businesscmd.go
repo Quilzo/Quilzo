@@ -146,7 +146,7 @@ func foundSite(root string) (foundpkg.Site, error) {
 	rules, _ := personalise.Load(personalisePath(root))
 	locales, _ := loadLocales(root)
 	variants := public.Variants(exps, rules, visible, out.Index, locales)
-	priced := productsNow(root, strings.TrimSpace(cfg.Raw("site.name")), pages, &out)
+	priced := productsNow(root, shopOf(cfg), pages, &out)
 	for name, body := range visible {
 		if _, stands := render.DetailOf(body); stands {
 			continue
@@ -181,7 +181,7 @@ func pricedOnBooking(root string, pages map[string]any) bool {
 // shopping searches read, what each of the others lacks, and what the records
 // say that the listing of them leaves out. It answers whether one says its
 // price, which it may without being in any list.
-func productsNow(root, shop string, pages map[string]any, out *foundpkg.Site) (priced bool) {
+func productsNow(root string, shop prodlist.Shop, pages map[string]any, out *foundpkg.Site) (priced bool) {
 	l, idx, err := catalogueOf(root)
 	if err != nil || idx == nil {
 		return false

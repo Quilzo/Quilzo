@@ -1,0 +1,178 @@
+{{template "head" .}}
+{{$now := .Now}}{{$is := .Now.Is}}{{$has := .Now.Has}}
+<div class="shopcard" data-card>
+<header>
+  <h1>{{if .New}}{{$now.Name}} is made. Now fill in its card{{else}}Your card{{end}}</h1>
+  <p class="lead">Write each thing once, as on the door of a shop. Your pages show it everywhere.</p>
+</header>
+<div class="shopcard-both">
+<form method="post" action="/found/do" class="shopcard-form" id="card-form">
+  <section class="shopcard-part" aria-labelledby="h-name" data-at="{{index $has.On "name"}}">
+    <h2 id="h-name"><label for="card-name">What it is called</label></h2>
+    <input id="card-name" name="name" type="text" maxlength="80" autocomplete="off" value="{{$now.Name}}" data-part>
+  </section>
+
+  {{if $has.Sells}}
+  <section class="shopcard-part" aria-labelledby="h-goods" data-at="{{index $has.On "sells"}}" data-sells data-goods>
+    <h2 id="h-goods">What you sell</h2>
+    {{if not $now.Money}}<div class="field shopcard-money" data-money><label for="card-money">Which country are you in?</label>
+      <select id="card-money" name="shop-country" aria-describedby="money-help" data-part{{if .New}} autofocus{{end}}><option value="">Choose</option>{{range .Countries}}<option value="{{.Code}}">{{.Name}}</option>{{end}}</select>
+      <p class="hint" id="money-help">Then your prices are in its money.</p></div>{{end}}
+    <p class="hint">One thing on each line, with its photo and its price. Press Enter for the next one.</p>
+    <ol class="shopcard-lines" data-lines>
+      {{range $i, $n := .Goods}}<li data-line{{if $n.ID}} id="thing-{{$n.ID}}" data-id="{{$n.ID}}"{{end}}>{{template "goodsline" dict "Good" $n "Sign" $.Sign "All" $now.Shop.Goods "Each" $.Each "First" (and $.New $now.Money (eq $i 0)) "Open" (and $n.ID (eq $n.ID $.Opened))}}</li>{{end}}
+    </ol>
+    <template data-line-new><li data-line>{{template "goodsline" dict "Good" .NoGood "Sign" .Sign "All" $now.Shop.Goods "Each" .Each "First" false "Open" false}}</li></template>
+    <noscript><p class="hint">To take a line away, empty it and press Save.</p></noscript>
+    <p class="actions"><button type="button" class="btn-tonal" data-add hidden>{{icon "add"}}One more</button>
+      <button type="button" class="btn-text" data-paste hidden>Paste a list</button></p>
+    {{template "cardpaste" "goods"}}
+    <p class="hint" role="status" data-sum>{{.Sum}}</p>
+    <fieldset class="shopcard-maker" data-maker{{if not $now.Goods}} hidden{{end}}><legend>Do you make these yourself?</legend>
+      {{$g := $now.Shop.Goods}}<label><input type="radio" name="maker" value="own"{{if eq $g "own"}} checked{{end}} data-part> Yes, I make them</label>
+      <label><input type="radio" name="maker" value="bought"{{if eq $g "bought"}} checked{{end}} data-part> No, others make them</label>
+      <label><input type="radio" name="maker" value="used"{{if eq $g "used"}} checked{{end}} data-part> No, they were used before</label></fieldset>
+  </section>
+  {{end}}
+
+  {{if $has.Does}}
+  <section class="shopcard-part" aria-labelledby="h-sells" data-at="{{index $has.On "does"}}" data-sells>
+    <h2 id="h-sells">{{if $now.Words}}What you sell{{else}}What it costs{{end}}</h2>
+    {{if $now.Words}}<div class="shopcard-take"><p>Each of these can have a page of its own, with its photo and its price, and be found in shopping searches.</p>
+      <p class="actions"><button type="submit" name="do" value="take" class="btn-tonal" data-press>Give each its own page</button></p></div>{{end}}
+    <p class="hint">One line for each, with its price. Press Enter for the next one.</p>
+    <ol class="shopcard-lines" data-lines>
+      {{range $i, $n := .Lines}}<li data-line>{{template "cardline" dict "N" $i "Line" $n "Pictures" $now.Does.Pictures "First" (and $.New (eq $i 0))}}</li>{{end}}
+    </ol>
+    <template data-line-new><li data-line>{{template "cardline" dict "N" "new" "Line" .Blank "Pictures" $now.Does.Pictures "First" false}}</li></template>
+    <p class="actions"><button type="button" class="btn-tonal" data-add hidden>{{icon "add"}}One more</button>
+      <button type="button" class="btn-text" data-paste hidden>Paste a list</button></p>
+    {{template "cardpaste" "work"}}
+  </section>
+  {{end}}
+
+  {{if $has.Hours}}
+  <section class="shopcard-part" aria-labelledby="h-hours" data-at="{{index $has.On "hours"}}" data-hours>
+    <h2 id="h-hours">When you are open</h2>
+    <p class="hint" id="hours-help">Such as 8 to 5, or 9 to 12 and 2 to 6. Write closed for a day you are closed.</p>
+    <div class="shopcard-week">
+      <div class="field" data-weekdays{{if not $now.Alike}} hidden{{end}}><label for="card-weekdays">Monday to Friday</label>
+        <input id="card-weekdays" name="weekdays" type="text" maxlength="60" autocomplete="off" aria-describedby="hours-help" value="{{$now.Weekdays}}"{{if not $now.Alike}} disabled{{end}} data-part data-whole></div>
+      {{range $i, $d := $now.Days}}<div class="field"{{if lt $i 5}} data-each{{if $now.Alike}} hidden{{end}}{{end}}><label for="card-day-{{$d.Key}}">{{$d.Label}}</label>
+        <input id="card-day-{{$d.Key}}" name="day-{{$d.Key}}" type="text" maxlength="60" autocomplete="off" aria-describedby="hours-help" value="{{$d.Hours}}"{{if and (lt $i 5) $now.Alike}} disabled{{end}} data-part data-whole></div>{{end}}
+    </div>
+    <p class="actions"><button type="button" class="btn-text" data-split{{if not $now.Alike}} data-done{{end}} hidden>Each day on its own</button></p>
+    <h3 id="h-days">Days that are different this year</h3>
+    <ul class="shopcard-days" data-days>
+      {{range $i, $d := $now.Special}}<li data-day>{{template "cardday" dict "N" $i "Day" $d}}</li>{{end}}
+      <li data-day data-spare>{{template "cardday" dict "N" "new" "Day" .NoDay}}</li>
+    </ul>
+    <template data-day-new><li data-day>{{template "cardday" dict "N" "more" "Day" .NoDay}}</li></template>
+    <p class="actions"><button type="button" class="btn-tonal" data-add-day hidden aria-describedby="h-days">{{icon "add"}}Add days</button></p>
+  </section>
+  {{end}}
+
+  {{if $has.Reach}}
+  <section class="shopcard-part" aria-labelledby="h-where" data-at="{{index $has.On "reach"}}">
+    <h2 id="h-where">Where it is</h2>
+    {{if $has.Goes}}<fieldset class="shopcard-goes"><legend class="visually-hidden">How you and your customers come together</legend>
+      {{$r := or (index $is "reach") "visit"}}
+      <label><input type="radio" name="reach" value="visit"{{if eq $r "visit"}} checked{{end}} data-part data-goes> They come to me</label>
+      <label><input type="radio" name="reach" value="come"{{if eq $r "come"}} checked{{end}} data-part data-goes> I go to them</label>
+      <label><input type="radio" name="reach" value="online"{{if eq $r "online"}} checked{{end}} data-part data-goes> Neither</label></fieldset>{{end}}
+    <div class="shopcard-where">
+      <div class="field wide" data-only="visit"><label for="card-street">Street and number</label><input id="card-street" name="street" type="text" maxlength="120" autocomplete="off" value="{{index $is "street"}}" data-part></div>
+      <div class="field" data-only="visit come"><label for="card-town">Town</label><input id="card-town" name="town" type="text" maxlength="120" autocomplete="off" value="{{index $is "town"}}" data-part></div>
+      <div class="field" data-only="visit"><label for="card-postcode">Postcode</label><input id="card-postcode" name="postcode" type="text" maxlength="40" autocomplete="off" value="{{index $is "postcode"}}" data-part></div>
+      <div class="field" data-only="visit come"><label for="card-country">Country</label>
+        <select id="card-country" name="country" data-part><option value="">Leave it out</option>{{$c := index $is "country"}}{{range .Countries}}<option value="{{.Code}}"{{if eq .Code $c}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+      {{if $has.Goes}}<div class="field wide" data-only="come"><label for="card-area">Where you go</label><input id="card-area" name="area" type="text" maxlength="120" autocomplete="off" placeholder="Leeds and ten miles around it" value="{{index $is "area"}}" data-part></div>{{end}}
+    </div>
+  </section>
+  <section class="shopcard-part" aria-labelledby="h-reach" data-at="{{index $has.On "reach"}}">
+    <h2 id="h-reach">How people reach you</h2>
+    <div class="shopcard-where">
+      <div class="field"><label for="card-phone">Telephone</label><input id="card-phone" name="phone" type="tel" maxlength="40" autocomplete="off" placeholder="+44 113 496 0000" value="{{index $is "phone"}}" data-part data-whole></div>
+      <div class="field"><label for="card-email">Email</label><input id="card-email" name="email" type="email" maxlength="200" autocomplete="off" value="{{index $is "email"}}" data-part data-whole></div>
+    </div>
+  </section>
+  {{end}}
+
+  {{if $has.Owner}}
+  <section class="shopcard-part" aria-labelledby="h-owner" data-at="{{index $has.On "owner"}}">
+    <h2 id="h-owner">Who runs it</h2>
+    <div class="field"><label for="card-owner">Your name, or the name of your company</label>
+      <input id="card-owner" name="owner" type="text" maxlength="120" autocomplete="off" aria-describedby="owner-help" value="{{index $is "owner"}}" data-part>
+      <p class="hint" id="owner-help">It stands on the page on privacy only. In many countries the law asks for it.</p></div>
+  </section>
+  {{end}}
+
+  {{if $now.Last}}
+  <details class="shopcard-part shopcard-last" data-at="{{index $has.On "owner"}}">
+    <summary><span class="shopcard-h">This can wait</span> <span class="hint">{{range $i, $l := $now.Last}}{{if $i}} · {{end}}{{$l.Label}}{{end}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+    <p class="hint">Visitors do not see what you leave empty here.</p>
+    {{range $i, $l := $now.Last}}<div class="field"><label for="card-last-{{$i}}">{{$l.Label}}</label>
+      <input type="hidden" name="ask" value="{{$l.What}}">
+      <textarea id="card-last-{{$i}}" name="answer" class="desk-fill" rows="1" maxlength="600" aria-describedby="last-{{$i}}" data-part></textarea>
+      <p class="hint" id="last-{{$i}}">{{$l.Why}}</p></div>{{end}}
+  </details>
+  {{end}}
+  {{if and .CanSell (not $has.Sells) (not $now.Words)}}
+  <section class="shopcard-part shopcard-sell" aria-labelledby="h-shop">
+    <h2 id="h-shop">Do you sell things too?</h2>
+    <p class="hint">Each gets a page of its own, with its photo and its price. You can take it back.</p>
+    <p class="actions"><button type="submit" name="do" value="sell" class="btn-tonal" data-press>{{icon "add"}}Add what I sell</button></p>
+  </section>
+  {{end}}
+  <p class="actions shopcard-save" data-save><button type="submit">Save</button></p>
+</form>
+<aside class="shopcard-page" aria-label="Your page">
+  <div class="shopcard-bar">
+    <form method="post" action="/found/do" class="shopcard-undo"><button type="submit" name="do" value="undo" class="btn-tonal" data-undo{{if not $now.Undo}} disabled{{end}}>{{icon "undo"}}<span>Undo</span><span class="shopcard-what" data-undo-what>{{$now.Undo}}</span></button></form>
+    <p class="shopcard-said{{if .Error}} bad{{end}}" role="status" data-said>{{or .Error .Message}}</p>
+  </div>
+  <iframe data-page name="page-beside" src="/preview/{{or (index $has.On "sells") (index $has.On "does") "index"}}?plain=1&amp;waits=1" title="Your page as it is now, to look at" tabindex="-1"></iframe>
+  <p class="actions"><a class="btn" href="/review">{{if .Online}}Put the change online{{else}}Put it online{{end}}</a>
+    <a class="btn tonal" href="/change?page=index">Change the pages</a></p>
+</aside>
+</div>
+</div>
+{{template "foot" .}}
+
+{{define "cardline"}}<span class="shopcard-drag" data-drag aria-hidden="true"></span>
+<input type="hidden" name="row-at" value="{{.Line.At}}"><input type="hidden" name="row-image" value="{{.Line.Image}}" data-image><input type="hidden" name="row-alt" value="{{.Line.Alt}}" data-alt>
+{{if .Pictures}}<label class="shopcard-photo{{if .Line.Image}} has{{end}}"><input type="file" accept="image/*" data-photo><span class="visually-hidden">Picture beside {{or .Line.Name "this line"}}</span>{{icon "image"}}<img data-photo-now alt=""{{if .Line.Image}} src="{{.Line.Image}}"{{else}} hidden{{end}}></label>{{end}}
+<label class="shopcard-name"><span class="visually-hidden">What it is</span><input id="row-name-{{.N}}" name="row-name" type="text" maxlength="200" autocomplete="off" placeholder="Plum cake" value="{{.Line.Name}}" data-name data-part{{if .First}} autofocus{{end}}></label>
+<label class="shopcard-price"><span class="visually-hidden">Its price</span><input name="row-price" type="text" maxlength="60" autocomplete="off" placeholder="4.50" value="{{.Line.Price}}" data-price data-part></label>
+{{template "cardmoves"}}{{end}}
+
+{{define "cardmoves"}}<span class="shopcard-moves"><button type="button" class="iconbutton" data-up hidden title="Up">{{icon "arrow_upward"}}<span class="visually-hidden">Move up</span></button><button type="button" class="iconbutton" data-down hidden title="Down">{{icon "arrow_downward"}}<span class="visually-hidden">Move down</span></button><button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take away</span></button></span>{{end}}
+
+{{define "cardpaste"}}<div class="shopcard-paste" data-pasting hidden>
+      <label for="card-paste-{{.}}">Paste your list here: from a table, a letter or a message</label>
+      <textarea id="card-paste-{{.}}" rows="5" placeholder="Plum cake 4.50&#10;Country loaf 3.20" data-paste-box></textarea>
+      <p class="actions"><button type="button" data-paste-take>Take these over</button> <button type="button" class="btn-text" data-paste-not>Close</button></p>
+    </div>{{end}}
+
+{{define "goodsline"}}{{$g := .Good}}{{$k := .Good.Key}}<span class="shopcard-drag" data-drag aria-hidden="true"></span>
+<input type="hidden" name="g" value="{{$k}}"><input type="hidden" name="g-{{$k}}-id" value="{{$g.ID}}"><input type="hidden" name="g-{{$k}}-image" value="{{$g.Image}}" data-image><input type="hidden" name="g-{{$k}}-alt" value="{{$g.Alt}}" data-alt>
+<label class="shopcard-photo{{if $g.Image}} has{{end}}"><input type="file" accept="image/*" data-photo><span class="visually-hidden">Photo of {{or $g.Name "this one"}}</span>{{icon "image"}}<img data-photo-now alt="" loading="lazy"{{if $g.Image}} src="{{$g.Image}}"{{else}} hidden{{end}}></label>
+<label class="shopcard-name"><span class="visually-hidden">What it is</span><input name="g-{{$k}}-name" type="text" maxlength="150" autocomplete="off" placeholder="What it is" value="{{$g.Name}}" data-name data-part{{if .First}} autofocus{{end}}></label>
+<label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
+<button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take it away</span></button>
+<p class="shopcard-note" data-note>{{$g.Note}}</p>
+<details class="shopcard-more" data-more{{if .Open}} open{{end}}><summary>More about it<span class="visually-hidden">: {{$g.Name}}</span></summary>
+<div class="shopcard-where">
+  <label class="wide">A few words<textarea name="g-{{$k}}-about" class="desk-fill" rows="1" maxlength="2000" data-part>{{$g.About}}</textarea></label>
+  <label>Can people have it now?<select name="g-{{$k}}-stock" data-part><option value="in_stock"{{if or (eq $g.Stock "in_stock") (not $g.Stock)}} selected{{end}}>Yes, it is here</option>{{if eq $g.Stock "low_stock"}}<option value="low_stock" selected>Yes, a few are left</option>{{end}}<option value="made_to_order"{{if eq $g.Stock "made_to_order"}} selected{{end}}>I make it when somebody orders it</option><option value="sold_out"{{if eq $g.Stock "sold_out"}} selected{{end}}>No, it is sold out</option></select></label>
+  <label>Barcode, or your own number<input name="g-{{$k}}-code" type="text" maxlength="70" autocomplete="off" value="{{$g.Code}}" data-part data-whole></label>
+  <label>Who makes it, if not you<input name="g-{{$k}}-brand" type="text" maxlength="70" autocomplete="off" value="{{$g.Brand}}" data-part></label>
+  {{if ne $g.State "refurbished"}}<label class="shopcard-tick"><input type="hidden" name="g-{{$k}}-ticks" value="1"><input type="checkbox" name="g-{{$k}}-differs" value="{{if eq .All "used"}}new{{else}}used{{end}}"{{if $g.Differs}} checked{{end}} data-part> This one is {{if eq .All "used"}}new{{else}}used{{end}}</label>{{end}}
+  <p class="wide actions"><button type="button" class="btn-text" data-up hidden>{{icon "arrow_upward"}}Move it up</button><button type="button" class="btn-text" data-down hidden>{{icon "arrow_downward"}}Move it down</button></p>
+  {{if .Each}}<p class="wide" data-its-page{{if not $g.Slug}} hidden{{end}}><a href="/preview/{{.Each}}/{{$g.Slug}}?plain=1&amp;waits=1" target="page-beside" data-its-link="/preview/{{.Each}}/">See its page</a></p>{{end}}
+</div></details>{{end}}
+
+{{define "cardday"}}<label>From <input type="date" name="from" value="{{.Day.From}}" data-part data-whole></label>
+<label>to <input type="date" name="to" value="{{.Day.To}}" data-part data-whole></label>
+<label class="shopcard-then"><span class="visually-hidden">Open when, or closed</span><input type="text" name="then" maxlength="60" autocomplete="off" placeholder="closed" value="{{.Day.Then}}" data-part data-whole></label>
+<button type="button" class="iconbutton" data-drop-day hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take these days away</span></button>{{end}}

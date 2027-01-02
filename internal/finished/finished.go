@@ -99,7 +99,7 @@ func digits(s string) string {
 }
 
 // written are the kinds of file that are words.
-var written = map[string]bool{".html": true, ".css": true, ".js": true, ".json": true, ".xml": true, ".txt": true, ".md": true,
+var written = map[string]bool{".html": true, ".css": true, ".js": true, ".json": true, ".jsonl": true, ".xml": true, ".txt": true, ".md": true,
 	".webmanifest": true, ".ics": true, ".svg": true}
 
 func isText(name string) bool { return written[path.Ext(name)] || path.Ext(name) == "" }

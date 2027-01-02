@@ -512,7 +512,7 @@ func siteFacts(root string, pages map[string]any) public.Facts {
 		if err != nil {
 			return nil
 		}
-		return public.GoodsFrom(public.WithPages(pages, l.Name, rows), siteBaseURL(root), f.Name)
+		return public.GoodsFrom(public.WithPages(pages, l.Name, rows), siteBaseURL(root), prodlist.Shop{Name: f.Name})
 	})
 	setup, err := loadBookingSetup(root)
 	if err != nil || setup == nil {

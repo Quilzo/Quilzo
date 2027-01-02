@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 )
 
 // Facts are what a business keeps in one place and a page only shows: who it
@@ -54,7 +55,7 @@ type Good struct {
 
 // GoodsFrom are a catalogue's rows as that, with their pages (WithPages), on
 // the site at base.
-func GoodsFrom(rows []listing.Row, base, shop string) []Good {
+func GoodsFrom(rows []listing.Row, base string, shop prodlist.Shop) []Good {
 	out := make([]Good, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, saleOf(row, base, shop).good(base))

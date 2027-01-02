@@ -204,6 +204,14 @@ func derive(m map[string]any) {
 	}
 	setIfAbsent(m, "unlinked", !hasText(m, "href"))
 	setIfAbsent(m, "no_image", !hasText(m, "image"))
+	// A record names its picture by the file, and some by its address.
+	if hasText(m, "image") {
+		at := strings.TrimSpace(m["image"].(string))
+		if id := reAssetPath.FindStringSubmatch(at); id != nil {
+			at = "/media/" + id[1]
+		}
+		setIfAbsent(m, "picture", at)
+	}
 	setIfAbsent(m, "no_slug", !hasText(m, "slug"))
 	setIfAbsent(m, "no_src", !hasText(m, "src"))
 }
@@ -324,13 +332,26 @@ func hasText(m map[string]any, key string) bool {
 func (s Sources) WithRecord(ctx map[string]any, row map[string]any) {
 	rec := decorate(row, 0, s.asks())
 	if m, ok := rec.(map[string]any); ok {
+		listing.Stock(m)
 		s.deriveBuy(m)
+		// Somebody who reads of a thing has one way on, and no more than one.
+		if _, said := m["ask_href"]; !said && s.Next != nil && !hasText(m, "buy_href") && hasText(m, listing.PriceDisplay) {
+			if href, label := s.Next(m); href != "" {
+				m["ask_href"], m["ask_label"] = href, label
+			}
+		}
 	}
 	ctx["record"] = rec
 	// The record's name is this page's main heading, not the title of the
 	// page that shows every record.
-	if page, _ := ctx["page"].(map[string]any); page != nil && page[titleIsHead] == true {
+	page, _ := ctx["page"].(map[string]any)
+	if page != nil && page[titleIsHead] == true {
 		delete(page, "head_title")
+	}
+	if m, ok := rec.(map[string]any); ok && page != nil && page["hero"] == nil && !hasText(page, "head_title") {
+		// Where nothing else heads the page. It said what the thing cost and
+		// not what it is.
+		setIfAbsent(m, "heading", m["name"])
 	}
 }
 

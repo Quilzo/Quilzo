@@ -55,7 +55,12 @@ func TestTheFirstMinute(t *testing.T) {
 		t.Errorf("there is no way back to choose another: %.300s", wordsIn(page))
 	}
 
-	_, _, page = r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Hill Bakery"}, "say": {"A web app for my small bakery"}})
+	// What is sold is written first, and the picture is there beside it.
+	_, at, page := r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Hill Bakery"}, "say": {"A web app for my small bakery"}})
+	if !strings.HasPrefix(at, "/found") || !strings.Contains(page, "Hill Bakery is made. Now fill in its card") {
+		t.Errorf("once it is made they are at %s: %.300s", at, wordsIn(page))
+	}
+	_, _, page = r.get("/build")
 	for _, again := range []string{"made", "the next day"} {
 		if !strings.Contains(page, "<h1>Hill Bakery</h1>") || !strings.Contains(page, `<a class="made-page" href="/change?page=index">`) {
 			t.Fatalf("%s: their page is not there by its name: %.400s", again, wordsIn(page))

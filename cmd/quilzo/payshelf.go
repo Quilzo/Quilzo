@@ -14,8 +14,10 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/pay"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/schema"
 )
 
@@ -110,7 +112,7 @@ func shelves(root string) (*admin.PayShelf, []admin.PayShelf, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if name := strings.TrimSpace(cfg.Raw("site.catalogue")); name != "" {
+	if name := strings.TrimSpace(cfg.Raw(catalogueKey)); name != "" {
 		if l, ok := set.Get(name); ok {
 			now := shelf(l)
 			return &now, nil, nil
@@ -145,16 +147,48 @@ func sellFrom(root, name string, caller *Caller) error {
 	if err != nil {
 		return err
 	}
-	const key = "site.catalogue"
-	if err := c.Set(key, name, "", caller.accepter()); err != nil {
+	if err := c.Set(catalogueKey, name, "", caller.accepter()); err != nil {
 		return err
 	}
 	if err := saveConfig(root, c); err != nil {
 		return err
 	}
-	if err := recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": key})); err != nil {
+	if err := recordE(root, caller.auditRecord("config.set", "/", audit.Success, map[string]string{"setting": catalogueKey})); err != nil {
 		return err
 	}
 	_, _, err = syncPay(root, caller)
 	return err
+}
+
+// catalogueKey is the setting that names what the site sells.
+const catalogueKey = "site.catalogue"
+
+// goodsKey is the setting of who makes them (prodlist.Shop).
+const goodsKey = "site.goods"
+
+// shopOf is who sells here, and what they said of their goods.
+func shopOf(cfg *config.Config) prodlist.Shop {
+	return prodlist.Shop{Name: strings.TrimSpace(cfg.Raw("site.name")), Goods: strings.TrimSpace(cfg.Raw(goodsKey))}
+}
+
+// setSiteShop names the listing that is what the site sells, or none, on the
+// record.
+func setSiteShop(root, name, why string, caller *Caller) error {
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		err = cfg.Unset(catalogueKey)
+	} else {
+		err = cfg.Set(catalogueKey, name, why, caller.Name)
+	}
+	if err != nil {
+		return err
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("config.set", "/", audit.Success,
+		map[string]string{"setting": catalogueKey, "listing": name, "why": why}))
 }

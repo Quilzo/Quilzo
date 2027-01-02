@@ -117,7 +117,7 @@ var (
 // the alternative is guessing at bytes.
 func rewritable(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".html", ".css", ".js", ".json", ".webmanifest", ".xml", ".txt":
+	case ".html", ".css", ".js", ".json", ".jsonl", ".webmanifest", ".xml", ".txt":
 		return true
 	}
 	return false
@@ -157,6 +157,9 @@ func rebaseText(s, at string) string {
 	return s
 }
 
+// reNamedAsset is the address of an asset by its id.
+var reNamedAsset = lazyre.New(`/media/[0-9a-f]{64}`)
+
 // Named is a bundle whose assets carry the extension for their format.
 //
 // A static host reads a file's type from its name. An asset stored under a bare
@@ -185,16 +188,11 @@ func Named(files map[string][]byte, exts map[string]string) map[string][]byte {
 			out[renamed] = body
 			continue
 		}
+		// Exact: an id is 64 hex characters, so "/media/<id>" cannot be a
+		// prefix of another asset's path. Each file is read once, however many
+		// pictures there are: a shop has hundreds of both.
 		text := keepingCode(name, string(body), func(text string) string {
-			for id, ext := range exts {
-				if ext == "" {
-					continue
-				}
-				// Exact: an id is 64 hex characters, so "/media/<id>" cannot
-				// be a prefix of another asset's path.
-				text = strings.ReplaceAll(text, "/media/"+id, "/media/"+id+ext)
-			}
-			return text
+			return reNamedAsset.ReplaceAllStringFunc(text, func(at string) string { return at + exts[at[len("/media/"):]] })
 		})
 		out[renamed] = []byte(text)
 	}

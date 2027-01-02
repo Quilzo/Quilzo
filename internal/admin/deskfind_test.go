@@ -22,9 +22,9 @@ import (
 var everydayWords = map[string]string{
 	"help": "help", "how does this work": "help", "I am stuck": "help", "manual": "help", "instructions": "help", "question": "help",
 
-	"price": "/change", "prices": "/change", "change the price of the plum cake": "/change", "telephone": "/change", "phone number": "/change",
-	"telefone": "/change", "address": "/change", "opening hours": "/change", "opening times": "/change", "we are closed on monday": "/change", "holidays": "/change",
-	"text": "/change", "words": "/change", "spelling mistake": "/change", "heading": "/change", "title": "/change", "email": "/change", "about us": "/change",
+	"price": "/found", "prices": "/found", "change the price of the plum cake": "/found", "telephone": "/found", "phone number": "/found",
+	"telefone": "/found", "address": "/found", "opening hours": "/found", "opening times": "/found", "we are closed on monday": "/found", "holidays": "/found",
+	"text": "/change", "words": "/change", "spelling mistake": "/change", "heading": "/change", "title": "/change", "email": "/found", "about us": "/change",
 	"edit": "/change", "picture": "/change", "photo": "/change", "change the picture": "/change", "undo": "/change", "oops": "/change",
 
 	"logo": "/media", "add a photo": "/media", "file": "/media", "pdf": "/media", "upload": "/media", "video": "/media",
@@ -36,7 +36,7 @@ var everydayWords = map[string]string{
 
 	"put it on the internet": "/online", "how do I put it on the internet": "/online", "online": "/online", "web address": "/online", "domain": "/online",
 	"share": "/online", "google": "/online", "take it offline": "/online",
-	"publish": "/review", "save": "/review", "I am finished": "/review",
+	"publish": "/online", "save": "/online", "I am finished": "/online",
 
 	"page": "/", "new page": "/", "delete": "/", "delete a page": "/", "add a page": "/", "remove": "/",
 	"menu": "/structure", "links": "/structure",

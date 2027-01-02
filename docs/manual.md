@@ -9,6 +9,8 @@ Words in **bold** are words you will see on the screen.
 - [The window and the chat](#the-window-and-the-chat)
 - [Sort my downloads](#sort-my-downloads)
 - [Make a web app](#make-a-web-app)
+- [Your card](#your-card)
+- [What you sell](#what-you-sell)
 - [Change it](#change-it)
 - [Pictures](#pictures)
 - [Earlier versions](#earlier-versions)
@@ -115,7 +117,7 @@ when it has been told to. Quilzo looks for it, and tells you when it is on.
 Press **Make a web app**. A second window opens, called **Your web app**. The first time, it
 asks **What would you like to make?**
 
-- **Choose what it is like.** The pictures are finished pages: a business, a café or
+- **Choose what it is like.** The pictures are finished pages: a business, a shop, a café or
   restaurant, your own work, a club or charity, an event, and a product or app. Under each are
   some it is right for, such as a hairdresser, a bakery or a choir. Write its name, which you
   see on the picture at once, and press **Make it**. After a moment you see your own page.
@@ -130,9 +132,9 @@ on it, and what people send comes to this computer. With **No** it shows how to 
 instead. You can add a form later. In the box for your own words, the same question is a tick:
 **People should be able to write to me there.**
 
-Once you have made one, everything for it is in the list at the side of that second window: **Make** has
-your pages, the colours, the menus and the pictures; **Online** has **Publish** and **Put it
-online**; **Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
+Once you have made one, everything for it is in the list at the side of that second window: **Make**
+has your card, your pages, the colours and the pictures; **Online** has **Put it online**;
+**Customers** has **Messages**, **Bookings**, **Visitors** and **Payments**;
 **Settings** has **Backup** and the rest. **Your web app** shows your first page as a picture.
 Press it to go on.
 
@@ -141,8 +143,9 @@ Press it to go on.
 has the word on it.
 
 Some of its lines can only come from you, such as your prices or the area you work in.
-Quilzo does not make them up. It asks you for them before you publish, and leaves out the
-ones you leave empty.
+Quilzo does not make them up. Most of them stand on [your card](#your-card), which is the next
+thing you see after you made a shop or a café. What you leave empty, visitors do not see, and it stays there for you to go on
+with, also when your web app is online already.
 
 Nobody else can see any of this. It is on your computer, and only there. The next time, press
 **Open my web app**.
@@ -150,17 +153,78 @@ Nobody else can see any of this. It is on your computer, and only there. The nex
 Quilzo keeps one web app at a time. **Make something else instead** puts a new one in its
 place. The one you had stays whole under [Earlier versions](#earlier-versions).
 
+## Your card
+
+Open **Your card**. It is like the card on the door of a shop: what it is called, what you
+sell, when you are open, where you are, your telephone number, your email address and who runs
+it. You write each thing once, and every page has it: your first page, the page to find you, the
+foot of each page, the page on privacy, and what search engines are told. The page beside the
+card shows it while you write.
+
+- It asks only for what your web app shows. One for your paintings has no opening hours.
+- **What you sell** is one line for each thing, with its photo and its price.
+  [What you sell](#what-you-sell) says more.
+- **What it costs** is for work that you do, such as a haircut from 25. It is words on a page.
+  **Paste a list** takes one over from a table, a letter or a message.
+- **When you are open** understands *8 to 5*, *9 to 12 and 2 to 6* and *closed*. **Add days** is
+  for the days that are different this year, such as a holiday.
+- **This can wait** has what nobody has to know on the first day, and says why somebody asks.
+- It is saved by itself. **Undo** says what it takes back.
+
+Two things are for the law in many countries: who runs it, and a way to reach you. You are
+asked for them when you put it online, if they are missing.
+
+## What you sell
+
+**A shop** is one of the pictures under **What would you like to make?**, and a café or restaurant
+has a menu that works the same way. Any other web app can begin to sell: press **Add what I
+sell** on your card.
+
+1. Choose your country. Then your prices are in its money.
+2. Write what it is, press Enter, write its price, press Enter. That is one thing in your shop.
+3. Press the small picture at the start of the line and choose a photo, or drop one on it.
+
+Each thing gets a page of its own, with its photo, its price and one button. The page of your
+shop shows them all, and your first page the first three. Change a price on the card, and it is
+another price everywhere.
+
+- **More about it** has the rest, and all of it can stay empty: a few words, whether people can
+  have it now, its barcode or your own number, and whether it is used.
+- **Do you make these yourself?** is asked once for everything. Say *yes*, and shopping searches
+  show the name of your shop as the maker. Say *no*, and nothing is claimed.
+- **A price such as “from 80”** is shown as you wrote it. Nobody can buy it with a card, and it is
+  not in shopping searches, because those want one price.
+- **A small photo** is said beside its line. Searches want 500 by 500 dots or more.
+- **Another name** keeps the address of the page once it was online, so that old links open it.
+- **The three examples** in a new shop are for you to see where things go. Nobody else sees them,
+  and an empty shop says *Coming soon*.
+- **A list from an earlier version**, which was words on a page, stays as it is until you press
+  **Give each its own page**. Nothing of it is lost, and **Undo** takes it back.
+
+When you go online, two lists go with it for free: one for Google, Microsoft, Meta and
+Pinterest, and for a shop that sells to the United States, Canada or Mexico one for ChatGPT. They
+have each thing with a photo and one price. Work, such as a haircut, is never in them. They are
+at the address of your web app with `/products.xml` or `/products.jsonl` behind it, and that
+address is what Google Merchant Center and the others ask for.
+
 ## Change it
 
 Open **Change it by hand**.
 
 - **Press on any words** and write other words.
-- **Press on a picture** to choose another.
-- **Press on a part of the page** to move it up or down, copy it or take it away. The plus
-  sign adds a part.
-- **Undo** takes back the last change, and the one before it. **Put back** brings it again.
-- **Telephone** and **Computer** show how it looks on each.
-- **Show as a list** shows the same page as boxes to fill in, if that is easier for you.
+- **Press on a dashed box** and write what it asks for, such as your address. You are asked
+  once: it goes everywhere it belongs, and the next one comes by itself.
+- **Press on a picture** to choose another, or drop a photo from your computer on it. Dropped
+  between two parts, the photo becomes a part of the page. You are asked what is in it
+  afterwards.
+- **Move the mouse over a part** and drag it by its handle to where you want it, or pull its
+  row in the list at the side. **Move up** and **Move down** do the same. Escape puts it back.
+- **Add one more** puts another line in a list or a table. **Add a part** adds something new.
+- **Press on a link** and then on **Go to this page** to change the page it opens.
+- **Undo** says what it takes back. **Do it again** brings it back.
+- **Phone** and **Computer** show how it looks on each.
+- **More** has the rest: the colours, the links at the top, what searches show, and **Show as
+  a list**, which has the same page as boxes to fill in.
 
 **Colours and look** shows your own first page in every look there is. Press a colour, thin or
 thick letters, or a look, and your whole web app has it. **Undo** takes it back, and the colour it
@@ -168,14 +232,8 @@ began with stays in the row as **Yours**. **More** has the small things: light o
 moves, the corners, the small drawings, and a colour that you mix yourself.
 **Links at the top** has the row of links that people press to go from page to page.
 
-**Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
-our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A
-model can be wrong about a price, a time or a name.
-
-When it is as you want it, open **Publish**. You see what is new, and Quilzo tells you what
-it thinks is wrong, such as a link that leads nowhere or a picture without a description.
-**Publish** here means that this is now the finished version *on your computer*. Other
-people see it only after you [put it online](#put-it-online).
+What you change is there to look at on this computer at once: press **Look at it in the
+browser**. Other people see it after you [put it online](#put-it-online).
 
 ## Pictures
 
@@ -189,18 +247,18 @@ Use only pictures that you may use: your own, or ones whose owner allows it.
 
 ## Earlier versions
 
-Every version that you published is kept.
+Every one that you put online is kept.
 
-1. Open **Publish**, then **Go back**.
-2. Find the version by its name and its date, and press **Go back to this one**.
+1. Open **Put it online**, then **What people saw before**.
+2. Find it by its name and its date, and press **Go back to this one**.
 
-Its pages come back, and its name, its menus and its look with them. Nothing that you published
-is lost by that: the version you left stays in the list too. Changes that you have not published
-are not in the list, so press **Publish** first if you may want them again.
+Its pages come back, and its name, its links and its look with them, with every question that was
+still open. Nothing is lost by that: the one you left stays in the list too. Your card belongs to
+all of them and stays as it is.
 
-Is your web app online, and does it go there by itself when you publish? Then this changes
-what other people see as well, and the page tells you so before you press. To change only
-what they see, read [Put an earlier one back](#put-an-earlier-one-back).
+Is your web app online? Then the page tells you, before you press, whether other people see the
+one you go back to at once. To change only what they see, read
+[Put an earlier one back](#put-an-earlier-one-back).
 
 ## Connect Cloudflare
 
@@ -233,11 +291,13 @@ until you take it down, so do that first if you want it gone.
 
 ## Put it online
 
-1. Publish what you made, so that your computer has a finished version.
-2. Open **Put it online**. Before anything is sent, you see:
+1. Press **Put it online**. It is on every page where you work on your web app. You see what is
+   missing and what Quilzo thinks is wrong, such as a link that leads nowhere. What you do not
+   fill in is not shown to visitors, and stays there for you.
+2. Press **Put it online** there. Before anything is sent, you see:
    - **which pages** everybody in the world will be able to read;
    - **what does not work online yet,** and stays here. The page says how to reach you
-     instead, when you have told Quilzo your telephone number or email address;
+     instead, when your telephone number or email address is on [your card](#your-card);
    - **personal details that were found,** such as a telephone number or an email address.
      You may want them there. You are asked to look.
 3. If people can write or book in it, you are asked once for a telephone number or an email
@@ -249,13 +309,17 @@ own account. It keeps what people send, locked, until this computer fetches it. 
 stays here.
 
 **When it stops.** It does not send pages with a secret key or a card number in them, nor a
-picture whose hidden details it could not take out. It says where it is. Mend that, publish,
-and try again.
+picture whose hidden details it could not take out. It says where it is. Mend that, and try
+again.
 
-**When you change something.** Publish it, and Quilzo sends it by itself. Only the files that
-changed go. If something was found that you have not seen before, it waits for you under **Put it
-online**, and so does what you change under **Settings**: press **Send the changes** there. Would
-you rather send each change yourself? Press **Let me send it myself**.
+**When you change something.** It stays here until you press **Put the change online**, the same
+button as the first time. It says what people will see differently, and then sends it. Only the
+files that changed go. If something was found that you have not seen before, it waits for you
+under **Put it online**. Would you rather look once more each time before it goes? Press **Show
+me first**.
+
+**By itself** Quilzo only finishes what was cut off, and makes pages that show a date new when
+the day changes.
 
 **What works there while your computer is off:** the pages, the lists, the search, forms,
 bookings with the free times, seeing and cancelling a booking, the calendar for your phone,
@@ -281,9 +345,9 @@ Only the pages change. Messages and bookings stay. If the earlier one has no pag
 yet, the links people have to see or cancel theirs do not open there, and the list says so
 before you press.
 
-What is on your computer does not change by that. Mend it there, publish it, and press **Send
-the changes**. After going back, what you publish waits here until you send it. To have it go by
-itself again, press **Send it by itself**.
+What is on your computer does not change by that. Mend it there, and press **Put the change
+online**. After going back, you are shown each change once more before it goes, until you press
+**Send it at once**.
 
 ## Take it down
 
@@ -367,8 +431,13 @@ keeps the last of it for messages and bookings. The day begins again at midnight
 
 ## Payments
 
-You can sell what has a price in your lists. Stripe, a payment company, takes the cards and pays
-you. Make an account there and put its key in under **Payments**. Quilzo never sees a card and
+What stands on [your card](#what-you-sell) with a price can be bought. Until you take payments, the
+button on its page says **Ask about it** and leads to your contact page, or to your telephone
+number or email address.
+
+**Payments** tells you the next thing to do: write what you sell, put it online, and then let
+people pay with a card. Stripe, a payment company, takes the cards and pays you. Make an account
+there and put its key in. Then each thing has a **Buy** button. Quilzo never sees a card and
 keeps no order. The orders are at Stripe, and **Show the latest orders** reads them from there.
 
 Deposits for bookings do not work online yet.
@@ -422,10 +491,10 @@ The choice is yours, and so is the connection. Open **Your assistant**, under
 Before a question goes to a company, Quilzo takes email addresses, telephone numbers and bank
 account numbers out of it, and puts them back in the answer. Card numbers and keys are never
 sent. The rest is read by that company, under its rules: what you ask, the text of the pages
-it has to change, also ones you have not published, and what it looks up for you.
+it has to change, also ones nobody has seen yet, and what it looks up for you.
 
-What a model may do is decided by Quilzo, and not by the model. It cannot publish and it
-cannot put anything online. You do.
+What a model may do is decided by Quilzo, and not by the model. It cannot put anything
+online. You do.
 
 ## Commands and Claude
 
@@ -433,8 +502,8 @@ You do not need this. It is for people who type commands, or who use Claude on t
 
 Open **Settings** and press **Let commands and Claude work here**. They can then look at
 your pages and change your web app. They cannot read what people wrote to you, and they do not
-write in your calendar. Nobody else sees a change before you publish it. Press **Let them work here
-no more** to end it.
+write in your calendar. Nobody else sees a change before you put it online. Press **Let them work
+here no more** to end it.
 
 What goes online, comes down or is cancelled they can only ask for. You then see it in the window,
 for example **Claude asks to put this online**, with **Look at it**, **Yes** and **No**. The first
@@ -448,7 +517,7 @@ press, and after a day the question goes away by itself.
 | `quilzo online fetch` | fetches what people sent |
 | `quilzo online test` | tries the letterbox as a visitor would |
 | `quilzo online put`, `back`, `down` | asks you to put it online, go back, take it down |
-| `quilzo online auto on`, `auto off` | asks you whether what you publish goes online by itself |
+| `quilzo online auto on`, `auto off` | asks you whether a change goes online with the first press |
 | `quilzo online pause`, `resume` | asks you to take no bookings, or to take them again |
 | `quilzo online backup` | asks you to make a copy of everything |
 

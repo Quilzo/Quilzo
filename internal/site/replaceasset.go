@@ -81,7 +81,9 @@ func ReplaceAsset(s *store.Store, oldID, newID, author string) (
 					"collection %s could not be read, so nothing in it was "+
 						"rewritten: %w", name, ierr)
 			}
-			recs, _ := idx.Query(collection.Query{})
+			// Every one of them: a question with no limit is answered with the
+			// first fifty.
+			recs := idx.Records
 			var batch []collection.Record
 			for _, rec := range recs {
 				out, n := media.ReplaceID(rec.Fields, oldID, newID)

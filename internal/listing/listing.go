@@ -64,8 +64,9 @@ import (
 // returns fewer rows than it was asked for is a listing somebody debugs for an
 // afternoon.
 const (
-	// MaxRows any single listing may return.
-	MaxRows = 200
+	// MaxRows any single listing may return: all that a shop of one person
+	// sells, on the one page that shows everything.
+	MaxRows = 500
 	// DefaultRows when a listing does not say.
 	DefaultRows = 20
 	// MaxPerPage is how many listings one page may embed. Twelve unbounded

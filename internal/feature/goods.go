@@ -10,9 +10,11 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -22,8 +24,11 @@ import (
 // description, and whose prices were for sale only when they had been typed
 // in pence. So a sheet with a column of prices is read as what it is: the
 // price becomes the whole number the checkout charges, the name and the
-// description go where a page draws them, and the page is for everybody. What
-// else is in the sheet, such as what the goods cost, is kept and not shown.
+// description go where a page draws them, and the page is for everybody. Each
+// of them has a page of its own, and every field a thing for sale has
+// (internal/goods): with no picture and no address it was in no list for
+// shopping searches, and nothing said so. What else is in the sheet, such as
+// what the goods cost, is kept and not shown.
 
 // Headings a column is known by. A price is only ever known by its heading:
 // a column of money may as well be what somebody is owed.
@@ -73,8 +78,8 @@ func headed(cols []column, words, not map[string]bool) int {
 	return found
 }
 
-// goods is a sheet of things for sale: which column is what, -1 for none.
-type goods struct {
+// priceSheet is a sheet of things for sale: which column is what, -1 for none.
+type priceSheet struct {
 	price, money, name, about, stock int
 	// in is the currency of a price that does not say, and comma that a
 	// decimal is written with one.
@@ -86,8 +91,8 @@ type goods struct {
 
 // findGoods reads a sheet as things for sale, or answers nil: it has no
 // column of prices, or most of what is in it is no price.
-func findGoods(cols []column, rows []map[string]string, home string, comma bool) *goods {
-	g := &goods{price: headed(cols, priceWords, notPriceWords), money: headed(cols, moneyWords, nil), in: home, comma: comma}
+func findGoods(cols []column, rows []map[string]string, home string, comma bool) *priceSheet {
+	g := &priceSheet{price: headed(cols, priceWords, notPriceWords), money: headed(cols, moneyWords, nil), in: home, comma: comma}
 	if g.price < 0 {
 		return nil
 	}
@@ -145,7 +150,7 @@ func findGoods(cols []column, rows []map[string]string, home string, comma bool)
 }
 
 // priceOf is a row's price as the checkout charges it.
-func (g *goods) priceOf(cols []column, r map[string]string) (int64, string, error) {
+func (g *priceSheet) priceOf(cols []column, r map[string]string) (int64, string, error) {
 	money := g.in
 	if g.money >= 0 {
 		if c, _, known := spend.CurrencyIn(r[cols[g.money].heading], g.in); known && c != "" {
@@ -191,7 +196,7 @@ func rename(cols []column, i int, field string, taken map[string]bool) {
 }
 
 // shape gives the columns the fields a shop page and the checkout read.
-func (g *goods) shape(cols []column, taken map[string]bool) {
+func (g *priceSheet) shape(cols []column, rows []map[string]string, taken map[string]bool) {
 	rename(cols, g.name, "name", taken)
 	rename(cols, g.about, "summary", taken)
 	rename(cols, g.price, schema.PriceField, taken)
@@ -199,7 +204,26 @@ func (g *goods) shape(cols []column, taken map[string]bool) {
 	if g.stock >= 0 && cols[g.stock].field == "availability" {
 		cols[g.stock].field = fieldName("stock", taken)
 	}
-	taken[schema.CurrencyField], taken["availability"], taken[listing.PriceDisplay] = true, true, true
+	for _, f := range goods.Kind().Fields {
+		taken[f.Name] = true
+	}
+	for i := range cols {
+		switch c := &cols[i]; c.field {
+		case "brand", "gtin", "number", "alt":
+			// A barcode is no number: it begins with a nought.
+			c.kind, c.choices = schema.Text, nil
+		case "condition":
+			c.kind, c.choices, c.required = schema.Text, nil, false
+		case "slug":
+			if c.kind = schema.Slug; !addresses(rows, c.heading) {
+				c.field, c.kind = fieldName("slug other", taken), schema.Text
+			}
+		case "image", "place":
+			// A file's name is no picture here, and where something is found in
+			// a storeroom is not its place on a page.
+			c.field = fieldName(c.field+" other", taken)
+		}
+	}
 	for i := range cols {
 		switch c := &cols[i]; {
 		case i == g.price:
@@ -215,14 +239,29 @@ func (g *goods) shape(cols []column, taken map[string]bool) {
 	}
 }
 
+// addresses is whether a column says where each row's own page is: every one of
+// them does, and no two the same.
+func addresses(rows []map[string]string, heading string) bool {
+	seen := map[string]bool{}
+	for _, r := range rows {
+		at := strings.TrimSpace(r[heading])
+		if at == "" || seen[at] || sheet.Slug(at) != at {
+			return false
+		}
+		seen[at] = true
+	}
+	return true
+}
+
 // complete adds the fields the sheet had no column for.
-func (g *goods) complete(t *schema.Type) {
+func (g *priceSheet) complete(t *schema.Type) {
 	have := map[string]bool{}
 	for _, f := range t.Fields {
 		have[f.Name] = true
 	}
 	add := func(f schema.Field) {
 		if !have[f.Name] {
+			have[f.Name] = true
 			t.Fields = append(t.Fields, f)
 		}
 	}
@@ -234,6 +273,9 @@ func (g *goods) complete(t *schema.Type) {
 		t.Fields[g.stock].Help = "Only you see this. Under Can it be bought you say when there are none left."
 		add(schema.Field{Name: "availability", Kind: schema.Choice, Label: "Can it be bought", Choices: []string{"in_stock", "low_stock", "made_to_order", "sold_out"}})
 	}
+	for _, f := range goods.Kind().Fields {
+		add(f)
+	}
 	if g.in != "" {
 		t.Stub = map[string]any{schema.CurrencyField: g.in}
 	}
@@ -242,24 +284,30 @@ func (g *goods) complete(t *schema.Type) {
 // sell makes the package of a sheet of things for sale from the one of a
 // sheet of anything. It answers whether everybody may see the page: not when
 // a column is about people.
-func (g *goods) sell(in *Inferred, cols []column, rows []map[string]string, name string) bool {
+func (g *priceSheet) sell(in *Inferred, cols []column, rows []map[string]string, name string) bool {
 	p := in.Package
 	t, l := &p.Types[0], &p.Listings[0]
 	open := !slices.ContainsFunc(t.Fields, func(f schema.Field) bool { return fieldClassIn(*t, f) != "" })
 
-	shown := []string{"name"}
-	if g.about >= 0 {
-		shown = append(shown, "summary")
+	all := goods.List()
+	l.Fields, l.Sort, l.Rows = all.Fields, all.Sort, all.Rows
+	each := Page{Name: goods.Each, Body: map[string]any{"detail": l.Name, "detail_key": "slug"}}
+	if open {
+		if each.Name == p.Name {
+			each.Name = "one-" + p.Name
+		}
+		p.Pages = append(p.Pages, each)
 	}
-	shown = append(shown, listing.PriceDisplay, schema.PriceField, schema.CurrencyField)
-	if g.stock >= 0 {
-		shown = append(shown, "availability")
-	}
-	l.Fields, l.Sort, l.Rows = shown, "name", listing.MaxRows
 
-	first, unread := "", []string{}
+	first, unread, at := "", []string{}, map[string]bool{}
 	for i, r := range rows {
 		rec := in.Rows[i]
+		if rec["slug"] == nil {
+			name, _ := rec["name"].(string)
+			rec["slug"] = goods.Address(name, func(s string) bool { return at[s] })
+			at[rec["slug"].(string)] = true
+		}
+		rec["place"] = float64(i + 1)
 		cell := strings.TrimSpace(r[cols[g.price].heading])
 		delete(rec, schema.PriceField)
 		if n, money, err := g.priceOf(cols, r); err == nil {

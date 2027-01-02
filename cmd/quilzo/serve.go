@@ -273,6 +273,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Found = foundHooks(root, signedIn)
+	srv.Shop = shopHooks(root, signedIn)
 	srv.Letters = lettersHooks(root, signedIn)
 	srv.Links = linksHooks(root, signedIn)
 	srv.Next = nextHooks(root, signedIn)
@@ -1247,6 +1248,7 @@ func serveAdmin(root string, run adminRun) error {
 		}
 		return strings.TrimSpace(c.Raw("site.base_url"))
 	}
+	srv.ForVisitors = func(draft string) (string, error) { return visitorsOf(root, s, draft) }
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
 		return contentGates(root, s, ref, run.templates).Run()
 	}

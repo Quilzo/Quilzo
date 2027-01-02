@@ -69,7 +69,7 @@ func (s *Server) stopsFor(draft string, stale map[string]string, broken []string
 		if !known {
 			said = "Close Quilzo and open it again. If it says this again, make a copy under Backup, and ask somebody to look at it."
 		}
-		return &stop{Title: "Your pages could not be looked over, so they are not published.", Then: said, Help: err.Error()}
+		return &stop{Title: "Your pages could not be looked over, so they do not go online.", Then: said, Help: err.Error()}
 	}
 	if refused == nil || refused.Check.Name == publishgate.Blanks {
 		refused = nil
@@ -87,7 +87,7 @@ func (s *Server) stopsFor(draft string, stale map[string]string, broken []string
 	}
 	w, known := deskStops[refused.Check.Name]
 	if !known {
-		return &stop{Title: "Something on your pages keeps them from being published.",
+		return &stop{Title: "Something on your pages keeps them from going online.",
 			Then: "Take away what you changed last, or ask somebody to look at it.", Help: refused.Error()}
 	}
 	out := &stop{Title: w.title, Then: w.then}

@@ -93,7 +93,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	// drawn here is drawn for nobody, with made-up rows.
 	st.MemberData = &public.MemberData{Set: func() (*memberdata.Set, error) { return memberdata.Load(root) }}
 	st.Bookings = publicBookings(root)
-	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Business = func() (*business.Details, error) { return businessAt(root, s, commit) }
 	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }
@@ -107,6 +107,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 		st.IconInitial = cfg.Bool("site.icon_initial")
 		st.Events = strings.TrimSpace(cfg.Raw("site.events"))
 		st.Blog = strings.TrimSpace(cfg.Raw("site.blog"))
+		st.Catalogue, st.Goods = strings.TrimSpace(cfg.Raw(catalogueKey)), strings.TrimSpace(cfg.Raw(goodsKey))
 		// Whether visitors have accounts, for the links a layout shows them.
 		// The site's own carries its passkey party and limits, which drawing
 		// a page needs none of.

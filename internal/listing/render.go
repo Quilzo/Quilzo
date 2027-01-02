@@ -130,14 +130,24 @@ func (r *Resolver) For(body any, args map[string]string) (map[string]any, error)
 	return out, nil
 }
 
+// stockWords are what a page says of a thing that cannot simply be had: what
+// is there says nothing about it.
+var stockWords = map[string]string{"sold_out": "Sold out", "made_to_order": "Made to order", "low_stock": "A few left"}
+
+// Stock has a thing for sale say whether it can be had, on the list and on its
+// own page alike, where its record has no words of its own for that.
+func Stock(row map[string]any) {
+	is, _ := row["availability"].(string)
+	if word := stockWords[is]; word != "" && row["availability_label"] == nil {
+		row["availability_label"] = word
+	}
+}
+
 // drawn gives a row what a page draws it by and the record does not say. One
 // with neither a name nor a title is called by the first words it shows: a
-// list of samples by their code was a page of empty cards. And what is sold
-// out says so, where it had no Buy button and no word about it.
+// list of samples by their code was a page of empty cards.
 func drawn(l *Listing, row Row) {
-	if row["availability"] == "sold_out" && row["availability_label"] == nil {
-		row["availability_label"] = "Sold out"
-	}
+	Stock(row)
 	if row["name"] != nil || row["title"] != nil {
 		return
 	}

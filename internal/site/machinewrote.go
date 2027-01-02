@@ -69,7 +69,9 @@ func MachineWroteSince(s *store.Store, commit string) (*collab.MachineChange, er
 		pubs = []string{s.GetRef(RefLive)}
 	}
 	for _, p := range pubs {
-		reviewed[p] = true
+		// And the one it was made from: what visitors get of a version was
+		// looked at with it (ForVisitors).
+		reviewed[p], reviewed[MadeFrom(s, p)] = true, true
 	}
 
 	var found *collab.MachineChange

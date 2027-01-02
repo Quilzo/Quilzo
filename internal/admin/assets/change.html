@@ -7,13 +7,16 @@
 </div>
 {{else}}
 {{$page := .Page}}{{$st := .State}}
-<div class="change{{if .List}} change-aslist{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}{{if alone}} data-alone{{end}}>
+{{/* For one person the page is the screen: one row above it, and everything
+     else is in the panel or behind More. */}}
+{{$only := and alone (not .List)}}
+<div class="change{{if .List}} change-aslist{{end}}{{if $only}} change-alone{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}>
 <header class="change-top">
-  <h1>Change a page</h1>
+  <h1{{if $only}} class="visually-hidden"{{end}}>Change a page</h1>
   {{/* On the list these belong to its one form: what was typed is saved by
        whatever is pressed. */}}
   <form method="get" action="/change" class="change-pick">
-    <label for="c-page">Page</label>
+    <label for="c-page"{{if $only}} class="visually-hidden"{{end}}>Page</label>
     <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
       {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
     </select>
@@ -21,25 +24,23 @@
   </form>
   <form method="post" action="/change" class="change-back" data-act>
     <input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="press" value="{{.Press}}">
-    <button type="submit" name="do" value="undo" class="btn-tonal"{{if .List}} form="c-list"{{end}} data-undo{{if not (or $st.Undo .List)}} disabled{{end}}>{{icon "undo"}}Undo<span class="change-what" data-undo-what>{{with $st.Undo}} {{.}}{{end}}</span></button>
-    <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} disabled{{end}}>{{icon "redo"}}Put back<span class="visually-hidden" data-redo-what>{{with $st.Redo}} {{.}}{{end}}</span></button>
+    <button type="submit" name="do" value="undo" class="btn-tonal"{{if .List}} form="c-list"{{end}} data-undo{{if not (or $st.Undo .List)}} disabled{{end}}>{{icon "undo"}}<span class="change-does">Undo</span><span class="change-what" data-undo-what>{{with $st.Undo}} {{.}}{{end}}</span></button>
+    <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} disabled{{end}}>{{icon "redo"}}<span class="change-does">{{if alone}}Do it again{{else}}Put back{{end}}</span><span class="{{if $only}}change-what{{else}}visually-hidden{{end}}" data-redo-what>{{with $st.Redo}} {{.}}{{end}}</span></button>
   </form>
+  {{if $only}}{{template "changewidths"}}{{end}}
   {{if and .PublishNow alone}}<a class="btn" href="/review">Publish</a>{{else if .PublishNow}}<form method="post" action="/publish">
     <input type="hidden" name="back" value="/change?page={{.Page}}">
     <button type="submit">Publish</button>
   </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}
 </header>
-<div class="change-second">
+{{if not $only}}<div class="change-second">
 <p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{if .Error}}{{.Error}}{{with .WrongID}} <a href="#{{.}}">Go to that box</a>{{end}}{{else if .Message}}{{.Message}}{{else}}Visitors see none of this until you press {{if .PublishNow}}Publish{{else}}publish it{{end}}.{{end}}</p>
-  <div class="widths" role="group" aria-label="Show the page as on" data-widths hidden>
-    <button type="button" class="btn-text" data-width="phone" aria-pressed="false">Telephone</button>
-    <button type="button" class="btn-text" data-width="full" aria-pressed="true">Computer</button>
-  </div>
+  {{template "changewidths"}}
   <p class="change-ways">
     {{if .List}}<a class="btn btn-text" href="/change?page={{.Page}}&amp;view=page">{{icon "description"}}Show the page</a>
     {{else}}<a class="btn btn-text" href="/change?page={{.Page}}&amp;view=list">{{icon "menu"}}Show as a list</a>{{end}}
   </p>
-</div>
+</div>{{end}}
 {{if $st.ReadOnly}}<p class="notice">You may look at this page and not change it.</p>{{end}}
 
 {{if .List}}
@@ -49,19 +50,28 @@
 <div class="change-both">
   <div class="change-frame" data-frame>
     <iframe tabindex="-1" src="/preview/{{.Page}}?plain=1&amp;touch=1" title="The page {{.Page}}, to look at. What is on it is changed beside it."></iframe>
+    {{if $only}}<p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{or .Error .Message}}</p>{{end}}
   </div>
   <section class="change-panel" aria-labelledby="c-now" data-panel>
     <h2 id="c-now" tabindex="-1" data-now>Press what you want to change</h2>
     <div data-trouble></div>
+    <div data-offer></div>
     <div data-in><p class="hint">Press any words or picture on the page. Or choose a part here.</p></div>
   </section>
 </div>
 <template data-whole>
-  <h3>{{if alone}}The whole web app{{else}}The whole site{{end}}</h3>
+  {{if alone}}<p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
+    <a class="btn btn-text" href="/structure">{{icon "menu"}}Links at the top</a>
+    <a class="btn btn-text" href="/">{{icon "description"}}Another page</a>
+    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "edit_note"}}Ask for a change in words</a>{{end}}
+    <a class="btn btn-text" href="/change?page={{.Page}}&amp;view=list">{{icon "menu"}}Show as a list</a>{{with .Older}}
+    <a class="btn btn-text" href="{{.}}">{{icon "description"}}Everything kept with this page</a>{{end}}
+    <a class="btn btn-text" href="{{.DocURL}}" target="_blank" rel="noopener noreferrer">{{icon "help"}}Help{{template "newtab"}}</a></p>
+  {{else}}<h3>The whole site</h3>
   <p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
     <a class="btn btn-text" href="/structure">{{icon "menu"}}The menu</a>
-    <a class="btn btn-text" href="{{if alone}}/{{else}}/make{{end}}">{{icon "add"}}Another page</a>
-    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "description"}}Ask for a change in words</a>{{end}}</p>
+    <a class="btn btn-text" href="/make">{{icon "add"}}Another page</a>
+    {{if .Assist}}<a class="btn btn-text" href="/assist">{{icon "edit_note"}}Ask for a change in words</a>{{end}}</p>{{end}}
 </template>
 <div hidden>
   <span data-icon="up">{{icon "arrow_upward"}}</span><span data-icon="down">{{icon "arrow_downward"}}</span>
@@ -78,6 +88,11 @@
 {{end}}
 {{template "foot" .}}
 
+{{define "changewidths"}}<div class="widths" role="group" aria-label="Show the page as on" data-widths hidden>
+    <button type="button" class="btn-text" data-width="phone" aria-pressed="false">Phone</button>
+    <button type="button" class="btn-text" data-width="full" aria-pressed="true">Computer</button>
+  </div>{{end}}
+
 {{define "changelist"}}{{$page := .Page}}{{$st := .State}}{{$all := .}}
 {{if .Left}}<section class="notice change-left" aria-labelledby="c-left">
   <h2 id="c-left">What you wrote in a part that is gone</h2>
@@ -86,7 +101,7 @@
 {{$l.Value}}</textarea></div>{{end}}
 </section>{{end}}
 <p class="change-jump">On this page:
-  <a href="#part-0">The top</a>{{range $st.Parts}}, <a href="#part-{{add .N 1}}">{{add .N 1}} {{.Name}}</a>{{end}}</p>
+  <a href="#part-0">The top</a>{{range $st.Parts}}, <a href="#part-{{add .N 1}}">{{add .N 1}} {{or .Called .Name}}</a>{{end}}</p>
 {{/* One form for the page: whichever button is pressed, everything typed is
      saved with it, and each button says what it is about (pressed, change.go).
      The first button is the one Enter presses. */}}
@@ -101,7 +116,7 @@
 </section>
 {{range $st.Parts}}{{$part := .}}{{$n := add .N 1}}{{$at := printf "sections.%d" .N}}
 <section class="change-part change-fields" id="part-{{$n}}" aria-labelledby="part-{{$n}}-h">
-  <h2 id="part-{{$n}}-h">{{$n}}. {{.Name}}</h2>
+  <h2 id="part-{{$n}}-h">{{$n}}. {{or .Called .Name}}</h2>
   {{if .Shared}}<p class="hint">This part is shown on {{.Uses}} {{if eq .Uses 1}}page{{else}}pages{{end}}. Change its words here and they change on all of them.</p>{{end}}
   {{if .From}}<p class="hint">What it shows comes from another screen. <a href="{{.From}}">Open {{or .Screen "it"}}</a>.</p>{{end}}
   <div class="change-acts">

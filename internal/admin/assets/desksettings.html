@@ -18,11 +18,11 @@
 <form method="post" action="/answers/do" class="desk-setting"><input type="hidden" name="to" value="settings"><input type="hidden" name="do" value="let">
 {{if .Card.Let}}<input type="hidden" name="on" value="0">
   <p><span class="tag tag-ok">On</span> Commands and Claude can work here, on this computer.</p>
-  <p class="hint">They can look at your pages and change your web app. They cannot read what people wrote to you, and they do not write in your calendar. Nobody else sees a change before you publish it. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
+  <p class="hint">They can look at your pages and change your web app. They cannot read what people wrote to you, and they do not write in your calendar. Nobody else sees a change before you put it online. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
   <p><button type="submit" class="btn-outlined">Let them work here no more</button></p>
 {{else}}<input type="hidden" name="on" value="1">
   <p>Commands you type on this computer, and Claude if you use it here, cannot work on your web app yet.</p>
-  <p class="hint">If you let them, they can look at your pages and change your web app. They cannot read what people wrote to you, and they do not write in your calendar. Nobody else sees a change before you publish it. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
+  <p class="hint">If you let them, they can look at your pages and change your web app. They cannot read what people wrote to you, and they do not write in your calendar. Nobody else sees a change before you put it online. What goes online, comes down or is cancelled they can only ask for: nothing of that happens before you press Yes in this window.</p>
   <p><button type="submit" class="btn-tonal">Let commands and Claude work here</button></p>{{end}}
 </form>{{end}}
 <h2>More that you can set</h2>

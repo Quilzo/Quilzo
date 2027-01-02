@@ -3707,7 +3707,7 @@ td.job-notes { background: var(--surface-container-low); }
 .change-frame iframe { width: 100%; height: 100%; border: 1px solid var(--outline-variant); border-radius: var(--shape-md); background: #fff; }
 .change-frame iframe.coming { position: absolute; inset-block: 0; visibility: hidden; }
 .change-frame[data-at="phone"] iframe { width: 390px; }
-.change-panel { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
+.change-panel { position: relative; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px;
   border-radius: var(--shape-lg); background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); scrollbar-gutter: stable; }
 .change-panel h2 { font: var(--title-lg); margin: 0 0 8px; overflow-wrap: anywhere; }
 /* Where focus goes when something is chosen: a mark beside the words, since
@@ -3783,6 +3783,25 @@ td.job-notes { background: var(--surface-container-low); }
 .sketch .press { fill: var(--primary); } .sketch .card { fill: var(--surface-container-lowest); stroke: var(--outline-variant); }
 .sketch .pic { fill: var(--tertiary-container); } .sketch .hill { fill: var(--on-tertiary-container); }
 .sketch .ring { fill: none; stroke: var(--primary); } .sketch .part { fill: var(--secondary); }
+/* A handle on a row of the list of parts: the whole row is pulled with a mouse,
+   the handle with a finger. */
+.change-list { position: relative; }
+.change-go[data-n] { position: relative; padding-inline-end: 52px; }
+.change .change-go .change-pull { position: absolute; inset-inline-end: 4px; inset-block: 0; width: 44px; display: grid; place-items: center; font-style: normal; font-size: 20px;
+  color: var(--on-surface-variant); cursor: grab; touch-action: none; }
+.change-go:hover .change-pull, .change-go:focus-visible .change-pull { color: var(--primary); }
+.pulling, .pulling * { cursor: grabbing !important; user-select: none; }
+.change-go.pulled { background: none; box-shadow: inset 0 0 0 2px var(--outline-variant); }
+.change-land { position: absolute; inset-inline: 0; height: 4px; border-radius: 4px; background: var(--primary); pointer-events: none; }
+.change-field input + label { margin-top: 16px; }
+.change-fold { margin: 8px 0; }
+.change-fold > summary { gap: 4px; }
+.change-offer { padding: 12px 16px 4px; margin: 0 0 12px; border-radius: var(--shape-lg); background: var(--surface-container); color: var(--on-surface); }
+.change-offer p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.change-to { max-width: 100%; height: auto; white-space: normal; margin-bottom: 16px; }
+.change-to span { font-weight: 400; overflow-wrap: anywhere; margin-inline-start: 4px; }
+.change-panel .check { display: flex; gap: 12px; align-items: center; }
+.change-panel .check label { margin: 0; }
 /* As a list: nothing but forms, one part under another. */
 .change-part, .change-left { max-width: 52rem; }
 .change-part { padding: 16px 20px; margin: 0 0 16px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
@@ -3829,8 +3848,101 @@ td.job-notes { background: var(--surface-container-low); }
   .change-panel { max-height: calc(var(--change-room) * .5); margin-inline: -12px; border-radius: var(--shape-xl) var(--shape-xl) 0 0;
     border-width: 1px 0 0; box-shadow: var(--elevation-2); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }
+
+/* -- change your page, for one person -----------------------------------------
+ *
+ * The page is the screen. One row stands above it: which page, back and again,
+ * as a telephone or a computer shows it, and Publish. The bar and the menu of
+ * Quilzo are that row's first button; what is at the head and the foot of the
+ * other screens is a press away behind it and not here. The panel is beside the
+ * page and is quiet while nothing is chosen. What was said comes over the foot
+ * of the page and goes by itself. */
+.change-alone { gap: 8px; }
+.change-alone .change-top { flex-wrap: nowrap; gap: 8px; }
+.change-alone .change-top form { flex-wrap: nowrap; }
+.change-alone .change-pick { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-pick select { font: var(--title-md); max-width: 15rem; border-color: transparent; background-color: var(--surface-container-high); border-radius: var(--shape-full); }
+.change-alone .change-top > .btn { flex: none; margin-inline-start: 4px; }
+.change-alone .change-back { flex: 0 1 auto; min-width: 0; }
+.change-alone .change-back button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; justify-content: start; text-align: start;
+  inline-size: clamp(8.5rem, 15vw, 15rem); flex: none; line-height: 1.15; padding-inline: 14px 16px; }
+.change-alone .change-back button svg { grid-row: 1 / span 2; margin: 0; align-self: center; }
+.change-alone .change-does { line-height: 1.25; }
+.change-alone .change-back .change-what { grid-column: 2; margin: 0; line-height: 1.25; }
+.change-alone .change-what:empty { display: none; }
+.change-alone .change-what:empty, .change-alone .change-does:has(+ .change-what:empty) { grid-row: 1 / span 2; }
+.change-alone .widths { display: flex; gap: 2px; margin-inline-start: auto; padding: 2px; border-radius: var(--shape-full); background: var(--surface-container-high); flex: none; }
+.change-alone .widths button { min-height: 40px; margin: 0; border-radius: var(--shape-full); padding-inline: 16px; }
+.change-alone .change-frame { --w: 100%; --h: 100%; --s: 1; overflow: hidden; background: var(--surface-container); border-radius: var(--shape-lg); }
+.change-alone .change-said { position: absolute; z-index: 2; inset-block-end: 16px; inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(40rem, 100% - 32px); min-height: 0; flex: none;
+  padding: 12px 20px; border-radius: var(--shape-md); background: var(--inverse-surface, var(--on-surface)); color: var(--inverse-on-surface, var(--surface)); box-shadow: var(--elevation-3); pointer-events: none; }
+.change-alone .change-said.bad { background: var(--error-container); color: var(--on-error-container); }
+.change-alone .change-said:empty { visibility: hidden; }
+.change-alone .change-said.beside { clip-path: inset(50%); }
+.change-alone .change-said.gone { animation: screen-out .4s forwards; }
+.change-alone .change-panel { border-color: transparent; }
+.change-alone .change-links { display: grid; justify-items: start; gap: 0; margin: 4px 0 12px; }
+.change-alone .change-gap { width: 100%; min-height: 48px; margin: 0; padding: 10px 16px; border: 1.5px dashed var(--outline); border-radius: var(--shape-sm); background: var(--surface-container-low); color: var(--on-surface-variant);
+  font: var(--body-lg); text-align: start; justify-content: start; white-space: normal; }
+.change-into { position: relative; display: grid; justify-items: center; gap: 4px; padding: 32px 16px; border: 2px dashed var(--outline); border-radius: var(--shape-lg); background: var(--surface-container-low); color: var(--on-surface-variant); text-align: center; cursor: pointer; }
+.change-into strong { font: var(--title-md); color: var(--on-surface); }
+.change-into span { font: var(--body-md); }
+.change-into svg { width: 40px; height: 40px; fill: var(--primary); }
+.change-into:hover, .change-into.over { border-color: var(--primary); background: var(--surface-container); }
+.change-into:focus-within { outline: 3px solid var(--primary); outline-offset: 3px; }
+.change-alone .change-gap:hover { background: var(--surface-container-high); }
+.change-alone .change-fill { background: var(--surface-container); color: var(--on-surface); }
+.change-alone .change-fill h3 { font: var(--title-md); }
+.change-alone .change-panel h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+.change-alone .change-acts { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.change-alone .change-acts button { padding-inline: 8px; gap: 4px; font-size: .875rem; }
+@media (min-width: 60rem) {
+  .change-alone .change-frame iframe, .change-alone .change-frame iframe.coming { position: absolute; inset: 0 auto auto calc((100% - var(--w) * var(--s)) / 2); width: var(--w); height: var(--h);
+    border: 0; border-radius: 0; transform: scale(var(--s)); transform-origin: 0 0; }
+  .change-alone .change-both { gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(18rem, 27%, 24rem); }
+}
+@media (min-width: 60rem) {
+  body:has(.change-alone) { grid-template: "bar" auto "main" minmax(0, 1fr) / minmax(0, 1fr) !important; position: relative; }
+  body:has(.change-alone) > main:has(.change-alone) { padding: 8px 12px 12px; }
+  body:has(.change-alone) .bar .navtoggle, body:has(.change-alone) > :is(.rail, footer), body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+  body:has(.change-alone) .bar .menubutton { display: inline-flex; }
+  .change-alone .change-top { min-height: 48px; }
+  body:has(.change-alone) > .sidenav[popover]:not(:popover-open) { display: none; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open { display: block; position: fixed; inset: 0 auto 0 0; margin: 0; width: 20rem; height: 100dvh; max-height: none; overflow: auto;
+    padding: 1rem; border: 0; border-radius: 0 var(--shape-xl) var(--shape-xl) 0; background: var(--surface-container-low); color: var(--on-surface); box-shadow: var(--elevation-3); }
+  body:has(.change-alone) > .sidenav[popover]:popover-open > .navgroups { position: static; max-height: none; overflow: visible; }
+  body:has(.change-alone) > .sidenav[popover]:popover-open .menuclose { display: inline-flex; margin: -.5rem 0 .5rem .25rem; }
+}
+/* One row: the button of the menu stands in it. Installed as a program of its
+   own, the bar is the head of the window and stays one. */
+@media (min-width: 60rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr) !important; }
+  body:has(.change-alone) > .bar { position: absolute; inset: 8px auto auto 8px; z-index: 3; padding: 0; background: none; }
+  body:has(.change-alone) .bar-inner { display: flex; min-height: 48px; }
+  body:has(.change-alone) .bar :is(.findbar, .prefs, .brand) { display: none; }
+  .change-alone .change-top { padding-inline-start: 48px; }
+}
+@media (min-width: 76rem) and (not (display-mode: window-controls-overlay)) {
+  body:has(.change-alone) .bar .brand { display: inline-flex; }
+  .change-alone .change-top { padding-inline-start: 160px; }
+}
+@media (max-width: 59.99rem) {
+  .change-alone .widths { display: none; }
+  .change-alone .change-top > .btn { margin-inline-start: auto; }
+  .change-alone .change-back button { inline-size: auto; }
+  body:has(.change-alone) > footer, body:has(.change-alone) > main > :is(.tabs, .crumbs) { display: none; }
+}
+/* Two lines on a telephone: the page and Publish, then back and again. */
+@media (max-width: 36rem) {
+  .change-alone .change-top { flex-wrap: wrap; }
+  .change-alone .change-pick { flex: 1 1 0; }
+  .change-alone .change-pick select { width: 100%; max-width: none; }
+  .change-alone .change-back { order: 1; flex: 1 0 100%; }
+  .change-alone .change-back button { flex: 1 1 0; justify-content: center; }
+}
 @media (forced-colors: active) {
   .change-frame iframe, .change-panel, .kind, .pic, .change-go { border: 1px solid CanvasText; }
+  .change-alone .widths [aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
 }
 
 /* -- movement ----------------------------------------------------------------
@@ -4166,3 +4278,108 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .build-write label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .75rem; padding: .6rem 0; font-weight: 500; }
 .build-write input { margin: 0; }
 .build-write .hint { grid-column: 2; font-weight: 400; }
+
+/* The card (deskcard.html): what is written once, and the page beside it. */
+.desk-differs ul { margin: .25rem 0 1rem; }
+.shopcard { display: grid; gap: 1rem; }
+.shopcard h1 { margin: 0; }
+.shopcard .lead { margin: .25rem 0 0; }
+.shopcard-bar { display: flex; align-items: center; gap: .5rem 1rem; min-height: 48px; }
+.shopcard-undo { min-width: 0; }
+.shopcard-undo button { display: inline-flex; align-items: center; gap: 8px; max-width: min(20rem, 100%); }
+.shopcard-what { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shopcard-what:empty { display: none; }
+.shopcard-said { margin: 0; color: var(--on-surface-variant); }
+.shopcard-said.bad, .shopcard-wrong { color: var(--on-error-container); background: var(--error-container); border-radius: var(--shape-sm); padding: .5rem .75rem; }
+.shopcard-wrong { margin: .5rem 0 0; font-weight: 400; }
+.shopcard-lines .shopcard-wrong, .shopcard-days .shopcard-wrong { grid-column: 1 / -1; flex: 1 1 100%; }
+.shopcard-both { display: grid; grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.shopcard-form { background: var(--surface-container-low); border-radius: var(--shape-xl); padding: .5rem 1.75rem 1rem; }
+.shopcard-part { padding: 1.25rem 0; border-top: 1px solid var(--outline-variant); scroll-margin-top: 5rem; }
+.shopcard-part:first-child { border-top: 0; }
+.shopcard-part h2 { margin: 0 0 .5rem; font: var(--title-lg); }
+.shopcard-part h2 label { margin: 0; font: inherit; }
+.shopcard-part h3 { margin: 1.25rem 0 .5rem; font: var(--title-md); }
+.shopcard-part #card-name { font: var(--headline-sm); min-height: 3.75rem; }
+.shopcard-last summary { display: block; padding: .5rem 0; }
+.shopcard-last summary .shopcard-h { display: block; font: var(--title-lg); }
+.shopcard-last .field { margin-top: 1rem !important; }
+.shopcard-part .field { margin: 0; }
+.shopcard-part .field + .field { margin-top: 0; }
+.shopcard-part input:not([type="radio"], [type="file"], [type="hidden"]), .shopcard-part select, .shopcard-part textarea { width: 100%; margin: 0; }
+.shopcard-part .actions { margin: .75rem 0 0; }
+.shopcard-lines, .shopcard-days { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.shopcard-lines li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 6.5rem auto; gap: .5rem; align-items: center; border-radius: var(--shape-sm); }
+.shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: 24px minmax(0, 1fr) 6.5rem auto; }
+.shopcard-lines li.carried { background: var(--secondary-container); box-shadow: var(--elevation-3, 0 4px 12px rgb(0 0 0 / .2)); position: relative; z-index: 1; }
+[data-goods] .shopcard-lines li { grid-template-columns: 24px 56px minmax(0, 1fr) 7.5rem 40px; gap: .125rem .5rem; }
+[data-goods] .shopcard-photo { width: 56px; height: 56px; }
+[data-goods] .shopcard-lines .iconbutton[data-drop] { width: 40px; min-width: 40px; padding: 0; }
+.shopcard-lines li[id] { scroll-margin-top: 1rem; }
+.shopcard-note, .shopcard-more { grid-column: 3 / -1; margin: 0; }
+.shopcard-note { color: var(--on-surface-variant); font: var(--body-sm); }
+.shopcard-note:empty, .shopcard-lines li:has([data-name]:placeholder-shown) .shopcard-more { display: none; }
+.shopcard-more > summary { display: inline-flex; align-items: center; min-height: 32px; font: var(--label-lg); font-weight: 400; color: var(--primary); cursor: pointer; }
+.shopcard-more .shopcard-where { padding: .25rem 0 1rem; align-items: end; }
+.shopcard-more label { font-weight: 400; margin: 0; }
+.shopcard-more label input:not([type="checkbox"]), .shopcard-more label select, .shopcard-more label textarea { margin-top: .25rem; }
+.shopcard-more p { margin: 0; }
+.shopcard-tick { display: inline-flex; align-items: center; gap: .5rem; min-height: 48px; align-self: end; }
+.shopcard-tick input[type="checkbox"] { width: auto !important; }
+.shopcard-price { position: relative; }
+.shopcard-sign { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--on-surface-variant); pointer-events: none; }
+.shopcard-price:has(.shopcard-sign) input { padding-inline-start: 2.5rem; }
+.shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: grid; justify-items: start; }
+.shopcard-maker[hidden] { display: none; }
+.shopcard-maker legend { font: var(--title-md); padding: 0; margin: 0 0 .25rem; }
+.shopcard-maker label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; margin: 0; }
+.shopcard-money { margin-bottom: 1rem !important; }
+.shopcard-take { background: var(--secondary-container); color: var(--on-secondary-container); border-radius: var(--shape-md); padding: .75rem 1rem; margin-bottom: 1rem; }
+.shopcard-take p { margin: 0; }
+.shopcard-take .actions { margin: .5rem 0 0; }
+.shopcard-drag { visibility: hidden; cursor: grab; touch-action: none; height: 48px;
+  background: radial-gradient(circle, var(--on-surface-variant) 1.6px, transparent 1.8px) center / 8px 8px content-box; padding: 12px 4px; }
+.shopcard-form.ready .shopcard-drag { visibility: visible; }
+.shopcard-photo { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border: 1.5px dashed var(--outline); border-radius: var(--shape-sm); color: var(--on-surface-variant); cursor: pointer; overflow: hidden; }
+.shopcard-photo.has { border-style: solid; border-color: transparent; }
+.shopcard-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.shopcard-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.shopcard-photo:focus-within, .shopcard-photo.over { outline: 2px solid var(--primary); outline-offset: 2px; }
+.shopcard-moves { display: flex; }
+.shopcard-price input { text-align: end; }
+.shopcard-moves .iconbutton { width: 32px; min-width: 32px; height: 48px; padding: 0; }
+@media (hover: hover) {
+  .shopcard-moves { opacity: 0; transition: opacity .15s; }
+  .shopcard-lines li:hover .shopcard-moves, .shopcard-lines li:focus-within .shopcard-moves { opacity: 1; }
+}
+.shopcard-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin-top: .75rem; }
+.shopcard-week [hidden], .shopcard-where [hidden] { display: none; }
+.shopcard-days li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.shopcard-days label { display: inline-flex; align-items: center; gap: .5rem; margin: 0; font-weight: 400; }
+.shopcard-days .shopcard-then { flex: 1 1 7rem; }
+.shopcard-where { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.shopcard-where .wide { grid-column: 1 / -1; }
+.shopcard-goes { border: 0; margin: 0 0 .75rem; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.shopcard-goes label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; }
+.shopcard-paste { margin-top: .75rem; }
+.shopcard-form.ready .shopcard-save { display: none; }
+.shopcard-page { position: sticky; top: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.shopcard-page iframe { width: 100%; height: min(72vh, 52rem); border: 1px solid var(--outline-variant); border-radius: var(--shape-lg-inc); background: #fff; }
+.shopcard-page .actions { margin: 0; }
+@media (max-width: 64rem) {
+  .shopcard-both { grid-template-columns: minmax(0, 1fr); }
+  .shopcard-page { display: contents; }
+  .shopcard-bar { order: -1; position: sticky; top: 0; z-index: 2; background: var(--surface); padding: .25rem 0; }
+  .shopcard-page iframe { height: 28rem; }
+}
+@media (max-width: 34rem) {
+  .shopcard-form { padding: .25rem 1rem .75rem; }
+  .shopcard-lines li, .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .shopcard-lines .shopcard-drag { display: none !important; }
+  [data-goods] .shopcard-lines li { grid-template-columns: 56px minmax(0, 1fr) 40px; gap: .375rem .5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--outline-variant); border-radius: 0; }
+  [data-goods] .shopcard-lines .shopcard-name { grid-column: 2 / -1; }
+  [data-goods] .shopcard-lines .shopcard-price { grid-column: 2; }
+  .shopcard-note, .shopcard-more { grid-column: 1 / -1; }
+  .shopcard-lines .shopcard-name { grid-column: 1 / -1; }
+  .shopcard-where { grid-template-columns: minmax(0, 1fr); }
+}

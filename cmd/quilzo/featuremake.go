@@ -226,6 +226,11 @@ func inferFrom(root, name string, body []byte) (*feature.Inferred, error) {
 	if _, ok := menus.Get("main"); ok {
 		in.ShowIn("main")
 	}
+	// A table of things with prices is what one person sells, unless they sell
+	// something already.
+	if cfg, err := loadConfig(root); err == nil && isOnePersons(root) && strings.TrimSpace(cfg.Raw(catalogueKey)) == "" {
+		in.Package.Shop = in.Package.ForSale()
+	}
 	return in, rememberBuilt(root, in.Package, "")
 }
 

@@ -42,7 +42,7 @@ type keptApp struct {
 // who wrote each page is a list of more pages than one web app has: both are
 // added to (besidePages).
 var (
-	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue",
+	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue", goodsKey,
 		"site.icon", "site.icon_maskable", "site.icon_initial", "site.screenshots"}
 	keptFiles = []string{"menus.json", "types.json", "listings.json", "assistants.json", "features/site-prior.json"}
 )

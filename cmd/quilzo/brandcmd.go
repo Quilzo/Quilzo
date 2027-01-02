@@ -353,7 +353,9 @@ func brandFindings(s *store.Store, r *brand.Rules, ref string) (
 					"collection %s could not be read, so nothing in it was "+
 						"checked: %w", name, ierr)
 			}
-			recs, _ := idx.Query(collection.Query{})
+			// Every one of them: a question with no limit is answered with the
+			// first fifty.
+			recs := idx.Records
 			for _, rec := range recs {
 				// Named the way a person refers to it. A finding against a
 				// shard path is one the author cannot go and fix.

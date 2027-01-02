@@ -216,6 +216,7 @@ var kinds = []Kind{
 			// what a listing matching nothing shows anyway.
 			"title": "Recent", "name": "", "view": "cards",
 		},
+		Optional: []string{"intro", "most", "more_label", "more_href"},
 	},
 	{
 		Name: "pricing", Group: "data", Summary: "Plan columns, one of them marked as featured.",

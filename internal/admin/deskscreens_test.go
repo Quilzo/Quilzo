@@ -182,7 +182,7 @@ var closedToOnePerson = strings.Fields(`
 /connections /connections/service /connections/change /connections/callback /connections/callback/ /connections/client.json /connections/client/
 /decentralised /decentralised/bundle /decentralised/verify /decisions /decisions/ /decisions/remove /decisions/save
 /enrol/ /experiments /experiments/change /features/check /features/install
-/forms/expire /found /found/do /inbox /inbox/ /inbox/act /inbox/enquiry
+/forms/expire /inbox /inbox/ /inbox/act /inbox/enquiry
 /integrations /integrations/extension /integrations/extension/remove /integrations/held /integrations/held/ /integrations/siem
 /integrations/undelivered /integrations/undelivered/resend /integrations/webhook /integrations/webhook/remove
 /languages /languages/add /languages/glossary /languages/review/ /languages/reviewer /languages/translate /languages/translated

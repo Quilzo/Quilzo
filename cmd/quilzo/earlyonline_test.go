@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/cloudput"
+	"github.com/quilzo/quilzo/internal/cloudput/pretend"
+	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/goods"
+	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
+)
+
+// earlyShop is a bakery with one line written and everything else still open,
+// and what is in its store.
+func earlyShop(t *testing.T) (r *oneDeskRun, dir string, s *store.Store) {
+	t.Helper()
+	humanOut(t)
+	dir = t.TempDir()
+	r = insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Hill Bakery"}})
+	(&sellingDesk{oneDeskRun: r}).puts("name", "Plum cake", "price", "£4.50")
+	s, err := store.Open(filepath.Join(dir, ".quilzo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, dir, s
+}
+
+// menuHours is a question on the pages of earlyShop that nobody answered.
+const menuHours = "[[when this menu is served]]"
+
+// saysAll is every page of a version and all that is sold, as words.
+func saysAll(t *testing.T, s *store.Store, commit string) string {
+	t.Helper()
+	pages, err := site.PagesAt(s, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.GetCommit(cmp.Or(s.GetRef(commit), commit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, _, err := collection.List(s, c.Tree, goods.Collection, collection.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sold, err := json.Marshal(goods.In(recs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + string(sold)
+}
+
+// Whoever puts an unfinished web app before visitors, and however, loses none
+// of it: the pages they work on keep every question and what is sold, and
+// visitors see neither a bracket nor an empty line.
+func TestPuttingItOnlineEarlyLosesNothing(t *testing.T) {
+	ways := map[string]func(t *testing.T, r *oneDeskRun, root, templates string, s *store.Store){
+		"the button": func(t *testing.T, r *oneDeskRun, _, _ string, _ *store.Store) {
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
+				t.Fatalf("%d %.400s", code, said)
+			}
+		},
+		"the command line": func(t *testing.T, r *oneDeskRun, root, templates string, _ *store.Store) {
+			r.end(t)
+			if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: templates}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"Claude": func(t *testing.T, r *oneDeskRun, root, templates string, s *store.Store) {
+			r.end(t)
+			if said, err := callTool(t, buildMCP(root, s, theOwner(t, root), templates), "quilzo_publish", "publish", nil); err != nil {
+				t.Fatal(err, said)
+			}
+		},
+	}
+	for name, way := range ways {
+		t.Run(name, func(t *testing.T) {
+			r, dir, s := earlyShop(t)
+			root := filepath.Join(dir, ".quilzo")
+			draft := s.GetRef(site.RefDraft)
+			before := saysAll(t, s, draft)
+			if !strings.Contains(before, menuHours) || !strings.Contains(before, "Plum cake") {
+				t.Fatalf("it does not begin as it should: %.300s", before)
+			}
+			way(t, r, root, filepath.Join(dir, "templates"), s)
+			if got := s.GetRef(site.RefDraft); got != draft {
+				t.Errorf("their own pages are another version now: %.400s", saysAll(t, s, got))
+			}
+			live := s.GetRef(site.RefLive)
+			theirs := saysAll(t, s, live)
+			if live == "" || strings.Contains(theirs, "[[") || !strings.Contains(theirs, "Plum cake") || strings.Contains(theirs, `"cells":["",""]`) {
+				t.Errorf("visitors get %.600s", theirs)
+			}
+			if site.MadeFrom(s, live) != draft {
+				t.Error("what visitors get does not say which pages it was made from")
+			}
+		})
+	}
+}
+
+// theOwner is the one person of a store.
+func theOwner(t *testing.T, root string) *Caller {
+	t.Helper()
+	pol, err := loadPolicy(root)
+	if err != nil || len(pol.Bindings) == 0 {
+		t.Fatal(pol, err)
+	}
+	return asAdmin(pol.Bindings[0].Principal)
+}
+
+// What goes online by itself takes nothing away either, and what was before
+// visitors comes back with its questions.
+func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
+	r, dir, s := earlyShop(t)
+	root := filepath.Join(dir, ".quilzo")
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %.300s", code, said)
+	}
+	first := s.GetRef(site.RefDraft)
+	r.end(t)
+
+	waits := cloudput.Waits
+	cloudput.Waits.Fresh, cloudput.Waits.Look, cloudput.Waits.Pause = 0, 2*time.Second, time.Millisecond
+	t.Cleanup(func() { cloudput.Waits = waits })
+	keysIn(t, filepath.Join(t.TempDir(), "k"))
+	quickly(t)
+	o, err := newPagesOnline(root, filepath.Join(dir, "templates"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sky := pretend.New(t)
+	sky.Key = strings.Repeat("k", 40)
+	o.keep.HTTP = &http.Client{Transport: sky}
+	through(t, sky)
+	by := admin.Actor{Name: "me", Role: "admin"}
+	if err := o.token(t.Context(), sky.Key, by); err != nil {
+		t.Fatal(err)
+	}
+	goes(t, o, "my-shop", by)
+	if run := over(t, o); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+
+	// Another line, kept and cut off before it got there.
+	pages, err := site.PagesAt(s, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["index"].(map[string]any)["description"] = "Bread every morning."
+	if _, err := site.SaveDraft(s, pages, "a change", "me"); err != nil {
+		t.Fatal(err)
+	}
+	second := s.GetRef(site.RefDraft)
+	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: filepath.Join(dir, "templates")}); err != nil {
+		t.Fatal(err)
+	}
+	o.goOnAfter(by)
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
+		t.Errorf("by itself: %+v", run)
+	}
+	if got := s.GetRef(site.RefDraft); got != second || !strings.Contains(saysAll(t, s, got), menuHours) {
+		t.Error("going online by itself took something out of their own pages")
+	}
+
+	// Back to the first one: it is the pages with their questions that are
+	// worked on, and not what visitors saw of them.
+	again := insideStudio(t, dir)
+	list := again.toGoBackTo()
+	if len(list) != 1 {
+		t.Fatalf("there are %d to go back to", len(list))
+	}
+	form := list[0]
+	if code, _, page := again.press("/rollback", form); code != http.StatusOK {
+		t.Fatalf("back: %d %.300s", code, wordsIn(page))
+	}
+	got := saysAll(t, s, site.RefDraft)
+	if strings.Contains(got, "Bread every morning.") || got != saysAll(t, s, first) {
+		t.Errorf("gone back, their pages are %.500s", got)
+	}
+	if theirs := saysAll(t, s, site.RefLive); strings.Contains(theirs, "[[") {
+		t.Errorf("gone back, visitors get %.500s", theirs)
+	}
+}
+
+// What somebody changed is there to look at on this computer at once, with
+// nothing kept and nothing online.
+func TestAChangeIsSeenOnThisComputerAtOnce(t *testing.T) {
+	r, _, s := earlyShop(t)
+	visitor := newTab(t, r.ready.Site)
+	code, _, menu := visitor.get("/menu")
+	if code != http.StatusOK || !strings.Contains(menu, "Plum cake") || strings.Contains(menu, "[[") || s.GetRef(site.RefLive) != "" {
+		t.Errorf("before anything was put online: %d %.400s", code, wordsIn(menu))
+	}
+	(&sellingDesk{oneDeskRun: r}).sets("Plum cake", "price", "£5")
+	r.press("/found/do", url.Values{"phone": {"+44 113 496 0000"}})
+	if _, _, menu = visitor.get("/menu"); !strings.Contains(menu, ">£5.00<") && !strings.Contains(menu, ">£5<") {
+		t.Errorf("a price was changed, and it says %.400s", wordsIn(menu))
+	}
+	if _, _, page := visitor.get("/contact"); !strings.Contains(page, "+44 113 496 0000") {
+		t.Errorf("a telephone number was written, and it says %.400s", wordsIn(page))
+	}
+}

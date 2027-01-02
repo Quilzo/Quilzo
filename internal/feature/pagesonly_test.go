@@ -6,11 +6,11 @@ package feature
 import (
 	"encoding/json"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/section"
 )
 
@@ -41,12 +41,20 @@ func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
 			for _, bl := range section.Unfilled(pg.Body) {
 				asked[bl.What]++
 			}
-			if pg.Name == "contact" && (!strings.Contains(string(b), `"tel:[[`+askPhone+`]]"`) || !strings.Contains(string(b), `"mailto:[[`+askEmail+`]]"`)) {
-				t.Errorf("%s: the contact page has nothing to press: %s", k.Name, b)
+			if pg.Name == "contact" && !reachable(pg.Body) {
+				t.Errorf("%s: the contact page shows no way to get in touch: %s", k.Name, b)
+			}
+			if pg.Name == "privacy" && !strings.Contains(string(b), `"show":"owner"`) {
+				t.Errorf("%s: the privacy page does not say who runs it: %s", k.Name, b)
 			}
 		}
-		if asked[askEmail] < 2 {
-			t.Errorf("%s: the privacy page and the contact page ask for another address each: %v", k.Name, asked)
+		// These stand on the card, and no page asks for them a second time.
+		for what := range asked {
+			for _, fact := range []string{"phone", "email", "address", "hours", "runs this site"} {
+				if strings.Contains(what, fact) {
+					t.Errorf("%s: a page asks for %q, which is on the card", k.Name, what)
+				}
+			}
 		}
 	}
 }
@@ -55,7 +63,6 @@ func TestASiteOfPagesPromisesNoAnswer(t *testing.T) {
 // heading over nothing, no blank, and no promise of a way to get in touch where
 // nobody gave one.
 func TestWhatIsLeftEmptyOfABeginningLeavesNoHalf(t *testing.T) {
-	asks := []string{askPhone, askEmail, askAddress}
 	for _, k := range SiteKinds() {
 		if k.Name == "app" {
 			continue
@@ -77,53 +84,55 @@ func TestWhatIsLeftEmptyOfABeginningLeavesNoHalf(t *testing.T) {
 			tries["only "+one] = func(w string) bool { return w == one }
 			tries["all but "+one] = func(w string) bool { return w != one }
 		}
-		tries["all but how to get in touch"] = func(w string) bool { return !slices.Contains(asks, w) }
 		for name, wrote := range tries {
-			gone, values := map[string]bool{}, map[string]string{}
-			for w := range whats {
-				values[w] = ""
-				if gone[w] = !wrote(w); wrote(w) {
-					values[w] = "Something"
-				}
-			}
-			pages := map[string]any{}
-			for _, pg := range p.Pages {
-				pages[pg.Name] = pg.Body
-			}
-			reached := slices.ContainsFunc(asks, wrote)
-			for at, body := range Unreached(pages, gone) {
-				body, _ = section.LeaveOut(body, gone, stock, false)
-				body, _ = section.Fill(body, values)
-				page := body.(map[string]any)
-				b, _ := json.Marshal(page)
-				where := k.Name + ", " + name + ": /" + at
-				if strings.Contains(string(b), "[[") {
-					t.Errorf("%s has a blank left: %s", where, b)
-				}
-				if !reached {
-					for _, promise := range saidOfForms {
-						if strings.Contains(string(b), `"`+promise+`"`) {
-							t.Errorf("%s says %q, and nobody can be reached", where, promise)
-						}
+			for _, card := range []business.Details{{}, {Reach: business.Visit, Phone: "+44 113 496 0000"}} {
+				gone, values := map[string]bool{}, map[string]string{}
+				for w := range whats {
+					values[w] = ""
+					if gone[w] = !wrote(w); wrote(w) {
+						values[w] = "Something"
 					}
 				}
-				hero, _ := page["hero"].(map[string]any)
-				parts, _ := page["sections"].([]any)
-				for _, s := range parts {
-					for kind, v := range s.(map[string]any) {
-						part, _ := v.(map[string]any)
-						for _, list := range []string{"items", "rows", "paragraphs"} {
-							if l, has := part[list].([]any); has && (len(l) == 0 || len(l) == 1 && l[0] == "") {
-								t.Errorf("%s has a heading over nothing: %s %v", where, kind, part)
+				pages := map[string]any{}
+				for _, pg := range p.Pages {
+					pages[pg.Name] = pg.Body
+				}
+				reached := card.Says(business.OnlyReach)
+				for at, body := range Unreached(pages, gone, reached) {
+					body, _ = section.LeaveOut(body, gone, stock, card.Says)
+					body, _ = section.Fill(body, values)
+					page := body.(map[string]any)
+					b, _ := json.Marshal(page)
+					where := k.Name + ", " + name + ": /" + at
+					if strings.Contains(string(b), "[[") {
+						t.Errorf("%s has a blank left: %s", where, b)
+					}
+					if !reached {
+						for _, promise := range saidOfForms {
+							if strings.Contains(string(b), `"`+promise+`"`) {
+								t.Errorf("%s says %q, and nobody can be reached", where, promise)
 							}
 						}
-						if kind != "business" {
-							hero = nil // something is there to read
+					}
+					hero, _ := page["hero"].(map[string]any)
+					parts, _ := page["sections"].([]any)
+					for _, s := range parts {
+						for kind, v := range s.(map[string]any) {
+							part, _ := v.(map[string]any)
+							for _, list := range []string{"items", "rows", "paragraphs"} {
+								if l, has := part[list].([]any); has && (len(l) == 0 || len(l) == 1 && l[0] == "") {
+									t.Errorf("%s has a heading over nothing: %s %v", where, kind, part)
+								}
+							}
+							show, _ := part["show"].(string)
+							if kind != "business" || card.Says(show) {
+								hero = nil // something is there to read
+							}
 						}
 					}
-				}
-				if lead, _ := hero["lead"].(string); hero != nil && lead == "" {
-					t.Errorf("%s says nothing at all: %s", where, b)
+					if lead, _ := hero["lead"].(string); hero != nil && lead == "" {
+						t.Errorf("%s says nothing at all: %s", where, b)
+					}
 				}
 			}
 		}

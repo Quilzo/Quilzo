@@ -124,6 +124,7 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 	table := func(rows ...any) map[string]any {
 		return map[string]any{"id": "t1", "table": map[string]any{"title": "Food", "caption": "Dishes", "columns": []any{"Dish", "Price"}, "rows": rows}}
 	}
+	known := func(string) bool { return true }
 	for name, c := range map[string]struct{ in, out map[string]any }{
 		"the sentence, and not the rest of the paragraph": {page(prose("The site is run by [[your name]]. Write to us.")),
 			page(prose("Write to us."))},
@@ -148,7 +149,7 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before, _ := json.Marshal(c.in)
-			got, left := LeaveOut(c.in, gone, stock, true)
+			got, left := LeaveOut(c.in, gone, stock, known)
 			if !left {
 				t.Fatal("nothing went")
 			}
@@ -169,12 +170,19 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			}
 		})
 	}
+	// One that shows the hours is nothing where only the address is known, and
+	// that is so without a blank anywhere.
+	hours := page(map[string]any{"id": "b", "business": map[string]any{"title": "Ours", "show": "hours"}})
+	hours["hero"].(map[string]any)["lead"] = "Here are ours."
+	if got, _ := LeaveOut(hours, gone, map[string]bool{"Ours": true, "Here are ours.": true}, func(show string) bool { return show == "reach" }); got.(map[string]any)["hero"].(map[string]any)["lead"] != Soon {
+		t.Errorf("a page with nothing but hours nobody gave says %v", got)
+	}
 	// A page that has lost all of its parts says so in the place of the words
 	// that led to them, and what somebody wrote there themselves stays.
 	for lead, want := range map[string]string{"": Soon, "[[a lead]]": Soon, "Here are ours.": Soon, "Open since 1960.": "Open since 1960."} {
 		in := page(prose("Made by [[your name]]."))
 		in["hero"].(map[string]any)["lead"] = lead
-		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Here are ours.": true}, true)
+		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Here are ours.": true}, known)
 		if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != want {
 			t.Errorf("under %q it says %q", lead, is)
 		}
@@ -184,7 +192,7 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 	for details, want := range map[bool]string{true: "Reach us.", false: Soon} {
 		in := page(prose("Made by [[your name]]."), map[string]any{"id": "b", "business": map[string]any{"title": "Find us"}})
 		in["hero"].(map[string]any)["lead"] = "Reach us."
-		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Reach us.": true, "Find us": true}, details)
+		got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Reach us.": true, "Find us": true}, func(string) bool { return details })
 		if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != want {
 			t.Errorf("with details %v it says %q", details, is)
 		}
@@ -193,15 +201,21 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 	// be filled in and sent.
 	in := page(prose("Made by [[your name]]."))
 	in["hero"].(map[string]any)["lead"], in["form"] = "Write to us.", "contact"
-	got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Write to us.": true}, false)
+	got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Write to us.": true}, nil)
 	if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != "Write to us." {
 		t.Errorf("over a form it says %q", is)
+	}
+	// A page with nothing left but a part that is drawn from elsewhere, where
+	// nothing may be written, says that it is coming.
+	find := map[string]any{"id": "b", "business": map[string]any{"title": "Ours"}}
+	if got, _ := LeaveOut(page(prose("Made by [[your name]]."), find), gone, stock, nil); got.(map[string]any)["hero"].(map[string]any)["lead"] != Soon {
+		t.Errorf("a page with nothing to read says nothing: %v", got)
 	}
 	// A blank somebody did write for is not touched, nor one that is still to
 	// be asked about, and a page with none of these is the same page.
 	kept := page(prose("At [[your address]]."))
 	kept["hero"].(map[string]any)["lead"] = "Fresh."
-	if got, left := LeaveOut(kept, gone, stock, true); left || len(Unfilled(got)) != 1 {
+	if got, left := LeaveOut(kept, gone, stock, known); left || len(Unfilled(got)) != 1 {
 		t.Errorf("%v %v", got, left)
 	}
 }
@@ -223,7 +237,7 @@ func TestABlankIsLeftOutWithItsOwnSentence(t *testing.T) {
 		for _, b := range Unfilled(map[string]any{"a": in}) {
 			gone[b.What] = true
 		}
-		out, left := LeaveOut(map[string]any{"body": in}, gone, nil, false)
+		out, left := LeaveOut(map[string]any{"body": in}, gone, nil, nil)
 		if got := out.(map[string]any)["body"]; !left || got != want {
 			t.Errorf("%q is %q, not %q", in, got, want)
 		}

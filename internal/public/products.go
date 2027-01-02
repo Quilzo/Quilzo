@@ -98,6 +98,9 @@ func (st *Site) productList(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(out)
 }
 
+// seller is who sells here, and what they said of their goods.
+func (st *Site) seller() prodlist.Shop { return prodlist.Shop{Name: st.Name, Goods: st.Goods} }
+
 // WithPages gives each row of a listing the address of its own page where
 // its record does not say one: the page that draws that listing's records,
 // at the record's key. Rows are not changed but copied.

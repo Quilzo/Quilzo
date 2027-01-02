@@ -76,6 +76,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -398,6 +399,8 @@ type Server struct {
 	// Found reaches what the business says of itself and what stands between
 	// the site and its customers. Nil, and the screen says so.
 	Found *FoundHooks
+	// Shop is what one person's web app sells from (deskgoods.go).
+	Shop *ShopHooks
 	// Mail is which server mail goes out by. Nil shows the screen saying so.
 	Mail *MailHooks
 	// Tell is who is told by mail that somebody booked, wrote or said how it
@@ -659,6 +662,10 @@ type Server struct {
 	// violation is a script the admin does not run: an extension reading
 	// it, or something injected.
 	Reports http.Handler
+
+	// ForVisitors is the version visitors get of a version of the draft, for
+	// one person: without what is still to be written in (forvisitors.go).
+	ForVisitors func(draft string) (string, error)
 
 	// SiteAddress is where visitors find the site, "" when nobody has said.
 	SiteAddress func() string
@@ -2319,6 +2326,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/brand.css", s.handleBrandCSS)
 	mux.HandleFunc("/admin.js", s.handleJS)
 	mux.HandleFunc("/change.js", s.handleJS)
+	mux.HandleFunc("/card.js", s.handleJS)
 	mux.HandleFunc("/fonts/quilzo-ui.woff2", s.handleFont)
 	mux.HandleFunc("/fonts/", s.handleSiteFont)
 	if s.Reports != nil {
@@ -3100,7 +3108,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	draft := s.Store.GetRef(site.RefDraft)
+	draft := s.theirs(s.Store.GetRef(site.RefDraft))
 	live := s.Store.GetRef(site.RefLive)
 	pages, ok := s.readableDraft(w, r, p)
 	if !ok {
@@ -3329,6 +3337,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.can(w, r, p, auth.ActView, "/"+name) {
+		return
+	}
+	if to := s.changedThere(p, name, r.URL.Query()); to != "" && r.Method == http.MethodGet {
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 
@@ -4337,14 +4349,18 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.goesOn(w, r) {
+		return
+	}
 	s.showReview(w, r, p, 0, r.URL.Query().Get("e"))
 }
 
 // showReview draws Review, with what stopped a publish when something did.
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
-	draft := s.Store.GetRef(site.RefDraft)
+	shown := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
-	s.accountFor(p, draft)
+	s.accountFor(p, shown)
+	draft := s.theirs(shown)
 	changes, hidden := s.changesTo(p, draft)
 
 	reports, a11yErr := s.checkAll(draft)
@@ -4452,6 +4468,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"Blanks":     blanks,
 	}
 	if s.Desk != nil && draft != "" {
+		s.deskReview(r, shown, draft, blanks, data)
 		pages := site.PagesOf(s.Store, draft)
 		data["Nowhere"], data["Samples"], data["Stop"] = leadNowhere(pages), samplesOn(pages), s.stopsFor(draft, stale, broken)
 	}
@@ -4538,7 +4555,7 @@ func (s *Server) changesTo(p principal, commit string) ([]reviewChange, int) {
 	if commit == "" {
 		return nil, 0
 	}
-	changes, _ := site.Diff(s.Store, s.Store.GetRef(site.RefLive), commit)
+	changes, _ := site.Diff(s.Store, s.Store.GetRef(site.RefLive), s.theirs(commit))
 	shown := make([]reviewChange, 0, len(changes))
 	hidden := 0
 	for _, c := range changes {
@@ -4749,32 +4766,35 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// The draft as it is now goes live, and one person's screen says which it
 	// showed them: their press is a yes to that one.
 	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
-		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
-			// They pressed twice, or went back and pressed once more, and it
-			// is published.
-			s.saidPublished(w, r, p, true)
-			return
-		}
 		if at == "" {
 			http.Redirect(w, r, "/review", http.StatusSeeOther)
 			return
 		}
-		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+		if s.nothingNew() && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is there.
+			s.saidPublished(w, r, p, true)
+			return
+		}
+		s.showReview(w, r, p, http.StatusConflict, errOtherSince.Error())
 		return
 	}
 	values := writtenIn(r)
 	if s.Desk != nil {
+		// What they left empty stays a question on their pages, and visitors
+		// get the page without it.
 		values = deskFills(r)
+		maps.DeleteFunc(values, func(_, v string) bool { return v == "" })
+		if err := s.cardFromReview(p, values); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, sentenceCase(err.Error())+".")
+			return
+		}
 	}
 	if len(values) > 0 {
 		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
 			return
 		}
-		fill := s.Features.Fill
-		if s.Desk != nil && s.Features.FillOrLeave != nil {
-			fill = s.Features.FillOrLeave
-		}
-		if _, _, err := fill(values, p.actor()); err != nil {
+		if _, _, err := s.Features.Fill(values, p.actor()); err != nil {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
@@ -4797,6 +4817,12 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
+		made, err := s.forVisitors(draft)
+		if err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, plainOr(err, "Your pages could not be made ready for visitors, so nothing went out. What you made is still here."))
+			return
+		}
+		draft = made
 	}
 	// The design as the checks find it, so the publish records that one.
 	checked := s.designDigest()
@@ -4807,10 +4833,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.Desk != nil && refusal.page == "review.html" {
-			refusal.data["Error"] = errReadFirst
+			refusal.data["Error"] = sayReadFirst
 		}
 		if s.Desk != nil && refusal.page != "review.html" {
-			s.showReview(w, r, p, http.StatusUnprocessableEntity, errMendFirst)
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, sayMendFirst)
 			return
 		}
 		s.showRefusal(w, r, refusal, nil)
@@ -5772,8 +5798,15 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// that does not exist. Menu targets are checked against the draft too, so
 	// an entry pointing at a page that is written and not yet published shows
 	// here and not to readers — which is what a preview is for.
-	ctx, cerr := s.sources(s.Store.GetRef(site.RefDraft), pages).
-		For(name, body, firstOf(r.URL.Query()))
+	asked := r.URL.Query()
+	from := s.sources(s.Store.GetRef(site.RefDraft), pages)
+	// Whoever makes the page sees where the card's facts come, before they
+	// stand on it.
+	from.BusinessWaits = s.Desk != nil && (asked.Get("touch") == "1" || asked.Get("waits") == "1")
+	if from.BusinessWaits {
+		from.Examples = s.goodsExamples()
+	}
+	ctx, cerr := from.For(name, body, firstOf(asked))
 	if cerr != nil {
 		http.Error(w, cerr.Error(), http.StatusUnprocessableEntity)
 		return

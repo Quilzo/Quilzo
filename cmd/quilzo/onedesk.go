@@ -169,7 +169,7 @@ func oneDesk(root string, args []string, pipe *deskPipe) error {
 		}
 	}
 	desk.Tell(why)
-	side := newLazySite(siteLn, deskSiteRun(root, *templates))
+	side := newLazySite(siteLn, deskSiteRun(root, *templates), (&hereKeeper{root: root, templates: *templates}).refresh)
 	defer side.stop()
 
 	stop := make(chan struct{})

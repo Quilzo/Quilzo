@@ -777,6 +777,13 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		if draft == "" {
 			return nil, &mcp.Refusal{Reason: "there is nothing to publish: no page has been drafted yet"}
 		}
+		// One person's pages keep their open questions, and what visitors get
+		// of them is what is checked and made live.
+		theirs, err := visitorsOf(root, s, draft)
+		if err != nil {
+			return nil, err
+		}
+		draft = theirs
 		if err := mayPublishChanges(root, s, caller, draft); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

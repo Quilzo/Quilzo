@@ -61,7 +61,7 @@ const needsAnswers = "app"
 
 // kindsInOrder is what is offered first: what most people have, and last what
 // needs a word of explanation.
-var kindsInOrder = []string{"business", "restaurant", "portfolio", "community", "event", "product"}
+var kindsInOrder = []string{"shop", "business", "restaurant", "portfolio", "community", "event", "product"}
 
 // deskKinds are the ready beginnings that work as they are once online.
 func deskKinds() []feature.SiteKind {
@@ -158,6 +158,12 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	made = !s.nothingMade()
 	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
+		if kind.Sells() {
+			// What a shop needs first is what it sells, and that is written on
+			// its card.
+			http.Redirect(w, r, cardAt+"?new=1", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Press the picture and write in what only you know."), http.StatusSeeOther)
 	}
 	if made && s.Desk.made == [2]string{asked, s.Store.GetRef(site.RefDraft)} {
@@ -735,15 +741,6 @@ func asWritten(v string) string {
 	}
 	return strings.TrimSpace(plaintext.Clean(v))
 }
-
-// errMovedSince is a draft that is not the one the screen showed.
-var errMovedSince = errors.New("something changed while this page was open, so it was not published. This is how it is now: look, and publish again")
-
-// errReadFirst is a publish that was pressed past something that was found.
-const errReadFirst = "It is not published yet. Read what was found below. Mend it, or tick the box at the end and publish it all the same."
-
-// errMendFirst is one that was pressed past something nobody can press past.
-const errMendFirst = "It is not published yet. Mend what is said below first."
 
 // deskApproves writes down the one person's yes to a draft a model wrote some
 // of, as the approval publishing asks for. It does nothing for a draft that

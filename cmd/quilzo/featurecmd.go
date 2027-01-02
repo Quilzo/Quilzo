@@ -351,6 +351,11 @@ func featureStateWith(root string, takeSite bool) (feature.State, map[string]*fe
 		if name := strings.TrimSpace(cfg.Raw("site.blog")); name != "" {
 			put(feature.BlogRef.Kind, feature.BlogRef.Name, name)
 		}
+		// One person's own shop is the one they make now. In a team, what
+		// somebody chose is not taken from them by an install.
+		if name := strings.TrimSpace(cfg.Raw(catalogueKey)); name != "" && (st.Owner[feature.ShopRef] != "" || !isOnePersons(root)) {
+			put(feature.ShopRef.Kind, feature.ShopRef.Name, name)
+		}
 	}
 	// A role lives in the package that declared it, so what it is now is
 	// read from the version installed.
@@ -583,6 +588,12 @@ func requestFeature(root string, p *feature.Package, body []byte, caller *Caller
 	var out featureOutcome
 	if err := featureNeeds(root, caller, p); err != nil {
 		return out, err
+	}
+	if rows == nil {
+		var err error
+		if rows, err = p.InTheShop(homeMoney(root)); err != nil {
+			return out, err
+		}
 	}
 	if rows != nil {
 		if err := p.CheckRows(rows.Collection, rows.Records); err != nil {
@@ -1447,6 +1458,18 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 			return nil, err
 		}
 	}
+	// What the site sells. Taken away, it sells nothing: the records stay, and
+	// their pages and the lists go with the listing.
+	switch a := act[feature.ShopRef]; {
+	case p.Shop != "" && (a == feature.Add || a == feature.Change):
+		if err := setSiteShop(root, p.Shop, "feature "+p.Name, caller); err != nil {
+			return nil, err
+		}
+	case len(removing(feature.ShopRef.Kind)) > 0:
+		if err := setSiteShop(root, "", "removed with feature "+p.Name, caller); err != nil {
+			return nil, err
+		}
+	}
 	// The site itself, last: the pages its menus point at are in the draft
 	// by now, and a site that goes is put back as it was.
 	switch a := act[feature.SiteRef]; {
@@ -2127,13 +2150,6 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 				return 0, nil, err
 			}
 			return fillSite(root, values, caller)
-		},
-		FillOrLeave: func(values map[string]string, by admin.Actor) (int, []string, error) {
-			caller := signedIn(by)
-			if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
-				return 0, nil, err
-			}
-			return fillSiteWith(root, values, true, caller)
 		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
 		Around:    func() feature.Around { return jobsAround(root) },

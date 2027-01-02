@@ -14,17 +14,46 @@
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="key-remove"><button type="submit" class="btn-danger">Remove the key{{if .Status.Provider}} and turn payments off{{end}}</button></form>
 </details>{{else if and .Status.KeyOutside (not alone)}}<p class="hint">The key is given where Quilzo is started, in <code>QUILZO_SECRET_STRIPE</code>, and is changed there.</p>{{end}}{{end}}
 {{define "payleftout"}}{{with .LeftOut}}<details open><summary>{{len .}} {{if eq (len .) 1}}thing is{{else}}things are{{end}} on the list and not for sale<span class="chev">{{icon "expand_more"}}</span></summary>
-  <ul>{{range $i, $l := .}}{{if lt $i 50}}<li><a href="/records?c={{$l.Collection}}&amp;edit={{$l.Record}}#write">{{$l.Name}}</a>: {{$l.Why}}.</li>{{end}}{{end}}</ul>{{if gt (len .) 50}}<p class="hint">The first 50 are shown.</p>{{end}}
-  <p class="hint">Press one to put it right, then publish.</p></details>{{end}}{{end}}
+  <ul>{{range $i, $l := .}}{{if lt $i 50}}<li><a href="{{if alone}}/found?more={{$l.Record}}#thing-{{$l.Record}}{{else}}/records?c={{$l.Collection}}&amp;edit={{$l.Record}}#write{{end}}">{{$l.Name}}</a>: {{$l.Why}}.</li>{{end}}{{end}}</ul>{{if gt (len .) 50}}<p class="hint">The first 50 are shown.</p>{{end}}
+  <p class="hint">Press one to put it right{{if alone}}.{{else}}, then publish.{{end}}</p></details>{{end}}{{end}}
 {{define "payshelves"}}{{with .Shelves}}<h3>What do you sell?</h3>
-  {{range .}}{{if .Live}}<form method="post" action="/pay/act"><input type="hidden" name="do" value="sell"><input type="hidden" name="listing" value="{{.Name}}">
-    <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> <span class="hint">{{.Live}} {{if eq .Live 1}}thing{{else}}things{{end}} with a price.</span></p></form>
+  {{range .}}{{if or .Live alone}}<form method="post" action="/pay/act"><input type="hidden" name="do" value="sell"><input type="hidden" name="listing" value="{{.Name}}">
+    <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> {{$n := or .Live .Drafts}}<span class="hint">{{$n}} {{if eq $n 1}}thing{{else}}things{{end}} with a price.</span></p></form>
   {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and is not published yet. <a href="/review">Publish it</a>, then come back here.</p>{{end}}{{end}}
   <p class="hint">What is on the list is public, with its prices, for shoppers and for search engines.</p>
-{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. {{if alone}}Put prices in your <a href="/records">Lists</a>{{else}}<a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>{{end}}{{if not alone}}, or give a service a deposit under <a href="/bookings">Bookings</a>{{end}}.</p>{{end}}{{end}}{{end}}
+{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. <a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}
+{{/* payturnon is the last step before money is taken. */}}
+{{define "payturnon"}}<form method="post" action="/pay/act" class="param-form">
+  <input type="hidden" name="do" value="enable">
+  <label for="pay-ship">Countries to deliver to</label><input id="pay-ship" name="ship_to" value="{{$.Typed.ship_to}}" maxlength="600" placeholder="United Kingdom, Ireland" aria-describedby="pay-ship-hint">
+  <span class="hint" id="pay-ship-hint">With a comma between them. Left empty, the checkout asks for no address: for downloads, services and collection.</span>
+  <label for="pay-done">What the checkout says once somebody has paid</label><textarea id="pay-done" name="done" rows="2" maxlength="500" placeholder="Thank you. We bake to order and post within two days.">{{$.Typed.done}}</textarea>
+  <div class="auto-controls"><button type="submit">{{if or alone $.Alone}}Turn payments on{{else}}Ask to turn payments on{{end}}</button></div>
+</form>{{end}}
+{{/* payalone is where one person stands before people can pay with a card, and
+     the one thing to do next. */}}
+{{define "payalone"}}{{with .Status}}<section aria-labelledby="pay-off" class="card">
+{{$n := 0}}{{with .Shelf}}{{$n = .Drafts}}{{end}}
+{{if .Shelves}}{{template "payshelves" .}}
+{{else if .Offers}}
+  {{if .Key}}<h2 id="pay-off">Turn payments on</h2>
+  <p>{{.Offers}} {{if eq .Offers 1}}thing is{{else}}things are{{end}} online with a price. Each gets a Buy button, and people pay with a card.{{if .LiveKey}} Your Stripe key takes real money.{{else}} Your Stripe key is one for trying: no real money is taken.{{end}}</p>
+  {{template "payturnon" $}}{{template "paykeychange" $}}
+  {{else}}<h2 id="pay-off">Let people pay with a card</h2>
+  <p>{{.Offers}} {{if eq .Offers 1}}thing is{{else}}things are{{end}} online with a price. Now people ask you about {{if eq .Offers 1}}it{{else}}them{{end}}. With an account at Stripe they can pay at once, and the money goes to you.</p>
+  {{if .KeyProblem}}<p class="notice bad">{{.KeyProblem}}</p>{{end}}
+  {{if $.CanKey}}{{template "paykey" $}}{{end}}{{end}}
+{{else if $n}}<h2 id="pay-off">Put your web app online first</h2>
+  <p>{{$n}} {{if eq $n 1}}thing has a price, and is{{else}}things have a price, and none of them is{{end}} online yet. Once {{if eq $n 1}}it is{{else}}they are{{end}}, come back here, and people can pay with a card.</p>
+  <p class="actions"><a class="btn" href="/review">Put it online</a></p>{{if .Key}}{{template "paykeychange" $}}{{end}}
+{{else}}<h2 id="pay-off">First, what you sell</h2>
+  <p>Nothing you sell has a price yet. Write it on your card, with its price. Then come back here, and people can pay with a card.</p>
+  <p class="actions"><a class="btn" href="/found#h-goods">Write what you sell</a></p>{{if .Key}}{{template "paykeychange" $}}{{end}}
+{{end}}{{if or .Offers .Shelves}}{{template "payleftout" .}}{{end}}
+</section>{{end}}{{end}}
 {{template "head" .}}
 <h1>Payments</h1>
-{{if alone}}<p class="lead">Sell what you make. Quilzo makes a payment page at Stripe for each price you published, and shows a Buy button where that page charges exactly what yours says. It never sees a card, and it keeps no order.</p>
+{{if alone}}<p class="lead">People pay with a card on a page of Stripe, and exactly the price your page says. Quilzo never sees a card, and keeps no order.</p>
 {{else}}<p class="lead">Sell your products, and take deposits on bookings, through the payment provider's own checkout. Quilzo makes a payment link for each published price, shows a Buy button only where the link charges exactly what the page says, and never sees a card or keeps an order.</p>{{end}}
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -33,10 +62,11 @@
 {{if .Provider}}<section aria-labelledby="pay-on" class="card">
 <h2 id="pay-on">On, through Stripe {{if .LiveKey}}<span class="tag tag-bad">live: real money</span>{{else}}<span class="tag tag-ok">test mode</span>{{end}}</h2>
 <p>Turned on by {{range $i, $b := .By}}{{if $i}} and {{end}}{{$b}}{{end}} on {{.At.Format "2 January 2006"}}.{{if $.Ships}} The checkout asks for a delivery address in {{$.Ships}}.{{else}} The checkout asks for no delivery address.{{end}}</p>
-{{if .Catalogue}}{{if .Shelf}}<p class="notice bad">{{.Catalogue}}</p>{{end}}{{else}}
+{{if and alone (not .Offers) (not .Shelves)}}<p>Nothing that is online has a price, so nothing can be bought.</p>
+<p class="actions"><a class="btn" href="/found#h-goods">Write what you sell</a></p>{{else if .Catalogue}}{{if .Shelf}}<p class="notice bad">{{.Catalogue}}</p>{{end}}{{else}}
 <p><strong>{{.Offers}}</strong> {{if eq .Offers 1}}thing is{{else}}things are{{end}} for sale{{if not alone}}, products and deposits on bookings together{{end}}, and <strong>{{.Live}}</strong> payment {{if eq .Live 1}}link sells{{else}}links sell{{end}} them.{{if or .ToMake .ToRetire}} {{.ToMake}} to make and {{.ToRetire}} to retire: until then, a changed price shows no Buy button.{{end}}</p>{{end}}
-{{template "payshelves" .}}{{template "payleftout" .}}
-{{if .Problem}}<p class="notice bad">The last sync stopped: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.</p>{{end}}
+{{if or .Shelves (not alone)}}{{template "payshelves" .}}{{end}}{{template "payleftout" .}}
+{{if .Problem}}<p class="notice bad">{{if alone}}Stripe did not take all of it{{else}}The last sync stopped{{end}}: {{.Problem}}</p>{{else if not .Synced.IsZero}}<p class="hint">{{if alone}}The prices at Stripe were the same as yours on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are made the same after every change you put online.{{else}}The links last matched the live catalogue on {{.Synced.Format "2 Jan 2006 at 15:04"}}. They are brought up to date after every publish and rollback.{{end}}</p>{{end}}
 <p class="hint">Say on the site's privacy page that payments are taken by Stripe, which collects the buyer's card, name, email address and any delivery address under its own privacy notice.{{if .Writes}} With {{if alone}}letters{{else}}<a href="/letters">Letters</a>{{end}} on, Quilzo reads each buyer’s name and email address from there to thank them, and keeps neither.{{else}} Quilzo collects none of them.{{end}}</p>
 <div class="confirmactions">
   <form method="post" action="/pay/act"><input type="hidden" name="do" value="sync"><button type="submit" class="btn-tonal">Bring the links up to date</button></form>
@@ -50,6 +80,7 @@
 </details>
 </section>
 {{else if and .Waiting (not alone)}}<p class="notice" role="status">Turning payments on waits for a second administrator, in <a href="/approvals">Approvals</a>.</p>
+{{else if alone}}{{template "payalone" $}}
 {{else}}<section aria-labelledby="pay-off">
 <h2 id="pay-off">Payments are off</h2>
 <ol>
@@ -60,13 +91,7 @@
 {{template "payshelves" .}}{{template "payleftout" .}}
 {{if .KeyProblem}}<p class="notice bad">{{.KeyProblem}}</p>{{end}}
 {{if .Key}}{{template "paykeychange" $}}{{else if $.CanKey}}{{template "paykey" $}}{{end}}
-{{if and .Key (not .Catalogue)}}<form method="post" action="/pay/act" class="param-form">
-  <input type="hidden" name="do" value="enable">
-  <label for="pay-ship">Countries to deliver to</label><input id="pay-ship" name="ship_to" value="{{$.Typed.ship_to}}" maxlength="600" placeholder="United Kingdom, Ireland" aria-describedby="pay-ship-hint">
-  <span class="hint" id="pay-ship-hint">With a comma between them. Left empty, the checkout asks for no address: for downloads, services and collection.</span>
-  <label for="pay-done">What the checkout says once somebody has paid</label><textarea id="pay-done" name="done" rows="2" maxlength="500" placeholder="Thank you. We bake to order and post within two days.">{{$.Typed.done}}</textarea>
-  <div class="auto-controls"><button type="submit">{{if or alone $.Alone}}Turn payments on{{else}}Ask to turn payments on{{end}}</button></div>
-</form>{{end}}
+{{if and .Key (not .Catalogue)}}{{template "payturnon" $}}{{end}}
 </section>{{end}}
 {{end}}
 {{if .CanVoucher}}<section aria-labelledby="pay-codes" class="card">

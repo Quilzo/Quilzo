@@ -252,6 +252,12 @@ func (p *Package) MakeCard() Card {
 	if p.Blog != "" {
 		c.Shows = append(c.Shows, blogLine(p))
 	}
+	if p.Shop != "" {
+		c.Shows = append(c.Shows, shopLine(p))
+		if len(p.Things) > 0 {
+			c.Shows = append(c.Shows, sellsPlain(p)[1])
+		}
+	}
 	for _, r := range p.Records {
 		c.Shows = append(c.Shows, recordsLine(r))
 	}

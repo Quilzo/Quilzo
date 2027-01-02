@@ -14,7 +14,9 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/privacy"
@@ -118,6 +120,9 @@ type SiteKind struct {
 	// pages are its pages before the ones every site has, with the services
 	// the description names (asked.go).
 	pages func(name string, services []string) []sitePage
+	// sells is whether it has a shop in it, and byPiece whether one person's
+	// has what stands on its menu as things for sale (shop.go).
+	sells, byPiece bool
 	// data is what the people who sign in keep in it, for an app. An app has
 	// its own pages and the privacy page, and nothing a visitor to a website
 	// would look for: no contact page, no question box.
@@ -181,7 +186,7 @@ var siteKinds = []SiteKind{
 		Name: "business", Title: "A business",
 		Summary: "What you offer, how working with you goes, and how to get in touch.",
 		Colour:  "#1f5c4a", Style: "studio", Picture: "/art/arches.jpg",
-		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Flower shop"},
+		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Guest house"},
 		words: "service services consultant consulting consultancy agency plumber plumbing electrician electrics lawyer solicitor law " +
 			"legal accountant accounting bookkeeping bookkeeper tax taxes clinic doctor nurse dentist dental therapist therapy " +
 			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
@@ -190,30 +195,25 @@ var siteKinds = []SiteKind{
 			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator roofer roofing plasterer tiler joiner " +
 			"carpenter carpentry locksmith handyman removals storage courier delivery taxi driver drivingschool driving dogwalker " +
 			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
-			"childminding nanny florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
-			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist optician butcher fishmonger greengrocer grocer " +
-			"grocery supermarket tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
+			"childminding nanny optician tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
 			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
 			"airbnb landlord yoga pilates gym fitness danceschool translator translation interpreter computerhelp computerrepair " +
 			"itsupport guide trek trekking tours travelagency estateagent insurance printshop copyshop printing photocopy farm " +
-			"farmer honey windowcleaner windowcleaning chimneysweep welder blacksmith fortune astrologer priest undertaker security " +
-			"danceclass dancelesson ridinglesson lesson sharpening keycutting solarpanel furniture counselling counselor counsellor " +
+			"farmer windowcleaner windowcleaning chimneysweep welder blacksmith fortune astrologer priest undertaker security " +
+			"danceclass dancelesson ridinglesson lesson sharpening keycutting solarpanel counselling counselor counsellor " +
 			"psychologist mediation drycleaner drycleaning tyre watchmaker valeting carwash chauffeur airporttransfer minibus " +
 			"coachhire boathire marina horseriding ridingschool surfschool skischool diving climbing sauna wellness nursinghome " +
-			"carehome homecare firewood timber scrap recycling scaffolding glazier glazing blinds curtain carpet flooring fitter " +
+			"carehome homecare timber scrap recycling cardealer carsales pawnshop scaffolding glazier glazing blinds curtain carpet flooring fitter " +
 			"bathroom heating boiler drains pestcontrol treesurgeon fencing paving mason stonemason engraving signwriter upholstery " +
-			"saddler antiques auction pawnbroker cosmetics soap candle stationery newsagent hardware marketing advertising " +
-			"recruitment weddingplanner eventplanner partyplanner gardencentre plantnursery haulage freight movingcompany " +
-			"languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki hypnotherapy nutritionist " +
-			"dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting pashmina sari vegbox " +
+			"saddler antiques auction pawnbroker marketing advertising recruitment weddingplanner eventplanner partyplanner haulage " +
+			"freight movingcompany languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki " +
+			"hypnotherapy nutritionist dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting " +
 			"hairextensions barbers nailtechnician coworking photobooth bouncycastle midwives install nailbar travelagent factory " +
-			"brick decorating interiordecorator pony dresses " +
-			"teach teaches nursery funeraldirector tailoring scaffolder acupuncturist eyebrow eyebrows lashes eyelashes waxing " +
-			"manicure pedicure facials reflexology drainage driveways bricklayer towing scrapyard skiphire notary adviser " +
-			"advisor pianotuner beekeeper farrier shoemaker tuition academy personaltrainer psychotherapist optometrist " +
-			"guesthouse photocopying tarot palmreading clairvoyant homehelp makewebsites buildwebsites " +
-			"surgery hospital rickshaw typist pictureframing framer clockmaker ironmonger dealer merchant wholesaler importer " +
-			"exporter workshop",
+			"brick decorating interiordecorator pony dresses teach teaches nursery funeraldirector tailoring scaffolder " +
+			"acupuncturist eyebrow eyebrows lashes eyelashes waxing manicure pedicure facials reflexology drainage driveways " +
+			"bricklayer towing scrapyard skiphire notary adviser advisor pianotuner beekeeper farrier shoemaker tuition academy " +
+			"personaltrainer psychotherapist optometrist guesthouse photocopying tarot palmreading clairvoyant homehelp " +
+			"makewebsites buildwebsites surgery hospital rickshaw typist pictureframing framer clockmaker workshop",
 		hints: "kiosk fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
@@ -252,6 +252,20 @@ var siteKinds = []SiteKind{
 				}},
 			}
 		},
+	},
+	{
+		Name: "shop", Title: "A shop",
+		Summary: "What you sell, each with its picture, its price and a page of its own.",
+		Colour:  "#7c3aed", Style: "studio", Picture: "/art/blocks.jpg",
+		Names: []string{"Flower shop", "Clothes", "Gifts", "Second-hand", "Handmade things", "Farm shop"},
+		words: "florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
+			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist butcher fishmonger greengrocer " +
+			"grocer grocery supermarket cosmetics soap candle stationery newsagent hardware gardencentre " +
+			"plantnursery honey pashmina sari ironmonger dealer merchant wholesaler importer exporter vegbox " +
+			"dollsclothes firewood furniture carpet vegetable vegetables milk cheese " +
+			"shop store shops kiosk webshop onlineshop onlinestore eshop ecommerce goods products merchandise resale thrift",
+		hints: "sell selling sells sold sale buy price prices things customer stall market stand farm clothes dresses",
+		pages: shopPages, sells: true,
 	},
 	{
 		Name: "product", Title: "A product or app",
@@ -312,7 +326,7 @@ var siteKinds = []SiteKind{
 		},
 	},
 	{
-		Name: "restaurant", Title: "A café, restaurant or bar",
+		Name: "restaurant", Title: "A café, restaurant or bar", byPiece: true,
 		Summary: "The food, when you are open, where to find you and how to get in touch.",
 		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
 		Names: []string{"Bakery", "Café", "Pub", "Food van", "Pizzeria", "Takeaway"},
@@ -333,7 +347,7 @@ var siteKinds = []SiteKind{
 					"title": name,
 					"hero":  hero(mark("a sentence on the food and the place"), "See the menu", "/menu", "Find us", "/visit"),
 					"sections": []any{
-						sec("features", obj{"title": "On the menu", "columns": "3", "items": []any{
+						sec("features", obj{"title": onTheMenu, "columns": "3", "items": []any{
 							card("restaurant", mark("your best-known dish"), mark("what is in your best-known dish")),
 							card("local_cafe", mark("a second dish or drink"), mark("what is in the second dish or drink")),
 							card("star", mark("a third dish"), mark("what is in the third dish")),
@@ -391,7 +405,7 @@ var siteKinds = []SiteKind{
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
 			"interiordesigner fashiondesigner webdesigner portrait graffiti " +
 			"knitted lyrics playwright journalist violinist pianist guitarist drummer rapper linocut printmaker engraver " +
-			"goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
+			"dollsclothes goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
 		hints: "homework picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
 			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
 			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
@@ -732,7 +746,13 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	p.Menus = []menu.Menu{main}
 	p.Forms = append([]form.Form{contactForm()}, siteForms(kind.Name)...)
 	p.Chatbots = []assistant.Assistant{helpBot(b.Name, faqQuestions(p))}
+	if kind.sells {
+		Sells(p)
+	}
 	if b.PagesOnly {
+		if kind.byPiece {
+			soldByPiece(p)
+		}
 		pagesOnly(p, b.Writes)
 	}
 	finishSite(p, b)
@@ -876,6 +896,14 @@ func privacyPage(p *Package, b SiteBrief) obj {
 		"The site is run by " + mark("the name of the person or organisation that runs this site") +
 			". To ask about your data, " + ask + ".",
 	}
+	if b.PagesOnly {
+		// Who runs it and where to write to them stand on the card, and a part
+		// above this one says both from there.
+		paras = nil
+		if strings.HasPrefix(ask, "use") {
+			paras = []any{"To ask about your data, " + ask + "."}
+		}
+	}
 	for _, f := range p.Forms {
 		// The jobs that read it, and where they go on to, as they come with
 		// the site.
@@ -931,11 +959,11 @@ func privacyPage(p *Package, b SiteBrief) obj {
 	paras = append(paras,
 		"You can ask what we hold about you, and ask us to correct or delete it. You can also complain to "+
 			mark("your data protection authority, such as the ICO in the UK")+".")
-	return obj{
-		"title":    "Privacy",
-		"hero":     plainHero(about),
-		"sections": []any{sec("prose", obj{"title": "", "paragraphs": paras})},
+	parts := []any{sec("prose", obj{"title": "", "paragraphs": paras})}
+	if b.PagesOnly {
+		parts = append([]any{sec("business", obj{"title": "Who runs this site", "show": business.OnlyOwner})}, parts...)
 	}
+	return obj{"title": "Privacy", "hero": plainHero(about), "sections": parts}
 }
 
 // hostsOf is where an agent's tools are.
@@ -979,7 +1007,7 @@ func SitePrompt(kinds []section.Kind) string {
 	b.WriteString(`You write websites for Quilzo, a content platform. You are given a brief and a starting site, as one JSON package. Answer with the whole package rewritten for the brief, as one JSON object and nothing else.
 
 Rules:
-- Keep these keys and add no others but app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
+- Keep these keys and add no others but sells, app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
 - site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. Its look is decided already: leave style, colour, tokens and the rest as they are.
@@ -991,6 +1019,7 @@ Rules:
 - menus: main lists the pages a visitor needs, in order; foot is written for you. Every entry is {id, label, kind: "page", target: PAGE, order}.
 - chatbots: when the starting site has one, called help, keep it; you may reword its title, greeting and suggestions.
 - A starting site with app_data and no contact page is an app. Make what the brief describes: its app_data, and index as the app itself, showing it. Add no contact page, form, chatbot or page about it unless the brief asks.
+` + ShopPrompt + `  A starting site with a page that shows a listing called ` + goods.Listing + ` is a shop: keep that page, and write what the brief says is sold as sells.
 ` + AppDataPrompt + `  Give a site app_data when the brief is for something people use: sign in, add to, keep track of, share. Then the page that shows it is what the site is for: put it in the menu, and link to it from the home page.
 ` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
 - The opening line is 2 to 7 words that nobody else in the trade could use. One action, said as what happens ("Book a table"), the same at the end. Never: seamless, elevate, unlock, solutions, passionate, "Learn more", "Get started".
@@ -1018,7 +1047,18 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 		*Package
 		Made    *Made      `json:"made,omitempty"`
 		AppData []AppDraft `json:"app_data,omitempty"`
+		// What a shop is made of is made here as well (shop.go).
+		Types       []struct{} `json:"types,omitempty"`
+		Collections []struct{} `json:"collections,omitempty"`
+		Listings    []struct{} `json:"listings,omitempty"`
+		Shop        string     `json:"shop,omitempty"`
+		Pages       []Page     `json:"pages,omitempty"`
 	}{Package: start}
+	for _, pg := range start.Pages {
+		if _, each := pg.Body["detail"]; !each {
+			shown.Pages = append(shown.Pages, pg)
+		}
+	}
 	for i := range start.AppData {
 		shown.AppData = append(shown.AppData, asDrafted(&start.AppData[i]))
 	}
@@ -1098,6 +1138,10 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	// The package itself.
 	p.Format, p.Version = Format, "1.0.0"
 	p.Types, p.Collections, p.Listings, p.Agents, p.Webhooks, p.Roles = nil, nil, nil, nil, nil, nil
+	if p.Shop = ""; start.Shop != "" || len(p.Things) > 0 {
+		Sells(p)
+		p.showsAll()
+	}
 	from := section.Heard{Said: []string{b.Description, b.Name}, Site: map[string]any{}}
 	for _, pg := range start.Pages {
 		from.Site[pg.Name] = pg.Body
@@ -1481,5 +1525,9 @@ func (p *Package) LeaveOutUnsaid(h section.Heard) (notes []string) {
 			notes = append(notes, fmt.Sprintf("page %s: left out what it quoted people as saying, %d in all, because nobody gave the words. Add real ones when you have them", pg.Name, n))
 		}
 	}
-	return notes
+	said := append(slices.Clone(h.Said), h.Read...)
+	for _, body := range h.Site {
+		section.Texts(body, func(_, text string) { said = append(said, text) })
+	}
+	return append(notes, p.leaveOutUnsaidPrices(said)...)
 }

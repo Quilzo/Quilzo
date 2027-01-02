@@ -422,6 +422,8 @@ func currentProposal(root string, s *store.Store) (*collab.Proposal, *proposalFi
 // one recorded from the newest commit may say "human" of a model's work,
 // and with the person a machine wrote it for (collab.WrittenFor).
 func proposalFor(root string, s *store.Store, draft string) (*collab.Proposal, *proposalFile, error) {
+	// What visitors get of a version is approved with it (forvisitors.go).
+	draft = site.MadeFrom(s, draft)
 	f := &proposalFile{}
 	if err := loadJSON(proposalsPath(root), f); err != nil {
 		return nil, nil, err

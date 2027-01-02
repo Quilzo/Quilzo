@@ -48,7 +48,7 @@ func deskStored(upload, was, now media.File, here, stripped bool, sound string) 
 		msg += " Where and when it was taken is removed from it."
 	}
 	if now.Kind == media.Video && sound != "no" {
-		msg += " If somebody speaks in it, add the words below, under Captions, before a page with it is published: not everybody can hear."
+		msg += " If somebody speaks in it, add the words below, under Captions, before a page with it goes online: not everybody can hear."
 	}
 	return msg
 }
@@ -129,7 +129,7 @@ func (s *Server) deskMayDelete(w http.ResponseWriter, r *http.Request, p princip
 		return false
 	}
 	if on := s.shownIn(s.Store.GetRef(site.RefLive), ids); len(on) > 0 {
-		s.mediaRedirect(w, r, "", fmt.Sprintf("Your web app still shows “%s”. Publish what you changed first, and then delete it here.", f.Name))
+		s.mediaRedirect(w, r, "", fmt.Sprintf("Your web app still shows “%s”. Press Put it online first, and then delete it here.", f.Name))
 		return false
 	}
 	if r.FormValue("sure") != "" {

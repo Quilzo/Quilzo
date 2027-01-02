@@ -64,13 +64,13 @@ func (i *Index) Review(page, hash, by, note string, at int64) (r Record, stale b
 	switch {
 	case !ok:
 		return Record{}, false, ErrUnrecorded
-	case !r.SourceType.RequiresDisclosure() && r.ContentHash != hash:
+	case !r.SourceType.RequiresDisclosure() && !r.Of(hash):
 		return Record{}, false, ErrStale
 	case !r.SourceType.RequiresDisclosure():
 		return Record{}, false, ErrNotGenerated
-	case r.ContentHash != hash:
+	case !r.Of(hash):
 		stale = true
-		r.ContentHash, r.SourceType, r.At = hash, CompositeWithTrainedAlgorithmicMedia, at
+		r.ContentHash, r.Visitors, r.SourceType, r.At = hash, "", CompositeWithTrainedAlgorithmicMedia, at
 		r.Note = "a model wrote an earlier version, changed since; recorded as composite when " +
 			strings.TrimSpace(by) + " reviewed this one"
 	}
@@ -138,7 +138,7 @@ func Judge(idx *Index, pages map[string]string, disclosed func(page string) bool
 			continue
 		}
 		st.Have, st.Record = true, r
-		st.Stale = r.ContentHash != pages[name]
+		st.Stale = !r.Of(pages[name])
 		st.Generated = r.SourceType.RequiresDisclosure()
 		if !st.Generated {
 			out = append(out, st)
