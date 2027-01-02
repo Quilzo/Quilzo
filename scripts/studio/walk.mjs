@@ -153,7 +153,7 @@ const pictured = (most = 20000) => js(`new Promise((r)=>{const t0=performance.no
 const sees = async (what) => { const ms = await pictured(); if (typeof ms === "number") console.log(`${what} seen after ${ms} ms more`); else note(where, `${what} not seen, ${ms}`); };
 
 const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "Your own work",
-  community: "A charity, club or community group", event: "An event" }[kind] || kind;
+  community: "A club, charity or group", event: "An event" }[kind] || kind;
 try {
   await size(1180, 800); await look("light");
   // From the first screen to a published web app.

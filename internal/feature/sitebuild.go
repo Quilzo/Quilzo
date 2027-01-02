@@ -182,7 +182,7 @@ var siteKinds = []SiteKind{
 		Name: "business", Title: "A business",
 		Summary: "What you offer, how working with you goes, and how to get in touch.",
 		Colour:  "#1f5c4a", Style: "studio", Picture: "/art/arches.jpg",
-		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Flower shop", "Guest house"},
+		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Flower shop"},
 		words: "service services consultant consulting consultancy agency plumber plumbing electrician electrics lawyer solicitor law " +
 			"legal accountant accounting bookkeeping bookkeeper tax taxes clinic doctor nurse dentist dental therapist therapy " +
 			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
@@ -193,7 +193,7 @@ var siteKinds = []SiteKind{
 			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
 			"childminding nanny florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
 			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist optician butcher fishmonger greengrocer grocer " +
-			"grocery supermarket kiosk tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
+			"grocery supermarket tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
 			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
 			"airbnb landlord yoga pilates gym fitness danceschool translator translation interpreter computerhelp computerrepair " +
 			"itsupport guide trek trekking tours travelagency estateagent insurance printshop copyshop printing photocopy farm " +
@@ -212,9 +212,10 @@ var siteKinds = []SiteKind{
 			"teach teaches nursery funeraldirector tailoring scaffolder acupuncturist eyebrow eyebrows lashes eyelashes waxing " +
 			"manicure pedicure facials reflexology drainage driveways bricklayer towing scrapyard skiphire notary adviser " +
 			"advisor pianotuner beekeeper farrier shoemaker tuition academy personaltrainer psychotherapist optometrist " +
+			"guesthouse photocopying tarot palmreading clairvoyant homehelp makewebsites buildwebsites " +
 			"surgery hospital rickshaw typist pictureframing framer clockmaker ironmonger dealer merchant wholesaler importer " +
 			"exporter workshop",
-		hints: "fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
+		hints: "kiosk fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
 			"cheese clothes shoe phone computer tv help paint book appointment visit area local town band dj play wedding party " +
@@ -262,7 +263,7 @@ var siteKinds = []SiteKind{
 			"integration game computergame videogame boardgame cardgame puzzle invention invented invent inventor phoneapp " +
 			"mobileapp program programme robot prototype timer reminder calculator drone sensor patent chatbot quizapp gameapp " +
 			"mousetrap " +
-			"mod spreadsheet planner scanner simulator converter generator electronics jigsaw",
+			"mod spreadsheet smartwatch opensource planner scanner simulator converter generator electronics jigsaw",
 		hints: "app apps learn count sort phone computer machine new kind code works clock alarm lamp trap quiz kit engine remember " +
 			"built mobile",
 		pages: func(name string, _ []string) []sitePage {
@@ -325,8 +326,8 @@ var siteKinds = []SiteKind{
 			"pancakehouse cookery dumpling dumplings salad wrap roast pickles " +
 			"creperie cafeteria samosa tuckshop biryani tandoori ramen bagel muffin scone gingerbread toffee fudge candy " +
 			"sweetshop roti taco burrito falafel seafood tavern taverna trattoria gastropub distillery vineyard winery cider " +
-			"cakeshop cakemaker marmalade chutney thukpa breakfastplace",
-		hints: "lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
+			"cakeshop cakemaker chipshop friedchicken grilled marmalade chutney thukpa breakfastplace",
+		hints: "kiosk chicken rice lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
@@ -391,8 +392,8 @@ var siteKinds = []SiteKind{
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
 			"interiordesigner fashiondesigner webdesigner portrait graffiti " +
 			"knitted lyrics playwright journalist violinist pianist guitarist drummer rapper linocut printmaker engraver " +
-			"goldsmith silversmith glassblower basketry leatherwork scrapbook photoalbum portraits doodles",
-		hints: "picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
+			"goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
+		hints: "homework picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
 			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
 			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
 			"application oil interior",
@@ -427,7 +428,7 @@ var siteKinds = []SiteKind{
 		},
 	},
 	{
-		Name: "community", Title: "A charity, club or community group",
+		Name: "community", Title: "A club, charity or group",
 		Summary: "What you do, how to join in and how to help.",
 		Colour:  "#2f6b2f", Style: "studio", Picture: "/art/spheres.jpg",
 		Names: []string{"Choir", "Football club", "Church", "School class", "Village"},
@@ -438,11 +439,11 @@ var siteKinds = []SiteKind{
 			"citizens selfhelp firebrigade animalrescue rescue shelter foodbank refugees knittingcircle circle bookclub chessclub " +
 			"chess ngo campaign petition council library museum federation rotary ringers bellringers brownies cubs prayer bible " +
 			"sangha gurdwara shrine ashram mission ministry homeless amateur footballteam footballers ourschool villagehall " +
-			"schoolclub university students alumni friends committee supportgroup helpers carers residents orphanage orphans " +
+			"schoolclub university students alumni friendsof fc quiltingbee sewingbee committee supportgroup helpers carers residents orphanage orphans " +
 			"buddhist hindu muslim christian jewish sikh centre center " +
 			"ramblers rambling masjid mandir pagoda cadets guild legion veterans fanclub supporters samaj guthi sisterhood " +
 			"twinning",
-		hints: "save we our us together meet join member help mother father family people town street history old donate sport sports dog " +
+		hints: "saving save friends hedgehog we our us together meet join member help mother father family people town street history old donate sport sports dog " +
 			"animal school class classroom football rugby cricket netball hockey basketball tennis golf running cycling sailing " +
 			"rowing bowling judo karate theatre village homes woman women men bridge",
 		pages: func(name string, _ []string) []sitePage {
@@ -492,7 +493,8 @@ var siteKinds = []SiteKind{
 			"competition contest championship rally procession mela jatra puja tihar holi eid barmitzvah communion seminar webinar " +
 			"lecture summercamp egghunt treasurehunt sponsoredwalk sponsoredrun sportsday racenight farewell " +
 			"picnic bikeride bonfire fireworks gala sleepover bachelorette wake vigil expo ceilidh karaoke mehndi sangeet " +
-			"bratabandha pasni teej losar reception",
+			"bratabandha pasni teej losar reception married marrying bday gettogether leavingdo annualdinner " +
+			"christmasdinner dinnerdance dinnerparty",
 		hints: "100 ride turning turns run guest june july august market sunday saturday programme ticket date opening play theatre christmas easter dashain " +
 			"diwali show class quiz race day walk sponsored sale camp dinner dance performance reading talk warming hunt cup carol " +
 			"weekend open 18th 21st 30th 40th 50th 60th 70th 75th 80th 90th 100th",
