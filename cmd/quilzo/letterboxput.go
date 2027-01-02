@@ -130,6 +130,13 @@ func (o *pagesOnline) boxKeys(k *pagesKept) (*letterbox.Keys, error) {
 // keysAnew makes keys where those there were are lost. Their number is one no
 // key had: a page still open would lock with the old one under it.
 func keysAnew(k *pagesKept) (*letterbox.Keys, error) {
+	file, _, err := boxKeysAt(k.App)
+	if err == nil {
+		err = keysAside(file)
+	}
+	if err != nil {
+		return nil, err
+	}
 	keys, err := letterbox.NewKeys(k.App)
 	if err != nil {
 		return nil, err
