@@ -270,6 +270,7 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 			remaining[k] = v
 		}
 	}
+	again := s.toPutBack(names)
 	menusBack, err := s.outOfMenus(p, names, remaining)
 	if err != nil {
 		s.pagesBack(w, r, "", err.Error())
@@ -344,9 +345,9 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	if len(names) == 1 {
 		gone, them = "“"+called+"” is", "it"
 	}
-	s.pagesBack(w, r, s.says(fmt.Sprintf(
+	s.pagesGone(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
 		countOf(len(names), "page is", "pages are")),
-		gone+" taken away. Publish, and your web app is without "+them+"."+s.leadHere(names, remaining)), "")
+		gone+" taken away. Publish, and your web app is without "+them+"."+s.leadHere(names, remaining)), again)
 }

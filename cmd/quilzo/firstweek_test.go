@@ -213,7 +213,7 @@ func TestWordsWrittenOnAPageThatIsGoneAreKept(t *testing.T) {
 	}
 	form.Set("do", "undo")
 	_, at, page := r.press("/change", form)
-	if body := on(t, pagesNow(t, s), "our-story"); !strings.Contains(body, wrote) || !strings.Contains(wordsIn(page), "Taken back: take the page away.") {
+	if body := on(t, pagesNow(t, s), "our-story"); !strings.Contains(body, wrote) || !strings.Contains(wordsIn(page), "“Our story” is here again.") {
 		t.Errorf("after Undo: %s %.300s\n%.300s", at, wordsIn(page), body)
 	}
 	// With nothing written there is nothing to keep, and they are on a page
@@ -233,6 +233,68 @@ func TestWordsWrittenOnAPageThatIsGoneAreKept(t *testing.T) {
 		_, _, page = r.press("/change", form)
 		if said := wordsIn(page); !strings.Contains(said, "make it again under Pages") || !strings.Contains(page, wrote+" And more.") || pagesNow(t, s)["our-story"] != nil {
 			t.Errorf("%s, in another web app: %.300s", do, said)
+		}
+	}
+	r.end(t)
+}
+
+// A page is taken away by a press on the wrong line, before it was ever
+// published. It was nowhere to be found again: Go back has what was published.
+// It is offered back where it went, with its words and its place in the menu.
+func TestAPageTakenAwayByMistakeIsPutBack(t *testing.T) {
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	s := storeOf(t, dir)
+	r.press("/pages/new", url.Values{"title": {"हाम्रो कथा"}, "menu": {"1"}})
+	r.press("/pages/new", url.Values{"title": {"For friends"}})
+	pages := pagesNow(t, s)
+	story := ""
+	for name, body := range pages {
+		if body.(map[string]any)["title"] == "हाम्रो कथा" {
+			story = name
+		}
+	}
+	r.sends("/change", url.Values{"page": {story}, "do": {"words"}, "path": {"hero.title"}, "value": {"Written for an hour."}})
+	want := on(t, pagesNow(t, s), story)
+	offers := regexp.MustCompile(`(?s)<form method="post" action="/change" class="inline">.*?</form>`)
+	// putsBack presses the button that is offered, as the form sends it.
+	putsBack := func(form string) string {
+		t.Helper()
+		sent := url.Values{"do": {"undo"}}
+		for _, m := range regexp.MustCompile(`type="hidden" name="([^"]*)" value="([^"]*)"`).FindAllStringSubmatch(form, -1) {
+			sent.Set(m[1], html.UnescapeString(m[2]))
+		}
+		_, _, page := r.press("/change", sent)
+		return wordsIn(page)
+	}
+	for _, way := range []struct {
+		path string
+		form url.Values
+	}{{"/page/delete", url.Values{"name": {story}}}, {"/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {story, "for-friends"}}}} {
+		_, _, page := r.press(way.path, way.form)
+		found := offers.FindAllString(page, -1)
+		if now := pagesNow(t, s); now[story] != nil || len(found) == 0 || !strings.Contains(strings.Join(found, ""), "Put “हाम्रो कथा” back") {
+			t.Fatalf("%s: %d are offered back: %.400s", way.path, len(found), wordsIn(page))
+		}
+		for _, f := range found {
+			inMenu := strings.Contains(f, "हाम्रो कथा")
+			if said := putsBack(f); !strings.Contains(said, "is here again.") || strings.Contains(said, "It is in the menu again") != inMenu || strings.Contains(said, "take the page away") {
+				t.Errorf("%s: it says %.300s", way.path, said)
+			}
+		}
+		if now := on(t, pagesNow(t, s), story); now != want || pagesNow(t, s)["for-friends"] == nil {
+			t.Errorf("%s: it is %.300s", way.path, now)
+		}
+		b, err := os.ReadFile(menuPath(filepath.Join(dir, ".quilzo")))
+		if err != nil || strings.Count(string(b), `"`+story+`"`) != 1 || strings.Contains(string(b), "for-friends") {
+			t.Errorf("%s: the menus are %s %v", way.path, b, err)
+		}
+	}
+	// An address that somebody made up offers nothing.
+	for _, q := range []string{"gone=index", "gone=never-was", "gone=" + story, "gone=%3Cb%3E&listed=x"} {
+		if _, _, page := r.get("/?m=x&" + q); offers.MatchString(page) {
+			t.Errorf("%s: something is offered back", q)
 		}
 	}
 	r.end(t)

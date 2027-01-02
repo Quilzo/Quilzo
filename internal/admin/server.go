@@ -3197,6 +3197,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "pages.html", map[string]any{
 		"Titles":    titles,
+		"PutBack":   s.putBackOffers(p, r.URL.Query(), pages),
 		"Paging":    pg,
 		"PagePath":  "/",
 		"Shown":     shown,
