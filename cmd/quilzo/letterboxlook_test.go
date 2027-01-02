@@ -569,7 +569,7 @@ func TestAThinLineBringsOneAtATime(t *testing.T) {
 }
 
 // A letter that does not open is kept as it came, and keeps no other from
-// coming. With the right key again it can be read still.
+// coming.
 func TestALetterThatDoesNotOpenIsKept(t *testing.T) {
 	s := openBoxShop(t)
 	s.look()
@@ -593,6 +593,79 @@ func TestALetterThatDoesNotOpenIsKept(t *testing.T) {
 	}
 	if n := sweepUnreadable(s.root, time.Now().Add(31*24*time.Hour)); n != 1 {
 		t.Error("it is kept for ever")
+	}
+}
+
+// What was locked with a key that was lost is read once a copy that has the key
+// is opened here, also where the disk is busy, and nobody comes back who was
+// forgotten meanwhile.
+func TestALetterOpensWhenItsKeyIsBack(t *testing.T) {
+	s := openBoxShop(t)
+	s.look()
+	first := s.writes("before the key was lost")
+	number, _ := s.books(tenIn(2), "Ann")
+	gone, _ := s.books(tenIn(3), "Bo")
+	copied, err := s.keys.ForBackup()
+	s.is(err)
+	other := &letterbox.Keys{App: shopApp, Letters: slices.Clone(s.keys.Letters), Sign: s.keys.Sign}
+	s.is(other.Renew(time.Now(), false))
+	other.Letters = other.Letters[1:]
+	s.is(saveBoxKeys(other))
+	if got := s.look(); got.Unreadable != 3 || got.Messages != 0 || got.Bookings != 2 {
+		t.Fatalf("with another key: %+v", got)
+	}
+	s.is(cancelBooking(s.root, gone, true, s.by))
+	s.erased[gone] = true
+	if got := s.look(); got.Unreadable+got.Messages != 0 {
+		t.Errorf("once more: %+v", got)
+	}
+
+	s.is(atomicfile.Write(filepath.Join(s.root, filepath.FromSlash(copiedKeys)), copied, 0o600))
+	// The disk takes one of them away only the second time. The look goes on.
+	tries, was := 0, boxStep
+	t.Cleanup(func() { boxStep = was })
+	boxStep = func(what string) error {
+		if what == "opened" {
+			tries++
+			return errors.New("the disk is busy")
+		}
+		return nil
+	}
+	s.writes("after the key was back")
+	if got := s.look(); tries != 3 || got.Messages != 2 {
+		t.Fatalf("with the key, %d were done with: %+v", tries, got)
+	}
+	if all := s.messages(); !slices.ContainsFunc(all, func(m form.Submission) bool { return m.Values["message"] == "before the key was lost" }) {
+		t.Errorf("the message: %+v", all)
+	}
+	// Whoever is deleted before that file is gone does not come out of it again.
+	subs, err := openSubmissions(s.root)
+	s.is(err)
+	s.is(subs.Delete("contact", first))
+	s.erased[first] = true
+	boxStep = was
+	s.look()
+	if all := s.messages(); len(all) != 1 || all[0].ID == first {
+		t.Errorf("what was deleted: %+v", all)
+	}
+	if who, err := s.book().ReadDetails(number); err != nil || who.Name != "Ann" {
+		t.Errorf("who booked: %+v %v", who, err)
+	}
+	if _, err := s.book().ReadDetails(gone); err == nil {
+		t.Error("who was forgotten came back")
+	}
+	if left, err := os.ReadDir(unreadableDir(s.root)); err != nil || len(left) != 0 {
+		t.Errorf("%d are kept as if they did not open: %v", len(left), err)
+	}
+	if got := s.look(); got.Messages+got.Bookings+got.Unreadable != 0 {
+		t.Errorf("it is counted again: %+v", got)
+	}
+	// Whoever is forgotten here is forgotten there.
+	s.is(cancelBooking(s.root, number, true, s.by))
+	s.erased[number] = true
+	s.look()
+	if slices.ContainsFunc(s.box.Letters, func(l letterbox.Letter) bool { return l.Number == number || l.ID == first }) {
+		t.Error("and is known there still")
 	}
 }
 
