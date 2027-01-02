@@ -132,7 +132,7 @@
     <p class="shopcard-said{{if .Error}} bad{{end}}" role="status" data-said>{{or .Error .Message}}</p>
   </div>
   <iframe data-page name="page-beside" src="/preview/{{or (index $has.On "sells") (index $has.On "does") "index"}}?plain=1&amp;waits=1" title="Your page as it is now, to look at" tabindex="-1"></iframe>
-  <p class="actions"><a class="btn" href="/review">{{if .Online}}Put the change online{{else}}Put it online{{end}}</a>
+  <p class="actions"><a class="btn" href="/review">{{putword}}</a>
     <a class="btn tonal" href="/change?page=index">Change the pages</a></p>
 </aside>
 </div>

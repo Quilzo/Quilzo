@@ -150,7 +150,7 @@ func (s *Server) deskFormLess(w http.ResponseWriter, r *http.Request, p principa
 		// One that a page has stays: a page would have a place with no form.
 		for _, on := range []struct{ ref, says string }{
 			{site.RefDraft, "“" + title + "” is on the page “%s”. Take it off there first: open Pages, press the three dots beside that page, then “Its form”."},
-			{site.RefLive, "People still see it on the page “%s”. Publish first, and then take it away."}} {
+			{site.RefLive, "People still see it on the page “%s”. Put the change online first, and then take it away."}} {
 			if page := s.pageWith(on.ref, name); page != "" {
 				s.formRedirect(w, r, "", fmt.Sprintf(on.says, s.called(page)))
 				return

@@ -158,7 +158,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 
-	// Another line, kept and cut off before it got there.
+	// Another line, kept by a command: nobody pressed for it in the window.
 	pages, err := site.PagesAt(s, site.RefDraft)
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +171,19 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: filepath.Join(dir, "templates")}); err != nil {
 		t.Fatal(err)
 	}
+	o.goOnAfter(by)
+	if n := isNow(t, o); n.Run != nil || isSaying(t, sky, "Bread every morning.") || !n.Changed {
+		t.Errorf("a command sent it: %+v", n)
+	}
+	// Then they press, and the line is cut before it gets there.
+	sky.Cut = noLine
+	if _, err := o.published(by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); run.Problem == "" {
+		t.Errorf("with no line: %+v", run)
+	}
+	sky.Cut = nil
 	o.goOnAfter(by)
 	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
 		t.Errorf("by itself: %+v", run)

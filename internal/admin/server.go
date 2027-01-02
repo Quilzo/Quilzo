@@ -797,6 +797,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
 		"pageSaid": func(name string) string { return srv.called(name) },
+		// The one button that has other people see it (pagesonline.go).
+		"putword":  func() string { return srv.putWord() },
 		"artSmall": art.Small,
 		"kindSaid": kindSaid, "whyNot": whyNot,
 		// A part of a page, drawn small; every shape is this program's own.

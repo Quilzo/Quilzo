@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strings"
 	"syscall"
@@ -182,11 +183,19 @@ func (s *Server) asScreens(next http.Handler) http.Handler {
 // on its way. same is that there was nothing new in it.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {
 	s.thenOnline(p)
-	if s.PagesOnline != nil && s.PagesOnline.Now != nil {
+	if on := s.PagesOnline; on != nil && on.Now != nil {
+		if s.asksCloudflare() {
+			if at, err := on.Connect(p.actor()); err != nil {
+				http.Redirect(w, r, "/online?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
+				return
+			} else if on.Browse != nil {
+				on.Browse(at)
+			}
+		}
 		http.Redirect(w, r, "/online?kept=1", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Your web app is ready", "Principal": p, "Nav": "review",
+	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Your web app is ready", "Principal": p, "Nav": "online",
 		"Site": s.siteAddress(), "Same": same})
 }
 

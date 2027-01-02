@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>{{if .Online}}Put the change online{{else}}Put it online{{end}}</h1>
+<h1>{{putword}}</h1>
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Saved}}<p class="notice ok" role="status">Saved.</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -10,7 +10,7 @@
 <p class="actions"><a class="btn tonal" href="/transfer">Backup</a></p>
 {{else if and .Nothing (not .LookWaits)}}
 <p>There is nothing new. {{if .Online}}People see what you see here.{{else}}Your web app is ready.{{end}}</p>
-<p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Look at it in the browser{{template "newtab"}}</a>{{end}}
+<p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Look at it as a visitor{{template "newtab"}}</a>{{end}}
   <a class="btn btn-text" href="/change?page=index">Change it</a></p>
 {{else}}
 {{if .Online}}
@@ -21,7 +21,7 @@
   {{range .Differs}}<li>{{.}}</li>{{end}}
 </ul>{{if .DiffersMore}}<p class="hint">And {{.DiffersMore}} more.</p>{{end}}</section>
 {{else}}
-<p class="lead">Your web app gets an address that anybody can open, by day and by night. It is free. Before anything goes there, you choose the address.</p>
+<p class="lead">Your web app gets an address that anybody can open, by day and by night. It is free.</p>
 {{end}}
 {{with .Approval}}{{if .MachineWrote}}<p class="notice">Your assistant wrote some of this. Read it first: it can be wrong about prices, times and names.</p>{{end}}{{end}}
 {{range .Reports}}{{range .Findings}}{{if eq (printf "%s" .Severity) "blocking"}}{{$said := .Plain}}{{$mend := mendAt .}}
@@ -61,8 +61,10 @@
   <p class="check"><input id="p-anyway" type="checkbox" name="reason" value="The owner read what was found and chose to publish" required>
     <label for="p-anyway">I read what is said above. Put it online all the same.{{template "req"}}</label></p>
   {{end}}
-  <p class="actions"><button type="submit" class="btn-lg">{{if .Online}}Put the change online{{else}}Put it online{{end}}</button>
-    {{with .Site}}<a class="btn tonal" href="{{.}}" target="_blank" rel="noopener noreferrer">Look at it in the browser{{template "newtab"}}</a>{{end}}</p>
+  <p class="actions"><button type="submit" class="btn-lg">{{putword}}</button>
+    {{with .Site}}<a class="btn tonal" href="{{.}}" target="_blank" rel="noopener noreferrer">Look at it as a visitor{{template "newtab"}}</a>{{end}}</p>
+  {{if .Asks}}<p class="hint">Your browser opens at Cloudflare, the company that keeps your pages and gives them to whoever opens the address. Sign in there, or make a free account, and press <strong>Authorize</strong>. You do this once. Then you choose the address.</p>
+  {{else if not .Online}}<p class="hint">Then you choose the address.</p>{{end}}
 </form>
 {{end}}
 {{end}}

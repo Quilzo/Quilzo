@@ -48,6 +48,10 @@ type pagesKept struct {
 	Site    string `json:"site,omitempty"`
 	// Auto has each publishing go by itself.
 	Auto bool `json:"auto"`
+	// Pressed is the version somebody pressed Put the change online for, and
+	// the only one that goes there by itself where that was cut off. A command,
+	// or Claude, keeps a newer version on this computer, and sends nothing.
+	Pressed string `json:"pressed,omitempty"`
 	// Sets are the ones put there, newest last, and Live the one that answers.
 	Sets []pagesSet `json:"sets,omitempty"`
 	Live string     `json:"live,omitempty"`
@@ -243,20 +247,30 @@ func pagesHooks(ctx context.Context, root, templates string, desk *deskRun) (*ad
 // pagesGoOn is how long after a start something that was cut off is sent.
 const pagesGoOn = 5 * time.Second
 
-// goOnAfter sends what was published and did not get there, because there was
-// no line then, or the program was ended: publishing was said to send it. What
-// a newer Quilzo draws differently is not a reason, and neither is a copy
+// keptLast is the version that was kept last to be put online.
+func (o *pagesOnline) keptLast() (string, error) {
+	s, err := open(o.root)
+	if err != nil {
+		return "", err
+	}
+	return s.GetRef(site.RefLive), nil
+}
+
+// goOnAfter sends what somebody pressed for and did not get there, because
+// there was no line then, or the program was ended: the press was said to send
+// it. What a command or Claude kept since waits for a press of its own. What a
+// newer Quilzo draws differently is not a reason, and neither is a copy
 // somebody opened, which knows what was online when it was made.
 func (o *pagesOnline) goOnAfter(by admin.Actor) {
 	k, err := loadPages(o.root)
 	if err != nil || !k.Auto || k.Unsure || k.Copied || o.working() {
 		return
 	}
-	s, err := open(o.root)
+	kept, err := o.keptLast()
 	if err != nil {
 		return
 	}
-	if live := k.live(); live == nil || live.Commit == "" || live.Commit == s.GetRef(site.RefLive) {
+	if live := k.live(); live == nil || live.Commit == "" || live.Commit == kept || k.Pressed != kept {
 		return
 	}
 	if _, err := o.published(by); err != nil {
@@ -271,8 +285,9 @@ func (o *pagesOnline) hooks() *admin.PagesOnline {
 
 func (o *pagesOnline) now() (admin.PagesNow, error) { return o.stands(true) }
 
-// brief is now without whether something changed here since: to know that, the
-// whole web app is made, and most screens only say where it is.
+// brief is now for a screen that only says where it is. Whether something
+// changed here since is told by the version alone: to know it to the last
+// byte, the whole web app is made.
 func (o *pagesOnline) brief() (admin.PagesNow, error) { return o.stands(false) }
 
 func (o *pagesOnline) stands(changed bool) (admin.PagesNow, error) {
@@ -307,6 +322,10 @@ func (o *pagesOnline) stands(changed bool) (admin.PagesNow, error) {
 	n.Unsure, n.NotMine, n.HalfDown = k.Unsure && still, k.Strange, k.halfDown() && still
 	if live := k.live(); live != nil {
 		n.Since = live.When.Local()
+		if !changed && live.Commit != "" {
+			kept, err := o.keptLast()
+			n.Changed = err != nil || kept != live.Commit
+		}
 		if changed && still && n.Connected {
 			// What cannot be made ready is not what is online either.
 			switch fin, err := o.finish(); {
@@ -649,6 +668,11 @@ func (o *pagesOnline) put(name, seen string, by admin.Actor) error {
 	case l.seen != seen:
 		return errChanged
 	}
+	if k.Site != "" && k.Pressed != l.Commit {
+		if err := changePages(o.root, k, func(k *pagesKept) { k.Pressed = l.Commit }); err != nil {
+			return err
+		}
+	}
 	return o.send(name, l, by)
 }
 
@@ -955,7 +979,17 @@ func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	if err != nil || k.Site == "" && !o.working() {
 		return admin.NotOnline, err
 	}
-	if _, ok := o.keep.Now(); !ok || !k.Auto {
+	if !k.Auto {
+		return admin.ItWaits, nil
+	}
+	if kept, err := o.keptLast(); err != nil {
+		return admin.ItWaits, err
+	} else if kept != k.Pressed {
+		if err := changePages(o.root, k, func(k *pagesKept) { k.Pressed = kept }); err != nil {
+			return admin.ItWaits, err
+		}
+	}
+	if _, ok := o.keep.Now(); !ok {
 		return admin.ItWaits, nil
 	}
 	o.mu.Lock()
