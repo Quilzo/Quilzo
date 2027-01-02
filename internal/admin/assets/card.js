@@ -5,6 +5,23 @@
 // Without this script the same boxes are one form with a button under it.
 (function () {
   "use strict";
+  // Every price in one table (deskprices.html): Enter goes to the next one, and
+  // the button says how many it changes.
+  var table = document.querySelector("[data-prices]");
+  if (table) {
+    var all = Array.prototype.slice.call(table.querySelectorAll("[name=price]")), change = table.querySelector("[data-prices-do]"), called = change.textContent;
+    table.addEventListener("keydown", function (e) {
+      var at = all.indexOf(e.target);
+      if (e.key !== "Enter" || e.isComposing || at < 0) return;
+      e.preventDefault();
+      (all[at + 1] || change).focus();
+    });
+    table.addEventListener("input", function () {
+      var n = all.filter(function (f) { return f.value.trim(); }).length;
+      change.textContent = n > 1 ? "Change these " + n + " prices" : n ? "Change this price" : called;
+    });
+  }
+
   var root = document.querySelector("[data-card]");
   if (!root) return;
   var form = root.querySelector("#card-form"), said = root.querySelector("[data-said]"), frame = root.querySelector("[data-page]");
@@ -80,6 +97,7 @@
     form.querySelectorAll("[data-goods]").forEach(function (part) {
       part.querySelector("[data-sum]").textContent = a.sum || "";
       part.querySelector("[data-maker]").hidden = !a.sells;
+      part.querySelector("[data-prices-link]").hidden = !a.sign || linesIn(part).filter(function (row) { return row.dataset.id; }).length < 2;
       var money = part.querySelector("[data-money]");
       if (money && a.sign) money.remove();
       if (a.sign) part.querySelectorAll(".shopcard-price").forEach(function (label) { signed(label, a.sign); });
@@ -310,17 +328,170 @@
     list.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); });
     list.addEventListener("drop", function (e) {
       var row = e.target.closest("[data-line]");
-      if (!row || !e.dataTransfer.files.length || !row.querySelector("[data-photo]")) return;
+      if (!row || e.dataTransfer.files.length !== 1 || !row.querySelector("[data-photo]")) return;
       e.preventDefault();
+      e.stopPropagation();
+      part.classList.remove("dropping");
       bring(row, e.dataTransfer.files[0]);
     });
     carry(list);
+    if (part.hasAttribute("data-goods")) photos(part, list);
 
     var pasting = part.querySelector("[data-pasting]"), box = part.querySelector("[data-paste-box]");
     part.querySelector("[data-paste]").addEventListener("click", function () { pasting.hidden = false; box.focus(); });
     part.querySelector("[data-paste-not]").addEventListener("click", function () { pasting.hidden = true; part.querySelector("[data-paste]").focus(); });
     part.querySelector("[data-paste-take]").addEventListener("click", function () { if (box.value.trim()) take(part, box.value, null); });
   });
+  // Many photos at once: each becomes a line with its photo, to be given a name
+  // and a price, and all of them go into the shop with one press. They are
+  // fetched one after the other, so that a weak computer has one to work on.
+  function photos(part, list) {
+    var most = 50, tray = part.querySelector("[data-tray]"), lines = tray.querySelector("[data-tray-lines]"), coming = tray.querySelector("[data-tray-coming]");
+    var not = part.querySelector("[data-tray-not]"), inNow = part.querySelector("[data-tray-in]"), choose = part.querySelector("[data-photos]"), box = part.querySelector("[data-photos-box]");
+    var queue = Promise.resolve(), left = 0, number = 0, turn = 0, lately = [];
+    function there() { return Array.prototype.slice.call(lines.children); }
+    function many(n, one, more) { return n === 1 ? one : n + " " + more; }
+    function notThese(words) {
+      var li = document.createElement("li");
+      li.textContent = words;
+      not.append(li);
+      not.hidden = false;
+    }
+    function come(files) {
+      var ours = turn, iphone = 0, late = 0, room = most - there().length - left;
+      files = Array.prototype.filter.call(files, function (f) {
+        if (/\.hei[cf]$/i.test(f.name) || /^image\/hei[cf]/.test(f.type)) { iphone++; return false; }
+        return true;
+      });
+      not.replaceChildren();
+      not.hidden = true;
+      if (iphone) notThese(many(iphone, "One photo is", "photos are") + " kept as an iPhone keeps them (HEIC), and many people’s browsers cannot show that. Open each on this computer and save it as a JPG. So that new ones work at once, choose Settings, Camera, Formats, Most Compatible on the iPhone.");
+      if (files.length > room) { late = files.length - room; files = files.slice(0, room); notThese(most + " at a time. Choose the other " + late + " once these are in."); }
+      if (!files.length) { if (iphone || late) say(""); return; }
+      tray.hidden = coming.hidden = false;
+      left += files.length;
+      say(many(files.length, "Your photo is", "photos are") + " coming in.");
+      files.forEach(function (file) {
+        queue = queue.then(function () {
+          if (ours !== turn) return null;
+          coming.textContent = left === 1 ? "The last one is coming in…" : left + " more are coming in…";
+          var body = new FormData();
+          body.append("file", file);
+          body.append("later", "1");
+          return fetch("/media/upload", { method: "POST", body: body, credentials: "same-origin", redirect: "manual", headers: { "X-Quilzo-Change": "1" } })
+            .then(function (r) { return r.json(); }).then(function (a) {
+              if (ours !== turn) return;
+              if (a.error) notThese(a.error); else line(a, file.name);
+            }).catch(function () { if (ours === turn) notThese("“" + file.name + "” did not come in. Choose it once more."); });
+        }).then(function () {
+          if (ours !== turn || --left) return;
+          coming.hidden = true;
+          tray.hidden = !there().length;
+          if (there().length) say(many(there().length, "Your photo is here. Write what it is", "photos are here. Write what each one is") + ", and what it costs.");
+        });
+      });
+    }
+    function line(a, file) {
+      var row = tray.querySelector("[data-tray-new]").content.firstElementChild.cloneNode(true), k = "photo" + (++number), first = !lines.children.length;
+      row.querySelectorAll("[name]").forEach(function (f) { f.name = f.name.replace("KEY", k); });
+      row.querySelector("[name=g]").value = k;
+      row.querySelector("[data-which]").textContent = "Photo " + number + ", " + file;
+      picture(row, "/media/" + a.id, a.alt);
+      lines.append(row);
+      // Not away from whoever writes somewhere else meanwhile.
+      if (first && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) name(row).focus();
+    }
+    function leave() {
+      turn++;
+      left = 0;
+      queue = Promise.resolve();
+      lines.replaceChildren();
+      tray.hidden = coming.hidden = true;
+    }
+    function put() {
+      var rows = there().filter(function (row) { return name(row).value.trim(); });
+      if (busy) { setTimeout(put, 100); return; }
+      if (!rows.length) { if (there().length) name(there()[0]).focus(); say("Write what at least one of them is.", true); return; }
+      var body = new URLSearchParams();
+      rows.forEach(function (row) { row.querySelectorAll("[name]").forEach(function (f) { body.append(f.name, f.value); }); });
+      busy = true;
+      post(body).then(function (a) {
+        if (mark(part, a) || a.error) {
+          var wrong = part.querySelector("[aria-invalid]");
+          if (wrong) wrong.focus();
+          say(wrong ? "They are not in your shop yet." : a.error, !wrong);
+          return;
+        }
+        linesIn(part).forEach(function (row) { if (!row.dataset.id && !name(row).value.trim() && !price(row).value.trim()) row.remove(); });
+        var at = {};
+        rows.forEach(function (from) {
+          var row = oneMore(list);
+          picture(row, from.querySelector("[data-image]").value, from.querySelector("[data-alt]").value);
+          name(row).value = name(from).value;
+          price(row).value = price(from).value;
+          started(row);
+          at[from.querySelector("[name=g]").value] = key(row);
+          from.remove();
+        });
+        lately = a.goods.filter(function (g) { return at[g.key]; }).map(function (g) { g.key = at[g.key]; return g.id; });
+        took(a, null);
+        show(part.dataset.at);
+        tray.hidden = !there().length && !left;
+        inNow.querySelector("[data-tray-in-says]").textContent = many(lately.length, "It is in your shop.", "things are in your shop now.");
+        inNow.hidden = false;
+        say(many(lately.length, "It is in your shop.", "things are in your shop now.") + (there().length ? " What has no name yet waits here." : ""));
+        (there().length ? name(there()[0]) : inNow.querySelector("button")).focus();
+      }).catch(function () { say("That did not work. Look whether Quilzo is still open, and press it once more.", true); })
+        .then(function () { busy = false; if (waiting.size) send(); });
+    }
+    function out() {
+      if (busy) { setTimeout(out, 100); return; }
+      var body = new URLSearchParams();
+      lately.forEach(function (id) { body.append("gone", id); });
+      busy = true;
+      post(body).then(function (a) {
+        if (a.error) { say(a.error, true); return; }
+        lately.forEach(function (id) { var row = list.querySelector('[data-id="' + CSS.escape(id) + '"]'); if (row) row.remove(); });
+        lately = [];
+        inNow.hidden = true;
+        if (!linesIn(part).length) oneMore(list);
+        took(a, null);
+        show(part.dataset.at);
+        say("They are out again.");
+        choose.focus();
+      }).catch(function () { say("That did not work. Press it once more.", true); })
+        .then(function () { busy = false; if (waiting.size) send(); });
+    }
+    choose.addEventListener("click", function () { box.click(); });
+    box.addEventListener("change", function () { come(box.files); box.value = ""; });
+    tray.querySelector("[data-tray-put]").addEventListener("click", put);
+    tray.querySelector("[data-tray-leave]").addEventListener("click", function () { leave(); say("They are not in your shop. Your photos are still under Pictures and files."); choose.focus(); });
+    part.querySelector("[data-tray-out]").addEventListener("click", out);
+    lines.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-tray-drop]")) return;
+      var row = e.target.closest("[data-tray-line]"), next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      if (next) name(next).focus(); else if (!left) { tray.hidden = true; choose.focus(); }
+    });
+    lines.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.isComposing || !e.target.matches("[data-name], [data-price]")) return;
+      e.preventDefault();
+      var row = e.target.closest("[data-tray-line]");
+      if (e.target.matches("[data-name]")) { price(row).focus(); return; }
+      (row.nextElementSibling ? name(row.nextElementSibling) : tray.querySelector("[data-tray-put]")).focus();
+    });
+    function carries(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+    part.addEventListener("dragover", function (e) { if (carries(e)) { e.preventDefault(); part.classList.add("dropping"); } });
+    part.addEventListener("dragleave", function (e) { if (!part.contains(e.relatedTarget)) part.classList.remove("dropping"); });
+    part.addEventListener("drop", function (e) {
+      part.classList.remove("dropping");
+      if (!carries(e)) return;
+      e.preventDefault();
+      come(e.dataTransfer.files);
+    });
+    // What was written and is not in the shop yet is not lost without a word.
+    window.addEventListener("beforeunload", function (e) { if (there().some(function (row) { return name(row).value.trim(); })) e.preventDefault(); });
+  }
   // take reads a pasted list and puts a line for each of it, in the empty ones
   // first.
   function take(part, text, from) {

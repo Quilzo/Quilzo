@@ -361,6 +361,10 @@ func (s *Server) cardDo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, cardSaid{Lines: pricelist.Read(r.PostForm.Get("text"))})
 		return
 	}
+	if r.PostForm.Get("do") == "prices" {
+		s.pricesDo(w, r, p)
+		return
+	}
 	switch r.PostForm.Get("do") {
 	case "undo":
 		said, err = s.cardBack(p)
@@ -373,7 +377,7 @@ func (s *Server) cardDo(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		var box wrongBox
-		said = cardSaid{Error: strings.TrimSuffix(sentenceCase(err.Error()), ".") + "."}
+		said = cardSaid{Error: asSentence(err)}
 		if errors.As(err, &box) {
 			said.Field = box.field
 		}
