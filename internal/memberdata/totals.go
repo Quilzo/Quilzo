@@ -354,7 +354,9 @@ func (c *Collection) moved(q Question, recs []Record, salt []byte) Cell {
 			each[r.Owner] += x
 			sum += x
 			n++
-			fmt.Fprintf(h, "\n%s %d", r.ID, r.Updated.UnixNano())
+			// What it says too: two changes in one tick of the clock have
+			// one time, and moved alike their difference would be exact.
+			fmt.Fprintf(h, "\n%s %d %v", r.ID, r.Updated.UnixNano(), x)
 		}
 	}
 	most := 0.0
