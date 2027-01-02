@@ -42,7 +42,12 @@
     <div class="desk-buttons">
       <form method="post" action="/forms/close"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">{{if .Closed}}Take messages again{{else}}Take no more messages{{end}}<span class="visually-hidden">: {{.Title}}</span></button></form>
       {{if .Count}}<form method="post" action="/forms/export"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">Download them<span class="visually-hidden">: {{.Title}}</span></button></form>{{end}}
-    </div></li>{{end}}{{end}}
+    </div></li>
+  {{/* A question written wrong had no way out again. */}}
+  <li><details class="pages-more"><summary>What “{{.Title}}” asks<span class="chev">{{icon "expand_more"}}</span></summary>
+    <ul class="plain-list">{{$f := .}}{{range .Asks}}<li><span>{{.Label}}{{with kindSaid .Kind}} <span class="hint">{{.}}</span>{{end}}</span>
+      {{if gt (len $f.Asks) 1}}<form method="post" action="/forms/save"><input type="hidden" name="form" value="{{$f.Name}}"><input type="hidden" name="field" value="{{.Name}}"><button type="submit" name="do" value="without" class="btn-text">Take it away<span class="visually-hidden">: {{.Label}}</span></button></form>{{end}}</li>{{end}}</ul>
+    <form method="post" action="/forms/save"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" name="do" value="gone" class="btn-outlined">Take the whole form away<span class="visually-hidden">: {{.Title}}</span></button></form></details></li>{{end}}{{end}}
 </ul></div>
 {{end}}
 <details class="pages-more"{{if not .Forms}} open{{end}}><summary>{{if .Forms}}Make a form, or add a question to one{{else}}Make a form{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>

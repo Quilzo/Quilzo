@@ -58,6 +58,8 @@ type deskForm struct {
 	Count, Days int
 	// Gone is the choice for forms that are not there any more.
 	Gone, On, Closed bool
+	// Asks are its questions.
+	Asks []form.Field
 }
 
 // alsoSent is the choice that shows what came by forms that are gone. No form
@@ -122,7 +124,7 @@ func (s *Server) deskMessages(w http.ResponseWriter, r *http.Request, p principa
 	q := r.URL.Query()
 	data := map[string]any{"Nav": "forms", "Title": "Messages", "Principal": p, "Message": q.Get("m"), "Error": q.Get("e"),
 		"Query": strings.TrimSpace(q.Get("q")), "PagePath": "/forms", "CanErase": s.allows(p, auth.ActGrant, "/"),
-		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number, form.Date, form.Choice, form.Agree}, "Online": s.answersOnline(),
+		"Kinds": deskAnswers, "Online": s.answersOnline(),
 		"Here": backWithin(r.URL.RequestURI(), "/forms")}
 	all, err := s.allMessages()
 	if err != nil && data["Error"] == "" {
@@ -178,7 +180,7 @@ func deskForms(set *form.Set, count map[string]int, wanted string) []deskForm {
 	for _, name := range set.Names() {
 		f, _ := set.Get(name)
 		out = append(out, deskForm{Name: name, Title: formTitle(f, name), Count: count[name], Days: int(f.Retention() / (24 * time.Hour)),
-			Closed: f.Closed, On: wanted == name})
+			Closed: f.Closed, On: wanted == name, Asks: f.Fields})
 	}
 	if count[alsoSent] > 0 || wanted == alsoSent {
 		out = append(out, deskForm{Name: alsoSent, Title: "Also sent", Count: count[alsoSent], Gone: true, On: wanted == alsoSent})

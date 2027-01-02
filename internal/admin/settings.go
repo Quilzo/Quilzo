@@ -14,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/ical"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -176,8 +177,8 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		// On one line, as a page prints it. With no name at all every page
 		// was headed "quilzo site", and the screen said that it was saved.
 		value = strings.Join(strings.Fields(plaintext.Clean(value)), " ")
-		if key == "site.name" && (value == "" || len([]rune(value)) > deskNameMost) {
-			s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters. People see it at the top of every page.", deskNameMost))
+		if key == "site.name" && (value == "" || len([]rune(value)) > feature.MaxSiteName) {
+			s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters. People see it at the top of every page.", feature.MaxSiteName))
 			return
 		}
 	}
