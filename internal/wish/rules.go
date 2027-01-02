@@ -254,7 +254,7 @@ func price(s Site, t text) Reply {
 			// A slip in the name of what is sold is theirs to put right, and a
 			// sentence about something else is another rule's.
 			if item := plainly(m["item"].low); has && nothing.Kind == Unknown && !anyOf(item, notSold) && len(strings.Fields(item)) <= 4 && costs(re) && !anyOf(item, notAName) {
-				nothing = look("I do not find “"+m["item"].own+"” among what you sell.", s.toList("What you sell"))
+				nothing = missed("I do not find “"+m["item"].own+"” among what you sell.", s.toList("What you sell"))
 				nothing.weak = true
 			}
 			continue
@@ -393,7 +393,7 @@ func drops(s Site, t text) Reply {
 		return Reply{Kind: Change, Say: meant(unsure, n.Name) + "Take “" + n.Name + "” away?", Changes: []Difference{{n.Name, orNothing(n.Price), ""}}, Lines: slices.Delete(slices.Clone(l.Lines), at[0], at[0]+1)}
 	}
 	if has && !anyOf(item, notSold) && !anyOf(item, notAName) && len(strings.Fields(item)) <= 4 {
-		return look("I do not find “"+m["item"].own+"” among what you sell.", s.toList("What you sell"))
+		return missed("I do not find “"+m["item"].own+"” among what you sell.", s.toList("What you sell"))
 	}
 	return Reply{}
 }
@@ -558,7 +558,7 @@ func (t text) cuts(re *lazyre.Regexp) []found {
 
 // almost leads to words that are nearly those that were not found.
 func (s Site) almost(old string) Reply {
-	return look("I do not find “"+old+"” on your pages.", Place{Label: "Change the words on a page", On: OnPage, Page: "index"})
+	return missed("I do not find “"+old+"” on your pages.", Place{Label: "Change the words on a page", On: OnPage, Page: "index"})
 }
 
 func (s Site) renamed(l pricelist.List, at int, now string) Reply {

@@ -109,6 +109,9 @@ type Reply struct {
 	Places []Place
 	// Foreign is whether the sentence is not in English.
 	Foreign bool
+	// Missed is whether it names something that is not there, which says little
+	// of what it was about.
+	Missed bool
 
 	// What a yes does: the pieces of the card, the lines of what is sold, the
 	// pages as they are then, the colour, the title of a page to be made, and
@@ -176,13 +179,19 @@ func (s Site) one(said string) Reply {
 // reVerb is what a second thing in a sentence borrows from the first.
 var reVerb = lazyre.New(`(?i)^(?:please )?(?:add|put in|remove|delete|take away|take out) `)
 
+// cuts are what stands between two wishes in one sentence, and mostWishes how
+// many are read at once.
+var cuts = []string{". ", "; ", " and ", ", "}
+
+const mostWishes = 4
+
 // several reads a sentence that says two or three things, where every one of
 // them is a change. One that is not leaves all of them: half a wish is a
 // surprise.
 func (s Site) several(said string) (Reply, bool) {
-	for _, cut := range []string{". ", "; ", " and ", ", "} {
+	for _, cut := range cuts {
 		parts := strings.Split(said, cut)
-		if len(parts) < 2 || len(parts) > 4 {
+		if len(parts) < 2 || len(parts) > mostWishes {
 			continue
 		}
 		now, all, ok := s, Reply{Kind: Change}, true
@@ -287,3 +296,7 @@ func (s Site) nearest(said string, r Reply) Reply {
 }
 
 func look(say string, places ...Place) Reply { return Reply{Kind: Look, Say: say, Places: places} }
+
+func missed(say string, places ...Place) Reply {
+	return Reply{Kind: Look, Say: say, Places: places, Missed: true}
+}
