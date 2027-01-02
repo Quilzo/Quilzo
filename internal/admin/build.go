@@ -99,7 +99,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{"Title": "Make a web app", "Nav": "build", "Principal": p, "Card": card,
 		"Kinds": deskKinds(), "Say": plaintext.Clip(r.URL.Query().Get("say"), feature.MaxBrief, ""),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"Most": feature.MaxBrief}
+		"Most": feature.MaxBrief, "Choosing": r.URL.Query().Get("choose") != ""}
 	if s.Forms != nil {
 		data["Writes"] = canWrite
 	}
@@ -123,7 +123,7 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 		}
 		// Words that came from Quilzo's first window, where somebody has
 		// pressed Enter on them once already.
-		if say, _ := data["Say"].(string); strings.TrimSpace(say) != "" && !made && data["Model"] == false && r.URL.Query().Get("choose") == "" {
+		if say, _ := data["Say"].(string); strings.TrimSpace(say) != "" && !made && data["Model"] == false && data["Choosing"] == false {
 			s.nearest(w, r, data, strings.TrimSpace(plainBrackets(say)), made)
 			return
 		}

@@ -14,7 +14,7 @@
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
     <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
   <p class="hint">What is here now is kept whole, and you can go back to it.</p>{{end}}
-  <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build{{if .Say}}?choose=1&say={{.Say}}{{end}}">Choose something else</a></p>
+  <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build?choose=1{{with .Say}}&say={{.}}{{end}}">Choose something else</a></p>
   </div>
   <div class="build-pick">{{template "little" dict "At" (print "/build/sample/" .Kind.Name) "W" 1000 "H" 760}}
     <p><strong>{{.Kind.Title}}</strong><br><span class="hint">{{if .Nearest}}This one is nearest to what you wrote. You can change every word and picture. An <a href="/models">assistant</a> could write the pages from your words.{{else}}It looks like this at first. You can change every word and picture.{{end}}</span></p></div>
@@ -26,7 +26,7 @@
 <h2>Or one of these</h2>{{end}}
 {{template "kinds" dict "Of" .Kinds "Say" .Say}}
 <p class="hint">An <a href="/models">assistant</a> could write the pages from your words. Without one, a ready beginning is the way.</p>
-{{else if and .Next (not .Say)}}
+{{else if and .Next (not .Say) (not .Choosing)}}
 {{with .Next}}
 <h1>{{.Name}}</h1>
 {{if $.Error}}<p class="notice bad" role="alert">{{$.Error}}</p>{{end}}

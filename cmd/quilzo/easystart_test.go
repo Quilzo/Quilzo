@@ -77,7 +77,21 @@ func TestTheFirstMinute(t *testing.T) {
 	if !strings.Contains(page, ">a page for our wedding</textarea>") || !strings.Contains(wordsIn(page), "You have Hill Bakery already") || strings.Contains(page, `class="build-other"`) {
 		t.Errorf("the words are not there to go on with: %.400s", wordsIn(page))
 	}
+
+	// Another beginning was chosen from, and was not the one: all of them are
+	// open again after one press, and not the web app that is here.
+	_, _, page = r.get("/build?kind=event")
+	back := somethingElse.FindStringSubmatch(page)
+	if back == nil {
+		t.Fatalf("there is no way back from the name: %.400s", wordsIn(page))
+	}
+	_, _, page = r.get(html.UnescapeString(back[1]))
+	if !strings.Contains(page, "<h1>What would you like to make?</h1>") || strings.Contains(page, `class="build-other"`) || len(pictured.FindAllString(page, -1)) != 7 {
+		t.Errorf("“Choose something else” leads to: %.400s", wordsIn(page))
+	}
 }
+
+var somethingElse = regexp.MustCompile(`href="([^"]+)">Choose something else<`)
 
 // Each look is seen on the person's own page before it is worn, one press
 // wears it, and Undo takes it back, also after Quilzo was closed.
