@@ -185,7 +185,10 @@ test("SHA3-256 is Node's, for every length up to three blocks", () => {
 test("a number is made smaller rightly, for every number there is", () => {
   // squeeze does not divide, and so is held against dividing.
   const parts = [/^  const Q = .*$/m, /^  const near = .*$/m, /^  function squeeze[^]*?^  \}$/m].map((r) => r.exec(source)[0]);
-  const squeeze = new Function(parts.join("\n") + "\nreturn squeeze;")();
+  const { near, squeeze } = new Function(parts.join("\n") + "\nreturn { near, squeeze };")();
+  // What near gives is the same number, and never further from 0 than half of Q:
+  // that is what keeps every product within 32 bits.
+  for (let x = -32768; x < 32768; x++) assert.ok(Math.abs(near(x)) <= 1664 && (near(x) - x) % 3329 === 0, `${x}`);
   for (let x = 0; x < 3329; x++) {
     for (const size of [5, 11]) {
       const right = Math.floor((x * 2 ** size) / 3329 + 0.5) % 2 ** size;
