@@ -327,15 +327,30 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 		return nil
 	}
 	var pages, forms []string
+	var left []feature.Ref
+	taken := func(r feature.Ref) error {
+		return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
+	}
 	for _, r := range plan.Taken {
 		if r.Kind == "form" && s.Desk != nil && s.AsItWas != nil && s.Forms != nil {
 			forms = append(forms, r.Name)
 			continue
 		}
+		if (r.Kind == "type" || r.Kind == "collection" || r.Kind == "listing") && s.Desk != nil && s.AsItWas != nil && s.Features.Free != nil {
+			left = append(left, r)
+			continue
+		}
 		if r.Kind != "page" {
-			return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
+			return taken(r)
 		}
 		pages = append(pages, r.Name)
+	}
+	if len(left) > 0 {
+		if busy, err := s.Features.Free(left); err != nil {
+			return err
+		} else if busy != nil {
+			return taken(*busy)
+		}
 	}
 	if err := s.makeRoomForForms(forms); err != nil {
 		return err
