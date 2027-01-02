@@ -129,7 +129,7 @@ instead. You can add a form later. In the box for your own words, the same quest
 **People should be able to write to me there.**
 
 Everything for your web app is in the list at the side of that second window: **Make** has
-your pages, the look, the menus and the pictures; **Online** has **Publish**, **Put it
+your pages, the look and the pictures; **Online** has **Publish**, **Put it
 online** and **Backup**; **Customers** has **Messages**, **Bookings**, **Visitors** and
 **Payments**; **Settings** has the rest.
 
@@ -148,16 +148,28 @@ have not published are lost, so press **Publish** first if you may want them aga
 
 Open **Change it by hand**.
 
-- **Press on any words** and write other words.
-- **Press on a picture** to choose another.
-- **Press on a part of the page** to move it up or down, copy it or take it away. The plus
-  sign adds a part.
-- **Undo** takes back the last change, and the one before it. **Put back** brings it again.
-- **Telephone** and **Computer** show how it looks on each.
-- **Show as a list** shows the same page as boxes to fill in, if that is easier for you.
+- **Press on any words** and write other words. When the old ones stand somewhere else too, you
+  are asked whether to change them there. Your opening hours are the same in their table and in
+  every sentence, whichever of them you change.
+- **Press on a dashed box** and write what it asks for, such as your address. You are asked
+  once: it goes everywhere it belongs, and the next one comes by itself.
+- **Press on a picture** to choose another, or drop a photo from your computer on it. Dropped
+  between two parts, the photo becomes a part of the page. You are asked what is in it
+  afterwards.
+- **Move the mouse over a part** and drag it by its handle to where you want it, or pull its
+  row in the list at the side. **Move up** and **Move down** do the same. Escape puts it back.
+- **Add one more** puts another line in a list or a table. **Add a part** adds something new.
+- **Press on a link** and then on **Go to this page** to change the page it opens.
+- **Press on something that comes from a list**, and a button leads you to where it is kept. What
+  you change there is the same everywhere.
+- **Undo** says what it takes back. **Do it again** brings it back.
+- **Phone** and **Computer** show how it looks on each.
+- **More** has the rest: the colours, the links at the top, what searches show, what else is
+  kept with a page that came from elsewhere, and **Show as a list**, which has the same page as
+  boxes to fill in.
 
 **Look** has the colours, the letters and the shapes of the whole web app at once.
-**Menus** has the row of links that people press to go from page to page.
+**Links at the top** has the row of links that people press to go from page to page.
 
 **Ask for changes** is for saying it instead: *make the opening shorter*, *add a page with
 our prices*. It needs [an assistant](#connect-a-model). Read what it wrote before you publish. A
@@ -185,7 +197,7 @@ Every version that you published is kept.
 1. Open **Publish**, then **Go back**.
 2. Find the version by its name and its date, and press **Go back to this one**.
 
-Its pages come back, and its name, its menus and its look with them. Nothing that you published
+Its pages come back, and its name, its links at the top and its look with them. Nothing that you published
 is lost by that: the version you left stays in the list too. Changes that you have not published
 are not in the list, so press **Publish** first if you may want them again.
 

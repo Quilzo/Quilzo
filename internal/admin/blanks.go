@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/section"
 )
 
 // What only the person knows, asked for where it is needed.
@@ -79,11 +81,30 @@ func pageAsks(title string) string {
 	}, title) + "” says"
 }
 
-// AsksPage is whether a blank is a new page's own (pageAsks). No package was
-// built with it, so nothing else knows that somebody was to write there.
-func AsksPage(what string) bool {
-	return strings.HasPrefix(what, "what the page “") && strings.HasSuffix(what, "” says")
+// AsksByHand is whether a blank is a new page's own (pageAsks), stands in a part
+// that was added to one (ownWords) or asks what is in a photo that was put on
+// one (askPicture). No package was built with it, so
+// nothing else knows that somebody was to write there, and a page would be
+// published with its brackets for everybody to read.
+func AsksByHand(what string) bool {
+	return strings.HasPrefix(what, "what the page “") && strings.HasSuffix(what, "” says") ||
+		strings.HasPrefix(what, asksPicture) || partsAsk()[what]
 }
+
+// partsAsk is everything a part that was just added asks for.
+var partsAsk = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for _, kind := range section.Names() {
+		for _, b := range section.Unfilled(ownWords(kind)) {
+			out[b.What] = true
+		}
+	}
+	return out
+})
+
+// AskedFirst is a blank as it was asked for the first time: a second one like it
+// is asked as “the first step (2)” (askedAnew).
+func AskedFirst(what string) string { return reCounted.ReplaceAllString(what, "") }
 
 // maxFill bounds one form of them: far past any site the builder makes.
 const maxFill = 500
