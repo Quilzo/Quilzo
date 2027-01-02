@@ -12,7 +12,8 @@
 {{define "answers-card"}}
 <div data-fresh id="wishes">{{template "answers-wishes" .}}</div>
 <div data-fresh data-fresh-still id="look"{{if .On}} data-fresh-says="{{if .Looking}}Looking now.{{else if .Problem}}{{.Problem}}{{else}}{{.Came}}{{end}}"{{end}}>
-<section class="card looked" aria-labelledby="looked-h">
+{{/* Payments has one way on, and nothing that people send comes there. */}}
+{{if or .On (ne .To "pay")}}<section class="card looked" aria-labelledby="looked-h">
   <h2 id="looked-h">What people send</h2>
   {{if not .On}}{{if .Site}}<p>Your web app is online, and went there without a letterbox. Send it once more, and people can write to you and book.</p>
   {{else}}<p>Your web app is on this computer only. Once it is online, what people send comes here.</p>{{end}}
@@ -39,7 +40,7 @@
   {{with .TooOld}}<p class="hint">{{.}}</p>{{end}}
   {{if .OldLock}}<p class="hint">The lock is more than a year old. <a href="/online#lock">Renew the lock</a></p>{{end}}
   {{end}}
-</section></div>
+</section>{{end}}</div>
 {{end}}
 
 {{define "answers-waits"}}{{with .Waits}}<p class="hint">{{.}}</p>{{end}}{{end}}

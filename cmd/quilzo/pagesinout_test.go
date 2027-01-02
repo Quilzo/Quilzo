@@ -148,7 +148,7 @@ func TestPagesGoToAnotherProgram(t *testing.T) {
 				t.Error("no link came along")
 			}
 		}
-		if code, page := other.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(page, "It is published") {
+		if code, page := other.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(page, "Your web app is ready") {
 			t.Errorf("%s cannot be published: %d %.600s", file.name, code, page)
 		}
 		other.end(t)
@@ -296,7 +296,7 @@ func TestPagesComeInBesideTheOnesThereAre(t *testing.T) {
 	}
 
 	// All of them can be published, and read.
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.900s", code, said)
 	}
 	visitor := newTab(t, r.ready.Site)

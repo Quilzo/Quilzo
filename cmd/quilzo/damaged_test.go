@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -229,26 +228,26 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 	r.end(t)
 }
 
-// What another web app took the place of is not put back as if the disk had
-// lost it: neither what it was made from, nor its list.
+// What goes when somebody goes back to a web app without it is not put back at
+// the next start, as if the disk had lost it.
 func TestWhatIsTakenAwayOnPurposeStaysAway(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, ".quilzo")
 	r := insideStudio(t, dir)
-	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	r.press("/build", url.Values{"kind": {"portfolio"}, "name": {"Ana Draws"}})
+	if err := takeAway(root, "listings.json"); err != nil { // it has no list at all
+		t.Fatal(err)
+	}
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}, "replace": {"1"}})
 	keepGood(root)
 	if now, err := shopKept(root); err != nil || now.Listing == "" || !fileExists(filepath.Join(root, lastGoodDir, "listings.json")) {
 		t.Fatalf("nothing of a list to lose: %+v %v", now, err)
 	}
-	r.press("/build", url.Values{"kind": {"portfolio"}, "name": {"Ana Draws"}, "replace": {"1"}})
+	r.backTo("Ana Draws")
 	r.end(t)
 	r = insideStudio(t, dir)
 	defer r.end(t)
-	installed, err := loadInstalledFeatures(root)
-	if names := slices.Collect(maps.Keys(installed)); err != nil || len(names) != 1 || names[0] != "ana-draws" {
-		t.Errorf("it is made from %v, %v", names, err)
-	}
-	if now, err := shopKept(root); err != nil || now.Listing != "" {
+	if now, err := shopKept(root); err != nil || now.Listing != "" || fileExists(listingPath(root)) {
 		t.Errorf("the list of the other one is here: %+v, %v", now, err)
 	}
 }

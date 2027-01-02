@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,7 +29,9 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // oneDeskRun is `quilzo studio --templates DIR`, running, as the window that
@@ -153,7 +156,7 @@ func (r *oneDeskRun) press(path string, form url.Values) (int, string, string) {
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	res, err := r.client.Do(req)
 	if err != nil {
-		r.t.Fatal(err)
+		r.t.Fatalf("%v, and the studio said %s", err, r.err)
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
@@ -192,6 +195,41 @@ func (r *oneDeskRun) publish(given url.Values) (int, string) {
 	}
 	code, _, page := r.press("/publish", form)
 	return code, wordsIn(page)
+}
+
+// isMade is whether a press led to what was made: the first screen with it, or
+// the card of somebody who sells.
+func isMade(at string) bool {
+	return strings.Contains(at, "is+made") || strings.HasPrefix(at, "/found?new=1")
+}
+
+// questions are what is asked on the pages they work on, each with the first
+// page it is on.
+func (r *oneDeskRun) questions() (out [][2]string) {
+	r.t.Helper()
+	s, err := store.Open(filepath.Join(r.dir, ".quilzo"))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	pages, err := site.PagesAt(s, site.RefDraft)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		for _, b := range section.Unfilled(pages[name]) {
+			if !seen[b.What] {
+				seen[b.What] = true
+				out = append(out, [2]string{name, b.What})
+			}
+		}
+	}
+	return out
+}
+
+// answers writes what is asked into the page, as the page itself sends it.
+func (r *oneDeskRun) answers(q [2]string, value string) bool {
+	return r.sends("/change", url.Values{"page": {q[0]}, "do": {"fill"}, "asks": {q[1]}, "value": {value}})
 }
 
 // end closes the pipe, as a window that is closed does.
@@ -341,7 +379,7 @@ func TestOnePersonMakesEachBeginningAndEveryScreenIsThere(t *testing.T) {
 				t.Error("what they said is not in the box")
 			}
 			code, at, page := r.press("/build", url.Values{"kind": {k.Name}, "name": {"Momo House"}, "say": {""}})
-			if code != http.StatusOK || !strings.HasPrefix(at, "/build") || !strings.Contains(page, "Momo House is made.") {
+			if code != http.StatusOK || !isMade(at) || !strings.Contains(page, "Momo House is made.") {
 				t.Fatalf("it is not made: %d %s %.500s", code, at, wordsIn(page))
 			}
 			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
@@ -472,7 +510,7 @@ func TestOnePersonKeepsAWebApp(t *testing.T) {
 	if code, _, page := r.press("/design/generate", url.Values{"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}}); code != http.StatusOK {
 		t.Fatalf("the look was not changed: %d %.300s", code, wordsIn(page))
 	}
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "How it looks") {
+	if _, at, page := r.get("/review"); at != "/review" || strings.Contains(wordsIn(page), "nothing new") {
 		t.Errorf("a changed look is not said to be new: %.400s", wordsIn(page))
 	}
 	if code, said := r.publish(nil); code != http.StatusOK {

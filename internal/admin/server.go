@@ -4345,7 +4345,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.goesOn(w, r) {
+	if s.goesOn(w, r, p) {
 		return
 	}
 	s.showReview(w, r, p, 0, r.URL.Query().Get("e"))

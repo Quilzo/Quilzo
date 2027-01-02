@@ -202,6 +202,16 @@ func TestTheCardSaysHowItStandsOnEveryScreen(t *testing.T) {
 	box.is(func(n *AnswersNow) { n.Other = "another" })
 	each("another computer", "Another computer looks after this now.", "!Look now")
 	box.is(func(n *AnswersNow) { *n = AnswersNow{} })
+	// Nothing comes to Payments that is not paid, so it has its own way on.
+	each = func(name string, want ...string) {
+		t.Helper()
+		for _, at := range customerScreens {
+			if at == "/pay" {
+				want = []string{"!What people send", "!is on this computer only"}
+			}
+			t.Run(name+at, func(t *testing.T) { b.page(t, at, want...) })
+		}
+	}
 	each("without a letterbox", "went there without a letterbox", `href="/online"`, "!Look now")
 	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{}, nil }
 	each("never online", "is on this computer only", `href="/online"`, "!Look now")

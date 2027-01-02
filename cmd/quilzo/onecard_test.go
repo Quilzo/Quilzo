@@ -371,7 +371,7 @@ func TestPaymentsHasOneWayOn(t *testing.T) {
 		if !strings.Contains(main, heading) || !strings.Contains(main, leads) {
 			t.Errorf("%s, Payments has no %q and %q: %.600s", when, heading, leads, wordsIn(page))
 		}
-		for _, not := range []string{`href="/records`, "What do you sell?", "site.catalogue", "catalogue"} {
+		for _, not := range []string{`href="/records`, "What do you sell?", "site.catalogue", "catalogue", "What people send"} {
 			if strings.Contains(main, not) {
 				t.Errorf("%s, Payments says %q", when, not)
 			}

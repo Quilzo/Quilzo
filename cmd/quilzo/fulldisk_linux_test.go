@@ -188,7 +188,7 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 				form := url.Values{"shown": {m[1]}, "reason": {"The owner read what was found and chose to publish"}}
 				for i, w := range leftOpen.FindAllStringSubmatch(page, -1) {
 					form.Add("what", html.UnescapeString(w[1]))
-					form.Set("value"+strconv.Itoa(i), "Known")
+					form.Set("value"+strconv.Itoa(i), "known@example.org")
 				}
 				return r.press("/publish", form)
 			},
@@ -310,7 +310,7 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 	if code, _, page := r.press("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.title"}, "value": {"The last word"}}); code != http.StatusOK {
 		t.Errorf("%d %.300s", code, page)
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.500s", code, said)
 	}
 	if said := visitors(); !strings.Contains(said, "The last word") {
