@@ -264,12 +264,23 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
 		}
 		defer func() {
+			if err == nil {
+				// What was done on the card of the last one is no step of this.
+				s.Desk.mu.Lock()
+				s.Desk.cardSteps = nil
+				s.Desk.mu.Unlock()
+			}
 			if err != nil && was.ID != "" {
 				if uerr := s.AsItWas.Undo(was.ID, p.actor()); uerr != nil {
 					s.audit("version.undo", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": uerr.Error()})
 				}
 			}
 		}()
+	}
+	if s.Desk != nil && s.AsItWas != nil {
+		if err := s.shopCleared(p); err != nil {
+			return err
+		}
 	}
 	if s.Features.Check != nil {
 		if err := s.makeRoomFor(p, built.Body); err != nil {

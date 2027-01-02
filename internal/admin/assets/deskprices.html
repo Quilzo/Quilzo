@@ -1,0 +1,25 @@
+{{template "head" .}}
+<div class="prices">
+<header>
+  <h1>Your prices</h1>
+  <p class="lead">Write the new ones. A box you leave empty changes nothing.</p>
+</header>
+{{with .Error}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/found/do" data-prices>
+  <input type="hidden" name="do" value="prices">
+  <table class="prices-all">
+    <caption class="visually-hidden">What you sell, its price now, and a box for the new one</caption>
+    <thead><tr><th scope="col">What it is</th><th scope="col">Now</th><th scope="col">New price</th></tr></thead>
+    <tbody>
+    {{range $i, $n := .Rows}}<tr>
+      <th scope="row"><span class="prices-what">{{if $n.Image}}<img src="{{$n.Image}}" alt="" loading="lazy" decoding="async">{{else}}<span class="prices-none">{{icon "image"}}</span>{{end}}<span>{{$n.Name}}</span></span></th>
+      <td>{{or $n.Now "No price"}}</td>
+      <td><input type="hidden" name="thing" value="{{$n.ID}}"><label class="shopcard-price"><span class="visually-hidden">New price of {{$n.Name}}</span>{{with $.Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="price" type="text" inputmode="decimal" maxlength="60" autocomplete="off" value="{{$n.Typed}}"{{if $n.Wrong}} aria-invalid="true" aria-describedby="price-wrong" autofocus{{else if and (eq $i 0) (not $.Error)}} autofocus{{end}}></label>
+        {{with $n.Wrong}}<p class="shopcard-wrong" id="price-wrong">{{.}}</p>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  <p class="actions prices-do"><button type="submit" data-prices-do>Change these prices</button> <a class="btn btn-text" href="/found#h-goods">Back to your card</a></p>
+</form>
+</div>
+{{template "foot" .}}

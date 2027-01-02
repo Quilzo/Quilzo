@@ -25,8 +25,25 @@
     <template data-line-new><li data-line>{{template "goodsline" dict "Good" .NoGood "Sign" .Sign "All" $now.Shop.Goods "Each" .Each "First" false "Open" false}}</li></template>
     <noscript><p class="hint">To take a line away, empty it and press Save.</p></noscript>
     <p class="actions"><button type="button" class="btn-tonal" data-add hidden>{{icon "add"}}One more</button>
-      <button type="button" class="btn-text" data-paste hidden>Paste a list</button></p>
+      <button type="button" class="btn-tonal" data-photos hidden>{{icon "image"}}Add photos</button><input type="file" multiple accept="image/*,.heic,.heif" data-photos-box hidden aria-label="Photos of what you sell">
+      <button type="button" class="btn-text" data-paste hidden>Paste a list</button>
+      <a class="btn btn-text" href="/found?prices=1" data-prices-link{{if or (not $now.Money) (lt (len $now.Goods) 2)}} hidden{{end}}>Change many prices</a></p>
     {{template "cardpaste" "goods"}}
+    <div class="shopcard-tray" role="group" aria-labelledby="h-photos" data-tray hidden>
+      <h3 id="h-photos">Your photos</h3>
+      <p class="hint">Write what each one is, and what it costs. Then put them in.</p>
+      <ol class="shopcard-lines shopcard-photos" data-tray-lines></ol>
+      <template data-tray-new><li data-tray-line>
+        <input type="hidden" name="g" value=""><input type="hidden" name="g-KEY-image" data-image><input type="hidden" name="g-KEY-alt" data-alt>
+        <img data-photo-now alt="" loading="lazy" decoding="async">
+        <label class="shopcard-name"><span class="visually-hidden"><span data-which></span>: what it is</span><input name="g-KEY-name" type="text" maxlength="150" autocomplete="off" placeholder="What it is" data-name></label>
+        <label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-KEY-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" data-price></label>
+        <button type="button" class="iconbutton" data-tray-drop title="Leave this one out">{{icon "close"}}<span class="visually-hidden">Leave this one out</span></button></li></template>
+      <p class="hint" data-tray-coming hidden></p>
+      <p class="actions"><button type="button" data-tray-put>Put them in my shop</button> <button type="button" class="btn-text" data-tray-leave>Not these</button></p>
+    </div>
+    <ul class="shopcard-not" data-tray-not hidden></ul>
+    <p class="shopcard-in" data-tray-in hidden><span data-tray-in-says></span> <button type="button" class="btn-tonal" data-tray-out>Take them all out again</button></p>
     <p class="hint" role="status" data-sum>{{.Sum}}</p>
     <fieldset class="shopcard-maker" data-maker{{if not $now.Goods}} hidden{{end}}><legend>Do you make these yourself?</legend>
       {{$g := $now.Shop.Goods}}<label><input type="radio" name="maker" value="own"{{if eq $g "own"}} checked{{end}} data-part> Yes, I make them</label>
@@ -156,7 +173,7 @@
 
 {{define "goodsline"}}{{$g := .Good}}{{$k := .Good.Key}}<span class="shopcard-drag" data-drag aria-hidden="true"></span>
 <input type="hidden" name="g" value="{{$k}}"><input type="hidden" name="g-{{$k}}-id" value="{{$g.ID}}"><input type="hidden" name="g-{{$k}}-image" value="{{$g.Image}}" data-image><input type="hidden" name="g-{{$k}}-alt" value="{{$g.Alt}}" data-alt>
-<label class="shopcard-photo{{if $g.Image}} has{{end}}"><input type="file" accept="image/*" data-photo><span class="visually-hidden">Photo of {{or $g.Name "this one"}}</span>{{icon "image"}}<img data-photo-now alt="" loading="lazy"{{if $g.Image}} src="{{$g.Image}}"{{else}} hidden{{end}}></label>
+<label class="shopcard-photo{{if $g.Image}} has{{end}}"><input type="file" accept="image/*,.heic,.heif" data-photo><span class="visually-hidden">Photo of {{or $g.Name "this one"}}</span>{{icon "image"}}<img data-photo-now alt="" loading="lazy"{{if $g.Image}} src="{{$g.Image}}"{{else}} hidden{{end}}></label>
 <label class="shopcard-name"><span class="visually-hidden">What it is</span><input name="g-{{$k}}-name" type="text" maxlength="150" autocomplete="off" placeholder="What it is" value="{{$g.Name}}" data-name data-part{{if .First}} autofocus{{end}}></label>
 <label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
 <button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take it away</span></button>

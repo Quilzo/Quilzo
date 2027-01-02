@@ -4329,6 +4329,31 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-price { position: relative; }
 .shopcard-sign { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--on-surface-variant); pointer-events: none; }
 .shopcard-price:has(.shopcard-sign) input { padding-inline-start: 2.5rem; }
+.shopcard-part.dropping { outline: 2px dashed var(--primary); outline-offset: 8px; border-radius: var(--shape-sm); }
+.shopcard-tray, .shopcard-in { background: var(--secondary-container); color: var(--on-secondary-container); border-radius: var(--shape-md); padding: .75rem 1rem; margin: 1rem 0 0; }
+.shopcard-tray h3 { margin: 0; }
+.shopcard-tray .hint { margin: .25rem 0 0; color: inherit; }
+[data-goods] .shopcard-photos li { grid-template-columns: 96px minmax(0, 1fr) 7.5rem 40px; gap: .5rem; }
+.shopcard-photos img { width: 96px; height: 72px; object-fit: cover; border-radius: var(--shape-sm); }
+.shopcard-photos .iconbutton { width: 40px; min-width: 40px; padding: 0; }
+.shopcard-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.shopcard-in[hidden], .shopcard-tray[hidden] { display: none; }
+.shopcard-not { list-style: none; margin: 1rem 0 0; padding: .75rem 1rem; background: var(--surface-container-high); border-radius: var(--shape-md); display: grid; gap: .5rem; }
+.shopcard-not[hidden] { display: none; }
+.prices { max-width: 48rem; }
+.prices h1 { margin: 0; }
+.prices .lead { margin: .25rem 0 1rem; }
+.prices-all { width: 100%; }
+.prices-all th, .prices-all td { padding: .375rem .75rem; text-align: start; vertical-align: middle; }
+.prices-all th[scope="row"] { font-weight: 400; }
+.prices-all td:nth-child(2), .prices-all th:nth-child(2) { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prices-all td:last-child { width: 11rem; }
+.prices-what { display: flex; align-items: center; gap: .75rem; }
+.prices-what img, .prices-none { flex: none; width: 48px; height: 48px; border-radius: var(--shape-sm); object-fit: cover; }
+.prices-none { display: grid; place-items: center; background: var(--surface-container-high); color: var(--on-surface-variant); }
+.prices-all .shopcard-price { display: block; margin: 0; }
+.prices-all .shopcard-price input { width: 100%; margin: 0; }
+.prices-do { position: sticky; bottom: 0; z-index: 1; background: var(--surface); padding: .75rem 0; margin: 0; }
 .shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: grid; justify-items: start; }
 .shopcard-maker[hidden] { display: none; }
 .shopcard-maker legend { font: var(--title-md); padding: 0; margin: 0 0 .25rem; }
@@ -4377,7 +4402,13 @@ form.inline[role="search"] > .pair input { width: 100%; }
   .shopcard-lines li, .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .shopcard-lines .shopcard-drag { display: none !important; }
   [data-goods] .shopcard-lines li { grid-template-columns: 56px minmax(0, 1fr) 40px; gap: .375rem .5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--outline-variant); border-radius: 0; }
+  [data-goods] .shopcard-photos li { grid-template-columns: 96px minmax(0, 1fr) 40px; }
+  .shopcard-photos img { grid-row: 1 / span 2; }
   [data-goods] .shopcard-lines .shopcard-name { grid-column: 2 / -1; }
+  [data-goods] .shopcard-photos .shopcard-price { grid-column: 2; }
+  .prices-all th, .prices-all td { padding: .375rem .25rem; }
+  .prices-all td:last-child { width: 7.5rem; }
+  .prices-what img, .prices-none { display: none; }
   [data-goods] .shopcard-lines .shopcard-price { grid-column: 2; }
   .shopcard-note, .shopcard-more { grid-column: 1 / -1; }
   .shopcard-lines .shopcard-name { grid-column: 1 / -1; }

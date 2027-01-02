@@ -84,6 +84,10 @@ func (s *Server) handleFound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if s.Desk != nil && q.Get("prices") == "1" {
+		s.showPrices(w, r, p, nil, nil)
+		return
+	}
 	if s.Desk != nil {
 		s.showCard(w, r, p, q.Get("e"))
 		return

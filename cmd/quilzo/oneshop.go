@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/prodlist"
@@ -142,6 +143,60 @@ func openShop(root string, caller *Caller) (admin.ShopKept, error) {
 	return shopKept(root)
 }
 
+// closeShop takes away what openShop made, for another web app in the place of
+// this one. What a package brought goes with the package, and the things
+// themselves are taken out by whoever asks for this.
+func closeShop(root string, caller *Caller) error {
+	now, err := shopKept(root)
+	if err != nil {
+		return err
+	}
+	if now.Goods != "" {
+		if err := sayGoods(root, "", caller); err != nil {
+			return err
+		}
+	}
+	if now.Listing == "" {
+		return nil
+	}
+	st, _, err := featureStateWith(root, false)
+	if err != nil {
+		return err
+	}
+	theirs := func(kind, name string) bool { return st.Owner[feature.Ref{Kind: kind, Name: name}] != "" }
+	if !theirs(feature.ShopRef.Kind, feature.ShopRef.Name) {
+		if err := setSiteShop(root, "", "another web app takes the place of this one", caller); err != nil {
+			return err
+		}
+	}
+	if theirs("listing", now.Listing) {
+		return nil
+	}
+	set, err := loadListings(root)
+	if err != nil {
+		return err
+	}
+	if err := set.Remove(now.Listing); err != nil {
+		return err
+	}
+	if err := saveListings(root, set); err != nil {
+		return err
+	}
+	types, err := schema.Load(root)
+	if err != nil {
+		return err
+	}
+	if kind := types.Collections[now.Collection]; kind != "" && !theirs("collection", now.Collection) {
+		types.UnbindCollection(now.Collection)
+		bound := slices.Contains(slices.Collect(maps.Values(types.Collections)), kind)
+		if !bound && !theirs("type", kind) {
+			delete(types.Registry.Types, kind)
+		}
+		return types.Save()
+	}
+	return nil
+}
+
 // asGoods is a record somebody else than the card writes of a thing for sale,
 // as the card would have written it: an assistant that is asked for another
 // price says the price and no more, and the rest stays. A price may be in
@@ -222,8 +277,9 @@ func sayGoods(root, says string, caller *Caller) error {
 
 func shopHooks(root string, signedIn func(admin.Actor) *Caller) *admin.ShopHooks {
 	return &admin.ShopHooks{
-		Look: func() (admin.ShopKept, error) { return shopKept(root) },
-		Open: func(by admin.Actor) (admin.ShopKept, error) { return openShop(root, signedIn(by)) },
-		Say:  func(says string, by admin.Actor) error { return sayGoods(root, says, signedIn(by)) },
+		Look:  func() (admin.ShopKept, error) { return shopKept(root) },
+		Open:  func(by admin.Actor) (admin.ShopKept, error) { return openShop(root, signedIn(by)) },
+		Say:   func(says string, by admin.Actor) error { return sayGoods(root, says, signedIn(by)) },
+		Close: func(by admin.Actor) error { return closeShop(root, signedIn(by)) },
 	}
 }

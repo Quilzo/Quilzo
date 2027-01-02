@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/mcp"
@@ -443,7 +442,7 @@ func TestAnAssistantWritesTheRecordTheCardHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := buildMCP(r.root, s, &Caller{Name: "dana", Kind: audit.KindHuman}, r.templates)
+	srv := buildMCP(r.root, s, theOwner(t, r.root), r.templates)
 	write := func(id string, fields map[string]any) string {
 		t.Helper()
 		args := map[string]any{"operation": "write_record", "arguments": map[string]any{"collection": "products", "fields": fields, "id": id}}
