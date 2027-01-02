@@ -186,17 +186,21 @@ func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p princip
 // between the page and the note of who wrote it: where every change since the
 // last note was this person's own (site.ByHandSince). They were asked who
 // wrote their own words, each time they published, and had nowhere to answer.
-func (s *Server) accountFor(p principal, draft string) {
+//
+// mine is those pages, and err is why it could not be written down now: on a
+// full disk they are as much this person's, and are not asked about.
+func (s *Server) accountFor(p principal, draft string) (mine map[string]string, err error) {
 	if s.Desk == nil || draft == "" || s.LoadProvenance == nil || s.ChangeProvenance == nil {
-		return
+		return nil, nil
 	}
-	idx, err := s.LoadProvenance()
-	if err != nil {
-		return
+	// What cannot be read is said by the checks that read it next.
+	idx, lerr := s.LoadProvenance()
+	if lerr != nil {
+		return nil, nil
 	}
-	now, err := site.PageIDsAt(s.Store, draft)
-	if err != nil {
-		return
+	now, lerr := site.PageIDsAt(s.Store, draft)
+	if lerr != nil {
+		return nil, nil
 	}
 	was, mine := map[string]string{}, map[string]string{}
 	for page, id := range now {
@@ -205,9 +209,10 @@ func (s *Server) accountFor(p principal, draft string) {
 		}
 	}
 	if len(mine) > 0 {
-		_ = s.ChangeProvenance(func(idx *provenance.Index) error {
+		err = s.ChangeProvenance(func(idx *provenance.Index) error {
 			idx.ByHand(was, mine, p.Name, time.Now().Unix())
 			return nil
 		})
 	}
+	return mine, err
 }

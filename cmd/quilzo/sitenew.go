@@ -721,12 +721,13 @@ func fillSiteWith(root string, values map[string]string, leave bool, caller *Cal
 	// (collab.MachineWrote). Said as a person's fill, under the name of
 	// the person the agent acted for, an agent's facts in the address, the
 	// prices and the hours went live with no person having read them.
+	byHand := changed
 	if caller.Kind == audit.KindAI {
-		msg = "mcp: " + msg
+		msg, byHand = "mcp: "+msg, nil
 	}
 	// Under the person it is written for: in a run, whoever started it
 	// (writesFor), and not whoever let its fill go ahead.
-	if err := saveDraftOver(root, s, pages, msg, caller.writesFor(), base); err != nil {
+	if err := saveDraftOver(root, s, pages, msg, caller.writesFor(), base, byHand...); err != nil {
 		return 0, nil, err
 	}
 	if err := markFilled(root, s, changed, caller); err != nil {

@@ -45,6 +45,9 @@ const (
 	// to them.
 	did   = "did"
 	didOn = "did-on"
+	// filledOn is the pages somebody wrote into by filling in what they were
+	// asked, one to a line: theirs as much as what they change in the editor.
+	filledOn = "filled-on"
 )
 
 // undoReach is how many saves back an undo looks. Beyond it there is the
