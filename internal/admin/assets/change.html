@@ -57,7 +57,7 @@
   </section>
 </div>
 <template data-whole>
-  <h3>The whole site</h3>
+  <h3>{{if alone}}The whole web app{{else}}The whole site{{end}}</h3>
   <p class="change-links"><a class="btn btn-text" href="/design">{{icon "contrast"}}Colours and letters</a>
     <a class="btn btn-text" href="/structure">{{icon "menu"}}The menu</a>
     <a class="btn btn-text" href="{{if alone}}/{{else}}/make{{end}}">{{icon "add"}}Another page</a>
