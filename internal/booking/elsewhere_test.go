@@ -48,6 +48,24 @@ func take(t *testing.T, b *Book, list ...Elsewhere) (added, changed int) {
 	return added, changed
 }
 
+// When the last of a booking got here is kept with it: it may have been made
+// long before, and is new to whoever reads the calendar all the same.
+func TestWhenABookingGotHereIsKept(t *testing.T) {
+	b := openBook(t)
+	first, later := tuesday.Add(-5*time.Hour), tuesday.Add(-time.Hour)
+	x := online(tuesday, "1", "Maya")
+	came := func(at time.Time) Elsewhere { x.Came = &at; return x }
+	for i, c := range []struct {
+		take Elsewhere
+		want time.Time
+	}{{came(first), first}, {came(later), first}, {cancelledBy(came(later), "visitor", first), later}, {cancelledBy(came(tuesday), "visitor", first), later}} {
+		take(t, b, c.take)
+		if got, err := b.Find(x.ID); err != nil || got.Came == nil || !got.Came.Equal(c.want) {
+			t.Errorf("after %d: it came %v and not %v, %v", i+1, got.Came, c.want, err)
+		}
+	}
+}
+
 // What was booked online stands here with its number and who it is, however
 // often it comes, and whether or not its time is over.
 func TestWhatWasBookedElsewhereIsTakenOnce(t *testing.T) {

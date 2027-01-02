@@ -173,11 +173,6 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.Desk != nil && key == "site.name" && (value == "" || len([]rune(value)) > deskNameMost) {
-		s.settingsProblem(w, r, fmt.Sprintf("Your web app needs a name, of at most %d letters.", deskNameMost))
-		return
-	}
-
 	if s.Desk != nil {
 		// On one line, as a page prints it. With no name at all every page
 		// was headed "quilzo site", and the screen said that it was saved.
@@ -203,6 +198,11 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := cfg.Raw(key)
+	if was, sent := r.Form["was"]; s.Desk != nil && sent && before != was[0] && before != value {
+		// Two windows are open, and this one still had the old words.
+		s.settingsProblem(w, r, fmt.Sprintf("This was changed in another window in the meantime, to “%s”. What you wrote here is not saved: “%s”. If you want yours, write it once more and press Save.", before, value))
+		return
+	}
 	// Weaker than the default, or fewer approvers than now, waits for a
 	// second administrator; going back to the default can be the second.
 	if st, ok := config.Lookup(key); ok {
@@ -273,7 +273,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
 	saved := "Saved."
-	if s.Desk != nil && s.onlineAt() != "" {
+	if s.Desk != nil && s.pagesNow().Site != "" {
 		// No publishing comes of it, and only publishing sends by itself.
 		saved += " People online see it once you send the changes, under Put it online."
 	}

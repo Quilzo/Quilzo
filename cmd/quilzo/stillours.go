@@ -51,7 +51,7 @@ func (o *pagesOnline) stillOurs(ctx context.Context) error {
 		return err
 	}
 	live := k.live()
-	if live == nil || len(live.Proof) == 0 || k.Unsure || k.Copied || o.working() || time.Since(k.Moved) < settles {
+	if live == nil || len(live.Proof) == 0 || k.Unsure || k.Copied || o.working() || justNow(k.Moved, time.Now(), settles) {
 		return nil
 	}
 	st, err := loadBox(o.root, k.App)
@@ -99,6 +99,9 @@ func (o *pagesOnline) stillOurs(ctx context.Context) error {
 // the version that answers is another. No answer is no reason to think so, and
 // neither is a page from an earlier set, which an edge may give for a while.
 func (o *pagesOnline) strangeNow(ctx context.Context, k *pagesKept, live *pagesSet) (bool, error) {
+	// A line on which nothing arrives holds up the messages no longer than that.
+	ctx, done := context.WithTimeout(ctx, time.Minute)
+	defer done()
 	for _, at := range slices.Sorted(maps.Keys(live.Proof)) {
 		sum, ok := pageNow(ctx, strings.TrimSuffix(k.Site, "/")+at)
 		if ok && !slices.ContainsFunc(k.Sets, func(s pagesSet) bool { return s.Proof[at] == sum }) {

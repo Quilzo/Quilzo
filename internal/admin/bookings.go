@@ -130,7 +130,8 @@ func (s *Server) handleBookings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principal, data map[string]any, feed string) {
 	setup, err := s.Bookings.Setup()
 	if err != nil {
-		data["Error"] = err.Error()
+		data["Error"] = s.says(err.Error(), plainOr(err, "When you are open and what people can book could not be read. Who booked is still here. "+
+			"Close Quilzo and open it again. If it says this again, write it below once more, and press Save."))
 	}
 	data["CanSetup"] = s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["FeedURL"] = feed
@@ -239,7 +240,11 @@ func (s *Server) bookingRows(list []booking.Booking, shown *booking.Setup, loc *
 		row.Missed = b.When.Missed != nil
 		row.Here, row.Dial = b.Who.Source == booking.Here, dial(b.Who.Phone)
 		if row.Blocked = b.When.Blocked; row.Blocked {
-			row.When += " to " + b.When.End().In(loc).Format("15:04")
+			if until := b.When.End().In(loc).Format("15:04"); row.When == "00:00" && until == "00:00" {
+				row.When = "All day"
+			} else {
+				row.Until, row.When = until, row.When+" to "+until
+			}
 			rows = append(rows, row)
 			continue
 		}

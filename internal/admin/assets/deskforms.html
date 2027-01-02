@@ -42,7 +42,12 @@
     <div class="desk-buttons">
       <form method="post" action="/forms/close"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">{{if .Closed}}Take messages again{{else}}Take no more messages{{end}}<span class="visually-hidden">: {{.Title}}</span></button></form>
       {{if .Count}}<form method="post" action="/forms/export"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" class="btn-text">Download them<span class="visually-hidden">: {{.Title}}</span></button></form>{{end}}
-    </div></li>{{end}}{{end}}
+    </div></li>
+  {{/* A question written wrong had no way out again. */}}
+  <li><details class="pages-more"><summary>What “{{.Title}}” asks<span class="chev">{{icon "expand_more"}}</span></summary>
+    <ul class="plain-list">{{$f := .}}{{range .Asks}}<li><span>{{.Label}}{{with kindSaid .Kind}} <span class="hint">{{.}}</span>{{end}}</span>
+      {{if gt (len $f.Asks) 1}}<form method="post" action="/forms/save"><input type="hidden" name="form" value="{{$f.Name}}"><input type="hidden" name="field" value="{{.Name}}"><button type="submit" name="do" value="without" class="btn-text">Take it away<span class="visually-hidden">: {{.Label}}</span></button></form>{{end}}</li>{{end}}</ul>
+    <form method="post" action="/forms/save"><input type="hidden" name="form" value="{{.Name}}"><button type="submit" name="do" value="gone" class="btn-outlined">Take the whole form away<span class="visually-hidden">: {{.Title}}</span></button></form></details></li>{{end}}{{end}}
 </ul></div>
 {{end}}
 <details class="pages-more"{{if not .Forms}} open{{end}}><summary>{{if .Forms}}Make a form, or add a question to one{{else}}Make a form{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
@@ -77,12 +82,12 @@
 
 {{define "desk-message"}}{{$here := .Here}}{{with .M}}<li id="s-{{.ID}}" class="card message{{if .New}} message-new{{end}}">
   <h3>{{or .Who .Title}}{{if .New}} <span class="tag tag-changed">new</span>{{end}}</h3>
-  <p class="hint">{{if .Who}}{{.Title}}, {{end}}{{ago .At}}{{if .Gone}}. That form is not there any more{{end}}</p>
+  <p class="hint">{{if .Who}}{{.Title}}, {{else}}Sent {{end}}{{ago .At}}{{if .Gone}}. That form is not there any more{{end}}</p>
   {{with .Junk}}<p class="hint">Why this is probably junk: {{.}}</p>{{end}}
   {{if .Answers}}<dl>{{$m := .}}{{range .Answers}}<dt>{{.Label}}{{if .Also}} <span class="hint">(also sent, and not a question on the form now)</span>{{end}}</dt>
     <dd>{{if .Private}}<details><summary>Private. Press to read it<span class="chev">{{icon "expand_more"}}</span></summary>{{.Says}}</details>{{else}}{{.Says}}{{end}}{{if .File}} <a href="/forms/file?form={{$m.Form}}&amp;id={{$m.ID}}&amp;field={{.File}}" download>Download<span class="visually-hidden"> {{.Label}}</span></a>{{end}}</dd>{{end}}</dl>
   {{else if not .Who}}<p>Nothing was written in it.</p>{{end}}
-  <div class="actions">{{with .Reply}}<a class="btn tonal" href="{{.}}">Write back</a>{{end}}
+  <div class="actions">{{if .Reply}}<a class="btn tonal" href="{{.Reply}}">Write back{{with .Who}}<span class="visually-hidden"> to {{.}}</span>{{end}}</a>{{end}}
     <form method="post" action="/forms/submission/delete"><input type="hidden" name="form" value="{{.Form}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{$here}}">
       <button type="submit" class="btn-text">Delete<span class="visually-hidden"> the message {{with .Who}}of {{.}} {{end}}from {{ago .At}}</span></button></form></div>
 </li>{{end}}{{end}}

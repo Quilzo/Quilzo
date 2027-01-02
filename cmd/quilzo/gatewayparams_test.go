@@ -304,6 +304,9 @@ func TestPostureNamesAReviewerThatIsNotASecondModel(t *testing.T) {
 // names, never the other way round; with the reviewer's route down, the
 // run stops instead of the agent's own model reviewing its own action.
 func TestOnTheDemoARunIsReviewedBySecondRouteOnly(t *testing.T) {
+	waits := assist.Waits
+	assist.Waits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { assist.Waits = waits })
 	t.Setenv("HOME", t.TempDir())
 	root := demoStore(t)
 	declaredAutonomy(t, root)

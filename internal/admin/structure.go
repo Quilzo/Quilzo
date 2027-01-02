@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -318,6 +319,13 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 			Note:   strings.TrimSpace(r.FormValue("note")),
 		}
 		if it.ID == "" {
+			// Pressed twice, or sent again with Back, it was there twice.
+			if s.Desk != nil && slices.ContainsFunc(m.Items, func(had menu.Item) bool {
+				return had.Label == it.Label && had.Kind == it.Kind && had.Target == it.Target && had.Parent == it.Parent
+			}) {
+				s.structRedirect(w, r, "It is in the menu already.", "")
+				return
+			}
 			it.ID = nextID(m)
 		}
 		replaced := false

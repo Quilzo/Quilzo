@@ -155,6 +155,14 @@ func TestABackupFromANewerQuilzoSaysSo(t *testing.T) {
 	if _, err := Verify(bytes.NewReader(buf.Bytes()), key); !errors.Is(err, ErrNewer) {
 		t.Errorf("%v", err)
 	}
+	// Another kind of file altogether, which says so in its first line.
+	for head, newer := range map[string]bool{"QUILZO-BACKUP 2\n": true, "QUILZO-BACKUP 12\nshort": true, "QUILZO-BACKUP 0\n": false, "QUILZO-BACKUPS 2\n": false, "QUILZO-BACKUP 2": false} {
+		for _, rest := range []int{0, 500} {
+			if _, err := Verify(strings.NewReader(head+strings.Repeat("x", rest)), key); errors.Is(err, ErrNewer) != newer || err == nil {
+				t.Errorf("%q and %d more: %v", head, rest, err)
+			}
+		}
+	}
 }
 
 // Collect takes every regular file but locks and what is skipped, and puts

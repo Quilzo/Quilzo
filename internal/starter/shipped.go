@@ -20,6 +20,7 @@ var shipped = map[string]string{
 	"8054a7cf5a6ef9c9": "catalogue.html",
 	"339341459a32aa9c": "docs.html",
 	"af175a0e48ba1311": "docs.html",
+	"1cf3a7f31e860f58": "docs.html",
 	"832d566c025ae1fa": "landing.html",
 	"82e459ba651b8b71": "landing.html",
 	"e63eaa2224c6cd04": "page.html",
@@ -30,6 +31,7 @@ var shipped = map[string]string{
 	"1068c1d10c1c14dc": "page.html",
 	"6b1137746ada958c": "page.html",
 	"7792867b49d5b01a": "page.html",
+	"5588c137e1eeea15": "page.html",
 	"6c86314fa33d112f": "portfolio.html",
 	"f05bfebbf3d774f6": "portfolio.html",
 }

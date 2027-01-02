@@ -557,6 +557,130 @@ func TestTakingDownWithMuchInIt(t *testing.T) {
 	}
 }
 
+// Taking it down can stop half way: before the letterbox heard of it, or after
+// it was told to take nothing more. Either way it is said for as long as it is
+// so, what people send is fetched, and one press keeps all of it online.
+func TestTakingDownThatStopsHalfWay(t *testing.T) {
+	for when, stops := range map[string]func(d *boxDesk){
+		"before it heard": func(d *boxDesk) { d.sky.UsedUp = true },
+		"after it heard": func(d *boxDesk) {
+			d.sky.Meanwhile = func(r *http.Request) int {
+				if r.Method == http.MethodDelete {
+					return http.StatusBadGateway
+				}
+				return 0
+			}
+		},
+	} {
+		t.Run(when, func(t *testing.T) {
+			d := newBoxDesk(t)
+			if run := d.puts(); run.Problem != "" {
+				t.Fatal(run.Problem)
+			}
+			stops(d)
+			if run := d.takesDown(); run.Problem == "" {
+				t.Fatal("it came down, and was to stop")
+			}
+			d.sky.UsedUp, d.sky.Meanwhile = false, nil
+			shut := d.sky.Box("my-shop-letterbox").Shut
+			if shut != (when == "after it heard") {
+				t.Fatalf("shut: %v", shut)
+			}
+			id, said, _ := d.writes()
+			if said.OK == shut {
+				t.Fatalf("%+v", said)
+			}
+
+			d.again() // Quilzo is closed and opened
+			b := &boxKeeper{root: d.root, o: d.o, owner: d.by}
+			now, err := b.now()
+			if d.is(err); !now.On || !strings.Contains(now.Problem, "was not finished") {
+				t.Errorf("Messages says %+v", now)
+			}
+			if n, err := d.o.brief(); err != nil || !n.HalfDown {
+				t.Errorf("Put it online says nothing of it: %+v %v", n, err)
+			}
+			if !b.due(d.kept(), time.Now().Add(time.Hour), false) {
+				t.Error("what people send is not fetched any more")
+			}
+
+			d.is(d.o.stay(d.by))
+			if run := d.ends(); run.Problem != "" || run.Note != "" || run.Done != "It stays online" {
+				t.Errorf("%+v", run)
+			}
+			if now, err = b.now(); err != nil || now.Problem != "" || d.sky.Box("my-shop-letterbox").Shut {
+				t.Errorf("kept online, and it says %+v %v", now, err)
+			}
+			if n, err := d.o.brief(); err != nil || n.HalfDown || n.Unread {
+				t.Errorf("%+v %v", n, err)
+			}
+			subs, err := openSubmissions(d.root)
+			d.is(err)
+			if ids, err := subs.IDs("contact"); err != nil || !shut && !ids[id] {
+				t.Errorf("what somebody wrote meanwhile did not come: %v", err)
+			}
+			d.works("kept online")
+			if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+				t.Errorf("down after all: %+v, %d there", run, len(d.sky.Scripts))
+			}
+			d.is(d.o.stay(d.by))
+			if run := d.ends(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+				t.Errorf("what is down is kept online: %+v", run)
+			}
+		})
+	}
+}
+
+// Who sends the web app once more after that, in place of keeping it, has a
+// letterbox that answers too.
+func TestSendingAfterItStoppedHalfWayDown(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	d.sky.Meanwhile = func(r *http.Request) int {
+		if r.Method == http.MethodDelete {
+			return http.StatusBadGateway
+		}
+		return 0
+	}
+	if run := d.takesDown(); run.Problem == "" {
+		t.Fatal("it came down, and was to stop")
+	}
+	d.sky.Meanwhile = nil
+	d.writesPages(map[string]any{"index": map[string]any{"title": "My shop"}, "contact": map[string]any{"title": "Write to us", "form": "contact"}}, true)
+	if run := d.puts(); run.Problem != "" || run.Note != "" {
+		t.Errorf("%+v", run)
+	}
+	d.works("sent once more")
+}
+
+// A letterbox may have heard that it is to take nothing more while its answer
+// was lost. Who sends the web app again then has one that takes what people
+// send, also where that is cut off, or is told that it does not.
+func TestALetterboxThatWasShutUnheardOpensAgain(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	d.sky.Cut = func(r *http.Request) pretend.When {
+		if r.URL.Path == "/pc" {
+			return pretend.After
+		}
+		return pretend.Never
+	}
+	if run := d.takesDown(); run.Problem == "" || !d.sky.Box("my-shop-letterbox").Shut {
+		t.Fatalf("it was to hear it, and its answer to be lost: %+v", run)
+	}
+	d.sky.Cut = nil
+	cutEverywhere(t, d.likeThis(), (*boxDesk).puts, func(d *boxDesk, when string) {
+		_, err := fetchLetters(t.Context(), d.root)
+		if k := d.kept(); !k.Closing && d.sky.Box("my-shop-letterbox").Shut {
+			d.Errorf("%s: it takes nothing, and nobody is told: %v", when, err)
+		}
+	}, (*boxDesk).works)
+}
+
 // Sets from before there was a letterbox go back and come down as they did,
 // and a new one beside them brings its letterbox.
 func TestSetsFromBeforeTheLetterbox(t *testing.T) {
@@ -672,6 +796,74 @@ func TestANewLock(t *testing.T) {
 	}
 }
 
+// The key for what people send is lost, or damaged. That is said in words that
+// help, a new lock has people write again, and with the key from a copy what
+// waited meanwhile is read as well.
+func TestAKeyThatIsLost(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	file, key := copied(t, d.root)
+	id, _, _ := d.writes()
+	at, _, err := boxKeysAt(d.kept().App)
+	d.is(err)
+	good, err := os.ReadFile(at)
+	d.is(err)
+	helps := func(when string) {
+		t.Helper()
+		_, err := fetchLetters(t.Context(), d.root)
+		if err == nil || !strings.Contains(err.Error(), "renew the lock") || strings.Contains(err.Error(), filepath.Dir(at)) {
+			t.Errorf("%s it says: %v", when, err)
+		}
+	}
+	d.is(os.Remove(at))
+	helps("gone")
+	// One that another program has open is no lost one.
+	d.is(os.Mkdir(at, 0o700))
+	helps("not to be read just now")
+	if err := d.o.renew(false, d.by); err == nil {
+		d.ends()
+		t.Error("the lock was renewed over a key that may be good")
+	}
+	d.is(os.Remove(at))
+	d.is(os.WriteFile(at, good[:len(good)/2], 0o600))
+	helps("damaged")
+	if run := d.puts(); !strings.Contains(run.Problem, "renew the lock") {
+		t.Errorf("put online: %+v", run)
+	}
+	d.is(d.o.renew(false, d.by))
+	if run := d.ends(); run.Problem != "" || run.Note != "" {
+		t.Fatalf("a new lock: %+v", run)
+	}
+	if k := d.kept(); k.Box.Key != 2 {
+		t.Errorf("pages lock with key %d", k.Box.Key)
+	}
+	d.works("with a new lock")
+	ids := func() map[string]bool {
+		t.Helper()
+		subs, err := openSubmissions(d.root)
+		d.is(err)
+		all, err := subs.IDs("contact")
+		d.is(err)
+		return all
+	}
+	if ids()[id] {
+		t.Fatal("it was read without its key")
+	}
+	openedCopyOf(t, file, key)
+	d.works("with both keys")
+	if !ids()[id] {
+		t.Error("the key is here again, and what waited is not read")
+	}
+	if run := d.takesDown(); run.Problem != "" {
+		t.Fatalf("%+v", run)
+	}
+	if left, err := filepath.Glob(at + "*"); err != nil || len(left) != 0 {
+		t.Errorf("keys of a web app that is gone: %d, %v", len(left), err)
+	}
+}
+
 // A computer whose disk broke opens a copy of an app that is online, and it
 // goes on from there once its owner presses Put it online.
 func TestANewComputerTakesOver(t *testing.T) {
@@ -679,6 +871,9 @@ func TestANewComputerTakesOver(t *testing.T) {
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)
 	}
+	old, _, _ := d.writes()
+	_, err := fetchLetters(t.Context(), d.root)
+	d.is(err)
 	file, key := copied(t, d.root)
 	id, _, _ := d.writes()
 
@@ -706,6 +901,47 @@ func TestANewComputerTakesOver(t *testing.T) {
 	other.works("on the new computer")
 	if k := other.kept(); k.Copied || len(d.sky.Scripts) != 2 {
 		t.Errorf("%+v", k)
+	}
+
+	// The first computer says so, and sends nothing by itself. Something is
+	// written, and something is forgotten, on the second meanwhile.
+	sits := func(there string) {
+		cloudKeyFile = func() (string, error) { return filepath.Join(there, "k", "cloudflare.key"), nil }
+	}
+	sits(filepath.Dir(d.root))
+	if _, err := fetchLetters(t.Context(), d.root); !errors.Is(err, letterbox.ErrOther) {
+		t.Fatalf("the first one is let in still: %v", err)
+	}
+	d.asks("Another word")
+	if what, err := d.o.published(d.by); err != nil || what != admin.ItWaits {
+		t.Errorf("publishing on the first went over the pages of the second: %v %v", what, err)
+	}
+	ids := func(root string) map[string]bool {
+		t.Helper()
+		subs, err := openSubmissions(root)
+		d.is(err)
+		all, err := subs.IDs("contact")
+		d.is(err)
+		return all
+	}
+	sits(dir)
+	since, _, _ := other.writes()
+	d.is(subs.Delete("contact", old))
+	_, err = fetchLetters(t.Context(), other.root)
+	d.is(err)
+
+	// And with a press it looks after it again.
+	sits(filepath.Dir(d.root))
+	if run := d.puts(); run.Problem != "" || run.Note != "" {
+		t.Fatalf("taking it back: %+v", run)
+	}
+	if got := ids(d.root); !got[id] || !got[since] || got[old] {
+		t.Errorf("here are %v; %s and %s came meanwhile, and %s was forgotten", got, id, since, old)
+	}
+	d.works("on the first computer once more")
+	sits(dir)
+	if _, err := fetchLetters(t.Context(), other.root); !errors.Is(err, letterbox.ErrOther) {
+		t.Errorf("two computers look after it: %v", err)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/ical"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/spend"
 )
@@ -126,6 +127,10 @@ func readSetup(v url.Values) (*booking.Setup, *bookingForm) {
 	f := &bookingForm{Zone: text("zone"), Closed: strings.TrimSpace(strings.ReplaceAll(v.Get("closed"), "\r\n", "\n")), AtOnce: text("at_once"),
 		Notice: text("notice"), Ahead: text("ahead"), Keep: text("keep"), Currency: strings.ToUpper(text("currency")), Terms: text("deposit_terms")}
 	s := &booking.Setup{Zone: f.Zone, Week: map[string][]booking.Span{}, DepositTerms: f.Terms}
+	// A city as people write it, as under Settings.
+	if zone := ical.ClockOf(f.Zone); zone != "" {
+		s.Zone = zone
+	}
 	for _, d := range booking.Days {
 		row := weekRow{Key: d, Label: dayLabels[d], Spans: text("week_" + d)}
 		f.Week = append(f.Week, row)
@@ -228,6 +233,8 @@ func readSetup(v url.Values) (*booking.Setup, *bookingForm) {
 			f.wrong("bk-week-"+day, dayLabels[day], asNotice(w.Says))
 		case w.At == "week":
 			f.wrong("bk-week-mon", "Hours each week", "Write the hours of at least one day, such as 9-5.")
+		case w.At == "zone":
+			f.wrong("bk-zone", "The clock where you are", "No clock is called that. Write a large city near you, such as Kathmandu or London.")
 		default:
 			box := bookingBoxes[w.At]
 			f.wrong(box[0], box[1], asNotice(w.Says))
@@ -238,6 +245,6 @@ func readSetup(v url.Values) (*booking.Setup, *bookingForm) {
 }
 
 // bookingBoxes is the box for each fault of a setup, and what it is called.
-var bookingBoxes = map[string][2]string{"zone": {"bk-zone", "Time zone"}, "closed": {"bk-closed", "Closed on"}, "at_once": {"bk-at-once", "How many at once"},
+var bookingBoxes = map[string][2]string{"closed": {"bk-closed", "Closed on"}, "at_once": {"bk-at-once", "How many at once"},
 	"notice": {"bk-notice", "Least notice"}, "ahead": {"bk-ahead", "Days ahead"}, "keep": {"bk-keep", "Days kept"}, "currency": {"bk-currency", "Deposits are in"},
 	"terms": {"bk-terms", "When a deposit comes back"}, "services": {"svc-title-0", "Services"}, "feed": {"bk-zone", "Calendar address"}}

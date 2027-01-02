@@ -186,6 +186,29 @@ func Open(path string) (*os.File, error) {
 	return os.NewFile(uintptr(h), path), nil
 }
 
+// OpenFile is os.OpenFile for a file that is written to where it is: a lock, or
+// a log that grows. A program that reads it and lets nobody write meanwhile is
+// waited for, as it is where a file is replaced.
+func OpenFile(path string, flag int, mode os.FileMode) (f *os.File, err error) {
+	err = waiting(heldPath, func() error {
+		f, err = os.OpenFile(path, flag, mode)
+		return err
+	})
+	return f, err
+}
+
+// heldPath says a file was not opened, or not deleted, because somebody has it
+// open.
+func heldPath(err error) bool {
+	e, ok := err.(*os.PathError)
+	return ok && inUse(e.Err)
+}
+
+// remove deletes a file as soon as whoever reads it has let it go.
+func remove(path string) error {
+	return waiting(heldPath, func() error { return os.Remove(path) })
+}
+
 // Read is a whole file that may be replaced while it is read.
 func Read(path string) ([]byte, error) {
 	f, err := Open(path)

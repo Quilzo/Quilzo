@@ -298,6 +298,7 @@ func (r *turnRun) waits(w *buildchat.Waits, what agent.Action) {
 		}
 	}
 	r.t.Waits = w
+	r.s.Assist.asks(r.p.Name, r.talk.ID, w != nil)
 	step := "Waiting for you"
 	if w == nil {
 		step = "Going on"

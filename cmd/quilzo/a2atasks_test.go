@@ -13,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a2a"
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mcp"
@@ -151,6 +152,9 @@ func TestAStoreWithNoAccessPolicyTakesNoTasks(t *testing.T) {
 // could not reach its model read as an attack refused, and a log reader
 // looking for refusals found outages.
 func TestATaskThatFailsIsRecordedAsAFailureAndARefusalAsDenied(t *testing.T) {
+	waits := assist.Waits
+	assist.Waits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { assist.Waits = waits })
 	root, _ := identityStore(t) // dana, an administrator, declared tidy
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the model is down", http.StatusBadGateway)

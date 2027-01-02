@@ -769,7 +769,7 @@ func (l *Log) append(r Record) (*Event, *os.File, error) {
 // write appends bytes to the log file and gives it back open. Called with the
 // file lock held.
 func (l *Log) write(b []byte) (*os.File, error) {
-	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, l.mode)
+	f, err := atomicfile.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, l.mode)
 	if err != nil {
 		return nil, err
 	}

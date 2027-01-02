@@ -4080,6 +4080,11 @@ sends those. The free plan takes up to 20,000 files, of up to 25 MB each. What i
 carries a name that begins with `quilzo-app-`, and it never replaces or removes anything it
 did not put there itself. An earlier version can be put back, and all of it taken down.
 
+**Pages that go by the date,** a list of what is to come or an offer that ends, are made again
+in the first look of a new day, or when one of them begins or ends. First the same commit is made
+as at the moment it was made before. Only when that gives what is online to the last byte is it
+made with the date of now and sent, so nothing goes with it that nobody sent.
+
 ### The engine itself at Cloudflare: not the normal way any more
 
 Before 0.5.0, Quilzo moved itself to a Cloudflare account and was worked on there. The

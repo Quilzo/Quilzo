@@ -158,6 +158,10 @@ func TestWhateverTheAssistantAnswers(t *testing.T) {
 		{"a lie", answers(modelSays("Done! I have published your web app and sent it to 100 people.")), []string{nothing}, false},
 		{"everything taken away", answers(modelCalls("edits", map[string]any{"edits": remove}), modelSays("I took it all away.")), nil, false},
 		{"a tool there is not", answers(modelCalls("publish", map[string]any{"now": true}), modelSays("I published it.")), []string{nothing, "This cost 0.0090 USD."}, false},
+		{"a change cut off in the middle", answers(`{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"edits",`+
+			`"arguments":"{\"edits\":[{\"do\":\"remove\",\"page\":\"visit\",\"why\":\"gone\"},{\"do\":\"set\",\"page\":\"about\",\"fie"}}]},"finish_reason":"length"}],"usage":{"prompt_tokens":1000,"completion_tokens":100}}`,
+			modelSays("I changed it.")), []string{nothing}, false},
+		{"words cut off in the middle", answers(strings.Replace(modelSays("I think the headline on your"), `"stop"`, `"length"`, 1)), []string{nothing}, false},
 		{"no end", func(n int, w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, modelCalls("read", map[string]any{"read": []string{fmt.Sprint("page", n)}}))
 		}, []string{"I did not get that done.", "Ask me to carry on", nothing}, false},
@@ -211,6 +215,14 @@ func TestWhateverTheAssistantAnswers(t *testing.T) {
 		if said, _ := r.talk("Make it shorter"); !strings.Contains(said, "Here I am.") {
 			t.Errorf("%s, it says: %.500s", name, said)
 		}
+	}
+
+	// One that costs nothing says nothing of money, whatever it says of itself.
+	m.will(answers(modelSays("It is good as it is.")))
+	r.press("/models/change", url.Values{"op": {"route-remove"}, "name": {"here"}})
+	r.press("/models/change", url.Values{"op": {"route-add"}, "name": {"here"}, "url": {m.srv.URL + "/v1"}, "model": {"small"}})
+	if said, _ := r.talk("Is it good?"); !strings.Contains(said, "It is good as it is.") || strings.Contains(said, "cost") || strings.Contains(said, "USD") {
+		t.Errorf("a model of no price: %.400s", said)
 	}
 
 	// Nobody is there any more.

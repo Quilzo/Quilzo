@@ -72,9 +72,10 @@ func Plainly(name string, body []byte, err error) string {
 	return said + " cannot be read: the file is broken, or it is not what its name says. Open it on this computer, save it anew, and bring that in."
 }
 
-func sizesPlainly() string {
-	return "A picture can be 24 MB, and a film, a sound or a document 64 MB. Make it smaller or shorter, and bring that in."
-}
+// Sizes is how large a file may be that somebody brings in.
+const Sizes = "A picture can be 24 MB, and a film, a sound or a document 64 MB."
+
+func sizesPlainly() string { return Sizes + " Make it smaller or shorter, and bring that in." }
 
 // refusedPlainly is what to do with a kind of file that is not taken.
 func refusedPlainly(ext string) string {

@@ -110,7 +110,7 @@ func (s *Server) handleBulk(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case s.Desk != nil && slices.Contains(names, "index") && r.FormValue("checked") == "":
-		s.pagesBack(w, r, "", firstPageStays)
+		s.pagesBack(w, r, "", firstStays)
 	case r.FormValue("confirm-remove") != "":
 		s.bulkRemove(w, r, p, names)
 	case r.FormValue("remove") != "":
@@ -307,6 +307,7 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 		}
 	}
 
+	called := s.called(names[0])
 	msg := "remove " + strings.Join(names, ", ")
 	if len(names) > 4 {
 		msg = fmt.Sprintf("remove %d pages", len(names))
@@ -341,11 +342,11 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	})
 	gone, them := countOf(len(names), "page is", "pages are"), "them"
 	if len(names) == 1 {
-		gone, them = "“"+calledIn(pages, names[0])+"” is", "it"
+		gone, them = "“"+called+"” is", "it"
 	}
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
 		countOf(len(names), "page is", "pages are")),
-		gone+" taken away. Publish, and your web app is without "+them+"."+leadHere(names, remaining)), "")
+		gone+" taken away. Publish, and your web app is without "+them+"."+s.leadHere(names, remaining)), "")
 }

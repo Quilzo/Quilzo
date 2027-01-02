@@ -192,7 +192,7 @@ Every version that you published is kept.
 1. Open **Publish**, then **Go back**.
 2. Find the version by its name and its date, and press **Go back to this one**.
 
-Its pages come back, and its name, its menus and its look with them. Nothing that you published
+Its pages come back, and its name, its links at the top and its look with them. Nothing that you published
 is lost by that: the version you left stays in the list too. Changes that you have not published
 are not in the list, so press **Publish** first if you may want them again.
 
@@ -264,8 +264,11 @@ pages.
 letters to people who wrote or booked, deposits, accounts for visitors, a chatbot that answers
 in words of its own, pages that differ from visitor to visitor, and scripts of other companies.
 
-What is online is a copy that is finished: it does not change by itself, and nothing on your
-computer can be reached through it.
+**Pages that go by the date,** such as a list of what is coming, are made again once a day, when
+Quilzo looks for messages, and go online by themselves. Nothing that you have not published goes
+with them. While this computer is off, people see what was made last.
+
+What is online is a finished copy. Nothing on your computer can be reached through it.
 
 ## Put an earlier one back
 
@@ -277,8 +280,8 @@ yet, the links people have to see or cancel theirs do not open there, and the li
 before you press.
 
 What is on your computer does not change by that. Mend it there, publish it, and press **Send
-the changes**. After going back, nothing goes online by itself any more until you say so:
-press **Send it by itself** for that.
+the changes**. After going back, what you publish waits here until you send it. To have it go by
+itself again, press **Send it by itself**.
 
 ## Take it down
 
@@ -287,8 +290,8 @@ Quilzo fetches what is waiting. Then everything there is deleted, and the addres
 nothing. What you made, and what people sent, stays on your computer, and you can put it
 online again.
 
-If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, or to
-delete it unread.
+If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, to
+delete it unread, or to keep it all online.
 
 Cloudflare itself can bring back what was deleted from its databases for up to 30 days. What
 people wrote is still locked then.
@@ -422,8 +425,10 @@ cannot put anything online. You do.
 
 You do not need this. It is for people who type commands, or who use Claude on this computer.
 
-Open **Settings** and press **Let commands and Claude work here**. They can then read what is
-here and change the pages you work on. Press **Let them work here no more** to end it.
+Open **Settings** and press **Let commands and Claude work here**. They can then look at
+your pages and change your web app. They cannot read what people wrote to you, and they do not
+write in your calendar. Nobody else sees a change before you publish it. Press **Let them work here
+no more** to end it.
 
 What goes online, comes down or is cancelled they can only ask for. You then see it in the window,
 for example **Claude asks to put this online**, with **Look at it**, **Yes** and **No**. The first
