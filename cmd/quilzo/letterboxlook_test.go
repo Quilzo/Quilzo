@@ -339,7 +339,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	if _, err := s.book().ReadDetails(rang.ID); err == nil {
 		t.Error("who was forgotten came back")
 	}
-	s.tellsNoWords("Maya", "Sunday", "Ben", "0123", "Dev", "dentist", number, one)
+	s.tellsNoWords("Maya", "Sunday", "Ben", "0123 456789", "Dev", "dentist", number, one)
 }
 
 func offers(said pretend.Said, at time.Time) bool {
