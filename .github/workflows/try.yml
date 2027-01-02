@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+name: try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Temporary files on the fast disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p /d/t && echo 'TMP=D:\t' >> "$GITHUB_ENV" && echo 'TEMP=D:\t' >> "$GITHUB_ENV" && echo 'TMPDIR=D:\t' >> "$GITHUB_ENV"
+      - name: try
+        shell: bash
+        run: |
+          set +e +o pipefail
+          go vet ./cmd/quilzo > v.txt 2>&1; sed 's/^/SAY vet /' v.txt | head -5
+          go test -timeout 12m -count=10 -run 'TestNobodySeesTheNewWords|TestRequestsDuringAReload' ./cmd/quilzo > a.txt 2>&1
+          go test -timeout 12m -run 'TestATryUsesTheForms|TestEveryCommandTheDocumentation|TestEveryOneThatWasPublishedComesBack|TestASettingReachesTheSite|TestADesignReaches|TestSIGHUP|TestAReload|TestAPublish|TestAChangeToTheDesign|TestADesignLeftDue' ./cmd/quilzo >> a.txt 2>&1
+          go test -timeout 8m . >> a.txt 2>&1
+          if [ "$RUNNER_OS" = Linux ]; then go test -race -timeout 15m -run 'TestNobodySeesTheNewWords|TestRequestsDuringAReload|TestEveryOneThatWasPublishedComesBack' ./cmd/quilzo >> a.txt 2>&1; fi
+          echo "SAY $(grep -c '^ok' a.txt) runs pass, $(grep -c '^FAIL.*github' a.txt) fail"
+          grep -E -A5 '^ *--- FAIL|DATA RACE|^panic' a.txt | cut -c1-400 | sed 's/^/SAY /' | head -40
+          sed -i 's/^const waitForPublish = 3 \* time.Second/const waitForPublish = time.Duration(0)/' cmd/quilzo/designreload.go
+          go test -timeout 8m -run 'TestNobodySeesTheNewWords' ./cmd/quilzo > b.txt 2>&1
+          if grep -q '^--- FAIL: TestNobodySees' b.txt; then echo "SAY without the waiting the new test fails, as it must"; else echo "SAY THE TEST DOES NOT BITE"; fi
+          ! grep -q '^FAIL' a.txt
