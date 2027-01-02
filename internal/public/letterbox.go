@@ -452,8 +452,9 @@ func needsOf(page string) (n boxNeeds) {
 			n.writes = true
 		} else if _, known := js.ForPart[m[2]]; known && !slices.Contains(n.kinds, m[2]) {
 			n.kinds = append(n.kinds, m[2])
-			// Which of two pages somebody sees is asked with the visit.
-			n.writes = n.writes || m[2] != "side"
+			// Which of two pages somebody sees is asked with the visit, and on a
+			// page that waits for its minute nobody writes.
+			n.writes = n.writes || m[2] != "side" && m[2] != "later"
 		}
 	}
 	slices.Sort(n.kinds)

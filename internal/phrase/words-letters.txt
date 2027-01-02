@@ -1,0 +1,2 @@
+# What the pages say of files, answers, reviews and the chatbot.
+# It is written as in words.txt, and a phrase stands in one of the files only.

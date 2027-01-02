@@ -209,6 +209,18 @@ test("the lock comes as somebody begins to write, and without it nothing goes", 
   assert.equal(app.locks, asked + 1, "once is enough");
 });
 
+test("a page that is older than the lock that is online now says so", needsBrowser, async (t) => {
+  const app = await App.start(t), tab = await app.open("/contact");
+  await tab.until(shown);
+  app.otherLock = "document.title = 'another lock'";
+  await fill(tab, "my words");
+  await press(tab);
+  await tab.says("This page has changed since you opened it. Copy what you wrote and open the page again.");
+  assert.equal(sent(app).length, 0);
+  assert.equal(await tab.run(() => document.querySelector("#f-message").value), "my words");
+  assert.notEqual(await tab.run(() => document.title), "another lock");
+});
+
 test("a form that is closed, and a letterbox that is", needsBrowser, async (t) => {
   const app = await App.start(t, {}, { hours: { closed: ["contact"] } });
   const closed = await app.open("/contact");
