@@ -4,8 +4,9 @@
 package cloudput
 
 import (
+	"bytes"
 	"context"
-	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strings"
@@ -17,8 +18,8 @@ import (
 const boxApp = "0123456789abcdef01234567"
 
 func aBox(name string) Box {
-	return Box{Account: acct, Name: BoxName(name), App: boxApp, Sign: ed25519.NewKeyFromSeed(make([]byte, 32)).Public().(ed25519.PublicKey),
-		Main: "export default {}", Times: "export const free = 1"}
+	return Box{Account: acct, Name: BoxName(name), App: boxApp, Sign: bytes.Repeat([]byte{4}, 2689),
+		Main: "export default {}", Check: "export const signed = 1", Times: "export const free = 1"}
 }
 
 // What is sent, to the last byte, as the plan for both ends has it.
@@ -32,10 +33,10 @@ func TestTheLetterboxIsDescribedAsAgreed(t *testing.T) {
 	if at != "https://bakery-letterbox."+s.Home+".workers.dev" || !it.Open || it.Previews {
 		t.Errorf("it is at %s, open %v, with previews %v", at, it.Open, it.Previews)
 	}
-	const before = `{"main_module":"box.js","compatibility_date":"2026-12-01","compatibility_flags":["webcrypto_modern_algorithms"],"bindings":[` +
+	before := `{"main_module":"box.js","compatibility_date":"2026-12-01","compatibility_flags":["webcrypto_modern_algorithms"],"bindings":[` +
 		`{"type":"durable_object_namespace","name":"BOX","class_name":"Letterbox"},` +
 		`{"type":"plain_text","name":"APP","text":"0123456789abcdef01234567"},` +
-		`{"type":"plain_text","name":"PC","text":"O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="},` +
+		`{"type":"plain_text","name":"PC","text":"` + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{4}, 2689)) + `"},` +
 		`{"type":"plain_text","name":"PLACE","text":""}],`
 	const after = `"observability":{"enabled":false},"tags":["quilzo","quilzo-app-0123456789abcdef01234567"]}`
 	p := it.Programs[0]
@@ -43,8 +44,8 @@ func TestTheLetterboxIsDescribedAsAgreed(t *testing.T) {
 		t.Errorf("the first time it is %s", got)
 	}
 	const kind = "application/javascript+module"
-	if p.Modules["box.js"] != "export default {}" || p.Modules["times.js"] != "export const free = 1" || len(p.Modules) != 2 ||
-		p.Kinds["box.js"] != kind || p.Kinds["times.js"] != kind {
+	if p.Modules["box.js"] != "export default {}" || p.Modules["sign.js"] != "export const signed = 1" || p.Modules["times.js"] != "export const free = 1" || len(p.Modules) != 3 ||
+		p.Kinds["box.js"] != kind || p.Kinds["sign.js"] != kind || p.Kinds["times.js"] != kind {
 		t.Errorf("its parts are %q, %q", p.Modules, p.Kinds)
 	}
 
@@ -52,15 +53,15 @@ func TestTheLetterboxIsDescribedAsAgreed(t *testing.T) {
 	// keeps: Cloudflare makes one only once.
 	kept := it.Box
 	newer := aBox("bakery")
-	newer.Sign = ed25519.NewKeyFromSeed([]byte("another computer, with its own k")).Public().(ed25519.PublicKey)
+	newer.Sign = bytes.Repeat([]byte{5}, 2689) // another computer
 	if _, err := c.PutBox(t.Context(), newer, quiet); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(it.Programs[1].Metadata); !strings.HasSuffix(got, `"text":""}],`+after) || strings.Contains(got, "migrations") {
 		t.Errorf("the second time it is %s", got)
 	}
-	if it.Box != kept || it.Runs != 1 || !kept.PC.Equal(newer.Sign) {
-		t.Errorf("version %d answers, for the key of the computer before: %v", it.Runs, !kept.PC.Equal(newer.Sign))
+	if it.Box != kept || it.Runs != 1 || !bytes.Equal(kept.PC, newer.Sign) {
+		t.Errorf("version %d answers, for the key of the computer before: %v", it.Runs, !bytes.Equal(kept.PC, newer.Sign))
 	}
 }
 
@@ -141,7 +142,7 @@ func TestANameTooLongForALetterboxIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	if _, err := c.PutBox(t.Context(), aBox(strings.Repeat("a", 41)), quiet); err == nil || !strings.Contains(err.Error(), "40 letters") {
 		t.Errorf("it does not say how long it may be: %v", err)
 	}
-	for _, broken := range []func(*Box){func(b *Box) { b.Main = "" }, func(b *Box) { b.Times = "" }, func(b *Box) { b.Sign = nil }, func(b *Box) { b.Account = "x" }, func(b *Box) { b.App = "x" }} {
+	for _, broken := range []func(*Box){func(b *Box) { b.Main = "" }, func(b *Box) { b.Check = "" }, func(b *Box) { b.Times = "" }, func(b *Box) { b.Sign = nil }, func(b *Box) { b.Sign = b.Sign[:97] }, func(b *Box) { b.Account = "x" }, func(b *Box) { b.App = "x" }} {
 		b := aBox("bakery")
 		if broken(&b); b.Account != "" {
 			if _, err := c.PutBox(t.Context(), b, quiet); err == nil || s.Scripts["bakery-letterbox"] != nil {

@@ -88,7 +88,7 @@ test("a booking stays as long as its letter, so a second computer gets both", ne
 test("a letter for an appointment far ahead stays until then, however late the computer comes", needsRuntime, async (t) => {
   const box = await Box.start(t), at = Math.floor(box.now() / SECOND / 300) * 300, start = at + 200 * 86400;
   const number = new Date(start * 1000).toISOString().slice(0, 10).replaceAll("-", "") + "-aaaaaaaaaaaa";
-  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 2700, key: 1, len: 1110 }] }, [junk()]);
+  await box.pc({ own: [{ number, id: newId(), service: "cut", start, minutes: 45, until: start + 2700, key: 1, len: 2710 }] }, [junk()]);
   box.ahead += 190 * DAY;
   assert.equal((await box.pc()).letters.length, 1);
   box.ahead += 11 * DAY;
@@ -167,7 +167,7 @@ test("an alarm that never came is made up for", needsRuntime, async (t) => {
 
 // crowd puts many letters there at once, as weeks of a flood would.
 const crowd = (box, many, last) => box.sql(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ?)
-  INSERT INTO slip(n, id, kind, name, ver, key, at, box) SELECT ? + i, lower(hex(randomblob(16))), 'form', 'contact', 'a', 1, ?, randomblob(1110) FROM c`,
+  INSERT INTO slip(n, id, kind, name, ver, key, at, box) SELECT ? + i, lower(hex(randomblob(16))), 'form', 'contact', 'a', 1, ?, randomblob(2710) FROM c`,
   many, last - many, last);
 
 test("after a flood it tidies up hour by hour, and never uses up the day's writing", needsRuntime, async (t) => {

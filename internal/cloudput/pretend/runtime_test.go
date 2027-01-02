@@ -5,7 +5,6 @@ package pretend_test
 
 import (
 	"bufio"
-	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -68,8 +67,7 @@ func putBox(t *testing.T, sky *pretend.Cloudflare, k *letterbox.Keys) {
 		t.Fatal(err)
 	}
 	c.Client = &http.Client{Transport: sky}
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	at, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: pub, Main: js.Box, Times: js.Times},
+	at, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: k.Sign.Public(), Main: js.Box, Check: js.Sign, Times: js.Times},
 		func(string, int64, int64) {})
 	if err != nil || at != boxAt {
 		t.Fatalf("it went to %q: %v", at, err)

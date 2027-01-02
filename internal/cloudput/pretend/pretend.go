@@ -26,7 +26,6 @@ package pretend
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -42,6 +41,8 @@ import (
 	"sync"
 	"testing/iotest"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/letterbox"
 )
 
 // T is what goes wrong being said, as a test does.
@@ -159,6 +160,8 @@ type Program struct {
 	Modules, Kinds map[string]string
 	// Vars are the words it is given by name.
 	Vars map[string]string
+	// Flags are what the runtime was asked to have for it.
+	Flags []string
 }
 
 // New is an account with nothing in it.
@@ -438,6 +441,7 @@ func (s *Cloudflare) api(w http.ResponseWriter, r *http.Request) {
 // what is wrong with it, or 0.
 func (s *Cloudflare) program(name, main string, meta []byte, form *multipart.Reader) int {
 	var in struct {
+		Flags    []string `json:"compatibility_flags"`
 		Bindings []struct {
 			Type, Name, Text string
 			Class            string `json:"class_name"`
@@ -454,7 +458,7 @@ func (s *Cloudflare) program(name, main string, meta []byte, form *multipart.Rea
 		s.T.Error(err)
 		return 10021
 	}
-	p := Program{Metadata: meta, Modules: map[string]string{}, Kinds: map[string]string{}, Vars: map[string]string{}}
+	p := Program{Metadata: meta, Modules: map[string]string{}, Kinds: map[string]string{}, Vars: map[string]string{}, Flags: in.Flags}
 	for {
 		part, err := form.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -509,6 +513,9 @@ func (s *Cloudflare) program(name, main string, meta []byte, form *multipart.Rea
 	return 0
 }
 
+// modern is what Cloudflare has to be told for a program to have ML-DSA.
+const modern = "webcrypto_modern_algorithms"
+
 // runs has a version of a program be the one that answers.
 func (it *Script) runs(version int) {
 	it.Runs = version
@@ -517,7 +524,8 @@ func (it *Script) runs(version int) {
 	}
 	vars := it.Programs[version].Vars
 	key, _ := base64.StdEncoding.DecodeString(vars["PC"])
-	it.Box.App, it.Box.Place, it.Box.PC = vars["APP"], vars["PLACE"], ed25519.PublicKey(key)
+	it.Box.App, it.Box.Place, it.Box.PC = vars["APP"], vars["PLACE"], key
+	it.Box.modern = slices.Contains(it.Programs[version].Flags, modern)
 }
 
 // Says is whether the first page that a program there answers with has words
@@ -542,7 +550,7 @@ func (s *Cloudflare) page(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case s.UsedUp:
 			usedUp(w)
-		case it.Box == nil || len(it.Box.PC) != ed25519.PublicKeySize:
+		case it.Box == nil || len(it.Box.PC) != letterbox.SignPublicLen:
 			w.WriteHeader(500)
 			_, _ = io.WriteString(w, "error code: 1101")
 		default:

@@ -37,7 +37,7 @@ import (
 type Letterbox struct {
 	// At is its address and App whose it is.
 	At, App string
-	// Key is the number of the key and Pub the key, 65 bytes.
+	// Key is the number of the key and Pub the key, letterbox.PublicLen bytes.
 	Key uint32
 	Pub []byte
 	// Shop is who reads it, and Phone and Email how else to reach them:
@@ -99,13 +99,17 @@ const (
 	BookingPath = "/booking"
 	bookingPage = "booking"
 	herePath    = "/qz-here.txt"
+	// lockPath is what locks a letter. A page fetches it once somebody begins
+	// to write, and asks for it by this name (js/page.js).
+	lockPath = "/qz-lock.js"
 )
 
 // boxJS is the script that writes to the letterbox, and boxHash its source
-// expression for script-src.
+// expression for script-src. lockHash is the one of what it fetches.
 var (
-	boxJS   = js.Page
-	boxHash = hashSource(boxJS)
+	boxJS    = js.Page
+	boxHash  = hashSource(boxJS)
+	lockHash = hashSource(js.Lock)
 )
 
 // boxWords is what a visitor reads that the script says, by its name there.
@@ -291,13 +295,14 @@ func (st *Site) boxData(lang string) string {
 		App      string            `json:"app"`
 		Key      uint32            `json:"key"`
 		Pub      string            `json:"pub"`
+		Lock     string            `json:"lock"`
 		Shop     string            `json:"shop"`
 		Phone    string            `json:"phone"`
 		Email    string            `json:"email"`
 		Zone     string            `json:"zone,omitempty"`
 		Services map[string]string `json:"services,omitempty"`
 		Words    map[string]string `json:"words"`
-	}{1, b.At, b.App, b.Key, base64.StdEncoding.EncodeToString(b.Pub), st.shop(), reach.Phone, reach.Email, zone, services, st.boxSays(lang, clock)})
+	}{1, b.At, b.App, b.Key, base64.StdEncoding.EncodeToString(b.Pub), js.LockSum, st.shop(), reach.Phone, reach.Email, zone, services, st.boxSays(lang, clock)})
 	return string(out)
 }
 
@@ -345,6 +350,7 @@ func takesBox(path string) bool {
 // nothing else but the files beside it.
 func (st *Site) allowBox(h http.Header) {
 	allowScript(h, boxHash)
+	allowScript(h, lockHash)
 	to := "connect-src 'self'"
 	if o, err := site.ConnectOrigin(st.Letterbox.At); err == nil {
 		to += " " + o
@@ -622,6 +628,13 @@ func (st *Site) here(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte("here\n"))
+}
+
+// lock is what locks a letter.
+func (st *Site) lock(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write([]byte(js.Lock))
 }
 
 // privacyNow is what is true of this app once it is online, for a page that

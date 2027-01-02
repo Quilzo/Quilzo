@@ -6,12 +6,9 @@ package letterbox
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -155,18 +152,17 @@ func (c *Client) signedAt() int64 {
 }
 
 func (c *Client) ask(ctx context.Context, a Ask, body []byte) (*Got, error) {
-	if len(c.Keys.Sign) != ed25519.PrivateKeySize {
+	at := c.signedAt()
+	sign, err := c.Keys.Sign.Question(c.Keys.App, at, body)
+	if err != nil {
 		return nil, errors.New("there is no key here to ask the letterbox with")
 	}
-	at := c.signedAt()
-	sum := sha256.Sum256(body)
-	words := "quilzo pc 1\n" + c.Keys.App + "\n" + strconv.FormatInt(at, 10) + "\n" + hex.EncodeToString(sum[:])
 	ctx, stop := context.WithTimeout(ctx, askFor)
 	defer stop()
 	resp, err := c.send(ctx, http.MethodPost, "/pc", body, http.Header{
 		"Content-Type":  {"application/octet-stream"},
 		"X-Quilzo-Time": {strconv.FormatInt(at, 10)},
-		"X-Quilzo-Sign": {base64.StdEncoding.EncodeToString(ed25519.Sign(c.Keys.Sign, []byte(words)))}})
+		"X-Quilzo-Sign": {sign}})
 	if err != nil {
 		return nil, err
 	}

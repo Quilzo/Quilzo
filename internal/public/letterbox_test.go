@@ -22,6 +22,8 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/golink"
+	"github.com/quilzo/quilzo/internal/letterbox"
+	"github.com/quilzo/quilzo/internal/letterbox/js"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/phrase"
 	"github.com/quilzo/quilzo/internal/privacy"
@@ -64,7 +66,7 @@ func boxSite(t *testing.T, more map[string]any) *Site {
 	}
 	st.Forms = &Forms{Set: func() (*form.Set, error) { return set, nil }, Store: fs}
 	st.FilesOnly = true
-	st.Letterbox = &Letterbox{At: boxAt, App: "0123456789abcdef", Key: 3, Pub: append([]byte{4}, make([]byte, 64)...),
+	st.Letterbox = &Letterbox{At: boxAt, App: "0123456789abcdef", Key: 3, Pub: make([]byte, 1665),
 		Shop: evil, Phone: "+977 1 5550100", Email: "hello@example.org"}
 	return st
 }
@@ -138,12 +140,19 @@ func TestThePagesWriteToTheLetterbox(t *testing.T) {
 			continue
 		}
 		page, policy := string(body), policyOf(t, string(body))
-		if !strings.Contains(page, "<script>"+boxJS+"</script>") || !strings.Contains(policy["script-src"], boxHash) {
+		if !strings.Contains(page, "<script>"+boxJS+"</script>") || !strings.Contains(policy["script-src"], boxHash) || !strings.Contains(policy["script-src"], "'"+js.LockSum+"'") {
 			t.Errorf("%s does not run the script: %s", name, policy["script-src"])
+		}
+		// The page knows what locks a letter by its sum, and takes no other.
+		if m := reData.FindStringSubmatch(page); m == nil || !strings.Contains(m[1], `"lock":"`+js.LockSum+`"`) {
+			t.Errorf("%s does not know the lock it may run", name)
 		}
 		if policy["connect-src"] != "'self' "+boxAt {
 			t.Errorf("%s may speak to %s", name, policy["connect-src"])
 		}
+	}
+	if string(files.Files["qz-lock.js"]) != js.Lock {
+		t.Error("what locks a letter is not beside the pages")
 	}
 	if string(files.Files["qz-here.txt"]) != "here\n" || !strings.Contains(files.Headers, "/qz-here.txt\n  Cache-Control: no-store\n") {
 		t.Error("a page cannot tell no internet from no letterbox")
@@ -182,7 +191,7 @@ func TestNothingTypedBreaksOutOfThePage(t *testing.T) {
 			t.Fatal(err)
 		}
 		pub, err := base64.StdEncoding.DecodeString(got.Pub)
-		if err != nil || len(pub) != 65 || got.V != 1 || got.At != boxAt || got.App != "0123456789abcdef" || got.Key != 3 ||
+		if err != nil || len(pub) != 1665 || got.V != 1 || got.At != boxAt || got.App != "0123456789abcdef" || got.Key != 3 ||
 			got.Shop != evil || got.Phone != "+977 1 5550100" || got.Email != "hello@example.org" || got.Zone != "Europe/London" || got.Services["cut"] != "Haircut" {
 			t.Errorf("%s says %+v", name, got)
 		}
@@ -239,7 +248,7 @@ func TestWithoutALetterboxNothingIsAdded(t *testing.T) {
 			}
 		}
 	}
-	if files.Files["booking/index.html"] != nil || files.Files["qz-here.txt"] != nil || files.Forms != nil || files.Codes != nil ||
+	if files.Files["booking/index.html"] != nil || files.Files["qz-here.txt"] != nil || files.Files["qz-lock.js"] != nil || files.Forms != nil || files.Codes != nil ||
 		strings.Contains(files.Headers, herePath) {
 		t.Error("there is a part of a letterbox")
 	}
@@ -566,11 +575,14 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 		no   any
 	}{
 		{`{"name":"contact","ver":"` + ver + `"}` + "\nsealed", 200, nil},
+		// The longest there is, and a byte more.
+		{`{"name":"contact","ver":"` + ver + `"` + strings.Repeat(" ", 1900) + "}\n" + strings.Repeat("s", 64<<10+letterbox.Over), 200, nil},
+		{strings.Repeat(" ", 2<<10) + "\n" + strings.Repeat("s", 64<<10+letterbox.Over+1), 413, "size"},
 		{`{"name":"contact","ver":"other"}` + "\nsealed", 404, "gone"},
 		{`{"name":"old","ver":""}` + "\nsealed", 503, "closed"},
 		{`{"name":"contact","ver":"` + ver + `"}`, 400, "words"},
 		{`nonsense`, 400, "words"},
-		{strings.Repeat("x", 70<<10), 413, "size"},
+		{strings.Repeat("x", 72<<10), 413, "size"},
 	} {
 		if code, got := ask("POST", "/1/put", c.line); code != c.code || got["no"] != c.no {
 			t.Errorf("put %.60s: %d %v", c.line, code, got)

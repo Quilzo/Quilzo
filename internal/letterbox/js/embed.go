@@ -9,7 +9,7 @@ import _ "embed"
 
 // Version is the letterbox's own, raised with every change of what it
 // answers. It only goes forward.
-const Version = 1
+const Version = 2
 
 var (
 	// Box is the program and Times what it works free times out with.
@@ -18,11 +18,9 @@ var (
 	//go:embed times.js
 	Times string
 
-	//go:embed seal.js
-	seal string
 	//go:embed page.js
 	page string
 
 	// Page is the script of a page with a form, a calendar or a count.
-	Page = seal + page
+	Page = Bring + page
 )

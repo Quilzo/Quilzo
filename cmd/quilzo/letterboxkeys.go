@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
-	"slices"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/backup"
@@ -111,7 +110,7 @@ func takeCopiedKeys(root string) error {
 	case err == nil:
 		// This computer asks with the key it always had, and opens what is
 		// locked with any of them.
-		if !addKeys(here, came) {
+		if !here.Add(came) {
 			return atomicfile.Remove(at)
 		}
 		came = here
@@ -139,18 +138,6 @@ func keysAside(file string) error {
 		return errors.New("the key for what people send could not be read just now. Try again in a minute")
 	}
 	return atomicfile.Replace(file, file+".before")
-}
-
-// addKeys gives k the keys for letters that only other has, and says whether
-// there were any.
-func addKeys(k, other *letterbox.Keys) (more bool) {
-	for _, l := range other.Letters {
-		if !slices.ContainsFunc(k.Letters, func(o letterbox.LetterKey) bool { return o.N == l.N }) {
-			k.Letters, more = append(k.Letters, l), true
-		}
-	}
-	slices.SortFunc(k.Letters, func(a, b letterbox.LetterKey) int { return int(a.N) - int(b.N) })
-	return more
 }
 
 // keysForCopy is the file of a copy that holds them. None where this web app
