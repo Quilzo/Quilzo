@@ -502,8 +502,9 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 		t.Errorf("the times do not say how old they are: %s", got)
 	}
 
-	for op := range windowsTools {
-		if got, bad := callTool(t, srv, "quilzo_read", op, map[string]any{"name": "x", "collection": "x", "form": "x"}); bad == nil || !strings.Contains(bad.Message, theirWords) {
+	for op, say := range windowsTools {
+		tool := map[string]string{theirWords: "quilzo_read", windowsPress: "quilzo_write"}[say]
+		if got, bad := callTool(t, srv, tool, op, map[string]any{"name": "x", "collection": "x", "form": "x", "id": "x", "fields": map[string]any{}}); bad == nil || !strings.Contains(bad.Message, say) {
 			t.Errorf("%s gives %q, %v", op, got, bad)
 		}
 	}

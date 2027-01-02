@@ -321,10 +321,36 @@ func TestNoCommandShowsWhatPeopleWrote(t *testing.T) {
 			t.Errorf("quilzo %s: %d, %q", line, code, e)
 		}
 	}
-	for _, line := range []string{"booking cancel x --yes", "form erase a@example.com --yes", "forms erase a@example.com --yes", "newsletter remove x --yes", "board delete x", "media remove x"} {
+	for _, line := range []string{"booking cancel x --yes", "form erase a@example.com --yes", "forms erase a@example.com --yes", "newsletter remove x --yes", "board delete x", "media remove x",
+		"booking add visit 2027-02-01 10:00 --name x --email a@example.com", "booking --days 9 add", "booking block 2027-02-01 all-day", "booking pause",
+		"memberdata let notes x", "memberdata hide notes x", "memberdata decide notes x done=yes"} {
 		if _, e, code := atPrompt(t, home, strings.Fields(line)...); code != 3 || !strings.Contains(e, "press in the Quilzo window") && !strings.Contains(e, "more than commands") {
 			t.Errorf("quilzo %s: %d, %q", line, code, e)
 		}
+	}
+}
+
+// The hours are what visitors can book online from the next look on, so a file
+// with others in it is not taken from the key.
+func TestTheHoursAreNotChangedByTheKey(t *testing.T) {
+	home, root, by := atHome(t)
+	if err := letCommands(root, true, by); err != nil {
+		t.Fatal(err)
+	}
+	set := bookingExample()
+	if err := saveBookingSetup(root, set, sessionCaller(by), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	set.Paused, set.Week = true, nil
+	cmd := prompt(t, home, "booking", "setup", "bookings.json")
+	if err := saveJSON(filepath.Join(cmd.Dir, "bookings.json"), set); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := ran(t, cmd); code != 3 || !strings.Contains(e, "more than commands and Claude may do here") {
+		t.Errorf("%d, %q", code, e)
+	}
+	if now, err := loadBookingSetup(root); err != nil || now.Paused || len(now.Week) == 0 {
+		t.Errorf("they were changed: %+v, %v", now, err)
 	}
 }
 
