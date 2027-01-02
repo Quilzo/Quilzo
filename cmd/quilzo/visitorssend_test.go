@@ -147,7 +147,7 @@ func TestAFormIsMadeByHandInEveryWay(t *testing.T) {
 	if said := takes(url.Values{"do": {"gone"}, "form": {order}}); !strings.Contains(said, "“Order a cake” is on the page “Contact”. Take it off there first") {
 		t.Errorf("a form that a page has: %q", said)
 	}
-	r.press("/save", url.Values{"__name": {"contact"}, "__form": {""}, "__seo": {"1"}, "title": {"Contact"}})
+	r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {""}})
 	if said := takes(url.Values{"do": {"gone"}, "form": {order}}); !strings.Contains(said, "People still see it on the page “Contact”. Publish first") {
 		t.Errorf("a form that the published page has: %q", said)
 	}
