@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/business"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -183,7 +184,7 @@ func TestAnAssistantReadsProductsAndHours(t *testing.T) {
 	noPage := Facts{Catalogue: "shampoos", Goods: func() []Good {
 		return GoodsFrom([]listing.Row{{"id": "oat", "name": "Oat shampoo", "price": float64(1250), "currency": "GBP"},
 			{"id": "brush", "name": "Brush", "price": float64(900), "currency": "GBP", "url": "https://elsewhere.example/brush"},
-			{"id": "gift", "name": "Gift set", "currency": "GBP", listing.PriceDisplay: "Ask us"}}, "https://harts.example", "Hart's")
+			{"id": "gift", "name": "Gift set", "currency": "GBP", listing.PriceDisplay: "Ask us"}}, "https://harts.example", prodlist.Shop{Name: "Hart's"})
 	}, Pages: map[string]any{"about": map[string]any{"title": "About"},
 		"shop": map[string]any{"title": "Our shampoos", "sections": []any{map[string]any{"listing": map[string]any{"name": "shampoos"}}}}}}
 	for q, want := range map[string]string{"How much is the oat shampoo?": "Oat shampoo: £12.50.", "what does a brush cost": "Brush: £9.00.",

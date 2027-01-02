@@ -140,7 +140,7 @@ func InferIn(name string, body []byte, money string) (*Inferred, error) {
 	}
 	sold := findGoods(cols, rows, money, comma)
 	if sold != nil {
-		sold.shape(cols, taken)
+		sold.shape(cols, rows, taken)
 	}
 	for i := range cols {
 		if cols[i].field != strings.ToLower(cols[i].heading) {

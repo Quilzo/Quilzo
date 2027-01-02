@@ -450,6 +450,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		if name := cfg.Raw("site.catalogue"); name != "" {
 			st.Catalogue = name
 		}
+		st.Goods = strings.TrimSpace(cfg.Raw(goodsKey))
 		st.OpenAIProof = strings.TrimSpace(cfg.Raw("site.openai_proof"))
 		// The site's events: a calendar at /events.ics, and Event data on
 		// each event's page.

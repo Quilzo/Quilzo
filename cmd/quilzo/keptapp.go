@@ -39,7 +39,7 @@ type keptApp struct {
 // files. What is the person's or the computer's (the telephone number, the
 // clock, the address, who may do what) is the same for all of them.
 var (
-	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue",
+	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue", goodsKey,
 		"site.icon", "site.icon_maskable", "site.icon_initial", "site.screenshots"}
 	keptFiles = []string{"menus.json", "types.json", "listings.json", "assistants.json", "features/site-prior.json"}
 )

@@ -351,6 +351,11 @@ func featureStateWith(root string, takeSite bool) (feature.State, map[string]*fe
 		if name := strings.TrimSpace(cfg.Raw("site.blog")); name != "" {
 			put(feature.BlogRef.Kind, feature.BlogRef.Name, name)
 		}
+		// One person's own shop is the one they make now. In a team, what
+		// somebody chose is not taken from them by an install.
+		if name := strings.TrimSpace(cfg.Raw(catalogueKey)); name != "" && (st.Owner[feature.ShopRef] != "" || !isOnePersons(root)) {
+			put(feature.ShopRef.Kind, feature.ShopRef.Name, name)
+		}
 	}
 	// A role lives in the package that declared it, so what it is now is
 	// read from the version installed.
@@ -1444,6 +1449,18 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 		}
 	case len(removing(feature.BlogRef.Kind)) > 0:
 		if err := setSiteBlog(root, "", "removed with feature "+p.Name, caller); err != nil {
+			return nil, err
+		}
+	}
+	// What the site sells. Taken away, it sells nothing: the records stay, and
+	// their pages and the lists go with the listing.
+	switch a := act[feature.ShopRef]; {
+	case p.Shop != "" && (a == feature.Add || a == feature.Change):
+		if err := setSiteShop(root, p.Shop, "feature "+p.Name, caller); err != nil {
+			return nil, err
+		}
+	case len(removing(feature.ShopRef.Kind)) > 0:
+		if err := setSiteShop(root, "", "removed with feature "+p.Name, caller); err != nil {
 			return nil, err
 		}
 	}

@@ -119,6 +119,8 @@ type SiteKind struct {
 	// pages are its pages before the ones every site has, with the services
 	// the description names (asked.go).
 	pages func(name string, services []string) []sitePage
+	// sells is whether it has a shop in it (shop.go).
+	sells bool
 	// data is what the people who sign in keep in it, for an app. An app has
 	// its own pages and the privacy page, and nothing a visitor to a website
 	// would look for: no contact page, no question box.
@@ -182,7 +184,7 @@ var siteKinds = []SiteKind{
 		Name: "business", Title: "A business",
 		Summary: "What you offer, how working with you goes, and how to get in touch.",
 		Colour:  "#1f5c4a", Style: "studio", Picture: "/art/arches.jpg",
-		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Flower shop"},
+		Names: []string{"Hairdresser", "Plumber", "Garage", "Dog walker", "Lessons", "Guest house"},
 		words: "service services consultant consulting consultancy agency plumber plumbing electrician electrics lawyer solicitor law " +
 			"legal accountant accounting bookkeeping bookkeeper tax taxes clinic doctor nurse dentist dental therapist therapy " +
 			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
@@ -191,30 +193,25 @@ var siteKinds = []SiteKind{
 			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator roofer roofing plasterer tiler joiner " +
 			"carpenter carpentry locksmith handyman removals storage courier delivery taxi driver drivingschool driving dogwalker " +
 			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
-			"childminding nanny florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
-			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist optician butcher fishmonger greengrocer grocer " +
-			"grocery supermarket tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
+			"childminding nanny optician tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
 			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
 			"airbnb landlord yoga pilates gym fitness danceschool translator translation interpreter computerhelp computerrepair " +
 			"itsupport guide trek trekking tours travelagency estateagent insurance printshop copyshop printing photocopy farm " +
-			"farmer honey windowcleaner windowcleaning chimneysweep welder blacksmith fortune astrologer priest undertaker security " +
-			"danceclass dancelesson ridinglesson lesson sharpening keycutting solarpanel furniture counselling counselor counsellor " +
+			"farmer windowcleaner windowcleaning chimneysweep welder blacksmith fortune astrologer priest undertaker security " +
+			"danceclass dancelesson ridinglesson lesson sharpening keycutting solarpanel counselling counselor counsellor " +
 			"psychologist mediation drycleaner drycleaning tyre watchmaker valeting carwash chauffeur airporttransfer minibus " +
 			"coachhire boathire marina horseriding ridingschool surfschool skischool diving climbing sauna wellness nursinghome " +
-			"carehome homecare firewood timber scrap recycling scaffolding glazier glazing blinds curtain carpet flooring fitter " +
+			"carehome homecare timber scrap recycling cardealer carsales pawnshop scaffolding glazier glazing blinds curtain carpet flooring fitter " +
 			"bathroom heating boiler drains pestcontrol treesurgeon fencing paving mason stonemason engraving signwriter upholstery " +
-			"saddler antiques auction pawnbroker cosmetics soap candle stationery newsagent hardware marketing advertising " +
-			"recruitment weddingplanner eventplanner partyplanner gardencentre plantnursery haulage freight movingcompany " +
-			"languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki hypnotherapy nutritionist " +
-			"dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting pashmina sari vegbox " +
+			"saddler antiques auction pawnbroker marketing advertising recruitment weddingplanner eventplanner partyplanner haulage " +
+			"freight movingcompany languageschool musicschool drivinginstructor instructor bank mortgage acupuncture reiki " +
+			"hypnotherapy nutritionist dietician podiatrist chiropodist footcare speechtherapy hearing paragliding rafting " +
 			"hairextensions barbers nailtechnician coworking photobooth bouncycastle midwives install nailbar travelagent factory " +
-			"brick decorating interiordecorator pony dresses " +
-			"teach teaches nursery funeraldirector tailoring scaffolder acupuncturist eyebrow eyebrows lashes eyelashes waxing " +
-			"manicure pedicure facials reflexology drainage driveways bricklayer towing scrapyard skiphire notary adviser " +
-			"advisor pianotuner beekeeper farrier shoemaker tuition academy personaltrainer psychotherapist optometrist " +
-			"guesthouse photocopying tarot palmreading clairvoyant homehelp makewebsites buildwebsites " +
-			"surgery hospital rickshaw typist pictureframing framer clockmaker ironmonger dealer merchant wholesaler importer " +
-			"exporter workshop",
+			"brick decorating interiordecorator pony dresses teach teaches nursery funeraldirector tailoring scaffolder " +
+			"acupuncturist eyebrow eyebrows lashes eyelashes waxing manicure pedicure facials reflexology drainage driveways " +
+			"bricklayer towing scrapyard skiphire notary adviser advisor pianotuner beekeeper farrier shoemaker tuition academy " +
+			"personaltrainer psychotherapist optometrist guesthouse photocopying tarot palmreading clairvoyant homehelp " +
+			"makewebsites buildwebsites surgery hospital rickshaw typist pictureframing framer clockmaker workshop",
 		hints: "kiosk fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
@@ -253,6 +250,20 @@ var siteKinds = []SiteKind{
 				}},
 			}
 		},
+	},
+	{
+		Name: "shop", Title: "A shop",
+		Summary: "What you sell, each with its picture, its price and a page of its own.",
+		Colour:  "#7c3aed", Style: "studio", Picture: "/art/blocks.jpg",
+		Names: []string{"Flower shop", "Clothes", "Gifts", "Second-hand", "Handmade things", "Farm shop"},
+		words: "florist flowershop flower bouquet shoeshop bookshop clothesshop farmshop giftshop toyshop petshop " +
+			"hardwareshop charityshop secondhand vintage boutique pharmacy chemist butcher fishmonger greengrocer " +
+			"grocer grocery supermarket cosmetics soap candle stationery newsagent hardware gardencentre " +
+			"plantnursery honey pashmina sari ironmonger dealer merchant wholesaler importer exporter vegbox " +
+			"dollsclothes firewood furniture carpet vegetable vegetables milk cheese " +
+			"shop store shops kiosk webshop onlineshop onlinestore eshop ecommerce goods products merchandise resale thrift",
+		hints: "sell selling sells sold sale buy price prices things customer stall market stand farm clothes dresses",
+		pages: shopPages, sells: true,
 	},
 	{
 		Name: "product", Title: "A product or app",
@@ -334,7 +345,7 @@ var siteKinds = []SiteKind{
 					"title": name,
 					"hero":  hero(mark("a sentence on the food and the place"), "See the menu", "/menu", "Find us", "/visit"),
 					"sections": []any{
-						sec("features", obj{"title": "On the menu", "columns": "3", "items": []any{
+						sec("features", obj{"title": onTheMenu, "columns": "3", "items": []any{
 							card("restaurant", mark("your best-known dish"), mark("what is in your best-known dish")),
 							card("local_cafe", mark("a second dish or drink"), mark("what is in the second dish or drink")),
 							card("star", mark("a third dish"), mark("what is in the third dish")),
@@ -392,7 +403,7 @@ var siteKinds = []SiteKind{
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
 			"interiordesigner fashiondesigner webdesigner portrait graffiti " +
 			"knitted lyrics playwright journalist violinist pianist guitarist drummer rapper linocut printmaker engraver " +
-			"goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
+			"dollsclothes goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
 		hints: "homework picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
 			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
 			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
@@ -733,7 +744,11 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	p.Menus = []menu.Menu{main}
 	p.Forms = append([]form.Form{contactForm()}, siteForms(kind.Name)...)
 	p.Chatbots = []assistant.Assistant{helpBot(b.Name, faqQuestions(p))}
+	if kind.sells {
+		Sells(p)
+	}
 	if b.PagesOnly {
+		soldByPiece(p)
 		pagesOnly(p, b.Writes)
 	}
 	finishSite(p, b)

@@ -107,6 +107,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 		st.IconInitial = cfg.Bool("site.icon_initial")
 		st.Events = strings.TrimSpace(cfg.Raw("site.events"))
 		st.Blog = strings.TrimSpace(cfg.Raw("site.blog"))
+		st.Catalogue, st.Goods = strings.TrimSpace(cfg.Raw(catalogueKey)), strings.TrimSpace(cfg.Raw(goodsKey))
 		// Whether visitors have accounts, for the links a layout shows them.
 		// The site's own carries its passkey party and limits, which drawing
 		// a page needs none of.

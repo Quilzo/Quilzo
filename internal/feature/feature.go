@@ -96,6 +96,8 @@ type Package struct {
 	Events string `json:"events,omitempty"`
 	// Blog names the listing that is the site's posts (see blog.go).
 	Blog string `json:"blog,omitempty"`
+	// Shop names the listing that is what the site sells (see shop.go).
+	Shop string `json:"shop,omitempty"`
 	// Records are rows it brings into its collections, by reference (see
 	// records.go).
 	Records []RecordSet `json:"records,omitempty"`
@@ -345,6 +347,7 @@ func (p *Package) Validate(c Checks) error {
 	validateBookings(p, bad)
 	validateEvents(p, bad)
 	validateBlog(p, bad)
+	validateShop(p, bad)
 	validateRecords(p, bad)
 	p.validateBlanks(bad)
 	if p.Site != nil {
@@ -390,6 +393,9 @@ func (p *Package) Blocks() int {
 		n++
 	}
 	if p.Blog != "" {
+		n++
+	}
+	if p.Shop != "" {
 		n++
 	}
 	return n
@@ -474,6 +480,9 @@ func (p *Package) Refs() []Ref {
 	}
 	if p.Blog != "" {
 		out = append(out, BlogRef)
+	}
+	if p.Shop != "" {
+		out = append(out, ShopRef)
 	}
 	return out
 }

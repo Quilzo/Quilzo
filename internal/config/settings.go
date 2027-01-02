@@ -1124,6 +1124,18 @@ var settings = []Setting{
 			"one on purpose.",
 	},
 	{
+		Key: "site.goods", Kind: Text, Default: "",
+		Summary: "who makes what this site sells: own, bought or used",
+		Why: "Asked once on the card of the business, and only when there is " +
+			"something for sale. own is what the shop makes itself: its name " +
+			"is then the brand of each thing, and its own number the maker's. " +
+			"bought names no brand but the one a thing says itself. used says " +
+			"that it was used before, unless a thing says otherwise. Empty is " +
+			"not asked yet, and then the page of a thing and the lists for " +
+			"shopping searches say nothing of it: the shop's name stood there " +
+			"as the maker of everything, which nobody had said.",
+	},
+	{
 		Key: "site.openai_proof", Kind: Text, Default: "",
 		Summary: "the word OpenAI gives you to show that this site is yours, when you put it forward for ChatGPT",
 		Why: "A site's own tools for a visitor's assistant are at /mcp, and " +

@@ -18,8 +18,10 @@ package prodlist
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"encoding/xml"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -40,6 +42,18 @@ const (
 	Most = 5000
 )
 
+// A Shop is who sells what is in a list, and what its owner said of all of it
+// once: whether they make it, buy it, or sell what was used before. "" is that
+// nobody asked them, and then none of it is said.
+type Shop struct{ Name, Goods string }
+
+// What an owner says of their goods.
+const (
+	Own    = "own"
+	Bought = "bought"
+	Used   = "used"
+)
+
 // Item is one product as the lists have it.
 type Item struct {
 	ID, Title, Description, Link, Image string
@@ -49,15 +63,14 @@ type Item struct {
 	// Price is an amount and a currency, 12.50 GBP.
 	Price string
 	Brand string
-	// GTIN is the number under a barcode, and MPN the maker's own; most of
-	// what somebody makes themself has neither, and says so.
+	// GTIN is the number under a barcode, and MPN the maker's own.
 	GTIN, MPN string
 	// Condition is new, refurbished or used, "" where it is not said.
 	Condition string
 }
 
 // Of is a catalogue row as an item, or what it lacks, in the owner's words.
-func Of(row listing.Row, base, shop string) (Item, []string) {
+func Of(row listing.Row, base string, shop Shop) (Item, []string) {
 	p, problem := ucp.FromRow(row, base)
 	if problem != "" {
 		_, why, ok := strings.Cut(problem, ": ")
@@ -68,12 +81,15 @@ func Of(row listing.Row, base, shop string) (Item, []string) {
 	}
 	v := p.Variants[0]
 	it := Item{ID: p.ID, Title: clean(p.Title, maxTitle), Description: clean(p.Description.Plain, maxDescription), Link: p.URL,
-		Price: spend.Format(v.Price.Amount, v.Price.Currency), Brand: clean(str(row, "brand"), maxBrand), MPN: clean(str(row, "mpn"), maxBrand)}
+		Price: spend.Format(v.Price.Amount, v.Price.Currency)}
+	it.Brand, it.MPN, it.Condition = shop.Said(row)
 	if d := clean(str(row, "description"), maxDescription); d != "" {
 		it.Description = d
 	}
-	if it.Brand == "" {
-		it.Brand = clean(shop, maxBrand)
+	if it.Description == "" {
+		// A name says what it is. It is asked about, and not a reason to keep
+		// somebody's cups out of every search.
+		it.Description = it.Title
 	}
 	var lacks []string
 	need := func(ok bool, why string) {
@@ -82,14 +98,12 @@ func Of(row listing.Row, base, shop string) (Item, []string) {
 		}
 	}
 	need(len(it.ID) <= maxID, "a shorter address: these lists take fifty letters")
-	need(it.Description != "", "a description")
 	need(strings.HasPrefix(it.Link, "https://"), "a page of its own")
 	if len(p.Media) > 0 {
 		it.Image = p.Media[0].URL
 	}
 	need(strings.HasPrefix(it.Image, "https://"), "a picture")
 	need(v.Price.Amount > 0, "a price")
-	need(it.Brand != "", "a brand, or a name for the site")
 	switch a := v.Availability; {
 	case a == nil:
 		need(false, "whether it is in stock")
@@ -107,13 +121,27 @@ func Of(row listing.Row, base, shop string) (Item, []string) {
 		need(ValidGTIN(g), "a barcode number without a mistake in it")
 		it.GTIN = g
 	}
-	switch c := strings.ToLower(str(row, "condition")); c {
-	case "new", "refurbished", "used", "":
-		it.Condition = c
-	default:
-		need(false, "a condition of new, refurbished or used")
-	}
+	need(it.Condition != "" || str(row, "condition") == "", "a condition of new, refurbished or used")
 	return it, lacks
+}
+
+// Said is who made a thing, their number for it, and whether it is new or was
+// used: what the record says, or its owner of everything in the shop, and ""
+// where nobody did. Who makes a thing is its brand, and the number they give
+// it is the maker's; neither is said of what somebody else made.
+func (shop Shop) Said(row listing.Row) (brand, mpn, condition string) {
+	brand, mpn = clean(str(row, "brand"), maxBrand), clean(str(row, "mpn"), maxBrand)
+	if brand == "" && shop.Goods == Own {
+		brand = clean(shop.Name, maxBrand)
+		mpn = cmp.Or(mpn, clean(str(row, "number"), maxBrand), str(row, "slug"))
+	}
+	switch condition = strings.ToLower(str(row, "condition")); {
+	case condition == "" && shop.Goods == Used:
+		condition = Used
+	case !slices.Contains([]string{"new", "refurbished", Used}, condition):
+		condition = ""
+	}
+	return brand, mpn, condition
 }
 
 // GTIN is a barcode's number as somebody types it, without its spaces.
@@ -192,10 +220,9 @@ type rssItem struct {
 	Image       string `xml:"g:image_link"`
 	Stock       string `xml:"g:availability"`
 	Price       string `xml:"g:price"`
-	Brand       string `xml:"g:brand"`
+	Brand       string `xml:"g:brand,omitempty"`
 	GTIN        string `xml:"g:gtin,omitempty"`
 	MPN         string `xml:"g:mpn,omitempty"`
-	Identified  string `xml:"g:identifier_exists,omitempty"`
 	Condition   string `xml:"g:condition,omitempty"`
 }
 
@@ -206,9 +233,6 @@ func XML(shop, base string, items []Item) ([]byte, error) {
 	for _, it := range items {
 		x := rssItem{ID: it.ID, Title: it.Title, Description: it.Description, Link: it.Link, Image: it.Image, Stock: it.Stock,
 			Price: it.Price, Brand: it.Brand, GTIN: it.GTIN, MPN: it.MPN, Condition: it.Condition}
-		if it.GTIN == "" && it.MPN == "" {
-			x.Identified = "no"
-		}
 		out.Channel.Items = append(out.Channel.Items, x)
 	}
 	var b bytes.Buffer
@@ -229,9 +253,12 @@ func Lines(shop, base string, countries []string, items []Item) ([]byte, error) 
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
 	for _, it := range items {
-		doc := map[string]any{"item_id": it.ID, "title": it.Title, "description": it.Description, "url": it.Link, "brand": it.Brand,
+		doc := map[string]any{"item_id": it.ID, "title": it.Title, "description": it.Description, "url": it.Link,
 			"seller_name": clean(shop, maxBrand), "seller_url": base, "image_url": it.Image, "availability": it.Stock, "price": it.Price,
 			"target_countries": countries}
+		if it.Brand != "" {
+			doc["brand"] = it.Brand
+		}
 		if it.GTIN != "" {
 			doc["gtin"] = it.GTIN
 		}

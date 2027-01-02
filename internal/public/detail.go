@@ -4,7 +4,6 @@
 package public
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -252,6 +251,9 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 	event := st.Events != "" && d.Listing == st.Events
 	post := !event && st.Blog != "" && d.Listing == st.Blog
 	if rec, ok := ctx["record"].(map[string]any); ok {
+		if !event && !post {
+			shareProduct(ctx["page"], rec)
+		}
 		switch {
 		case event:
 			// When and where, as the page shows them and a calendar takes
@@ -296,7 +298,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 	out = st.languageOf(name, name, nil).in(out)
 	// The structured data, injected like the rest of the head so it cannot be
 	// missing from the one template nobody checked.
-	ld := productLD(st.WithPages(d.Listing, []listing.Row{row})[0], st.Name, st.BaseURL)
+	ld := productLD(st.WithPages(d.Listing, []listing.Row{row})[0], st.seller(), st.BaseURL)
 	if event {
 		// An event, not a product: a record with a name read through the
 		// events listing is somewhere to be, not something to buy.
@@ -334,7 +336,7 @@ func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.R
 // empty. A JSON-LD block asserting an empty brand is a claim that this shop
 // has no brand, and structured data is read by machines that do not apply
 // charity to blank strings.
-func productLD(row listing.Row, siteName, base string) string {
+func productLD(row listing.Row, shop prodlist.Shop, base string) string {
 	str := func(k string) string { v, _ := row[k].(string); return v }
 
 	name := str("name")
@@ -358,10 +360,20 @@ func productLD(row listing.Row, siteName, base string) string {
 			doc[key] = v
 		}
 	}
-	// Whose make it is, when the record says; the shop's own otherwise.
-	if brand := cmp.Or(strings.TrimSpace(str("brand")), siteName); brand != "" {
+	if doc["description"] == nil && strings.TrimSpace(str("summary")) != "" {
+		doc["description"] = str("summary")
+	}
+	// Whose make it is, its number and that it was used, as the lists for
+	// shopping searches say them, and only where somebody did: the shop's name
+	// stood here as the maker of everything in it.
+	brand, mpn, condition := shop.Said(row)
+	if brand != "" {
 		doc["brand"] = map[string]any{"@type": "Brand", "name": brand}
 	}
+	if mpn != "" {
+		doc["mpn"] = mpn
+	}
+	condition = map[string]string{"new": "NewCondition", "used": "UsedCondition", "refurbished": "RefurbishedCondition"}[condition]
 	// Its picture and its address, read as every list of products reads them.
 	// A shopping result is a picture and a price: without the first there is
 	// none, and no product page here had said which picture was its own.
@@ -395,6 +407,9 @@ func productLD(row listing.Row, siteName, base string) string {
 			"priceCurrency": currency,
 			"availability":  availabilityLD(str("availability")),
 		}
+		if condition != "" {
+			offer["itemCondition"] = "https://schema.org/" + condition
+		}
 		doc["offers"] = offer
 	}
 
@@ -408,15 +423,17 @@ func productLD(row listing.Row, siteName, base string) string {
 // availabilityLD maps the closed availability set onto schema.org's.
 //
 // A mapping rather than passing the token through, because "made_to_order" is
-// this shop's word and schema.org has its own. An unknown token maps to
+// this shop's word. Google reads the page and the list for shopping searches
+// beside each other, and turns a product away where they differ: in stock is
+// what it calls a thing that is ordered now and made then. Pre-order, which
+// stood here, is for what is not released yet, and it asks for the day; its
+// list of words has none for made to order. An unknown token maps to
 // nothing at all rather than to InStock: guessing in the available direction
 // is how a sold-out product stays listed as buyable.
 func availabilityLD(v string) string {
 	switch v {
-	case "in_stock", "low_stock":
+	case "in_stock", "low_stock", "made_to_order":
 		return "https://schema.org/InStock"
-	case "made_to_order":
-		return "https://schema.org/PreOrder"
 	case "sold_out":
 		return "https://schema.org/OutOfStock"
 	}

@@ -284,6 +284,9 @@ type Site struct {
 	// site already writes decisions like that down — including which fields are
 	// public, so a feed cannot show more than a page does.
 	Feed string
+	// Goods is what its owner said of all the shop sells: that they make it,
+	// buy it, or that it was used before (prodlist.Shop). "" is not asked.
+	Goods string
 	// SellsTo is the countries the shop sells to, by their two letters, for
 	// the product list that has to say (products.go). Nil says none.
 	SellsTo func() []string
@@ -2524,7 +2527,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
-		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
+		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Next: st.nextStep(pages), Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
 		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/prodlist"
 )
 
 // The lists shopping searches read say what the pages say, of the products
@@ -32,7 +33,7 @@ func TestTheProductListsAreWhatIsForSale(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Listings = &listing.Resolver{Store: st.Store, Set: set, Live: func() string { return tree }}
-	st.Name = "Hart's"
+	st.Name, st.Goods = "Hart's", prodlist.Own
 
 	if res := get(st, ProductsPath, nil); res.Code != 404 {
 		t.Errorf("a site that names no catalogue has a list: %d", res.Code)

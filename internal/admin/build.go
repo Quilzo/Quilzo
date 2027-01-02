@@ -57,7 +57,7 @@ const needsAnswers = "app"
 
 // kindsInOrder is what is offered first: what most people have, and last what
 // needs a word of explanation.
-var kindsInOrder = []string{"business", "restaurant", "portfolio", "community", "event", "product"}
+var kindsInOrder = []string{"shop", "business", "restaurant", "portfolio", "community", "event", "product"}
 
 // deskKinds are the ready beginnings that work as they are once online.
 func deskKinds() []feature.SiteKind {

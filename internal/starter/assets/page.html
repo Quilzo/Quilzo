@@ -8,7 +8,7 @@
 {% if page.description %}<meta name="description" content="{{ page.description }}">{% end %}
 {% if record.post.excerpt %}<meta name="description" content="{{ record.post.excerpt }}">{% end %}
 <meta property="og:site_name" content="{{ site.name }}">
-<meta property="og:title" content="{{ page.title }}{{ record.post.title }}{{ record.event.name }}">
+<meta property="og:title" content="{{ page.title }}{{ record.post.title }}{{ record.event.name }}{{ record.shared_as }}">
 <meta property="og:type" content="{{ page.og_type | default:website }}">
 {% if page.description %}<meta property="og:description" content="{{ page.description }}">{% end %}
 {% if page.share_image %}<meta property="og:image" content="{{ page.share_image }}">
@@ -405,7 +405,7 @@
     <div class="grid grid-3">
       {% for row in s.listing.rows %}
       <div class="card">
-        {% if row.image %}<img src="/media/{{ row.image }}"{% if row.image_srcset %} srcset="{{ row.image_srcset }}" sizes="(min-width: 64rem) 17vw, (min-width: 46rem) 34vw, 65vw"{% end %} alt="{{ row.alt }}" width="600" height="450" loading="lazy">{% end %}
+        {% if row.picture %}<img src="{{ row.picture }}"{% if row.image_srcset %} srcset="{{ row.image_srcset }}" sizes="(min-width: 64rem) 17vw, (min-width: 46rem) 34vw, 65vw"{% end %} alt="{{ row.alt }}" width="600" height="450" loading="lazy">{% end %}
         <h3>{% if row.href %}<a class="card-link" href="{{ row.href }}">{{ row.name }}{{ row.title }}</a>{% end %}{% if row.unlinked %}{{ row.name }}{{ row.title }}{% end %}</h3>
         {% if row.summary %}<p>{{ row.summary }}</p>{% end %}
         <div class="foot price-line">
@@ -429,7 +429,8 @@
       {% end %}
     </ul>
     {% end %}
-    {% if s.listing.empty %}<p class="lead">Nothing here yet.</p>{% end %}
+    {% if s.listing.empty %}<p class="lead">Nothing here yet.</p>{% end %}{% if s.listing.more_href %}
+    <div class="actions"><a class="btn btn-outlined" href="{{ s.listing.more_href }}">{{ s.listing.more_label }}</a></div>{% end %}
   </div>
 </section>
 {% end %}
@@ -850,7 +851,7 @@
     <div class="grid grid-3">
       {% for row in feed.rows %}
       <div class="card">
-        {% if row.image %}<img src="/media/{{ row.image }}"{% if row.image_srcset %} srcset="{{ row.image_srcset }}" sizes="(min-width: 64rem) 17vw, (min-width: 46rem) 34vw, 65vw"{% end %} alt="{{ row.alt }}" width="600" height="450" loading="lazy">{% end %}
+        {% if row.picture %}<img src="{{ row.picture }}"{% if row.image_srcset %} srcset="{{ row.image_srcset }}" sizes="(min-width: 64rem) 17vw, (min-width: 46rem) 34vw, 65vw"{% end %} alt="{{ row.alt }}" width="600" height="450" loading="lazy">{% end %}
         <h3>{% if row.href %}<a class="card-link" href="{{ row.href }}">{{ row.name }}{{ row.title }}</a>{% end %}{% if row.unlinked %}{{ row.name }}{{ row.title }}{% end %}</h3>
         {% if row.summary %}<p>{{ row.summary }}</p>{% end %}
         <div class="foot price-line">
@@ -911,7 +912,7 @@
 <section class="section">
   <div class="wrap wrap-wide">
     <div class="detail-grid">
-      {% if record.image %}<img src="/media/{{ record.image }}"{% if record.image_srcset %} srcset="{{ record.image_srcset }}" sizes="(min-width: 50rem) 48vw, 92vw"{% end %} alt="{{ record.alt }}" width="960" height="960">{% end %}
+      {% if record.picture %}<img src="{{ record.picture }}"{% if record.image_srcset %} srcset="{{ record.image_srcset }}" sizes="(min-width: 50rem) 48vw, 92vw"{% end %} alt="{{ record.alt }}" width="960" height="960">{% end %}
       <div class="stack">
         {% if record.summary %}<p class="lead">{{ record.summary }}</p>{% end %}
         <p class="price-line">
@@ -919,6 +920,7 @@
           {% if record.availability_label %}<span class="state state-{{ record.state }}">{{ record.availability_label }}</span>{% end %}
         </p>
         {% if record.buy_href %}<div class="actions"><a class="btn btn-lg" href="{{ record.buy_href }}">Buy{% if record.buy_price %} for {{ record.buy_price }}{% end %}<span class="visually-hidden">: {{ record.name }}</span></a></div>{% end %}
+        {% if record.ask_href %}<div class="actions"><a class="btn btn-lg" href="{{ record.ask_href }}">{{ record.ask_label }}<span class="visually-hidden">: {{ record.name }}</span></a></div>{% end %}
         {% if record.description %}<p>{{ record.description }}</p>{% end %}
         {% if record.specs %}
         <dl class="spec">{% for sp in record.specs %}<dt>{{ sp.name }}</dt><dd>{{ sp.value }}</dd>{% end %}</dl>

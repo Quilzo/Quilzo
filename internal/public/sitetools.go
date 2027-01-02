@@ -141,11 +141,11 @@ func (st *Site) goodsTag() (string, *listing.Listing) {
 		return "", nil
 	}
 	return st.timedTag(renderTag(st.Catalogue, st.dataTree(), []string{l.Collection, st.Listings.At()},
-		map[string]string{"listing": string(def), "shop": st.Name, "base": strings.TrimRight(st.BaseURL, "/")}), []string{st.Catalogue}), l
+		map[string]string{"listing": string(def), "shop": st.Name, "goods": st.Goods, "base": strings.TrimRight(st.BaseURL, "/")}), []string{st.Catalogue}), l
 }
 
 // saleOf is a row of the catalogue as a thing for sale, on the site at base.
-func saleOf(row listing.Row, base, shop string) forSale {
+func saleOf(row listing.Row, base string, shop prodlist.Shop) forSale {
 	g := forSale{}
 	g.Item, g.lacks = prodlist.Of(row, strings.TrimRight(base, "/"), shop)
 	g.says = g.Price
@@ -184,7 +184,7 @@ func (st *Site) goods() []forSale {
 	}
 	out := make([]forSale, 0, len(rows))
 	for _, row := range st.WithPages(st.Catalogue, rows) {
-		g := saleOf(row, st.BaseURL, st.Name)
+		g := saleOf(row, st.BaseURL, st.seller())
 		if g.page != "" {
 			g.page = st.onSite(g.page)
 		}

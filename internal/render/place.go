@@ -99,6 +99,10 @@ func fillListingSection(sec map[string]any, feed map[string]any) {
 	if rows == nil {
 		rows = []any{}
 	}
+	// A first page shows a few of them, and the page of them all every one.
+	if most, _ := sec["most"].(float64); most >= 1 && int(most) < len(rows) {
+		rows = rows[:int(most)]
+	}
 	// Set, not setIfAbsent. These are facts about this render, and a page
 	// carrying its own "rows" beside a listing name is a page somebody built
 	// by hand and then pointed at a query; the query is the more recent

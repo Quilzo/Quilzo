@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/section"
 )
 
@@ -19,6 +20,26 @@ type sampled struct {
 	name     string
 	says     map[string]string
 	pictures []string
+	goods    []sampleGood
+}
+
+// sampleGood is a thing that is for sale in one: its name, a few words, what
+// it costs, with the sign of no country since its readers are in all of them,
+// and its picture.
+type sampleGood struct{ name, about, price, picture string }
+
+// SampleGoods are the things for sale in the sample of a kind, as its pages
+// show them.
+func SampleGoods(kind string) []any {
+	var out []any
+	for _, g := range samples[kind].goods {
+		row := map[string]any{"name": g.name, "summary": g.about, listing.PriceDisplay: g.price}
+		if g.picture != "" {
+			row["image"] = g.picture
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 var samples = map[string]sampled{
@@ -49,14 +70,19 @@ var samples = map[string]sampled{
 		"where data is kept and who can see it":            "On your own telephone, and nowhere else.",
 		"the one thing to do to start":                     "Begin with the first sky.",
 	}},
-	"restaurant": {name: "Hill Bakery", says: map[string]string{
+	"restaurant": {name: "Hill Bakery", goods: []sampleGood{
+		{"Plum cake", "Plums from our own trees.", "3.20", ""},
+		{"Country loaf", "Rye and wheat, baked for an hour.", "4.50", ""},
+		{"Cinnamon buns", "Warm from eight o'clock.", "2.80", ""},
+	}, says: map[string]string{
 		"a sentence on the food and the place": "Bread, cakes and coffee, made here every morning.",
-		"your best-known dish":                 "Plum cake",
-		"what is in your best-known dish":      "Plums from our own trees.",
-		"a second dish or drink":               "Country loaf",
-		"what is in the second dish or drink":  "Rye and wheat, baked for an hour.",
-		"a third dish":                         "Cinnamon buns",
-		"what is in the third dish":            "Warm from eight o'clock.",
+	}},
+	"shop": {name: "Clay and Candle", goods: []sampleGood{
+		{"Blue bowl", "For soup, or for apples.", "18.00", "/art/arches.jpg"},
+		{"Evening candle", "Burns for forty hours.", "9.50", "/art/spheres.jpg"},
+		{"Two small cups", "Turned by hand.", "24.00", "/art/blocks.jpg"},
+	}, says: map[string]string{
+		"a sentence on what you sell and who it is for": "Bowls, cups and candles for a calm table.",
 	}},
 	"portfolio": {name: "Anna makes pots", pictures: []string{"/art/arches.jpg", "/art/petals.jpg", "/art/blocks.jpg"}, says: map[string]string{
 		"a sentence on the work you make": "Cups, bowls and vases, turned by hand.",

@@ -76,7 +76,9 @@ func drawSample(name string) (*sampleDrawn, error) {
 	body := pages["index"]
 	site := &public.Site{Name: p.Site.Name, IconStyle: th.IconStyle(), Scheme: th.Scheme(),
 		Menus: func() (*menu.Set, error) { return &menu.Set{Menus: p.Menus}, nil }}
-	ctx, err := site.Sources(pages).For("index", body, nil)
+	src := site.Sources(pages)
+	src.Examples = func(string) []any { return feature.SampleGoods(name) }
+	ctx, err := src.For("index", body, nil)
 	if err != nil {
 		return nil, err
 	}
