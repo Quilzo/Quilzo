@@ -42,6 +42,11 @@ const MOST_KEPT = 300e6; // bytes of the whole database
 const MOST_ASKED = 600000, MOST_SENT = 2048 + 1 + 65536 + 86; // bytes of a question
 const MOST_LINE = 2048, MOST_BOOKING = 8192 + 86;
 const MOST_TOLD = 262144, MOST_ROWS = 250, MOST_COUNTS = 5000; // of one answer to the computer
+// So many letters are tidied away at once, and the next an hour later. After a
+// flood there are more than a day's free writing would be enough for.
+const MOST_TIDIED = 2000;
+// So many bookings are read one by one without writing them down together.
+const FEW = 100;
 const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + 86));
 
 // shape tells what somebody sent apart from anything else, also from what only
@@ -166,12 +171,15 @@ export class Letterbox extends DurableObject {
     this.load();
     const now = Date.now();
     if (!this.s.self) {
-      this.keep("self", random(16));
       this.keep("own", random(32));
       this.keep("born", now);
+      // The last of them, so that one that stopped half way begins again.
+      this.keep("self", random(16));
     }
     this.sweepDaily(now);
-    ctx.blockConcurrencyWhile(() => this.wind(now));
+    // Where the clock cannot be set, it is tried again the next time this wakes,
+    // and until then everything else goes on.
+    ctx.blockConcurrencyWhile(() => this.wind(now).catch(() => {}));
   }
 
   // load reads what is remembered from the disk, at the start and after
@@ -198,11 +206,12 @@ export class Letterbox extends DurableObject {
     this.rows(`INSERT INTO ${table}(${names}) VALUES(${names.map(() => "?")})`, ...Object.values(row));
   }
 
-  // keep remembers something under a name.
+  // keep remembers something under a name, on the disk first: what could not be
+  // written there is not known here either.
   keep(k, v) {
     if (this.s[k] === v) return;
-    this.s[k] = v;
     this.rows("INSERT INTO set_(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v));
+    this.s[k] = v;
   }
 
   // within does all of something or nothing of it. What is looked at and what
@@ -311,7 +320,8 @@ export class Letterbox extends DurableObject {
   // stale says what is wrong with a stamp: nobody reads a page and writes in it
   // within two seconds, and one of yesterday may ask other things by now.
   async stale(stamp, now) {
-    const unix = Number(String(stamp).split(".")[0]), age = Math.floor(now / SECOND) - unix;
+    if (typeof stamp !== "string") return "stamp";
+    const unix = Number(stamp.split(".")[0]), age = Math.floor(now / SECOND) - unix;
     if (!Number.isInteger(unix) || (await this.stamp(unix)) !== stamp) return "stamp";
     return age < 2 ? "soon" : age > 86400 ? "old" : "";
   }
@@ -369,12 +379,24 @@ export class Letterbox extends DurableObject {
   }
 
   // standing is every booking that stands. It is kept in memory, and written
-  // down in one piece by free: read one by one each time the letterbox wakes,
-  // a full calendar would use up the day's free reading.
+  // down in one piece: read one by one each time the letterbox wakes, a full
+  // calendar would use up the day's free reading.
   standing(now) {
     for (const known of [this.busy, this.s.busy]) if (known?.n === this.changed) return known;
-    return (this.busy = { n: this.changed, list: this.rows(
-      "SELECT start, until, blocked FROM book WHERE until > ? AND gone IS NULL", Math.floor(now / SECOND)) });
+    this.busy = { n: this.changed, list: this.rows(
+      "SELECT start, until, blocked FROM book WHERE until > ? AND gone IS NULL", Math.floor(now / SECOND)) };
+    if (this.busy.list.length > FEW) this.remember();
+    return this.busy;
+  }
+
+  // remember writes that down. It only saves reading, so the free times are
+  // given out also where it cannot be written.
+  remember() {
+    try {
+      this.keep("busy", this.busy);
+    } catch {
+      // It is read one by one the next time.
+    }
   }
 
   free(asked, now) {
@@ -383,7 +405,7 @@ export class Letterbox extends DurableObject {
     if (this.shut(now)) return { no: "closed" };
     if (hours.paused) return { no: "paused" };
     const standing = this.standing(now);
-    if (this.s.busy?.n !== standing.n) this.keep("busy", standing);
+    if (this.s.busy?.n !== standing.n) this.remember();
     return { zone: hours.zone, ahead: hours.ahead, ...shown(hours, service, standing.list, now / SECOND, asked.get("from") ?? "") };
   }
 
@@ -428,15 +450,15 @@ export class Letterbox extends DurableObject {
     return {
       ok: true, number, service, start, minutes,
       state: gone ? "cancelled" : start * SECOND <= now ? "past" : "booked",
-      title: named(offer.services, service)?.title ?? service,
+      title: named(offer.services, service)?.title || service,
       when: day ? `${day[1]} at ${label(wallAt(day, start))}` : "", zone: hours?.zone ?? "",
     };
   }
 
   // theirs is the booking of whoever holds its private code.
   async theirs({ number, code }) {
-    const hash = await sha256(utf8("quilzo booking " + code));
-    const row = isNumber(number) && typeof code === "string" && this.booking(number);
+    if (!isNumber(number) || typeof code !== "string") return null;
+    const hash = await sha256(utf8("quilzo booking " + code)), row = this.booking(number);
     return row && !row.own && row.code === hash ? row : null;
   }
 
@@ -477,7 +499,7 @@ export class Letterbox extends DurableObject {
       "X-WR-CALNAME:Bookings", "X-WR-CALDESC:" + plain(about)];
     for (const b of this.rows(`SELECT ${BOOK} FROM book WHERE until > ? AND gone IS NULL ORDER BY until LIMIT 1000`,
       Math.floor((now - 7 * DAY) / SECOND))) {
-      const title = b.blocked ? "Not free" : named(offer?.services ?? {}, b.service)?.title ?? b.service;
+      const title = b.blocked ? "Not free" : named(offer?.services ?? {}, b.service)?.title || b.service;
       lines.push("BEGIN:VEVENT", `UID:${b.number}@quilzo`, "DTSTAMP:" + moment(Math.floor(now / SECOND)), "DTSTART:" + moment(b.start),
         "DTEND:" + moment(b.start + b.minutes * 60), "SUMMARY:" + plain(title),
         ...(b.blocked ? [] : ["DESCRIPTION:" + plain(about)]), "STATUS:CONFIRMED", "END:VEVENT");
@@ -581,6 +603,9 @@ export class Letterbox extends DurableObject {
   // said so. Two in the same hour become one, so the list stays short.
   fetched(n, now) {
     if (n <= this.safe()) return;
+    // What comes in from now on has a higher number, also when the clock here
+    // goes back, or nobody would ever ask for it.
+    this.n = Math.max(this.n, n);
     const list = [...(this.s.safe ?? [])];
     if (list.length > 1 && now - list.at(-2)[0] < HOUR) list.pop();
     this.keep("safe", [...list, [now, n]]);
@@ -662,7 +687,7 @@ export class Letterbox extends DurableObject {
   async wind(now, anew = false) {
     const set = await this.ctx.storage.getAlarm();
     if (!anew && set !== null && set > now - HOUR && set <= now + DAY) return;
-    const due = (this.s.safe?.[0]?.[0] ?? now) + KEPT;
+    const due = Math.min((this.s.safe?.[0]?.[0] ?? now) + KEPT, (this.s.tidied ?? now) + DAY);
     await this.ctx.storage.setAlarm(Math.max(now + HOUR, Math.min(now + DAY, due)));
   }
 
@@ -681,35 +706,43 @@ export class Letterbox extends DurableObject {
         // Letters stay for a while after they were fetched: if the computer
         // breaks that day, they can be fetched once more.
         const safe = this.s.safe ?? [], due = safe.findLastIndex(([when]) => when <= now - KEPT);
-        if (due >= 0) {
-          this.forget(safe[due][1]);
-          this.keep("safe", due === safe.length - 1 ? [[now, safe[due][1]]] : safe.slice(due + 1));
-        }
+        const more = due >= 0 && this.forget(safe[due][1]);
+        if (due >= 0 && !more) this.keep("safe", due === safe.length - 1 ? [[now, safe[due][1]]] : safe.slice(due + 1));
         // And those that nobody came for, but never before the appointment.
         const old = now - UNREAD, seconds = now / SECOND, unread = "FROM slip WHERE n > ? AND n <= ? AND (start IS NULL OR start < ?)";
-        const late = this.rows(`SELECT count(*) c ${unread}`, this.safe(), old, seconds)[0].c;
-        if (late) {
-          this.rows(`DELETE ${unread}`, this.safe(), old, seconds);
-          this.keep("late", (this.s.late ?? 0) + late);
+        const late = this.oldest(unread, this.safe(), old, seconds);
+        if (late.c) {
+          this.rows(`DELETE ${unread}`, this.safe(), late.n, seconds);
+          this.keep("late", (this.s.late ?? 0) + late.c);
         }
-        this.rows("DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)", seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
+        // A booking stays at least as long as its letter, which does not say
+        // on its own what became of the time.
+        this.rows(`DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)
+          AND NOT EXISTS (SELECT 1 FROM slip WHERE slip.id = book.id)`, seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
         this.rows("DELETE FROM gone WHERE n <= ?", old);
         this.rows("DELETE FROM src WHERE day < ?", isoDay(now - MARKS));
         this.rows("DELETE FROM seen WHERE day < ?", isoDay(old));
-        this.keep("tidied", now);
+        this.keep("tidied", more || late.c === MOST_TIDIED ? now - DAY + HOUR : now);
       });
     } catch {
       // within has put back what was there.
     }
   }
 
-  // forget deletes the letters up to n, and remembers how far that went, so
-  // that an old copy can say what is in neither place.
+  // oldest is how many letters of some go at once, the oldest first, and the
+  // number of the last of them.
+  oldest(some, ...values) {
+    return this.rows(`SELECT count(*) c, max(n) n FROM (SELECT n ${some} ORDER BY n LIMIT ?)`, ...values, MOST_TIDIED)[0];
+  }
+
+  // forget deletes letters up to n, and remembers how far that went, so that an
+  // old copy can say what is in neither place. It says whether there are more.
   forget(n) {
-    const last = this.rows("SELECT max(n) n FROM slip WHERE n <= ?", n)[0].n;
-    if (!last) return;
-    this.rows("DELETE FROM slip WHERE n <= ?", last);
-    this.keep("swept", last);
+    const gone = this.oldest("FROM slip WHERE n <= ?", n);
+    if (!gone.c) return false;
+    this.rows("DELETE FROM slip WHERE n <= ?", gone.n);
+    this.keep("swept", gone.n);
+    return gone.c === MOST_TIDIED;
   }
 }
 

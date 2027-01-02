@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { test } from "node:test";
-import { Box, junk, needsRuntime, newId, sha } from "./runtime.mjs";
+import { Box, SECOND, junk, needsRuntime, newId, sha } from "./runtime.mjs";
 
 const PLACES = 40; // that send at the same moment
 
@@ -115,4 +115,57 @@ test("questions that stop half way hold nobody up", needsRuntime, async (t) => {
   assert.ok(performance.now() - before < 2000, "it answered at once");
   lines.forEach((l) => l.destroy());
   assert.ok((await box.put()).ok);
+});
+
+test("nothing falls between two looks while many write, its clock jumps and it falls asleep", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), times = await box.times(), middle = box.ahead + 30 * SECOND;
+  const written = new Set(), fetched = new Set();
+  let since = 0, looks = 0, writing = true;
+  const look = async () => {
+    const got = await box.pc({ since }).catch(() => ({}));
+    if (got.status !== 200) return true;
+    for (const { id } of got.letters) fetched.add(id);
+    looks++;
+    since = got.last;
+    return got.more;
+  };
+  // Each question comes at a time of its own, up to 20 seconds from the others.
+  const jump = () => (box.ahead = middle + Math.floor((Math.random() - 0.5) * 40 * SECOND));
+  const writer = async (nth) => {
+    for (let i = 0; i < 30; i++) {
+      jump();
+      const id = newId(), asks = i % 5 ? box.put({ id }) : box.book(times[nth * 6 + i / 5], { id });
+      if ((await asks.catch(() => ({}))).ok) written.add(id);
+    }
+  };
+  const others = [async () => look(), async () => {
+    await new Promise((wake) => setTimeout(wake, 80));
+    await box.sleep();
+  }].map(async (again) => {
+    while (writing) await again();
+  });
+  await Promise.all(Array.from({ length: 10 }, (_, nth) => writer(nth)));
+  writing = false;
+  await Promise.all(others);
+  box.ahead = middle + 60 * SECOND;
+  while (await look());
+  t.diagnostic(`${written.size} were taken of 300, and fetched in ${looks} looks`);
+  assert.ok(written.size > 50 && looks > 3, "both went on at once");
+  assert.deepEqual([...written].filter((id) => !fetched.has(id)), [], "what was taken and never came");
+});
+
+test("one cancels while ten want the same time, and one of them has it", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), [at] = await box.times();
+  let held = await box.book(at);
+  for (let i = 0; i < 20; i++) {
+    const [first, second, ...all] = await Promise.all([...[1, 2].map(() => box.post("/1/cancel", { number: held.number, code: "code" })),
+      ...Array.from({ length: 10 }, () => box.book(at))]);
+    assert.deepEqual([first.state, second.state], ["cancelled", "cancelled"]);
+    const have = all.filter((r) => r.ok);
+    const stand = await box.sql("SELECT number FROM book WHERE gone IS NULL AND start = ?", at);
+    assert.ok(have.length <= 1, "two have it");
+    assert.deepEqual(stand.map((b) => b.number), have.map((b) => b.number));
+    held = have[0] ?? (await box.book(at));
+    assert.ok(held.ok, "it is free again");
+  }
 });

@@ -8,16 +8,25 @@
 import front, { Letterbox as Real } from "./box.js";
 
 const now = Date.now;
-let ahead = 0, read = 0, wrote = 0, breaks = "", woke = null;
+let ahead = 0, read = 0, wrote = 0, breaks = null, inside = false, woke = null, deaf = false;
 Date.now = () => now.call(Date) + ahead;
 
 // counting has every question to the database counted, and one of them fail
-// when a test asks for it.
-function counting(sql) {
-  const exec = sql.exec;
+// when a test asks for it: the nth from now that has some words in it, or of
+// those that stand or fall together.
+function counting(storage) {
+  const { sql } = storage, { exec } = sql, together = storage.transactionSync;
+  storage.transactionSync = (work) => {
+    inside = true;
+    try {
+      return together.call(storage, work);
+    } finally {
+      inside = false;
+    }
+  };
   sql.exec = (text, ...values) => {
-    if (breaks && text.includes(breaks)) {
-      breaks = "";
+    if (breaks && (breaks.text ? text.includes(breaks.text) : inside) && --breaks.nth === 0) {
+      breaks = null;
       throw new Error("broken on purpose");
     }
     const cursor = exec.call(sql, text, ...values);
@@ -39,7 +48,8 @@ function settle() {
 
 export class Letterbox extends Real {
   constructor(ctx, env) {
-    counting(ctx.storage.sql);
+    counting(ctx.storage);
+    if (deaf) ctx.storage.setAlarm = async () => { throw new Error("broken on purpose"); };
     super(ctx, env);
     woke = settle();
   }
@@ -58,10 +68,12 @@ export class Letterbox extends Real {
     const { storage } = this.ctx;
     const out = await {
       sql: () => this.sql.exec(asked.sql, ...(asked.values ?? [])).toArray().map((row) => ({ ...row, box: row.box?.byteLength })),
-      breaks: () => void (breaks = asked.text),
+      breaks: () => void (breaks = asked.text || asked.nth ? { nth: 1, ...asked } : null),
       woke: () => woke,
       alarm: () => storage.getAlarm(),
       noalarm: () => storage.deleteAlarm(),
+      // No alarm can be set from now on, as when the day's writing is used up.
+      deaf: () => void (deaf = true),
       ring: () => storage.setAlarm(now.call(Date) + 20),
       // Every letter is as large as a test says, since the real limit is 300 MB.
       heavy: () => void Object.defineProperty(storage.sql, "databaseSize", { configurable: true,

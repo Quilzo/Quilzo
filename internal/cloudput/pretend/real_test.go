@@ -4,147 +4,60 @@
 package pretend_test
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
-	"github.com/quilzo/quilzo/internal/cloudput"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 	"github.com/quilzo/quilzo/internal/letterbox"
-	"github.com/quilzo/quilzo/internal/letterbox/js"
 )
 
 // Everybody's tests believe the pretend letterbox. Here the same is asked of
 // it and of the real program, in Cloudflare's own runtime, and both have to
 // answer alike. QZ_WORKERD says where that runtime is.
 
-// theReal starts the real letterbox and answers with its address. What it
-// starts is what Cloudflare is sent, in the words it is sent with: what is not
-// switched on there is not switched on here.
-func theReal(t *testing.T, k *letterbox.Keys) string {
-	t.Helper()
-	runtime := os.Getenv("QZ_WORKERD")
-	if runtime == "" {
-		t.Skip("QZ_WORKERD does not say where Cloudflare's runtime is")
-	}
-	sky := pretend.New(t)
-	sky.Home = "mine"
-	c, err := cloudput.With(sky.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Client = &http.Client{Transport: sky}
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	if _, err := c.PutBox(t.Context(), cloudput.Box{Account: pretend.Account, Name: cloudput.BoxName("bakery"), App: k.App, Sign: pub, Main: js.Box, Times: js.Times},
-		func(string, int64, int64) {}); err != nil {
-		t.Fatal(err)
-	}
-	sent := sky.Scripts["bakery-letterbox"].Programs[0]
-	var as struct {
-		Main     string   `json:"main_module"`
-		Date     string   `json:"compatibility_date"`
-		Flags    []string `json:"compatibility_flags"`
-		Bindings []struct {
-			Name, Text string
-			Class      string `json:"class_name"`
-		}
-	}
-	if err := json.Unmarshal(sent.Metadata, &as); err != nil {
-		t.Fatal(err)
-	}
-	// The one that is run comes first.
-	const module = "(name = %[1]q, esModule = embed %[1]q)"
-	modules := []string{fmt.Sprintf(module, as.Main)}
-	for name := range sent.Modules {
-		if name != as.Main {
-			modules = append(modules, fmt.Sprintf(module, name))
-		}
-	}
-	var bindings []string
-	for _, b := range as.Bindings {
-		if b.Class != "" {
-			bindings = append(bindings, fmt.Sprintf("(name = %q, durableObjectNamespace = %q)", b.Name, b.Class))
-			continue
-		}
-		bindings = append(bindings, fmt.Sprintf("(name = %q, text = %q)", b.Name, b.Text))
-	}
-	dir := t.TempDir()
-	files := maps.Clone(sent.Modules)
-	files["box.capnp"] = `using Workerd = import "/workerd/workerd.capnp";
-const config :Workerd.Config = (
-  services = [(name = "box", worker = .box), (name = "disk", disk = (path = "` + filepath.ToSlash(dir) + `/disk", writable = true))],
-  sockets = [(name = "http", address = "127.0.0.1:0", http = (forwardedProtoHeader = "x-forwarded-proto"), service = "box")]);
-const box :Workerd.Worker = (compatibilityDate = "` + as.Date + `", compatibilityFlags = ["` + strings.Join(as.Flags, `", "`) + `"],
-  modules = [` + strings.Join(modules, ", ") + `],
-  bindings = [` + strings.Join(bindings, ", ") + `],
-  durableObjectNamespaces = [(className = "Letterbox", uniqueKey = "letterbox", enableSql = true)],
-  durableObjectStorage = (localDisk = "disk"));
-`
-	for name, text := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(filepath.Join(dir, "disk"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	run := exec.CommandContext(t.Context(), runtime, "serve", "--control-fd=1", filepath.Join(dir, "box.capnp"))
-	run.Stderr = os.Stderr
-	out, err := run.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := run.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = run.Process.Kill(); _ = run.Wait() })
-	for lines := bufio.NewScanner(out); lines.Scan(); {
-		var said struct {
-			Event string
-			Port  int
-		}
-		if json.Unmarshal(lines.Bytes(), &said) == nil && said.Event == "listen" {
-			return "http://127.0.0.1:" + strconv.Itoa(said.Port)
-		}
-	}
-	t.Fatal("the runtime did not start")
-	return ""
-}
-
 // asker asks one of the two, and writes down what it answered, without what is
 // another each time.
 type asker struct {
 	t     *testing.T
-	do    func(*http.Request) (*http.Response, error)
-	at    string
+	via   http.RoundTripper
 	k     *letterbox.Keys
 	time  int64
 	stamp string
+	// clock is the time where that is not the real one.
+	clock func() time.Time
 	// ids are those made up by the letterbox, in the order they came.
 	ids  map[string]string
 	said []string
+	// stamps, numbers and lasts are what it was given, by turns.
+	stamps, numbers []string
+	lasts           []int64
+	// answer is the last one, as it came.
+	answer []byte
+}
+
+func (a *asker) now() time.Time {
+	if a.clock == nil {
+		return time.Now()
+	}
+	return a.clock()
 }
 
 var (
-	reTime = regexp.MustCompile(`\b1[78]\d{11}\b|\b\d{10}\.[\w-]{22}`) // in milliseconds, or a stamp
+	reTime = regexp.MustCompile(`\b[12]\d{12}\b|\b\d{10}\.[\w-]{22}`) // in milliseconds, or a stamp
 	reOwn  = regexp.MustCompile(`\b\d{8}-[0-9a-f]{12}\b`)
 )
 
@@ -171,15 +84,17 @@ func (a *asker) note(what string, resp *http.Response, body []byte) map[string]a
 
 func (a *asker) send(what, method, path string, head map[string]string, body []byte) map[string]any {
 	a.t.Helper()
-	r, err := http.NewRequestWithContext(a.t.Context(), method, a.at+path, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(a.t.Context(), method, boxAt+path, bytes.NewReader(body))
 	if err != nil {
 		a.t.Fatal(err)
 	}
 	for k, v := range head {
 		r.Header.Set(k, v)
 	}
-	r.Header.Set("X-Forwarded-Proto", "https")
-	resp, err := a.do(r)
+	if a.clock != nil {
+		r.Header.Set("X-Test-Ahead", strconv.FormatInt(time.Until(a.clock()).Milliseconds(), 10))
+	}
+	resp, err := a.via.RoundTrip(r)
 	if err != nil {
 		a.t.Fatal(what, err)
 	}
@@ -196,7 +111,17 @@ func (a *asker) send(what, method, path string, head map[string]string, body []b
 			a.t.Fatal(err)
 		}
 	}
-	return a.note(what, resp, b)
+	a.answer = b
+	got := a.note(what, resp, b)
+	if stamp, ok := got["stamp"].(string); ok {
+		if a.stamps = append(a.stamps, stamp); len(a.stamps) > 9 {
+			a.stamps = a.stamps[1:]
+		}
+	}
+	if made, ok := got["number"].(string); ok && !slices.Contains(a.numbers, made) {
+		a.numbers = append(a.numbers, made)
+	}
+	return got
 }
 
 const shop = "https://bakery.mine.workers.dev"
@@ -210,7 +135,7 @@ func (a *asker) page(what, path, ip string, line any, sealed []byte) map[string]
 }
 
 func (a *asker) pc(what string, line map[string]any, sealed []byte) map[string]any {
-	a.time = max(time.Now().UnixMilli(), a.time+1)
+	a.time = max(a.now().UnixMilli(), a.time+1)
 	return a.pcAt(what, a.time, a.k.Sign, line, sealed)
 }
 
@@ -229,6 +154,17 @@ func (a *asker) pcAt(what string, at int64, with ed25519.PrivateKey, line map[st
 func number(m map[string]any, k string) int64 {
 	f, _ := m[k].(float64)
 	return int64(f)
+}
+
+// oddLines are questions no page of ours asks.
+var oddLines = []string{"", "\n", "{}\n", "null\n", "[]\n", "7\n", "{\n", "{} {}\n", "\xef\xbb\xbf{}\n", "{\"page\":\"\xff\"}\n", "{}\n\n", "{}\r\n",
+	strings.Repeat("[", 2000) + "\n", `{"page":` + strings.Repeat("[", 900) + strings.Repeat("]", 900) + `,"count":true}` + "\n",
+	`{"page":"/","page":"/menu","count":false,"count":true}` + "\n", `{"__proto__":{"count":true,"page":"/"}}` + "\n",
+	`{"PAGE":"/","Count":true,"ID":"` + strings.Repeat("a", 32) + `"}` + "\n", `{"page":5,"from":{"a":1},"code":["door"],"first":true,"count":true}` + "\n",
+	`{"page":{"toString":1},"first":1,"count":1}` + "\n", `{"number":{"toString":1},"code":{"toString":1,"valueOf":1}}` + "\n",
+	`{"id":"` + strings.Repeat("a", 32) + `","key":1,"stamp":{"toString":1,"valueOf":1},"code":"` + strings.Repeat("b", 64) + `","start":1.0}` + "\n" + strings.Repeat("x", 1110),
+	`{"id":"` + strings.Repeat("a", 32) + `","key":-0,"stamp":["1.x"],"code":"` + strings.Repeat("b", 64) + `","start":1e3}` + "\n" + strings.Repeat("x", 1110),
+	`{"id":"` + strings.Repeat("a", 32) + `","key":1e400,"code":"` + strings.Repeat("b", 64) + `","start":1e400}` + "\n" + strings.Repeat("x", 1110),
 }
 
 // script is everything that is asked of both. now is a moment that both of
@@ -260,6 +196,11 @@ func (a *asker) script(hours *letterbox.Hours, secret string) {
 	a.send("no such question", http.MethodPost, "/1/else", map[string]string{"Origin": shop}, []byte("{}\n"))
 	a.send("no line", http.MethodPost, "/1/hello", map[string]string{"Origin": shop}, []byte("{}"))
 	a.send("no sense", http.MethodPost, "/1/hello", map[string]string{"Origin": shop}, []byte("hello\n"))
+	for _, raw := range oddLines {
+		for _, path := range []string{"/1/hello", "/1/put", "/1/book", "/1/mine", "/1/cancel"} {
+			a.send(fmt.Sprintf("%s %.60q", path, raw), http.MethodPost, path, map[string]string{"Origin": shop, "Cf-Connecting-Ip": "10.0.0.7"}, []byte(raw))
+		}
+	}
 	a.send("a long line", http.MethodPost, "/1/hello", map[string]string{"Origin": shop}, append(append([]byte(`{"page":"`), bytes.Repeat([]byte("x"), 3000)...), "\"}\n"...))
 
 	put := func(what string, size int, more line) map[string]any {
@@ -367,10 +308,10 @@ func TestThePretendLetterboxAnswersAsTheRealOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	real := theReal(t, k)
-	sky := pretend.New(t)
+	real, sky := aRuntime(t), pretend.New(t)
+	real.put(k)
 	sky.Soon = 2 * time.Second
-	at, box := sky.Put("bakery-letterbox", k, nil, nil)
+	_, box := sky.Put("bakery-letterbox", k, nil, nil)
 	box.Last = 0
 
 	secret := strings.Repeat("A", 43)
@@ -385,97 +326,25 @@ func TestThePretendLetterboxAnswersAsTheRealOne(t *testing.T) {
 	// What is written down as it goes is a list and not nothing.
 	hours.Closed = []string{}
 
-	said := map[string][]string{}
-	done := make(chan *asker)
-	for _, a := range []*asker{{at: real, do: http.DefaultClient.Do}, {at: at, do: sky.RoundTrip}} {
+	sides := []*asker{{via: real}, {via: sky}}
+	done := make(chan bool)
+	for _, a := range sides {
 		a.t, a.k, a.ids = t, k, map[string]string{}
 		go func() {
-			defer func() { done <- a }()
+			defer func() { done <- true }()
 			a.script(hours, secret)
 		}()
 	}
-	for range 2 {
-		a := <-done
-		said[a.at] = a.said
+	for range sides {
+		<-done
 	}
-	theirs, ours := said[real], said[at]
-	if len(theirs) < 80 || len(theirs) != len(ours) {
+	theirs, ours := sides[0].said, sides[1].said
+	if len(theirs) < 100 || len(theirs) != len(ours) {
 		t.Fatalf("%d answers and %d", len(theirs), len(ours))
 	}
 	for i := range theirs {
 		if theirs[i] != ours[i] {
-			t.Errorf("the real one answers\n%s\nand the pretend one\n%s", theirs[i], ours[i])
+			t.Error(apart(theirs[i], ours[i]))
 		}
-	}
-}
-
-// local has what is meant for the letterbox go to the runtime here.
-type local string
-
-func (l local) RoundTrip(r *http.Request) (*http.Response, error) {
-	to := r.Clone(r.Context())
-	to.URL.Scheme, to.URL.Host = "http", strings.TrimPrefix(string(l), "http://")
-	to.Header.Set("X-Forwarded-Proto", "https")
-	return http.DefaultTransport.RoundTrip(to)
-}
-
-// The whole way, with nothing pretend in it: what is locked as a browser locks
-// it is taken by the real letterbox, fetched by the real client and opened.
-func TestTheRealLetterboxAndTheRealClientUnderstandEachOther(t *testing.T) {
-	k, err := letterbox.NewKeys("0123456789abcdef01234567")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wire := &http.Client{Transport: local(theReal(t, k))}
-	c := &letterbox.Client{At: "https://bakery-letterbox.mine.workers.dev", Keys: k, HTTP: wire}
-	if err := c.Ready(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	week := map[string][]booking.Span{}
-	for _, d := range booking.Days {
-		week[d] = []booking.Span{{From: "09:00", To: "18:00"}}
-	}
-	setup := &booking.Setup{Zone: "America/New_York", AheadDays: 365, Week: week}
-	hours, err := letterbox.HoursOf(setup, []string{}, 3, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now().Add(72 * time.Hour).Unix()
-	a := letterbox.About{Kind: letterbox.KindOwn, Name: "cut", ID: strings.Repeat("ab", 16), Start: start}
-	sealed, err := letterbox.Seal(k, a, []byte("made here"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ask := letterbox.Ask{Hours: hours, Setup: true, Offer: &letterbox.Offer{Rev: 1, Origins: []string{shop}, Forms: map[string]letterbox.FormOffer{"-test": {Ver: []string{"0"}, Max: 1024}},
-		Services: map[string]letterbox.ServiceOffer{"cut": {Title: "Cut", Minutes: 45}}},
-		Own: []letterbox.Own{{Number: time.Unix(start, 0).UTC().Format("20060102") + "-0123456789ab", ID: a.ID, Service: "cut", Start: start, Minutes: 45, Until: start + 2700, Sealed: sealed}}}
-	got, err := c.Call(t.Context(), ask)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Letters) != 1 || len(got.Books) != 1 || got.Offer != 1 || got.Hours != 3 || got.Setup != hours.Setup {
-		t.Fatalf("it answers %+v", got)
-	}
-	l := got.Letters[0]
-	if plain, err := letterbox.Open(k, letterbox.About{Kind: l.Kind, Name: l.Name, ID: l.ID, Start: l.Start, Code: l.Code}, l.Sealed); err != nil || string(plain) != "made here" {
-		t.Errorf("it opens as %q: %v", plain, err)
-	}
-	if err := c.Test(t.Context(), shop); err != nil {
-		t.Errorf("trying it out: %v", err)
-	}
-	for _, off := range []time.Duration{2 * time.Minute, -time.Hour} {
-		c.Now = func() time.Time { return time.Now().Add(off) }
-		got, err := c.Call(t.Context(), letterbox.Ask{Since: got.Last, Shut: true})
-		var wrong letterbox.ErrClock
-		if got == nil || errors.As(err, &wrong) != (off < 0) || len(got.Letters) != 0 || len(got.Erased) != 1 {
-			t.Errorf("with a clock that is %v off: %+v, %v", off, got, err)
-		}
-	}
-	other, err := letterbox.NewKeys(k.App)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (&letterbox.Client{At: c.At, Keys: other, HTTP: wire}).Call(t.Context(), letterbox.Ask{}); !errors.Is(err, letterbox.ErrOther) {
-		t.Errorf("another computer: %v", err)
 	}
 }
