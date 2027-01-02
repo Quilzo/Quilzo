@@ -18,7 +18,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const [quilzo, outArg, only = ""] = process.argv.slice(2);
@@ -41,8 +41,14 @@ const begin = async (at) => {
   ready.end = async () => { studio.stdin.end(); await new Promise((r) => { if (studio.exitCode !== null) r(); studio.on("exit", r); setTimeout(r, 8000); }); };
   return ready;
 };
-// run is one command, as it is typed.
-const run = (root, ...args) => new Promise((r) => { const c = spawn(program, ["--root", root, ...args], { ...own, stdio: ["ignore", "pipe", "pipe"] }); let o = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d)); c.on("exit", () => r(o)); });
+// run is one command, as it is typed in the folder it is about: what one of
+// them leaves beside the store is in nobody else's way.
+const run = (root, ...args) => new Promise((r) => {
+  mkdirSync(dirname(root), { recursive: true });
+  const c = spawn(program, ["--root", root, ...args], { ...own, cwd: dirname(root), stdio: ["ignore", "pipe", "pipe"] }); let o = "";
+  c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d));
+  c.on("exit", (code) => { if (code) note(`quilzo ${args[0]} answers ${code}: ${o.slice(0, 400)}`); r(o); });
+});
 const made = join(home, "made");
 mkdirSync(made);
 let ready = await begin(made);
@@ -479,7 +485,7 @@ await walk("a shop that was there", async () => {
 
 await walk("a team", async () => {
   // A store of its own, with the shop that is there to try, served to people.
-  const root = join(home, "team");
+  const root = join(home, "team", ".quilzo");
   await run(root, "init"); await run(root, "demo"); await run(root, "add", "market=" + market, "-m", "bring in a page"); await run(root, "auth", "grant", "you", "admin"); const token = /\bqz[a-z]*_[\w.-]+|\b[\w-]{32,}\b/.exec(await run(root, "token", "issue", "you", "--principal", "you", "--role", "admin"))?.[0];
   must(token, "no token was given");
   // Two factors are asked for a day later than now: this is about the screen.

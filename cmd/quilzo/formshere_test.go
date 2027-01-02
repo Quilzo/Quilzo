@@ -111,11 +111,12 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 	first, _ := pages["index"].(map[string]any)
 	parts, _ := first[section.Field].([]any)
 	for i, p := range parts {
-		for kind, example := range map[string][2]string{"timeline": {"items.0.title", "Something happened"}, "table": {"caption", "What this table is of."}} {
-			if m, _ := p.(map[string]any); m[kind] != nil {
-				if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {fmt.Sprintf("sections.%d.%s.%s", i, kind, example[0])}, "value": {example[1]}}) {
-					t.Errorf("%s cannot be written", kind)
-				}
+		m, _ := p.(map[string]any)
+		for at, words := range map[string]string{"timeline.title": "Our year", "timeline.items.0.title": "Something happened", "table.caption": "What this table is of.",
+			"table.columns.0": "Cake", "table.columns.1": "Price", "table.rows.0.cells.0": "Carrot", "table.rows.0.cells.1": "£4"} {
+			if kind, _, _ := strings.Cut(at, "."); m[kind] != nil && !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"},
+				"path": {fmt.Sprintf("sections.%d.%s", i, at)}, "value": {words}}) {
+				t.Errorf("%s cannot be written", at)
 			}
 		}
 	}
@@ -127,7 +128,7 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 		}
 	}
 	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
-		t.Errorf("%d %.500s", code, said)
+		t.Errorf("%d %.1500s", code, said)
 	}
 	asks("every part")
 	v.readsAll("every part")

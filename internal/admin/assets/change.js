@@ -744,12 +744,12 @@
   // Nor does such a press take the hand out of the box that was just opened.
   root.addEventListener("mousedown", function (e) { if (tooSoon(e)) e.preventDefault(); }, true);
   // The words beside a box press it too, by a click of their own that follows
-  // theirs in the same place. It is the same press, and not a second one: a
+  // it in the same place. It is the same press, and not a second one: a
   // photo could not be chosen from the computer by who was quick.
-  var theirs = null;
+  var echo = null;
   root.addEventListener("click", function (e) {
-    var same = theirs && e.target === theirs, label = e.target.closest && e.target.closest("label");
-    theirs = null;
+    var same = echo && e.target === echo, label = e.target.closest && e.target.closest("label");
+    echo = null;
     if (!e.detail || same) return; // By a key, which goes to what has the focus.
     if (tooSoon(e)) {
       e.preventDefault();
@@ -759,7 +759,7 @@
       return;
     }
     last = { x: e.clientX, y: e.clientY, on: pressedOn(e.target) };
-    if (label && label.control !== e.target) theirs = label.control;
+    if (label && label.control !== e.target) echo = label.control;
   }, true);
   // A key held down is one press.
   root.addEventListener("keydown", function (e) {
