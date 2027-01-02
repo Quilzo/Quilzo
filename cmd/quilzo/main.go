@@ -128,9 +128,9 @@ func lockPatience(v string) (time.Duration, error) {
 // It opens with the README's sentence about what Quilzo is, and a test
 // holds it there, because this sentence was out of date twice. What is
 // true of the content store is said under its own heading.
-const usageText = `quilzo: the engine under Quilzo, which is a program for Windows, for one person
-        on their own computer: you say or press what you want, it makes it, and
-        what you make stays on your computer until you put it online yourself.
+const usageText = `quilzo: the engine under Quilzo, which is a program for Windows, for one person:
+        you say or press what you want, it makes your own web app on your own
+        computer, one button puts it online, and on a phone it feels like an app.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it

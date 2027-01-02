@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>A program for Windows, for one person on their own computer: you say or press what you want, it makes it, and what you make stays on your computer until you put it online yourself.</strong></p>
+<p align="center"><strong>A program for Windows, for one person: you say or press what you want, it makes your own web app on your own computer, one button puts it online, and on a phone it feels like an app.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Quilzo/Quilzo/actions/workflows/ci.yml"><img src="https://github.com/Quilzo/Quilzo/actions/workflows/ci.yml/badge.svg" alt="The state of the tests"></a>
@@ -26,14 +26,25 @@
      cards that say what it can do, and the list at the side. The pictures in
      docs/screenshots now are of the older program, so none of them is used here. -->
 
-Quilzo is a small window with a box to write in. Today it does two things well enough
-to be useful:
+With it you:
 
-- **It puts your Downloads folder in order.** It shows you first what it would do, it
-  never deletes a file, and you can put every file back.
-- **It makes a website or a web app with you.** Describe it, or start from a ready one,
-  and change the words and pictures by pressing on them. When you like it, put it online
-  in your own Cloudflare account.
+- **make what you need:** a website, a shop, bookings, a menu, a club, an event or your own
+  work. Say it, or start from a ready one, and put in what is yours.
+- **change it by pressing on it.** Press any words or picture on the page and change them.
+  There is always an **Undo**.
+- **put it online with one button,** in your own Cloudflare account, where the free plan is
+  enough.
+- **give people an app.** It opens in any browser. Installed from there it has its own icon
+  and the whole screen, and it opens without the internet with the pages it has. No app
+  store is needed.
+- **get messages, bookings and orders,** also while your computer is off. What people send is
+  locked in their own browser, and only your computer can open it.
+- **sell,** if you want to: write each thing once, with its price and a photo, and it is right
+  on every page and for search engines. An order is agreed when you say yes, and not before.
+  Nobody takes a share.
+
+It also puts your Downloads folder in order: it shows you first what it would do, it never
+deletes a file, and you can put every file back.
 
 It is free, and its source is all here. Version 0.5.0 is a fresh start: what was
 published before it is no longer offered.
@@ -61,13 +72,14 @@ you made stays.
 
 ## Your first five minutes
 
-1. **Sort your downloads.** Press **Show me**, or write *sort my downloads*. You see a list
-   of what would go where. Nothing moves until you say yes.
-2. **Ask for a file.** Write *where is my ticket?*
-3. **Change your mind.** Write *put them back*, and they are back.
-4. **Make a web app.** Press the button for it, choose a ready one, such as a business, a café or a portfolio, and
-   give it a name. It is there to look at in a moment.
-5. **Press on a word and change it.** The same with a picture. **Undo** takes it back.
+1. **Make a web app.** Press the button for it, choose a picture, such as a business, a café or a
+   club, and give it a name. It is there to look at in a moment.
+2. **Put in what is yours** on your card: when you are open, how to reach you, and what you
+   sell, if you do. Each is written once and is right on every page.
+3. **Press on a word and change it.** The same with a picture. **Undo** takes it back.
+4. **Put it online** when you like it. You see first what everybody will see.
+5. **Sort your downloads.** In the first window, press **Show me**, or write *sort my
+   downloads*. Nothing moves until you say yes, and *put them back* puts them back.
 
 None of this needs an AI model. If you want to say in your own words what to make, connect
 one: a model that runs on your computer, or a company where you have an account and a key.
@@ -80,18 +92,19 @@ your own account at Cloudflare, a company that shows web pages to the world. The
 plan is enough. You connect the account once.
 
 - **Finished pages go there, and a small letterbox.** The letterbox is a little program in
-  your own account. It takes messages, bookings and the counts of visits while your computer
-  is off, and keeps what people write locked until your computer fetches it. Quilzo itself
+  your own account. It takes orders, messages, bookings and the counts of visits while your
+  computer is off, and keeps what people write locked until your computer fetches it. Quilzo itself
   stays on your computer.
 - **You see it before it goes:** which pages everybody will be able to read, what is left
   out, and any personal details that were found in them.
 - **It stops when it finds a secret key or a card number,** and says where.
-- **You stay in charge of it.** Change something and only the change is sent. Put an
-  earlier version back, take it all down, or disconnect Cloudflare.
+- **You stay in charge of it.** Change something, and nobody sees it until you press the
+  button again. Put an earlier version back, take it all down, or disconnect Cloudflare.
 
-Forms, bookings with the free times, and printed codes work there. People who book get a
-link to see or cancel it, and no letter. Comments, files sent with a form, newsletters,
-reviews, deposits and accounts for visitors do not work online yet.
+Each thing you sell, orders, forms, bookings with the free times, paying by card with your
+own Stripe account, and printed codes work there. People who order or book get a link to see
+or cancel it, and no letter. Comments, files sent with a form, newsletters, reviews,
+deposits and accounts for visitors do not work online yet.
 
 ## What is private, and how it is kept safe
 
@@ -104,8 +117,8 @@ reviews, deposits and accounts for visitors do not work online yet.
   there is no password. The finished copy opens in any browser on this computer, and
   nowhere else.
 - **What people write to you is locked in their own browser.** The key is on your computer and
-  in the encrypted copies you make. When somebody booked, and for what, is not locked: the
-  letterbox has to know which times are free.
+  in the encrypted copies you make. When somebody booked and for what, and which things were
+  ordered at what price, is not locked: the letterbox has to know what is still free.
 - **A model does not decide what it may do. Quilzo does.** You choose the model and it is
   your own connection. Whatever it is told or tricked into, the rules are kept by the
   program.
@@ -121,11 +134,12 @@ Found a weak spot? Please tell us privately, as [SECURITY.md](SECURITY.md) says.
 
 ## What it does not do yet
 
-- Make programs for Windows itself, or agents of your own.
-- Other everyday jobs than sorting and finding your downloads.
-- Bring a small AI model of its own.
+- Make web apps that people sign in to, or games.
+- Take an order in the European Union, Britain or India. People there press **Ask the shop**.
 - Take comments, files, reviews, deposits or sign-ins on pages that are online, or send
   newsletters and letters to your customers.
+- Show what you sell in WhatsApp, Facebook or TikTok by itself.
+- Bring a small AI model of its own.
 - Run on a Mac, on Linux or on a phone.
 - Let several people work in one Quilzo.
 - Come from the Microsoft Store. That is being prepared.

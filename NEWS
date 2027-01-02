@@ -7,12 +7,22 @@ has the rest.
 0.5.0 (2026-12-31)
 ==================
 
-A fresh start.  Quilzo is now a program for Windows, for one person on their
-own computer.  You say or press what you want, it makes it, and what you make
-stays on your computer until you put it online yourself.
+A fresh start.  Quilzo is now a program for Windows, for one person.  You say or
+press what you want, it makes your own web app on your own computer, one button
+puts it online, and on a phone it feels like an app.
 
 What is new
 
+** A web app opens in any browser, and whoever uses it often installs it from
+   there.  Then it has its own icon and the whole screen, its places under the
+   thumb, a way back, and it opens without the internet with the pages it has.
+** What you sell is written once: a name, a price and a photo.  Each thing has a
+   card and a page of its own, and search engines are told the same.
+** People order on your page, also while your computer is off.  Nothing is agreed
+   and nothing is paid until you say yes.  In the European Union, Britain and
+   India they press "Ask the shop" instead.
+** One button, "Put it online", the first time and after each change.  Nobody sees
+   a change before you press it.
 ** A small window with a box to write in, and buttons for what it can do.  What
    you write for its built-in jobs is understood without an AI model and
    without the internet.
@@ -26,7 +36,7 @@ What is new
    version you published.
 ** There is no password and no passkey.  Nothing but the window can open the
    place where you make it, and nothing outside this computer reaches it.
-** Finished pages go online in your own Cloudflare account, which you connect
+** What you make goes online in your own Cloudflare account, which you connect
    once.  Quilzo itself does not go there, and your computer can be switched
    off.  You see first which pages everybody can read, what is left out and
    which personal details are in them.  It stops at a secret key or a card
