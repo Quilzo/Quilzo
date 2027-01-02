@@ -34,7 +34,7 @@ func TestTheClockIsTheOneOnTheWall(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := onWall(at); got != c.want {
+		if got := At(at); got != c.want {
 			t.Errorf("%s at %s: %s, not %s", c.zone, c.utc, got, c.want)
 		}
 	}
