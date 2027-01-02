@@ -23,7 +23,7 @@ const file = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 export const lean = (text) => text.split("\n").map((line) => line.trim()).filter((line) => line && (!line.startsWith("//") || line.startsWith("// SPDX-"))).join("\n") + "\n";
 export const FIRST = lean(file("../page.js")), WRITE = lean(file("../bring.js") + file("../write.js"));
 export const nameOf = (text) => `/qz-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.js`;
-export const PARTED = ["people", "side", "letters", "ask", "money", "bell"];
+export const PARTED = ["people", "side", "letters", "ask", "money", "bell", "later"];
 export const partScript = (name) => lean(file(`../${name}-page.js`));
 const sumOf = (text) => "sha256-" + createHash("sha256").update(text).digest("base64");
 const styles = new URL("../../../starter/assets/", import.meta.url);
@@ -104,7 +104,7 @@ export class App {
     if (body === undefined) return res.writeHead(404).end();
     if (pathname.endsWith(".js")) return res.writeHead(200, { "content-type": "text/javascript" }).end(body);
     // A page names the scripts it has a use for, and its policy knows no others.
-    const kinds = [...body.matchAll(/ data-qz="([a-z]+)/g)].map((m) => m[1]), writes = / data-box="/.test(body) || kinds.some((k) => k !== "side");
+    const kinds = [...body.matchAll(/ data-qz="([a-z]+)/g)].map((m) => m[1]), writes = / data-box="/.test(body) || kinds.some((k) => !["side", "later"].includes(k));
     const { v, at, homes } = this.data, names = [FIRST, ...(writes ? [WRITE] : []), ...kinds.map(partScript)].map(nameOf);
     const data = JSON.stringify(writes ? this.data : { v, at, homes }).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "referrer-policy": "strict-origin-when-cross-origin",

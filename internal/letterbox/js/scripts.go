@@ -16,7 +16,7 @@ import (
 // page names only those it has a use for: every page the first, one that
 // somebody writes on the second, and one with something of a part that part's.
 
-//go:embed page.js write.js people-page.js side-page.js letters-page.js ask-page.js money-page.js bell-page.js
+//go:embed page.js write.js people-page.js side-page.js letters-page.js ask-page.js money-page.js bell-page.js later-page.js
 var scripts embed.FS
 
 // Script is one of them as it is served.
@@ -38,6 +38,7 @@ var (
 		"ask":     script("ask-page.js", ""),
 		"money":   script("money-page.js", ""),
 		"bell":    script("bell-page.js", ""),
+		"later":   script("later-page.js", ""),
 	}
 )
 
@@ -48,7 +49,7 @@ const PathIs = "/qz-"
 // of what is at it.
 func Scripts() []Script {
 	out := []Script{First, Write}
-	for _, name := range []string{"people", "side", "letters", "ask", "money", "bell"} {
+	for _, name := range []string{"people", "side", "letters", "ask", "money", "bell", "later"} {
 		if s := ForPart[name]; !slices.ContainsFunc(out, func(o Script) bool { return o.Path == s.Path }) {
 			out = append(out, s)
 		}
