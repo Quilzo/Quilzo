@@ -30,6 +30,10 @@ type AsItWas struct {
 	// Undo is Return when what is there now is half of something, which is
 	// not worth going back to.
 	Undo func(id string, by Actor) error
+	// Room keeps the room on the disk that Undo needs, until give is called.
+	// A new web app that stops because the disk is full had none to be undone
+	// in: the old pages stayed under the menu of the new one.
+	Room func() (give func(), err error)
 }
 
 // Was is one web app to go back to.
@@ -60,15 +64,15 @@ func (s *Server) keepWas(p principal) error {
 	return err
 }
 
-// keepLive writes the web app that is published down once more before something
-// is added to it: its name or its menu may have been changed since, with
-// nothing to publish. What waits to be published is somebody's work of today,
-// and is written down when it is published.
-func (s *Server) keepLive(p principal) {
-	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
-	if live != "" && (draft == "" || draft == live) && !s.lookWaits() {
-		_ = s.keepWas(p)
+// keepFirst writes it down before something that an assistant made comes into
+// it, as it is then.
+func (s *Server) keepFirst(p principal) {
+	if s.Desk == nil {
+		return
 	}
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	_ = s.keepWas(p)
 }
 
 // wholeAsked is which web app somebody asked to go back to whole, and "" where
@@ -94,9 +98,8 @@ func (s *Server) wholeAsked(r *http.Request) string {
 
 // goBackWhole puts a web app back that was written down.
 func (s *Server) goBackWhole(w http.ResponseWriter, r *http.Request, p principal, id string) {
-	// One after another with Publish and with a new web app.
-	s.deskPress.mu.Lock()
-	defer s.deskPress.mu.Unlock()
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
 	live := s.Store.GetRef(site.RefLive)
 	was, err := s.AsItWas.Return(id, p.actor())
 	if err != nil {
@@ -116,6 +119,47 @@ func (s *Server) goBackWhole(w http.ResponseWriter, r *http.Request, p principal
 		says = wentBack[s.thenOnline(p)]
 	}
 	http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
+}
+
+// goBackPages is going back to one of which the pages are all there is: it was
+// published before the rest was written down with them.
+func (s *Server) goBackPages(w http.ResponseWriter, r *http.Request, p principal, target string) {
+	tell := func(k, what string) {
+		http.Redirect(w, r, "/history?"+url.Values{k: {what}}.Encode(), http.StatusSeeOther)
+	}
+	s.Desk.making.Lock()
+	defer s.Desk.making.Unlock()
+	// Any other is one nobody published, and making it public from here would
+	// skip what publishing looks at.
+	if target == "" || !site.WasLive(s.Store, target) {
+		s.audit("rollback", "/", map[string]string{"by": p.Name, "commit": shortHash(target), "outcome": "denied", "reason": "never live"})
+		tell("e", ErrNoSuchWas.Error())
+		return
+	}
+	no := func(err error) {
+		s.audit("rollback", "/", map[string]string{"by": p.Name, "commit": shortHash(target), "outcome": "failed", "detail": err.Error()})
+		tell("e", plainOr(err, "It did not go back, and your web app is as it was. Do it once more."))
+	}
+	if err := s.keepWas(p); err != nil {
+		no(err)
+		return
+	}
+	// The one that is changed from now on is this one too. Left where it was,
+	// it took away again at the next publish what somebody had gone back for.
+	draft := s.Store.GetRef(site.RefDraft)
+	if err := s.Store.CompareAndSwapRef(site.RefDraft, draft, target); err != nil {
+		no(err)
+		return
+	}
+	pub, err := site.Publish(s.Store, target)
+	if err != nil {
+		_ = s.Store.CompareAndSwapRef(site.RefDraft, target, draft)
+		no(err)
+		return
+	}
+	s.audit("rollback", "/", map[string]string{"by": p.Name, "commit": shortHash(target), "changes": strconv.Itoa(len(pub.Changes))})
+	s.tell("rolled-back", pub)
+	tell("m", wentBack[s.thenOnline(p)]+" That is its pages. Its name, its menus and its look are the ones of now.")
 }
 
 // wholeVersions is the list of them, with what was published before they were

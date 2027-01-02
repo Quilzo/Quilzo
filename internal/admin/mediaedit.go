@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -53,6 +54,8 @@ import (
 type aspectChoice struct {
 	Value string
 	Label string
+	// Plain is what one person reads: what it is good for, and no numbers.
+	Plain string
 	On    bool
 }
 
@@ -63,12 +66,27 @@ type aspectChoice struct {
 // and nobody needs to work that out. The exact box is behind a disclosure for
 // when the answer is not one of these.
 var aspects = []aspectChoice{
-	{Value: "16:9", Label: "16:9 — a banner"},
-	{Value: "3:2", Label: "3:2 — a photograph"},
-	{Value: "4:3", Label: "4:3 — a screen"},
-	{Value: "1:1", Label: "1:1 — a square"},
-	{Value: "2:3", Label: "2:3 — upright"},
-	{Value: "9:16", Label: "9:16 — a phone"},
+	{Value: "16:9", Label: "16:9 — a banner", Plain: "Very wide, for the top of a page"},
+	{Value: "3:2", Label: "3:2 — a photograph", Plain: "Wide, as most photos are"},
+	{Value: "4:3", Label: "4:3 — a screen", Plain: "A little wide"},
+	{Value: "1:1", Label: "1:1 — a square", Plain: "A square"},
+	{Value: "2:3", Label: "2:3 — upright", Plain: "Upright"},
+	{Value: "9:16", Label: "9:16 — a phone", Plain: "Very tall, as a telephone is"},
+}
+
+// plainEdit is why a picture was not changed, for one person.
+func plainEdit(e media.Edit, err error) string {
+	switch {
+	case errors.Is(err, medialib.ErrUnchanged), e.Empty() && e.Crop == nil && !errors.As(err, new(errBox)):
+		return "That leaves the picture as it is. Choose what should be different first."
+	case errors.As(err, new(errBox)):
+		return "Write all four numbers, each from 0 to 100. 50 is half of the picture."
+	case e.Crop != nil && (e.Crop.W <= 0 || e.Crop.H <= 0):
+		return "A piece needs some width and some height. Write more than 0 for both."
+	case e.Crop != nil && e.Validate() != nil:
+		return "That piece goes past the edge of the picture. What is written for its place and its size makes 100 at most, each way."
+	}
+	return plainOr(err, "That could not be done with this picture. Choose something else.")
 }
 
 // editFromQuery reads a recipe out of a request, from the query or the form.
@@ -107,6 +125,10 @@ func editFromQuery(get func(string) string) (media.Edit, error) {
 				return e, errBadBox
 			}
 			*f.to = v
+		}
+		// All of it is not a piece, and nothing would be cut.
+		if *b == (media.Box{W: 100, H: 100}) {
+			return e, nil
 		}
 		e.Crop = b
 		// A box and a ratio are two ways to say where to cut. The box is the
@@ -191,10 +213,15 @@ func (s *Server) handleMediaEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Desk != nil && !media.Editable(parent.Format) {
+		s.mediaRedirect(w, r, "", "A picture of this kind cannot be changed here. Change it in another program, and bring it in again.")
+		return
+	}
+
 	e, eerr := editFromQuery(r.FormValue)
 	problem := ""
 	if eerr != nil {
-		problem = eerr.Error()
+		problem = s.says(eerr.Error(), plainEdit(e, eerr))
 	}
 
 	if r.Method == http.MethodPost && r.FormValue("keep") != "" && problem == "" {
@@ -205,15 +232,16 @@ func (s *Server) handleMediaEdit(w http.ResponseWriter, r *http.Request) {
 		f, err := lib.Edit(id, e, opts, strings.TrimSpace(r.FormValue("alt")),
 			p.Name)
 		if err != nil {
-			problem = err.Error()
+			problem = s.says(err.Error(), plainEdit(e, err))
 		} else {
 			s.audit("media.edit", "/", map[string]string{
 				"by": p.Name, "from": medialib.ShortID(id), "id": medialib.ShortID(f.ID),
 				"did": e.Describe(),
 			})
-			http.Redirect(w, r, "/media?m="+url.QueryEscape(
+			http.Redirect(w, r, "/media?m="+url.QueryEscape(s.says(
 				f.Name+" was made from "+parent.Name+
-					". The original is untouched."), http.StatusSeeOther)
+					". The original is untouched.",
+				"“"+f.Name+"” is here now. “"+parent.Name+"” is as it was, and is still on the pages that show it.")), http.StatusSeeOther)
 			return
 		}
 	}
@@ -226,13 +254,14 @@ func (s *Server) handleMediaEdit(w http.ResponseWriter, r *http.Request) {
 				http.StatusSeeOther)
 			return
 		} else {
-			problem = verr.Error()
+			problem = s.says(verr.Error(), plainEdit(e, verr))
 		}
 	}
 
 	shown := make([]aspectChoice, 0, len(aspects))
 	for _, a := range aspects {
 		a.On = a.Value == e.Aspect
+		a.Label = s.says(a.Label, a.Plain)
 		shown = append(shown, a)
 	}
 
@@ -250,10 +279,10 @@ func (s *Server) handleMediaEdit(w http.ResponseWriter, r *http.Request) {
 	if !e.Empty() && problem == "" {
 		if verr := e.Validate(); verr == nil {
 			data["Preview"] = "/media/edit/preview?" + editQuery(id, e)
-			data["Did"] = e.Describe()
+			data["Did"] = s.says(e.Describe(), "How the copy looks")
 			data["Recipe"] = e
 		} else {
-			data["Error"] = verr.Error()
+			data["Error"] = s.says(verr.Error(), plainEdit(e, verr))
 		}
 	}
 	s.render(w, r, "mediaedit.html", data)

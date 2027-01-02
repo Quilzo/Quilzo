@@ -5,13 +5,11 @@ package admin
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"net/http"
-	"net/url"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -23,16 +21,13 @@ import (
 // the few things their own computer does to them are said in their words, with
 // what became of their work and what to do next.
 
-// troubles are what a computer answers, and what is said instead. The words
+// troubles are what a computer answers, and what is said instead, beside a full
+// disk and a file that another program holds (atomicfile.Trouble). The words
 // are the system's own, which come in English on every Windows.
 var troubles = []struct {
 	any  []string
 	says string
 }{
-	{[]string{"no space left on device", "not enough space on the disk", "disk is full", "disk quota exceeded"},
-		"The disk of this computer is full, so this could not be finished. What you had before is still there. Make some room, and do it once more."},
-	{[]string{"being used by another process", "sharing violation", "locked a portion of the file", "resource temporarily unavailable"},
-		"Another program is holding one of the files, so this could not be finished. What you had before is still there. Wait a moment, and do it once more."},
 	{[]string{"access is denied", "permission denied", "read-only file system", "operation not permitted", "media is write protected", "blocked by your administrator", "contains a virus"},
 		"This computer did not let Quilzo write its files, so this could not be finished. What you had before is still there. " +
 			"Restart the computer and do it once more. If it says this again, a program that guards the computer may be in the way."},
@@ -42,6 +37,9 @@ var troubles = []struct {
 
 // troubleSaid is a fault of the computer in words, and whether it was one.
 func troubleSaid(msg string) (string, bool) {
+	if said := atomicfile.Trouble(msg); said != "" {
+		return said, true
+	}
 	low := strings.ToLower(msg)
 	for _, t := range troubles {
 		for _, a := range t.any {
@@ -145,47 +143,10 @@ func (s *Server) asScreens(next http.Handler) http.Handler {
 	})
 }
 
-// deskPress is one press of Publish at the desk, by what the form held.
-//
-// A button is pressed twice by many people, and the second press arrives when
-// the first has published: it was told that something had changed meanwhile and
-// that nothing was published, over a web app that was public. The presses go
-// one after another, and one that is the last again gets the answer that one
-// had.
-type deskPress struct {
-	mu   sync.Mutex
-	form [32]byte
-	live string
-	then AfterPublish
-}
-
-// pressSum is a form as one press of it.
-func pressSum(form url.Values) [32]byte { return sha256.Sum256([]byte(form.Encode())) }
-
 // saidPublished says that it is published. same is that it was already.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {
 	s.render(w, r, "deskpublished.html", map[string]any{"Title": "Published", "Principal": p, "Nav": "review",
-		"Site": s.siteAddress(), "Same": same, "Online": s.deskPress.then})
-}
-
-// deskGoesBack has the pages one person works on go back with the web app.
-//
-// The draft stayed the later one, so the screen said that the web app was that
-// one again while every page opened to be changed was the other, and Publish
-// offered it as new. Changes nobody published are not in the list to come back
-// to: with those the draft stays where it is, and that is said. from is what
-// was public before, and target what is now.
-func (s *Server) deskGoesBack(from, target string) (kept bool) {
-	draft := s.Store.GetRef(site.RefDraft)
-	switch {
-	case draft == "" || draft == target:
-		return false
-	case draft != from:
-		if d, err := site.Diff(s.Store, from, draft); err != nil || len(d) > 0 {
-			return true
-		}
-	}
-	return s.Store.CompareAndSwapRef(site.RefDraft, draft, target) != nil
+		"Site": s.siteAddress(), "Same": same, "Online": s.thenOnline(p)})
 }
 
 // accountFor writes down who wrote the pages that the computer went off over,
@@ -216,11 +177,4 @@ func (s *Server) accountFor(p principal, draft string) {
 			return nil
 		})
 	}
-}
-
-// leadsNowhere is what is wrong with the menu for the pages that are public.
-// The menu is not a page and does not go back with them.
-func (s *Server) leadsNowhere() bool {
-	broken, err := s.brokenLinks(site.PagesOf(s.Store, s.Store.GetRef(site.RefLive)))
-	return err == nil && len(broken) > 0
 }
