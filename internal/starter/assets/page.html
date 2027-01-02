@@ -400,7 +400,7 @@
     {% if s.listing.title %}<div class="section-head">
       <h2>{{ s.listing.title }}</h2>
       {% if s.listing.intro %}<p class="lead">{{ s.listing.intro }}</p>{% end %}
-    </div>{% end %}
+    </div>{% end %}{% if s.listing.quiet_title %}<h2 class="visually-hidden">{{ s.listing.quiet_title }}</h2>{% end %}
     {% if s.listing.view_cards %}
     <div class="grid grid-3">
       {% for row in s.listing.rows %}
@@ -914,7 +914,7 @@
     <div class="detail-grid">
       {% if record.picture %}<img src="{{ record.picture }}"{% if record.image_srcset %} srcset="{{ record.image_srcset }}" sizes="(min-width: 50rem) 48vw, 92vw"{% end %} alt="{{ record.alt }}" width="960" height="960">{% end %}
       <div class="stack">
-        {% if record.summary %}<p class="lead">{{ record.summary }}</p>{% end %}
+        {% if record.heading %}<h1>{{ record.heading }}</h1>{% end %}{% if record.summary %}<p class="lead">{{ record.summary }}</p>{% end %}
         <p class="price-line">
           {% if record.price_display %}<span class="amount">{{ record.price_display }}</span>{% end %}
           {% if record.availability_label %}<span class="state state-{{ record.state }}">{{ record.availability_label }}</span>{% end %}

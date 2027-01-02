@@ -16,11 +16,11 @@
   <section class="shopcard-part" aria-labelledby="h-goods" data-at="{{index $has.On "sells"}}" data-sells data-goods>
     <h2 id="h-goods">What you sell</h2>
     {{if not $now.Money}}<div class="field shopcard-money" data-money><label for="card-money">Which country are you in?</label>
-      <select id="card-money" name="shop-country" aria-describedby="money-help" data-part><option value="">Choose</option>{{range .Countries}}<option value="{{.Code}}">{{.Name}}</option>{{end}}</select>
+      <select id="card-money" name="shop-country" aria-describedby="money-help" data-part{{if .New}} autofocus{{end}}><option value="">Choose</option>{{range .Countries}}<option value="{{.Code}}">{{.Name}}</option>{{end}}</select>
       <p class="hint" id="money-help">Then your prices are in its money.</p></div>{{end}}
     <p class="hint">One thing on each line, with its photo and its price. Press Enter for the next one.</p>
     <ol class="shopcard-lines" data-lines>
-      {{range $i, $n := .Goods}}<li data-line{{if $n.ID}} data-id="{{$n.ID}}"{{end}}>{{template "goodsline" dict "Good" $n "Sign" $.Sign "All" $now.Shop.Goods "Each" $.Each "First" (and $.New (eq $i 0)) "Open" (and $n.ID (eq $n.ID $.Opened))}}</li>{{end}}
+      {{range $i, $n := .Goods}}<li data-line{{if $n.ID}} data-id="{{$n.ID}}"{{end}}>{{template "goodsline" dict "Good" $n "Sign" $.Sign "All" $now.Shop.Goods "Each" $.Each "First" (and $.New $now.Money (eq $i 0)) "Open" (and $n.ID (eq $n.ID $.Opened))}}</li>{{end}}
     </ol>
     <template data-line-new><li data-line>{{template "goodsline" dict "Good" .NoGood "Sign" .Sign "All" $now.Shop.Goods "Each" .Each "First" false "Open" false}}</li></template>
     <noscript><p class="hint">To take a line away, empty it and press Save.</p></noscript>
@@ -159,15 +159,16 @@
 <label class="shopcard-photo{{if $g.Image}} has{{end}}"><input type="file" accept="image/*" data-photo><span class="visually-hidden">Photo of {{or $g.Name "this one"}}</span>{{icon "image"}}<img data-photo-now alt="" loading="lazy"{{if $g.Image}} src="{{$g.Image}}"{{else}} hidden{{end}}></label>
 <label class="shopcard-name"><span class="visually-hidden">What it is</span><input name="g-{{$k}}-name" type="text" maxlength="150" autocomplete="off" placeholder="What it is" value="{{$g.Name}}" data-name data-part{{if .First}} autofocus{{end}}></label>
 <label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
-{{template "cardmoves"}}
+<button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take it away</span></button>
 <p class="shopcard-note" data-note>{{$g.Note}}</p>
 <details class="shopcard-more" data-more{{if .Open}} open{{end}}><summary>More about it<span class="visually-hidden">: {{$g.Name}}</span></summary>
 <div class="shopcard-where">
-  <label class="wide">A few words<textarea name="g-{{$k}}-about" rows="2" maxlength="2000" data-part>{{$g.About}}</textarea></label>
+  <label class="wide">A few words<textarea name="g-{{$k}}-about" class="desk-fill" rows="1" maxlength="2000" data-part>{{$g.About}}</textarea></label>
   <label>Can people have it now?<select name="g-{{$k}}-stock" data-part><option value="in_stock"{{if or (eq $g.Stock "in_stock") (not $g.Stock)}} selected{{end}}>Yes, it is here</option>{{if eq $g.Stock "low_stock"}}<option value="low_stock" selected>Yes, a few are left</option>{{end}}<option value="made_to_order"{{if eq $g.Stock "made_to_order"}} selected{{end}}>I make it when somebody orders it</option><option value="sold_out"{{if eq $g.Stock "sold_out"}} selected{{end}}>No, it is sold out</option></select></label>
   <label>Barcode, or your own number<input name="g-{{$k}}-code" type="text" maxlength="70" autocomplete="off" value="{{$g.Code}}" data-part data-whole></label>
   <label>Who makes it, if not you<input name="g-{{$k}}-brand" type="text" maxlength="70" autocomplete="off" value="{{$g.Brand}}" data-part></label>
   {{if ne $g.State "refurbished"}}<label class="shopcard-tick"><input type="hidden" name="g-{{$k}}-ticks" value="1"><input type="checkbox" name="g-{{$k}}-differs" value="{{if eq .All "used"}}new{{else}}used{{end}}"{{if $g.Differs}} checked{{end}} data-part> This one is {{if eq .All "used"}}new{{else}}used{{end}}</label>{{end}}
+  <p class="wide actions"><button type="button" class="btn-text" data-up hidden>{{icon "arrow_upward"}}Move it up</button><button type="button" class="btn-text" data-down hidden>{{icon "arrow_downward"}}Move it down</button></p>
   {{if .Each}}<p class="wide" data-its-page{{if not $g.Slug}} hidden{{end}}><a href="/preview/{{.Each}}/{{$g.Slug}}?plain=1&amp;waits=1" target="page-beside" data-its-link="/preview/{{.Each}}/">See its page</a></p>{{end}}
 </div></details>{{end}}
 

@@ -9,6 +9,8 @@ import (
 	"strconv"
 
 	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
@@ -129,10 +131,24 @@ func (s *Server) differs(theirs string) (lines []string, more int) {
 		return lines, 0
 	}
 	was, now := site.PagesOf(s.Store, live), site.PagesOf(s.Store, theirs)
+	sold, listed := "", false
+	if s.Shop != nil && s.Shop.Look != nil {
+		if kept, err := s.Shop.Look(); err == nil && kept.Collection != "" {
+			sold = kept.Collection
+			before, err := s.goodsAt(live, sold)
+			after, err2 := s.goodsAt(theirs, sold)
+			if err == nil && err2 == nil {
+				lines = append(lines, goods.Differs(before, after)...)
+			}
+		}
+	}
 	for _, c := range changes {
 		switch {
 		case was[c.Path] == nil && now[c.Path] == nil: // a list, and not a page
-			lines = append(lines, "What is in your lists")
+			if coll, _, ok := collection.IsCollectionPath(c.Path); ok && coll == sold || listed {
+				continue
+			}
+			lines, listed = append(lines, "What is in your lists"), true
 		case now[c.Path] == nil:
 			lines = append(lines, "The page "+pageInWords(s, c.Path)+" is taken away")
 		case was[c.Path] == nil:

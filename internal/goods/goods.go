@@ -19,6 +19,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -28,6 +29,7 @@ import (
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/prodlist"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/spend"
 )
@@ -113,6 +115,9 @@ func List() listing.Listing {
 			imageField, altField, gtinField, numberField, brandField, condField}}
 }
 
+// Lead is the sentence at the top of the page with all of them.
+const Lead = "Everything we have, with its price."
+
 // EachPage is the page that stands for each of them.
 func EachPage() map[string]any {
 	return map[string]any{"detail": Listing, "detail_key": slugField}
@@ -125,6 +130,113 @@ func Part(title string, most int) map[string]any {
 		part["most"] = float64(most)
 	}
 	return map[string]any{listing.SectionKind: part}
+}
+
+// Examples are what a shop with nothing in it yet shows to whoever is making
+// it, so that they see where things come. They are in no store, and no visitor
+// is ever shown one.
+func Examples() []any {
+	out := []any{}
+	for _, e := range []struct{ name, about, price, picture string }{
+		{"Example: blue bowl", "A few words about it stand here.", "18.00", "/art/arches.jpg"},
+		{"Example: candle", "Your photo comes where this picture is.", "9.50", "/art/spheres.jpg"},
+		{"Example: two cups", "And your price comes here.", "24.00", "/art/blocks.jpg"},
+	} {
+		out = append(out, map[string]any{nameField: e.name, aboutField: e.about, listing.PriceDisplay: e.price, imageField: e.picture, altField: ""})
+	}
+	return out
+}
+
+// Shows is whether a part of a page is one that shows what a listing has.
+func Shows(part any, listed string) bool {
+	m, _ := part.(map[string]any)
+	in, _ := m[listing.SectionKind].(map[string]any)
+	name, _ := in["name"].(string)
+	return in != nil && listed != "" && name == listed
+}
+
+// WithoutNothing are the pages as visitors get them while nothing is for sale:
+// a part that would say there is nothing is left out, and a page that has
+// nothing else says that it is coming.
+func WithoutNothing(pages map[string]any, listed, soon string) (map[string]any, bool) {
+	out, less := pages, false
+	for name, body := range pages {
+		page, _ := body.(map[string]any)
+		parts, _ := page[section.Field].([]any)
+		left := slices.DeleteFunc(slices.Clone(parts), func(part any) bool { return Shows(part, listed) })
+		if len(left) == len(parts) {
+			continue
+		}
+		if len(left) == 0 {
+			left = []any{map[string]any{"prose": map[string]any{"paragraphs": []any{soon}}}}
+			if hero, _ := page["hero"].(map[string]any); hero["lead"] == Lead {
+				// What it says of what is there is not true yet.
+				left = []any{}
+				page = maps.Clone(page)
+				hero = maps.Clone(hero)
+				hero["lead"] = soon
+				page["hero"] = hero
+			}
+		}
+		if !less {
+			out, less = maps.Clone(pages), true
+		}
+		now := maps.Clone(page)
+		now[section.Field] = left
+		out[name] = now
+	}
+	return out, less
+}
+
+// Differs says of two versions of a shop what is different, as somebody reads
+// it before they put it online.
+func Differs(was, now []Product) []string {
+	var out []string
+	at := func(all []Product, id string) int {
+		return slices.IndexFunc(all, func(p Product) bool { return p.ID == id })
+	}
+	for _, p := range now {
+		i := at(was, p.ID)
+		if i < 0 {
+			line := "New in your shop: " + p.Name
+			if s := p.Shown(); s != "" {
+				line += ", " + s
+			}
+			out = append(out, line)
+			continue
+		}
+		o, n := was[i], len(out)
+		if o.Name != p.Name {
+			out = append(out, o.Name+" is now called "+p.Name)
+		}
+		if o.Shown() != p.Shown() {
+			out = append(out, fmt.Sprintf("%s: %s is now %s", p.Name, cmp.Or(o.Shown(), "no price"), cmp.Or(p.Shown(), "no price")))
+		}
+		if o.Stock != p.Stock {
+			out = append(out, p.Name+": "+map[string]string{SoldOut: "sold out", ToOrder: "made when somebody orders it", Few: "a few are left"}[p.Stock])
+			if p.Stock == InStock || p.Stock == "" {
+				out[len(out)-1] = p.Name + ": people can have it now"
+			}
+		}
+		if o.Image != p.Image {
+			out = append(out, p.Name+": another photo")
+		}
+		if len(out) == n && !o.Same(p) {
+			p.Place = o.Place
+			if !o.Same(p) {
+				out = append(out, p.Name+": what is said of it")
+			}
+		}
+	}
+	for _, p := range was {
+		if at(now, p.ID) < 0 {
+			out = append(out, "Not in your shop any more: "+p.Name)
+		}
+	}
+	if len(out) == 0 && !slices.EqualFunc(was, now, func(a, b Product) bool { return a.ID == b.ID }) {
+		out = append(out, "The order of what you sell")
+	}
+	return out
 }
 
 // A Product is one thing for sale.

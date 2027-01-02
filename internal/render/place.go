@@ -116,6 +116,11 @@ func fillListingSection(sec map[string]any, feed map[string]any) {
 	if feed != nil {
 		if t, ok := feed["title"].(string); ok && t != "" {
 			setIfAbsent(sec, "title", t)
+			// One that wants no heading has one for whoever hears the page:
+			// the things in it are headings too, and hung under nothing.
+			if !hasText(sec, "title") {
+				setIfAbsent(sec, "quiet_title", t)
+			}
 		}
 	}
 

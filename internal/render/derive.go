@@ -343,8 +343,14 @@ func (s Sources) WithRecord(ctx map[string]any, row map[string]any) {
 	ctx["record"] = rec
 	// The record's name is this page's main heading, not the title of the
 	// page that shows every record.
-	if page, _ := ctx["page"].(map[string]any); page != nil && page[titleIsHead] == true {
+	page, _ := ctx["page"].(map[string]any)
+	if page != nil && page[titleIsHead] == true {
 		delete(page, "head_title")
+	}
+	if m, ok := rec.(map[string]any); ok && page != nil && page["hero"] == nil && !hasText(page, "head_title") {
+		// Where nothing else heads the page. It said what the thing cost and
+		// not what it is.
+		setIfAbsent(m, "heading", m["name"])
 	}
 }
 

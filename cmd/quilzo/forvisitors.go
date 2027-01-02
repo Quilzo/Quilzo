@@ -14,7 +14,9 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/business"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
@@ -74,6 +76,13 @@ func visitorsWith(root string, s *store.Store, commit string, notes map[string]s
 	if err != nil {
 		return "", err
 	}
+	if listed, err := soldNothing(root, s, from); err != nil {
+		return "", err
+	} else if listed != "" {
+		var fewer bool
+		theirs, fewer = goods.WithoutNothing(theirs, listed, section.Soon)
+		less = less || fewer
+	}
 	if !less && len(card) == 0 && len(notes) == 0 {
 		return from, nil
 	}
@@ -88,6 +97,24 @@ func visitorsWith(root string, s *store.Store, commit string, notes map[string]s
 		return made, err
 	}
 	return made, sameHands(root, s, from, made)
+}
+
+// soldNothing is the listing the site sells from when there is nothing in it in
+// a version, "" when there is something, or nothing is sold at all.
+func soldNothing(root string, s *store.Store, commit string) (string, error) {
+	kept, err := shopKept(root)
+	if err != nil || kept.Collection == "" {
+		return "", err
+	}
+	c, err := s.GetCommit(commit)
+	if err != nil {
+		return "", err
+	}
+	_, n, err := collection.List(s, c.Tree, kept.Collection, collection.Query{Limit: 1})
+	if err != nil || n > 0 {
+		return "", err
+	}
+	return kept.Listing, nil
 }
 
 // withoutQuestions are pages as visitors get them with what stands on a card,

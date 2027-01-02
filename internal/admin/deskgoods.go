@@ -94,6 +94,37 @@ func (s *Server) shopNow() (ShopKept, []goods.Product, error) {
 	return kept, goods.In(recs), err
 }
 
+// goodsExamples is what a page shows of a shop with nothing in it to whoever
+// is making it; nil where nothing is sold.
+func (s *Server) goodsExamples() func(string) []any {
+	if s.Shop == nil || s.Shop.Look == nil {
+		return nil
+	}
+	kept, err := s.Shop.Look()
+	if err != nil || kept.Listing == "" {
+		return nil
+	}
+	return func(listed string) []any {
+		if listed != kept.Listing {
+			return nil
+		}
+		return goods.Examples()
+	}
+}
+
+// goodsAt is what is for sale in a version.
+func (s *Server) goodsAt(commit, coll string) ([]goods.Product, error) {
+	if commit == "" || coll == "" {
+		return nil, nil
+	}
+	c, err := s.Store.GetCommit(commit)
+	if err != nil {
+		return nil, err
+	}
+	recs, _, err := collection.List(s.Store, c.Tree, coll, collection.Query{})
+	return goods.In(recs), err
+}
+
 // goodsLine is a line of them as the card has it.
 type goodsLine struct {
 	goods.Product
@@ -405,17 +436,9 @@ func goodsCalled(was, now goods.Product, or string) string {
 // goodsLive is which of them visitors have now, by their ids.
 func (s *Server) goodsLive(coll string) (map[string]bool, error) {
 	out := map[string]bool{}
-	at := s.Store.GetRef(site.RefLive)
-	if at == "" || coll == "" {
-		return out, nil
-	}
-	c, err := s.Store.GetCommit(at)
-	if err != nil {
-		return nil, err
-	}
-	recs, _, err := collection.List(s.Store, c.Tree, coll, collection.Query{})
-	for _, r := range recs {
-		out[r.ID] = true
+	all, err := s.goodsAt(s.Store.GetRef(site.RefLive), coll)
+	for _, p := range all {
+		out[p.ID] = true
 	}
 	return out, err
 }

@@ -5808,6 +5808,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// Whoever makes the page sees where the card's facts come, before they
 	// stand on it.
 	from.BusinessWaits = s.Desk != nil && (asked.Get("touch") == "1" || asked.Get("waits") == "1")
+	if from.BusinessWaits {
+		from.Examples = s.goodsExamples()
+	}
 	ctx, cerr := from.For(name, body, firstOf(asked))
 	if cerr != nil {
 		http.Error(w, cerr.Error(), http.StatusUnprocessableEntity)

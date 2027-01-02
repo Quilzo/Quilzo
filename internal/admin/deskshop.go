@@ -91,8 +91,8 @@ func (s *Server) shopOpen(p principal, take bool) (cardSaid, error) {
 	menu := ""
 	if all == "" {
 		menu = freeName(after, goods.Page)
-		changes[menu] = map[string]any{"title": "Shop", "description": "Everything in the shop, with its price.",
-			section.Field: []any{goodsPart(kept.Listing, "Everything in the shop", "", 0)}}
+		changes[menu] = map[string]any{"title": "Shop", "description": goods.Lead, "hero": map[string]any{"style": "plain", "lead": goods.Lead},
+			section.Field: []any{goodsPart(kept.Listing, "", "", 0)}}
 		after[menu] = changes[menu]
 	}
 	if each == "" {

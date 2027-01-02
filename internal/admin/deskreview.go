@@ -4,10 +4,12 @@
 package admin
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -46,6 +48,9 @@ func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fill
 	is := map[string]string{}
 	if card, err := s.cardOf(pages); err == nil {
 		is = card.Is
+		if card.Has.Sells {
+			data["Shop"] = shopWaits(card.Goods)
+		}
 	}
 	has := showsOnCard(pages)
 	given := map[string]string{}
@@ -76,6 +81,26 @@ func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fill
 		at = "index"
 	}
 	data["Waiting"], data["AnswerAt"] = waiting, "/change?page="+urlQueryEscape(at)
+}
+
+// shopWaits is what somebody should know of their shop before it goes online,
+// "" when there is nothing to say.
+func shopWaits(all []goods.Product) string {
+	n := 0
+	for _, p := range all {
+		if p.NoPrice() != "" {
+			n++
+		}
+	}
+	switch {
+	case len(all) == 0:
+		return "Nothing is in your shop yet. Until there is, visitors read that it is coming."
+	case n == 1:
+		return "One thing in your shop has no price that a visitor could pay."
+	case n > 1:
+		return fmt.Sprintf("%d things in your shop have no price that a visitor could pay.", n)
+	}
+	return ""
 }
 
 // askedOnCard is whether a question on a page is one the card asks.

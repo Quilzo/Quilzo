@@ -189,7 +189,12 @@
   function changedGoods(part) {
     var body = new URLSearchParams(), list = part.querySelector("[data-lines]");
     part.querySelectorAll("select[name=shop-country], [name=maker]:checked").forEach(function (f) {
-      if (f.value && f.kept !== f.value) { body.append(f.name, f.value); f.kept = f.value; }
+      if (!f.value || f.kept === f.value) return;
+      body.append(f.name, f.value);
+      f.kept = f.value;
+      // The same country stands further down, where it is in the address.
+      var same = f.name === "shop-country" && form.querySelector("[name=country]");
+      if (same && !same.value) same.value = f.value;
     });
     linesIn(part).forEach(function (row) {
       var k = key(row), fresh = !row.dataset.id, changed = boxes(row).filter(function (f) { return f.kept !== saysNow(f); });
@@ -218,9 +223,14 @@
     row.dataset.id = g.id;
     var box = price(row);
     if (box !== document.activeElement && box.kept === box.value) { box.value = g.price; box.kept = g.price; }
-    row.querySelector("[data-note]").textContent = g.note || "";
+    row.note = g.note || "";
+    noted(row);
     var own = row.querySelector("[data-its-page]");
     if (own) { own.hidden = false; own.firstElementChild.href = own.firstElementChild.dataset.itsLink + g.slug + "?plain=1&waits=1"; }
+  }
+  // noted says what is to be said of a line once nobody is writing in it.
+  function noted(row) {
+    if (row.note !== undefined && !row.contains(document.activeElement)) row.querySelector("[data-note]").textContent = row.note;
   }
   function signed(label, sign) {
     var is = label.querySelector(".shopcard-sign");
@@ -282,6 +292,7 @@
         keep(list, true);
       }
     });
+    list.addEventListener("focusout", function (e) { var row = e.target.closest("[data-line]"); setTimeout(function () { noted(row); }, 0); });
     list.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" || e.isComposing || !e.target.matches("[data-name], [data-price]")) return;
       e.preventDefault();

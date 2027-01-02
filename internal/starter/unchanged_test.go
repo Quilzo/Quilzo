@@ -460,6 +460,11 @@ const accountBeside = `/* On a phone the account link stays beside the name, and
 @media (max-width: 40rem) { .site-header .wrap > .nav:has(~ .btn-quiet) { order: 1; flex-basis: 100%; margin-inline: calc(-1 * var(--space-4)); } }
 `
 
+// goodsFrame draws the photos of what is sold in frames of one size.
+const goodsFrame = `/* What is sold stands in frames of one size, whatever photos there are. */
+.card:has(> .price-line) > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+`
+
 var readableNow, readableBefore = []string{
 	`.tone-accent a:not(.btn), .tone-primary a:not(.btn),
 .tone-accent .btn-outlined, .tone-primary .btn-outlined { color: inherit; }
@@ -543,13 +548,14 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 	for name, now := range map[string]string{"the centred eyebrow's rule": centredEyebrow,
 		"the page transition": transitionsNow, "the meter's note": meterNote, "the meter's fill": meterFillNow,
 		"the shared gap": bandPaddingNow, "the centred buttons": centredActions,
-		"the account link's row": accountBeside} {
+		"the account link's row": accountBeside, "the frame of what is sold": goodsFrame} {
 		if strings.Count(before, now) != 1 {
 			t.Fatalf("%s is not where this test expects it", name)
 		}
 	}
 	before = strings.Replace(before, centredActions, "", 1)
 	before = strings.Replace(before, accountBeside, "", 1)
+	before = strings.Replace(before, goodsFrame, "", 1)
 	before = strings.Replace(before, ".timeline time, .timeline .when {", ".timeline time {", 1)
 	before = strings.Replace(before, ".slots legend { padding: 0; font-weight", ".slots legend { font-weight", 1)
 	before = strings.Replace(before, centredEyebrow, "", 1)

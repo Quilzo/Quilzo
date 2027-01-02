@@ -154,6 +154,12 @@ func (s *Server) handleBuild(w http.ResponseWriter, r *http.Request) {
 	made = !s.nothingMade()
 	asked := strings.Join([]string{kind.Name, name, say, r.PostFormValue("write")}, "\x00")
 	done := func() {
+		if kind.Sells() {
+			// What a shop needs first is what it sells, and that is written on
+			// its card.
+			http.Redirect(w, r, cardAt+"?new=1", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/build?m="+url.QueryEscape(name+" is made. Press the picture and write in what only you know."), http.StatusSeeOther)
 	}
 	if made && s.Desk.made == [2]string{asked, s.Store.GetRef(site.RefDraft)} {

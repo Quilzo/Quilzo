@@ -54,6 +54,7 @@
     <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000">{{$b.Value}}</textarea></div>
   {{end}}
   {{end}}
+  {{with .Shop}}<p class="hint">{{.}} <a href="/found#h-goods">Look at what you sell</a></p>{{end}}
   {{if .Waiting}}<p class="hint">{{if eq .Waiting 1}}One question on your pages is{{else}}{{.Waiting}} questions on your pages are{{end}} still open. Visitors do not see {{if eq .Waiting 1}}it{{else}}them{{end}}, and nothing is lost: answer {{if eq .Waiting 1}}it{{else}}them{{end}} whenever you like. <a href="{{.AnswerAt}}">Go on with {{if eq .Waiting 1}}it{{else}}them{{end}}</a></p>{{end}}
   {{if or (gt .Blocking 0) .Unmarked .Nowhere .Samples}}
   <p class="check"><input id="p-anyway" type="checkbox" name="reason" value="The owner read what was found and chose to publish" required>

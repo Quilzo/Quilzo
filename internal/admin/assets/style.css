@@ -4285,7 +4285,8 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard h1 { margin: 0; }
 .shopcard .lead { margin: .25rem 0 0; }
 .shopcard-bar { display: flex; align-items: center; gap: .5rem 1rem; min-height: 48px; }
-.shopcard-undo button { display: inline-flex; align-items: center; gap: 8px; max-width: 20rem; }
+.shopcard-undo { min-width: 0; }
+.shopcard-undo button { display: inline-flex; align-items: center; gap: 8px; max-width: min(20rem, 100%); }
 .shopcard-what { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shopcard-what:empty { display: none; }
 .shopcard-said { margin: 0; color: var(--on-surface-variant); }
@@ -4311,11 +4312,14 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-lines li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 6.5rem auto; gap: .5rem; align-items: center; border-radius: var(--shape-sm); }
 .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: 24px minmax(0, 1fr) 6.5rem auto; }
 .shopcard-lines li.carried { background: var(--secondary-container); box-shadow: var(--elevation-3, 0 4px 12px rgb(0 0 0 / .2)); position: relative; z-index: 1; }
+[data-goods] .shopcard-lines li { grid-template-columns: 24px 56px minmax(0, 1fr) 7.5rem 40px; gap: .125rem .5rem; }
+[data-goods] .shopcard-photo { width: 56px; height: 56px; }
+[data-goods] .shopcard-lines .iconbutton[data-drop] { width: 40px; min-width: 40px; padding: 0; }
 .shopcard-note, .shopcard-more { grid-column: 3 / -1; margin: 0; }
 .shopcard-note { color: var(--on-surface-variant); font: var(--body-sm); }
 .shopcard-note:empty, .shopcard-lines li:has([data-name]:placeholder-shown) .shopcard-more { display: none; }
 .shopcard-more > summary { display: inline-flex; align-items: center; min-height: 32px; font: var(--label-lg); font-weight: 400; color: var(--primary); cursor: pointer; }
-.shopcard-more .shopcard-where { padding: .25rem 0 1rem; }
+.shopcard-more .shopcard-where { padding: .25rem 0 1rem; align-items: end; }
 .shopcard-more label { font-weight: 400; margin: 0; }
 .shopcard-more label input:not([type="checkbox"]), .shopcard-more label select, .shopcard-more label textarea { margin-top: .25rem; }
 .shopcard-more p { margin: 0; }
@@ -4324,7 +4328,7 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-price { position: relative; }
 .shopcard-sign { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--on-surface-variant); pointer-events: none; }
 .shopcard-price:has(.shopcard-sign) input { padding-inline-start: 2.5rem; }
-.shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: grid; justify-items: start; }
 .shopcard-maker[hidden] { display: none; }
 .shopcard-maker legend { font: var(--title-md); padding: 0; margin: 0 0 .25rem; }
 .shopcard-maker label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; margin: 0; }
@@ -4358,7 +4362,7 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-goes label { font-weight: 400; min-height: 40px; display: inline-flex; align-items: center; gap: .5rem; }
 .shopcard-paste { margin-top: .75rem; }
 .shopcard-form.ready .shopcard-save { display: none; }
-.shopcard-page { position: sticky; top: 1rem; display: grid; gap: .75rem; }
+.shopcard-page { position: sticky; top: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .shopcard-page iframe { width: 100%; height: min(72vh, 52rem); border: 1px solid var(--outline-variant); border-radius: var(--shape-lg-inc); background: #fff; }
 .shopcard-page .actions { margin: 0; }
 @media (max-width: 64rem) {
@@ -4371,6 +4375,10 @@ form.inline[role="search"] > .pair input { width: 100%; }
   .shopcard-form { padding: .25rem 1rem .75rem; }
   .shopcard-lines li, .shopcard-lines li:not(:has(.shopcard-photo)) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .shopcard-lines .shopcard-drag { display: none !important; }
+  [data-goods] .shopcard-lines li { grid-template-columns: 56px minmax(0, 1fr) 40px; gap: .375rem .5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--outline-variant); border-radius: 0; }
+  [data-goods] .shopcard-lines .shopcard-name { grid-column: 2 / -1; }
+  [data-goods] .shopcard-lines .shopcard-price { grid-column: 2; }
+  .shopcard-note, .shopcard-more { grid-column: 1 / -1; }
   .shopcard-lines .shopcard-name { grid-column: 1 / -1; }
   .shopcard-where { grid-template-columns: minmax(0, 1fr); }
 }

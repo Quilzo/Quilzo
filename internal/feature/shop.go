@@ -21,6 +21,9 @@ import (
 // ShopRef is the shop block's ref.
 var ShopRef = Ref{Kind: "shop", Name: "shop"}
 
+// Sells is whether it is a beginning with a shop in it.
+func (k SiteKind) Sells() bool { return k.sells }
+
 // needsToSell are the fields a listing shows of everything that sells.
 var needsToSell = []string{"name", "slug", schema.PriceField, schema.CurrencyField}
 
@@ -99,9 +102,9 @@ func shopPages(name string, _ []string) []sitePage {
 			},
 		}},
 		{name: goods.Page, label: "Shop", body: obj{
-			"title":       "Shop",
-			"description": "Everything in the shop, with its price.",
-			"sections":    []any{goods.Part("Everything in the shop", 0)},
+			"title":    "Shop",
+			"hero":     plainHero(goods.Lead),
+			"sections": []any{goods.Part("", 0)},
 		}},
 	}
 }
