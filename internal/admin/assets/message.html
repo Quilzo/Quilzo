@@ -12,7 +12,7 @@
   <ul>{{range .Problems}}<li><strong>{{.Field}}</strong> {{.Reason}}</li>{{end}}</ul>
   {{end}}
 </div>
-<p><a href="/page/{{.Page}}">Go back and fix it</a></p>
+<p><a href="{{if alone}}/change?page={{.Page}}{{else}}/page/{{.Page}}{{end}}">Go back and fix it</a></p>
 {{end}}
 {{if .Details}}
 <div class="notice bad">

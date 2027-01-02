@@ -217,7 +217,7 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 		// there again when the new one stops halfway.
 		was, kerr := s.AsItWas.Keep()
 		give := func() {}
-		if kerr == nil {
+		if kerr == nil && was.ID != "" { // the first one has none to go back to
 			give, kerr = s.AsItWas.Room()
 		}
 		if kerr != nil {
@@ -529,7 +529,7 @@ func (s *Server) deskNewPage(w http.ResponseWriter, r *http.Request, p principal
 	s.audit("content.save", pageResource(name), map[string]string{"by": p.Name, "commit": shortHash(now), "message": "add the page"})
 	if r.PostFormValue("menu") == "1" {
 		if err := s.inMenu(p, name, title, pages); err != nil {
-			no("The page is made. " + plainOr(err, "It could not be put in the menu. Put it in yourself, under Menus."))
+			no("The page is made. " + plainOr(err, "It could not be put in the menu. Put it in yourself, under Links at the top."))
 			return
 		}
 	}
