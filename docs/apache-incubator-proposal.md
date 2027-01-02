@@ -35,10 +35,10 @@ An SGA can be filed as soon as a Champion asks for one.
 
 ## Abstract
 
-Quilzo is a program for Windows, for one person on their own computer: you say
-or press what you want, it makes it, and what you make stays on your computer
-until you put it online yourself. What goes online is finished files, in the
-person's own account, and nothing of Quilzo runs there.
+Quilzo is a program for Windows, for one person: you say or press what you
+want, it makes your own web app on your own computer, one button puts it online,
+and on a phone it feels like an app. What goes online is finished files and a
+small letterbox, in the person's own account. Quilzo itself does not run there.
 
 It became that with version 0.5.0. Before, it was a web app builder that was put
 on a server. The engine it was then is still under the program, whole, and most

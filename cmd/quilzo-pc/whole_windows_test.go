@@ -998,7 +998,7 @@ func TestAFullDisk(tt *testing.T) {
 	})
 	t.reads(web, "What would you like to make?")
 	t.hand(web, "-Name", "Say it in your own words", "-Text", "a website for Asha’s bakery")
-	fill(2 << 20) // what it is made of is kept twice
+	fill(1 << 20)
 	t.press(web, "Start")
 	t.reads(web, "What is it called?")
 	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
@@ -1012,7 +1012,7 @@ func TestAFullDisk(tt *testing.T) {
 	t.hand(web, "-Button", "-Name", "Publish")
 	t.until("the studio says it as well", 30*time.Second, func() bool {
 		s := t.hand(web, "-Read")
-		return strings.Contains(s, "The disk of this computer is full, so this could not be finished.")
+		return strings.Contains(s, "There is no room left on the disk of this computer, so this was not saved.")
 	})
 	t.picture("full-2")
 	stop()
