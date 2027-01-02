@@ -313,7 +313,7 @@ func (k *Keeper) alone(ctx context.Context) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(k.file), 0o700); err != nil {
 		return nil, notKept(err)
 	}
-	f, err := os.OpenFile(k.file+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := atomicfile.OpenFile(k.file+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, notKept(err)
 	}

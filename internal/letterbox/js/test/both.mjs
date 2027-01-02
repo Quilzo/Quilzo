@@ -15,7 +15,7 @@ for (const { pub, secret, app, key, about, letter, sealed } of JSON.parse(await 
     continue;
   }
   try {
-    answers.push({ letter: open(Buffer.from(sealed, "base64"), { secret, app, about }) });
+    answers.push({ letter: await open(Buffer.from(sealed, "base64"), { secret, app, about }) });
   } catch {
     answers.push({ shut: true });
   }

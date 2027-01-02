@@ -280,7 +280,7 @@ func (l Ledger) add(chatbot string, e Entry, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	f, err := atomicfile.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
@@ -380,7 +380,7 @@ func (l Ledger) Rate(chatbot string, helpful bool, now time.Time) error {
 	if fi, err := os.Stat(p); err == nil && fi.Size() >= MaxRatings {
 		return nil
 	}
-	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	f, err := atomicfile.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}

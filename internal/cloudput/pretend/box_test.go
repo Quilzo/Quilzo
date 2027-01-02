@@ -43,6 +43,38 @@ func aBox(t *testing.T) (sky *pretend.Cloudflare, b *pretend.Box, v *pretend.Vis
 
 const day = 24 * time.Hour
 
+// watched passes each answer on and shows its headers to a test.
+type watched struct {
+	by   http.RoundTripper
+	seen func(http.Header)
+}
+
+func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := w.by.RoundTrip(r)
+	if err == nil {
+		w.seen(res.Header)
+	}
+	return res, err
+}
+
+// What this computer is handed holds what strangers wrote, so a browser must
+// never take it for a page, here as with the letterbox that is online (box.js).
+func TestAnAnswerIsNoPage(t *testing.T) {
+	sky, _, v, c, _ := aBox(t)
+	v.Write("contact", ver, nil)
+	var kinds []string
+	c.HTTP = &http.Client{Transport: watched{sky, func(h http.Header) {
+		kinds = append(kinds, h.Get("Content-Type")+" "+h.Get("X-Content-Type-Options"))
+	}}}
+	got, err := c.Call(t.Context(), letterbox.Ask{})
+	if err != nil || len(got.Letters) != 1 {
+		t.Fatalf("no letter came: %+v %v", got, err)
+	}
+	if len(kinds) != 1 || kinds[0] != "application/octet-stream nosniff" {
+		t.Errorf("it came as %q", kinds)
+	}
+}
+
 func TestThePretendLetterboxForgets(t *testing.T) {
 	_, b, v, c, pass := aBox(t)
 	call := func(a letterbox.Ask) *letterbox.Got {

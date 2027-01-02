@@ -189,6 +189,8 @@ test("the lock comes as somebody begins to write, and without it nothing goes", 
   assert.equal(app.locks, undefined, "a page that is only read does not ask for it");
   app.noLock = true;
   await tab.run(() => document.querySelector("#f-name").focus());
+  // Until this one has failed, a press waits for it and asks for no other.
+  await tab.until(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith("/qz-lock.js") && r.responseEnd));
   await fill(tab, "my words");
   await press(tab);
   await tab.says("Maya’s Salon cannot take this here just now. Please reach it directly: 01 555, maya@example.com");

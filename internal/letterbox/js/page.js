@@ -463,7 +463,9 @@
   // the address, which a browser sends to nobody.
   async function mine(place) {
     const { hash } = location, [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(hash) || [];
-    if (!number) return;
+    // A link that begins as one and was cut short is no booking's. What else
+    // stands behind a # is a place on the page.
+    if (!number && !/^#\d/.test(hash)) return;
     const tell = (...inside) => {
       const answer = make("div", { tabindex: "-1" }, ...inside);
       place.textContent = "";
@@ -471,6 +473,7 @@
       reveal(place);
       answer.focus();
     };
+    if (!number) return tell(notice(say("wrong"), "critical"));
     const got = await ask("/1/mine", { number, code });
     // Another link was opened meanwhile, and that one is answered by itself.
     if (location.hash !== hash) return;
