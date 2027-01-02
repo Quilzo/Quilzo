@@ -96,7 +96,7 @@ Three reasons, in descending order of how unusual they are.
 failing the build if one appears. That cost a content-addressed merkle store, a
 template language with a real parser, a CIDv1 encoder, an OIDC client with
 PKCE, and Windows file locking via `LockFileEx`. More than 300,000 lines of
-program, with more than 200,000 lines of test across more than 5,000 test
+program, with more than 300,000 lines of test across more than 5,000 test
 functions.
 
 For the ASF specifically this is not an aesthetic claim. Third-party licence
