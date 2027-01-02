@@ -69,7 +69,7 @@
 {{define "bookings-here"}}{{if .CanAdd}}{{with .Add}}<details class="pages-more"{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="add"><input type="hidden" name="once" value="{{.Once}}">
-<p class="hint">For somebody who rang, or who asked you in person. The time is then taken on the site too.</p>
+<p class="hint">For somebody who rang, or who asked you in person. The time is then taken {{if alone}}in your web app{{else}}on the site{{end}} too.</p>
 {{$service := .Service}}<label for="add-service">What {{template "req"}}</label>{{template "kit-field-error" (.At "add-service")}}
 <select id="add-service" name="service" required{{template "bad-box" (.At "add-service")}}>{{range $.Setup.Services}}<option value="{{.Name}}"{{if eq .Name $service}} selected{{end}}>{{.Title}}, {{.Minutes}} minutes</option>{{end}}</select>
 <label for="add-date">Day {{template "req"}}</label>{{template "kit-field-error" (.At "add-date")}}

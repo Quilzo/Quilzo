@@ -16,7 +16,7 @@
   <textarea id="a-asked" name="asked" rows="4" maxlength="6000" required autofocus
     aria-describedby="a-help"{{if .Empty}} placeholder="My cakes for birthdays and weddings: pictures, prices, and a way to order"{{end}}>{{.Asked}}</textarea>
   <p class="help" id="a-help">{{if .Empty}}What it is, who it is for and what people should be able to do.
-    {{else}}Say it in your own words. You see the site beside the conversation as it changes.{{end}}
+    {{else}}Say it in your own words. You see {{if alone}}your web app{{else}}the site{{end}} beside the conversation as it changes.{{end}}
     Nothing is public until you publish.</p>
   {{template "showdesign" .}}
   {{with .Connect}}<fieldset class="model-step"><legend>What builds it with you</legend>
