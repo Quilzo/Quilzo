@@ -15,9 +15,9 @@
 <ul class="booked">{{range .Found}}{{template "desk-order" (order . $.No "f")}}{{end}}</ul>
 <p><a href="/orders">Show all orders</a></p></section>
 {{else}}<div data-fresh id="now">
-{{if not (or .New .ToDo .Finished)}}<section class="emptystate"><h2>No orders yet</h2>
+{{if not (or .New .ToDo .Finished)}}{{if not .Faults}}<section class="emptystate"><h2>No orders yet</h2>
 {{with .Waits}}<p>{{.}} Until then people call you or write to you.</p>
-{{else}}<p>An order comes here with its number, what they want and who it is for. You say yes or no to each, and nothing is agreed before you do.</p>{{end}}</section>
+{{else}}<p>An order comes here with its number, what they want and who it is for. You say yes or no to each, and nothing is agreed before you do.</p>{{end}}</section>{{end}}
 {{else}}
 {{if .New}}<section aria-labelledby="orders-new"><h2 id="orders-new">New <span class="order-count">{{.NewAll}}</span></h2>
 <ul class="booked">{{range .New}}{{template "desk-order" (order . $.No "o")}}{{end}}</ul></section>{{end}}
@@ -46,7 +46,7 @@
   <div class="booked-what">
     <ul class="order-lines">{{range .O.Lines}}<li><strong>{{.Count}} × {{.Name}}</strong> <span>{{.Sum}}</span>{{with .Pieces}}<br><span class="hint">{{.}}</span>{{end}}{{if .Few}} <span class="tag tag-warn">not enough</span>{{end}}</li>{{end}}
     {{with .O.Post}}<li>Sending <span>{{.}}</span></li>{{end}}</ul>
-    <p class="order-sum"><strong>{{.O.Sum}}</strong> {{with .O.State}}<span class="tag">{{.}}</span> {{end}}<span class="tag{{if .O.Paid}} tag-ok{{end}}">{{.O.Money}}</span></p>
+    <p class="order-sum"><strong>{{.O.Sum}}</strong> {{with .O.State}}<span class="tag">{{.}}</span> {{end}}{{with .O.Money}}<span class="tag{{if $.O.Paid}} tag-ok{{end}}">{{.}}</span>{{end}}</p>
     {{with .O.Why}}<p>{{.}}</p>{{end}}
     {{if .O.Forgotten}}<p class="hint">Who it was is forgotten.</p>{{else}}
     <p><strong>{{.O.Who.Name}}</strong>{{if .O.Dial}} <a href="tel:{{.O.Dial}}">{{.O.Who.Phone}}</a>{{else}} {{.O.Who.Phone}}{{end}}{{if .O.Write}} <a href="{{.O.Write}}">{{.O.Who.Email}}</a>{{end}}</p>

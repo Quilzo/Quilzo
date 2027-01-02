@@ -207,7 +207,6 @@ func (s *Server) ordersPage(w http.ResponseWriter, r *http.Request, p principal,
 	data["None"] = len(living)+len(done) == 0 && data["Typed"] == nil
 	data["Goods"], data["Years"], data["Keep"], data["Locked"] = s.goodRows(goods), shop.Years, shop.Keep, s.Orders.Locked
 	data["No"] = orderNo
-	data["Today"] = now.Format(time.DateOnly)
 	var says []string
 	for _, err := range faults {
 		if err != nil {
@@ -269,7 +268,7 @@ func (s *Server) orderRow(o order.Order, goods []order.Good, now time.Time) orde
 			row.State += ", for " + t.Format("Monday 2 January")
 		}
 	case order.Ready:
-		row.State = "Ready since " + on(o.Changed)
+		row.State = "Ready since " + strings.TrimPrefix(on(o.Changed), "on ")
 	case order.Sent:
 		row.State = "Sent " + on(o.Changed)
 	case order.Done:
@@ -288,6 +287,7 @@ func (s *Server) orderRow(o order.Order, goods []order.Good, now time.Time) orde
 		row.Money = "Their " + row.Sum + " came. Give it back."
 	case o.Paid != nil:
 		row.Money = "Paid " + on(*o.Paid)
+	case row.Gone: // and nobody pays for it
 	case o.State == order.Done:
 		row.Money = "Not paid yet"
 	case o.Pay == order.ByBank:
@@ -325,8 +325,11 @@ func orderSteps(o order.Order, sum string, now time.Time) []orderStep {
 	} else {
 		add(order.HandOver, "Handed over", func(st *orderStep) { st.Main = o.State != order.Taken })
 	}
-	if o.Paid == nil && !(byHand && o.State.Living()) {
+	switch {
+	case o.Pay == order.ByBank:
 		add(order.MoneyIn, "The money came", func(st *orderStep) { st.Ask = "Did you see " + sum + " in your bank app?" })
+	case o.State == order.Done:
+		add(order.MoneyIn, "They paid", nil)
 	}
 	if o.Paid != nil {
 		add(order.MoneyOut, "I gave the money back", nil)

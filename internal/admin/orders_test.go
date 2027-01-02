@@ -169,7 +169,14 @@ func TestAnOrderFromNewToHandedOver(t *testing.T) {
 	if said := act("done", "paid", "1"); said != n+" is handed over and paid." {
 		t.Error(said)
 	}
-	b.page(t, "/orders", "Nothing is left to do.", "Finished<", "Handed over today", "Paid today", "That was a mistake", "!Say no to "+n, "!The money came")
+	b.page(t, "/orders", "Nothing is left to do.", "Finished<", "Handed over today", "Paid today", "That was a mistake", "!Say no to "+n, "!The money came", "!They paid")
+	act("unpaid")
+	b.page(t, "/orders", "Handed over today", "Not paid yet", ">They paid<", "!bank app")
+	act("paid")
+	act("back")
+	b.page(t, "/orders", "Ready since today", "Paid today")
+	act("unpaid")
+	act("done", "paid", "1")
 	if said := act("back"); said != n+" is as it was before." {
 		t.Error(said)
 	}
@@ -209,6 +216,17 @@ func TestAnOrderThatIsSentAndPaidByBank(t *testing.T) {
 	b.page(t, "/orders", "Sent today", "Paid today", "Parcel NP 77", ">Handed over<")
 }
 
+// How long something waits for somebody is said as people say it.
+func TestReadySinceADay(t *testing.T) {
+	now := time.Date(2027, 1, 8, 12, 0, 0, 0, time.UTC)
+	for days, want := range map[int]string{0: "Ready since today", 1: "Ready since yesterday", 3: "Ready since Tuesday", 7: "Ready since 1 January", 10: "Ready since 29 December 2026"} {
+		o := order.Order{State: order.Ready, Changed: now.AddDate(0, 0, -days), Currency: "NPR"}
+		if got := new(Server).orderRow(o, nil, now).State; got != want {
+			t.Errorf("%q, and not %q", got, want)
+		}
+	}
+}
+
 // A no has a reason, and the person's own words are one.
 func TestSayingNoAsksWhy(t *testing.T) {
 	_, b, c := sells(t)
@@ -222,7 +240,13 @@ func TestSayingNoAsksWhy(t *testing.T) {
 	}
 	b.page(t, "/orders", ">Take it<")
 	press(t, b, url.Values{"id": {o.ID}, "do": {"no"}, "why": {"own"}, "own": {"The kiln broke"}})
-	b.page(t, "/orders", "The kiln broke", "You said no today")
+	b.page(t, "/orders", "The kiln broke", "You said no today", "!They pay when they get it", "!>The money came", "!>They paid<")
+	// What they paid into the bank can still come, and is somebody's.
+	o = c.comes(t, 2, func(o *order.Order) { o.Pay = order.ByBank })
+	press(t, b, url.Values{"id": {o.ID}, "do": {"no"}, "why": {"It is sold out"}})
+	b.page(t, "/orders", "It is sold out", "!They pay by bank", ">The money came")
+	press(t, b, url.Values{"id": {o.ID}, "do": {"paid"}})
+	b.page(t, "/orders", "Their NPR 1,500 came. Give it back.", ">I gave the money back<")
 }
 
 // Nothing is done to an order by opening an address, and what is for the buyer
@@ -397,7 +421,7 @@ func TestOrdersThatDoNotOpenHere(t *testing.T) {
 		t.Error(said)
 	}
 	c.keys = nil
-	body := b.page(t, "/orders", "Your orders are locked for another computer, or with an old password of Windows. Open a copy of your web app that has a password: the key is in it.", "Begin an empty list", "not deleted", "!Sita", "!0000000")
+	body := b.page(t, "/orders", "Your orders are locked for another computer, or with an old password of Windows. Open a copy of your web app that has a password: the key is in it.", "Begin an empty list", "not deleted", "!Sita", "!0000000", "!No orders yet")
 	if n := strings.Count(body, "are locked for another computer"); n != 1 {
 		t.Errorf("it is said %d times", n)
 	}
