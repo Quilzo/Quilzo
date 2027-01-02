@@ -105,6 +105,7 @@ test("no letter goes with one lock only", async () => {
   };
   for (const name of ["generateKey", "exportKey", "deriveBits", "importKey", "encrypt", "sign"]) await broken(subtle, name, fails);
   await broken(subtle, "deriveBits", async () => new ArrayBuffer(0));
+  await broken(subtle, "exportKey", async () => new ArrayBuffer(49));
   await broken(crypto, "getRandomValues", () => {
     throw new Error("no more numbers");
   });
