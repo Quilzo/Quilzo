@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,6 +146,13 @@ func (s *boxShop) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (s *boxShop) hasAllUpTo(since int64) {
+	now := time.Now
+	if s.sky.Now != nil {
+		now = s.sky.Now
+	}
+	if since > now().UnixMilli() {
+		return // that is no number of its own, and it takes it for none
+	}
 	for _, l := range s.box.Letters {
 		if l.N > since || s.erased[l.ID] || s.erased[l.Number] || strings.HasPrefix(l.Name, "-") {
 			continue
@@ -271,7 +277,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	}
 	x, err := s.book().Find(number)
 	who, derr := s.book().ReadDetails(number)
-	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) {
+	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) || x.Came == nil || x.Came.Before(who.At) {
 		t.Errorf("the booking: %+v %+v %v %v", x, who, err, derr)
 	}
 	if day := s.today(); day.Views != 2 || day.Pages["/contact"].Views != 1 || day.Links["flyer"] != 1 {
@@ -327,7 +333,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	if got := s.look(); got.Messages+got.Bookings+got.Cancelled != 0 || s.asked != before+1 {
 		t.Errorf("a look with nothing new: %+v in %d questions", got, s.asked-before)
 	}
-	if x, err := s.book().Find(rang.ID); err != nil || x.Live() {
+	if x, err := s.book().Find(rang.ID); err != nil || x.Live() || x.Came != nil {
 		t.Errorf("%+v %v", x, err)
 	}
 	if _, err := s.book().ReadDetails(rang.ID); err == nil {
@@ -388,7 +394,7 @@ func busyBoxShop(t *testing.T) *boxShop {
 		}
 	}
 	s.box.Letters = append(s.box.Letters, letterbox.Letter{N: s.box.Letters[len(s.box.Letters)-1].N + 1, ID: strings.Repeat("e", 32), Kind: letterbox.KindForm,
-		Name: "contact", Ver: s.ver, Key: 1, At: time.Now().UnixMilli(), Len: 1110, Sealed: bytes.Repeat([]byte{7}, 1110)})
+		Name: "contact", Ver: s.ver, Key: 1, At: time.Now().UnixMilli(), Len: 2710, Sealed: bytes.Repeat([]byte{7}, 2710)})
 	time.Sleep(2 * time.Millisecond) // the one put in has a later number than is given next
 	subs, err := openSubmissions(s.root)
 	s.is(err)
@@ -424,6 +430,14 @@ func (s *boxShop) all() map[string]any {
 	}
 	slices.Sort(books)
 	out["bookings"] = books
+	events, _, err := adminEvents(s.root).Read(0, 1000)
+	s.is(err)
+	var told []string
+	for _, e := range events {
+		told = append(told, string(e.Type)+" "+e.Subject)
+	}
+	slices.Sort(told)
+	out["told"] = told
 	closed, _ := os.ReadDir(unreadableDir(s.root))
 	out["unreadable"] = len(closed)
 	out["views"] = s.today().Views
@@ -448,6 +462,25 @@ func (s *boxShop) same(want map[string]any, when string) {
 		if !reflect.DeepEqual(want[k], got[k]) {
 			s.Errorf("%s, %s: %v, and it should be %v", when, k, got[k], want[k])
 		}
+	}
+}
+
+// A letterbox that somebody else got hold of deletes nothing here.
+func TestTheLetterboxDeletesNothingHere(t *testing.T) {
+	s := openBoxShop(t)
+	s.look()
+	id := s.writes("the first")
+	number, _ := s.books(tenIn(2), "Ann")
+	s.look()
+	n := s.state().Since
+	s.box.Erased = append(s.box.Erased, pretend.Erased{N: n + 1, ID: id}, pretend.Erased{N: n + 2, ID: number})
+	s.writes("the second")
+	s.look()
+	if all := s.messages(); len(all) != 2 {
+		t.Errorf("%d messages of 2", len(all))
+	}
+	if who, err := s.book().ReadDetails(number); err != nil || who.Name != "Ann" {
+		t.Errorf("who booked: %+v %v", who, err)
 	}
 }
 
@@ -537,8 +570,29 @@ func TestAThinLineBringsOneAtATime(t *testing.T) {
 	}
 }
 
+// A letterbox that does not know the number this computer is at was put back to
+// an earlier day. It begins with the first it has, and this computer goes on
+// from there and does not ask for the same part for ever.
+func TestALetterboxThatWasPutBackIsFollowed(t *testing.T) {
+	s := openBoxShop(t)
+	s.look()
+	for i := range 12 {
+		s.writes(fmt.Sprint("number ", i))
+	}
+	s.is(changeBox(s.root, shopApp, nil, func(st *boxState) { st.Since = time.Now().Add(time.Hour).UnixMilli() }))
+	before, came := s.asked, 0
+	for range 3 {
+		got, err := lookInto(t.Context(), s.root, func(l *boxLook) { l.max = smallestPart })
+		s.is(err)
+		came += got.Messages
+	}
+	if asked := s.asked - before; came != 12 || asked > 14 || s.state().Since > time.Now().UnixMilli() {
+		t.Errorf("%d came in %d questions, and it is at %d", came, asked, s.state().Since)
+	}
+}
+
 // A letter that does not open is kept as it came, and keeps no other from
-// coming. With the right key again it can be read still.
+// coming.
 func TestALetterThatDoesNotOpenIsKept(t *testing.T) {
 	s := openBoxShop(t)
 	s.look()
@@ -562,6 +616,79 @@ func TestALetterThatDoesNotOpenIsKept(t *testing.T) {
 	}
 	if n := sweepUnreadable(s.root, time.Now().Add(31*24*time.Hour)); n != 1 {
 		t.Error("it is kept for ever")
+	}
+}
+
+// What was locked with a key that was lost is read once a copy that has the key
+// is opened here, also where the disk is busy, and nobody comes back who was
+// forgotten meanwhile.
+func TestALetterOpensWhenItsKeyIsBack(t *testing.T) {
+	s := openBoxShop(t)
+	s.look()
+	first := s.writes("before the key was lost")
+	number, _ := s.books(tenIn(2), "Ann")
+	gone, _ := s.books(tenIn(3), "Bo")
+	copied, err := s.keys.ForBackup()
+	s.is(err)
+	other := &letterbox.Keys{V: s.keys.V, App: shopApp, Letters: slices.Clone(s.keys.Letters), Sign: s.keys.Sign}
+	s.is(other.Renew(time.Now(), false))
+	other.Letters = other.Letters[1:]
+	s.is(saveBoxKeys(other))
+	if got := s.look(); got.Unreadable != 3 || got.Messages != 0 || got.Bookings != 2 {
+		t.Fatalf("with another key: %+v", got)
+	}
+	s.is(cancelBooking(s.root, gone, true, s.by))
+	s.erased[gone] = true
+	if got := s.look(); got.Unreadable+got.Messages != 0 {
+		t.Errorf("once more: %+v", got)
+	}
+
+	s.is(atomicfile.Write(filepath.Join(s.root, filepath.FromSlash(copiedKeys)), copied, 0o600))
+	// At first neither of their files can be taken away. The look goes on.
+	tries, was := 0, boxStep
+	t.Cleanup(func() { boxStep = was })
+	boxStep = func(what string) error {
+		if what == "opened" {
+			tries++
+			return errors.New("the disk is busy")
+		}
+		return nil
+	}
+	s.writes("after the key was back")
+	if got := s.look(); tries != 2 || got.Messages != 2 {
+		t.Fatalf("with the key, %d were done with: %+v", tries, got)
+	}
+	if all := s.messages(); !slices.ContainsFunc(all, func(m form.Submission) bool { return m.Values["message"] == "before the key was lost" }) {
+		t.Errorf("the message: %+v", all)
+	}
+	// Whoever is deleted before that file is gone does not come out of it again.
+	subs, err := openSubmissions(s.root)
+	s.is(err)
+	s.is(subs.Delete("contact", first))
+	s.erased[first] = true
+	boxStep = was
+	s.look()
+	if all := s.messages(); len(all) != 1 || all[0].ID == first {
+		t.Errorf("what was deleted: %+v", all)
+	}
+	if who, err := s.book().ReadDetails(number); err != nil || who.Name != "Ann" {
+		t.Errorf("who booked: %+v %v", who, err)
+	}
+	if _, err := s.book().ReadDetails(gone); err == nil {
+		t.Error("who was forgotten came back")
+	}
+	if left, err := os.ReadDir(unreadableDir(s.root)); err != nil || len(left) != 0 {
+		t.Errorf("%d are kept as if they did not open: %v", len(left), err)
+	}
+	if got := s.look(); got.Messages+got.Bookings+got.Unreadable != 0 {
+		t.Errorf("it is counted again: %+v", got)
+	}
+	// Whoever is forgotten here is forgotten there.
+	s.is(cancelBooking(s.root, number, true, s.by))
+	s.erased[number] = true
+	s.look()
+	if slices.ContainsFunc(s.box.Letters, func(l letterbox.Letter) bool { return l.Number == number || l.ID == first }) {
+		t.Error("and is known there still")
 	}
 }
 
@@ -747,13 +874,10 @@ func TestHoursGoThereWhenTheyChange(t *testing.T) {
 	s.sky.Now = func() time.Time { return later }
 	_, err = lookInto(t.Context(), s.root, func(l *boxLook) { l.now = s.sky.Now; l.c.Now = s.sky.Now })
 	s.is(err)
-	if got := s.box.Hours.Days; len(got) != days || got[0].Date != later.Format(time.DateOnly) {
+	if got := s.box.Hours.Days; len(got) != days || got[0].Date != later.UTC().Format(time.DateOnly) {
 		t.Errorf("%d days from %s on", len(got), got[0].Date)
 	}
 }
 
 // listening is the key that the letterbox is given to listen to.
-func listening(k *letterbox.Keys) ed25519.PublicKey {
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
-	return pub
-}
+func listening(k *letterbox.Keys) []byte { return k.Sign.Public() }

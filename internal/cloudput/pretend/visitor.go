@@ -5,7 +5,6 @@ package pretend
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -27,6 +26,11 @@ type Visitor struct {
 	// From is the internet address they ask from. Without one, each thing
 	// they send comes from another.
 	From string
+	// Stamp is what a page was given that is open already. Without one, a page
+	// is opened for each thing that is sent.
+	Stamp string
+	// Line is how they get there. nil is Sky.
+	Line http.RoundTripper
 }
 
 // Said is what the letterbox answered.
@@ -54,6 +58,9 @@ func (v *Visitor) Open(page, site, code string) Said {
 
 // stamp is what a page is given as it opens, without being counted again.
 func (v *Visitor) stamp() string {
+	if v.Stamp != "" {
+		return v.Stamp
+	}
 	return v.Ask("/1/hello", map[string]any{"page": "/", "count": false}, nil).Stamp
 }
 
@@ -129,7 +136,11 @@ func (v *Visitor) do(method, path string, body []byte) (s Said) {
 	if v.From == "" {
 		r.Header.Set("Cf-Connecting-Ip", v.Sky.another())
 	}
-	resp, err := v.Sky.RoundTrip(r)
+	var line http.RoundTripper = v.Sky
+	if v.Line != nil {
+		line = v.Line
+	}
+	resp, err := line.RoundTrip(r)
 	if err != nil {
 		return s
 	}
@@ -175,9 +186,8 @@ func (s *Cloudflare) Put(name string, k *letterbox.Keys, offer *letterbox.Offer,
 	if hours != nil {
 		b.Hours = s.HoursFrom(hours)
 	}
-	pub, _ := k.Sign.Public().(ed25519.PublicKey)
 	it := &Script{Tags: []string{"quilzo", "quilzo-app-" + k.App}, Open: true, Migration: "v1", Box: b, Versions: []map[string]string{nil}, Build: []string{""},
-		Programs: []Program{{Metadata: []byte("{}"), Vars: map[string]string{"APP": k.App, "PC": base64.StdEncoding.EncodeToString(pub)}}}}
+		Programs: []Program{{Metadata: []byte("{}"), Flags: []string{modern}, Vars: map[string]string{"APP": k.App, "PC": base64.StdEncoding.EncodeToString(k.Sign.Public())}}}}
 	it.runs(0)
 	s.Scripts[name] = it
 	return "https://" + name + "." + s.Home + ".workers.dev", b

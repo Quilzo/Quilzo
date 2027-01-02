@@ -3,9 +3,10 @@
 
 // Many at once: for one time, and out of malice.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { connect } from "node:net";
 import { test } from "node:test";
-import { Box, junk, needsRuntime, newId, sha } from "./runtime.mjs";
+import { Box, SECOND, SHOP, junk, needsRuntime, newId, sha } from "./runtime.mjs";
 
 const PLACES = 40; // that send at the same moment
 
@@ -56,13 +57,33 @@ test("a flood from one place keeps nobody else out", needsRuntime, async (t) => 
   assert.deepEqual(await flood(60, (i) => box.book(times[i], {}, junk(), { from: "198.51.100.7" })), { ok: 3, many: 57 });
   assert.ok((await box.put()).ok);
   assert.ok((await box.book(times[70])).ok);
+  // Nobody can say of himself that he is somewhere else.
+  for (const place of ["192.0.2.1", "192.0.2.2"]) {
+    assert.equal((await box.put({}, junk(), { from: "198.51.100.7", headers: { "x-quilzo-place": place } })).no, "many");
+  }
+});
+
+test("nobody can send without an end by not saying how much it is", needsRuntime, async (t) => {
+  const box = await Box.start(t), { port } = new URL(box.at);
+  for (const [path, most] of [["/1/hello", 69271], ["/pc", 600000]]) {
+    for (const [more, want] of [[0, path === "/pc" ? 401 : 200], [1, 413]]) {
+      const status = await new Promise((resolve, reject) => {
+        const headers = { origin: SHOP, "x-forwarded-proto": "https", "x-test-ahead": String(box.ahead), "transfer-encoding": "chunked" };
+        const sent = request({ port, path, method: "POST", headers }, (answer) => resolve(answer.resume().statusCode)).on("error", reject);
+        sent.write('{"count":false}\n');
+        sent.end(Buffer.alloc(most - 16 + more));
+      });
+      assert.equal(status, want, `${most + more} bytes to ${path}`);
+    }
+  }
 });
 
 test("1,000 letters of junk, and then a real one", needsRuntime, async (t) => {
   const box = await (await Box.start(t)).ready(), id = newId(), sealed = junk();
   assert.deepEqual(await flood(1000, (i) => box.put({}, junk(), { from: `10.9.${i % 100}.1` })), { ok: 1000 });
-  assert.ok((await box.put({ id }, sealed)).ok, "a house that sent nothing today");
-  assert.equal((await box.put({}, junk(), { from: "10.9.1.1" })).no, "many", "from now on one each");
+  const from = "203.0.113.9";
+  assert.ok((await box.put({ id }, sealed, { from })).ok, "a house that sent nothing today");
+  assert.equal((await box.put({}, junk(), { from })).no, "many", "from now on one each");
   const all = await box.fetch(0);
   assert.equal(all.letters.length, 1001);
   assert.deepEqual(all.letters.at(-1).sealed, sealed);
@@ -115,4 +136,57 @@ test("questions that stop half way hold nobody up", needsRuntime, async (t) => {
   assert.ok(performance.now() - before < 2000, "it answered at once");
   lines.forEach((l) => l.destroy());
   assert.ok((await box.put()).ok);
+});
+
+test("nothing falls between two looks while many write, its clock jumps and it falls asleep", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), times = await box.times(), middle = box.ahead + 30 * SECOND;
+  const written = new Set(), fetched = new Set();
+  let since = 0, looks = 0, writing = true;
+  const look = async () => {
+    const got = await box.pc({ since }).catch(() => ({}));
+    if (got.status !== 200) return true;
+    for (const { id } of got.letters) fetched.add(id);
+    looks++;
+    since = got.last;
+    return got.more;
+  };
+  // Each question comes at a time of its own, up to 20 seconds from the others.
+  const jump = () => (box.ahead = middle + Math.floor((Math.random() - 0.5) * 40 * SECOND));
+  const writer = async (nth) => {
+    for (let i = 0; i < 30; i++) {
+      jump();
+      const id = newId(), asks = i % 5 ? box.put({ id }) : box.book(times[nth * 6 + i / 5], { id });
+      if ((await asks.catch(() => ({}))).ok) written.add(id);
+    }
+  };
+  const others = [async () => look(), async () => {
+    await new Promise((wake) => setTimeout(wake, 80));
+    await box.sleep();
+  }].map(async (again) => {
+    while (writing) await again();
+  });
+  await Promise.all(Array.from({ length: 10 }, (_, nth) => writer(nth)));
+  writing = false;
+  await Promise.all(others);
+  box.ahead = middle + 60 * SECOND;
+  while (await look());
+  t.diagnostic(`${written.size} were taken of 300, and fetched in ${looks} looks`);
+  assert.ok(written.size > 50 && looks > 3, "both went on at once");
+  assert.deepEqual([...written].filter((id) => !fetched.has(id)), [], "what was taken and never came");
+});
+
+test("one cancels while ten want the same time, and one of them has it", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), [at] = await box.times();
+  let held = await box.book(at);
+  for (let i = 0; i < 20; i++) {
+    const [first, second, ...all] = await Promise.all([...[1, 2].map(() => box.post("/1/cancel", { number: held.number, code: "code" })),
+      ...Array.from({ length: 10 }, () => box.book(at))]);
+    assert.deepEqual([first.state, second.state], ["cancelled", "cancelled"]);
+    const have = all.filter((r) => r.ok);
+    const stand = await box.sql("SELECT number FROM book WHERE gone IS NULL AND start = ?", at);
+    assert.ok(have.length <= 1, "two have it");
+    assert.deepEqual(stand.map((b) => b.number), have.map((b) => b.number));
+    held = have[0] ?? (await box.book(at));
+    assert.ok(held.ok, "it is free again");
+  }
 });

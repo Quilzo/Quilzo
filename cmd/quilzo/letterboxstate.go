@@ -58,6 +58,9 @@ type boxState struct {
 	Day string `json:"day,omitempty"`
 	// Late is how many messages it says went before anybody fetched them.
 	Late int `json:"late,omitempty"`
+	// Tried are the numbers of the keys that the letters which did not open
+	// were tried with last.
+	Tried string `json:"tried,omitempty"`
 	// Tested is that a message sent as a visitor does came back.
 	Tested bool `json:"tested,omitempty"`
 
@@ -74,6 +77,11 @@ type boxState struct {
 	// another computer now.
 	Full  bool `json:"full,omitempty"`
 	Other bool `json:"other,omitempty"`
+	// Behind is that another computer may have looked after it since what is
+	// here was written: this came out of a copy, or the letterbox was taken
+	// back. What was deleted there meanwhile is then deleted here, and at no
+	// other time.
+	Behind bool `json:"behind,omitempty"`
 	// Missing is the time from which messages are neither there nor here, and
 	// HoursOlder that the opening hours here are older than those there. Both
 	// are of an old copy that was opened.
@@ -174,7 +182,7 @@ func takeTurns(ctx context.Context, root, name string) (func(), error) {
 	if err := os.MkdirAll(boxDir(root), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(boxDir(root), name), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := atomicfile.OpenFile(filepath.Join(boxDir(root), name), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

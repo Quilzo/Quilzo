@@ -55,6 +55,9 @@ type Got struct {
 	// there is more.
 	Last int64 `json:"last"`
 	More bool  `json:"more"`
+	// Safe is the number up to which everything was fetched, by whichever
+	// question of this computer said so.
+	Safe int64 `json:"safe"`
 	// Old names a part of the question that was older than what is there.
 	Old []string `json:"old"`
 	// Swept is the number up to which fetched letters are gone there, and
@@ -140,6 +143,9 @@ type Offer struct {
 	Codes    []string                `json:"codes"`
 	// Views is how many visits are counted in a day.
 	Views int `json:"views"`
+	// Key is the oldest key that is still locked with. A page with one before
+	// it, that somebody left open, is told to be opened anew.
+	Key uint32 `json:"key,omitempty"`
 }
 
 // FormOffer is one form: the versions of it that are out there, the newest
@@ -364,7 +370,7 @@ func list[T any](l []T) []T {
 
 // readGot reads an answer to a question that had all up to since.
 func readGot(from io.Reader, since int64) (*Got, error) {
-	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+over+1), 32<<10)
+	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+Over+1), 32<<10)
 	line, err := in.ReadBytes('\n')
 	switch {
 	case len(line) > mostLine:
@@ -422,7 +428,16 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	}
 	g := &Got{}
 	in.Got = g
-	if json.Unmarshal(line, &in) != nil || !g.sane(since) {
+	if json.Unmarshal(line, &in) != nil {
+		return nil, errOdd
+	}
+	// A letterbox that was never up to since is not the one that said it, or
+	// its clock went back. It begins again with the first thing it has, and what
+	// comes twice does no harm.
+	if g.Last < since {
+		since = 0
+	}
+	if !g.sane(since) {
 		return nil, errOdd
 	}
 	ok := true
@@ -489,7 +504,7 @@ const (
 func isTime(ms int64) bool { return ms >= timeFrom && ms < timeTo }
 
 func (g *Got) sane(since int64) bool {
-	for _, n := range []int64{g.Born, g.Size, g.Last, g.Swept, int64(g.Late), g.Offer, g.Hours} {
+	for _, n := range []int64{g.Born, g.Size, g.Last, g.Safe, g.Swept, int64(g.Late), g.Offer, g.Hours} {
 		if n < 0 {
 			return false
 		}

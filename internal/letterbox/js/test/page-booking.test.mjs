@@ -10,7 +10,7 @@ import { DAY, HOUR, SECOND, hoursOf } from "./runtime.mjs";
 
 const times = () => document.querySelectorAll(".slot-input").length;
 const press = (tab, text) => tab.run((text) => Array.from(document.querySelectorAll("button, a")).find((b) => b.textContent === text).click(), text);
-const unseal = (l) => JSON.parse(open(l.sealed, { secret: vectors.recipient_private, app: vectors.app, about: ["book", l.name, String(l.start), l.id, l.code] }));
+const unseal = async (l) => JSON.parse(await open(l.sealed, { secret: vectors.recipient, app: vectors.app, about: ["book", l.name, String(l.start), l.id, l.code] }));
 
 // ready has the page open, with the times there and who books filled in.
 async function ready(app, path = "/book", how) {
@@ -63,7 +63,7 @@ test("a booking, with the keyboard and a screen reader", needsBrowser, async (t)
   assert.match(await tab.run(() => document.activeElement.innerText), /^You are booked for/, "the answer has the focus");
   assert.equal(await tab.sees("form"), false);
 
-  const { letters: [letter], books: [book] } = await app.box.pc({ since: 0 }), { took, code, ...rest } = unseal(letter);
+  const { letters: [letter], books: [book] } = await app.box.pc({ since: 0 }), { took, code, ...rest } = await unseal(letter);
   assert.deepEqual(rest, { name: "Maya", email: "maya@example.com", phone: "", note: "", page: "/book", trap: "" });
   assert.deepEqual([letter.start, letter.code, book.number], [chosen.start, sha("quilzo booking " + code), letter.number]);
   const link = await tab.run(() => document.querySelector(".booked p a[href*='#']").href);
@@ -97,7 +97,7 @@ test("a time that somebody else takes meanwhile", needsBrowser, async (t) => {
   await press(tab, "Book");
   await tab.says("You are booked for Haircut, short, " + other.label.replace(",", " at"));
   const { letters } = await app.box.pc({ since: 0 });
-  assert.deepEqual(unseal(letters.at(-1)).note, "my words");
+  assert.deepEqual((await unseal(letters.at(-1))).note, "my words");
 });
 
 test("the answer gets lost: it is booked once, at the time it was booked for", needsBrowser, async (t) => {
@@ -110,6 +110,19 @@ test("the answer gets lost: it is booked once, at the time it was booked for", n
   await press(tab, "Book");
   await tab.says("You are booked for Haircut, short, " + first.label.replace(",", " at"));
   assert.equal((await app.box.pc({ since: 0 })).books.length, 1);
+});
+
+test("booked by a press whose answer got lost, and called off by the shop before the next one", needsBrowser, async (t) => {
+  const app = await App.start(t), tab = await ready(app), chosen = await choose(tab, 0);
+  app.rule = ({ path }) => (path === "/1/book" ? { lose: true } : {});
+  await press(tab, "Book");
+  await tab.says("cannot take this here just now");
+  app.rule = null;
+  const { books: [{ number, id, service, start, minutes, until }] } = await app.box.pc({ since: 0 });
+  await app.box.pc({ own: [{ number, id, service, start, minutes, until, gone: true }] });
+  await press(tab, "Book");
+  await tab.says(`Cancelled. ${chosen.label.replace(",", " at")} is free again.`);
+  assert.ok(!(await tab.text()).includes("You are booked"), "nobody comes for a time that is not theirs");
 });
 
 test("no times, no calendar, no answer", needsBrowser, async (t) => {
@@ -187,6 +200,26 @@ test("the page of one booking", needsBrowser, async (t) => {
   await mine.says("This link belongs to no booking. Perhaps a part of it is missing.");
   const again = await app.open("/booking" + link.hash);
   await again.says(`Cancelled. ${when} is free again.`);
+  // A link that was cut short on its way, where another one was open; and a
+  // place on the page, which is no link of a booking.
+  await again.run((hash) => (location.hash = hash), link.hash.split(".")[0]);
+  await again.says("This link belongs to no booking. Perhaps a part of it is missing.");
+  await again.run((hash) => (location.hash = hash), link.hash);
+  await again.says(`Cancelled. ${when} is free again.`);
+  await again.run(() => (location.hash = "#main"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok((await again.text()).includes(`Cancelled. ${when}`), "a place on the page is no link of a booking");
+
+  // Two links one after the other: the answer about the first comes last.
+  let held;
+  app.rule = ({ path, line }) => path === "/1/mine" && line.number === "20350101-aaaaaaaaaaaa" && new Promise((resolve) => (held = resolve));
+  const two = await app.open("/booking#20350101-aaaaaaaaaaaa.x");
+  for (; !held; ) await new Promise((resolve) => setTimeout(resolve, 20));
+  await two.run((hash) => (location.hash = hash), link.hash);
+  await two.says(`Cancelled. ${when} is free again.`);
+  held({ no: "booking", status: 404 });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.ok((await two.text()).includes(`Cancelled. ${when}`), "it stays with the link that is open");
 
   app.rule = ({ path }) => (path === "/1/mine" ? { no: "later" } : {});
   const shut = await app.open("/booking" + link.hash);

@@ -385,7 +385,7 @@ func (r *reader) tag(raw string) {
 	if strings.HasPrefix(raw, "!") || strings.HasPrefix(raw, "?") {
 		return
 	}
-	closing := strings.HasPrefix(raw, "/")
+	_, closing := strings.CutPrefix(raw, "/")
 	name, attrs := parseTag(raw)
 	if name == "" {
 		return

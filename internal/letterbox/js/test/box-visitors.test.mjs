@@ -43,7 +43,7 @@ test("a booking is made, looked at and cancelled", needsRuntime, async (t) => {
 
   const mine = { number: made.number, code: "code" };
   assert.equal((await box.post("/1/mine", mine)).state, "booked");
-  for (const wrong of [{ ...mine, code: "cod" }, { ...mine, code: null }, { ...mine, number: "20270105-000000000000" }, { number: ["x"], code: "code" }, {}]) {
+  for (const wrong of [{ ...mine, code: "cod" }, { ...mine, code: null }, { ...mine, code: ["code"] }, { ...mine, code: { toString: 1, valueOf: 1 } }, { ...mine, number: "20270105-000000000000" }, { number: ["x"], code: "code" }, {}]) {
     no(await box.post("/1/mine", wrong), "booking", 404);
     no(await box.post("/1/cancel", wrong), "booking", 404);
   }
@@ -76,7 +76,7 @@ test("every refusal", needsRuntime, async (t) => {
   });
   await t.test("stamp", async () => {
     const [unix, mark] = box.held.split(".");
-    for (const stamp of [undefined, null, 5, "", "1", `${+unix + 1}.${mark}`, `${unix}.${mark.slice(1)}`, `${unix}.`, "NaN.x", `1e9.${mark}`]) {
+    for (const stamp of [undefined, null, 5, {}, { toString: 1, valueOf: 1 }, [box.held], "", "1", `${+unix + 1}.${mark}`, `${unix}.${mark.slice(1)}`, `${unix}.`, "NaN.x", `1e9.${mark}`]) {
       no(await box.put({ stamp }), "stamp", 400);
       no(await box.book(start, { stamp }), "stamp", 400);
     }
@@ -104,6 +104,14 @@ test("every refusal", needsRuntime, async (t) => {
       no(await box.put(more), "gone", 404);
     }
     for (const service of ["other", "toString", 1, undefined]) no(await box.book(start, { service }), "gone", 404);
+    // A page that was left open until its key was lost or stolen.
+    await box.pc({ offer: offerOf({ key: 3 }) });
+    for (const key of [0, 1, 2]) {
+      no(await box.put({ key }), "gone", 404);
+      no(await box.book(start, { key }), "gone", 404);
+    }
+    for (const key of [3, 4]) assert.ok((await box.put({ key })).ok, `key ${key}`);
+    await box.pc({ offer: offerOf() });
     for (const path of ["/1/free", "/1/free?s=other", "/1/free?s=__proto__", "/", "/1/put", "/1/toString", "/1/hello"]) no(await box.get(path), "gone", 404);
     for (const path of ["/1/free", "/1/fetch", "/2/hello"]) no(await box.post(path, {}), "gone", 404);
     for (const method of ["PUT", "DELETE", "OPTIONS"]) assert.equal((await box.ask("/1/put", { method })).status, 404);
@@ -120,7 +128,7 @@ test("every refusal", needsRuntime, async (t) => {
     }
     for (const sealed of [none, new Uint8Array(1), junk(1023), junk(1025), junk(32768), junk(65536), junk(65537), junk(131072)]) no(await box.put({}, sealed), "size", 413);
     for (const more of [{ code: "x" }, { code: null }, { start: "1" }, { start: 1.5 }, { start: null }]) no(await box.book(next, more), "size", 413);
-    no(await box.book(next, {}, junk(16384)), "size", 413);
+    for (const sealed of [none, junk(1023), junk(1025), junk(5000), junk(16384)]) no(await box.book(next, {}, sealed), "size", 413);
     assert.ok((await box.put({}, junk(16384))).ok);
     assert.ok((await box.put({ name: "long", ver: "c".repeat(16) }, junk(65536))).ok);
   });
@@ -187,6 +195,15 @@ test("a fault inside is later, the page may read it, and the letterbox goes on",
   assert.ok((await box.book(start)).ok, "the time was not lost");
 });
 
+test("the free times are given out also where they cannot be written down", needsRuntime, async (t) => {
+  const box = await (await Box.start(t)).ready(), [start] = await box.times();
+  await box.book(start);
+  await box.test("breaks", { text: "INSERT INTO set_" });
+  const got = await box.get("/1/free?s=cut");
+  assert.deepEqual([got.status, got.days?.length, got.wrote], [200, 7, 0]);
+  assert.ok(!got.days[0].times.some(([at]) => at === start));
+});
+
 test("the calendar on a telephone", needsRuntime, async (t) => {
   const box = await (await Box.start(t, { hours: { ahead: 3 } })).ready(), [start] = await box.times(), made = await box.book(start);
   const at = Math.floor(box.now() / 1000 / 300) * 300;
@@ -207,6 +224,12 @@ test("the calendar on a telephone", needsRuntime, async (t) => {
     const got = await calendar(wrong);
     assert.deepEqual([got.status, await got.text()], [404, ""], wrong);
   }
+  // A letter of several bytes is never cut in two.
+  const title = "कपाल काट्ने र दाह्री मिलाउने, 😀 ".repeat(5).trim();
+  await box.pc({ offer: offerOf({ rev: 2, services: { cut: { title, minutes: 45, buffer: 15 } } }) });
+  const long = new TextDecoder("utf-8", { fatal: true }).decode(await (await calendar(SECRET + ".ics")).arrayBuffer());
+  assert.ok(long.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+  assert.ok(long.replaceAll("\r\n ", "").includes("SUMMARY:" + title.replaceAll(",", "\\,")));
   await box.pc({ hours: hoursOf(box.now(), { rev: 2, feed: "" }) });
   assert.equal((await calendar(SECRET + ".ics")).status, 404, "the address was taken back");
 });

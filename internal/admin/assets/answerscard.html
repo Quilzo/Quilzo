@@ -4,7 +4,7 @@
   <h2 id="wish-{{$i}}">{{.Asks}}</h2>
   {{with .Why}}<p>It says why: <q>{{.}}</q></p>{{end}}
   <p class="hint">{{.Then}} Nothing happens before you press.</p>
-  <div class="actions"><a class="btn{{if not .Sees}} tonal{{end}}" href="{{.Look}}">Look at it</a>
+  <div class="actions"><a class="btn{{if not .Sees}} tonal{{end}}" href="{{.Look}}">Look at it<span class="visually-hidden">: {{.Asks}}</span></a>
     {{if not .Sees}}<form method="post" action="/answers/do"><input type="hidden" name="to" value="{{$to}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="yes"{{if .Ends}} class="btn-danger"{{end}}>Yes<span class="visually-hidden">: {{.Asks}}</span></button></form>{{end}}
     <form method="post" action="/answers/do"><input type="hidden" name="to" value="{{$to}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="do" value="no" class="btn-outlined">No<span class="visually-hidden">: {{.Asks}}</span></button></form></div>
 </section>{{end}}{{end}}

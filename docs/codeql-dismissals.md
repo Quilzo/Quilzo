@@ -13,6 +13,27 @@ worth keeping.
 
 ---
 
+## Closed in code and by one more model, 2 January 2027
+
+Twenty-one alerts on the pull request for 0.5.0, none dismissed.
+
+- **Nine `go/reflected-xss`, one cause.** `tmpl.RenderTraced` draws the page
+  that is changed by touching it. It is the same walk with the same escaping
+  as `Render` and was missing beside it in the model. The row is there now,
+  and `TestTracedIsEscapedAsRenderIs` holds what it claims: with the comments
+  taken out, the traced page is the page `Render` draws, whatever the words
+  on it are. It stops being true when a comment holds a value.
+- **Nine `go/bad-redirect-check`.** A place on the site was told from another
+  site's address by its first slash alone, here and there. `sameorigin.Path`
+  asks for the second one and for a backslash too, which a browser reads as a
+  slash. Two of them mattered a little: a menu entry or a product's address
+  that began with `//` or `/\` was written as one of the site's own.
+- **Two `go/unsafe-quoting`.** Both were escaped; they are written piece by
+  piece now, as the rule can read.
+- **One `go/cookie-secure-not-set`,** #59, under its own heading below.
+
+---
+
 ## Closed by the project's own models, 25 October 2026
 
 Every `go/reflected-xss` alert below, and every `go/cookie-secure-not-set`
@@ -305,6 +326,10 @@ an error page of its own that included part of the request, for instance.
 
 > **25 October 2026:** all but #59 closed in code; see above. #59, the
 > studio's cookie, sets no `Secure` at all and stays as written here.
+>
+> **2 January 2027:** #59 closed in code too. The studio's cookie is `Secure`
+> now. Chromium and Firefox keep one from loopback; what does not is Safari,
+> and there is no Quilzo for a Mac any more.
 
 **Dismissed** September 2026 as *won't fix*.
 

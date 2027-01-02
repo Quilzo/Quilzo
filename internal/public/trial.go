@@ -5,7 +5,6 @@ package public
 
 import (
 	"bytes"
-	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/letterbox"
 )
 
 // The app as it is on its owner's own computer.
@@ -49,11 +49,12 @@ const trialMost = 50
 // Trial is a letterbox for the owner's own computer. Its key is thrown away as
 // it is made: what is locked to it nobody reads, and nobody has to.
 func Trial() (*Letterbox, error) {
-	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	k, err := letterbox.NewKeys(strings.Repeat("0", 24))
 	if err != nil {
 		return nil, err
 	}
-	return &Letterbox{App: "trial", Key: 1, Pub: k.PublicKey().Bytes(), trial: &trial{}}, nil
+	n, pub, err := k.Public()
+	return &Letterbox{App: "trial", Key: n, Pub: pub, trial: &trial{}}, err
 }
 
 // trialPatterns are the letterbox's addresses, answered here.
@@ -83,7 +84,7 @@ func trialNo(w http.ResponseWriter, code int, why string) {
 // trialAsked reads what a page sent: one line of JSON, and after it what it
 // locked, which nobody here can open.
 func trialAsked(w http.ResponseWriter, r *http.Request, line any) (locked []byte, ok bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, letterbox.MostWritten))
 	if err != nil {
 		trialNo(w, http.StatusRequestEntityTooLarge, "size")
 		return nil, false

@@ -198,8 +198,8 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		"FFmpeg": ffmpeg, "HaveFFmpeg": haveFFmpeg,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanWrite":  s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
-		"MaxUpload": humanSize(MaxUpload),
-		"Spoken":    s.spokenLanguages(), "CaptionFiles": captionFiles(files),
+		"MaxUpload": humanSize(MaxUpload), "Sizes": media.Sizes,
+		"Spoken": s.spokenLanguages(), "CaptionFiles": captionFiles(files),
 	})
 }
 

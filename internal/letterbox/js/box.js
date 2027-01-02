@@ -14,13 +14,13 @@
 // changed, because old pages and an older Quilzo go on asking.
 
 import { DurableObject } from "cloudflare:workers";
+import { signed } from "./sign.js";
 import { dayOf, label, offered, shown, wallAt } from "./times.js";
 
 const SECOND = 1000, HOUR = 3600 * SECOND, DAY = 24 * HOUR;
 
-// How long things stay: what the computer has, what it never fetched, and the
-// marks of who sent how much.
-const KEPT = 14 * DAY, UNREAD = 180 * DAY, MARKS = 2 * DAY;
+// How long letters stay: what the computer has, and what it never fetched.
+const KEPT = 14 * DAY, UNREAD = 180 * DAY;
 // After so long without the computer nothing more is taken: nobody reads it.
 const DESERTED = 60;
 
@@ -39,10 +39,17 @@ const NAMES = { page: 300, from: 100, code: 300 };
 const OTHER = { page: "(other)", from: "other", code: "(other)" };
 
 const MOST_KEPT = 300e6; // bytes of the whole database
-const MOST_ASKED = 600000, MOST_SENT = 2048 + 1 + 65536 + 86; // bytes of a question
-const MOST_LINE = 2048, MOST_BOOKING = 8192 + 86;
+// OVER is how much longer a letter is once it is locked (kem.js).
+const OVER = 1686;
+const MOST_LINE = 2048, MOST_BOOKING = 8192 + OVER;
+const MOST_ASKED = 600000, MOST_SENT = MOST_LINE + 1 + 65536 + OVER; // bytes of a question
 const MOST_TOLD = 262144, MOST_ROWS = 250, MOST_COUNTS = 5000; // of one answer to the computer
-const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + 86));
+// So many letters are tidied away at once, and the next an hour later. After a
+// flood there are more than a day's free writing would be enough for.
+const MOST_TIDIED = 2000;
+// So many bookings are read one by one without writing them down together.
+const FEW = 100;
+const SIZES = new Set([1, 2, 4, 8, 16, 32, 64].map((k) => k * 1024 + OVER));
 
 // shape tells what somebody sent apart from anything else, also from what only
 // reads like it.
@@ -77,7 +84,6 @@ const BOOK = "number, id, n, service, start, minutes, until, code, blocked, own,
 const utf8 = (text) => new TextEncoder().encode(text);
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 const unhex = (text) => Uint8Array.from(text.match(/../g), (two) => parseInt(two, 16));
-const unbase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const random = (bytes) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -166,23 +172,28 @@ export class Letterbox extends DurableObject {
     this.load();
     const now = Date.now();
     if (!this.s.self) {
-      this.keep("self", random(16));
       this.keep("own", random(32));
       this.keep("born", now);
+      // The last of them, so that one that stopped half way begins again.
+      this.keep("self", random(16));
     }
     this.sweepDaily(now);
-    ctx.blockConcurrencyWhile(() => this.wind(now));
+    // Where the clock cannot be set, it is tried again the next time this wakes,
+    // and until then everything else goes on.
+    ctx.blockConcurrencyWhile(() => this.wind(now).catch(() => {}));
   }
 
   // load reads what is remembered from the disk, at the start and after
-  // something failed half way.
+  // something failed half way. While that fails as well, nothing is known.
   load() {
-    this.s = Object.fromEntries(this.rows("SELECT k, v FROM set_").map(({ k, v }) => [k, JSON.parse(v)]));
+    this.s = null;
+    const s = Object.fromEntries(this.rows("SELECT k, v FROM set_").map(({ k, v }) => [k, JSON.parse(v)]));
     const newest = (table) => this.rows(`SELECT max(n) n FROM ${table}`)[0].n ?? 0;
     this.changed = newest("book"); // the calendar as it is now
-    this.n = Math.max(this.changed, newest("slip"), newest("gone"), this.safe(), this.s.swept ?? 0);
+    this.n = Math.max(this.changed, newest("slip"), newest("gone"), s.safe?.at(-1)[1] ?? 0);
     this.busy = null;
     this.counted = null;
+    this.s = s;
   }
 
   rows(sql, ...values) {
@@ -198,11 +209,12 @@ export class Letterbox extends DurableObject {
     this.rows(`INSERT INTO ${table}(${names}) VALUES(${names.map(() => "?")})`, ...Object.values(row));
   }
 
-  // keep remembers something under a name.
+  // keep remembers something under a name, on the disk first: what could not be
+  // written there is not known here either.
   keep(k, v) {
     if (this.s[k] === v) return;
-    this.s[k] = v;
     this.rows("INSERT INTO set_(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v));
+    this.s[k] = v;
   }
 
   // within does all of something or nothing of it. What is looked at and what
@@ -247,6 +259,7 @@ export class Letterbox extends DurableObject {
   }
 
   async fetch(request) {
+    if (!this.s) this.load();
     const { pathname, searchParams } = new URL(request.url), now = Date.now();
     const posted = request.method === "POST";
     if (posted && pathname === "/pc") return this.pc(request, now);
@@ -311,14 +324,15 @@ export class Letterbox extends DurableObject {
   // stale says what is wrong with a stamp: nobody reads a page and writes in it
   // within two seconds, and one of yesterday may ask other things by now.
   async stale(stamp, now) {
-    const unix = Number(String(stamp).split(".")[0]), age = Math.floor(now / SECOND) - unix;
+    if (typeof stamp !== "string") return "stamp";
+    const unix = Number(stamp.split(".")[0]), age = Math.floor(now / SECOND) - unix;
     if (!Number.isInteger(unix) || (await this.stamp(unix)) !== stamp) return "stamp";
     return age < 2 ? "soon" : age > 86400 ? "old" : "";
   }
 
-  // sender is a mark for where something came from, good for a day. The key it
-  // is made with is thrown away at midnight, so nobody can tell afterwards that
-  // yesterday's and today's are the same place.
+  // sender is a mark for where something came from, good for a day. The next day
+  // has another key and this one is thrown away, so nobody can tell afterwards
+  // that yesterday's and today's are the same place.
   async sender(place, day) {
     if (this.s.daykey?.day !== day) this.keep("daykey", { day, key: random(32) });
     return hex((await hmac(this.s.daykey.key, place)).subarray(0, 12));
@@ -358,9 +372,11 @@ export class Letterbox extends DurableObject {
       if (this.rows("SELECT n FROM slip WHERE id = ?", id).length) return { ok: true, again: true };
       if (stale) return { no: stale };
       const { offer, hours } = this.s, form = named(offer.forms, name);
-      if (!form?.ver.includes(ver)) return { no: "gone" };
+      // A page that is older than the oldest key has to be opened anew: what it
+      // locks opens nowhere any more, or for somebody else as well.
+      if (!form?.ver.includes(ver) || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now) || hours?.closed.includes(name)) return { no: "closed" };
-      if (sealed.length > form.max + 86) return { no: "size" };
+      if (sealed.length > form.max + OVER) return { no: "size" };
       const kind = name === TEST ? "test" : "form", over = this.over(kind, day, who);
       if (over) return { no: over };
       this.take(kind, day, who, { n: this.next(), id, kind: "form", name, ver, key, at: now, box: sealed });
@@ -369,12 +385,24 @@ export class Letterbox extends DurableObject {
   }
 
   // standing is every booking that stands. It is kept in memory, and written
-  // down in one piece by free: read one by one each time the letterbox wakes,
-  // a full calendar would use up the day's free reading.
+  // down in one piece: read one by one each time the letterbox wakes, a full
+  // calendar would use up the day's free reading.
   standing(now) {
     for (const known of [this.busy, this.s.busy]) if (known?.n === this.changed) return known;
-    return (this.busy = { n: this.changed, list: this.rows(
-      "SELECT start, until, blocked FROM book WHERE until > ? AND gone IS NULL", Math.floor(now / SECOND)) });
+    this.busy = { n: this.changed, list: this.rows(
+      "SELECT start, until, blocked FROM book WHERE until > ? AND gone IS NULL", Math.floor(now / SECOND)) };
+    if (this.busy.list.length > FEW) this.remember();
+    return this.busy;
+  }
+
+  // remember writes that down. It only saves reading, so the free times are
+  // given out also where it cannot be written.
+  remember() {
+    try {
+      this.keep("busy", this.busy);
+    } catch {
+      // It is read one by one the next time.
+    }
   }
 
   free(asked, now) {
@@ -383,7 +411,7 @@ export class Letterbox extends DurableObject {
     if (this.shut(now)) return { no: "closed" };
     if (hours.paused) return { no: "paused" };
     const standing = this.standing(now);
-    if (this.s.busy?.n !== standing.n) this.keep("busy", standing);
+    if (this.s.busy?.n !== standing.n) this.remember();
     return { zone: hours.zone, ahead: hours.ahead, ...shown(hours, service, standing.list, now / SECOND, asked.get("from") ?? "") };
   }
 
@@ -400,7 +428,7 @@ export class Letterbox extends DurableObject {
       }
       if (stale) return { no: stale };
       const { offer, hours } = this.s, service = named(offer.services, name);
-      if (!service || !hours) return { no: "gone" };
+      if (!service || !hours || key < (offer.key ?? 0)) return { no: "gone" };
       if (this.shut(now)) return { no: "closed" };
       if (hours.paused) return { no: "paused" };
       const standing = this.standing(now);
@@ -428,15 +456,15 @@ export class Letterbox extends DurableObject {
     return {
       ok: true, number, service, start, minutes,
       state: gone ? "cancelled" : start * SECOND <= now ? "past" : "booked",
-      title: named(offer.services, service)?.title ?? service,
+      title: named(offer.services, service)?.title || service,
       when: day ? `${day[1]} at ${label(wallAt(day, start))}` : "", zone: hours?.zone ?? "",
     };
   }
 
   // theirs is the booking of whoever holds its private code.
   async theirs({ number, code }) {
-    const hash = await sha256(utf8("quilzo booking " + code));
-    const row = isNumber(number) && typeof code === "string" && this.booking(number);
+    if (!isNumber(number) || typeof code !== "string") return null;
+    const hash = await sha256(utf8("quilzo booking " + code)), row = this.booking(number);
     return row && !row.own && row.code === hash ? row : null;
   }
 
@@ -477,7 +505,7 @@ export class Letterbox extends DurableObject {
       "X-WR-CALNAME:Bookings", "X-WR-CALDESC:" + plain(about)];
     for (const b of this.rows(`SELECT ${BOOK} FROM book WHERE until > ? AND gone IS NULL ORDER BY until LIMIT 1000`,
       Math.floor((now - 7 * DAY) / SECOND))) {
-      const title = b.blocked ? "Not free" : named(offer?.services ?? {}, b.service)?.title ?? b.service;
+      const title = b.blocked ? "Not free" : named(offer?.services ?? {}, b.service)?.title || b.service;
       lines.push("BEGIN:VEVENT", `UID:${b.number}@quilzo`, "DTSTAMP:" + moment(Math.floor(now / SECOND)), "DTSTART:" + moment(b.start),
         "DTEND:" + moment(b.start + b.minutes * 60), "SUMMARY:" + plain(title),
         ...(b.blocked ? [] : ["DESCRIPTION:" + plain(about)]), "STATUS:CONFIRMED", "END:VEVENT");
@@ -493,9 +521,13 @@ export class Letterbox extends DurableObject {
   async pc(request, now) {
     const body = new Uint8Array(await request.arrayBuffer());
     const time = request.headers.get("x-quilzo-time") ?? "", sign = request.headers.get("x-quilzo-sign") ?? "";
-    const no = (why) => say({ no: why, now });
-    if (!(await this.signed(time, sign, body))) return no("sign");
-    if (!(Math.abs(Number(time) - now) <= 60 * SECOND && Number(time) > (this.s.last ?? 0))) return no("time");
+    if (!(await signed(this.env, time, sign, body))) return say({ no: "sign", now });
+    // One question is taken once, so each has a later time than the last that
+    // changed something. Where that is ahead by more than any could have been,
+    // the clock here was wrong, and waiting for it to come again would shut the
+    // owner out.
+    const ahead = 60 * SECOND, newest = this.s.last ?? 0, last = newest > now + ahead ? 0 : newest;
+    if (!(Math.abs(Number(time) - now) <= ahead && Number(time) > last)) return say({ no: "time", now, last });
     const question = cut(body);
     if (!question) return say({ no: "words" });
     this.sweepDaily(now);
@@ -506,16 +538,6 @@ export class Letterbox extends DurableObject {
       return left;
     });
     return older ? this.tell(asked, older, now) : say({ no: "words" });
-  }
-
-  async signed(time, sign, body) {
-    try {
-      const key = await crypto.subtle.importKey("raw", unbase64(this.env.PC), "Ed25519", false, ["verify"]);
-      const said = ["quilzo pc 1", this.env.APP, time, await sha256(body)].join("\n");
-      return await crypto.subtle.verify("Ed25519", key, unbase64(sign), utf8(said));
-    } catch {
-      return false; // a signature that is none
-    }
   }
 
   // obey does what the computer says, and answers with the parts that were
@@ -581,6 +603,9 @@ export class Letterbox extends DurableObject {
   // said so. Two in the same hour become one, so the list stays short.
   fetched(n, now) {
     if (n <= this.safe()) return;
+    // What comes in from now on has a higher number, also when the clock here
+    // goes back, or nobody would ever ask for it.
+    this.n = Math.max(this.n, n);
     const list = [...(this.s.safe ?? [])];
     if (list.length > 1 && now - list.at(-2)[0] < HOUR) list.pop();
     this.keep("safe", [...list, [now, n]]);
@@ -630,7 +655,7 @@ export class Letterbox extends DurableObject {
     }
     if (!more) last = Math.max(this.n, since);
     const line = {
-      v: 1, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more,
+      v: 2, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more, safe: this.safe(),
       old: older, swept: s.swept ?? 0, late: s.late ?? 0, offer: s.offer?.rev ?? 0, hours: s.hours?.rev ?? 0,
       setup: (asked.want ?? []).includes("setup") ? s.hours?.setup ?? "" : "",
       // One that was changed after this answer's last comes again in its turn.
@@ -662,7 +687,7 @@ export class Letterbox extends DurableObject {
   async wind(now, anew = false) {
     const set = await this.ctx.storage.getAlarm();
     if (!anew && set !== null && set > now - HOUR && set <= now + DAY) return;
-    const due = (this.s.safe?.[0]?.[0] ?? now) + KEPT;
+    const due = Math.min((this.s.safe?.[0]?.[0] ?? now) + KEPT, (this.s.tidied ?? now) + DAY);
     await this.ctx.storage.setAlarm(Math.max(now + HOUR, Math.min(now + DAY, due)));
   }
 
@@ -681,35 +706,47 @@ export class Letterbox extends DurableObject {
         // Letters stay for a while after they were fetched: if the computer
         // breaks that day, they can be fetched once more.
         const safe = this.s.safe ?? [], due = safe.findLastIndex(([when]) => when <= now - KEPT);
-        if (due >= 0) {
-          this.forget(safe[due][1]);
-          this.keep("safe", due === safe.length - 1 ? [[now, safe[due][1]]] : safe.slice(due + 1));
-        }
+        const more = due >= 0 && this.forget(safe[due][1]);
+        if (due >= 0 && !more) this.keep("safe", due === safe.length - 1 ? [[now, safe[due][1]]] : safe.slice(due + 1));
         // And those that nobody came for, but never before the appointment.
         const old = now - UNREAD, seconds = now / SECOND, unread = "FROM slip WHERE n > ? AND n <= ? AND (start IS NULL OR start < ?)";
-        const late = this.rows(`SELECT count(*) c ${unread}`, this.safe(), old, seconds)[0].c;
-        if (late) {
-          this.rows(`DELETE ${unread}`, this.safe(), old, seconds);
-          this.keep("late", (this.s.late ?? 0) + late);
+        const late = this.oldest(unread, this.safe(), old, seconds);
+        if (late.c) {
+          this.rows(`DELETE ${unread}`, this.safe(), late.n, seconds);
+          this.keep("late", (this.s.late ?? 0) + late.c);
         }
-        this.rows("DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)", seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
+        // A booking stays at least as long as its letter, which does not say
+        // on its own what became of the time.
+        this.rows(`DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)
+          AND NOT EXISTS (SELECT 1 FROM slip WHERE slip.id = book.id)`, seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
         this.rows("DELETE FROM gone WHERE n <= ?", old);
-        this.rows("DELETE FROM src WHERE day < ?", isoDay(now - MARKS));
+        // The marks of who sent how much count for one day, and go at the first
+        // tidying after it: within two days of what somebody sent.
+        const today = this.day(now);
+        this.rows("DELETE FROM src WHERE day <> ?", today);
+        if (this.s.daykey && this.s.daykey.day !== today) this.keep("daykey", null);
         this.rows("DELETE FROM seen WHERE day < ?", isoDay(old));
-        this.keep("tidied", now);
+        this.keep("tidied", more || late.c === MOST_TIDIED ? now - DAY + HOUR : now);
       });
     } catch {
       // within has put back what was there.
     }
   }
 
-  // forget deletes the letters up to n, and remembers how far that went, so
-  // that an old copy can say what is in neither place.
+  // oldest is how many letters of some go at once, the oldest first, and the
+  // number of the last of them.
+  oldest(some, ...values) {
+    return this.rows(`SELECT count(*) c, max(n) n FROM (SELECT n ${some} ORDER BY n LIMIT ?)`, ...values, MOST_TIDIED)[0];
+  }
+
+  // forget deletes letters up to n, and remembers how far that went, so that an
+  // old copy can say what is in neither place. It says whether there are more.
   forget(n) {
-    const last = this.rows("SELECT max(n) n FROM slip WHERE n <= ?", n)[0].n;
-    if (!last) return;
-    this.rows("DELETE FROM slip WHERE n <= ?", last);
-    this.keep("swept", last);
+    const gone = this.oldest("FROM slip WHERE n <= ?", n);
+    if (!gone.c) return false;
+    this.rows("DELETE FROM slip WHERE n <= ?", gone.n);
+    this.keep("swept", gone.n);
+    return gone.c === MOST_TIDIED;
   }
 }
 
@@ -730,7 +767,7 @@ function plain(text) {
 function fold(line) {
   let out = "", size = 0;
   for (const letter of line) {
-    const bytes = utf8(letter).length;
+    const bytes = letter < "\x80" ? 1 : utf8(letter).length;
     if (size + bytes > 75) {
       out += "\r\n ";
       size = 1;

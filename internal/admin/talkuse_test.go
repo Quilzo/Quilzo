@@ -191,6 +191,50 @@ func TestAConversationWaitsForItsPerson(t *testing.T) {
 	}
 }
 
+// What waits for the person keeps them from nothing else. Two questions left
+// unanswered answered every other one with "wait for one of them".
+func TestConversationsThatWaitKeepNobodyFromAsking(t *testing.T) {
+	srv, toks := admins(t, "dana")
+	const asks = `{"say":"Saving it.","use":[{"do":"ask_write"}]}`
+	var answers []string
+	for range maxAsking {
+		answers = append(answers, asks)
+	}
+	b := bench(t, srv, answers...)
+	(&lookUps{}).into(b)
+	begins := func() string {
+		t.Helper()
+		w := postForm(t, srv, "/assist", toks["dana"], "asked=Save+tea")
+		return strings.TrimPrefix(w.Header().Get("Location"), "/assist/")
+	}
+	var ids []string
+	for n := range maxAsking {
+		id := begins()
+		ids = append(ids, id)
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			talk, _ := b.Assist.Talks.Get("dana", id)
+			if talk != nil && talk.Last().Waits != nil {
+				break
+			}
+			if time.Now().After(end) || talk != nil && talk.Last().State == buildchat.Failed {
+				t.Fatalf("number %d never asked: %+v", n+1, talk.Last())
+			}
+		}
+	}
+	// Without end it is not: each of them is kept in the memory.
+	last := b.wait(t, "dana", begins()).Last()
+	if !strings.Contains(last.Problem, "wait for you to say yes or no") {
+		t.Errorf("one too many is answered %+v", last)
+	}
+	for _, id := range ids {
+		postForm(t, srv, "/assist/"+id, toks["dana"], "do=stop")
+		b.wait(t, "dana", id)
+	}
+	if len(b.Assist.asking) != 0 || len(b.Assist.people) != 0 {
+		t.Errorf("%v and %v are still counted", b.Assist.asking, b.Assist.people)
+	}
+}
+
 // Stopping it while it waits ends it, and nothing is done.
 func TestStoppingAConversationThatWaits(t *testing.T) {
 	srv, toks := admins(t, "dana")

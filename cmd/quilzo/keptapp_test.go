@@ -186,7 +186,7 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	if err := s.GetBlob(momo.Beside, &k); err != nil {
 		t.Fatal(err)
 	}
-	for path, b := range map[string][]byte{goingBack(root): []byte(momo.ID), menuPath(root): k.Files["menus.json"]} {
+	for path, b := range map[string][]byte{goingBack(root): goingNote(momo.ID, fair), menuPath(root): k.Files["menus.json"]} {
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}

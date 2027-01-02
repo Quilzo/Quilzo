@@ -8,10 +8,10 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
-	"slices"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/backup"
@@ -40,6 +40,11 @@ func openedCopy(root string) error {
 	if err != nil || k.Site == "" {
 		return err
 	}
+	if k.Box != nil {
+		if err := changeBox(root, k.App, nil, func(st *boxState) { st.Behind = true }); err != nil {
+			return err
+		}
+	}
 	return changePages(root, nil, func(k *pagesKept) { k.Copied = true })
 }
 
@@ -61,8 +66,18 @@ func loadBoxKeys(root, app string) (*letterbox.Keys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return letterbox.LoadKeys(file, lock)
+	k, err := letterbox.LoadKeys(file, lock)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w. If that does not help, renew the lock under Put it online. People can write to you again then, "+
+			"and what they sent before may open nowhere", err)
+	}
+	return k, err
 }
+
+// errNoKeys is what is said of a web app with a letterbox whose keys are gone.
+var errNoKeys = errors.New("the key for what people send is not on this computer any more. Open a copy of your web app that has a password: " +
+	"the key is in it. If you have none, renew the lock under Put it online. People can write to you again then, " +
+	"and what they sent before opens nowhere")
 
 func saveBoxKeys(k *letterbox.Keys) error {
 	file, lock, err := boxKeysAt(k.App)
@@ -95,14 +110,13 @@ func takeCopiedKeys(root string) error {
 	case err == nil:
 		// This computer asks with the key it always had, and opens what is
 		// locked with any of them.
-		if !addKeys(here, came) {
+		if !here.Add(came) {
 			return atomicfile.Remove(at)
 		}
 		came = here
 	case !errors.Is(err, fs.ErrNotExist):
-		// The file there opens no more, which the one that came mends. It is
-		// put aside and not lost.
-		if err := atomicfile.Replace(file, file+".before"); err != nil {
+		// The file there opens no more, which the one that came mends.
+		if err := keysAside(file); err != nil {
 			return err
 		}
 	}
@@ -112,16 +126,18 @@ func takeCopiedKeys(root string) error {
 	return atomicfile.Remove(at)
 }
 
-// addKeys gives k the keys for letters that only other has, and says whether
-// there were any.
-func addKeys(k, other *letterbox.Keys) (more bool) {
-	for _, l := range other.Letters {
-		if !slices.ContainsFunc(k.Letters, func(o letterbox.LetterKey) bool { return o.N == l.N }) {
-			k.Letters, more = append(k.Letters, l), true
-		}
+// keysAside keeps a file of keys that opens no more out of the way of the new
+// one. Windows may open it again one day, for whoever gets their old password
+// back. One that cannot even be read just now may be a good one, which another
+// program has open.
+func keysAside(file string) error {
+	switch _, err := atomicfile.Read(file); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return errors.New("the key for what people send could not be read just now. Try again in a minute")
 	}
-	slices.SortFunc(k.Letters, func(a, b letterbox.LetterKey) int { return int(a.N) - int(b.N) })
-	return more
+	return atomicfile.Replace(file, file+".before")
 }
 
 // keysForCopy is the file of a copy that holds them. None where this web app
@@ -150,8 +166,10 @@ func forgetBoxKeys(app string) error {
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, at := range []string{file + ".before", file} {
+		if err := atomicfile.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

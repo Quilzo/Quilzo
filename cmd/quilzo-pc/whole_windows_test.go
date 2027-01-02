@@ -140,17 +140,32 @@ func onTop(hwnd uintptr) bool {
 	return root == hwnd
 }
 
-func middle(hwnd uintptr) (x, y int32) {
-	var r struct{ left, top, right, bottom int32 }
+type edges struct{ left, top, right, bottom int32 }
+
+func edgesOf(hwnd uintptr) (r edges) {
 	_, _, _ = user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	return r
+}
+
+func middle(hwnd uintptr) (x, y int32) {
+	r := edgesOf(hwnd)
 	return (r.left + r.right) / 2, (r.top + r.bottom) / 2
 }
 
 // click presses the mouse on something. To Windows that is somebody at this
 // window, which a message sent to it is not: it asks for that before it lets
 // a program come to the front.
-func click(hwnd uintptr) {
-	x, y := middle(hwnd)
+func click(hwnd uintptr) { clickAt(middle(hwnd)) }
+
+// raise presses the top edge of a window, where its name is: that brings it to
+// the front and does nothing in it. Which window Windows puts there when
+// another closes depends on what else is open.
+func raise(hwnd uintptr) {
+	r := edgesOf(hwnd)
+	clickAt((r.left+r.right)/2, r.top+16)
+}
+
+func clickAt(x, y int32) {
 	_, _, _ = user32.NewProc("SetCursorPos").Call(uintptr(x), uintptr(y))
 	for _, what := range []uintptr{2, 4} { // down, up
 		time.Sleep(50 * time.Millisecond)
@@ -766,6 +781,7 @@ func TestWithTheStudioItself(tt *testing.T) {
 		}
 	}
 	t.until("only the talk is open", 15*time.Second, func() bool { return len(windowsOf(w.pid)) == 1 })
+	raise(w.hwnd)
 	t.reads(w, "Open my web app") // it offered to make one while it was behind
 	t.press(w, "Open my web app")
 	web = t.other(w, 10*time.Second)
@@ -896,6 +912,47 @@ func (t *whole) small(mb int) (root string, fill func(left int64), empty func())
 		}
 }
 
+// brim keeps a full disk full until stop. The web view lets go of a little of
+// it now and then, and what a publish writes is small enough to fit there.
+func (t *whole) brim(root string) (stop func()) {
+	done, ended := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		var mine []string
+		defer func() {
+			for _, f := range mine {
+				_ = os.Remove(f)
+			}
+		}()
+		room := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW")
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+			var free int64
+			_, _, _ = room.Call(uintptr(unsafe.Pointer(wincom.Wide(root))), uintptr(unsafe.Pointer(&free)), 0, 0)
+			if free <= 0 {
+				continue
+			}
+			name := filepath.Join(root, fmt.Sprintf("brim-%d.bin", len(mine)))
+			f, err := os.Create(name)
+			if err != nil {
+				continue
+			}
+			mine = append(mine, name)
+			for size := free; size >= 512 && f.Truncate(size) != nil; size /= 2 {
+			}
+			_ = f.Close()
+		}
+	}()
+	var once sync.Once
+	stop = func() { once.Do(func() { close(done); <-ended }) }
+	t.Cleanup(stop)
+	return stop
+}
+
 // TestAFullDisk is somebody whose disk has no room left: Quilzo opens, says
 // so where it matters, and goes on once there is some.
 func TestAFullDisk(tt *testing.T) {
@@ -951,12 +1008,14 @@ func TestAFullDisk(tt *testing.T) {
 	t.press(web, "Publish it on this computer")
 	t.reads(web, "This puts your changes into the web app on this computer.")
 	fill(0)
+	stop := t.brim(root)
 	t.hand(web, "-Button", "-Name", "Publish")
 	t.until("the studio says it as well", 30*time.Second, func() bool {
 		s := t.hand(web, "-Read")
 		return strings.Contains(s, "The disk of this computer is full, so this could not be finished.")
 	})
 	t.picture("full-2")
+	stop()
 	empty()
 	// Nothing is lost, and the same press does it now.
 	t.hand(web, "-Button", "-Name", "Publish")

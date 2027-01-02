@@ -231,7 +231,9 @@ func LeaveOut(body any, gone, stock map[string]bool, details bool) (any, bool) {
 	})
 	hero, _ := page["hero"].(map[string]any)
 	lead, _ := hero["lead"].(string)
-	if had && bare && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
+	// A page people can write to somebody on is there already.
+	form, _ := page["form"].(string)
+	if had && bare && form == "" && hero != nil && (strings.TrimSpace(lead) == "" || stock[lead]) {
 		hero["lead"] = Soon
 	}
 	return page, true

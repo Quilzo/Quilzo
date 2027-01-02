@@ -169,9 +169,13 @@
     return say(wrote ? "offline" : "line");
   }
 
+  // bring fetches what locks a letter. That begins when somebody begins to
+  // write, so that it is there when they send.
+  const bring = () => quilzoBring("/qz-lock.js", box.lock);
+
   async function lock(about, letter) {
-    const pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
-    return quilzoSeal(pub, box.app, box.key, about, JSON.stringify(letter));
+    const seal = await bring(), pub = Uint8Array.from(atob(box.pub), (c) => c.charCodeAt(0));
+    return seal(pub, box.app, box.key, about, JSON.stringify(letter));
   }
 
   // ---- What a form and a calendar have in common
@@ -220,6 +224,7 @@
     const note = make("div", { role: "status" }), opened = Date.now();
     let busy = false;
     form.setAttribute("novalidate", "");
+    form.addEventListener("focusin", () => bring().catch(() => {}), { once: true });
     form.appendChild(note);
     const button = form.querySelector('[type="submit"], button:not([type])');
     const tell = (...inside) => {
@@ -241,8 +246,10 @@
         if (got && got.ok) done(got);
         else if (got && got.no === "said") tell();
         else tell(notice(await failed(got), "critical"));
-      } catch {
-        tell(notice(say("failed"), "critical"));
+      } catch (e) {
+        // The lock did not come, or another one (bring.js), or this browser
+        // cannot put it on.
+        tell(notice(await failed(e.no ? e : null), "critical"));
       }
       busy = false;
       if (button) button.removeAttribute("aria-disabled");
@@ -393,7 +400,9 @@
       },
       done(got) {
         HTMLFormElement.prototype.reset.call(form);
-        instead(form, booked(got, code));
+        // It may have been booked by an earlier press whose answer got lost, and
+        // called off by the shop since.
+        instead(form, got.state === "cancelled" ? cancelled(got) : booked(got, code));
       },
     });
     // Times that were looked up a while ago are old when somebody comes back.
@@ -448,11 +457,15 @@
         make("a", { class: "btn btn-outlined", download: "booking.ics", href: URL.createObjectURL(entry(got, link)) }, say("calendar"))), news);
   }
 
+  const cancelled = (got) => notice(say("cancelled", { when: when(got) }), "positive");
+
   // mine is the page of one booking. Its number and code stand behind the # of
   // the address, which a browser sends to nobody.
   async function mine(place) {
-    const [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(location.hash) || [];
-    if (!number) return;
+    const { hash } = location, [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(hash) || [];
+    // A link that begins as one and was cut short is no booking's. What else
+    // stands behind a # is a place on the page.
+    if (!number && !/^#\d/.test(hash)) return;
     const tell = (...inside) => {
       const answer = make("div", { tabindex: "-1" }, ...inside);
       place.textContent = "";
@@ -460,10 +473,13 @@
       reveal(place);
       answer.focus();
     };
+    if (!number) return tell(notice(say("wrong"), "critical"));
     const got = await ask("/1/mine", { number, code });
+    // Another link was opened meanwhile, and that one is answered by itself.
+    if (location.hash !== hash) return;
     if (!got || !got.ok) return tell(notice(got && got.no === "booking" ? say("wrong") : await failed(got, false), "critical"));
     got.number = number;
-    const gone = () => tell(notice(say("cancelled", { when: when(got) }), "positive"));
+    const gone = () => tell(cancelled(got));
     if (got.state === "cancelled") return gone();
     if (got.state === "past") return tell(notice(say("past"), "caution"));
 

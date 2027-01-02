@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 
 const read = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
-const box = read("box.js"), page = read("seal.js") + read("page.js");
+const box = read("box.js"), page = read("bring.js") + read("page.js");
 const code = (text) => text.replace(/^\s*\/\/.*$/gm, "");
 
 // body is what stands in the brackets that open at a place.
@@ -52,7 +52,12 @@ test("the page keeps to what a telephone of 2020 knows", () => {
 test("the letterbox holds no secret of the owner, and asks nobody anything", () => {
   assert.doesNotMatch(code(box), /\bfetch\("|decrypt|deriveBits|console\./);
   const imports = [...code(box).matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ["cloudflare:workers", "./times.js"]);
+  assert.deepEqual(imports, ["cloudflare:workers", "./sign.js", "./times.js"]);
+});
+
+test("the letterbox says the version that is put online", () => {
+  const [, version] = read("embed.go").match(/^const Version = (\d+)$/m);
+  assert.ok(code(box).includes(`v: ${version}, now,`), version);
 });
 
 test("two brackets in a row are a blank somebody has to fill in, so a finished page has none", () => {

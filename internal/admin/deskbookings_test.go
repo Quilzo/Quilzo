@@ -84,7 +84,9 @@ func TestBookingsSayWhatACalendarDoesNot(t *testing.T) {
 	gone := booked(5, 5, 10, "Anil", 40*time.Hour)
 	when := time.Now().Add(-time.Minute)
 	gone.When.Cancelled, gone.When.By = &when, "visitor"
-	list := []booking.Booking{late, early, mine, block, gone}
+	day := booked(6, 6, 0, "", time.Hour)
+	day.Who.Source, day.When.Blocked, day.When.Minutes = booking.Here, true, 24*60
+	list := []booking.Booking{late, early, mine, block, gone, day}
 	srv.Bookings.Setup = func() (*booking.Setup, error) { return setup, nil }
 	srv.Bookings.List = func(back, ahead int) ([]booking.Booking, error) {
 		if back < 30 || ahead < 365 {
@@ -104,10 +106,10 @@ func TestBookingsSayWhatACalendarDoesNot(t *testing.T) {
 		"Two people have 18:00 on ", "Call one of them",
 		"1 booking made before is outside your new hours.", "outside your hours",
 		"Kept here. It goes online when there is internet. Until then people can still book it.", "Online too.",
-		"Dentist", "Nobody can book this", "they cancelled", "Tell Ravi yourself: nothing is sent to them.",
+		"Dentist", "Nobody can book this", "12:00 <span>to 12:30</span>", ">All day</p>", "they cancelled", "Tell Ravi yourself: nothing is sent to them.",
 		"Add a booking yourself", "Block a time", "The last 30 days", "Your hours, and what people can book", "!bookings came very fast")
 	whole(t, body)
-	if strings.Count(body, "Online too.") != 1 || strings.Count(body, "Kept here.") != 1 {
+	if strings.Count(body, "Online too.") != 2 || strings.Count(body, "Kept here.") != 1 {
 		t.Error("what was made online is said to be there too, or what was made here is said twice")
 	}
 	// Nothing is claimed of what nobody can know.
@@ -115,6 +117,31 @@ func TestBookingsSayWhatACalendarDoesNot(t *testing.T) {
 	b.page(t, "/bookings", "!Online too.", "!Kept here.")
 	srv.Answers = nil
 	b.page(t, "/bookings", "!Online too.", "!Kept here.", "Ravi")
+}
+
+// What was booked or given up online while this computer was off is new when it
+// gets here, also where somebody looked at the calendar in between. Told by
+// when it was done, it was never said, and nobody was asked whether they saw
+// the one whose time had gone by.
+func TestABookingIsNewWhenItGetsHere(t *testing.T) {
+	srv, b, _ := customers(t)
+	var list []booking.Booking
+	srv.Bookings.Setup = func() (*booking.Setup, error) { return shop(), nil }
+	srv.Bookings.List = func(int, int) ([]booking.Booking, error) { return list, nil }
+	b.page(t, "/bookings", "!Maya")
+	srv.sat["bookings"] = Sitting{From: time.Now().Add(-time.Hour).Unix(), Last: time.Now().Add(-time.Hour).Unix()}
+
+	missed, coming, off := booked(1, -1, 10, "Maya", 40*time.Hour), booked(2, 3, 11, "Ravi", 3*time.Hour), booked(3, 4, 10, "Anil", 50*time.Hour)
+	gave := time.Now().Add(-2 * time.Hour)
+	off.When.Cancelled, off.When.By = &gave, "visitor"
+	list = []booking.Booking{missed, coming, off}
+	b.page(t, "/analytics", nothingNew(t, srv))
+	now := time.Now()
+	for i := range list {
+		list[i].When.Came = &now
+	}
+	b.page(t, "/analytics", "2 new bookings, 1 booking cancelled.")
+	b.page(t, "/bookings", "This was yesterday at 10:00. Did you see them?", "Call Maya")
 }
 
 // Bookings that came faster than people book are offered to be cleared, each

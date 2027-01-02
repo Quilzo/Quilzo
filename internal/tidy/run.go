@@ -28,7 +28,7 @@ func (f *Folder) alone() (func(), error) {
 	if err := os.MkdirAll(f.log, 0o700); err != nil {
 		return nil, err
 	}
-	l, err := os.OpenFile(filepath.Join(f.log, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	l, err := atomicfile.OpenFile(filepath.Join(f.log, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +253,7 @@ func (f *Folder) settled() (runs, cut []*Run, err error) {
 // reopen opens a run's log to add to it. The new lines start on a line of
 // their own, whatever the last one was cut off at.
 func (f *Folder) reopen(id string) (*os.File, error) {
-	w, err := os.OpenFile(f.path(id), os.O_WRONLY|os.O_APPEND, 0o600)
+	w, err := atomicfile.OpenFile(f.path(id), os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}

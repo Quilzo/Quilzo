@@ -266,8 +266,11 @@ pages.
 letters to people who wrote or booked, deposits, accounts for visitors, a chatbot that answers
 in words of its own, pages that differ from visitor to visitor, and scripts of other companies.
 
-What is online is a copy that is finished: it does not change by itself, and nothing on your
-computer can be reached through it.
+**Pages that go by the date,** such as a list of what is coming, are made again once a day, when
+Quilzo looks for messages, and go online by themselves. Nothing that you have not published goes
+with them. While this computer is off, people see what was made last.
+
+What is online is a finished copy. Nothing on your computer can be reached through it.
 
 ## Put an earlier one back
 
@@ -279,8 +282,8 @@ yet, the links people have to see or cancel theirs do not open there, and the li
 before you press.
 
 What is on your computer does not change by that. Mend it there, publish it, and press **Send
-the changes**. After going back, nothing goes online by itself any more until you say so:
-press **Send it by itself** for that.
+the changes**. After going back, what you publish waits here until you send it. To have it go by
+itself again, press **Send it by itself**.
 
 ## Take it down
 
@@ -289,8 +292,8 @@ Quilzo fetches what is waiting. Then everything there is deleted, and the addres
 nothing. What you made, and what people sent, stays on your computer, and you can put it
 online again.
 
-If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, or to
-delete it unread.
+If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, to
+delete it unread, or to keep it all online.
 
 Cloudflare itself can bring back what was deleted from its databases for up to 30 days. What
 people wrote is still locked then.
@@ -376,6 +379,10 @@ Deposits for bookings do not work online yet.
 whoever books. It is locked in their own browser before it is sent. The key is on this computer,
 and in the encrypted copies you make of it. Cloudflare keeps what it cannot read.
 
+There are two locks on it. One is of the kind that has been trusted for many years. The other
+was made to hold against a quantum computer, a new kind of computer that may one day open many
+of today's locks. Somebody who keeps a locked message until then would have to break both.
+
 **Not locked:** when somebody booked and for what, which form was used and when, and the counts
 of visits. The letterbox needs the times to know what is free. Cloudflare also sees the internet
 address of whoever opens a page, as any company does that shows pages to the world.
@@ -424,9 +431,10 @@ cannot put anything online. You do.
 
 You do not need this. It is for people who type commands, or who use Claude on this computer.
 
-Open **Settings** and press **Let commands and Claude work here**. They can then read what is
-here and change your web app. Nobody else sees that before you publish it. Press **Let them work
-here no more** to end it.
+Open **Settings** and press **Let commands and Claude work here**. They can then look at
+your pages and change your web app. They cannot read what people wrote to you, and they do not
+write in your calendar. Nobody else sees a change before you publish it. Press **Let them work here
+no more** to end it.
 
 What goes online, comes down or is cancelled they can only ask for. You then see it in the window,
 for example **Claude asks to put this online**, with **Look at it**, **Yes** and **No**. The first
