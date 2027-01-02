@@ -81,9 +81,10 @@ func (c *Client) call(ctx context.Context, a Ask) (*Got, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := c.ask(ctx, a, body, 0)
+	g, err := c.ask(ctx, a, body)
 	if off := (*offClock)(nil); errors.As(err, &off) {
-		g, err = c.ask(ctx, a, body, c.setBy(off))
+		c.setBy(off)
+		g, err = c.ask(ctx, a, body)
 		if errors.As(err, &off) {
 			return nil, errors.New("the letterbox did not take the time of this computer. Try again in a minute")
 		}
@@ -111,43 +112,38 @@ func (c *Client) clock() time.Time {
 }
 
 // offClock is the letterbox refusing the time a question was signed with. now
-// is its own clock, and at what it was asked with.
-type offClock struct{ now, at int64 }
+// is its own clock, and last the time of the newest question that changed
+// something there, for it takes none twice.
+type offClock struct{ now, last int64 }
 
 func (*offClock) Error() string { return "the letterbox's clock says another time" }
 
-// setBy takes its clock over from a refusal, and answers with how much later
-// than that the next question is to be signed.
-//
-// A time that was nearly right is refused as well when something was signed
-// with a later one already: by this computer before its clock was put right.
-// That was less than a minute later, so nearly a minute later will do.
-func (c *Client) setBy(off *offClock) time.Duration {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.ahead = time.UnixMilli(off.now).Sub(c.clock())
-	const near = time.Minute
-	if (time.Duration(off.at-off.now) * time.Millisecond).Abs() <= near {
-		return near - time.Second
-	}
-	return 0
-}
-
-// signed is the time of the newest question to each letterbox, by its web app,
-// for it takes none twice. Every look has a Client of its own, and the clock of
-// some computers stands still for a hundredth of a second, so this is kept for
-// as long as the program runs.
+// signed is the newest time that a question to the letterbox of each web app
+// was signed with. Every look has a Client of its own, and the clock of some
+// computers stands still for a hundredth of a second, so it is kept for as long
+// as the program runs.
 var signed = struct {
 	sync.Mutex
 	at map[string]int64
 }{at: map[string]int64{}}
 
-// signedAt is the time for a question, later than that of any before, whether
-// or not that one was answered: it may have got there all the same. One more
-// than a minute later was signed by a clock that was wrong, and not taken.
-func (c *Client) signedAt(later time.Duration) int64 {
+// setBy takes over from a refusal what the clock there says, and the time that
+// the next question has to be later than: this computer may have asked before
+// its clock was put right, and so may another program on it.
+func (c *Client) setBy(off *offClock) {
 	c.mu.Lock()
-	at := c.clock().Add(c.ahead + later).UnixMilli()
+	c.ahead = time.UnixMilli(off.now).Sub(c.clock())
+	c.mu.Unlock()
+	signed.Lock()
+	signed.at[c.Keys.App] = off.last
+	signed.Unlock()
+}
+
+// signedAt is the time for a question, later than any before. A time that is
+// more than a minute ahead was not taken there, so it does not count.
+func (c *Client) signedAt() int64 {
+	c.mu.Lock()
+	at := c.clock().Add(c.ahead).UnixMilli()
 	c.mu.Unlock()
 	signed.Lock()
 	defer signed.Unlock()
@@ -158,11 +154,11 @@ func (c *Client) signedAt(later time.Duration) int64 {
 	return at
 }
 
-func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duration) (*Got, error) {
+func (c *Client) ask(ctx context.Context, a Ask, body []byte) (*Got, error) {
 	if len(c.Keys.Sign) != ed25519.PrivateKeySize {
 		return nil, errors.New("there is no key here to ask the letterbox with")
 	}
-	at := c.signedAt(later)
+	at := c.signedAt()
 	sum := sha256.Sum256(body)
 	words := "quilzo pc 1\n" + c.Keys.App + "\n" + strconv.FormatInt(at, 10) + "\n" + hex.EncodeToString(sum[:])
 	ctx, stop := context.WithTimeout(ctx, askFor)
@@ -178,7 +174,7 @@ func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duratio
 	if resp.StatusCode != http.StatusOK {
 		no := readRefusal(resp)
 		if no.Status == http.StatusUnauthorized && no.No == "time" && isTime(no.Now) {
-			return nil, &offClock{now: no.Now, at: at}
+			return nil, &offClock{now: no.Now, last: no.Last}
 		}
 		return nil, no.why()
 	}
@@ -240,6 +236,7 @@ type refusal struct {
 	Code   int    `json:"-"`
 	No     string `json:"no"`
 	Now    int64  `json:"now"`
+	Last   int64  `json:"last"`
 }
 
 // reCode finds that number: "error code: 1027", or on a page for people
@@ -332,9 +329,9 @@ const (
 // Test sends a letter the way a visitor of origin does, fetches it and has it
 // deleted.
 //
-// It asks for what came after the newest letter this Client was told is here,
-// for asking further would tell the letterbox that the rest is here too. So
-// it is called after a fetch.
+// It never asks further than what the letterbox knows to be here, for that
+// would tell it that the rest is here too. What was fetched stays there for two
+// weeks and comes first, so where that is much it asks on from behind it.
 func (c *Client) Test(ctx context.Context, origin string) error {
 	stamp, err := c.hello(ctx, origin)
 	if err != nil {
@@ -365,6 +362,12 @@ func (c *Client) Test(ctx context.Context, origin string) error {
 	got, err := c.Call(ctx, Ask{Since: since})
 	if err != nil && !errors.As(err, new(ErrClock)) {
 		return err
+	}
+	if got.More && got.Safe > since {
+		since = got.Safe
+		if got, err = c.Call(ctx, Ask{Since: since}); err != nil && !errors.As(err, new(ErrClock)) {
+			return err
+		}
 	}
 	came := errors.New("a message was sent as a visitor does, and did not come back. Try again")
 	for _, l := range got.Letters {
@@ -417,6 +420,8 @@ func (c *Client) visit(ctx context.Context, origin, path string, line any, seale
 		switch no.No {
 		case "", "full", "later":
 			return nil, no.why()
+		case "many":
+			return nil, &plainly{"this was tried very often today. Try it again tomorrow", no}
 		}
 		return nil, &plainly{"the letterbox takes no messages from your pages yet. Put your web app online once more", no}
 	}

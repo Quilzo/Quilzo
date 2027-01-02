@@ -45,6 +45,8 @@ type asker struct {
 	// stamps, numbers and lasts are what it was given, by turns.
 	stamps, numbers []string
 	lasts           []int64
+	// up is how far somebody is who fetches everything in its turn.
+	up int64
 	// answer is the last one, as it came.
 	answer []byte
 }
