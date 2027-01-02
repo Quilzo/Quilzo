@@ -58,7 +58,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 		}
 		return body
 	}
-	page("First, connect Cloudflare", "https://dash.example/make", "!Another way", "!Put this one back")
+	page("First, connect Cloudflare", "https://dash.example/make", "!Another way", "!Show this one")
 	now.CanSignIn = true
 	page(`value="connect"`, "Another way")
 	now.Waiting = "https://dash.example/say-yes"

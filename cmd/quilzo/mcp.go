@@ -300,6 +300,7 @@ func draftRefusal(err error) *mcp.Refusal {
 
 func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.Server {
 	srv := mcp.NewServer("quilzo", version)
+	tellsOnePerson(root, srv)
 	// quilzo_write takes an idempotency key, kept as the caller's.
 	srv.Once, srv.Scope = keysAt(root), caller.mcpScope()
 
@@ -709,8 +710,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			Principal: who, Kind: audit.KindAI, Model: model,
 			Verified: caller.Verified, Detail: noteActor(map[string]string{"on_behalf_of": caller.Name}, caller),
 		})
-		said := fmt.Sprintf("wrote %s to the draft as %s; it is marked AI-generated "+
-			"and is not public until someone publishes", name, short(cid))
+		said := writtenSaid(root, name, cid)
 		// A script, drafted: what runs is what a person approves, and what
 		// the lint saw is for the model to fix before they read it.
 		if sc, err := site.ScriptOf(body); err == nil {
@@ -760,7 +760,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		return strings.TrimSpace(b.String()), nil
 	})
 
-	srv.Register(publishTool(root, srv), func(context.Context, map[string]any) (any, error) {
+	srv.Register(publishTool(root), func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

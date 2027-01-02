@@ -120,13 +120,13 @@ func (s *Server) handleLinksDo(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/links?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
 			return
 		}
-		said = s.says("Changed. What is printed stays good.", "Changed. What is printed stays good, and opens the new page once you have sent your web app again.")
+		said = s.says("Changed. What is printed stays good.", "Changed. What is printed stays good, and opens the new page after you press "+s.putWord()+".")
 	case "remove":
 		if err := s.Links.Remove(name, p.actor()); err != nil {
 			http.Redirect(w, r, "/links?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
 			return
 		}
-		said = s.says("Removed. Whatever it is printed on leads nowhere now.", "Removed. Whatever it is printed on leads nowhere once you have sent your web app again.")
+		said = s.says("Removed. Whatever it is printed on leads nowhere now.", "Removed. Whatever it is printed on leads nowhere after you press "+s.putWord()+".")
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return

@@ -55,6 +55,8 @@ type ShopHooks struct {
 	Open func(by Actor) (ShopKept, error)
 	// Say keeps who makes what is sold.
 	Say func(goods string, by Actor) error
+	// Close has it sell nothing, for another web app in the place of this one.
+	Close func(by Actor) error
 }
 
 // goodsShow is the page that shows everything there is, and goodsEach the one
@@ -103,6 +105,40 @@ func (s *Server) shopNow() (ShopKept, []goods.Product, error) {
 	}
 	recs, err := everyRecord(s.Store, tree, kept.Collection)
 	return kept, goods.In(recs), err
+}
+
+// shopCleared has the next web app begin with nothing of what this one sold:
+// a new shop opened with the cakes of the last in it, and put them online.
+func (s *Server) shopCleared(p principal) error {
+	if s.Shop == nil || s.Shop.Close == nil {
+		return nil
+	}
+	kept, all, err := s.shopNow()
+	if err != nil {
+		return err
+	}
+	if len(all) > 0 {
+		gone := make([]string, 0, len(all))
+		for _, g := range all {
+			gone = append(gone, g.ID)
+		}
+		if err := s.goodsWrite(p, kept.Collection, nil, gone, "take out what the web app before this one sold"); err != nil {
+			return err
+		}
+	}
+	return s.Shop.Close(p.actor())
+}
+
+// soldFrom is where the things for sale are kept, "" for nothing of the kind.
+func (s *Server) soldFrom() string {
+	if s.Shop == nil || s.Shop.Look == nil {
+		return ""
+	}
+	kept, err := s.Shop.Look()
+	if err != nil {
+		return ""
+	}
+	return kept.Collection
 }
 
 // goodsExamples is what a page shows of a shop with nothing in it to whoever
@@ -423,6 +459,8 @@ func (s *Server) goodsNext(now cardNow, asked *goodsAsked, country string) (*goo
 		out.called = "put in " + inQuotes(all[at(fresh[0])].Name)
 	case len(fresh) > 1:
 		out.called = fmt.Sprintf("put in %d things", len(fresh))
+	case len(out.gone) > 1 && len(out.put) == 0:
+		out.called = fmt.Sprintf("take out %d things", len(out.gone))
 	case len(out.put)+len(out.gone) > 1:
 		out.called = "change what you sell"
 	}

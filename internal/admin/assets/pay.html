@@ -21,7 +21,7 @@
     <p><button type="submit" class="btn-tonal">Sell what is in {{.Label}}</button> {{$n := or .Live .Drafts}}<span class="hint">{{$n}} {{if eq $n 1}}thing{{else}}things{{end}} with a price.</span></p></form>
   {{else}}<p>{{.Label}} has {{.Drafts}} {{if eq .Drafts 1}}thing{{else}}things{{end}} with a price, and is not published yet. <a href="/review">Publish it</a>, then come back here.</p>{{end}}{{end}}
   <p class="hint">What is on the list is public, with its prices, for shoppers and for search engines.</p>
-{{else}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. <a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}
+{{else}}{{if not alone}}{{if and .Catalogue (not .Shelf) (not .Offers)}}<p>Nothing here has a price yet. <a href="/make#make-data">Make a page of things to buy from a spreadsheet</a>, or give a service a deposit under <a href="/bookings">Bookings</a>.</p>{{end}}{{end}}{{end}}{{end}}
 {{/* payturnon is the last step before money is taken. */}}
 {{define "payturnon"}}<form method="post" action="/pay/act" class="param-form">
   <input type="hidden" name="do" value="enable">

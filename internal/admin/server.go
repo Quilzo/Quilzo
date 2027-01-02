@@ -1470,7 +1470,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
 		}
 		if name == "history.html" {
-			data["Online"] = s.sentByItself()
+			if data["Online"] = s.sentByItself(); data["Online"] != NotOnline {
+				data["Title"] = "What people saw before"
+			}
 		}
 		name = own
 	}

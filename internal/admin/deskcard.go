@@ -44,6 +44,9 @@ import (
 // part of a page that shows them leads here.
 const cardAt = "/found"
 
+// cardGoods is the place on it for what is sold.
+const cardGoods = "#h-goods"
+
 // The words of the pages that ask for what stands on the card, by what it is
 // there. A web app that was written by an assistant, or brought in, has them
 // on its pages.

@@ -2131,15 +2131,6 @@ func (s *Server) partFrom(path string) (from, screen string) {
 	return "", ""
 }
 
-// goodsAt is where one person says what they sell and what it costs, and
-// goodsIn the list it is kept in. Until their card is one of their screens it
-// is done in that list.
-const (
-	goodsAt   = "/found"
-	goodsPart = "#h-sells"
-	goodsIn   = "products"
-)
-
 // shownFrom is the screen on which what a part shows is changed. A list shows
 // what is kept under Lists, and a price on a page is one of those: it is changed
 // where it is kept, and is the new one everywhere.
@@ -2166,8 +2157,8 @@ func (s *Server) listedFrom(name string) (from, screen string) {
 	if from, screen = s.partFrom("/records"); from != "" && in != "" {
 		from += "?c=" + url.QueryEscape(in)
 	}
-	if card, _ := s.partFrom(goodsAt); in == goodsIn && card != "" {
-		return card + goodsPart, "What you sell"
+	if card, _ := s.partFrom(cardAt); card != "" && in != "" && in == s.soldFrom() {
+		return card + cardGoods, "What you sell"
 	}
 	return from, screen
 }

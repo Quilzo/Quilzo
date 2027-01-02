@@ -81,9 +81,33 @@ func rollbackWhole(root string, s *store.Store, steps int, caller *Caller) (site
 	return pub, err
 }
 
-// publishTool is the tool that publishes, and what is said of it and of the
-// tools it is among.
-func publishTool(root string, srv *mcp.Server) mcp.Operation {
+// tellsOnePerson has the tools speak of a web app as the person does whose it
+// is: an assistant says to them what it reads here.
+func tellsOnePerson(root string, srv *mcp.Server) {
+	if !isOnePersons(root) {
+		return
+	}
+	srv.Writing = "Change the web app this person works on. They see it at once, and nobody else does."
+	srv.Publishing = "Keep the web app as it is now, ready for the person to put it online with a press in the Quilzo window, or " +
+		"change what customers are told, such as an answer to a review or the letters they get."
+	srv.Telling = "This is the web app of one person, on their own computer. What an operation calls the draft is the web app as they " +
+		"work on it, and they see what quilzo_write changes at once. Other people see it after the person presses " + putWord(root) +
+		" in the Quilzo window, which no tool can do; quilzo_publish only keeps it as it is now. Tell them in these words what you " +
+		"did, and not that anything is a draft, live or published."
+}
+
+// writtenSaid is what a model is told of a page it wrote.
+func writtenSaid(root, name, commit string) string {
+	if isOnePersons(root) {
+		return "wrote " + name + ". The person sees it in Quilzo now, and other people after a press on " + putWord(root) +
+			" there. It is marked AI-generated"
+	}
+	return fmt.Sprintf("wrote %s to the draft as %s; it is marked AI-generated "+
+		"and is not public until someone publishes", name, short(commit))
+}
+
+// publishTool is the tool that publishes, and what is said of it.
+func publishTool(root string) mcp.Operation {
 	op := mcp.Operation{
 		Name: "publish", Summary: "make the draft live",
 		Detail: "Runs the accessibility and provenance gates first and refuses if " +
@@ -95,8 +119,6 @@ func publishTool(root string, srv *mcp.Server) mcp.Operation {
 		op.Summary = "keep this person's web app as it is now, on their computer, ready to go online"
 		op.Detail = "It puts nothing online. The person does that with " + putWord(root) + " in the Quilzo window, and online_ask " +
 			"asks them to. Say so, and do not say that it is online. The checks come first, and it refuses if one of them fails."
-		srv.Publishing = "Keep the web app as it is now, ready for the person to put it online with a press in the Quilzo window, or " +
-			"change what customers are told, such as an answer to a review or the letters they get."
 	}
 	return op
 }

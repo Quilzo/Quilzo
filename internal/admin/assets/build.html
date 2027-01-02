@@ -13,7 +13,7 @@
   </fieldset>{{end}}
   {{if .Made}}<p class="check"><input id="b-replace" type="checkbox" name="replace" value="1" required>
     <label for="b-replace">Put it in the place of what is here now{{template "req"}}</label></p>
-  <p class="hint">What is here now stays under Go back, whole.</p>{{end}}
+  <p class="hint">What is here now is kept whole, and you can go back to it.</p>{{end}}
   <p class="actions"><button type="submit">Make it</button> <a class="btn btn-text" href="/build{{if .Say}}?choose=1&say={{.Say}}{{end}}">Choose something else</a></p>
   </div>
   <div class="build-pick">{{template "little" dict "At" (print "/build/sample/" .Kind.Name) "W" 1000 "H" 760}}
@@ -58,7 +58,7 @@
 {{else}}
 <h1>What would you like to make?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{with .Next}}<p class="build-said">You have <a href="/build">{{.Name}}</a> already. A new one takes its place, and {{.Name}} stays under Go back.</p>{{end}}
+{{with .Next}}<p class="build-said">You have <a href="/build">{{.Name}}</a> already. A new one takes its place. {{.Name}} is kept whole, and you can go back to it.</p>{{end}}
 {{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{template "buildkinds" .}}
 {{end}}

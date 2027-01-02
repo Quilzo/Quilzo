@@ -819,7 +819,7 @@ func (o *pagesOnline) send(name string, l *looked, by admin.Actor) error {
 		}
 		switch {
 		case slow && ctx.Err() != nil:
-			o.also("To undo it, go back to an earlier one or take it down.")
+			o.also("To undo it, show people an earlier one or take it down.")
 		case slow:
 			o.also("The address can take a few minutes to open the first time.")
 		case shut:

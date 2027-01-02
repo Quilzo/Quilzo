@@ -334,7 +334,7 @@ func TestEveryLinkOnOnePersonsScreensIsOpen(t *testing.T) {
 	for _, name := range []string{"pages.html", "media.html", "records.html", "design.html", "assist.html", "talk.html", "talk_turns.html", "change.html", "find.html", "message.html", "pagesonline.html",
 		"confirmremove.html", "build.html", "deskpublish.html", "deskpublished.html", "deskhistory.html", "deskmenus.html",
 		"deskmodels.html", "desksettings.html", "deskbackup.html", "deskcopy.html",
-		"deskforms.html", "deskbookings.html", "visitors.html", "desklinks.html", "pay.html"} {
+		"deskforms.html", "deskbookings.html", "visitors.html", "desklinks.html", "pay.html", "deskcard.html"} {
 		text, ok := deskText(t, srv, name)
 		if !ok {
 			t.Errorf("there is no %s", name)

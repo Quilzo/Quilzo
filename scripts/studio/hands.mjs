@@ -381,12 +381,13 @@ await walk("an answer given twice", async () => {
 });
 
 await walk("a part left empty", async () => {
-  // It asks for its words when it is published, and what nobody wrote is not there.
+  // What nobody wrote is not before visitors, and stays there for whoever does.
   await me.open("index"); await me.press("Add a part"); await sleep(500); await me.js("[...document.querySelectorAll('dialog[open] [data-kind=steps]')][0].click()"); await me.calm(); await me.shot("part-empty"); await me.whole();
-  const n = me.loads(); await me.press("Publish"); await me.settled(n); await me.until("location.pathname==='/review'"); await me.shot("publish-asks");
-  const asked = await me.js("[...document.querySelectorAll('.desk-publish label')].map(l=>l.textContent).join('|')"); must(/The first step\|The first step in a sentence/.test(asked), "publishing does not ask for what was added: " + asked);
-  const m = me.loads(); await me.js("document.querySelector('.desk-publish [name=reason]')?.click()"); await me.js("document.querySelector('.desk-publish').requestSubmit()"); await me.settled(m); await me.shot("published-empty"); must(/is published/.test(await me.js("document.querySelector('main').innerText")), "it is not published: " + (await me.js("document.querySelector('main').innerText")).slice(0, 300));
+  const n = me.loads(); await me.press("Put it online"); await me.settled(n); await me.until("location.pathname==='/review'"); await me.shot("online-open");
+  const open = await me.js("document.querySelector('.desk-publish').innerText"); must(/questions? on your pages (is|are) still open/.test(open), "nothing says that something is still open: " + open.slice(0, 300));
+  const m = me.loads(); await me.js("document.querySelector('.desk-publish [name=reason]')?.click()"); await me.js("document.querySelector('.desk-publish').requestSubmit()"); await me.settled(m); await me.shot("online-empty"); must(/Cloudflare is open in your browser/.test(await me.js("document.querySelector('main').innerText")), "it does not go on: " + (await me.js("document.querySelector('main').innerText")).slice(0, 300));
   await me.go(ready.site); await me.shot("published-page"); const left = await me.js("(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style').forEach(e=>e.remove());return /.{0,60}\\[\\[.{0,60}/.exec(d.outerHTML)?.[0]||''})()"); must(!left, "visitors read square brackets: " + left);
+  await me.open("index"); must(/the first step/i.test(await me.inPage("d.body.innerText")), "what nobody wrote yet is not asked for any more");
 });
 
 await walk("the keyboard alone", async () => {

@@ -290,8 +290,10 @@ type Server struct {
 	Scope string
 
 	// Publishing is what quilzo_publish says it does, where publishing is
-	// something else than what people outside see at once. "" is that.
-	Publishing string
+	// something else than what people outside see at once, Writing the same
+	// for quilzo_write, and Telling how whoever this is calls the two. "" is
+	// what a team calls them.
+	Publishing, Writing, Telling string
 
 	operations map[string]Operation
 	handlers   map[string]Handler
@@ -366,14 +368,14 @@ func (s *Server) tools() []Tool {
 		},
 		{
 			Name: "quilzo_write",
-			Description: "Change a draft. Never publishes. Content written here is " +
+			Description: cmp.Or(s.Writing, "Change a draft. Never publishes.") + " Content written here is " +
 				"recorded as AI-generated.",
 			InputSchema: s.writeSchema("a write operation name from quilzo_find"),
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
 		},
 		{
 			Name: "quilzo_check",
-			Description: "Run the checks that gate publishing: accessibility and " +
+			Description: "Run the checks that come before other people see it: accessibility and " +
 				"content provenance.",
 			InputSchema: opSchema("a check operation name from quilzo_find"),
 			Annotations: map[string]any{"readOnlyHint": true, "openWorldHint": false},
@@ -560,11 +562,9 @@ func (s *Server) HandleContext(ctx context.Context, req Request) *Response {
 	return resp
 }
 
-const instructions = "Call quilzo_find first to discover operations, and list_rules " +
-	"before you change anything: it says what never happens here. " +
-	"quilzo_write goes to a draft and never publishes; what readers or " +
-	"customers see at once is quilzo_publish, which a person may be asked about first. Content you write is " +
-	"recorded as AI-generated, which the EU AI Act requires."
+// teamsTelling is what the two are to a team.
+const teamsTelling = "quilzo_write goes to a draft and never publishes; what readers or " +
+	"customers see at once is quilzo_publish, which a person may be asked about first."
 
 // initialize answers a legacy client's handshake.
 func (s *Server) initialize(version string) map[string]any {
@@ -580,7 +580,9 @@ func (s *Server) instructions() string {
 	if s.Direct != nil {
 		return s.Direct.Instructions
 	}
-	return instructions
+	return "Call quilzo_find first to discover operations, and list_rules " +
+		"before you change anything: it says what never happens here. " + cmp.Or(s.Telling, teamsTelling) +
+		" Content you write is recorded as AI-generated, which the EU AI Act requires."
 }
 
 // discover is server/discover: the revisions, what is offered, and who.

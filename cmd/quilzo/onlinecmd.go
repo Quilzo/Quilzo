@@ -220,11 +220,11 @@ func onlineStatusCmd(root string, args []string) error {
 		w.Human("  sent        %s, %d page(s)\n", sayTime(*st.Sent), st.Pages)
 	}
 	if st.Online {
-		how := "waits for your press"
+		how := "shows you the change first"
 		if st.Auto {
-			how = "goes by itself"
+			how = "sends the change at once"
 		}
-		w.Human("  publishing  %s\n", how)
+		w.Human("  the button  %s\n", how)
 	}
 	if a := st.Answers; a != nil {
 		switch {
@@ -438,7 +438,7 @@ func onlineTestCmd(root string, args []string) error {
 
 // wishes are what can be asked for, and what the person is asked.
 var wishes = map[string]string{
-	"put": "put this online", "back": "go back to an earlier one", "down": "take it down",
+	"put": "put this online", "back": "show people an earlier one", "down": "take it down",
 	"auto-on": "send your changes at once when you press", "auto-off": "show you each change before it is sent",
 	"pause": "take no bookings for now", "resume": "take bookings again", "backup": "make a copy of everything",
 }

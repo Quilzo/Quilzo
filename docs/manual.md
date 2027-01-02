@@ -16,7 +16,7 @@ Words in **bold** are words you will see on the screen.
 - [Earlier versions](#earlier-versions)
 - [Connect Cloudflare](#connect-cloudflare)
 - [Put it online](#put-it-online)
-- [Put an earlier one back](#put-an-earlier-one-back)
+- [Show people an earlier one](#show-people-an-earlier-one)
 - [Take it down](#take-it-down)
 - [Messages](#messages)
 - [Bookings](#bookings)
@@ -263,7 +263,7 @@ belongs to all of them and stays as it is.
 
 Is your web app online? Then the page tells you, before you press, whether other people see the
 one you go back to at once. To change only what they see, read
-[Put an earlier one back](#put-an-earlier-one-back).
+[Show people an earlier one](#show-people-an-earlier-one).
 
 ## Connect Cloudflare
 
@@ -344,10 +344,10 @@ goes with them. While this computer is off, people see what was made last.
 
 What is online is a finished copy. Nothing on your computer can be reached through it.
 
-## Put an earlier one back
+## Show people an earlier one
 
-If the new version online is not right, open **Put it online** and press **Go back to an earlier
-one**. Choose it by its date and put it back. Nothing has to be sent again.
+If the new version online is not right, open **Put it online** and press **Show people
+an earlier one**. Choose it by its date, and press **Show this one**. Nothing has to be sent again.
 
 Only the pages change. Messages and bookings stay. If the earlier one has no page for bookings
 yet, the links people have to see or cancel theirs do not open there, and the list says so

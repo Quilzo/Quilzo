@@ -136,6 +136,7 @@ func TestWhatAListShowsLeadsToWhereItIsKept(t *testing.T) {
 	srv, b := bakery(t)
 	set := &listing.Set{Listings: []listing.Listing{{Name: "for_sale", Label: "What we sell", Collection: "products"}, {Name: "helpers", Collection: "helpers"}}}
 	srv.Listings = &Listings{Load: func() (*listing.Set, error) { return set, nil }}
+	srv.Shop = &ShopHooks{Look: func() (ShopKept, error) { return ShopKept{Listing: "for_sale", Collection: "products"}, nil }}
 	pages := draftPages(t, srv)
 	pages["shop"] = map[string]any{"title": "Shop", "sections": []any{
 		map[string]any{"listing": map[string]any{"title": "For sale", "name": "for_sale"}},
@@ -145,10 +146,7 @@ func TestWhatAListShowsLeadsToWhereItIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := changeStateNow(t, srv, "shop").Parts
-	from, screen := "/records?c=products", "Lists"
-	if card, _ := srv.partFrom(goodsAt); card != "" {
-		from, screen = card+goodsPart, "What you sell"
-	}
+	from, screen := cardAt+cardGoods, "What you sell"
 	if parts[0].From != from || parts[0].Screen != screen {
 		t.Errorf("what is sold leads to %q, called %q, and not to %q, called %q", parts[0].From, parts[0].Screen, from, screen)
 	}
@@ -185,6 +183,7 @@ func TestThePageOfEachThingLeadsToWhereTheyAreKept(t *testing.T) {
 	srv, b := bakery(t)
 	set := &listing.Set{Listings: []listing.Listing{{Name: "for_sale", Collection: "products", Fields: []string{"slug", "name"}}}}
 	srv.Listings = &Listings{Load: func() (*listing.Set, error) { return set, nil }}
+	srv.Shop = &ShopHooks{Look: func() (ShopKept, error) { return ShopKept{Listing: "for_sale", Collection: "products"}, nil }}
 	pages := draftPages(t, srv)
 	pages["product"] = map[string]any{"detail": "for_sale", "detail_key": "slug"}
 	pages["everything"] = map[string]any{"title": "Everything", "listings": "for_sale"}

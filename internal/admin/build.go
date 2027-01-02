@@ -268,16 +268,27 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			give, kerr = s.AsItWas.Room()
 		}
 		if kerr != nil {
-			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
+			return errors.New(plainOr(kerr, "What you have could not be kept first, so nothing was changed. Do it once more."))
 		}
 		defer func() {
 			give()
+			if err == nil {
+				// What was done on the card of the last one is no step of this.
+				s.Desk.mu.Lock()
+				s.Desk.cardSteps = nil
+				s.Desk.mu.Unlock()
+			}
 			if err != nil && was.ID != "" {
 				if uerr := s.AsItWas.Undo(was.ID, p.actor()); uerr != nil {
 					s.audit("version.undo", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": uerr.Error()})
 				}
 			}
 		}()
+	}
+	if s.Desk != nil && s.AsItWas != nil {
+		if err := s.shopCleared(p); err != nil {
+			return err
+		}
 	}
 	if s.Features.Check != nil {
 		if err := s.makeRoomFor(p, built.Body); err != nil {
@@ -813,7 +824,7 @@ const unreadList = "The list of what you put online could not be read. Close Qui
 // was public before that afternoon was not in it to go back to.
 func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
 	pubs, err := site.Publications(s.Store)
-	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
+	data := map[string]any{"Nav": "history", "Title": "How it was before", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
 		"Message": r.URL.Query().Get("m")}
 	if e := r.URL.Query().Get("e"); e != "" {
 		data["Error"] = e

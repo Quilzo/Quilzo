@@ -4,9 +4,10 @@
 // node scripts/studio/walk.mjs QUILZO OUT [KIND]
 //
 // Walks `quilzo studio` as one person does, in a real browser: from the first
-// screen to a published web app, with the mouse and then with the keyboard
-// alone, and through every screen its menu shows, wide and narrow, light and
-// dark. Each is photographed into OUT and looked at for what a person would
+// screen to a web app of their own and to the page of Cloudflare that puts it
+// online, with the mouse and then with the keyboard alone, and through every
+// screen its menu shows, wide and narrow, light and dark. Nothing is asked of
+// Cloudflare: its page is opened by the window, and here there is none. Each is photographed into OUT and looked at for what a person would
 // meet: an error, a script that failed, a screen wider than the window, a
 // control with no name, words too faint to read. At the end a page is changed
 // on the page itself: filled in, gone along, dragged, and given a photo.
@@ -36,7 +37,9 @@ const home = mkdtempSync(join(tmpdir(), "studio-walk-"));
 const studio = spawn(resolve(quilzo), ["--root", join(home, ".quilzo"), "studio", "--templates", join(home, "templates")],
   { cwd: home, stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, HOME: home } });
 const lines = createInterface({ input: studio.stdout })[Symbol.asyncIterator]();
-const answer = async () => JSON.parse((await lines.next()).value);
+// asked are the pages it asked the window to open in the browser.
+const asked = [];
+const answer = async () => { for (;;) { const said = JSON.parse((await lines.next()).value); if (!said.browse) return said; asked.push(said.browse); } };
 const began = Date.now();
 const ready = await answer();
 if (!ready.ready) { console.error(ready); process.exit(1); }
@@ -152,6 +155,16 @@ const pictured = (most = 20000) => js(`new Promise((r)=>{const t0=performance.no
   const t=()=>{const all=[...document.querySelectorAll('main iframe')].filter(seen),not=all.filter((f)=>!there(f));if(all.length&&!not.length)r(Math.round(performance.now()-t0));else if(performance.now()-t0>${most})r('never: '+(not[0]?.src||'there is none'));else setTimeout(t,30)};t()})`);
 const sees = async (what) => { const ms = await pictured(); if (typeof ms === "number") console.log(`${what} seen after ${ms} ms more`); else note(where, `${what} not seen, ${ms}`); };
 
+// opens presses the one button, which leads to Cloudflare's page in the browser
+// of whoever has one, and then lets it be.
+const opens = async () => {
+  await press("Put it online"); await shot("05-cloudflare"); await check(where);
+  if (!(await js("document.querySelector('main').innerText")).includes("Cloudflare is open in your browser")) note(where, "it does not lead to Cloudflare: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
+  const n = asked.length; await link("/build");
+  if (asked.length !== n + 1 || !asked[n].startsWith("https://dash.cloudflare.com/")) note(where, "the window is asked to open " + asked.slice(n));
+  await press("Not now"); presses--;
+};
+
 const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "Your own work",
   community: "A club, charity or group", event: "An event" }[kind] || kind;
 try {
@@ -170,10 +183,12 @@ try {
   await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
   await size(1180, 800); await go(ready.studio + "/build");
-  await press("Publish it on this computer"); where = "publish"; await shot("04-publish"); await check(where);
-  await press("Publish"); where = "published"; await shot("05-published"); await check(where);
-  if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published");
-  console.log(`published after ${presses} presses, ${Date.now() - t0} ms`);
+  console.log(`there to change after ${presses} presses and one name, ${Date.now() - t0} ms`);
+  where = "the web app, before it is online"; const seenHere = await js("[...document.querySelectorAll('main a')].find(a=>a.textContent.includes('Look at it as a visitor'))?.href");
+  if (new URL(seenHere || "about:blank").origin !== new URL(ready.site).origin) note(where, "there is no way to look at it: " + seenHere);
+  await go(ready.site); if (!/momo house/i.test(await js("document.body.innerText"))) note(where, "it cannot be looked at"); await go(ready.studio + "/build");
+  await press("Put it online"); where = "put it online"; await shot("04-online"); await check(where);
+  await opens(); console.log(`at Cloudflare after ${presses} presses, ${Date.now() - t0} ms`);
   where = "the web app"; await go(ready.site); await shot("06-site"); await check(where);
 
   // What it looks like: another look by one press, seen at once, and taken back.
@@ -223,8 +238,7 @@ try {
       await until(`document.querySelector('main').innerText.includes(${JSON.stringify(seen)})`); await shot("09-" + name); await check(where);
     };
     await ask("words", "Say that the momo are steamed", "It is done.");
-    await go(ready.studio + "/review"); await shot("10-publish-its-words"); await check(where); await press("Publish");
-    if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published: " + (await js("document.querySelector('main').innerText")).slice(0, 400));
+    await go(ready.studio + "/review"); await shot("10-its-words"); await check(where); await opens();
     if (!(await (await fetch(ready.site)).text()).includes("Steamed momo")) note(where, "what it wrote is not in the web app");
     await ask("telephone", "Put our telephone number in", "Yes, do it");
     await press("Yes, do it"); await until("document.querySelector('main').innerText.includes('It is done.')"); await shot("11-allowed"); await check(where);
@@ -243,9 +257,9 @@ try {
   if (await js("!!document.querySelector('main input[type=radio][name=write]')")) { await focusOn("Yes"); await key(" ", "Space", 32, " "); }
   await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);
-  await focusOn("Publish it on this computer"); n = loads; await enter(); await settled(n);
-  await focusOn("Publish"); n = loads; await enter(); await settled(n);
-  if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
+  await focusOn("Put it online"); n = loads; await enter(); await settled(n);
+  await focusOn("Put it online"); n = loads; await enter(); await settled(n);
+  if (!(await js("document.body.innerText")).includes("Cloudflare is open in your browser")) note(where, "it does not lead to Cloudflare: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
   await shot("07-keyboard");
 
   // Changing a page on the page itself: what is pressed, written, dragged and

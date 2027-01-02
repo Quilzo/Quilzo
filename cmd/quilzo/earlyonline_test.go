@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -54,6 +55,13 @@ func saysAll(t *testing.T, s *store.Store, commit string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	said, _ := goodsAt(t, s, commit)
+	return string(b) + said
+}
+
+// goodsAt is what is sold in a version, as words and as it is.
+func goodsAt(t *testing.T, s *store.Store, commit string) (string, []goods.Product) {
+	t.Helper()
 	c, err := s.GetCommit(cmp.Or(s.GetRef(commit), commit))
 	if err != nil {
 		t.Fatal(err)
@@ -62,11 +70,11 @@ func saysAll(t *testing.T, s *store.Store, commit string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sold, err := json.Marshal(goods.In(recs))
+	b, err := json.Marshal(recs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b) + string(sold)
+	return string(b), goods.In(recs)
 }
 
 // Whoever puts an unfinished web app before visitors, and however, loses none
@@ -156,6 +164,13 @@ func TestACommandSaysThatItIsKeptAndNotOnline(t *testing.T) {
 	if said := tool("quilzo_read", "diff"); said != "no differences" {
 		t.Errorf("Claude reads of %q", said)
 	}
+	// What the tools say of themselves is in the same words.
+	words := regexp.MustCompile(`(?i)\b(publish(es|ed|ing)?|live)\b`)
+	for _, about := range buildMCP(root, s, me, templates).Tools() {
+		if said := strings.ReplaceAll(about.Description, "quilzo_publish", ""); words.MatchString(said) {
+			t.Errorf("%s says of itself: %s", about.Name, said)
+		}
+	}
 
 	if err := changePages(root, nil, func(k *pagesKept) { k.Site = "https://my-shop.me.workers.dev" }); err != nil {
 		t.Fatal(err)
@@ -166,6 +181,9 @@ func TestACommandSaysThatItIsKeptAndNotOnline(t *testing.T) {
 	}
 	pages["index"].(map[string]any)["description"] = "Bread every morning."
 	if _, err := site.SaveDraft(s, pages, "a change", "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCmd(t, root, "provenance", "set", "index", "--source", "humanEdits", "--author", "me"); err != nil {
 		t.Fatal(err)
 	}
 	says("quilzo diff of a change", func() error { return cmdDiff(root) }, "1 change since you kept it last")
@@ -263,21 +281,27 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 
-	// Another line, kept by a command: nobody pressed for it in the window.
-	pages, err := site.PagesAt(s, site.RefDraft)
+	// Another price, kept by a command: nobody pressed for it in the window.
+	templates := filepath.Join(dir, "templates")
+	_, sold := goodsAt(t, s, site.RefDraft)
+	tree, err := draftTree(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages["index"].(map[string]any)["description"] = "Bread every morning."
-	if _, err := site.SaveDraft(s, pages, "a change", "me"); err != nil {
+	dearer := sold[0]
+	dearer.Price = 600
+	if tree, _, err = collection.PutMany(s, tree, goods.Collection, []collection.Record{dearer.Record()}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := commitTreeNoLock(s, tree, "another price", "me"); err != nil {
 		t.Fatal(err)
 	}
 	second := s.GetRef(site.RefDraft)
-	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: filepath.Join(dir, "templates")}); err != nil {
+	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: templates}); err != nil {
 		t.Fatal(err)
 	}
 	o.goOnAfter(by)
-	if n := isNow(t, o); n.Run != nil || isSaying(t, sky, "Bread every morning.") || !n.Changed {
+	if n := isNow(t, o); n.Run != nil || isSaying(t, sky, "£6.00") || !n.Changed {
 		t.Errorf("a command sent it: %+v", n)
 	}
 	// Then they press, and the line is cut before it gets there.
@@ -290,7 +314,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 	}
 	sky.Cut = nil
 	o.goOnAfter(by)
-	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "£6.00") || isSaying(t, sky, "[[") {
 		t.Errorf("by itself: %+v", run)
 	}
 	if got := s.GetRef(site.RefDraft); got != second || !strings.Contains(saysAll(t, s, got), menuHours) {
@@ -309,7 +333,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatalf("back: %d %.300s", code, wordsIn(page))
 	}
 	got := saysAll(t, s, site.RefDraft)
-	if strings.Contains(got, "Bread every morning.") || got != saysAll(t, s, first) {
+	if strings.Contains(got, `"price":600`) || got != saysAll(t, s, first) {
 		t.Errorf("gone back, their pages are %.500s", got)
 	}
 	if theirs := saysAll(t, s, site.RefLive); strings.Contains(theirs, "[[") {
@@ -328,10 +352,15 @@ func TestAChangeIsSeenOnThisComputerAtOnce(t *testing.T) {
 	}
 	(&sellingDesk{oneDeskRun: r}).sets("Plum cake", "price", "£5")
 	r.press("/found/do", url.Values{"phone": {"+44 113 496 0000"}})
-	if _, _, menu = visitor.get("/menu"); !strings.Contains(menu, ">£5.00<") && !strings.Contains(menu, ">£5<") {
-		t.Errorf("a price was changed, and it says %.400s", wordsIn(menu))
-	}
-	if _, _, page := visitor.get("/contact"); !strings.Contains(page, "+44 113 496 0000") {
-		t.Errorf("a telephone number was written, and it says %.400s", wordsIn(page))
+	// A browser that stays on one connection is told within a second or two.
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		_, _, menu = visitor.get("/menu")
+		_, _, contact := visitor.get("/contact")
+		if strings.Contains(menu, ">£5.00<") && strings.Contains(contact, "+44 113 496 0000") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("a price and a telephone number were written, and it says %.400s and %.400s", wordsIn(menu), wordsIn(contact))
+		}
 	}
 }
