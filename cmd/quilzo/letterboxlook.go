@@ -343,7 +343,7 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 	}
 	for _, x := range got.Books {
 		e := booking.Elsewhere{Busy: booking.Busy{ID: x.Number, Service: x.Service, Start: time.Unix(x.Start, 0).UTC(), Minutes: x.Minutes,
-			Until: time.Unix(x.Until, 0).UTC(), Token: x.Code, Blocked: x.Blocked != 0, Heard: now.UTC()}, Who: who[x.Number]}
+			Until: time.Unix(x.Until, 0).UTC(), Token: x.Code, Blocked: x.Blocked != 0}, Who: who[x.Number]}
 		if x.Gone > 0 {
 			at := time.UnixMilli(x.Gone).UTC()
 			e.Cancelled, e.By = &at, x.By
@@ -351,6 +351,8 @@ func (l *boxLook) sort(got *letterbox.Got) brought {
 		if x.Own != 0 {
 			in.own = append(in.own, e)
 		} else {
+			came := now.UTC()
+			e.Came = &came
 			in.visitors = append(in.visitors, e)
 		}
 	}
@@ -602,9 +604,6 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 		}
 		st.Self, st.Since, st.Anew = got.Self, max(st.Since, got.Last), false
 		st.Behind = st.Behind && got.More
-		if ask.Shut {
-			st.Offer.Sum = "" // what opens it again has to be told anew
-		}
 		for _, id := range ask.Erase {
 			delete(st.Letters, id)
 			if b, ok := st.Books[id]; ok {

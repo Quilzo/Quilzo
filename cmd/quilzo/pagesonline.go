@@ -104,6 +104,10 @@ type pagesSet struct {
 	Nth int `json:"nth,omitempty"`
 }
 
+// halfDown is that taking it down stopped before its letterbox went. All of it
+// is there still, and the letterbox may take nothing.
+func (k *pagesKept) halfDown() bool { return k.Closing && k.Box != nil && k.Site != "" && !k.Unsure }
+
 // books is whether somebody can book on it, and see and cancel what they
 // booked.
 func (s *pagesSet) books() bool { return s.Box != nil && len(s.Box.Services) > 0 }
@@ -261,11 +265,17 @@ func (o *pagesOnline) goOnAfter(by admin.Actor) {
 }
 
 func (o *pagesOnline) hooks() *admin.PagesOnline {
-	return &admin.PagesOnline{Now: o.now, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
-		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, DownUnread: o.downUnread, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
+	return &admin.PagesOnline{Now: o.now, Brief: o.brief, Look: o.look, Connect: o.connect, Token: o.token, Choose: o.choose, Cancel: o.cancel,
+		Disconnect: o.disconnect, Put: o.put, Mine: o.mine, Back: o.back, Down: o.down, DownUnread: o.downUnread, Stay: o.stay, Auto: o.auto, Published: o.published, Stop: o.halt, Seen: o.seen}
 }
 
-func (o *pagesOnline) now() (admin.PagesNow, error) {
+func (o *pagesOnline) now() (admin.PagesNow, error) { return o.stands(true) }
+
+// brief is now without whether something changed here since: to know that, the
+// whole web app is made, and most screens only say where it is.
+func (o *pagesOnline) brief() (admin.PagesNow, error) { return o.stands(false) }
+
+func (o *pagesOnline) stands(changed bool) (admin.PagesNow, error) {
 	k, err := loadPages(o.root)
 	if err != nil {
 		return admin.PagesNow{}, err
@@ -294,10 +304,10 @@ func (o *pagesOnline) now() (admin.PagesNow, error) {
 	still := n.Run == nil || n.Run.Over
 	n.Unread = o.unread && still
 	o.mu.Unlock()
-	n.Unsure, n.NotMine = k.Unsure && still, k.Strange
+	n.Unsure, n.NotMine, n.HalfDown = k.Unsure && still, k.Strange, k.halfDown() && still
 	if live := k.live(); live != nil {
 		n.Since = live.When.Local()
-		if still && n.Connected {
+		if changed && still && n.Connected {
 			// What cannot be made ready is not what is online either.
 			switch fin, err := o.finish(); {
 			case err != nil:
@@ -868,6 +878,28 @@ func (o *pagesOnline) down(by admin.Actor) error { return o.takeDown(by, false) 
 // downUnread is down where what waits in the letterbox could not be fetched,
 // and the person says that it may be deleted as it is.
 func (o *pagesOnline) downUnread(by admin.Actor) error { return o.takeDown(by, true) }
+
+// stay is that what stopped half way down is kept online after all: the
+// letterbox is there, answers and takes what people send again.
+func (o *pagesOnline) stay(by admin.Actor) error {
+	return o.begin("pages.stay", by, func(ctx context.Context, c *cloudput.Cloudflare, at cloudput.Connection, k *pagesKept) (string, error) {
+		if !k.halfDown() {
+			return "", nil
+		}
+		if k.Account != at.Account {
+			return "", errors.New("it is online at another Cloudflare account. Connect that one to keep it there")
+		}
+		if err := changePages(o.root, k, func(k *pagesKept) { k.Closing, k.Emptied = false, false }); err != nil {
+			return "", err
+		}
+		box, boxErr := o.boxUp(ctx, c, k)
+		if box == nil {
+			return "", boxErr
+		}
+		o.settle(ctx, k, boxErr, by)
+		return "It stays online", nil
+	})
+}
 
 func (o *pagesOnline) takeDown(by admin.Actor, unread bool) error {
 	return o.begin("pages.down", by, func(ctx context.Context, c *cloudput.Cloudflare, at cloudput.Connection, k *pagesKept) (string, error) {

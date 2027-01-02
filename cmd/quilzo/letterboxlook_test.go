@@ -271,15 +271,11 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	}
 	x, err := s.book().Find(number)
 	who, derr := s.book().ReadDetails(number)
-	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) {
+	if err != nil || derr != nil || !x.Start.Equal(tenIn(3)) || who.Name != "Ben" || who.Source != booking.Online || x.Token != letterbox.CodeHash(code) || x.Came == nil || x.Came.Before(who.At) {
 		t.Errorf("the booking: %+v %+v %v %v", x, who, err, derr)
 	}
 	if day := s.today(); day.Views != 2 || day.Pages["/contact"].Views != 1 || day.Links["flyer"] != 1 {
 		t.Errorf("who came: %+v", day)
-	}
-
-	if x.Heard.Before(who.At) || time.Since(x.Heard) > time.Minute {
-		t.Errorf("it is not known when this computer heard of it: %v", x.Heard)
 	}
 
 	// The visitor takes one back, and here the other is cancelled, a message is
@@ -331,7 +327,7 @@ func TestWhatPeopleSendOnlineComesHere(t *testing.T) {
 	if got := s.look(); got.Messages+got.Bookings+got.Cancelled != 0 || s.asked != before+1 {
 		t.Errorf("a look with nothing new: %+v in %d questions", got, s.asked-before)
 	}
-	if x, err := s.book().Find(rang.ID); err != nil || x.Live() {
+	if x, err := s.book().Find(rang.ID); err != nil || x.Live() || x.Came != nil {
 		t.Errorf("%+v %v", x, err)
 	}
 	if _, err := s.book().ReadDetails(rang.ID); err == nil {
@@ -621,7 +617,7 @@ func TestALetterOpensWhenItsKeyIsBack(t *testing.T) {
 	}
 
 	s.is(atomicfile.Write(filepath.Join(s.root, filepath.FromSlash(copiedKeys)), copied, 0o600))
-	// The disk takes one of them away only the second time. The look goes on.
+	// At first neither of their files can be taken away. The look goes on.
 	tries, was := 0, boxStep
 	t.Cleanup(func() { boxStep = was })
 	boxStep = func(what string) error {
@@ -632,7 +628,7 @@ func TestALetterOpensWhenItsKeyIsBack(t *testing.T) {
 		return nil
 	}
 	s.writes("after the key was back")
-	if got := s.look(); tries != 3 || got.Messages != 2 {
+	if got := s.look(); tries != 2 || got.Messages != 2 {
 		t.Fatalf("with the key, %d were done with: %+v", tries, got)
 	}
 	if all := s.messages(); !slices.ContainsFunc(all, func(m form.Submission) bool { return m.Values["message"] == "before the key was lost" }) {
@@ -851,7 +847,7 @@ func TestHoursGoThereWhenTheyChange(t *testing.T) {
 	s.sky.Now = func() time.Time { return later }
 	_, err = lookInto(t.Context(), s.root, func(l *boxLook) { l.now = s.sky.Now; l.c.Now = s.sky.Now })
 	s.is(err)
-	if got := s.box.Hours.Days; len(got) != days || got[0].Date != later.Format(time.DateOnly) {
+	if got := s.box.Hours.Days; len(got) != days || got[0].Date != later.UTC().Format(time.DateOnly) {
 		t.Errorf("%d days from %s on", len(got), got[0].Date)
 	}
 }

@@ -48,6 +48,24 @@ func take(t *testing.T, b *Book, list ...Elsewhere) (added, changed int) {
 	return added, changed
 }
 
+// When the last of a booking got here is kept with it: it may have been made
+// long before, and is new to whoever reads the calendar all the same.
+func TestWhenABookingGotHereIsKept(t *testing.T) {
+	b := openBook(t)
+	first, later := tuesday.Add(-5*time.Hour), tuesday.Add(-time.Hour)
+	x := online(tuesday, "1", "Maya")
+	came := func(at time.Time) Elsewhere { x.Came = &at; return x }
+	for i, c := range []struct {
+		take Elsewhere
+		want time.Time
+	}{{came(first), first}, {came(later), first}, {cancelledBy(came(later), "visitor", first), later}, {cancelledBy(came(tuesday), "visitor", first), later}} {
+		take(t, b, c.take)
+		if got, err := b.Find(x.ID); err != nil || got.Came == nil || !got.Came.Equal(c.want) {
+			t.Errorf("after %d: it came %v and not %v, %v", i+1, got.Came, c.want, err)
+		}
+	}
+}
+
 // What was booked online stands here with its number and who it is, however
 // often it comes, and whether or not its time is over.
 func TestWhatWasBookedElsewhereIsTakenOnce(t *testing.T) {
@@ -84,19 +102,12 @@ func TestWhatWasBookedElsewhereIsTakenOnce(t *testing.T) {
 func TestACancellationOfEitherSideStands(t *testing.T) {
 	b := openBook(t)
 	there, here := online(tuesday, "1", "Maya"), online(tuesday.Add(2*time.Hour), "2", "Bo")
-	heard := func(x Elsewhere, at time.Time) Elsewhere { x.Heard = at; return x }
-	first, then := monday.Add(time.Hour), monday.Add(9*time.Hour)
-	take(t, b, heard(there, first), here)
+	take(t, b, there, here)
 	at := tuesday.Add(-time.Minute)
-	take(t, b, heard(there, then))
-	if x, _ := b.Find(there.ID); !x.Heard.Equal(first) {
-		t.Errorf("one that came again was heard of at %v", x.Heard)
-	}
-	if added, changed := take(t, b, heard(cancelledBy(there, "visitor", at), then)); added != 0 || changed != 1 {
+	if added, changed := take(t, b, cancelledBy(there, "visitor", at)); added != 0 || changed != 1 {
 		t.Errorf("cancelled there: %d new, %d changed", added, changed)
 	}
-	take(t, b, heard(cancelledBy(there, "visitor", at), then.Add(time.Hour)))
-	if x, _ := b.Find(there.ID); x.Live() || x.By != "visitor" || !x.Cancelled.Equal(at) || !x.Heard.Equal(then) {
+	if x, _ := b.Find(there.ID); x.Live() || x.By != "visitor" || !x.Cancelled.Equal(at) {
 		t.Errorf("cancelled there, and here it is %+v", x)
 	}
 	if _, err := b.Cancel(here.ID, "", "site", monday); err != nil {

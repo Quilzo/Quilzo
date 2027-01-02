@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,23 @@ func TestAClockThatWasPutRightIsStillHeard(t *testing.T) {
 	calls := p.sky.Calls
 	if _, err := p.client.Call(t.Context(), letterbox.Ask{}); err == nil || p.sky.Calls-calls != 2 {
 		t.Errorf("%d questions, and then %v", p.sky.Calls-calls, err)
+	}
+}
+
+// Every look has a client of its own, and the clock of some computers stands
+// still for a hundredth of a second. Two looks within that are two questions
+// all the same, and none is taken for the other come twice.
+func TestNoTwoQuestionsAreSignedAlike(t *testing.T) {
+	p := aPlace(t)
+	still := time.Now()
+	asked := 0
+	count := answering(func(r *http.Request) (*http.Response, error) { asked++; return p.sky.RoundTrip(r) })
+	for i := range 3 {
+		c := &letterbox.Client{At: p.client.At, Keys: p.keys, HTTP: &http.Client{Transport: count}, Now: func() time.Time { return still }}
+		if _, err := c.Call(t.Context(), letterbox.Ask{Erase: []string{strings.Repeat(strconv.Itoa(i), 32)}}); err != nil || asked != i+1 {
+			t.Errorf("look %d was asked in %d questions, %v", i+1, asked-i, err)
+		}
+		asked = i + 1
 	}
 }
 

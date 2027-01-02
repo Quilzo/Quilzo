@@ -62,26 +62,43 @@ func registerAnalyticsOps(srv *mcp.Server, root string, caller *Caller) {
 	})
 }
 
-// figures are some days' totals for a model. A page of the site is named as
-// it is; an address that is none, and the sites visits came from, are words
-// of whoever asked for them or runs them, and are set apart as that.
+// figures are some days' totals for a model.
 func figures(s analytics.Summary, ours map[string]bool) map[string]any {
-	var pages, others []analytics.Ranked
+	a := setApart(s, ours)
+	say := map[string]any{"views": s.Views, "visitors": s.Visitors, "prefetched": s.Prefetch, "pages": a.pages, "goals": s.Goals}
+	if a.others != "" {
+		say["other_addresses"] = a.others
+	}
+	if a.from != "" {
+		say["referrers"] = a.from
+	}
+	return say
+}
+
+// strangers are counts with the words apart that nobody here chose. A page of
+// the site is named as it is; an address that is none, and the sites visits
+// came from, are words of whoever asked for them or runs them.
+type strangers struct {
+	pages        []analytics.Ranked
+	others, from string
+}
+
+func setApart(s analytics.Summary, ours map[string]bool) (a strangers) {
+	var others []analytics.Ranked
 	for _, p := range s.Pages {
 		if ours[p.Name] {
-			pages = append(pages, p)
+			a.pages = append(a.pages, p)
 		} else {
 			others = append(others, p)
 		}
 	}
-	say := map[string]any{"views": s.Views, "visitors": s.Visitors, "prefetched": s.Prefetch, "pages": pages, "goals": s.Goals}
 	if len(others) > 0 {
-		say["other_addresses"] = strangersNames("addresses that were asked for and are no page", others)
+		a.others = strangersNames("addresses that were asked for and are no page", others)
 	}
 	if len(s.Referrers) > 0 {
-		say["referrers"] = strangersNames("where visits came from", s.Referrers)
+		a.from = strangersNames("where visits came from", s.Referrers)
 	}
-	return say
+	return a
 }
 
 // strangersNamed is how many of their names a model is given.

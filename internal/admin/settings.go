@@ -268,7 +268,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
 	saved := "Saved."
-	if s.Desk != nil && s.onlineAt() != "" {
+	if s.Desk != nil && s.pagesNow().Site != "" {
 		// No publishing comes of it, and only publishing sends by itself.
 		saved += " People online see it once you send the changes, under Put it online."
 	}

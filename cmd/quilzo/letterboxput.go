@@ -326,7 +326,14 @@ func (o *pagesOnline) boxDown(ctx context.Context, c *cloudput.Cloudflare, k *pa
 		if err := changePages(o.root, k, func(k *pagesKept) { k.Closing = true }); err != nil {
 			return err
 		}
-		_, err := lookInto(ctx, o.root, func(l *boxLook) { l.shut = true })
+		_, err := lookInto(ctx, o.root, func(l *boxLook) {
+			l.shut = true
+			// What the pages have opens it again, so that has to be told anew,
+			// also where no answer says that it heard this.
+			l.before = func() error {
+				return changeBox(l.root, l.k.App, l.st, func(st *boxState) { st.Offer.Sum = "" })
+			}
+		})
 		switch {
 		case err == nil:
 			if err := changePages(o.root, k, func(k *pagesKept) { k.Emptied = true }); err != nil {
@@ -353,6 +360,11 @@ func (o *pagesOnline) boxDown(ctx context.Context, c *cloudput.Cloudflare, k *pa
 		}
 	}
 	o.say("Taking the letterbox down", 0, 0)
+	// From here on it may answer nobody, also where this is cut off. Who keeps
+	// it after all has it put there again.
+	if err := changePages(o.root, k, func(k *pagesKept) { k.Box.Version, k.Box.Listens = 0, "" }); err != nil {
+		return err
+	}
 	if err := c.TakeBoxDown(ctx, k.Account, name, k.App); err != nil {
 		return err
 	}

@@ -493,11 +493,11 @@ type Busy struct {
 	// the site.
 	Cancelled *time.Time `json:"cancelled,omitempty"`
 	By        string     `json:"by,omitempty"`
-	// Heard is when this computer heard of it, or of its being cancelled, where
-	// that was done online (elsewhere.go): hours after it, when it was off.
-	Heard time.Time `json:"heard,omitzero"`
 	// Blocked is a time nobody can book, put there by the business itself.
 	Blocked bool `json:"blocked,omitempty"`
+	// Came is when the last of it got to this computer, for one that was
+	// booked or cancelled where the web app is online.
+	Came *time.Time `json:"came,omitempty"`
 	// Hold is until when it is kept with its deposit not paid, and Paid when
 	// that was; both are nil where none was asked for (deposit.go).
 	Hold *time.Time `json:"hold,omitempty"`

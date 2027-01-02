@@ -13,7 +13,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -499,8 +502,9 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 		t.Errorf("the times do not say how old they are: %s", got)
 	}
 
-	for op := range windowsTools {
-		if got, bad := callTool(t, srv, "quilzo_read", op, map[string]any{"name": "x", "collection": "x", "form": "x"}); bad == nil || !strings.Contains(bad.Message, theirWords) {
+	for op, say := range windowsTools {
+		tool := map[string]string{theirWords: "quilzo_read", windowsPress: "quilzo_write"}[say]
+		if got, bad := callTool(t, srv, tool, op, map[string]any{"name": "x", "collection": "x", "form": "x", "id": "x", "fields": map[string]any{}}); bad == nil || !strings.Contains(bad.Message, say) {
 			t.Errorf("%s gives %q, %v", op, got, bad)
 		}
 	}
@@ -561,6 +565,9 @@ func TestClaudeIsGivenNumbersAndNoStrangersWords(t *testing.T) {
 	}
 }
 
+// fenced is a block of words that says whose they are.
+var fenced = regexp.MustCompile(`(?s)BEGIN UNTRUSTED CONTENT ([0-9a-f]+).*?\[END UNTRUSTED CONTENT ([0-9a-f]+)\]`)
+
 // Every tool that only reads, also one that is added next year: a stranger's
 // words come in the block that says whose they are, or not at all.
 func TestNoToolPassesOnAStrangersWordsAsItsOwn(t *testing.T) {
@@ -572,7 +579,6 @@ func TestNoToolPassesOnAStrangersWordsAsItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	forms, _ := loadForms(root)
-	fenced := regexp.MustCompile(`(?s)BEGIN UNTRUSTED CONTENT ([0-9a-f]+).*?\[END UNTRUSTED CONTENT ([0-9a-f]+)\]`)
 	srv := buildMCP(root, s, resolveCaller(root, ""), "templates")
 	answered, fences := 0, 0
 	for _, op := range srv.Operations() {
@@ -613,6 +619,46 @@ func TestNoToolPassesOnAStrangersWordsAsItsOwn(t *testing.T) {
 		}
 	}
 	if t.Logf("%d tools answered, %d blocks", answered, fences); answered < 60 || fences < 4 {
+		t.Error("too few of them answered for this to say much")
+	}
+}
+
+// And every command the key may use, for a model with a shell reads those.
+func TestNoCommandPassesOnAStrangersWordsAsItsOwn(t *testing.T) {
+	aBox(t, pretendBox{Now: admin.AnswersNow{On: true, Ready: true}})
+	home, root, by := onlineAtHome(t)
+	strangersWere(t, root, by)
+	var lines [][]string
+	for name := range commandNeeds {
+		words := strings.Fields(name)
+		// Those that talk until they are stopped, and a whole check of a site.
+		if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "__") || slices.Contains([]string{"mcp", "site", "agentsandbox", "proof script"}, name) || authoriseCommand(root, words[0], words[1:]) != nil {
+			continue
+		}
+		lines = append(lines, append([]string{"--root", root}, words...), append([]string{"--json", "--root", root}, words...))
+	}
+	var turns sync.WaitGroup
+	free := make(chan struct{}, 4)
+	var answered, fences atomic.Int32
+	for _, line := range lines {
+		cmd := prompt(t, home, line...)
+		turns.Go(func() {
+			free <- struct{}{}
+			defer func() { <-free }()
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				answered.Add(1)
+			}
+			fences.Add(int32(len(fenced.FindAll(out, -1))))
+			if strings.Contains(strings.ToLower(string(fenced.ReplaceAll(out, nil))), mallory) {
+				t.Errorf("quilzo %s gives what a stranger wrote: %.300s", strings.Join(line, " "), out)
+			}
+		})
+	}
+	turns.Wait()
+	// The addresses and the places of `quilzo analytics`, here and online, as
+	// text without the places and as JSON with them.
+	if t.Logf("%d of %d answered, %d blocks", answered.Load(), len(lines), fences.Load()); answered.Load() < 60 || fences.Load() < 6 {
 		t.Error("too few of them answered for this to say much")
 	}
 }
