@@ -3740,6 +3740,7 @@ td.job-notes { background: var(--surface-container-low); }
 .change-field label, .change-label { display: block; font: var(--label-lg); margin: 0 0 6px; }
 .change-field input:not([type="file"]), .change-field textarea, .change-field select { width: 100%; max-width: none; margin: 0; min-height: 44px; }
 .change-field textarea { field-sizing: content; min-height: 5.5rem; max-height: 40dvh; }
+.change-field textarea.grows { min-height: 44px; padding-block: 9px; line-height: 1.5; resize: none; overflow-wrap: anywhere; }
 .change-field > div { margin-top: 8px; }
 .change .hint.bad, .change-dialog .hint.bad { color: var(--error); }
 .change-pic { display: block; max-width: 100%; max-height: 12rem; border-radius: var(--shape-md); margin: 0 0 8px; }
@@ -3770,6 +3771,8 @@ td.job-notes { background: var(--surface-container-low); }
 .change-has-more { position: relative; }
 .change-has-more > label { padding-inline-end: 48px; }
 .change-has-more > .change-more-of { position: absolute; inset-inline-end: 0; top: -14px; }
+.change-has-more > .change-gap { padding-inline-end: 52px; }
+.change-has-more > .change-gap ~ .change-more-of { top: 2px; }
 .change-has-more > label { min-height: 24px; }
 .change-panel .change-let-go { margin: 4px 0 0; }
 .change-icon svg { width: 40px; height: 40px; fill: currentColor; }
@@ -3865,7 +3868,7 @@ td.job-notes { background: var(--surface-container-low); }
 .change-alone .change-top > .btn { flex: none; margin-inline-start: 4px; }
 .change-alone .change-back { flex: 0 1 auto; min-width: 0; }
 .change-alone .change-back button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; justify-content: start; text-align: start;
-  inline-size: clamp(8.5rem, 15vw, 15rem); flex: none; line-height: 1.15; padding-inline: 14px 16px; }
+  inline-size: clamp(8.5rem, 18vw, 18rem); flex: none; line-height: 1.15; padding-inline: 14px 16px; }
 .change-alone .change-back button svg { grid-row: 1 / span 2; margin: 0; align-self: center; }
 .change-alone .change-does { line-height: 1.25; }
 .change-alone .change-back .change-what { grid-column: 2; margin: 0; line-height: 1.25; }
@@ -3893,7 +3896,10 @@ td.job-notes { background: var(--surface-container-low); }
 .change-alone .change-gap:hover { background: var(--surface-container-high); }
 .change-alone .change-fill { background: var(--surface-container); color: var(--on-surface); }
 .change-alone .change-fill h3 { font: var(--title-md); }
-.change-alone .change-panel h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+/* Where somebody is who came by the keyboard: a line beside the heading. A ring
+   round it would make a box to write in of it. */
+.change-alone .change-panel h2:focus { box-shadow: none; outline-color: transparent; }
+.change-alone .change-panel h2:focus-visible::before { content: ""; position: absolute; inset-inline-start: 4px; height: 1.5rem; margin-block-start: 2px; border-inline-start: 4px solid var(--primary); border-radius: 4px; }
 .change-alone .change-acts { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 .change-alone .change-acts button { padding-inline: 8px; gap: 4px; font-size: .875rem; }
 @media (min-width: 60rem) {

@@ -284,7 +284,9 @@ func leaveOut(v any, key string, gone, stock map[string]bool) (out any, left, sa
 			case l && !c:
 				continue
 			default:
-				says = true
+				// A line with nothing on it says nothing: a price nobody wrote
+				// was published as an empty card for the one line under it.
+				says = says || x != any("")
 			}
 			list = append(list, x)
 		}

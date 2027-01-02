@@ -483,8 +483,8 @@ func siteKindsCmd() error {
 }
 
 // builderBlanks is every blank the installed packages' pages were written
-// with, every one the assistant left and every one a page just made by hand
-// begins with, which is what the publish gate, `site fill` and Fill in look for.
+// with, every one the assistant left and every one a page or a part just made by
+// hand begins with, a second one of each too, which is what the publish gate, `site fill` and Fill in look for.
 // Two square brackets are not a blank on their own: a page about shell
 // scripts says [[ -f file ]], and a page somebody wrote is theirs.
 func builderBlanks(root string) (map[string]bool, error) {
@@ -515,7 +515,7 @@ func builderBlanks(root string) (map[string]bool, error) {
 	}
 	for _, page := range pages {
 		for _, b := range section.Unfilled(page) {
-			if admin.AsksPage(b.What) {
+			if first := admin.AskedFirst(b.What); out[first] || admin.AsksByHand(first) {
 				out[b.What] = true
 			}
 		}

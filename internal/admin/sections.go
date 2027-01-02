@@ -759,6 +759,9 @@ type fieldChoice struct {
 // site's own few: the services there are to book. What it says now is among
 // them whatever it is, so that opening a page changes nothing on it.
 func (s *Server) choicesFor(kind, field, now string) []fieldChoice {
+	if kind == "listing" && field == "name" && s.Desk != nil {
+		return s.listsToShow(now)
+	}
 	setup := s.bookable()
 	if kind != "booking" || field != "service" || setup == nil || len(setup.Services) == 0 {
 		return nil
