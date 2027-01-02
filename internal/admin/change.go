@@ -872,6 +872,15 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 			}
 		}
 	}
+	if err == nil && s.Desk != nil && r.PostForm.Get("do") == "undo" && r.PostForm.Get("menu") != "" && !s.isInMenu(name) {
+		// It was in one before it was taken away (putBackOffers).
+		pages := site.PagesOf(s.Store, site.RefDraft)
+		if s.inMenu(p, name, cmp.Or(titleOf(pages[name]), wordsOf(name)), pages) == nil {
+			out.Say += " It is in the menu again, at the end."
+		} else {
+			out.Say += " It is in no menu. Put it in one under Menus."
+		}
+	}
 	if !asked {
 		to := url.Values{"page": {firstNonEmpty(out.Page, name)}}
 		if gone {
@@ -2245,7 +2254,9 @@ func (s *Server) whatCanGoBack(p principal, name string, pages map[string]any, o
 	if last, ok, err := site.LastChange(s.Store, p.Name, on...); err == nil && ok && !s.began(last, name) {
 		out.Undo = calledHere(last.Did, last.Pages, last.Message, name)
 	}
-	if last, ok, err := site.LastUndone(s.Store, p.Name, on...); err == nil && ok {
+	// Nor is a page that came back taken away once more with a button that says
+	// Put back.
+	if last, ok, err := site.LastUndone(s.Store, p.Name, on...); err == nil && ok && s.hadPage(last.Before, name) {
 		out.Redo = calledHere(last.Did, last.Pages, last.Message, name)
 	}
 	return out
@@ -2314,6 +2325,9 @@ func (s *Server) changeBack(p principal, name, once string, again bool) (changed
 			if len(c.Parents) > 0 {
 				if then, err := site.PagesAt(s.Store, c.Parents[0]); err == nil {
 					out.At = firstChanged(name, then, now)
+					if s.Desk != nil && then[name] == nil && now[name] != nil {
+						out.Say = "“" + cmp.Or(titleOf(now[name]), wordsOf(name)) + "” is here again."
+					}
 				}
 			}
 			pages = now

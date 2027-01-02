@@ -4,10 +4,12 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,6 +93,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	// caught by the publish gate afterwards, because at that point the page is
 	// gone, the complaint is about the menu, and putting it back means
 	// remembering what was in it.
+	again := s.toPutBack([]string{name})
 	menusBack, err := s.outOfMenus(p, []string{name}, pages)
 	if err != nil {
 		s.pagesBack(w, r, "", err.Error())
@@ -169,10 +172,10 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.auditPub(p, "page.delete", "/"+name, nil)
-	s.pagesBack(w, r, s.says(fmt.Sprintf(
+	s.pagesGone(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
 			"publishing takes it off the live site.", name),
-		"“"+called+"” is taken away. Publish, and your web app is without it."+s.leadHere([]string{name}, pages)), "")
+		"“"+called+"” is taken away. Publish, and your web app is without it."+s.leadHere([]string{name}, pages)), again)
 }
 
 // pointingAt names the things that would break if a page went away, by the
@@ -203,6 +206,71 @@ func (s *Server) pagesBack(w http.ResponseWriter, r *http.Request, msg, errMsg s
 		u += "?m=" + url.QueryEscape(msg)
 	}
 	http.Redirect(w, r, u, http.StatusSeeOther)
+}
+
+// maxPutBack is how many pages taken away at once are each offered back. More
+// than that were chosen on a list, and looked at again before they went.
+const maxPutBack = 5
+
+// toPutBack is what Pages is asked to offer back once these are taken away,
+// with those that go from a menu too. A page one person never published is
+// under Go back nowhere, and its button to be rid of it stands beside others.
+func (s *Server) toPutBack(names []string) url.Values {
+	out := url.Values{}
+	if s.Desk == nil || len(names) > maxPutBack {
+		return out
+	}
+	for _, name := range names {
+		out.Add("gone", name)
+		if s.isInMenu(name) {
+			out.Add("listed", name)
+		}
+	}
+	return out
+}
+
+func (s *Server) isInMenu(name string) bool {
+	if s.Structure == nil || s.Structure.Menus == nil {
+		return false
+	}
+	set, err := s.Structure.Menus()
+	return err == nil && slices.ContainsFunc(set.Menus, func(m menu.Menu) bool {
+		return slices.ContainsFunc(m.Items, func(it menu.Item) bool { return it.Kind == menu.Page && it.Target == name })
+	})
+}
+
+// pagesGone goes back to Pages and says what was taken away, with a button
+// that has it back (putBackOffers).
+func (s *Server) pagesGone(w http.ResponseWriter, r *http.Request, msg string, again url.Values) {
+	again.Set("m", msg)
+	http.Redirect(w, r, "/?"+again.Encode(), http.StatusSeeOther)
+}
+
+// putBackOffer is a page that was just taken away, as it was called.
+type putBackOffer struct {
+	Page, Title string
+	Listed      bool
+}
+
+// putBackOffers are the pages named that one person took away last and can have
+// back. An address is asked about and not believed.
+func (s *Server) putBackOffers(p principal, q url.Values, pages map[string]any) []putBackOffer {
+	var out []putBackOffer
+	for i, name := range q["gone"] {
+		if s.Desk == nil || i == maxPutBack {
+			break
+		}
+		last, ok, err := site.LastChange(s.Store, p.Name, name)
+		if pages[name] != nil || err != nil || !ok || s.began(last, name) {
+			continue
+		}
+		was, err := site.PagesAt(s.Store, last.Before)
+		if err != nil {
+			continue
+		}
+		out = append(out, putBackOffer{Page: name, Title: cmp.Or(titleOf(was[name]), wordsOf(name)), Listed: slices.Contains(q["listed"], name)})
+	}
+	return out
 }
 
 // failingPages indexes a gate result by page name.

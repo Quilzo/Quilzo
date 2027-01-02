@@ -118,6 +118,7 @@ func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
 	logs := []string{"audit.jsonl", "events/admin/events.jsonl", "reflogs/draft", "reflogs/live"}
 	at := func(file string) string { return filepath.Join(dir, ".quilzo", filepath.FromSlash(file)) }
 	n := 0
+	var want [4]int
 	press := func(what string) (wrote [4]int) {
 		t.Helper()
 		lines := func() (out [4]int) {
@@ -138,13 +139,17 @@ func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
 		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
 			t.Errorf("%s: %d %.300s", what, code, said)
 		}
-		for i, now := range lines() {
-			wrote[i] = now - was[i]
+		// What is told to other programs is written beside the press, and may
+		// come a little after it.
+		for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && (wrote != want || want[0] == 0); time.Sleep(20 * time.Millisecond) {
+			for i, now := range lines() {
+				wrote[i] = now - was[i]
+			}
 		}
 		return wrote
 	}
 	press("the first")
-	want := press("nothing held")
+	want = press("nothing held")
 	if want[0] == 0 || want[1] == 0 || want[2] == 0 || want[3] == 0 {
 		t.Fatalf("a press writes %v lines in %v", want, logs)
 	}
