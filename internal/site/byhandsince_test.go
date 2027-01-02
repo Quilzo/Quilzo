@@ -53,6 +53,14 @@ func TestByHandSinceAnswersForNobodyElse(t *testing.T) {
 	if at := s.GetRef(RefDraft); ByHandSince(s, at, "index", "") || ByHandSince(s, at, "index", "nothing that was") || ByHandSince(s, at, "nowhere", first) {
 		t.Error("it answers for what it cannot know")
 	}
+	before := id()
+	save("filled in", "fill in 1 blank", func(pages map[string]any, message string) error {
+		_, _, err := SaveDraftOver(s, pages, message, "ana", s.GetRef(RefDraft), "index")
+		return err
+	})
+	if at := s.GetRef(RefDraft); !ByHandSince(s, at, "index", before) || !ByHandSince(s, at, "index", first) || ByHandSince(s, at, "about", "what it never was") {
+		t.Error("what they filled in is not theirs")
+	}
 	for name, by := range map[string]func() string{
 		"a model":                            func() string { return save("four", "assist: shorter", other) },
 		"a model that looks like the editor": func() string { return save("five", "assist: words on index", typed) },
