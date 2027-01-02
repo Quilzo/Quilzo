@@ -52,6 +52,13 @@ func saysAll(t *testing.T, s *store.Store, commit string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	said, _ := goodsAt(t, s, commit)
+	return string(b) + said
+}
+
+// goodsAt is what is sold in a version, as words and as it is.
+func goodsAt(t *testing.T, s *store.Store, commit string) (string, []goods.Product) {
+	t.Helper()
 	c, err := s.GetCommit(cmp.Or(s.GetRef(commit), commit))
 	if err != nil {
 		t.Fatal(err)
@@ -60,11 +67,11 @@ func saysAll(t *testing.T, s *store.Store, commit string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sold, err := json.Marshal(goods.In(recs))
+	b, err := json.Marshal(recs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b) + string(sold)
+	return string(b), goods.In(recs)
 }
 
 // Whoever puts an unfinished web app before visitors, and however, loses none
@@ -158,21 +165,19 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 
-	// Another line, kept and cut off before it got there.
-	pages, err := site.PagesAt(s, site.RefDraft)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pages["index"].(map[string]any)["description"] = "Bread every morning."
-	if _, err := site.SaveDraft(s, pages, "a change", "me"); err != nil {
+	// Another price, kept and cut off before it got there.
+	templates := filepath.Join(dir, "templates")
+	_, sold := goodsAt(t, s, site.RefDraft)
+	if _, err := callTool(t, buildMCP(root, s, theOwner(t, root), templates), "quilzo_write", "write_record",
+		map[string]any{"collection": goods.Collection, "id": sold[0].ID, "fields": map[string]any{"price": "£6"}}); err != nil {
 		t.Fatal(err)
 	}
 	second := s.GetRef(site.RefDraft)
-	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: filepath.Join(dir, "templates")}); err != nil {
+	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: templates}); err != nil {
 		t.Fatal(err)
 	}
 	o.goOnAfter(by)
-	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
+	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "£6.00") || isSaying(t, sky, "[[") {
 		t.Errorf("by itself: %+v", run)
 	}
 	if got := s.GetRef(site.RefDraft); got != second || !strings.Contains(saysAll(t, s, got), menuHours) {
@@ -191,7 +196,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatalf("back: %d %.300s", code, wordsIn(page))
 	}
 	got := saysAll(t, s, site.RefDraft)
-	if strings.Contains(got, "Bread every morning.") || got != saysAll(t, s, first) {
+	if strings.Contains(got, `"price":600`) || got != saysAll(t, s, first) {
 		t.Errorf("gone back, their pages are %.500s", got)
 	}
 	if theirs := saysAll(t, s, site.RefLive); strings.Contains(theirs, "[[") {

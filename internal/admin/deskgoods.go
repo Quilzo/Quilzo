@@ -55,6 +55,8 @@ type ShopHooks struct {
 	Open func(by Actor) (ShopKept, error)
 	// Say keeps who makes what is sold.
 	Say func(goods string, by Actor) error
+	// Close has it sell nothing, for another web app in the place of this one.
+	Close func(by Actor) error
 }
 
 // goodsShow is the page that shows everything there is, and goodsEach the one
@@ -103,6 +105,28 @@ func (s *Server) shopNow() (ShopKept, []goods.Product, error) {
 	}
 	recs, err := everyRecord(s.Store, tree, kept.Collection)
 	return kept, goods.In(recs), err
+}
+
+// shopCleared has the next web app begin with nothing of what this one sold:
+// a new shop opened with the cakes of the last in it, and put them online.
+func (s *Server) shopCleared(p principal) error {
+	if s.Shop == nil || s.Shop.Close == nil {
+		return nil
+	}
+	kept, all, err := s.shopNow()
+	if err != nil {
+		return err
+	}
+	if len(all) > 0 {
+		gone := make([]string, 0, len(all))
+		for _, g := range all {
+			gone = append(gone, g.ID)
+		}
+		if err := s.goodsWrite(p, kept.Collection, nil, gone, "take out what the web app before this one sold"); err != nil {
+			return err
+		}
+	}
+	return s.Shop.Close(p.actor())
 }
 
 // goodsExamples is what a page shows of a shop with nothing in it to whoever
