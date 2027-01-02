@@ -557,6 +557,104 @@ func TestTakingDownWithMuchInIt(t *testing.T) {
 	}
 }
 
+// Taking it down can stop half way: before the letterbox heard of it, or after
+// it was told to take nothing more. Either way it is said for as long as it is
+// so, what people send is fetched, and one press keeps all of it online.
+func TestTakingDownThatStopsHalfWay(t *testing.T) {
+	for when, stops := range map[string]func(d *boxDesk){
+		"before it heard": func(d *boxDesk) { d.sky.UsedUp = true },
+		"after it heard": func(d *boxDesk) {
+			d.sky.Meanwhile = func(r *http.Request) int {
+				if r.Method == http.MethodDelete {
+					return http.StatusBadGateway
+				}
+				return 0
+			}
+		},
+	} {
+		t.Run(when, func(t *testing.T) {
+			d := newBoxDesk(t)
+			if run := d.puts(); run.Problem != "" {
+				t.Fatal(run.Problem)
+			}
+			stops(d)
+			if run := d.takesDown(); run.Problem == "" {
+				t.Fatal("it came down, and was to stop")
+			}
+			d.sky.UsedUp, d.sky.Meanwhile = false, nil
+			shut := d.sky.Box("my-shop-letterbox").Shut
+			if shut != (when == "after it heard") {
+				t.Fatalf("shut: %v", shut)
+			}
+			id, said, _ := d.writes()
+			if said.OK == shut {
+				t.Fatalf("%+v", said)
+			}
+
+			d.again() // Quilzo is closed and opened
+			b := &boxKeeper{root: d.root, o: d.o, owner: d.by}
+			now, err := b.now()
+			if d.is(err); !now.On || !strings.Contains(now.Problem, "was not finished") {
+				t.Errorf("Messages says %+v", now)
+			}
+			if n, err := d.o.brief(); err != nil || !n.HalfDown {
+				t.Errorf("Put it online says nothing of it: %+v %v", n, err)
+			}
+			if !b.due(d.kept(), time.Now().Add(time.Hour), false) {
+				t.Error("what people send is not fetched any more")
+			}
+
+			d.is(d.o.stay(d.by))
+			if run := d.ends(); run.Problem != "" || run.Note != "" || run.Done != "It stays online" {
+				t.Errorf("%+v", run)
+			}
+			if now, err = b.now(); err != nil || now.Problem != "" || d.sky.Box("my-shop-letterbox").Shut {
+				t.Errorf("kept online, and it says %+v %v", now, err)
+			}
+			if n, err := d.o.brief(); err != nil || n.HalfDown || n.Unread {
+				t.Errorf("%+v %v", n, err)
+			}
+			subs, err := openSubmissions(d.root)
+			d.is(err)
+			if ids, err := subs.IDs("contact"); err != nil || !shut && !ids[id] {
+				t.Errorf("what somebody wrote meanwhile did not come: %v", err)
+			}
+			d.works("kept online")
+			if run := d.takesDown(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+				t.Errorf("down after all: %+v, %d there", run, len(d.sky.Scripts))
+			}
+			d.is(d.o.stay(d.by))
+			if run := d.ends(); run.Problem != "" || len(d.sky.Scripts) != 0 {
+				t.Errorf("what is down is kept online: %+v", run)
+			}
+		})
+	}
+}
+
+// Who sends the web app once more after that, in place of keeping it, has a
+// letterbox that answers too.
+func TestSendingAfterItStoppedHalfWayDown(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	d.sky.Meanwhile = func(r *http.Request) int {
+		if r.Method == http.MethodDelete {
+			return http.StatusBadGateway
+		}
+		return 0
+	}
+	if run := d.takesDown(); run.Problem == "" {
+		t.Fatal("it came down, and was to stop")
+	}
+	d.sky.Meanwhile = nil
+	d.writesPages(map[string]any{"index": map[string]any{"title": "My shop"}, "contact": map[string]any{"title": "Write to us", "form": "contact"}}, true)
+	if run := d.puts(); run.Problem != "" || run.Note != "" {
+		t.Errorf("%+v", run)
+	}
+	d.works("sent once more")
+}
+
 // Sets from before there was a letterbox go back and come down as they did,
 // and a new one beside them brings its letterbox.
 func TestSetsFromBeforeTheLetterbox(t *testing.T) {

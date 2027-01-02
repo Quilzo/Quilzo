@@ -1,5 +1,4 @@
 {{template "head" .}}
-{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{if .Kind}}
 <h1>What is it called?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -26,6 +25,7 @@
 {{with .Next}}
 <h1>Your web app</h1>
 {{if $.Error}}<p class="notice bad" role="alert">{{$.Error}}</p>{{end}}
+{{with $.Card}}{{template "answers-wishes" .}}{{end}}
 <ol class="build-steps">
   <li><a class="btn tonal" href="/change?page=index">Look at it and change it</a>
     <span class="hint">{{plural .Pages "page" "pages"}}. Press any words to change them.</span></li>
@@ -43,6 +43,7 @@
 {{else}}
 <h1>What would you like to make?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{template "buildkinds" .}}
 {{end}}
 {{end}}

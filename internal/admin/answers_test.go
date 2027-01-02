@@ -583,6 +583,8 @@ func TestAWishWaitsForAPress(t *testing.T) {
 	srv.PagesOnline.Now = func() (PagesNow, error) { return PagesNow{Connected: true}, nil }
 	if body := b.page(t, "/build", "Claude asks to put this online.", "press Put it online"); strings.Contains(body, `name="do" value="yes"`) || !strings.Contains(body, `name="do" value="no"`) {
 		t.Error("a yes is offered for what a yes cannot do")
+	} else if strings.Index(body, "Claude asks to put this online.") < strings.Index(body, "<h1>") {
+		t.Error("the question stands before the name of the screen")
 	}
 }
 

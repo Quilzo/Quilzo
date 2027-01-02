@@ -1384,7 +1384,9 @@
       if (says && says !== now.getAttribute("data-fresh-says")) {
         now.setAttribute("data-fresh-says", says);
         said.textContent = says;
-      } else if (fresh) {
+      } else if (fresh && (says || !document.querySelector("[data-fresh-says]"))) {
+        // Where another part says in words what came, a number of rows would
+        // only talk over it, and count what is probably junk.
         said.textContent = fresh + " new.";
       }
     }

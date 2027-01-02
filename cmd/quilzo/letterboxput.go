@@ -332,6 +332,11 @@ func (o *pagesOnline) boxDown(ctx context.Context, c *cloudput.Cloudflare, k *pa
 		}
 	}
 	o.say("Taking the letterbox down", 0, 0)
+	// From here on it may answer nobody, also where this is cut off. Who keeps
+	// it after all has it put there again.
+	if err := changePages(o.root, k, func(k *pagesKept) { k.Box.Version, k.Box.Listens = 0, "" }); err != nil {
+		return err
+	}
 	if err := c.TakeBoxDown(ctx, k.Account, name, k.App); err != nil {
 		return err
 	}
