@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/desk"
 	"github.com/quilzo/quilzo/internal/tidy"
 	"github.com/quilzo/quilzo/internal/window"
@@ -163,7 +164,7 @@ func run() error {
 		return err
 	}
 	// A program in a window has nowhere to say why it fell, so it is written.
-	if f, err := os.OpenFile(filepath.Join(at.state, "fell.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+	if f, err := atomicfile.OpenFile(filepath.Join(at.state, "fell.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 		_ = f.Close()
 	}

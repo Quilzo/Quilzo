@@ -200,6 +200,15 @@ test("the page of one booking", needsBrowser, async (t) => {
   await mine.says("This link belongs to no booking. Perhaps a part of it is missing.");
   const again = await app.open("/booking" + link.hash);
   await again.says(`Cancelled. ${when} is free again.`);
+  // A link that was cut short on its way, where another one was open; and a
+  // place on the page, which is no link of a booking.
+  await again.run((hash) => (location.hash = hash), link.hash.split(".")[0]);
+  await again.says("This link belongs to no booking. Perhaps a part of it is missing.");
+  await again.run((hash) => (location.hash = hash), link.hash);
+  await again.says(`Cancelled. ${when} is free again.`);
+  await again.run(() => (location.hash = "#main"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok((await again.text()).includes(`Cancelled. ${when}`), "a place on the page is no link of a booking");
 
   // Two links one after the other: the answer about the first comes last.
   let held;
