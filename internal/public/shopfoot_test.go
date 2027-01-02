@@ -21,7 +21,7 @@ import (
 // Where nobody sells there is no sign of it.
 func TestEveryLayoutHasWhatAShopSaysOfItself(t *testing.T) {
 	rows := trade.Rows(business.Details{Name: "Maya’s pots", Reach: business.Online, Street: "Mangal Bazaar 4", Town: "Patan", Country: "NP", Phone: "+977 980 1234567", Email: "maya@example.com"},
-		trade.Card{Number: "PAN 301", Wrong: "You get your money back.", Days: 3}, "")
+		trade.Card{Number: "PAN 301", Wrong: "You get your money back.", Days: 3}, trade.App{Write: "/contact"})
 	seen := map[string]bool{}
 	for _, one := range starter.All() {
 		src, err := one.HTML()
@@ -45,7 +45,7 @@ func TestEveryLayoutHasWhatAShopSaysOfItself(t *testing.T) {
 		page := with(rows)
 		_, foot, _ := strings.Cut(page, `<footer class="site-footer">`)
 		for _, want := range []string{"About this shop</summary>", "<dt>Shop</dt><dd>Maya’s pots</dd>", "No shop to visit", `<a href="tel:+9779801234567">+977 980 1234567</a>`,
-			`<a href="mailto:maya@example.com">`, "PAN 301", "within 3 days", "You get your money back."} {
+			`<a href="mailto:maya@example.com">`, "PAN 301", "within 3 days", "When you get it", "You get your money back.", `<dt>Complaints</dt><dd><a href="/contact">Write to us about it</a></dd>`} {
 			if strings.Count(foot, want) != 1 {
 				t.Errorf("%s says %q %d times at its foot", one.Name, want, strings.Count(foot, want))
 			}

@@ -265,6 +265,10 @@ func (o Order) After(do Step, tell Telling, now time.Time) (Order, error) {
 		if now.Sub(o.Changed) > BackWithin {
 			return o, refused{"that is more than 30 days ago, and cannot be taken back any more"}
 		}
+		// What was paid as it was handed over was paid with the same press.
+		if o.State == Done && o.Paid != nil && o.Paid.Equal(o.Changed) {
+			o.Paid = nil
+		}
 		o.State, o.Was, o.Changed, o.Why = o.Was, "", at, ""
 		if o.State == Ready || o.State == Sent {
 			o.Was = Taken
@@ -315,7 +319,7 @@ const (
 
 var (
 	reID      = lazyre.New(`^[0-9a-f]{32}$`)
-	reProduct = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}(\.[a-z0-9-]{1,20})?$`)
+	reProduct = lazyre.New(`^[a-z0-9][a-z0-9-]{0,79}$`)
 	reWords   = lazyre.New(`^[0-9a-f]{16,64}$`)
 )
 

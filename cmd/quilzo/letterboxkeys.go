@@ -36,6 +36,9 @@ func openedCopy(root string) error {
 	if err := takeCopiedKeys(root); err != nil {
 		return err
 	}
+	// Read once, the key to the orders is locked for this computer. One that does
+	// not open is said where the orders stand.
+	_, _ = orderKeys(root)(false)
 	k, err := loadPages(root)
 	if err != nil || k.Site == "" {
 		return err

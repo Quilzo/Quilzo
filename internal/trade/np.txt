@@ -1,7 +1,23 @@
 # What a shop in Nepal is asked for. Read: the official English text of the
-# Electronic Commerce Act 2081, sections 4, 6 and 10. The directive of 2082 was
-# not read, so nothing is claimed of it.
+# Electronic Commerce Act 2081, and the directive of 2082 to it in the scan the
+# ministry published, signed by the minister.
 read: 2027-01-02
-number: Listing or registration number
-number-hint: Ask your ward office or the Department of Commerce whether you must be listed.
+from: It comes from the Electronic Commerce Act 2081 and the directive of 2082 to it. When you are not sure, ask the Department of Commerce.
+number: Listing number, and your PAN or VAT number
+number-hint: Every shop on the web has to be listed with the Department of Commerce, also one person alone. It costs nothing, and the number comes within 7 days.
+number-missing: your listing number
+ready: Your registration paper, still valid
+ready: A paper that the tax office lets you give electronic invoices
+ready: A paper that says whose web address it is. One of your own makes this easier
+ready: Your page about privacy
+ready: What happens with a wrong or broken thing, as you write it on this card
+note: Who is not listed is told to do it within 7 days. After that the shop on the web is closed.
+note: When your name, your address, the owner or the kind of business changes, tell them within 7 days.
+note: Give an electronic invoice, also for cash. Quilzo does not make it.
+wrong: You get another one, or your money back within 7 days.
+wrong: You get your money back within 7 days.
+bank-hint: Nepal asks for a way to pay that Nepal Rastra Bank has approved. Ask your bank.
 days-hint: From the order until it is ready to collect or on its way.
+give: Give an electronic invoice, also for cash. Quilzo does not make it.
+keep: Nepal asks every shop to keep its orders for 5 years.
+complaints: online

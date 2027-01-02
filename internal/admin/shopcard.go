@@ -30,18 +30,15 @@ type ShopKept struct {
 	// Set is that the card was saved once: before that nothing of it is on a
 	// page.
 	Set bool
-	// Name is that of the web app.
-	Name string
+	// App is the web app it stands in.
+	App trade.App
 }
-
-// wrongs are what most shops do with a thing that is wrong or broken.
-var wrongs = []string{"You get another one, or your money back.", "You get your money back."}
 
 // shopCard is the card as it stands in the form.
 type shopCard struct {
 	Name, Reach, Street, Town, Region, Postcode, Country, Phone, Email string
 	Number, Wrong, Own, Days                                           string
-	Asked                                                              bool
+	Hand, Bank, Asked                                                  bool
 }
 
 func (s *Server) handleShopCard(w http.ResponseWriter, r *http.Request) {
@@ -55,12 +52,13 @@ func (s *Server) handleShopCard(w http.ResponseWriter, r *http.Request) {
 		data["Error"] = orderFault(err.Error())
 	}
 	d, c := kept.Details, kept.Card
+	in := trade.In(d.Country)
 	f := shopCard{Name: d.Name, Reach: d.Reach, Street: d.Street, Town: d.Town, Region: d.Region, Postcode: d.Postcode, Country: d.Country, Phone: d.Phone,
-		Email: d.Email, Number: c.Number, Wrong: c.Wrong, Asked: c.Asked}
+		Email: d.Email, Number: c.Number, Wrong: c.Wrong, Hand: c.Hand || !c.Bank, Bank: c.Bank, Asked: c.Asked}
 	if c.Days > 0 {
 		f.Days = strconv.Itoa(c.Days)
 	}
-	if c.Wrong != "" && !slices.Contains(wrongs, c.Wrong) {
+	if c.Wrong != "" && !slices.Contains(in.Wrong, c.Wrong) {
 		f.Wrong, f.Own = "own", c.Wrong
 	}
 	if r.Method == http.MethodPost {
@@ -73,7 +71,7 @@ func (s *Server) handleShopCard(w http.ResponseWriter, r *http.Request) {
 		if err = s.keepShopCard(p, f, r.PostForm.Has("days"), d, c); err == nil {
 			said := "Saved."
 			if kept, err := s.Orders.Card(); err == nil {
-				if miss := trade.Missing(kept.Details, kept.Card, kept.Name); len(miss) > 0 {
+				if miss := trade.Missing(kept.Details, kept.Card, kept.App); len(miss) > 0 {
 					said += " Still missing: " + listed(miss) + ". You can write that another day."
 				}
 			}
@@ -82,15 +80,14 @@ func (s *Server) handleShopCard(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Error"], data["Status"] = orderFault(err.Error())+" Nothing was kept yet.", http.StatusUnprocessableEntity
 	}
-	in := trade.In(d.Country)
 	data["Title"], data["Nav"], data["Principal"] = "About this shop", "shop", p
-	data["F"], data["In"], data["Countries"], data["Wrongs"], data["SiteName"] = f, in, business.Countries(), wrongs, kept.Name
+	data["F"], data["In"], data["Countries"], data["SiteName"] = f, in, business.Countries(), kept.App.Name
 	data["CountryName"] = business.CountryName(d.Country)
 	if in.Sells {
 		data["Read"], data["Old"] = in.Read.Format("2 January 2006"), in.Old(time.Now())
 	}
 	if kept.Set {
-		data["Rows"] = trade.Rows(d, c, kept.Name)
+		data["Rows"] = trade.Rows(d, c, kept.App)
 	}
 	s.render(w, r, "shopcard.html", data)
 }
@@ -98,7 +95,8 @@ func (s *Server) handleShopCard(w http.ResponseWriter, r *http.Request) {
 func readShopCard(v url.Values) shopCard {
 	t := func(k string) string { return strings.TrimSpace(v.Get(k)) }
 	return shopCard{Name: t("name"), Reach: t("reach"), Street: t("street"), Town: t("town"), Region: t("region"), Postcode: t("postcode"), Country: t("country"),
-		Phone: t("phone"), Email: t("email"), Number: t("number"), Wrong: t("wrong"), Own: t("own"), Days: t("days"), Asked: t("asked") == "1"}
+		Phone: t("phone"), Email: t("email"), Number: t("number"), Wrong: t("wrong"), Own: t("own"), Days: t("days"),
+		Hand: t("hand") == "1", Bank: t("bank") == "1", Asked: t("asked") == "1"}
 }
 
 // keepShopCard keeps what was filled in. Asked is that the form had what only some
@@ -125,6 +123,9 @@ func (s *Server) keepShopCard(p principal, f shopCard, asked bool, was business.
 		}
 		if c.Wrong = f.Wrong; f.Wrong == "own" {
 			c.Wrong = f.Own
+		}
+		if c.Hand, c.Bank = f.Hand, f.Bank; !f.Hand && !f.Bank {
+			return errors.New("choose how people can pay")
 		}
 		c.Days = 0
 		if f.Days != "" {

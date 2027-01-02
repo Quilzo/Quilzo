@@ -111,10 +111,11 @@ func TestAStepIsForOneWayOfGettingIt(t *testing.T) {
 func TestTheMoneyBesideTheState(t *testing.T) {
 	o := anOrder(1)
 	o.State, o.Rev = New, noon.UnixMilli()+5
+	now := noon
 	step := func(do Step, tell Telling) error {
 		t.Helper()
 		was := o.Rev
-		after, err := o.After(do, tell, noon)
+		after, err := o.After(do, tell, now)
 		if err == nil && after.Rev != was+1 {
 			t.Errorf("%s: %d after %d", do, after.Rev, was)
 		}
@@ -127,11 +128,24 @@ func TestTheMoneyBesideTheState(t *testing.T) {
 	if err := step(HandOver, Telling{Paid: true}); err != nil || o.Paid == nil || o.State != Done || o.Left == nil {
 		t.Fatalf("%+v %v", o, err)
 	}
-	if err := step(NoMoney, Telling{}); err != nil || o.Paid != nil {
-		t.Fatal(o.Paid, err)
+	// Paid with the same press, and so taken back with it.
+	if err := step(GoBack, Telling{}); err != nil || o.State != Taken || o.Paid != nil || o.Left != nil {
+		t.Fatalf("%+v %v", o, err)
 	}
 	if err := step(MoneyIn, Telling{}); err != nil || o.Paid == nil {
 		t.Fatal(o.Paid, err)
+	}
+	if err := step(NoMoney, Telling{}); err != nil || o.Paid != nil {
+		t.Fatal(o.Paid, err)
+	}
+	// Money that came before stays when the handing over was a mistake.
+	now = now.Add(-time.Hour)
+	if err := step(MoneyIn, Telling{}); err != nil || o.Paid == nil {
+		t.Fatal(o.Paid, err)
+	}
+	now = noon
+	if err := step(HandOver, Telling{}); err != nil || o.State != Done {
+		t.Fatalf("%+v %v", o, err)
 	}
 	if err := step(GoBack, Telling{}); err != nil || o.State != Taken || o.Paid == nil {
 		t.Fatalf("%+v %v", o, err)
@@ -207,11 +221,31 @@ func TestWhatIsNotAnOrderIsRefusedWhole(t *testing.T) {
 		"nobody":              func(o *Order) { o.Who.Name = " \u202e " },
 		"words of its own":    func(o *Order) { o.Words = "<script>" },
 		"a thing with a path": func(o *Order) { o.Lines[0].ID = "a/b" },
+		"81 letters":          func(o *Order) { o.Lines[0].ID = strings.Repeat("a", 81) },
 	} {
 		o := anOrder(1)
 		change(&o)
 		if _, err := o.Clean(); err == nil {
 			t.Errorf("%s: it is taken", what)
+		}
+	}
+}
+
+// A thing is ordered by the end of its address, however long that is, and by the
+// name people gave it in their own letters. It can be counted by the same.
+func TestAThingWithALongAddressOrANameInOtherLetters(t *testing.T) {
+	b, _ := clock(t, t.TempDir())
+	for i, l := range []Line{{ID: strings.Repeat("a-", 39) + "aa", Name: strings.Repeat("Long cup ", 20)}, {ID: "thing-2", Name: "चकलेट केक, १ केजी"}, {ID: "7", Name: "7"}} {
+		l.Count, l.Price = 2, 100
+		got := add(t, b, anOrder(i, l))
+		if got.Lines[0].ID != l.ID || got.Lines[0].Name != strings.TrimSpace(l.Name) {
+			t.Errorf("%+v", got.Lines[0])
+		}
+		if err := b.Count(l.ID, 1); err != nil {
+			t.Error(err)
+		}
+		if _, err := b.Change(got.ID, Take, Telling{}); err == nil {
+			t.Errorf("%s: two are promised and one is there", l.ID)
 		}
 	}
 }

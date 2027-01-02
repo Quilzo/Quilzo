@@ -3,17 +3,21 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{range .Faults}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
-<form method="get" action="/orders" class="find-number" role="search">
+{{if .Shut}}<section class="card"><h2>Is there no such copy?</h2>
+<p>Then begin with an empty list. The old orders are not deleted: they stay locked in their folder.</p>
+<form method="post" action="/orders/act"><button type="submit" name="do" value="anew" class="btn-tonal">Begin an empty list</button></form></section>{{end}}
+{{if not .None}}<form method="get" action="/orders" class="find-number" role="search">
   <label for="number">Find a number</label>
   <div><input id="number" name="number" inputmode="numeric" autocomplete="off" maxlength="40" placeholder="4827 1357" value="{{.Typed}}"{{if .NotFound}} aria-invalid="true" aria-describedby="number-no"{{end}}><button type="submit" class="btn-tonal">Find</button></div>
   {{with .NotFound}}<p id="number-no" class="notice bad" role="alert">{{.}}</p>{{end}}
-</form>
+</form>{{end}}
 {{if .Found}}<section aria-labelledby="orders-found"><h2 id="orders-found">Found</h2>
 <ul class="booked">{{range .Found}}{{template "desk-order" (order . $.No "f")}}{{end}}</ul>
 <p><a href="/orders">Show all orders</a></p></section>
 {{else}}<div data-fresh id="now">
 {{if not (or .New .ToDo .Finished)}}<section class="emptystate"><h2>No orders yet</h2>
-<p>An order comes here with its number, what they want and who it is for. You say yes or no to each, and nothing is agreed before you do.</p></section>
+{{with .Waits}}<p>{{.}} Until then people call you or write to you.</p>
+{{else}}<p>An order comes here with its number, what they want and who it is for. You say yes or no to each, and nothing is agreed before you do.</p>{{end}}</section>
 {{else}}
 {{if .New}}<section aria-labelledby="orders-new"><h2 id="orders-new">New <span class="order-count">{{.NewAll}}</span></h2>
 <ul class="booked">{{range .New}}{{template "desk-order" (order . $.No "o")}}{{end}}</ul></section>{{end}}
@@ -32,12 +36,13 @@
 <input type="hidden" name="was-{{.ID}}" value="{{.N}}"><input id="n-{{.ID}}" name="n-{{.ID}}" value="{{.N}}" inputmode="numeric" maxlength="7" autocomplete="off" aria-describedby="s-{{.ID}}">
 <span class="hint" id="s-{{.ID}}">{{.Says}}</span></li>{{end}}</ul>
 <button type="submit">Save</button></form></details>{{end}}
-{{with .Waits}}<p class="hint">{{.}}</p>{{end}}
-<p class="hint">Who ordered is forgotten {{plural .Years "year" "years"}} after you handed it over, and 30 days after an order that came to nothing. Until then, whoever takes this computer can read your orders, unless Windows locks the disk.</p>
+{{if not .None}}{{with .Waits}}<p class="hint">{{.}}</p>{{end}}
+<p class="hint">Who ordered is forgotten {{plural .Years "year" "years"}} after you handed it over, and 30 days after an order that came to nothing. {{with .Keep}} {{.}}{{end}}</p>
+<p class="hint">{{if .Locked}}Your orders are locked on this computer: they open only for you, signed in to Windows.{{else}}Whoever takes this computer can read your orders, unless its disk is locked.{{end}} Make a copy of your web app with a password now and then: your orders are in it.</p>{{end}}
 {{template "foot" .}}
 
-{{define "desk-order"}}{{$n := .O.Number}}{{$at := printf "%s-%s" .At .O.ID}}<li id="{{$at}}" class="card booked-one{{if not .O.Order.State.Living}} gone{{end}}">
-  <div class="order-top"><p class="booked-time">{{$n}}</p><p class="hint">{{.O.When}}</p>{{if .O.New}}<p><span class="tag tag-changed">new</span></p>{{end}}</div>
+{{define "desk-order"}}{{$n := .O.Number}}{{$at := printf "%s-%s" .At .O.ID}}<li id="{{$at}}" class="card order-one{{if .O.Gone}} gone{{end}}">
+  <div><p class="booked-time">{{$n}}</p><p class="hint">{{.O.When}}</p>{{if .O.New}}<p><span class="tag tag-changed">new</span></p>{{end}}</div>
   <div class="booked-what">
     <ul class="order-lines">{{range .O.Lines}}<li><strong>{{.Count}} × {{.Name}}</strong> <span>{{.Sum}}</span>{{with .Pieces}}<br><span class="hint">{{.}}</span>{{end}}{{if .Few}} <span class="tag tag-warn">not enough</span>{{end}}</li>{{end}}
     {{with .O.Post}}<li>Sending <span>{{.}}</span></li>{{end}}</ul>
@@ -48,6 +53,7 @@
     <p class="booked-words">{{if eq .O.How "post"}}Send it to: {{or .O.Who.To "no address. Ask them"}}{{else}}They collect it.{{end}}</p>
     {{with .O.Who.Note}}<p class="booked-words">They wrote: <q>{{.}}</q></p>{{end}}{{end}}
     {{with .O.Parcel}}<p>Parcel {{.}}</p>{{end}}
+    {{with .O.Give}}<p class="hint">{{.}}</p>{{end}}
     {{with .O.Twice}}<p class="notice warn">Perhaps twice: {{.}} asks for the same. Ask them, and say no to one.</p>{{end}}
   </div>
   <div class="desk-buttons">{{$id := .O.ID}}{{range .O.Steps}}{{if .Ask}}<details><summary>{{.Label}}<span class="visually-hidden">: {{$n}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
@@ -63,6 +69,9 @@
     <label><input type="radio" name="why" value="own" required> Something else:</label><input name="own" maxlength="300" aria-label="Why not, in your own words"></fieldset>
     <button type="submit" name="do" value="no" class="btn-danger">Say no to {{$n}}</button></form></details>{{end}}
   <details><summary>More<span class="visually-hidden"> for {{$n}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
-    <p class="actions"><a class="btn tonal" href="/orders/paper?id={{$id}}">Print the paper</a>{{if .O.Write}} <a class="btn btn-text" href="{{.O.Write}}">Write to them</a>{{end}} <button type="button" class="btn-text" data-copy="c-{{$at}}" data-copied="d-{{$at}}" hidden>Copy</button> <span id="d-{{$at}}" role="status"></span></p>
-    <pre id="c-{{$at}}" class="order-copy">{{.O.Copy}}</pre></details></div>
+    <p class="actions">{{if not .O.Gone}}<a class="btn tonal" href="/orders/paper?id={{$id}}">Print the paper</a>{{end}}{{if .O.Write}} <a class="btn btn-text" href="{{.O.Write}}">Write to them</a>{{end}} <button type="button" class="btn-text" data-copy="c-{{$at}}" data-copied="d-{{$at}}" hidden>Copy</button> <span id="d-{{$at}}" role="status"></span></p>
+    <pre id="c-{{$at}}" class="order-copy">{{.O.Copy}}</pre>
+    {{with .O.Until}}<details><summary>Forget who it was<span class="visually-hidden"> for {{$n}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+    <form method="post" action="/orders/act"><input type="hidden" name="id" value="{{$id}}"><p>It is forgotten by itself on {{.}}.{{with $.O.Keep}} {{.}}{{end}} Forget the name, the telephone and the address now? They do not come back.</p>
+    <button type="submit" name="do" value="forget" class="btn-danger">Yes, forget who it was</button></form></details>{{end}}</details></div>
 </li>{{end}}

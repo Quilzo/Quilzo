@@ -4069,15 +4069,21 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .find-number input { flex: 1 1 10rem; margin: 0; font-variant-numeric: tabular-nums; }
 .find-number button { margin: 0; }
 .order-count { font-weight: 400; color: var(--on-surface-variant); }
-.order-top { flex: 0 0 auto; min-width: 9rem; }
-.order-top p { margin: 0 0 .25rem; }
-.order-lines { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.order-one { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .25rem 1.25rem; }
+.order-one > div:first-child p { margin: 0 0 .25rem; }
+.order-one > .desk-buttons { grid-column: 2; }
+.order-one > .desk-buttons details:not([open]) { flex: 0 1 auto; padding-inline: .5rem; }
+.order-one > .desk-buttons form:not(:first-child) .btn-text { margin-inline-start: 0; }
+.order-one details form > button { margin-top: .75rem; }
+@media (max-width: 40rem) { .order-one { grid-template-columns: minmax(0, 1fr); } .order-one > .desk-buttons { grid-column: 1; } }
+.booked .order-lines { list-style: none; margin: 0 0 .5rem; padding: 0; }
 .order-lines li { padding: .15rem 0; }
 .order-sum { font-size: 1.15rem; }
 .order-parcel { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; flex: 1 1 100%; }
 .order-parcel label { margin: 0; }
 .order-parcel input { flex: 1 1 8rem; max-width: 16rem; margin: 0; }
 .order-why { border: 0; margin: 0; padding: 0; }
+.order-why legend { padding: 0; }
 .order-why label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; }
 .order-why label input { flex: none; margin: 0; }
 .order-copy { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0 0 .5rem; padding: .75rem 1rem;
@@ -4090,9 +4096,11 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shop-card:has(input[name="reach"][value="online"]:checked) .shop-where { display: none; }
 .shop-where { padding-inline-start: 2rem; }
 .shop-where label { display: block; min-height: 0; margin-top: .5rem; }
+.shop-card > label, .shop-card > fieldset { margin-top: 1.25rem; }
+.shop-card legend { font-weight: 600; }
 .shop-card .narrow { max-width: 6rem; }
 .shop-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.5rem; margin: 0 0 .5rem; max-width: none; }
-.shop-rows dt { color: var(--on-surface-variant); }
+.shop-rows dt { margin: 0; color: var(--on-surface-variant); }
 .shop-rows dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 30rem) { .shop-rows { grid-template-columns: minmax(0, 1fr); } .shop-rows dd { margin-bottom: .5rem; } }
 
@@ -4108,14 +4116,18 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .paper .table-wrap { margin: 0; border: 0; border-radius: 0; background: none; }
 .paper table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; background: none; }
 .paper th, .paper td { padding: .5rem .25rem; border: 0; border-bottom: 1px solid #767676; text-align: start; background: none; overflow-wrap: break-word; }
-.paper :is(th, td):nth-child(n+2), .paper tfoot td { text-align: end; font-variant-numeric: tabular-nums; }
+.paper :is(th, td):nth-child(n+2), .paper tfoot td { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The sum once, at the end, and not at the foot of every sheet. */
+.paper tfoot { display: table-row-group; }
 .paper tfoot :is(th, td) { border-bottom: 2px solid #000; font-size: 1.25rem; font-weight: 600; }
 .paper tr { break-inside: avoid; }
 .paper footer { margin-top: 2rem; }
 .paper-tools .actions { margin-top: .5rem; }
 @page paper { size: A4; margin: 0; }
 @media print {
-  .paper-tools { display: none; }
+  /* Only the paper: not what is round it on the screen, each on a sheet of its own. */
+  body:has(.paper) :not(:has(.paper), .paper, .paper *) { display: none !important; }
+  html:has(.paper), :has(> .paper), :has(> :has(.paper)) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
   .paper { page: paper; max-width: none; margin: 0; padding: 18mm; border: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 }
 

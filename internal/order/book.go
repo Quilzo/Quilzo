@@ -4,6 +4,7 @@
 package order
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/vault"
 )
 
 // Book is where the orders lie: a folder with one file for each.
@@ -24,6 +26,7 @@ import (
 //	now/NUMBER-ID.json      those somebody still has to do something for
 //	2027-01/NUMBER-ID.json  those that came to an end in that month
 //	shelf.json              how many of each thing were counted, and when
+//	key, key-again          what they are locked with
 //
 // An order is changed by writing its one file anew, which the disk does whole or
 // not at all. Everything else that is told about orders, how many are free of
@@ -32,15 +35,34 @@ import (
 // Moving a file that is finished out of now comes after, and is made up for when
 // it did not happen.
 //
-// As bookings do, they lie there readable for whoever has the computer.
+// Each is locked: a name, a telephone number and where somebody lives are in it.
+// What it is locked with is not the book's to know. How many cups there are is
+// nobody's secret, and lies there as it is.
 type Book struct {
-	dir string
+	dir  string
+	keys Keys
 	// Now is the clock.
 	Now func() time.Time
 }
 
+// Keys gives what the orders are locked with, and ErrLocked where it is there
+// and does not open for who asks. With mint it makes a new one in its place:
+// the book asks for that only while it holds no order.
+type Keys func(mint bool) (*vault.Keyring, error)
+
+// KeyFile is where the key lies, and KeyTwin where it lies once more, so that
+// both go where the orders go.
+const (
+	KeyFile = "key"
+	KeyTwin = "key-again"
+)
+
+// ErrLocked is that none of the orders opens here.
+var ErrLocked = errors.New("your orders are locked for another computer, or with an old password of Windows. " +
+	"Open a copy of your web app that has a password: the key is in it")
+
 // Open opens the orders in a folder, which is made when the first comes.
-func Open(dir string) *Book { return &Book{dir: dir, Now: time.Now} }
+func Open(dir string, keys Keys) *Book { return &Book{dir: dir, keys: keys, Now: time.Now} }
 
 const living = "now"
 
@@ -121,9 +143,23 @@ func (b *Book) read(folder, file string) (Order, error) {
 	if err != nil {
 		return Order{}, err
 	}
+	unread := fmt.Errorf("%w (%s)", ErrUnread, SaidNumber(file[:figures]))
+	sealed, err := vault.Unmarshal(body)
+	if err != nil {
+		return Order{}, unread
+	}
+	kr, err := b.keys(false)
+	if err != nil {
+		return Order{}, err
+	}
+	// It is locked for the name it lies under, so that none can be put in the
+	// place of another.
+	if body, err = kr.Open(sealed, []byte(file)); err != nil {
+		return Order{}, unread
+	}
 	var o Order
 	if json.Unmarshal(body, &o) != nil || name(o) != file || says[o.State] == "" {
-		return Order{}, fmt.Errorf("%w (%s)", ErrUnread, SaidNumber(file[:figures]))
+		return Order{}, unread
 	}
 	return o.As(b.Now()), nil
 }
@@ -139,6 +175,9 @@ func (b *Book) in(folder string) ([]Order, error) {
 	var faults []error
 	for _, f := range files {
 		o, err := b.read(folder, f)
+		if errors.Is(err, ErrLocked) {
+			return nil, err // and so is every other
+		}
 		if err != nil {
 			faults = append(faults, err)
 			continue
@@ -234,11 +273,26 @@ func (b *Book) Find(typed string) ([]Order, error) {
 
 // write is the one step in which an order changes.
 func (b *Book) write(folder string, o Order) error {
-	body, err := json.MarshalIndent(o, "", " ")
+	body, err := json.Marshal(o)
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(filepath.Join(b.dir, folder, name(o)), append(body, '\n'), 0o600)
+	some, err := b.some()
+	if err != nil {
+		return err
+	}
+	kr, err := b.keys(!some)
+	if err != nil {
+		return err
+	}
+	sealed, err := kr.Seal(body, []byte(name(o)))
+	if err != nil {
+		return err
+	}
+	if body, err = vault.Marshal(sealed); err != nil {
+		return err
+	}
+	return atomicfile.Write(filepath.Join(b.dir, folder, name(o)), body, 0o600)
 }
 
 // Add keeps an order that came. The same one a second time changes nothing and
@@ -259,7 +313,8 @@ func (b *Book) Add(o Order) (kept Order, added bool, err error) {
 		return was, false, err
 	}
 	o.Rev = max(o.At.UnixMilli(), 1)
-	return o, true, b.write(living, o)
+	err = b.write(living, o)
+	return o, err == nil, err
 }
 
 // Change takes one step with an order, or says why not.
@@ -370,12 +425,59 @@ func (b *Book) Finished(most int) (out []Order, more bool, err error) {
 }
 
 // Any is whether there is an order at all.
-func (b *Book) Any() bool {
-	folders, _ := b.folders()
-	return slices.ContainsFunc(folders, func(folder string) bool {
-		files, _ := b.files(folder)
-		return len(files) > 0
-	})
+func (b *Book) Any() bool { any, _ := b.some(); return any }
+
+func (b *Book) some() (bool, error) {
+	folders, err := b.folders()
+	for _, folder := range folders {
+		files, ferr := b.files(folder)
+		if ferr != nil {
+			err = ferr
+		}
+		if len(files) > 0 {
+			return true, nil
+		}
+	}
+	return false, err
+}
+
+// errOpens is that there is no reason to begin anew.
+var errOpens = errors.New("your orders open on this computer. Nothing was put aside")
+
+// Anew puts orders that open nowhere aside, and the book is empty again. Nothing
+// is deleted: Windows may open them one day, for who gets an old password back.
+func (b *Book) Anew() error {
+	unlock, err := b.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	folders, err := b.folders()
+	if err != nil {
+		return err
+	}
+	at, err := b.where(func(string) bool { return true })
+	if err != nil {
+		return err
+	}
+	if len(at) == 0 {
+		return errOpens
+	}
+	if _, err := b.read(at[0][0], at[0][1]); !errors.Is(err, ErrLocked) {
+		return cmp.Or(err, errOpens)
+	}
+	aside := "before-" + b.Now().UTC().Format("2006-01-02-150405")
+	if err := os.MkdirAll(filepath.Join(b.dir, aside), 0o700); err != nil {
+		return err
+	}
+	// Cut off in the middle, the rest still does not open, and the next press
+	// puts it aside too.
+	for _, one := range append(folders, KeyFile, KeyTwin) {
+		if err := atomicfile.Move(filepath.Join(b.dir, one), filepath.Join(b.dir, aside, one)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // All are all there are, for what is kept about a person.

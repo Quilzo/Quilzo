@@ -212,7 +212,7 @@ func cmdVault(root string, args []string) error {
 // somebody deletes, and is written as it is: an owner who turned encryption
 // on was told the files were safe on a lost laptop, and their customers'
 // records on it were not.
-var notSealed = []string{"media", "accounts", "records", "form answers", "bookings", "orders", "posts", "messages to a person", "the newsletter list"}
+var notSealed = []string{"media", "accounts", "records", "form answers", "bookings", "posts", "messages to a person", "the newsletter list"}
 
 func notSealedWords() string {
 	n := len(notSealed)

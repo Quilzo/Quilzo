@@ -11,6 +11,7 @@
 package trade
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,11 @@ type Card struct {
 	// within how many an order is ready or on its way.
 	Wrong string `json:"wrong,omitempty"`
 	Days  int    `json:"days,omitempty"`
+	// Hand is that people pay when they get it, and Bank that they pay into the
+	// shop's bank account after it said yes. One of them is always so, and money
+	// in hand where nothing was said.
+	Hand bool `json:"hand,omitempty"`
+	Bank bool `json:"bank,omitempty"`
 	// Asked is that the shop says it has asked what its country wants, where
 	// nobody here has read that.
 	Asked bool `json:"asked,omitempty"`
@@ -47,7 +53,7 @@ const (
 	mostDays  = 60
 )
 
-var reNumber = lazyre.New(`^[\p{L}\p{N}][\p{L}\p{N} ./:()-]{0,59}$`)
+var reNumber = lazyre.New(`^[\p{L}\p{N}][\p{L}\p{N} .,/:()-]{0,59}$`)
 
 // Parse reads a card as it is kept, and holds it to the rules.
 func Parse(b []byte) (Card, error) {
@@ -74,6 +80,7 @@ func (c Card) Checked() (Card, error) {
 	if n := len([]rune(c.Wrong)); n > mostWrong {
 		return c, fmt.Errorf("say in %d letters what happens with a wrong or broken thing; that is %d", mostWrong, n)
 	}
+	c.Hand = c.Hand || !c.Bank
 	if c.Days < 0 || c.Days > mostDays {
 		return c, fmt.Errorf("write a number of days from 1 to %d", mostDays)
 	}
@@ -87,9 +94,24 @@ type Country struct {
 	Sells bool
 	// Read is the day its rules were read.
 	Read time.Time
+	// From is where it was read, for the shop to look itself.
+	From string
 	// Number is what the number is called, empty where there is none, and Ask
 	// what the shop has to say of itself before people can order.
 	Number, NumberHint, DaysHint, Ask string
+	// Ready is what to have at hand to get that number, and Notes what else
+	// the shop has to know.
+	Ready, Notes []string
+	// Wrong are what most shops there do with a wrong or broken thing.
+	Wrong []string
+	// BankHint stands beside paying by bank, Give beside each order the shop
+	// said yes to, and Keep beside forgetting who bought something.
+	BankHint, Give, Keep string
+	// numberMissing is that number in the list of what is missing, where
+	// nobody may sell without it.
+	numberMissing string
+	// complaints is that there has to be a way online to complain.
+	complaints bool
 }
 
 // notHere are the countries where a shop on the web is asked for more than this
@@ -129,6 +151,24 @@ func In(code string) Country {
 			c.DaysHint = v
 		case "ask":
 			c.Ask = v
+		case "from":
+			c.From = v
+		case "ready":
+			c.Ready = append(c.Ready, v)
+		case "note":
+			c.Notes = append(c.Notes, v)
+		case "wrong":
+			c.Wrong = append(c.Wrong, v)
+		case "bank-hint":
+			c.BankHint = v
+		case "give":
+			c.Give = v
+		case "keep":
+			c.Keep = v
+		case "number-missing":
+			c.numberMissing = v
+		case "complaints":
+			c.complaints = true
 		}
 	}
 	return c
@@ -137,10 +177,18 @@ func In(code string) Country {
 // Old says that a year has gone by since its rules were read.
 func (c Country) Old(now time.Time) bool { return c.Sells && now.After(c.Read.AddDate(1, 0, 0)) }
 
+// App is what the card has to know of the web app.
+type App struct {
+	// Name is what a shop without another name has.
+	Name string
+	// Write is the page where people can write to the shop, and Privacy the one
+	// about what it keeps of them. Empty where there is none.
+	Write, Privacy string
+}
+
 // Missing is what somebody who wants to buy still has to be told, in the words
-// of the card, and what is missing before people can order. Name is the name of
-// the web app, which a shop without another has.
-func Missing(d business.Details, c Card, name string) []string {
+// of the card, and what is missing before people can order.
+func Missing(d business.Details, c Card, app App) []string {
 	in := In(d.Country)
 	var out []string
 	say := func(no bool, what string) {
@@ -149,12 +197,15 @@ func Missing(d business.Details, c Card, name string) []string {
 		}
 	}
 	say(d.Country == "", "your country")
-	say(d.Name == "" && name == "", "your name")
+	say(d.Name == "" && app.Name == "", "your name")
 	say(d.Reach == business.Visit && (d.Street == "" || d.Town == ""), "your address")
 	say(d.Phone == "", "your telephone number")
 	if in.Sells {
+		say(in.numberMissing != "" && c.Number == "", in.numberMissing)
 		say(c.Wrong == "", "what happens with a wrong or broken thing")
 		say(c.Days == 0, "the days until it is ready")
+		say(in.complaints && app.Write == "" && d.Email == "", "your email address, or a page where people can write to you")
+		say(in.complaints && app.Privacy == "", "a page about privacy")
 		say(in.Ask != "" && !c.Asked, "whether you asked what your country wants")
 	}
 	return out
@@ -166,8 +217,8 @@ type Row struct{ Label, Text, Href string }
 // Rows is what a shop says of itself to everybody, those lines that say
 // something. Where the shop is stands there only for one that people come to:
 // somebody who sells from home has not said where they live.
-func Rows(d business.Details, c Card, name string) []Row {
-	in := In(d.Country)
+func Rows(d business.Details, c Card, app App) []Row {
+	in, name := In(d.Country), app.Name
 	if d.Name != "" {
 		name = d.Name
 	}
@@ -177,7 +228,7 @@ func Rows(d business.Details, c Card, name string) []Row {
 		where = d.Where()
 	}
 	rows = append(rows, Row{Label: "Address", Text: where}, Row{Label: "Telephone", Text: d.Phone, Href: "tel:" + dialled(d.Phone)},
-		Row{Label: "Email", Text: d.Email, Href: "mailto:" + d.Email})
+		Row{Label: "Email", Text: d.Email, Href: mailTo(d.Email)})
 	if in.Sells {
 		if in.Number != "" {
 			rows = append(rows, Row{Label: "Shop’s number", Text: c.Number})
@@ -189,7 +240,16 @@ func Rows(d business.Details, c Card, name string) []Row {
 			}
 			rows = append(rows, Row{Label: "Orders", Text: "Ready or on its way within " + days})
 		}
-		rows = append(rows, Row{Label: "Wrong or broken", Text: c.Wrong})
+		pay := "When you get it"
+		if c.Bank {
+			if pay = "By bank, after we said yes"; c.Hand {
+				pay = "When you get it, or by bank after we said yes"
+			}
+		}
+		rows = append(rows, Row{Label: "Paying", Text: pay}, Row{Label: "Wrong or broken", Text: c.Wrong})
+		if at := cmp.Or(app.Write, mailTo(d.Email)); in.complaints && at != "" {
+			rows = append(rows, Row{Label: "Complaints", Text: "Write to us about it", Href: at})
+		}
 	}
 	out := rows[:0]
 	for _, r := range rows {
@@ -198,6 +258,13 @@ func Rows(d business.Details, c Card, name string) []Row {
 		}
 	}
 	return out
+}
+
+func mailTo(email string) string {
+	if email == "" {
+		return ""
+	}
+	return "mailto:" + email
 }
 
 func dialled(phone string) string {

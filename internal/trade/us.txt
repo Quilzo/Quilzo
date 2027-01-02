@@ -1,4 +1,6 @@
 # What a shop in the United States is asked for. Read: 16 CFR 435, on sending
 # within the time that was said. There is no number for the whole country.
 read: 2027-01-02
+wrong: You get another one, or your money back.
+wrong: You get your money back.
 days-hint: From the order until it is ready to collect or on its way. When you take the money first and cannot send in time, ask the buyer, and give the money back if they want it.

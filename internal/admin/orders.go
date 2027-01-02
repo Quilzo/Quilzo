@@ -43,6 +43,14 @@ type OrderHooks struct {
 	Count func(id string, n int, by Actor) error
 	// Shop is who sells, for the paper, and Years how long who bought is kept.
 	Shop func() order.Shop
+	// Keeps is when who bought something is forgotten by itself, and Forget does
+	// it before that.
+	Keeps  func() (order.Keeps, error)
+	Forget func(id string, by Actor) error
+	// Locked is that the orders open only for the person who is signed in to
+	// this computer, and Anew begins an empty list where they do not open.
+	Locked bool
+	Anew   func(by Actor) error
 	// Card is what the shop says of itself, and SaveCard keeps it: pieces of
 	// the business's details, and what only a shop is asked for.
 	Card     func() (ShopKept, error)
@@ -76,6 +84,8 @@ type orderRow struct {
 	// another that asks for the same.
 	New   bool
 	Twice string
+	// Gone is that nothing came of it.
+	Gone bool
 	// State is how far it is, in words, and Money how it is with the money.
 	State, Money string
 	Steps        []orderStep
@@ -86,6 +96,9 @@ type orderRow struct {
 	Write  string
 	// Copy is all of it as text.
 	Copy string
+	// Give is what the shop has to give with it, Until the day on which who it
+	// was is forgotten by itself, and Keep why not before that.
+	Give, Until, Keep string
 }
 
 type orderLine struct {
@@ -138,6 +151,10 @@ func (s *Server) ordersPage(w http.ResponseWriter, r *http.Request, p principal,
 	faults = append(faults, err)
 	done, more, err := s.Orders.Finished(finishedNow)
 	faults = append(faults, err)
+	data["Shut"] = errors.Is(err, order.ErrLocked)
+	shop := s.Orders.Shop()
+	keeps, err := s.Orders.Keeps()
+	faults = append(faults, err)
 
 	rows := func(all []order.Order) []orderRow {
 		out := make([]orderRow, 0, len(all))
@@ -145,6 +162,15 @@ func (s *Server) ordersPage(w http.ResponseWriter, r *http.Request, p principal,
 			row := s.orderRow(o, goods, now)
 			row.New = o.State == order.New && o.Came.After(since)
 			row.Twice = sameAgain(o, living)
+			if o.State == order.Taken || o.State == order.Ready || o.State == order.Sent {
+				row.Give = shop.Give
+			}
+			if end, ok := keeps.Until(o); ok && !o.Forgotten {
+				row.Until = end.In(now.Location()).Format("2 January 2006")
+				if o.State == order.Done || o.Paid != nil && o.Returned == nil {
+					row.Keep = shop.Keep
+				}
+			}
 			out = append(out, row)
 		}
 		return out
@@ -178,7 +204,8 @@ func (s *Server) ordersPage(w http.ResponseWriter, r *http.Request, p principal,
 	data["New"], data["ToDo"], data["NewAll"], data["ToDoAll"] = shown[:cut], shown[cut:], fresh, len(living)-fresh
 	data["Paging"], data["PagePath"] = page, ordersPath
 	data["Finished"], data["More"] = rows(done), more
-	data["Goods"], data["Years"] = s.goodRows(goods), s.Orders.Shop().Years
+	data["None"] = len(living)+len(done) == 0 && data["Typed"] == nil
+	data["Goods"], data["Years"], data["Keep"], data["Locked"] = s.goodRows(goods), shop.Years, shop.Keep, s.Orders.Locked
 	data["No"] = orderNo
 	data["Today"] = now.Format(time.DateOnly)
 	var says []string
@@ -190,6 +217,8 @@ func (s *Server) ordersPage(w http.ResponseWriter, r *http.Request, p principal,
 	for i := range says {
 		says[i] = orderFault(says[i])
 	}
+	slices.Sort(says)
+	says = slices.Compact(says) // each list says it of its own
 	data["Faults"] = says
 	s.render(w, r, "orders.html", data)
 }
@@ -215,6 +244,7 @@ func (s *Server) orderRow(o order.Order, goods []order.Good, now time.Time) orde
 	said := func(n int64) string { return spend.Said(n, o.Currency) }
 	row := orderRow{Order: o, Number: order.SaidNumber(o.Number), When: saidWhen(o.At, now), Sum: said(o.Sum), Dial: dial(o.Who.Phone),
 		Write: writeTo(o.Who.Email, "your order "+order.SaidNumber(o.Number)), Parcel: o.Parcel}
+	row.Gone = !o.State.Living() && o.State != order.Done
 	if o.Post > 0 {
 		row.Post = said(o.Post)
 	}
@@ -300,6 +330,7 @@ func orderSteps(o order.Order, sum string, now time.Time) []orderStep {
 	}
 	if o.Paid != nil {
 		add(order.MoneyOut, "I gave the money back", nil)
+		add(order.NoMoney, "The money did not come", nil)
 	}
 	add(order.GoBack, "That was a mistake", nil)
 	return out
@@ -403,9 +434,16 @@ func (s *Server) handleOrdersAct(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to, http.StatusSeeOther)
 	}
 	do, id := r.FormValue("do"), r.FormValue("id")
-	if do == "count" {
+	switch do {
+	case "count":
 		said, err := s.countGoods(r, p)
 		back(said, "", err)
+		return
+	case "anew":
+		back("Your list is empty now. The old orders lie beside it, locked. Count once more how many you have.", "", s.Orders.Anew(p.actor()))
+		return
+	case "forget":
+		back("Who it was is forgotten.", id, s.Orders.Forget(id, p.actor()))
 		return
 	}
 	tell := order.Telling{Why: r.FormValue("why"), Day: r.FormValue("day"), Parcel: r.FormValue("parcel"), Paid: r.FormValue("paid") == "1"}
@@ -432,7 +470,7 @@ func (s *Server) handleOrdersAct(w http.ResponseWriter, r *http.Request) {
 
 // ownSteps are the steps that the person here takes. That a buyer took an order
 // back is for the buyer to say, and that one is over for the clock.
-var ownSteps = []order.Step{order.Take, order.MakeDone, order.Send, order.HandOver, order.SayNo, order.GoBack, order.MoneyIn, order.MoneyOut}
+var ownSteps = []order.Step{order.Take, order.MakeDone, order.Send, order.HandOver, order.SayNo, order.GoBack, order.MoneyIn, order.NoMoney, order.MoneyOut}
 
 // orderSaid is what stands on top after a press.
 func orderSaid(o order.Order, do order.Step) string {
@@ -459,6 +497,8 @@ func orderSaid(o order.Order, do order.Step) string {
 		return said
 	case order.MoneyIn:
 		return "The money for " + n + " came."
+	case order.NoMoney:
+		return "Written down: the money for " + n + " has not come."
 	case order.MoneyOut:
 		return "Written down: you gave the money for " + n + " back."
 	}

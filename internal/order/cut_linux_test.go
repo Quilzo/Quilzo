@@ -25,7 +25,7 @@ func again(t *testing.T, dir string) *exec.Cmd {
 // never leaves an order twice, lost or half written.
 func TestEndedByForceInTheMiddle(t *testing.T) {
 	if dir := os.Getenv("QUILZO_TEST_ORDERS"); dir != "" {
-		b := Open(dir)
+		b := Open(dir, lockedWith(7))
 		b.Now = func() time.Time { return noon.Add(time.Hour) }
 		for i := 0; ; i++ {
 			for n := range 3 {
@@ -78,7 +78,7 @@ func TestEndedByForceInTheMiddle(t *testing.T) {
 // On a full disk the order stays as it was, and the person is told.
 func TestAStepTheDiskHadNoRoomFor(t *testing.T) {
 	if dir := os.Getenv("QUILZO_TEST_ORDERS"); dir != "" {
-		b := Open(dir)
+		b := Open(dir, lockedWith(7))
 		b.Now = func() time.Time { return noon.Add(time.Hour) }
 		signal.Ignore(syscall.SIGXFSZ)
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 16, Max: 16}); err != nil {

@@ -26,10 +26,18 @@
   {{if .In.Sells}}{{with .In.Number}}<label for="sc-number">{{.}}</label>
   <input id="sc-number" name="number" value="{{$.F.Number}}" maxlength="60" autocomplete="off" aria-describedby="sc-number-h">
   <p class="hint" id="sc-number-h">{{$.In.NumberHint}}</p>{{end}}
+  {{with .In.Ready}}<details class="pages-more"{{if not $.F.Number}} open{{end}}><summary>What to have ready for it<span class="chev">{{icon "expand_more"}}</span></summary>
+  <ol>{{range .}}<li>{{.}}</li>{{end}}</ol>
+  {{range $.In.Notes}}<p>{{.}}</p>{{end}}</details>{{end}}
   <fieldset class="order-why"><legend>What happens with a wrong or broken thing?</legend>
-    {{range .Wrongs}}<label><input type="radio" name="wrong" value="{{.}}"{{if eq . $.F.Wrong}} checked{{end}}> {{.}}</label>{{end}}
+    {{range .In.Wrong}}<label><input type="radio" name="wrong" value="{{.}}"{{if eq . $.F.Wrong}} checked{{end}}> {{.}}</label>{{end}}
     <label><input type="radio" name="wrong" value="own"{{if eq .F.Wrong "own"}} checked{{end}}> Something else:</label>
     <input name="own" value="{{.F.Own}}" maxlength="300" aria-label="What happens with a wrong or broken thing, in your own words">
+  </fieldset>
+  <fieldset class="order-why"><legend>How can people pay?</legend>
+    <label><input type="checkbox" name="hand" value="1"{{if .F.Hand}} checked{{end}}> With money in hand, when they get it</label>
+    <label><input type="checkbox" name="bank" value="1"{{if .F.Bank}} checked{{end}} aria-describedby="sc-bank-h"> By bank, after I said yes</label>
+    <p class="hint" id="sc-bank-h">You tell them your account yourself when you say yes.{{with .In.BankHint}} {{.}}{{end}}</p>
   </fieldset>
   <label for="sc-days">How many days does an order take at most?</label>
   <input id="sc-days" name="days" value="{{.F.Days}}" inputmode="numeric" maxlength="2" autocomplete="off" class="narrow" aria-describedby="sc-days-h">
@@ -38,7 +46,7 @@
   {{else if .CountryName}}<p class="notice">In {{.CountryName}}, your web app shows what you sell, what it costs and how to reach you. People order from you themselves, by telephone or in a message.</p>{{end}}
   <div class="auto-controls"><button type="submit">Save</button></div>
 </form>
-{{with .Read}}<p class="hint">This card asks what we read on {{.}}. The law may ask more.{{if $.Old}} This was read a year ago.{{end}}</p>{{end}}
+{{with .Read}}<p class="hint">This card asks what we read on {{.}}. The law may ask more.{{with $.In.From}} {{.}}{{end}}{{if $.Old}} This was read a year ago.{{end}}</p>{{end}}
 {{with .Rows}}<section class="card" aria-labelledby="sc-foot"><h2 id="sc-foot">At the foot of your pages</h2>
 <dl class="shop-rows">{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
 <p class="hint">It is online once you send your web app the next time.</p></section>{{end}}

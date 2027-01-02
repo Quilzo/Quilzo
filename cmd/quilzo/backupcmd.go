@@ -22,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/backup"
+	"github.com/quilzo/quilzo/internal/order"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/upkeep"
 	"github.com/quilzo/quilzo/internal/vault"
@@ -82,6 +83,8 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 			return true
 		case copiedKeys:
 			return true // given by keysForCopy, and never as a file of the store
+		case orderKeyFile, orderKeyFile + ".before", "orders/" + order.KeyTwin:
+			return true // given by orderKeyForCopy, as a key that opens elsewhere
 		}
 		// The browser agents use is downloaded, and is again where it is
 		// wanted; who may use it for what was decided here, and is kept.
@@ -110,6 +113,7 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 		srcs = slices.Insert(slices.Delete(srcs, i, i+1), 0, state)
 	}
 	srcs = append(srcs, keysForCopy(root)...)
+	srcs = append(srcs, orderKeyForCopy(root)...)
 	if templates != "" {
 		if fi, err := os.Stat(templates); err == nil && fi.IsDir() {
 			more, err := backup.Collect(templates, "templates", func(rel string) bool {

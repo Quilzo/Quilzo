@@ -24,6 +24,11 @@ type Shop struct {
 	// Number is the one it is registered under, and Wrong what happens with a
 	// wrong or broken thing.
 	Number, Wrong string
-	// Years is how long who bought something is kept.
+	// Years is how long who bought something is kept, and Keep that the country
+	// asks for it.
 	Years int
+	Keep  string
+	// Give is what the shop has to give with an order, where the country asks
+	// for something and this program does not make it.
+	Give string
 }

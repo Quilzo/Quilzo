@@ -4,6 +4,8 @@
 package order
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"math/rand/v2"
@@ -13,13 +15,21 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/vault"
 )
+
+// lockedWith is a key that is always the same, for the program that is ended too.
+func lockedWith(k byte) Keys {
+	kr := &vault.Keyring{Active: "test", Keys: map[string]*vault.KEK{"test": {ID: "test", Key: bytes.Repeat([]byte{k}, vault.KeyBytes)}}}
+	return func(bool) (*vault.Keyring, error) { return kr, nil }
+}
 
 // clock is a book with a clock a test sets.
 func clock(t *testing.T, dir string) (*Book, *time.Time) {
 	t.Helper()
 	now := noon.Add(time.Hour)
-	b := Open(dir)
+	b := Open(dir, lockedWith(7))
 	b.Now = func() time.Time { return now }
 	return b, &now
 }
@@ -296,7 +306,7 @@ func TestThePiecesAreRight(t *testing.T) {
 			promised, asked := 0, 0
 			for _, o := range all {
 				for _, l := range o.Lines {
-					if l.ID == id && promises(o.State) {
+					if l.ID == id && (o.State == Taken || o.State == Ready) {
 						promised += l.Count
 					}
 					if l.ID == id && o.State == New {
@@ -395,6 +405,117 @@ func TestAnOrderThatCannotBeRead(t *testing.T) {
 		t.Error(err)
 	}
 	step(t, b, good, Take, Telling{})
+}
+
+// Who ordered what is in no file that somebody can read, no order stands for
+// another, and a key that does not open is said and never written over.
+func TestTheBookIsLocked(t *testing.T) {
+	b, now := clock(t, t.TempDir())
+	one, two := add(t, b, anOrder(1)), add(t, b, anOrder(2))
+	step(t, b, two, SayNo, Telling{Why: "It rains"})
+	if err := b.Count("cup", 3); err != nil {
+		t.Fatal(err)
+	}
+	err := filepath.WalkDir(b.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		for _, no := range []string{"Maya", "Tamang", "984", "Blue cup", "75000", "It rains"} {
+			if strings.Contains(string(body), no) {
+				t.Errorf("%s says %q", filepath.Base(path), no)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// One order in the place of another, and one that was never locked.
+	path := filepath.Join(b.dir, living, name(one))
+	was, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.ReadFile(filepath.Join(b.dir, month(two), name(two)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := json.Marshal(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range [][]byte{other, plain} {
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Get(one.ID); !errors.Is(err, ErrUnread) {
+			t.Errorf("%.20q is taken for an order: %v", body, err)
+		}
+	}
+	if err := os.WriteFile(path, was, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Anew(); !errors.Is(err, errOpens) || len(files(t, b)) != 2 {
+		t.Errorf("what opens is put aside: %v", err)
+	}
+
+	// The key is another computer's: nothing opens, nothing is written, and
+	// a list that begins anew leaves every file as it was.
+	here := b.keys
+	if err := os.WriteFile(filepath.Join(b.dir, KeyFile), []byte("sealed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.keys = func(mint bool) (*vault.Keyring, error) {
+		if mint {
+			return here(true)
+		}
+		return nil, ErrLocked
+	}
+	if all, err := b.Living(); !errors.Is(err, ErrLocked) || len(all) != 0 {
+		t.Errorf("%v %v", all, err)
+	}
+	if _, added, err := b.Add(anOrder(3)); added || !errors.Is(err, ErrLocked) {
+		t.Errorf("a new key was made over the old orders: %v %v", added, err)
+	}
+	if _, err := b.Change(one.ID, Take, Telling{}); !errors.Is(err, ErrLocked) {
+		t.Error(err)
+	}
+	if err := b.Anew(); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := b.All(); err != nil || len(all) != 0 || b.Any() {
+		t.Errorf("the list is not empty: %v %v", all, err)
+	}
+	aside := filepath.Join(b.dir, "before-"+now.UTC().Format("2006-01-02-150405"))
+	for file, want := range map[string]string{filepath.Join(living, name(one)): string(was), filepath.Join(month(two), name(two)): string(other), KeyFile: "sealed"} {
+		if got, err := os.ReadFile(filepath.Join(aside, file)); err != nil || string(got) != want {
+			t.Errorf("%s was not put aside as it was: %v", file, err)
+		}
+	}
+	b.keys = here
+	add(t, b, anOrder(3))
+}
+
+// Once an order came, nothing that is done with it changes what it costs: not
+// the things, not the sending, not the sum.
+func TestNoStepChangesWhatItCosts(t *testing.T) {
+	for _, row := range table {
+		for state := range says {
+			o := anOrder(1)
+			o.How, o.Pay, o.Post, o.State, o.Was, o.Changed = Post, ByBank, 15000, state, Taken, noon
+			o.Sum, _ = Sum(o.Lines, o.Post)
+			paid := noon
+			for _, p := range []*time.Time{nil, &paid} {
+				o.Paid = p
+				got, err := o.After(row.do, Telling{Why: "x", Parcel: "1", Paid: true}, noon.Add(time.Hour))
+				if err == nil && (got.Sum != 90000 || got.Post != 15000 || got.Currency != "NPR" || len(got.Lines) != 1 || got.Lines[0] != o.Lines[0]) {
+					t.Errorf("%s in %s makes it %+v", row.do, state, got)
+				}
+			}
+		}
+	}
 }
 
 // A shop counts, and what it counted stays right over the years.

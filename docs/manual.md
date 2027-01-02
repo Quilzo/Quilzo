@@ -366,13 +366,22 @@ on top. One wrong figure is noticed.
 **The paper in the parcel.** Under **More**, **Print the paper** makes a sheet of A4 with what was
 ordered. It is a copy of the order. What you need for your taxes is something else.
 
-**About this shop.** The name, the address, the telephone number, and what happens with a wrong or
-broken thing. It stands at the foot of every page. When you sell from home, choose **No shop to
-visit**, and nobody is told where you live.
+**About this shop.** The name, the address, the telephone number, how people can pay, and what
+happens with a wrong or broken thing. It stands at the foot of every page. When you sell from home,
+choose **No shop to visit**, and nobody is told where you live.
+
+For a shop in Nepal the card also says what the country asks for: the listing with the Department of
+Commerce, which costs nothing, what to have ready for it, and a page where people can complain.
+Quilzo does not make the electronic invoice that you give with an order, also for cash.
 
 Who ordered is forgotten 30 days after an order that came to nothing, and some years after one that
-was handed over: 5 in Nepal, 3 in the United States. Until then, whoever takes this computer can
-read your orders, unless Windows locks the disk.
+was handed over: 5 in Nepal, 3 in the United States. **Forget who it was**, under **More**, does it
+earlier.
+
+Your orders are locked on your computer. They open only for you, signed in to Windows. So make a
+copy of your web app with a password now and then. Opened on another computer, it has your orders.
+Without one, orders that do not open any more are lost. **Begin an empty list** then puts them
+aside, and deletes none.
 
 ## Visitors
 

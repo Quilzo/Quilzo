@@ -33,7 +33,7 @@ import (
 
 func ordersDir(root string) string { return filepath.Join(root, "orders") }
 
-func openOrders(root string) *order.Book { return order.Open(ordersDir(root)) }
+func openOrders(root string) *order.Book { return order.Open(ordersDir(root), orderKeys(root)) }
 
 // goodsOnShelf is what is sold, as it stands on the card now and not yet online
 // perhaps. This is the one place where orders ask what a product is.
@@ -140,9 +140,11 @@ func orderShop(root string) order.Shop {
 	if d.Reach == business.Visit {
 		out.Address = d.Where()
 	}
-	if c, err := loadShopCard(root); err == nil && c != nil && trade.In(d.Country).Sells {
+	in := trade.In(d.Country)
+	out.Give, out.Keep = in.Give, in.Keep
+	if c, err := loadShopCard(root); err == nil && c != nil && in.Sells {
 		out.Wrong = c.Wrong
-		if trade.In(d.Country).Number != "" {
+		if in.Number != "" {
 			out.Number = c.Number
 		}
 	}
@@ -151,7 +153,8 @@ func orderShop(root string) order.Shop {
 
 // orderDone is what a step is called in the record of what was done.
 var orderDone = map[order.Step]string{order.Take: "order.taken", order.MakeDone: "order.ready", order.Send: "order.sent", order.HandOver: "order.handed",
-	order.SayNo: "order.refused", order.GoBack: "order.undone", order.MoneyIn: "order.paid", order.MoneyOut: "order.returned"}
+	order.SayNo: "order.refused", order.GoBack: "order.undone", order.MoneyIn: "order.paid",
+	order.NoMoney: "order.unpaid", order.MoneyOut: "order.returned"}
 
 // orderHooks is the screen's way to them.
 func orderHooks(root string, signedIn func(admin.Actor) *Caller) *admin.OrderHooks {
@@ -189,6 +192,18 @@ func orderHooks(root string, signedIn func(admin.Actor) *Caller) *admin.OrderHoo
 			return saveShopCard(root, pieces, c, signedIn(by))
 		},
 		Clock: shopZone(root),
+		Forget: func(id string, by admin.Actor) error {
+			err := openOrders(root).Forget(id)
+			write(by, "order.forgotten", "/orders", err, map[string]string{"orders": "1"})
+			return err
+		},
+		Keeps: func() (order.Keeps, error) { return orderKeeps(root) },
+		Anew: func(by admin.Actor) error {
+			err := openOrders(root).Anew()
+			write(by, "order.anew", "/orders", err, nil)
+			return err
+		},
+		Locked: keyLock() != nil,
 	}
 }
 

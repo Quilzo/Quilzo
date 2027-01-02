@@ -2,5 +2,7 @@
 read: 2027-01-02
 number: Number your country gives shops, if it has one
 number-hint: Quilzo has not read the law of your country. Ask where shops are registered.
+wrong: You get another one, or your money back.
+wrong: You get your money back.
 days-hint: From the order until it is ready to collect or on its way.
 ask: I have asked what my country wants from a shop online

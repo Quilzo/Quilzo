@@ -3570,6 +3570,118 @@ ne {1} दिनभित्र तयार वा बाटोमा
 zh {1} 天内备好或寄出
 ja {1}日以内に準備または発送
 
+dt: Paying
+es Pago
+fr Paiement
+de Bezahlen
+it Pagamento
+pt Pagamento
+nl Betalen
+pl Płatność
+ar الدفع
+hi भुगतान
+ne भुक्तानी
+zh 付款
+ja お支払い
+
+dt: Complaints
+es Reclamaciones
+fr Réclamations
+de Beschwerden
+it Reclami
+pt Reclamações
+nl Klachten
+pl Reklamacje
+ar الشكاوى
+hi शिकायतें
+ne गुनासो
+zh 投诉
+ja 苦情
+
+a: Write to us about it
+es Escríbanos sobre ello
+fr Écrivez-nous à ce sujet
+de Schreiben Sie uns dazu
+it Ci scriva a riguardo
+pt Escreva-nos sobre isso
+nl Schrijf ons erover
+pl Napisz do nas o tym
+ar اكتب إلينا عن ذلك
+hi इसके बारे में हमें लिखें
+ne यसबारे हामीलाई लेख्नुहोस्
+zh 就此写信给我们
+ja この件で連絡する
+
+dd: When you get it
+es Al recibirlo
+fr À la réception
+de Beim Erhalt
+it Alla consegna
+pt Na entrega
+nl Bij ontvangst
+pl Przy odbiorze
+ar عند الاستلام
+hi मिलने पर
+ne पाएपछि
+zh 收到时
+ja 受け取り時
+
+dd: By bank, after we said yes
+es Por banco, después de nuestro sí
+fr Par virement, après notre accord
+de Per Überweisung, nach unserer Zusage
+it Con bonifico, dopo la nostra conferma
+pt Por transferência, depois da nossa confirmação
+nl Via de bank, nadat wij ja hebben gezegd
+pl Przelewem, po naszym potwierdzeniu
+ar بتحويل بنكي، بعد موافقتنا
+hi बैंक से, हमारी हाँ के बाद
+ne बैंकबाट, हामीले हुन्छ भनेपछि
+zh 银行转账，在我们确认之后
+ja 銀行振込（こちらの確認後）
+
+dd: When you get it, or by bank after we said yes
+es Al recibirlo, o por banco después de nuestro sí
+fr À la réception, ou par virement après notre accord
+de Beim Erhalt oder per Überweisung nach unserer Zusage
+it Alla consegna, o con bonifico dopo la nostra conferma
+pt Na entrega, ou por transferência depois da nossa confirmação
+nl Bij ontvangst, of via de bank nadat wij ja hebben gezegd
+pl Przy odbiorze albo przelewem po naszym potwierdzeniu
+ar عند الاستلام، أو بتحويل بنكي بعد موافقتنا
+hi मिलने पर, या हमारी हाँ के बाद बैंक से
+ne पाएपछि, वा हामीले हुन्छ भनेपछि बैंकबाट
+zh 收到时，或在我们确认后银行转账
+ja 受け取り時、または確認後に銀行振込
+
+dd: You get another one, or your money back within 7 days.
+es Recibe otro, o le devolvemos el dinero en 7 días.
+fr Vous en recevez un autre, ou vous êtes remboursé sous 7 jours.
+de Sie bekommen ein neues oder innerhalb von 7 Tagen Ihr Geld zurück.
+it Riceve un altro oggetto, oppure il rimborso entro 7 giorni.
+pt Recebe outro, ou o seu dinheiro de volta em 7 dias.
+nl U krijgt een ander exemplaar, of binnen 7 dagen uw geld terug.
+pl Otrzymasz inny egzemplarz albo zwrot pieniędzy w ciągu 7 dni.
+ar تحصل على بديل، أو تسترد نقودك خلال 7 أيام.
+hi आपको दूसरा मिलेगा, या 7 दिनों के भीतर आपके पैसे वापस।
+ne तपाईंले अर्को पाउनुहुन्छ, वा ७ दिनभित्र पैसा फिर्ता।
+zh 为您更换，或在 7 天内退款。
+ja 交換、または7日以内に返金いたします。
+
+dd: You get your money back within 7 days.
+es Le devolvemos el dinero en 7 días.
+fr Vous êtes remboursé sous 7 jours.
+de Sie bekommen Ihr Geld innerhalb von 7 Tagen zurück.
+it Riceve il rimborso entro 7 giorni.
+pt Recebe o seu dinheiro de volta em 7 dias.
+nl U krijgt binnen 7 dagen uw geld terug.
+pl Otrzymasz zwrot pieniędzy w ciągu 7 dni.
+ar تسترد نقودك خلال 7 أيام.
+hi 7 दिनों के भीतर आपके पैसे वापस मिलेंगे।
+ne ७ दिनभित्र तपाईंको पैसा फिर्ता हुन्छ।
+zh 7 天内为您退款。
+ja 7日以内に返金いたします。
+
 dd: You get another one, or your money back.
 es Recibe otro o le devolvemos el dinero.
 fr Vous en recevez un autre, ou vous êtes remboursé.
