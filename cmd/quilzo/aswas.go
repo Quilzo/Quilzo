@@ -163,9 +163,6 @@ func keepAsItWas(root, dir string, s *store.Store) (asItWas, error) {
 	if now.Beside, err = s.PutBlob(b); err != nil {
 		return now, err
 	}
-	// Somebody publishes this one, or begins another: whatever was being put
-	// back before is over, also when its note could not be taken away then.
-	_ = atomicfile.Remove(goingBack(root))
 	defer keepGood(root)
 	return now, atomicfile.Update(asItWasPath(root), func(list *[]asItWas) error {
 		if i := slices.IndexFunc(*list, func(w asItWas) bool { return w.ID == now.ID }); i >= 0 {

@@ -220,3 +220,42 @@ func TestTheCLIAndTheAdminExportTheSameFiles(t *testing.T) {
 		}
 	}
 }
+
+// A page is written in parts, and its words are in the file that WordPress
+// takes: it had every page by its title, and nothing on it.
+func TestTheCommandsFileForWordPressHasTheWords(t *testing.T) {
+	root, _ := identityStore(t)
+	s, err := open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := site.PagesAt(s, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["story"] = map[string]any{"title": "Our story", "sections": []any{map[string]any{"prose": map[string]any{"body": "Begun in 1998."}}}}
+	if _, err := site.SaveDraft(s, pages, "a story", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := loadTokens(root)
+	secret, _, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveJSON(tokensPath(root), ts); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUILZO_TOKEN", secret)
+	dir := filepath.Join(t.TempDir(), "export")
+	if err := cmdExport(root, []string{"wxr", "--to", dir, "--ref", site.RefDraft}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "content", "wordpress-export.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, story, _ := strings.Cut(string(b), "<title>Our story</title>")
+	if story, _, _ = strings.Cut(story, "</content:encoded>"); !strings.Contains(story, "Begun in 1998.") {
+		t.Errorf("the page is %.300s", story)
+	}
+}

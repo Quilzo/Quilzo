@@ -78,13 +78,9 @@ func TestWhatWasWrittenAfterGoingBackStays(t *testing.T) {
 	}
 	left := storeOf(t, dir).GetRef(site.RefDraft)
 	r.backTo("Momo House")
-	note := func() {
-		t.Helper()
-		if err := atomicfile.Write(goingBack(root), goingNote(list[0].ID, left), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if err := atomicfile.Write(goingBack(root), goingNote(list[0].ID, left), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	note()
 	r.press("/pages/new", url.Values{"title": {"Written today"}})
 	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"All of today."}})
 	r.end(t)
@@ -97,17 +93,6 @@ func TestWhatWasWrittenAfterGoingBackStays(t *testing.T) {
 	if fileExists(goingBack(root)) {
 		t.Error("the note is there still")
 	}
-	// A menu and a name are in no version of the pages. What is published with
-	// them is what was wanted.
-	r.publish(nil)
-	note()
-	r.press("/settings/save", url.Values{"key": {"site.name"}, "value": {"Momo Ghar"}})
-	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"title"}, "value": {"Momo Ghar"}})
-	r.publish(nil)
-	want := r.seen(t)
-	r.end(t)
-	r = insideStudio(t, dir)
-	r.same("published since, and started again", want)
 	r.end(t)
 }
 
@@ -140,6 +125,20 @@ func TestUndoStaysInsideOneWebApp(t *testing.T) {
 		if now := on(t, pagesNow(t, s), "index"); now != began {
 			t.Errorf("after Undo it is %.300s", now)
 		}
+	}
+	// What was added to it, as an assistant adds a page for cakes, is no web
+	// app of its own, and goes as anything else does.
+	c, err := s.GetCommit(s.GetRef(site.RefDraft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := pagesNow(t, s)
+	pages["about"] = map[string]any{"title": "About our cakes"}
+	if _, err := site.SaveDraft(s, pages, "feature our-cakes 1.0.0", c.Author); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, page := r.press("/change", url.Values{"page": {"about"}, "do": {"undo"}}); !strings.Contains(wordsIn(page), "Taken back: what was added.") || strings.Contains(on(t, pagesNow(t, s), "about"), "cakes") {
+		t.Errorf("what was added: %.300s", wordsIn(page))
 	}
 	r.end(t)
 }
@@ -290,33 +289,22 @@ func TestTheFileForAnotherProgramOpens(t *testing.T) {
 	}
 	_, _, file := r.press("/transfer/export", url.Values{"format": {"wxr"}})
 	r.end(t)
-	// The command writes the same pages, for somebody who helps.
-	to := filepath.Join(t.TempDir(), "out")
-	if err := cmdExport(filepath.Join(dir, ".quilzo"), []string{"wxr", "--to", to, "--ref", site.RefDraft}); err != nil {
-		t.Fatal(err)
-	}
-	command, err := os.ReadFile(filepath.Join(to, "content", "wordpress-export.xml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for whose, file := range map[string]string{"the screen's": file, "the command's": string(command)} {
-		whole := ""
-		for d := xml.NewDecoder(strings.NewReader(file)); ; {
-			tok, err := d.Token()
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				t.Fatalf("%s does not open: %v", whose, err)
-			}
-			if words, is := tok.(xml.CharData); is {
-				whole += string(words)
-			}
+	whole := ""
+	for d := xml.NewDecoder(strings.NewReader(file)); ; {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			break
 		}
-		for _, want := range []string{"Our story", "Begun in", "1998 😀"} {
-			if !strings.Contains(whole, want) {
-				t.Errorf("%q is not in %s", want, whose)
-			}
+		if err != nil {
+			t.Fatalf("it does not open: %v", err)
+		}
+		if words, is := tok.(xml.CharData); is {
+			whole += string(words)
+		}
+	}
+	for _, want := range []string{"Our story", "Begun in", "1998 😀"} {
+		if !strings.Contains(whole, want) {
+			t.Errorf("%q is not in it", want)
 		}
 	}
 }

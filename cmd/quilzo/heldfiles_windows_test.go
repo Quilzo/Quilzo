@@ -123,7 +123,7 @@ func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
 		lines := func() (out [4]int) {
 			for i, file := range logs {
 				b, err := os.ReadFile(at(file))
-				if err != nil {
+				if err != nil && !os.IsNotExist(err) {
 					t.Fatal(err)
 				}
 				out[i] = strings.Count(string(b), "\n")

@@ -22,6 +22,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
@@ -1822,6 +1823,9 @@ const (
 // was when that is the page being looked at, alone or with parts it shows.
 func backWords(message, page string) string {
 	said := plainMessage(message)
+	if strings.HasPrefix(said, addedAs) {
+		return "what was added"
+	}
 	if at := strings.LastIndex(said, " on "); at > 0 && slices.Contains(strings.Split(said[at+len(" on "):], ", "), page) {
 		return said[:at]
 	}
@@ -1920,12 +1924,24 @@ func (s *Server) whatCanGoBack(p principal, name string, pages map[string]any, o
 // put the first page of a restaurant into the web app of a fair. The web app
 // from before is there again with Go back, whole.
 func (s *Server) began(c site.Step, name string) bool {
-	return s.Desk != nil && (c.Message == madeRoom || strings.HasPrefix(c.Message, madeWhole)) || !s.hadPage(c.Before, name)
+	return s.Desk != nil && (c.Message == madeRoom || s.madeWhole(c.Message)) || !s.hadPage(c.Before, name)
 }
 
-// madeWhole begins what a version is called that a web app was made with, by
-// whoever makes them (cmd/quilzo, applyFeature).
-const madeWhole = "feature "
+// addedAs begins what a version is called that something was added with, a page
+// for cakes or a whole web app, by whoever does that (cmd/quilzo, applyFeature).
+const addedAs = "feature "
+
+// madeWhole is whether a version is the one a whole web app was made with.
+// Something added to it has a name of its own.
+func (s *Server) madeWhole(message string) bool {
+	what, is := strings.CutPrefix(message, addedAs)
+	if !is || s.Features == nil || s.Features.Installed == nil {
+		return false
+	}
+	name, _, _ := strings.Cut(what, " ")
+	installed, err := s.Features.Installed()
+	return err == nil && slices.ContainsFunc(installed, func(in feature.Installed) bool { return in.Name == name && slices.Contains(in.Owns, feature.SiteRef) })
+}
 
 // madeRoom is the version before that, without the pages it replaces.
 const madeRoom = "take away the pages a new web app replaces"
