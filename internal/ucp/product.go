@@ -45,6 +45,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -247,7 +248,7 @@ func absolute(v, base string) string {
 		return ""
 	case strings.HasPrefix(v, "https://"), strings.HasPrefix(v, "http://"):
 		return v
-	case strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") && base != "":
+	case sameorigin.Path(v) && base != "":
 		return strings.TrimSuffix(base, "/") + v
 	}
 	return ""

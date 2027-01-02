@@ -6,6 +6,7 @@ package memberdata
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -392,6 +393,21 @@ type lookedDir struct {
 	recs []Record
 	bad  int
 	sure bool
+	// sum is of all that the records say. Their times are not enough: two
+	// changes in one tick of the clock have the same.
+	sum []byte
+}
+
+// sumOf is a directory's records as one short word, nothing for none.
+func sumOf(recs []Record) ([]byte, error) {
+	if len(recs) == 0 {
+		return nil, nil
+	}
+	h := sha256.New()
+	if err := json.NewEncoder(h).Encode(recs); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
 }
 
 // stale forgets the looks, not the directories read for them.
@@ -436,8 +452,12 @@ func (l *looks) look(dir, coll string, clock func() time.Time) ([]Record, string
 			if err != nil {
 				return nil, "", 0, err
 			}
+			sum, err := sumOf(recs)
+			if err != nil {
+				return nil, "", 0, err
+			}
 			l.held += len(recs) - len(d.recs)
-			d = lookedDir{mod: fi.ModTime(), recs: recs, bad: len(bad), sure: now.Sub(fi.ModTime()) > settled}
+			d = lookedDir{mod: fi.ModTime(), recs: recs, bad: len(bad), sure: now.Sub(fi.ModTime()) > settled, sum: sum}
 			if l.dirs == nil || l.held > lookKeep {
 				l.dirs, l.held = map[string]lookedDir{}, len(recs)
 			}
@@ -445,9 +465,7 @@ func (l *looks) look(dir, coll string, clock func() time.Time) ([]Record, string
 		}
 		out.recs = append(out.recs, d.recs...)
 		out.unread += d.bad
-		for _, r := range d.recs {
-			h.Write([]byte(r.ID + strconv.FormatInt(r.Updated.UnixNano(), 36) + strconv.FormatBool(r.Held)))
-		}
+		h.Write(d.sum)
 	}
 	// Somebody whose records are erased is let go of here too.
 	for key, d := range l.dirs {

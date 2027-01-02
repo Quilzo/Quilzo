@@ -218,6 +218,37 @@ func TestALookSeesEveryWrite(t *testing.T) {
 	}
 }
 
+// A clock that stands still for two changes, as Windows' does for some
+// milliseconds: the second one is seen like any other.
+func TestALookSeesTwoChangesInOneTick(t *testing.T) {
+	dir := t.TempDir()
+	tick := time.Now()
+	site, _ := Open(dir)
+	admin, _ := Open(dir)
+	still := func() time.Time { return tick }
+	site.Now, admin.Now = still, still
+	c := tasks()
+	r, err := site.Create(&c, ana, map[string]string{"title": "Paint", "status": "To do"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, v1, _, err := site.Look("tasks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Change("tasks", "", r.ID, []string{"status"}, map[string]string{"status": "Done"}); err != nil {
+		t.Fatal(err)
+	}
+	site.seen.stale()
+	recs, v2, _, err := site.Look("tasks")
+	if err != nil || len(recs) != 1 || recs[0].Values["status"] != "Done" {
+		t.Fatalf("the change is not there: %v %v", recs, err)
+	}
+	if v2 == v1 {
+		t.Error("the record changed and the version did not")
+	}
+}
+
 func TestLooksAndWritesAtOnce(t *testing.T) {
 	st, _ := Open(t.TempDir())
 	c := tasks()
