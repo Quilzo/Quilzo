@@ -25,7 +25,7 @@ func TestTheFirstMinute(t *testing.T) {
 	// What somebody is given to choose from is finished pages.
 	_, _, page := r.get("/build")
 	shown := pictured.FindAllStringSubmatch(page, -1)
-	if len(shown) != 6 {
+	if len(shown) != 7 {
 		t.Fatalf("%d beginnings are shown as pages", len(shown))
 	}
 	for _, m := range shown {
@@ -46,7 +46,7 @@ func TestTheFirstMinute(t *testing.T) {
 		if said := wordsIn(answer("something nice for my dog")); !strings.Contains(said, "Which is nearest?") || !strings.Contains(said, "something nice for my dog") {
 			t.Errorf("where nothing is clear, it does not ask: %.400s", said)
 		}
-		if page := answer("xyzzy plugh"); len(pictured.FindAllString(page, -1)) != 6 || !strings.Contains(page, "say=xyzzy") {
+		if page := answer("xyzzy plugh"); len(pictured.FindAllString(page, -1)) != 7 || !strings.Contains(page, "say=xyzzy") {
 			t.Errorf("where nothing is near, not all are offered with the words: %.400s", wordsIn(page))
 		}
 	}

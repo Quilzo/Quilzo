@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -219,10 +220,31 @@ func keepGoodAnd(root string, waited bool) {
 	}
 }
 
+// takeAway removes one of those files on purpose, and its copy first, so that
+// it is not put back as one the disk lost.
+func takeAway(root, rel string) error {
+	rel = filepath.FromSlash(rel)
+	for _, at := range []string{filepath.Join(root, lastGoodDir, rel), filepath.Join(root, rel)} {
+		if err := atomicfile.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// takenAway is whether a file goes only through takeAway, so that one which is
+// not there and has a copy was lost: the lists, and what the web app was made
+// from. Without its list a shop had nothing in it, and no page could be looked
+// over any more.
+func takenAway(rel string) bool {
+	return rel == "listings.json" || path.Dir(rel) == keptInstalled
+}
+
 // mendSmall puts the copy of each such file that is there and cannot be read
 // in its place, and keeps what was there beside it. It answers with their
-// names. One that is not there is not put back: it may be gone on purpose. A
-// package is, while what it made is there: nothing takes only that away.
+// names. One that is not there is not put back: it may be gone on purpose,
+// unless its copy would be gone then too (takenAway). A package is, while what
+// it made is there: nothing takes only that away.
 func mendSmall(root string) (mended []string) {
 	kept := filepath.Join(root, lastGoodDir)
 	_ = filepath.WalkDir(kept, func(p string, d os.DirEntry, err error) error {
@@ -241,6 +263,9 @@ func mendSmall(root string) (mended []string) {
 		b, err := atomicfile.Read(at)
 		if name, is := strings.CutPrefix(path.Dir(rel), "features/packages/"); is && os.IsNotExist(err) &&
 			fileExists(featureInstalledPath(root, name)) && os.MkdirAll(filepath.Dir(at), 0o700) == nil {
+			err = nil
+		}
+		if os.IsNotExist(err) && takenAway(rel) && os.MkdirAll(filepath.Dir(at), 0o700) == nil {
 			err = nil
 		}
 		if err != nil || sound(rel, b) {

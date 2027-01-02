@@ -663,7 +663,8 @@ func (s *Server) cardPages(do cardDoing, next business.Details, named bool) (map
 			}
 		}
 	}
-	answers := maps.Clone(do.answers)
+	answers := map[string]string{}
+	maps.Copy(answers, do.answers)
 	is := next.Texts()
 	for what, v := range map[string]string{"phone": is["phone"], "email": is["email"], "owner": is["owner"], "where": next.Where()} {
 		for _, asks := range cardAsks[what] {
