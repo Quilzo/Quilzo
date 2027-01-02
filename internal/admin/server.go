@@ -3237,6 +3237,11 @@ func (s *Server) readableDraft(w http.ResponseWriter, r *http.Request, p princip
 	if s.Store.GetRef(site.RefDraft) == "" {
 		return map[string]any{}, true
 	}
+	if said, known := troubleSaid(err.Error()); known && s.Desk != nil {
+		s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError, "Nav": "pages", "Title": "Not just now", "Principal": p,
+			"Heading": "Your pages cannot be shown just now", "Body": said, "Back": crumb{Label: "Backup", Path: "/transfer"}})
+		return nil, false
+	}
 	s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError,
 		"Nav": "pages", "Title": "The draft cannot be read", "Principal": p,
 		"Heading": "The draft cannot be read",

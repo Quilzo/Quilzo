@@ -79,13 +79,15 @@ func TestATroubleOfTheComputerIsSaidPlainly(t *testing.T) {
 		"mkdir /x: read-only file system",
 		`read D:\q: Data error (cyclic redundancy check).`,
 		`the feature tea-house cannot be read to see what it left blank: this is not a feature package: json: unknown field "from_later"`,
+		"object 00db7f09c47dca59ce2c8b792611c65c22a230b4eb10386cc8dc05aec784db00 does not hash to its own id; the store has been corrupted or altered",
+		"no object 00db7f09c47dca59ce2c8b792611c65c22a230b4eb10386cc8dc05aec784db00",
 		"the feature tea-house cannot be read to see what it left blank: the stored copy of tea-house 30c99411dbf1 no longer has the digest it was kept under",
 	} {
 		plain := deskSaid(said)
 		if strings.ContainsAny(plain, `/\:`) || strings.Contains(plain, ".tmp") || !regexp.MustCompile(`^[A-Z].*\.$`).MatchString(plain) {
 			t.Errorf("%q is said as %q", said, plain)
 		}
-		if !regexp.MustCompile(`once more|try again|Make a copy|newest Quilzo`).MatchString(plain) {
+		if !regexp.MustCompile(`once more|try again|open it again|Make a copy|newest Quilzo`).MatchString(plain) {
 			t.Errorf("%q leaves nobody a next step", plain)
 		}
 	}

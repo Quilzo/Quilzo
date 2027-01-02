@@ -16,6 +16,8 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // A second copy of the small files one person's web app needs to open.
@@ -68,9 +70,140 @@ func sound(rel string, b []byte) bool {
 	return err == nil && is+".json" == file
 }
 
+// goodPages is the second copy of the pages, a store of its own, and nil where
+// there is none yet, or where pages are kept locked and a copy would not be.
+func goodPages(root string, mk bool) (s, kept *store.Store) {
+	at := filepath.Join(root, lastGoodDir, "pages")
+	if _, err := os.Stat(at); err != nil && !mk {
+		return nil, nil
+	}
+	s, err := open(root)
+	if err != nil || s.Encrypted() {
+		return nil, nil
+	}
+	if kept, err = store.Open(at); err != nil {
+		return nil, nil
+	}
+	return s, kept
+}
+
+// keepPages keeps each page of the web app as it is, and as it is published, a
+// second time. One page whose file the disk had lost took all the others with
+// it: none could be changed or published, and going back did not help where
+// that page had been the same before. What a list holds is not among them: of
+// those, one that is lost is one that is not there.
+//
+// waited is that somebody waits for it, who publishes: each page that is kept
+// already is left unread then, and of a web app with very many pages all are
+// left for the next time the studio opens, which is when nobody waits.
+func keepPages(root string, waited bool) {
+	const many = 200
+	s, kept := goodPages(root, true)
+	if s == nil {
+		return
+	}
+	now := map[string]bool{}
+	keep := func(id string) (kind string, body []byte) {
+		if waited && kept.Has(id) {
+			now[id] = true
+			kind, body, _ = kept.GetRaw(id)
+			return kind, body
+		}
+		kind, body, err := s.GetRaw(id)
+		if err != nil {
+			if kind, body, err = kept.GetRaw(id); err == nil {
+				err = putPage(root, s, id, kind, body)
+			}
+		} else if !kept.Has(id) {
+			err = kept.PutRaw(id, kind, body)
+		}
+		now[id] = true
+		if err != nil {
+			return "", nil
+		}
+		return kind, body
+	}
+	for _, ref := range []string{site.RefDraft, site.RefLive} {
+		id := s.GetRef(ref)
+		if id == "" || now[id] {
+			continue
+		}
+		var c store.Commit
+		if kind, body := keep(id); kind != store.KindCommit || json.Unmarshal(body, &c) != nil || now[c.Tree] {
+			continue
+		}
+		var pages map[string]string
+		if kind, body := keep(c.Tree); kind == store.KindTree && json.Unmarshal(body, &pages) == nil {
+			if waited && len(pages) > many {
+				return
+			}
+			for _, page := range pages {
+				keep(page)
+			}
+		}
+	}
+	_ = kept.Flush()
+	for id := range pagesTwice(root) {
+		if !now[id] {
+			_ = atomicfile.Remove(pageFile(filepath.Join(root, lastGoodDir, "pages"), id))
+		}
+	}
+}
+
+// pagesTwice is every page that is kept a second time, and how long its file is.
+func pagesTwice(root string) map[string]int64 {
+	all := map[string]int64{}
+	_ = filepath.WalkDir(filepath.Join(root, lastGoodDir, "pages", "objects"), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if fi, err := d.Info(); err == nil && !strings.HasPrefix(d.Name(), ".") {
+			all[filepath.Base(filepath.Dir(p))+d.Name()] = fi.Size()
+		}
+		return nil
+	})
+	return all
+}
+
+// pageFile is where a store has one of them.
+func pageFile(root, id string) string { return filepath.Join(root, "objects", id[:2], id[2:]) }
+
+// putPage puts one back in place of what is there.
+func putPage(root string, s *store.Store, id, kind string, body []byte) error {
+	if err := atomicfile.Remove(pageFile(root, id)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := s.PutRaw(id, kind, body); err != nil {
+		return err
+	}
+	return s.Flush()
+}
+
+// mendPages puts back each page that is not there, or is not whole. That one is
+// another is seen by its length, which costs next to nothing as the studio
+// starts; keepPages reads them all a moment later, and mends the rest.
+func mendPages(root string) (mended []string) {
+	s, kept := goodPages(root, false)
+	if s == nil {
+		return nil
+	}
+	for id, size := range pagesTwice(root) {
+		if fi, err := os.Stat(pageFile(root, id)); err == nil && fi.Size() == size {
+			continue
+		}
+		if kind, body, err := kept.GetRaw(id); err == nil && putPage(root, s, id, kind, body) == nil {
+			mended = append(mended, "a page, "+id[:12])
+		}
+	}
+	return mended
+}
+
 // keepGood copies each of those files that can be read. What fails is left for
 // the next time: nothing waits for it.
-func keepGood(root string) {
+func keepGood(root string) { keepGoodAnd(root, true) }
+
+func keepGoodAnd(root string, waited bool) {
+	keepPages(root, waited)
 	for _, rel := range smallFiles(root) {
 		b, err := atomicfile.Read(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil || !sound(rel, b) {
@@ -93,6 +226,9 @@ func keepGood(root string) {
 func mendSmall(root string) (mended []string) {
 	kept := filepath.Join(root, lastGoodDir)
 	_ = filepath.WalkDir(kept, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && p == filepath.Join(kept, "pages") {
+			return fs.SkipDir
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
 			return nil
 		}
@@ -124,7 +260,7 @@ func mendSmall(root string) (mended []string) {
 		mended = append(mended, rel)
 		return nil
 	})
-	return mended
+	return append(mended, mendPages(root)...)
 }
 
 // writable lets the files in a folder be written again that can only be read.

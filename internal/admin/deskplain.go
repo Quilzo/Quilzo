@@ -35,6 +35,9 @@ var troubles = []struct {
 		"The disk of this computer did not answer as it should, so this could not be finished. Make a copy of what you have, under Backup, and keep it on another disk."},
 	{[]string{"json: unknown field"},
 		"A newer Quilzo than this one made something here, and this one cannot read it. Nothing of yours is lost. Get the newest Quilzo, and open your web app with it once more."},
+	{[]string{"does not hash to its own id", "no object ", "is malformed"},
+		"A page of your web app cannot be read, because the disk lost a part of it. Close Quilzo and open it again, which mends what can be mended. " +
+			"If it says this again, open a copy you made before, under Backup."},
 	{[]string{"no longer has the digest"},
 		"A file your web app was made from is broken, so this could not be finished. Your pages are still there. Close Quilzo and try again. If it says this again, open a copy you made before, under Backup."},
 }

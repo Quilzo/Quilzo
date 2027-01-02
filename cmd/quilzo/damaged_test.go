@@ -15,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Every file the studio keeps beside the pages, emptied, cut in half and
@@ -127,6 +130,98 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 			_ = os.RemoveAll(at)
 		}
 	}
+}
+
+// A page whose file the disk lost, or has other letters in, is there again the
+// next time the studio opens: with it gone no page could be changed and nothing
+// published. Where no second copy is left either, the person is told what to do,
+// and not that there is nothing new.
+func TestAPageTheDiskLostComesBack(t *testing.T) {
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %s", code, said)
+	}
+	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Begun."}})
+	want := r.seen(t)
+	r.end(t)
+	root := filepath.Join(dir, ".quilzo")
+	keepGood(root)
+	s, err := open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := s.GetCommit(s.GetRef(site.RefLive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := s.GetCommit(s.GetRef(site.RefDraft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := s.GetTree(live.Tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost := map[string]string{"what is published": s.GetRef(site.RefLive), "its list of pages": live.Tree, "a page": pages["menu"],
+		"what was begun": s.GetRef(site.RefDraft), "its list of pages too": draft.Tree}
+	opens := func(copies bool, id, how string) *oneDeskRun {
+		at := t.TempDir()
+		if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
+			t.Fatal(err)
+		}
+		p := pageFile(filepath.Join(at, ".quilzo"), id)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chmod(p, 0o600)
+		switch how {
+		case "cut":
+			err = os.WriteFile(p, b[:len(b)/2], 0o600)
+		case "gone":
+			err = os.Remove(p)
+		case "one letter":
+			err = os.WriteFile(p, bytes.Replace(b, []byte("e"), []byte("a"), 1), 0o600)
+		}
+		if err == nil && !copies {
+			err = os.RemoveAll(filepath.Join(at, ".quilzo", lastGoodDir, "pages"))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return insideStudio(t, at)
+	}
+	for what, id := range lost {
+		for _, how := range []string{"cut", "gone", "one letter"} {
+			r := opens(true, id, how)
+			// Of one that is as long as it was, the studio finds it out as soon
+			// as it has opened.
+			code, page := 0, ""
+			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+				if code, _, page = r.get("/change?page=index"); code == http.StatusOK && len(r.seen(t)) == len(want) {
+					break
+				}
+			}
+			if code != http.StatusOK || !strings.Contains(page, "Begun.") {
+				t.Errorf("%s, %s: %d %.300s", what, how, code, wordsIn(page))
+			}
+			r.same(what+", "+how, want)
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+				t.Errorf("%s, %s: it is not published: %d %.300s", what, how, code, said)
+			}
+			r.end(t)
+		}
+	}
+	r = opens(false, pages["menu"], "gone")
+	for _, at := range []string{"/", "/review"} {
+		_, _, page := r.get(at)
+		if said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you"); !strings.Contains(said, "open a copy you made before, under Backup") || strings.Contains(said, "nothing new") || strings.Contains(said, pages["menu"][:8]) || techWords.MatchString(said) {
+			t.Errorf("%s: %.500s", at, said)
+		}
+	}
+	r.end(t)
 }
 
 // Opened twice at once, as a person does who looks for the window they have,
