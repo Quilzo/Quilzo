@@ -143,6 +143,9 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 		"a plan nobody named, with what stood after its price": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
 			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "period": "Sunday", "featured": "featured", "cta_label": "Dish", "cta_href": "/contact"}}}}, prose("By hand.")),
 			page(prose("By hand."))},
+		"a plan nobody wrote, with the empty line under it": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
+			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "features": []any{""}}}}}, prose("By hand.")),
+			page(prose("By hand."))},
 		"pictures nobody gave, whatever their shape": {page(map[string]any{"id": "g", "gallery": map[string]any{"title": "Ours", "shape": "square", "tone": "soft",
 			"backdrop_image": "/art/arches.jpg", "items": []any{map[string]any{"image": "", "caption": "[[a dish]]"}}}}, prose("By hand.")), page(prose("By hand."))},
 	} {

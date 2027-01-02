@@ -113,7 +113,7 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 	for i, p := range parts {
 		m, _ := p.(map[string]any)
 		for at, words := range map[string]string{"timeline.title": "Our year", "timeline.items.0.title": "Something happened", "table.caption": "What this table is of.",
-			"table.columns.0": "Cake", "table.columns.1": "Price", "table.rows.0.cells.0": "Carrot", "table.rows.0.cells.1": "£4"} {
+			"pricing.items.0.name": "A loaf"} {
 			if kind, _, _ := strings.Cut(at, "."); m[kind] != nil && !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"},
 				"path": {fmt.Sprintf("sections.%d.%s", i, at)}, "value": {words}}) {
 				t.Errorf("%s cannot be written", at)
