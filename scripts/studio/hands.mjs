@@ -255,14 +255,15 @@ await walk("said in a sentence", async () => {
     const at = join(home, "said-" + dir); mkdirSync(at); let studio = await begin(at);
     try {
       const they = await person(), began = Date.now(); await they.size(1280, 860); await they.look(); await they.go(studio.open);
-      const screens = new Set(), seen = async () => screens.add(await they.js("document.querySelector('h1').innerText"));
+      const screens = new Set(), seen = async () => screens.add(await they.js("document.querySelector('h1').innerText")), fits = async () => must(await they.js("document.documentElement.scrollWidth<=innerWidth+1"), "the screen is wider than the window");
+      const still = async () => must(await they.js("[...document.querySelectorAll('.little iframe')].every((f)=>f.scrolling==='no')"), "a bar to scroll with stands in a picture of a page");
       await seen(); await they.js("document.querySelector('#b-say').focus()"); await they.type(says);
-      let n = they.loads(); await they.press("Start"); await they.settled(n); await seen(); await they.shot("said-" + dir); await they.whole();
+      let n = they.loads(); await they.press("Start"); await they.settled(n); await seen(); await they.shot("said-" + dir); await fits(); await still();
       must(await they.js("!!document.querySelector('.build-kinds')") === !!picks, `it ${picks ? "does not ask" : "asks"} which is nearest: ` + [...screens].join(" | "));
       must((await they.js("document.querySelector('main').innerText")).includes(picks ? says : "nearest to what you wrote"), "it does not say what was understood");
       if (picks) { n = they.loads(); await they.click(await they.js("(()=>{const r=document.querySelector('.build-kinds a strong').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")); await they.settled(n); await seen(); }
       await they.js("document.querySelector('#b-name').focus()"); await they.type("Hill Bakery"); await they.js("document.querySelector('[name=write][value=yes]')?.click()");
-      n = they.loads(); await they.press("Make it"); await they.settled(n); await seen(); await they.shot("said-made-" + dir); await they.whole();
+      n = they.loads(); await they.press("Make it"); await they.settled(n); await seen(); await they.shot("said-made-" + dir); await fits();
       must((await they.js("document.querySelector('main').innerText")).includes("Hill Bakery"), "what was made is not called by its name");
       must(they.presses <= most, `${they.presses} presses, and ${most} are enough`);
       console.log(`  ${dir}: ${they.presses} presses, ${screens.size} screens, made after ${Date.now() - began} ms`);

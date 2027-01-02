@@ -28,6 +28,9 @@ func TestTheFirstMinute(t *testing.T) {
 	if len(shown) != 7 {
 		t.Fatalf("%d beginnings are shown as pages", len(shown))
 	}
+	if n := strings.Count(page, ` scrolling="no"`); n != len(shown) {
+		t.Errorf("%d of %d pictures have no bar to scroll with", n, len(shown))
+	}
 	for _, m := range shown {
 		if code, _, of := r.get(html.UnescapeString(m[1])); code != http.StatusOK || !strings.Contains(of, "<h1") || strings.Contains(of, "[[") {
 			t.Errorf("%s answers %d: %.200s", m[1], code, of)

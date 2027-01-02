@@ -66,7 +66,7 @@
 {{end}}
 {{template "foot" .}}
 
-{{define "little"}}<svg class="little" viewBox="0 0 {{.W}} {{.H}}" aria-hidden="true" focusable="false"><foreignObject width="{{.W}}" height="{{.H}}"><iframe src="{{.At}}" width="{{.W}}" height="{{.H}}" sandbox="allow-same-origin" loading="lazy" tabindex="-1"></iframe></foreignObject></svg>{{end}}
+{{define "little"}}<svg class="little" viewBox="0 0 {{.W}} {{.H}}" aria-hidden="true" focusable="false"><foreignObject width="{{.W}}" height="{{.H}}"><iframe src="{{.At}}" width="{{.W}}" height="{{.H}}" sandbox="allow-same-origin" loading="lazy" scrolling="no" tabindex="-1"></iframe></foreignObject></svg>{{end}}
 
 {{define "look"}}<li{{if .Look.On}} class="on"{{end}}>
   {{template "little" dict "At" (print "/preview/index?picture=1&look=" .Look.Name "&v=" .Draft) "W" 1000 "H" 700}}
