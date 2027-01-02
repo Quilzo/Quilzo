@@ -998,7 +998,7 @@ func TestAFullDisk(tt *testing.T) {
 	})
 	t.reads(web, "What would you like to make?")
 	t.hand(web, "-Name", "Say it in your own words", "-Text", "a website for Asha’s bakery")
-	fill(512 << 10)
+	fill(2 << 20) // what it is made of is kept twice
 	t.press(web, "Start")
 	t.reads(web, "What is it called?")
 	t.hand(web, "-Name", "The name people will see*", "-Text", "Asha’s bakery")
