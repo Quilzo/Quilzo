@@ -450,7 +450,7 @@ func TestNoPartIsOfferedThatNobodyCanFill(t *testing.T) {
 	r.press("/build", url.Values{"kind": {"business"}, "name": {"Tea House"}})
 	for _, view := range []string{"page", "list"} {
 		_, _, page := r.get("/change?page=index&view=" + view)
-		if said := html.UnescapeString(page); strings.Contains(said, section.PlainOf("app_data").Name) || !strings.Contains(said, section.PlainOf("table").Name) {
+		if said := html.UnescapeString(page); strings.Contains(said, section.PlainOf("app_data").Name) || strings.Contains(said, "business details") || !strings.Contains(said, "From your card") || !strings.Contains(said, section.PlainOf("table").Name) {
 			t.Errorf("shown as a %s, the parts are not the ones that can be filled: %.600s", view, wordsIn(page))
 		}
 	}

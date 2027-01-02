@@ -274,11 +274,13 @@ func TestWhatChangesIsCalledByItsName(t *testing.T) {
 	if _, _, said := p.reads("/review"); !strings.Contains(said, "A new page: “"+nepali+"”") {
 		t.Errorf("a new page: %.600s", said)
 	}
-	if at, said := p.pressNow(); at != "/online?kept=1" {
-		t.Fatalf("the press leads to %s: %.1200s", at, said)
+	_, page, _ := p.reads("/review")
+	_, at, page = p.press("/publish", url.Values{"shown": {shownNow.FindStringSubmatch(page)[1]}, "what": {"card:email"}, "value0": {"hello@example.org"}})
+	if at != "/online?kept=1" {
+		t.Fatalf("the press leads to %s: %.1200s", at, wordsIn(page))
 	}
 	if said := p.ends(); !strings.Contains(said, "The changes are online") {
-		t.Fatalf("it says %s", said)
+		t.Fatalf("it says %.900s", said)
 	}
 
 	p.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {u.Query().Get("page")}})

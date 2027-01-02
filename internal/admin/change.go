@@ -2218,6 +2218,11 @@ func (s *Server) partKinds() []section.Plain {
 	if s.Desk == nil {
 		return kinds
 	}
+	for i := range kinds {
+		if kinds[i].Kind == "business" {
+			kinds[i].For = "From your card"
+		}
+	}
 	return slices.DeleteFunc(kinds, func(k section.Plain) bool {
 		from, _ := s.partFrom(k.From)
 		// What visitors with an account add and see: nobody signs in to what

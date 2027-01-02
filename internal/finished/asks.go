@@ -90,7 +90,7 @@ func Dated(at []string) Say {
 // Unreachable is what to know where people can write or book, and nothing says
 // how else to reach who runs the app.
 func Unreachable(at string) Say {
-	return Say{At: at, What: "There is no telephone number and no email address on your web app. Somebody whose browser cannot send the form has no way to reach you. Put one in your business details, or on your contact page."}
+	return Say{At: at, What: "There is no telephone number and no email address on your web app. Somebody whose browser cannot send the form has no way to reach you. Write one on your card, or on your contact page."}
 }
 
 // Untold is what to add where people can write or book, and no page says what
