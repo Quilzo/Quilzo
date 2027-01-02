@@ -5794,11 +5794,15 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if touch || r.URL.Query().Get("points") == "1" {
 		mark = markSections
 	}
-	draw := tmpl.RenderMarked
+	var (
+		out string
+		err error
+	)
 	if touch {
-		draw = tmpl.RenderTraced
+		out, err = tmpl.RenderTraced(layout, ctx, mark)
+	} else {
+		out, err = tmpl.RenderMarked(layout, ctx, mark)
 	}
-	out, err := draw(layout, ctx, mark)
 	if err != nil {
 		http.Error(w, "template: "+err.Error(), http.StatusInternalServerError)
 		return
