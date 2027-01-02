@@ -97,7 +97,9 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 	}
 	// A picture for each, of the family in use here.
 	for words, want := range map[string]string{"classes": "calendar_month", "our-shop": "storefront", "xyz": "description",
-		"about us": "groups", "tasks": "done_all", "price list": "payments"} {
+		"about us": "groups", "tasks": "done_all", "price list": "payments", "visit": "location_on", "our-work": "folder",
+		"page-3 Kontakt": "mail", "page-4 Über uns": "groups", "tischreservierung": "calendar_month", "page-5 हाम्रो बारेमा": "groups",
+		"सम्पर्क गर्नुहोस्": "mail", "हाम्रो खानाको मेनु": "restaurant", "page-6 टेबल बुकिङ": "calendar_month", "اتصل بنا": "mail", "ご予約": "calendar_month"} {
 		if got := tabIcon(words); got != want {
 			t.Errorf("%q is drawn as %s, not %s", words, got, want)
 		}
@@ -106,6 +108,39 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 		if !icons.Has(x.icon) {
 			t.Errorf("there is no icon called %s", x.icon)
 		}
+	}
+}
+
+// The look of an app is asked for with the look of its pages, not after it.
+func TestTheLookOfAnAppIsFoundBeforeAnyScript(t *testing.T) {
+	st := app(t, "menu")
+	st.Stylesheet = "body{margin:0}"
+	page := get(st, "/menu", nil).Body.String()
+	own, app, script := strings.LastIndex(page[:strings.Index(page, "</head>")], `rel="stylesheet" href="/site.css"`), strings.Index(page, `href="/native.css"`), strings.Index(page, "<script>")
+	if app < 0 || script < app || own > app {
+		t.Errorf("the site's look is at %d, the app's at %d and the first script at %d of\n%.1500s", own, app, script, page)
+	}
+}
+
+// A name too long for its tab has two lines, and then every tab has the room.
+func TestALongNameHasTwoLinesInItsTab(t *testing.T) {
+	for _, x := range []struct {
+		names string
+		want  bool
+	}{
+		{"Home|What we do|About|Contact", false}, {"Home|Get involved|About|Contact", false}, {"Startseite|Kontakt", false},
+		{"Startseite|Speisekarte|Tischreservierung|Kontakt|Mehr", true}, {"गृहपृष्ठ|मेनु|सम्पर्क", false},
+		{"गृहपृष्ठ|मेनु|सम्पर्क गर्नुहोस्|हाम्रो बारेमा|थप", true}, {"ホーム|メニュー|ご予約|アクセス", false}, {"ホーム|メニュー|ご予約|お問い合わせ|その他", true},
+	} {
+		if got := twoLines(strings.Split(x.names, "|")); got != x.want {
+			t.Errorf("%s: two lines is %t", x.names, got)
+		}
+	}
+	if page := get(tabbed(t, "classes"), "/classes", nil).Body.String(); strings.Contains(page, "data-long") {
+		t.Error("short names take two lines")
+	}
+	if page := get(tabbed(t, "classes", "where-we-are-this-summer"), "/classes", nil).Body.String(); !strings.Contains(page, `" data-long`) {
+		t.Error("a long name has one line")
 	}
 }
 

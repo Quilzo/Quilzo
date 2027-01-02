@@ -55,8 +55,8 @@ const fire = async (name, e = {}) => {
   return got;
 };
 const install = async () => { start(); await fire("install"); await fire("activate"); };
-const ask = async (path, mode = "navigate") => {
-  const r = await fire("fetch", { request: { url: at + path, method: "GET", mode } });
+const ask = async (path, mode = "navigate", how = {}) => {
+  const r = await fire("fetch", { clientId: how.from, resultingClientId: how.to, request: { url: at + path, method: "GET", mode, destination: how.as || "" } });
   if (!r) return "not answered";
   return r.type === "error" ? "error" : await r.text();
 };
@@ -212,6 +212,30 @@ half there: menu 3
 menu 1 + style 1
 cut off: menu 2
 menu 1 + style 1`)
+}
+
+// What a page looks like is there with it: it is taken from the set of the
+// version the page came in, without asking, and asked for where there is none.
+func TestTheLookOfAPageIsThereAtOnce(t *testing.T) {
+	says(t, scene(t, app(t, "menu"), `
+	const v = (n) => ({ "/": "front " + n, "/menu": "menu " + n, "/site.css": "style " + n, "/native.css": "native", "/offline": "no line " + n });
+	const look = async (from) => { asked.length = 0; return await ask("/site.css", "no-cors", { from, as: "style" }) + " " + JSON.stringify(asked); };
+	sites = { one: v(1), two: v(2), three: { ...v(3), "/offline": undefined } };
+	is = "one";
+	await install();
+	say(await ask("/menu", "navigate", { to: "first" }), "+", await look("first"));
+	is = "two";
+	say("open while another is put online:", await look("first"));
+	say(await ask("/menu", "navigate", { to: "second" }), "+", await look("second"));
+	is = "three";
+	say("half there:", await ask("/menu", "navigate", { to: "third" }), "+", await look("third"));
+	say("nobody knows which:", await look("another"));
+	`), `
+menu 1 + style 1 []
+open while another is put online: style 1 []
+menu 2 + style 2 []
+half there: menu 3 + style 3 ["/site.css"]
+nobody knows which: style 3 ["/site.css"]`)
 }
 
 // Taken down, its address has nothing any more, and then a phone has nothing

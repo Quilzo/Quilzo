@@ -49,8 +49,10 @@ const nativeWhere = "(display-mode:standalone),(display-mode:minimal-ui),(displa
 // page up; says when there is no connection; shows a line at the top while a
 // page is slow to come, since such a window has no browser round it to show
 // one; opens a tab with Control or Command and its number; reloads when an
-// iPhone's page is pulled down, which Android does by itself; and tells a
-// page going back from one going in, for the stylesheet to slide.
+// iPhone's page is pulled down, which Android does by itself; tells a page
+// going back from one going in, for the stylesheet to slide; and lets a press
+// count that comes while it slides, which a browser gives to the page as a
+// whole: somebody quick pressed on nothing for a quarter of a second.
 //
 // A page opened without a connection is the one that was kept, and is loaded
 // again as soon as the site answers. So is one somebody comes back to after
@@ -215,37 +217,45 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 }
 
 // tabIcons is which picture says what a page is, by how the first word of its
-// address or its label that says so begins.
+// address or its label that says so begins, in the languages of the phrases.
 var tabIcons = []struct {
 	icon   string
 	starts []string
 }{
 	{"done_all", []string{"task", "todo", "list", "chore", "check", "job"}},
-	{"calendar_month", []string{"book", "event", "calendar", "schedul", "appointment", "reserv", "class", "visit", "agenda", "rota", "programme"}},
+	{"calendar_month", []string{"book", "event", "calendar", "schedul", "appointment", "reserv", "class", "agenda", "rota", "programme",
+		"tischreserv", "termin", "veranstalt", "réserv", "événement", "cita", "prenot", "afspra", "rezerw", "wydarz", "احجز", "حجز", "बुकि", "कार्यक्रम", "ご予約", "予約", "预订", "预约"}},
 	{"shopping_cart", []string{"cart", "basket", "order", "checkout"}},
-	{"storefront", []string{"shop", "store", "product", "catalog", "buy"}},
-	{"restaurant", []string{"menu", "food", "dish", "kitchen", "recipe", "meal"}},
-	{"mail", []string{"contact", "message", "inbox", "write"}},
-	{"payments", []string{"pric", "pay", "plans", "donat", "bill", "invoice"}},
+	{"storefront", []string{"shop", "store", "product", "catalog", "buy",
+		"laden", "produ", "tienda", "loja", "negozio", "boutique", "winkel", "sklep", "متجر", "منتج", "दुकान", "पसल", "ショップ", "商品", "商店"}},
+	{"restaurant", []string{"menu", "food", "dish", "kitchen", "recipe", "meal",
+		"speise", "menü", "menú", "carte", "cardápio", "قائمة", "मेनु", "मेन्यू", "खाना", "メニュー", "菜单"}},
+	{"mail", []string{"contact", "message", "inbox", "write",
+		"kontakt", "contat", "اتصل", "تواصل", "सम्पर्क", "संपर्क", "お問い合わせ", "联系"}},
+	{"payments", []string{"pric", "pay", "plans", "donat", "bill", "invoice",
+		"preis", "prix", "tarif", "precio", "preço", "prezz", "prijs", "ceny", "cennik", "أسعار", "मूल्य", "料金", "价格"}},
 	{"image", []string{"galler", "photo", "portfolio", "picture"}},
 	{"article", []string{"blog", "news", "journal", "stor", "article", "post"}},
 	{"support_agent", []string{"help", "support", "faq", "question"}},
 	{"forum", []string{"forum", "communit", "discuss", "board", "chat"}},
-	{"groups", []string{"about", "team", "people", "who", "member", "famil"}},
-	{"location_on", []string{"find", "location", "where", "map", "direction", "place"}},
+	{"groups", []string{"about", "team", "people", "who", "member", "famil",
+		"über", "propos", "sobre", "quem", "quién", "siamo", "nas", "نحن", "बारे", "私たち", "会社", "关于"}},
+	{"location_on", []string{"find", "location", "where", "map", "direction", "place", "visit",
+		"anfahrt", "standort", "adres", "ubica", "onde", "dove", "dónde", "gdzie", "موقع", "पता", "ठेगाना", "कहाँ", "アクセス", "地址"}},
 	{"school", []string{"course", "learn", "lesson", "school", "train", "workshop"}},
 	{"analytics", []string{"dash", "report", "stat", "chart"}},
 	{"folder", []string{"file", "document", "project", "work"}},
 	{"star", []string{"review", "feature", "favo"}},
 	{"search", []string{"search"}},
 	{"schedule", []string{"hour", "time"}},
-	{"handshake", []string{"service", "offer", "partner"}},
+	{"handshake", []string{"service", "offer", "partner", "involve", "join", "volunteer"}},
 	{"edit", []string{"note", "diar"}},
 	{"settings", []string{"setting"}},
 }
 
 func tabIcon(words string) string {
-	for _, w := range strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) }) {
+	// A mark is part of its word: the vowels of Nepali and Hindi are marks.
+	for _, w := range strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsMark(r) }) {
 		for _, t := range tabIcons {
 			if slices.ContainsFunc(t.starts, func(start string) bool { return strings.HasPrefix(w, start) }) {
 				return t.icon
@@ -275,7 +285,7 @@ var nativeTemplate = template.Must(template.New("native").Parse(`{{define "head"
 {{end}}{{end}}
 {{- define "back"}}<div class="qz-back" hidden><a href="{{.Up}}"{{.Back.In}}>{{.Icon}}<span>{{.Back.Is}}</span></a></div>{{end}}
 {{- define "link"}}<a class="{{.Class}}" href="{{.Href}}"{{if .Key}} accesskey="{{.Key}}"{{end}}{{if .On}} aria-current="page"{{end}}{{.In}}><span class="qz-tab-icon">{{.Icon}}</span><span class="qz-tab-label">{{.Label}}</span></a>{{end}}
-{{- define "bar"}}<p class="qz-net" hidden role="status"{{.Net.In}} data-say="{{.Net.Is}}"></p>{{if .First}}<div class="qz-tabs" hidden role="navigation" aria-label="{{.Main.Is}}"{{if .Menu}} data-menu{{end}}>{{range .First}}{{template "link" .}}{{end -}}
+{{- define "bar"}}<p class="qz-net" hidden role="status"{{.Net.In}} data-say="{{.Net.Is}}"></p>{{if .First}}<div class="qz-tabs" hidden role="navigation" aria-label="{{.Main.Is}}"{{if .Long}} data-long{{end}}{{if .Menu}} data-menu{{end}}>{{range .First}}{{template "link" .}}{{end -}}
 {{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.More.In}}><span class="qz-tab-icon">{{.Dots}}</span><span class="qz-tab-label">{{.More.Is}}</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</div>{{end}}{{end}}`))
 
 // tabLink is a tab as the template draws it.
@@ -324,7 +334,7 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 	if dark == light {
 		dark = ""
 	}
-	page = insertBeforeHead(coverScreen(page), part("head", map[string]any{"Light": light, "Dark": dark})+
+	page = insertBeforeScripts(coverScreen(page), part("head", map[string]any{"Light": light, "Dark": dark})+
 		"<script>"+nativeJS+"</script>")
 
 	first, rest := st.tabs(member)
@@ -355,9 +365,52 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 	}
 	// The menu in the page's own header goes where it is the tabs.
 	listed := func(t tab) bool { return t.Listed }
-	return insertBeforeBodyEnd(page, part("bar", map[string]any{"Net": ownWordIn(lang, "", "You are offline"), "Main": nav("Main"), "More": nav("More"),
-		"Menu": slices.ContainsFunc(first, listed) || slices.ContainsFunc(rest, listed), "First": draw(first, "qz-tab", true),
+	bar, more := draw(first, "qz-tab", true), nav("More")
+	var names []string
+	for _, l := range bar {
+		names = append(names, l.Label)
+	}
+	if len(rest) > 0 {
+		names = append(names, more.Is)
+	}
+	return insertBeforeBodyEnd(page, part("bar", map[string]any{"Net": ownWordIn(lang, "", "You are offline"), "Main": nav("Main"), "More": more,
+		"Menu": slices.ContainsFunc(first, listed) || slices.ContainsFunc(rest, listed), "First": bar, "Long": twoLines(names),
 		"Rest": draw(rest, "qz-more-link", false), "Here": slices.ContainsFunc(rest, at), "Dots": template.HTML(moreIcon)}))
+}
+
+// insertBeforeScripts adds markup to the head after its stylesheets and before
+// the scripts that follow them. Such a script waits for the stylesheets, and a
+// browser that waits has not seen what comes after it: a stylesheet there was
+// asked for only once the others had come.
+func insertBeforeScripts(html, markup string) string {
+	head := asciifold.Index(html, "</head>")
+	if head < 0 {
+		return html
+	}
+	after := max(strings.LastIndex(html[:head], `rel="stylesheet"`), 0)
+	if i := strings.Index(html[after:head], "<script>"); i >= 0 {
+		head = after + i
+	}
+	return html[:head] + markup + "\n" + html[head:]
+}
+
+// twoLines is whether a name is too long for one line of its tab on a narrow
+// phone. Every tab then has the room of two, so the bar is as high on each page.
+// A letter is taken for 6 pixels across, and a Chinese or Japanese one for 12.
+func twoLines(names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		wide := 0
+		for _, r := range name {
+			switch {
+			case unicode.Is(unicode.Mn, r): // above or below the letter before it
+			case r >= 0x2e80:
+				wide += 12
+			default:
+				wide += 6
+			}
+		}
+		return wide*len(names) > 340
+	})
 }
 
 // above is the page one up from path, for the way back without a script: a

@@ -22,6 +22,10 @@ const NEVER = KEEP_NEVER;
 const MOST = 60;
 let lost = () => undefined;
 let renewing, set;
+// The version each open page came in. Its look and its letters are the same in
+// the set of that version, so they are there at once, without asking: a page
+// then waits for one answer and not for two.
+const came = new Map();
 
 const build = (res) => res.headers.get('X-Build') || '';
 const bare = (path) => path.replace(/\/+$/, '') || '/';
@@ -110,9 +114,15 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).then((res) => {
+  const ask = () => fetch(e.request).then((res) => {
+    if (e.resultingClientId) {
+      if (came.size > 99) came.clear();
+      came.set(e.resultingClientId, build(res));
+    }
     if (keeps(res, url)) e.waitUntil(keep(e.request, url, res.clone()));
     else if (e.request.mode === 'navigate' && nothing(res)) e.waitUntil(gone());
     return res;
-  }, () => kept(e.request, url)));
+  }, () => kept(e.request, url));
+  const is = /^(style|font)$/.test(e.request.destination) && url.search === '' && came.get(e.clientId);
+  e.respondWith(is ? whole(is).then((cache) => cache && cache.match(url.pathname)).then((hit) => hit || ask()) : ask());
 });

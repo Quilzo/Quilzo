@@ -123,6 +123,8 @@ type phone struct {
 	at    string
 	pages *httputil.ReverseProxy
 	gone  atomic.Bool // the line is cut
+	// pressed counts what goes has pressed.
+	pressed int
 }
 
 // onAPhone puts what the desk has online, and opens the browser. The phone
@@ -281,28 +283,32 @@ func (ph *phone) opens(path string) {
 	}
 }
 
-// presses puts a finger on what these words are on, where it can be seen.
+// presses puts a finger on what these words are on, where it can be seen. A
+// browser takes no press before the page is drawn, so that is waited for. While
+// a page still slides in, the whole page is what is under a finger, and the
+// press counts all the same.
 func (ph *phone) presses(css, words string) {
 	ph.Helper()
+	ph.until(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(String(performance.getEntriesByName("first-contentful-paint").length)))))`, "1")
 	where := ph.says(fmt.Sprintf(`(() => { const e = [...document.querySelectorAll(%q)].find((e) => e.checkVisibility() && e.textContent.trim().startsWith(%q));
-		if (!e) return "nothing says so"; const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2, top = document.elementFromPoint(x, y);
-		return top && (e.contains(top) || top.contains(e)) ? x + " " + y : "under " + (top && top.outerHTML.slice(0, 120)) })()`, css, words))
+		if (!e) return "nothing says so"; e.scrollIntoView({block: "nearest", behavior: "instant"}); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2, top = document.elementFromPoint(x, y);
+		return top && (e.contains(top) || top === document.documentElement) ? x + " " + y : "under " + (top && top.outerHTML.slice(0, 120)) })()`, css, words))
 	var x, y float64
 	if _, err := fmt.Sscan(where, &x, &y); err != nil {
 		ph.Fatalf("%s %q cannot be pressed: %s", css, words, where)
 	}
-	if err := ph.p.PersonClick(ph.ctx, x, y); err != nil {
-		ph.Fatal(err)
-	}
+	ph.call("Input.dispatchTouchEvent", map[string]any{"type": "touchStart", "touchPoints": []map[string]any{{"x": x, "y": y}}})
+	ph.call("Input.dispatchTouchEvent", map[string]any{"type": "touchEnd", "touchPoints": []map[string]any{}})
 }
 
-// goes is that press, and waits for the page it leads to, at path, to be there:
-// a press while the last page is still going away is lost.
+// goes is that press, and waits for the page it leads to, at path, to be there.
 func (ph *phone) goes(css, words, path string) {
 	ph.Helper()
-	ph.says(`window.left = false; ""`)
+	// A page that is gone back to may be the very one that was left, as it was.
+	ph.pressed++
+	ph.says(fmt.Sprintf(`window.leaves = %d; ""`, ph.pressed))
 	ph.presses(css, words)
-	ph.until(`window.left === undefined ? document.readyState + location.pathname : "still on " + location.pathname`, "complete"+path)
+	ph.until(fmt.Sprintf(`window.leaves !== %d ? document.readyState + location.pathname : "still on " + location.pathname`, ph.pressed), "complete"+path)
 }
 
 // line cuts the line, or gives it back.
@@ -394,6 +400,15 @@ var thePhoneApps = []struct {
 	}, 0},
 }
 
+// liesOver is what lies over the page that should not, once it has moved.
+const liesOver = `(() => { const out = [], look = (e, p) => getComputedStyle(e, p), solid = (c) => !/transparent|rgba|\/ /.test(c)
+const clock = look(document.documentElement, "::after"), head = document.querySelector(".site-header"), skip = document.querySelector(".skip")
+if (clock.height != "54px" || !solid(clock.backgroundColor)) out.push("the page shows behind the clock: " + clock.height + " " + clock.backgroundColor)
+if (!solid(look(head).backgroundColor)) out.push("the page shows through its header: " + look(head).backgroundColor)
+if (head.getBoundingClientRect().top != 54) out.push("the header is at " + head.getBoundingClientRect().top)
+if (skip.getBoundingClientRect().bottom + scrollY > 0) out.push("the way past the menu is in sight")
+return out.join("; ") })()`
+
 // What somebody makes in the window is an app on a phone when it is online,
 // with nothing to turn on: its places at the bottom, all of them there without
 // a line, and for any other page kind words until the line is back.
@@ -421,6 +436,14 @@ func TestEveryAppFromHereIsAnAppOnAPhone(t *testing.T) {
 			if len(places) < c.tabs {
 				t.Errorf("there are %d places: %v", len(places), places)
 			}
+			// Nothing lies over anything: a page moves away behind its header
+			// and behind the clock and the battery above it, and the way past
+			// the menu is not in sight with letters twice as large either.
+			ph.call("Emulation.setSafeAreaInsetsOverride", map[string]any{"insets": map[string]any{"top": 54, "bottom": 34}})
+			ph.says(`document.documentElement.style.fontSize = "200%"; scrollTo(0, 600)`)
+			ph.until(liesOver, "")
+			ph.says(`document.documentElement.style.fontSize = ""; scrollTo(0, 0)`)
+			ph.call("Emulation.setSafeAreaInsetsOverride", map[string]any{"insets": map[string]any{}})
 			for _, line := range []bool{true, false} {
 				ph.line(line)
 				for _, to := range append(places, "/") {
@@ -435,6 +458,15 @@ func TestEveryAppFromHereIsAnAppOnAPhone(t *testing.T) {
 					if got := ph.says(`document.querySelector("h1").textContent`); strings.Contains(got, "offline") || strings.Contains(got, "(") {
 						t.Errorf("with a line %v, %s says %s", line, to, got)
 					}
+				}
+				// In, to a page that is none of the tabs, and back to where they
+				// were, which is not the page above it.
+				if len(places) > 0 {
+					from := places[len(places)-1]
+					ph.goes(fmt.Sprintf(`.qz-tabs > a[href=%q]`, from), "", from)
+					ph.goes(`footer a[href="/privacy"]`, "", "/privacy")
+					ph.goes(".qz-back a", "", from)
+					ph.goes(`.qz-tabs > a[href="/"]`, "", "/")
 				}
 				if got, want := ph.says(`document.querySelector(".qz-net").textContent`), map[bool]string{true: "", false: "You are offline"}[line]; got != want {
 					t.Errorf("with a line %v it says %q", line, got)
@@ -537,10 +569,23 @@ func TestWhatIsPutOnlineReachesThePhone(t *testing.T) {
 	if got := home(); !strings.Contains(got, "First words") {
 		t.Errorf("taken down, without a line it shows %q", got)
 	}
+	// With one it asks again by itself, and has nothing of it from then on.
 	ph.line(true)
-	ph.presses(".qz-tabs > a", "Home")
 	ph.until("String(!document.body.innerText.trim())", "true")
-	ph.until("caches.keys().then((all) => String(all.length))", "0")
+	var left struct {
+		Caches []struct {
+			Name string `json:"cacheName"`
+		} `json:"caches"`
+	}
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		ph.is(ph.p.Call(ph.ctx, "CacheStorage.requestCacheNames", map[string]any{"securityOrigin": ph.at}, &left))
+		if len(left.Caches) == 0 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("taken down, the phone still keeps %v", left.Caches)
+		}
+	}
 }
 
 func (ph *phone) is(err error) {

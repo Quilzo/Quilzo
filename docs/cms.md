@@ -1612,9 +1612,10 @@ site stays as it is.
   read, where the device has such a count.
 
 The tabs, the way back and the look are the page's own markup and a stylesheet.
-One script of under 2 kB, allowed by its hash, does what only a script can: the
+One script of under 3 kB, allowed by its hash, does what only a script can: the
 count, the line without a connection, a page that is slow to come, the numbers,
-and pulling down to refresh on an iPhone, where the browser has no such thing.
+a press while a page still slides in, and pulling down to refresh on an iPhone,
+where the browser has no such thing.
 
 ### Without a connection
 
@@ -1637,7 +1638,8 @@ device; a page not read there opens the offline page.
 What it keeps of an app is one version, never half of one and half of another.
 Each answer names its version (`X-Build`), and when another one answers, all
 that is kept is asked for once more, as nobody and with no visit counted, and
-takes the place of the old. Where the site was taken down, its address answers
+takes the place of the old. A page's stylesheets and fonts come from the set of
+its own version at once, without being asked for. Where the site was taken down, its address answers
 404 without a version, and then the device keeps nothing of it.
 
 Off, `/sw.js` is a

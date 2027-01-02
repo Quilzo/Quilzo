@@ -74,15 +74,17 @@ a:hover { text-decoration-thickness: 2px; }
 .stack > * + * { margin-top: var(--space-4); }
 .center { text-align: center; margin-inline: auto; }
 
+/* Above the page by its own height, not by a number: with letters twice the
+   size its words take two lines, and part of it lay over the name. */
 .skip {
-  position: absolute; inset-inline-start: 0; top: -4rem; z-index: 70;
+  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(-100%);
   background: var(--primary); color: var(--on-primary);
   padding: var(--space-3) var(--space-5);
   border-end-end-radius: var(--radius-lg);
   text-decoration: none; font-weight: 700;
-  transition: top 150ms var(--ease);
+  transition: transform 150ms var(--ease);
 }
-.skip:focus { top: 0; }
+.skip:focus { transform: none; }
 
 /* Hidden where it stands, and never moved off to the side: a page that runs
    from right to left scrolls to the left, so words put 9,999 pixels that way

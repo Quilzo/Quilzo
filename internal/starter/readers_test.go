@@ -26,8 +26,17 @@ var forReaders = [][2]string{
 :root { --field-edge: color-mix(in srgb, var(--outline) 60%, var(--on-surface)); }
 `,
 		""},
-	{"  position: absolute; inset-inline-start: 0; top: -4rem; z-index: 70;\n",
-		"  position: absolute; left: 0; top: -4rem; z-index: 20;\n"},
+	{`/* Above the page by its own height, not by a number: with letters twice the
+   size its words take two lines, and part of it lay over the name. */
+.skip {
+  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(-100%);
+`,
+		".skip {\n  position: absolute; left: 0; top: -4rem; z-index: 20;\n"},
+	{`  transition: transform 150ms var(--ease);
+}
+.skip:focus { transform: none; }
+`,
+		"  transition: top 150ms var(--ease);\n}\n.skip:focus { top: 0; }\n"},
 	{"  border-end-end-radius: var(--radius-lg);\n",
 		"  border-radius: 0 0 var(--radius-lg) 0;\n"},
 	{`/* Hidden where it stands, and never moved off to the side: a page that runs
