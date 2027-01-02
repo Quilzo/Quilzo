@@ -154,10 +154,7 @@ func askedAnew(v any, pages map[string]any, same map[string]bool) any {
 		if !taken[b.What] || same[b.What] || other[b.What] != "" {
 			continue
 		}
-		base := b.What
-		if at := reCounted.FindStringIndex(base); at != nil {
-			base = base[:at[0]]
-		}
+		base := AskedFirst(b.What)
 		for n := 2; ; n++ {
 			if what := fmt.Sprintf("%s (%d)", base, n); !taken[what] {
 				other[b.What], taken[what] = section.Mark(what), true

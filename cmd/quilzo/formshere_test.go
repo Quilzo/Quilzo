@@ -4,9 +4,11 @@
 package main
 
 import (
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -24,7 +26,8 @@ var (
 // are offered asks a visitor for something: whoever filled it in would wait
 // for an answer that nobody knew of.
 func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
-	r := insideStudio(t, t.TempDir())
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
 	v := newTab(t, r.ready.Site)
 	asks := func(what string) {
 		t.Helper()
@@ -67,8 +70,9 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 		asks(k[1])
 	}
 
-	// Every part they are offered, added and left as it came: the example in
-	// it is named before it is published, and not once its words are theirs.
+	// Every part they are offered, added and left as it came: what waits in it
+	// for their words is asked for before it is published, and left out where
+	// they write nothing. An example that stands on a page is named.
 	r.press("/build", url.Values{"kind": {"business"}, "name": {"Momo House"}, "replace": {"1"}})
 	if _, _, page := r.get("/review"); strings.Contains(wordsIn(page), stillAnExample) {
 		t.Errorf("a beginning is said to hold an example: %.700s", wordsIn(page))
@@ -86,6 +90,34 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 	}
 	if offered < 20 {
 		t.Errorf("only %d parts are offered", offered)
+	}
+	// A second one of a kind asks for its own.
+	if !r.sends("/change", url.Values{"page": {"index"}, "do": {"add"}, "kind": {"notice"}}) {
+		t.Error("a second notice cannot be added")
+	}
+	_, _, page = r.get("/review")
+	if said := wordsIn(page); strings.Contains(said, stillAnExample) {
+		t.Errorf("a part that was added holds an example: %.700s", said)
+	}
+	for _, want := range []string{"Only you know", ">A heading over the film<", ">What happens on that day<", ">The first heading, such as Name<", ">What the second price is for<", ">What you want to announce<", ">What you want to announce (2)<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("it does not ask for %q: %.900s", want, wordsIn(page))
+		}
+	}
+	pages, err := draftPages(filepath.Join(dir, ".quilzo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := pages["index"].(map[string]any)
+	parts, _ := first[section.Field].([]any)
+	for i, p := range parts {
+		for kind, example := range map[string][2]string{"timeline": {"items.0.title", "Something happened"}, "table": {"caption", "What this table is of."}} {
+			if m, _ := p.(map[string]any); m[kind] != nil {
+				if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {fmt.Sprintf("sections.%d.%s.%s", i, kind, example[0])}, "value": {example[1]}}) {
+					t.Errorf("%s cannot be written", kind)
+				}
+			}
+		}
 	}
 	_, _, page = r.get("/review")
 	said := wordsIn(page)

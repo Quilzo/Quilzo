@@ -61,12 +61,13 @@ async function person(url = "about:blank") {
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0, loads = 0, away = false;
-  const waiting = new Map();
+  const waiting = new Map(), heard = {};
   const send = (method, params = {}) => new Promise((ok) => { waiting.set(++id, ok); ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id) { waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id); return; }
     if (m.method === "Page.loadEventFired") loads++;
+    heard[m.method]?.(m.params); delete heard[m.method];
     if (m.method === "Runtime.exceptionThrown") note("a script failed: " + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).slice(0, 300));
     if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !away && !/status of 409/.test(m.params.entry.text) && !/favicon\.ico$/.test(m.params.entry.url || "")) note("the browser says: " + m.params.entry.text.slice(0, 200) + " " + (m.params.entry.url || ""));
     if (m.method === "Page.javascriptDialogOpening") { if (p.asks === m.params.type) { p.asks = ""; send("Page.handleJavaScriptDialog", { accept: true }); return; } note("the browser asks: " + m.params.type + " " + m.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
@@ -77,7 +78,7 @@ async function person(url = "about:blank") {
     return r.result?.value;
   };
   for (const d of ["Runtime", "Log", "Page", "Network"]) await send(d + ".enable");
-  const p = { send, js, loads: () => loads, close: () => { everyone.splice(everyone.indexOf(p), 1); return send("Page.close"); }, front: () => send("Page.bringToFront") };
+  const p = { send, js, once: (method, ms = 8000) => new Promise((ok, no) => { heard[method] = ok; setTimeout(() => no(new Error("never: " + method)), ms); }), loads: () => loads, close: () => { everyone.splice(everyone.indexOf(p), 1); return send("Page.close"); }, front: () => send("Page.bringToFront") };
   p.size = (width, height, mobile = false) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   p.look = (motion = "reduce", scheme = "light") => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion }] });
   p.finger = (is) => send("Emulation.setTouchEmulationEnabled", { enabled: is, maxTouchPoints: 1 });
@@ -215,6 +216,15 @@ await walk("how many presses", async () => {
   });
   await me.open("visit"); await me.shot("hours-other-page"); must(!(await me.inPage("d.body.innerText")).includes("7 to 2"), "the old hours still stand on another page"); await me.open("index");
   await counted("moving a part without pulling", 2, async () => { const was = await me.parts(); await me.js("document.querySelector('[data-n=\"1\"]').scrollIntoView()"); await me.press(await me.js("document.querySelector('[data-n=\"1\"]').textContent.slice(0,6)")); await me.press("Move down"); await me.says("moved down"); must(await me.parts() !== was, "it did not move"); });
+  // A photo from the computer, up to the window in which Windows asks which one.
+  const photo = join(home, "counter.png"); writeFileSync(photo, Buffer.from((await me.js("(()=>{const c=document.createElement('canvas');c.width=900;c.height=600;const x=c.getContext('2d');x.fillStyle='#c96';x.fillRect(0,0,900,600);x.fillStyle='#fff';x.fillRect(200,200,300,200);return c.toDataURL('image/png')})()")).split(",")[1], "base64"));
+  await me.open("index"); await me.send("Page.setInterceptFileChooserDialog", { enabled: true }); const before = await me.inPage("d.images.length");
+  await counted("a photo of one's own", 3, async () => {
+    await me.press("Come and see us"); await me.press("Choose a picture"); const which = me.once("Page.fileChooserOpened"); await me.shot("photo"); await me.press("Choose a photo"); await me.send("DOM.setFileInputFiles", { files: [photo], backendNodeId: (await which).backendNodeId });
+    await me.until("/What is in the picture/.test(document.querySelector('[data-now]').textContent)"); await me.calm(); await me.shot("photo-asked"); await me.type("Our counter with the bread"); await me.key("Enter"); await me.calm();
+  });
+  await me.shot("photo-there"); await me.whole(); must(await me.inPage("[...d.images].some(i=>i.alt==='Our counter with the bread'&&i.naturalWidth>0)") && await me.inPage("d.images.length") > before, "the photo is not on the page with its sentence: " + await me.said());
+  await me.send("Page.setInterceptFileChooserDialog", { enabled: false });
   console.log(`  ${answers} answers; presses: ` + Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(", "));
 });
 
@@ -357,7 +367,20 @@ await walk("an answer given twice", async () => {
   await me.front(); await me.type("Country loaf"); me.asks = "beforeunload"; await me.js("window.dispatchEvent(new Event('beforeunload',{cancelable:true}))"); await me.key("Enter"); await sleep(1200); await me.calm(); me.asks = "";
   const third = await asks(); must(!third.startsWith(second) && third.endsWith("|"), "after an answer saved by itself it asks " + third);
   // Typed on at once, before the next question is there.
-  await me.type("One"); await me.key("Enter"); await me.type("Two"); await sleep(1200); await me.calm(); const fourth = await asks(); must(fourth !== third && fourth.endsWith("|"), "what was typed too soon is under " + fourth); await me.whole(); await me.kept();
+  await me.type("One"); await me.key("Enter"); await me.type("Two"); await sleep(1200); await me.calm(); const fourth = await asks(); must(fourth !== third && fourth.endsWith("|"), "what was typed too soon is under " + fourth);
+  // Quilzo was started again in between: the answer stays, and goes when it is sent once more.
+  await me.js("window.theirs=window.fetch;window.fetch=()=>Promise.resolve(new Response('',{status:401}));0"); await me.type("Three"); await me.key("Enter"); await me.until("/started again since/.test(document.querySelector('[data-said]').textContent)"); await sleep(300);
+  must((await asks()).endsWith("|Three") && await me.js("!document.activeElement.readOnly&&document.querySelector('#b-ask-e').hidden"), "the answer that could not be sent: " + await asks());
+  await me.js("window.fetch=window.theirs;0"); await me.key("Enter"); await sleep(1200); await me.calm(); const fifth = await asks(); must(!fifth.startsWith(fourth.split("|")[0]), "sent once more, it still asks " + fifth); await me.whole(); await me.kept();
+});
+
+await walk("a part left empty", async () => {
+  // It asks for its words when it is published, and what nobody wrote is not there.
+  await me.open("index"); await me.press("Add a part"); await sleep(500); await me.js("[...document.querySelectorAll('dialog[open] [data-kind=steps]')][0].click()"); await me.calm(); await me.shot("part-empty"); await me.whole();
+  const n = me.loads(); await me.press("Publish"); await me.settled(n); await me.until("location.pathname==='/review'"); await me.shot("publish-asks");
+  const asked = await me.js("[...document.querySelectorAll('.desk-publish label')].map(l=>l.textContent).join('|')"); must(/The first step\|The first step in a sentence/.test(asked), "publishing does not ask for what was added: " + asked);
+  const m = me.loads(); await me.js("document.querySelector('.desk-publish [name=reason]')?.click()"); await me.js("document.querySelector('.desk-publish').requestSubmit()"); await me.settled(m); await me.shot("published-empty"); must(/is published/.test(await me.js("document.querySelector('main').innerText")), "it is not published: " + (await me.js("document.querySelector('main').innerText")).slice(0, 300));
+  await me.go(ready.site); await me.shot("published-page"); must(!/\[\[|\]\]/.test(await me.js("document.documentElement.outerHTML")), "visitors read square brackets");
 });
 
 await walk("the keyboard alone", async () => {
@@ -465,7 +488,9 @@ await walk("a team", async () => {
   const at = await freePort(), pub = await freePort(), serve = spawn(program, ["--root", root, "serve", "--addr", `127.0.0.1:${at}`, "--public-addr", `127.0.0.1:${pub}`, "--templates", join(made, "templates")], { ...own, env: { ...own.env, QUILZO_TOKEN: token }, stdio: "ignore" });
   try {
     for (let i = 0; i < 100; i++) try { await fetch(`http://127.0.0.1:${at}/signin`); break; } catch { await sleep(100); }
-    const they = await person(); await they.size(1280, 860); await they.look(); await they.send("Network.setExtraHTTPHeaders", { headers: { Authorization: "Bearer " + token } });
+    const they = await person(); await they.size(1280, 860); await they.look();
+    // Signed in as people are: a header that is added is not sent for the page inside the screen.
+    await they.go(`http://127.0.0.1:${at}/signin`); { const n = they.loads(); await they.js(`(()=>{const t=document.querySelector('#tok');t.value=${JSON.stringify(token)};t.form.requestSubmit()})()`); await they.settled(n); }
     await they.go(`http://127.0.0.1:${at}/change?view=page&page=market`); await they.shot("team"); await they.until("!!document.querySelector('[data-in] button')");
     must(await they.js("!document.querySelector('.change-alone')&&!!document.querySelector('.change-second')"), "a team has the screen of one person");
     must(/The whole site/.test(await they.panel()), "the whole site is not led to: " + await they.panel());

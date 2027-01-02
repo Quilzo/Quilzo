@@ -104,7 +104,7 @@ func TestAFormIsMadeByHandInEveryWay(t *testing.T) {
 	}
 
 	// On a page, and published, each question is there once.
-	if code, at, page := r.press("/save", url.Values{"__name": {"contact"}, "__form": {order}, "__seo": {"1"}, "title": {"Contact"}}); code != http.StatusOK || strings.Contains(at, "e=") {
+	if code, at, page := r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {order}}); code != http.StatusOK || !strings.Contains(at, "m=") {
 		t.Fatalf("it does not go on a page: %d %s %.300s", code, at, wordsIn(page))
 	}
 	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
@@ -175,7 +175,7 @@ func TestAFormMadeByHandIsInNobodysWay(t *testing.T) {
 	r := insideStudio(t, dir)
 	r.press("/build", url.Values{"kind": {"business"}, "name": {"Tea House"}, "write": {"no"}})
 	r.asksWith(url.Values{"label": {"Contact"}, "notice": {"We ring you."}, "field_label": {"Your telephone"}, "field_kind": {"line"}})
-	r.press("/save", url.Values{"__name": {"contact"}, "__form": {"contact"}, "__seo": {"1"}, "title": {"Contact"}})
+	r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {"contact"}})
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("%d %.300s", code, said)
 	}

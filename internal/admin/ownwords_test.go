@@ -144,3 +144,29 @@ func TestTheLastAnswerIsSaidToBeTheLast(t *testing.T) {
 		t.Errorf("after the last answer it says %q", last)
 	}
 }
+
+// What publishing asks for is told from what somebody wrote by these: a place
+// it does not know goes live with its brackets.
+func TestEveryPlaceThatWaitsIsKnownToPublishing(t *testing.T) {
+	n := 0
+	for _, kind := range section.Names() {
+		for _, b := range section.Unfilled(ownWords(kind)) {
+			if n++; !AsksByHand(b.What) || !AsksByHand(AskedFirst(b.What+" (12)")) {
+				t.Errorf("%s: nobody asks for %q before it is published", kind, b.What)
+			}
+		}
+	}
+	if n < 40 {
+		t.Errorf("only %d places wait", n)
+	}
+	for _, what := range []string{pageAsks("Our cakes"), askPicture("counter.jpg")} {
+		if !AsksByHand(what) {
+			t.Errorf("nobody asks for %q before it is published", what)
+		}
+	}
+	for _, what := range []string{" -f file ", "a heading", "the first step of my recipe"} {
+		if AsksByHand(what) {
+			t.Errorf("%q is somebody's own", what)
+		}
+	}
+}
