@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
@@ -50,8 +51,15 @@ func asItWasPath(root string) string { return filepath.Join(root, "as-it-was.jso
 
 // goingBack names the web app that is being put back, for as long as that
 // takes: a computer that is switched off in the middle of it finishes at the
-// next start, and nobody has the pages of one with the menu of another.
+// next start, and nobody has the pages of one with the menu of another. On a
+// line of its own it has the version that was left (goingNote).
 func goingBack(root string) string { return filepath.Join(root, "going-back") }
+
+// goingNote is what it says. The version that was left is how a later start
+// knows a note that stayed by mistake, because something held the file or
+// because it could not be finished: somebody has worked since, and putting the
+// web app back once more would take all of that away.
+func goingNote(id, left string) []byte { return []byte(id + "\n" + left) }
 
 // backRoom is how much room is kept to put a web app back in: its settings, its
 // menus and its design are less.
@@ -155,6 +163,9 @@ func keepAsItWas(root, dir string, s *store.Store) (asItWas, error) {
 	if now.Beside, err = s.PutBlob(b); err != nil {
 		return now, err
 	}
+	// Somebody publishes this one, or begins another: whatever was being put
+	// back before is over, also when its note could not be taken away then.
+	_ = atomicfile.Remove(goingBack(root))
 	defer keepGood(root)
 	return now, atomicfile.Update(asItWasPath(root), func(list *[]asItWas) error {
 		if i := slices.IndexFunc(*list, func(w asItWas) bool { return w.ID == now.ID }); i >= 0 {
@@ -212,13 +223,13 @@ func goBackTo(root, dir string, s *store.Store, id string, half bool, caller *Ca
 		return went, err
 	}
 	defer give()
-	if err := atomicfile.Write(goingBack(root), []byte(id), 0o600); err != nil {
+	draft := s.GetRef(site.RefDraft)
+	if err := atomicfile.Write(goingBack(root), goingNote(id, draft), 0o600); err != nil {
 		return went, err
 	}
 	done := func() { _ = atomicfile.Remove(goingBack(root)) }
 	// The pages first, and only over those that were written down: nothing
 	// else is changed when somebody saved meanwhile.
-	draft := s.GetRef(site.RefDraft)
 	if draft != "" && draft != now.Commit || s.CompareAndSwapRef(site.RefDraft, draft, went.Commit) != nil {
 		done()
 		return went, admin.ErrWasMoved
@@ -262,13 +273,17 @@ func finishGoingBack(root, dir string) error {
 	if err != nil {
 		return err
 	}
-	went, to, err := wasCalled(root, s, string(b))
+	id, left, _ := strings.Cut(string(b), "\n")
+	went, to, err := wasCalled(root, s, id)
 	if errors.Is(err, admin.ErrNoSuchWas) {
 		// Nobody was going there: the note may have come with a copy.
 		return atomicfile.Remove(goingBack(root))
 	}
 	if err != nil {
 		return err
+	}
+	if draft := s.GetRef(site.RefDraft); draft != left && draft != went.Commit {
+		return atomicfile.Remove(goingBack(root))
 	}
 	if err := to.putBack(root, dir, s, went.Commit, resolveCaller(root, "")); err != nil {
 		return err

@@ -7,7 +7,7 @@
 </div>
 {{else}}
 {{$page := .Page}}{{$st := .State}}
-<div class="change{{if .List}} change-aslist{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}>
+<div class="change{{if .List}} change-aslist{{end}}" data-change="{{.Page}}"{{if not .List}} data-live-page{{end}}{{if alone}} data-alone{{end}}>
 <header class="change-top">
   <h1>Change a page</h1>
   {{/* On the list these belong to its one form: what was typed is saved by

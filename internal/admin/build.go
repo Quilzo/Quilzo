@@ -323,7 +323,7 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 			}
 		}
 	}
-	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
+	_, _, err = site.SaveDraftOver(s.Store, now, madeRoom, p.Name, read)
 	return err
 }
 

@@ -6,7 +6,9 @@ package admin
 import (
 	"bytes"
 	"net/http"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -23,23 +25,33 @@ import (
 
 // troubles are what a computer answers, and what is said instead, beside a full
 // disk and a file that another program holds (atomicfile.Trouble). The words
-// are the system's own, which come in English on every Windows.
+// are the system's own. They come in English where Windows has any, and else in
+// its own language, so what it numbers so is known by that too.
 var troubles = []struct {
-	any  []string
-	says string
+	any     []string
+	windows []syscall.Errno
+	says    string
 }{
-	{[]string{"access is denied", "permission denied", "read-only file system", "operation not permitted", "media is write protected", "blocked by your administrator", "contains a virus"},
+	{[]string{"access is denied", "permission denied", "read-only file system", "operation not permitted", "media is write protected", "blocked by your administrator", "contains a virus"}, []syscall.Errno{5, 19, 225, 1260},
 		"This computer did not let Quilzo write its files, so this could not be finished. What you had before is still there. " +
 			"Restart the computer and do it once more. If it says this again, a program that guards the computer may be in the way."},
-	{[]string{"input/output error", "i/o device error", "cyclic redundancy check", "file or directory is corrupted", "device is not ready", "network name is no longer available"},
+	{[]string{"input/output error", "i/o device error", "cyclic redundancy check", "file or directory is corrupted", "device is not ready", "network name is no longer available"}, []syscall.Errno{1117, 23, 1392, 21, 64},
 		"The disk of this computer did not answer as it should, so this could not be finished. Make a copy of what you have, under Backup, and keep it on another disk."},
-	{[]string{"json: unknown field"},
+	{[]string{"json: unknown field"}, nil,
 		"A newer Quilzo than this one made something here, and this one cannot read it. Nothing of yours is lost. Get the newest Quilzo, and open your web app with it once more."},
-	{[]string{"does not hash to its own id", "no object ", "is malformed"},
+	{[]string{"does not hash to its own id", "no object ", "is malformed"}, nil,
 		"A page of your web app cannot be read, because the disk lost a part of it. Close Quilzo and open it again, which mends what can be mended. " +
 			"If it says this again, open a copy you made before, under Backup."},
-	{[]string{"no longer has the digest"},
+	{[]string{"no longer has the digest"}, nil,
 		"A file your web app was made from is broken, so this could not be finished. Your pages are still there. Close Quilzo and try again. If it says this again, open a copy you made before, under Backup."},
+}
+
+// inItsWords is what this Windows says of a fault, and "" elsewhere.
+var inItsWords = func(n syscall.Errno) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	return n.Error()
 }
 
 // troubleSaid is a fault of the computer in words, and whether it was one.
@@ -51,6 +63,11 @@ func troubleSaid(msg string) (string, bool) {
 	for _, t := range troubles {
 		for _, a := range t.any {
 			if strings.Contains(low, a) {
+				return t.says, true
+			}
+		}
+		for _, n := range t.windows {
+			if its := inItsWords(n); its != "" && strings.Contains(msg, its) {
 				return t.says, true
 			}
 		}

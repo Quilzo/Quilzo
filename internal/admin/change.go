@@ -712,7 +712,7 @@ type looseEnd struct {
 }
 
 // errPageGone is for a page that is not there to change.
-var errPageGone = errors.New("that page is not there any more")
+var errPageGone = errors.New("that page was taken away while it was open here")
 
 // clashed is a change to words that are not what the person saw any more.
 type clashed struct{ theirs string }
@@ -749,20 +749,46 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 		case !words:
 		case errors.As(err, &clash):
 			out.Clash, out.Theirs, out.Kept = "changed", clash.theirs, r.PostForm.Get("value")
-		case errors.Is(err, errPartGone):
+		case errors.Is(err, errPartGone), errors.Is(err, errPageGone):
 			out.Clash, out.Kept = "gone", r.PostForm.Get("value")
 		default:
 			out.Kept = r.PostForm.Get("value")
 		}
 	}
+	gone, elsewhere := errors.Is(err, errPageGone), " Choose another one, or make it again under Pages."
+	if gone {
+		// There is no page to draw again, and what was written stays beside
+		// the one that is still to be seen.
+		out.Redraw, out.Undo = false, s.whatCanGoBack(p, name, nil, changed{}).Undo
+		if out.Undo != "" {
+			out.Error += " Undo puts it back."
+		} else {
+			out.Error += elsewhere
+		}
+	}
 	if !asked && err != nil {
-		if base, pages, mine, derr := s.draftFor(p); derr == nil && mine[name] != nil {
-			s.renderChange(w, r, p, name, base, slices.Sorted(maps.Keys(mine)), pages, true, r.PostForm, out.Error, err)
-			return
+		if base, pages, mine, derr := s.draftFor(p); derr == nil {
+			if gone && wroteAny(r.PostForm) {
+				// What was written is nowhere else, so the page is drawn once
+				// more as it was, with it.
+				if then, terr := site.PagesAt(s.Store, r.PostForm.Get("base")); terr == nil && then[name] != nil {
+					pages, mine = maps.Clone(pages), maps.Clone(mine)
+					pages[name], mine[name] = then[name], then[name]
+				}
+			}
+			if mine[name] != nil {
+				s.renderChange(w, r, p, name, base, slices.Sorted(maps.Keys(mine)), pages, true, r.PostForm, out.Error, err)
+				return
+			}
 		}
 	}
 	if !asked {
 		to := url.Values{"page": {firstNonEmpty(out.Page, name)}}
+		if gone {
+			// On the first page, whose Undo is about that one.
+			to.Del("page")
+			out.Error = sentenceCase(errPageGone.Error()) + "." + elsewhere
+		}
 		if out.Error != "" {
 			to.Set("e", out.Error)
 		} else {
@@ -786,6 +812,16 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 		return
 	}
 	writeJSON(w, out)
+}
+
+// wroteAny is whether a form has any of the boxes of the list.
+func wroteAny(form url.Values) bool {
+	for k := range form {
+		if strings.HasPrefix(k, "v.") {
+			return true
+		}
+	}
+	return false
 }
 
 // touched is where on the draft something touched is kept.
@@ -943,7 +979,7 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 	once := pressOf(form)
 	form = pressed(form)
 	do := form.Get("do")
-	typed := slices.ContainsFunc(slices.Collect(maps.Keys(form)), func(k string) bool { return strings.HasPrefix(k, "v.") })
+	typed := wroteAny(form)
 	if do == "undo" || do == "redo" || do == "go" {
 		// Words typed and not saved are the last thing somebody did, so they
 		// are saved, and are what Undo takes back.
@@ -952,6 +988,18 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			first.Set("do", "fields")
 			first.Del("path")
 			saved, err := s.change(p, name, first)
+			if do == "undo" && errors.Is(err, errPageGone) {
+				// That the page was taken away is the last thing that was done.
+				// It is there again, with what was typed on it.
+				back, berr := s.changeBack(p, name, once, false)
+				if berr != nil {
+					return out, err
+				}
+				if saved, err = s.change(p, name, first); err == nil {
+					saved.Say = back.Say
+				}
+				return saved, err
+			}
 			if err != nil {
 				return out, err
 			}
@@ -1522,6 +1570,9 @@ func (s *Server) saveChange(p principal, name, target, read, do, once string, be
 		out.Base, out.Redraw = again.Commit, true
 		return s.whatCanGoBack(p, name, pages, out), nil
 	case errors.As(err, &clash):
+		if !s.hadPage(s.Store.GetRef(site.RefDraft), name) {
+			return out, errPageGone
+		}
 		return out, errChangedMeanwhile
 	case err != nil:
 		return out, err
@@ -1774,6 +1825,9 @@ func backWords(message, page string) string {
 	if at := strings.LastIndex(said, " on "); at > 0 && slices.Contains(strings.Split(said[at+len(" on "):], ", "), page) {
 		return said[:at]
 	}
+	if gone, is := strings.CutPrefix(said, "remove "); is && slices.Contains(strings.Split(gone, ", "), page) {
+		return "take the page away"
+	}
 	// The screens beside this one say it so.
 	if what, here := strings.CutSuffix(said, " added to "+page); here {
 		return what + " added"
@@ -1852,7 +1906,7 @@ func (s *Server) whatCanGoBack(p principal, name string, pages map[string]any, o
 	on := shownOn(name, pages)
 	// The change that began the page is not taken back here (changeBack), and is
 	// not offered.
-	if last, ok, err := site.LastChange(s.Store, p.Name, on...); err == nil && ok && s.hadPage(last.Before, name) {
+	if last, ok, err := site.LastChange(s.Store, p.Name, on...); err == nil && ok && !s.began(last, name) {
 		out.Undo = calledHere(last.Did, last.Pages, last.Message, name)
 	}
 	if last, ok, err := site.LastUndone(s.Store, p.Name, on...); err == nil && ok {
@@ -1860,6 +1914,21 @@ func (s *Server) whatCanGoBack(p principal, name string, pages map[string]any, o
 	}
 	return out
 }
+
+// began is whether a page began with a change. One that another web app had
+// under the same name begins anew with a new web app: taking that back would
+// put the first page of a restaurant into the web app of a fair. The web app
+// from before is there again with Go back, whole.
+func (s *Server) began(c site.Step, name string) bool {
+	return s.Desk != nil && (c.Message == madeRoom || strings.HasPrefix(c.Message, madeWhole)) || !s.hadPage(c.Before, name)
+}
+
+// madeWhole begins what a version is called that a web app was made with, by
+// whoever makes them (cmd/quilzo, applyFeature).
+const madeWhole = "feature "
+
+// madeRoom is the version before that, without the pages it replaces.
+const madeRoom = "take away the pages a new web app replaces"
 
 // hadPage is whether a version of the site has a page.
 func (s *Server) hadPage(version, name string) bool {
@@ -1923,7 +1992,7 @@ func (s *Server) changeBack(p principal, name, once string, again bool) (changed
 	}
 	// Taking back a change that began a page would take the page away: that is
 	// done on Pages, where it is said.
-	if _, before := was[name]; !before {
+	if s.began(step, name) {
 		return out, errors.New("this is how the page began. To take the whole page away, use Pages")
 	}
 	// A part the page showed then from elsewhere, and that is not kept any
