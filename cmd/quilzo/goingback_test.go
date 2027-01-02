@@ -157,7 +157,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 		return said
 	}
 	said := atOnce(form(), 6)
-	if said["It is published"] != 6 {
+	if said["It is published"] != 1 || said["It was published already"] != 5 {
 		t.Errorf("pressed six times at once it says %v", said)
 	}
 	live := s.GetRef(site.RefLive)
@@ -185,14 +185,14 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 	}
 
 	// A page that a menu leads to is taken away.
-	if _, _, page := r.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {"visit"}}); !strings.Contains(wordsIn(page), "“Visit” is taken away") || !strings.Contains(wordsIn(page), "Something on “The first page” still leads there.") {
+	if _, _, page := r.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {"visit"}}); !strings.Contains(wordsIn(page), "“Visit” is taken away") || !strings.Contains(wordsIn(page), "Something on “The first page” still leads to it.") {
 		t.Errorf("taken away, it says %.400s", wordsIn(page))
 	}
 	if _, still := pagesNow(t, s)["visit"]; still {
 		t.Fatal("the page is still there")
 	}
 	_, _, page := r.get("/review")
-	if said := wordsIn(page); !strings.Contains(said, "On “The first page” it leads to “Visit”. Mend it") || !strings.Contains(said, "I read what is said above") {
+	if said := wordsIn(page); !strings.Contains(said, "on The first page leads to “Visit”.") || !strings.Contains(said, "I read what is said above") {
 		t.Errorf("a button leads nowhere, and it says %.700s", said)
 	}
 	// Mended by hand, nothing leads nowhere.
@@ -218,7 +218,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 
 	// The first page is what opens at the web app's address.
 	for _, form := range []url.Values{{"confirm-remove": {"1"}, "page": {"index", "about"}}, {"remove": {"1"}, "page": {"index"}}} {
-		if _, _, page := r.press("/pages/bulk", form); !strings.Contains(wordsIn(page), "The first page stays") {
+		if _, _, page := r.press("/pages/bulk", form); !strings.Contains(wordsIn(page), "so it stays") {
 			t.Errorf("it says %.300s", wordsIn(page))
 		}
 	}

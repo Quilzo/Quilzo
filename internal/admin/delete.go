@@ -83,7 +83,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Desk != nil && name == "index" {
-		s.pagesBack(w, r, "", firstPageStays)
+		s.pagesBack(w, r, "", firstStays)
 		return
 	}
 
@@ -172,7 +172,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	s.pagesBack(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
 			"publishing takes it off the live site.", name),
-		"“"+called+"” is taken away. Publish, and your web app is without it."+leadHere([]string{name}, pages)), "")
+		"“"+called+"” is taken away. Publish, and your web app is without it."+s.leadHere([]string{name}, pages)), "")
 }
 
 // pointingAt names the things that would break if a page went away, by the

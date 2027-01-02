@@ -176,8 +176,8 @@ func Fill(body any, values map[string]string) (any, int) {
 	return out, n
 }
 
-// sentence is where one sentence ends and the next begins.
-var sentence = lazyre.New(`([.!?।。！？])[ \t]+`)
+// fullStop is the end of a sentence in Chinese or Japanese.
+var fullStop = lazyre.New(`[。！？]$`)
 
 // shapes are the fields nobody reads as words, with how a part looks (IsLook):
 // where a button goes, how large something is. A part with nothing else left
@@ -211,9 +211,10 @@ const Soon = "Coming soon."
 // public the same moment said "The site is run by." over a table of empty
 // boxes. A page with nothing left says that it is coming, because others lead
 // to it: also where the builder's own sentence led to what is gone, as "This
-// is how to get in touch." does. stock is the words the site builder wrote: what somebody wrote
-// themselves beside a blank stays, whatever becomes of the blank. The page
-// passed in is not changed, and the answer is whether anything was left out.
+// is how to get in touch." does. stock is the words the site builder wrote:
+// what somebody wrote themselves beside a blank stays, whatever becomes of the
+// blank. The page passed in is not changed, and the answer is whether anything
+// was left out.
 //
 // details is whether the business's own details are known. The part that draws
 // them draws nothing without, so a page with that one part has nothing on it.
@@ -306,14 +307,19 @@ func withoutSentences(s string, gone map[string]bool) (string, bool) {
 			lines = append(lines, line)
 			continue
 		}
-		var kept []string
-		for _, part := range strings.Split(sentence.ReplaceAllString(line, "$1\n"), "\n") {
-			if !holds(part) {
-				kept = append(kept, part)
+		kept := ""
+		for _, part := range sentences(line) {
+			if part == "" || holds(part) {
+				continue
 			}
+			// What ends one in Chinese or Japanese has no space after it.
+			if kept != "" && !fullStop.MatchString(kept) {
+				kept += " "
+			}
+			kept += part
 		}
-		if len(kept) > 0 {
-			lines = append(lines, strings.Join(kept, " "))
+		if kept != "" {
+			lines = append(lines, kept)
 		}
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n")), true

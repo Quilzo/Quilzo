@@ -81,7 +81,7 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	formats, sources := exportChoices(), importChoices
 	if s.Desk != nil {
-		formats, sources = deskFormats, deskSources
+		formats, sources = deskFormats, nil
 	}
 	s.render(w, r, "transfer.html", map[string]any{
 		"Nav": "transfer", "Title": "Transfer", "Principal": p,
@@ -119,21 +119,14 @@ func exportChoices() []choice {
 	return out
 }
 
-// deskFormats and deskSources are the same by what a person has them for. The
-// kind of file is the program's affair; the archive's is left out, for an
-// archive is an organisation's.
-var (
-	deskFormats = []choice{
-		{string(export.WXR), "WordPress"},
-		{string(export.Markdown), "Text files, one for each page"},
-		{string(export.JSON), "Another Quilzo"},
-	}
-	deskSources = []choice{
-		{string(importer.WordPress), "A file from WordPress"},
-		{string(importer.Markdown), "Text files"},
-		{string(importer.JSON), "A file from another Quilzo"},
-	}
-)
+// deskFormats are the same by what a person has them for. The kind of file is
+// the program's affair, going out and coming in (desktransfer.go); the
+// archive's is left out, for an archive is an organisation's.
+var deskFormats = []choice{
+	{string(export.WXR), "WordPress"},
+	{string(export.Markdown), "Text files, one for each page"},
+	{string(export.JSON), "Another Quilzo"},
+}
 
 // importChoices is every format the importer reads. The form's first option,
 // an empty value, has the importer work the format out from the file.
@@ -188,6 +181,10 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	if hidden > 0 {
 		s.transferRedirect(w, r, "", fmt.Sprintf("an export holds every page, and %s not yours "+
 			"to read; an administrator can say which", plural2(hidden, "one of them is", fmt.Sprintf("%d of them are", hidden))))
+		return
+	}
+	if s.Desk != nil {
+		s.deskExport(w, r, p, pages)
 		return
 	}
 	format := export.Format(r.FormValue("format"))
@@ -269,6 +266,10 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.shieldedOff(w, "import") {
+		return
+	}
+	if s.Desk != nil {
+		s.deskImport(w, r, p)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImport)

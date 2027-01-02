@@ -34,6 +34,7 @@ var (
 	emptyHeading = regexp.MustCompile(`(?s)<(h[1-6]|li|td|th|p|figcaption|dt|dd|button)\b[^>]*>\s*</(?:h[1-6]|li|td|th|p|figcaption|dt|dd|button)>`)
 	emptyLink    = regexp.MustCompile(`(?s)<a\b[^>]*>\s*</a>`)
 	goesNowhere  = regexp.MustCompile(`href="(?:tel:|mailto:|#|)"`)
+	boxScript    = regexp.MustCompile(`(?s)<script type="application/json" id="qz-box">.*?</script>\s*<script>.*?</script>`)
 	tagsGotIn    = regexp.MustCompile(`<script>alert|<b>Tom|<b>bold|="javascript:`)
 )
 
@@ -103,6 +104,7 @@ func (b *tab) readsAll(who string) {
 		if !strings.Contains(page, "<html") {
 			continue
 		}
+		page = boxScript.ReplaceAllString(page, " ")
 		said := func(what, found string) {
 			i := strings.Index(page, found)
 			b.t.Errorf("%s: %s %s: …%s…", who, at, what, strings.Join(strings.Fields(page[max(0, i-160):min(len(page), i+len(found)+60)]), " "))

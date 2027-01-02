@@ -205,6 +205,12 @@ func sameColours(tokens, palette map[string]string) bool {
 
 func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 
+// Why something was not taken on the Look screen.
+const (
+	noSuchLook = "That could not be used. Choose one of those on the screen."
+	hardToRead = "With that, some words would be hard to read, so it was not changed. Choose another, or choose your colour again first."
+)
+
 // lookAsked is the look a picture is asked for in, for the address of its
 // stylesheet, and "" for the one that is worn.
 func lookAsked(r *http.Request) string {

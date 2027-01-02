@@ -446,7 +446,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 
 	token := strings.TrimSpace(r.FormValue("token"))
 	if _, known := theme.Lookup(baseToken(token)); !known {
-		s.designRedirect(w, r, "", "there is no "+token+" token")
+		s.designRedirect(w, r, "", s.says("there is no "+token+" token", noSuchLook))
 		return
 	}
 	if r.FormValue("reset") != "" {
@@ -486,7 +486,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 	th, problems := theme.New(next, s.siteFamilies())
 	for _, pr := range problems {
 		if pr.Blocking {
-			s.designRefused(w, r, token, pr.Detail)
+			s.designRefused(w, r, token, s.says(pr.Detail, noSuchLook))
 			return
 		}
 	}
@@ -495,7 +495,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 	// they fix it — and the whole palette is checked at publish anyway.
 	for _, f := range th.Check() {
 		if f.Blocking && f.Token == token {
-			s.designRefused(w, r, token, f.Detail)
+			s.designRefused(w, r, token, s.says(f.Detail, hardToRead))
 			return
 		}
 	}
@@ -513,7 +513,7 @@ func (s *Server) handleDesignSave(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, f := range th.Check() {
 			if f.Blocking && !had[f.Detail] {
-				s.designRefused(w, r, token, f.Detail)
+				s.designRefused(w, r, token, s.says(f.Detail, hardToRead))
 				return
 			}
 		}
@@ -552,7 +552,7 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 	seed := strings.TrimSpace(r.FormValue("seed"))
 	generated, err := theme.GenerateWith(seed, theme.Options{Scheme: r.FormValue("scheme"), Contrast: r.FormValue("contrast")})
 	if err != nil {
-		s.designRedirect(w, r, "", err.Error())
+		s.designRedirect(w, r, "", s.says(err.Error(), noSuchLook))
 		return
 	}
 	overrides, err := s.DesignSet.Tokens()
@@ -580,7 +580,8 @@ func (s *Server) handleDesignGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	th, problems := theme.New(next, s.siteFamilies())
 	if theme.Blocks(problems) || theme.Blocks(th.Check()) {
-		s.designRedirect(w, r, "", "the generated palette did not pass the checks; nothing was changed")
+		s.designRedirect(w, r, "", s.says("the generated palette did not pass the checks; nothing was changed",
+			"No colours that are easy to read go with that one, so nothing was changed. Choose another."))
 		return
 	}
 	if err := s.wear(next, colourSaid(seed)); err != nil {

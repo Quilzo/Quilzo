@@ -496,7 +496,7 @@ func (r *turnRun) fail(err error) {
 	if r.s.Desk != nil {
 		err = errors.New(assistantSaid(err))
 	}
-	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(r.s.fault(err), 1000, "…")
+	r.t.State, r.t.Problem = buildchat.Failed, plaintext.Clip(err.Error(), 1000, "…")
 }
 
 func (r *turnRun) answer(ctx context.Context) {

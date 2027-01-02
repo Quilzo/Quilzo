@@ -1809,7 +1809,12 @@ func (s *Server) partKinds() []section.Plain {
 	if s.Desk == nil {
 		return kinds
 	}
-	return slices.DeleteFunc(kinds, func(k section.Plain) bool { from, _ := s.partFrom(k.From); return k.From != "" && from == "" })
+	return slices.DeleteFunc(kinds, func(k section.Plain) bool {
+		from, _ := s.partFrom(k.From)
+		// What visitors with an account add and see: nobody signs in to what
+		// one person makes.
+		return k.From != "" && from == "" || k.Kind == "app_data"
+	})
 }
 
 // screenAt is what the menu calls the screen at an address, "" for none.

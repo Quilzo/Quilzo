@@ -145,7 +145,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		if f.Kind != media.Image {
 			continue
 		}
-		row := rightsOf(f, now)
+		row := s.rightsOf(f, now)
 		rights[f.ID] = row
 		if row.State == "undeclared" && !folded(f) {
 			undeclared++

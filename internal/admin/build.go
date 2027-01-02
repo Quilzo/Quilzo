@@ -20,10 +20,13 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -251,13 +254,16 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 	if s.Desk != nil && s.AsItWas != nil {
 		// What is there is written down whole first, to go back to, and is
 		// there again when the new one stops halfway.
-		s.deskPress.mu.Lock()
-		defer s.deskPress.mu.Unlock()
 		was, kerr := s.AsItWas.Keep()
+		give := func() {}
+		if kerr == nil {
+			give, kerr = s.AsItWas.Room()
+		}
 		if kerr != nil {
 			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
 		}
 		defer func() {
+			give()
 			if err != nil && was.ID != "" {
 				if uerr := s.AsItWas.Undo(was.ID, p.actor()); uerr != nil {
 					s.audit("version.undo", "/", map[string]string{"by": p.Name, "outcome": "failed", "detail": uerr.Error()})
@@ -450,6 +456,31 @@ func (s *Server) buildNextFor(p principal) buildNext {
 		n.Blanks = len(blanks)
 	}
 	return n
+}
+
+// windowsOwn are names that Windows keeps for itself: no file can be called
+// that, whatever it ends in, and each page is a file when it is taken out.
+var windowsOwn = lazyre.New(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+
+// addressFor is the address of a new page with this title, and "" for a title
+// that has no spelling in Latin letters. One that no page can have gets a
+// word more: a page called Offline was made, and then nothing at all could be
+// published, because the site answers there itself.
+func addressFor(title string) string {
+	name := sheet.Slug(title)
+	if name == "" {
+		return ""
+	}
+	if addressTaken(name) {
+		name += "-page"
+	}
+	return name
+}
+
+// addressTaken is whether no page can have this address.
+func addressTaken(name string) bool {
+	return public.OwnAddress(name, false, false, false) != "" || windowsOwn.MatchString(name) ||
+		store.CheckPath(name) != nil || !store.ValidPageName(name)
 }
 
 // deskNewPage makes a page by what it is called, puts it in the menu and
