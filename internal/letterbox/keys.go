@@ -5,6 +5,7 @@ package letterbox
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,15 +96,16 @@ func isApp(app string) bool {
 	return len(app) >= 16 && len(app) <= 40 && strings.Trim(app, "0123456789abcdef") == ""
 }
 
-// whole says whether they are keys this can use. The numbers rise, so that
-// none was ever given to two.
+// whole says whether they are keys this can use. The numbers never fall, so that
+// the last one is the newest. Two have the same one where another computer with
+// a copy of this web app made a new lock as well.
 func (k *Keys) whole() bool {
 	if k.V != keysAre || !isApp(k.App) || len(k.Letters) == 0 || k.Sign.Public() == nil {
 		return false
 	}
 	var last uint32
 	for _, l := range k.Letters {
-		if l.N <= last {
+		if l.N == 0 || l.N < last {
 			return false
 		}
 		kem, _, _ := theLock()
@@ -117,13 +119,19 @@ func (k *Keys) whole() bool {
 
 func (k *Keys) newest() uint32 { return k.Letters[len(k.Letters)-1].N }
 
-func (k *Keys) letterKey(n uint32) []byte {
-	for _, l := range k.Letters {
-		if l.N == n {
-			return l.Private
+// Add takes in the keys for letters that only other has, and says whether there
+// were any. The one with the highest number is in use after that, and where two
+// have it, the one that was here.
+func (k *Keys) Add(other *Keys) (more bool) {
+	var all []LetterKey
+	for _, l := range other.Letters {
+		if !slices.ContainsFunc(k.Letters, func(o LetterKey) bool { return o.N == l.N && bytes.Equal(o.Private, l.Private) }) {
+			all, more = append(all, l), true
 		}
 	}
-	return nil
+	k.Letters = append(all, k.Letters...)
+	slices.SortStableFunc(k.Letters, func(a, b LetterKey) int { return cmp.Compare(a.N, b.N) })
+	return more
 }
 
 // The file is this line and then the keys, sealed. Nothing else is in it that

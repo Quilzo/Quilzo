@@ -214,16 +214,16 @@ func TestAFileOfKeysThatIsNotWholeSaysSo(t *testing.T) {
 	}
 	// Sealed rightly, and not what it has to be.
 	for name, change := range map[string]func(*Keys){
-		"no letters":      func(k *Keys) { k.Letters = nil },
-		"the same number": func(k *Keys) { k.Letters = append(k.Letters, k.Letters[0]) },
-		"no number":       func(k *Keys) { k.Letters = []LetterKey{{Private: k.Letters[0].Private}} },
-		"half a key":      func(k *Keys) { k.Letters = []LetterKey{{N: 1, Private: k.Letters[0].Private[:16]}} },
-		"no key to sign":  func(k *Keys) { k.Sign = SignKey{} },
-		"half of one":     func(k *Keys) { k.Sign.MLDSA = nil },
-		"the other half":  func(k *Keys) { k.Sign.P384 = nil },
-		"of before":       func(k *Keys) { k.V = 1 },
-		"of no version":   func(k *Keys) { k.V = 0 },
-		"another mark":    func(k *Keys) { k.App = "me" },
+		"no letters":          func(k *Keys) { k.Letters = nil },
+		"a number that falls": func(k *Keys) { k.Letters = append(k.Letters, k.Letters[0]); k.Letters[0].N = 9 },
+		"no number":           func(k *Keys) { k.Letters = []LetterKey{{Private: k.Letters[0].Private}} },
+		"half a key":          func(k *Keys) { k.Letters = []LetterKey{{N: 1, Private: k.Letters[0].Private[:16]}} },
+		"no key to sign":      func(k *Keys) { k.Sign = SignKey{} },
+		"half of one":         func(k *Keys) { k.Sign.MLDSA = nil },
+		"the other half":      func(k *Keys) { k.Sign.P384 = nil },
+		"of before":           func(k *Keys) { k.V = 1 },
+		"of no version":       func(k *Keys) { k.V = 0 },
+		"another mark":        func(k *Keys) { k.App = "me" },
 	} {
 		bad := testKeys(t)
 		change(bad)
@@ -354,5 +354,68 @@ func TestPrintingKeysShowsNoneOfThem(t *testing.T) {
 				t.Errorf("a key was printed: %s", form)
 			}
 		}
+	}
+}
+
+// Two computers with a copy of the same web app both make a new lock, and both
+// call it number 2. What is locked with either opens where both keys are.
+func TestTwoKeysWithOneNumber(t *testing.T) {
+	here, err := NewKeys(testApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := here.ForBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := FromBackup(copied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := About{Kind: KindForm, Name: "contact", Ver: "1", ID: strings.Repeat("a", 32)}
+	lock := func(k *Keys, words string) []byte {
+		t.Helper()
+		sealed, err := Seal(k, a, []byte(words))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed
+	}
+	before := lock(here, "before")
+	for _, k := range []*Keys{here, there} {
+		if err := k.Renew(time.Now(), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine, theirs := lock(here, "mine"), lock(there, "theirs")
+	if _, err := Open(here, a, theirs); !errors.Is(err, ErrLocked) {
+		t.Errorf("without its key a letter opens: %v", err)
+	}
+	_, used, _ := here.Public()
+	if !here.Add(there) || here.Add(there) || len(here.Letters) != 3 || !here.whole() {
+		t.Errorf("taken in, there are %d keys", len(here.Letters))
+	}
+	if n, now, _ := here.Public(); n != 2 || !bytes.Equal(now, used) {
+		t.Errorf("another key is in use, with number %d", n)
+	}
+	for words, sealed := range map[string][]byte{"before": before, "mine": mine, "theirs": theirs} {
+		if got, err := Open(here, a, sealed); err != nil || string(got) != words {
+			t.Errorf("%s: %q, %v", words, got, err)
+		}
+	}
+	// The same after it was written down, and a next one has the next number.
+	file, me := filepath.Join(t.TempDir(), "keys"), person("me")
+	if err := here.Save(file, me); err != nil {
+		t.Fatal(err)
+	}
+	again, err := LoadKeys(file, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Open(again, a, theirs); err != nil || string(got) != "theirs" {
+		t.Errorf("read again: %q, %v", got, err)
+	}
+	if err := again.Renew(time.Now(), false); err != nil || again.newest() != 3 {
+		t.Errorf("the next has number %d: %v", again.newest(), err)
 	}
 }

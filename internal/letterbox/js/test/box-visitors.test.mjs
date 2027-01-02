@@ -129,7 +129,7 @@ test("every refusal", needsRuntime, async (t) => {
     }
     for (const sealed of [none, new Uint8Array(1), junk(1023), junk(1025), junk(32768), junk(65536), junk(65537), junk(131072)]) no(await box.put({}, sealed), "size", 413);
     for (const more of [{ code: "x" }, { code: null }, { start: "1" }, { start: 1.5 }, { start: null }]) no(await box.book(next, more), "size", 413);
-    no(await box.book(next, {}, junk(16384)), "size", 413);
+    for (const sealed of [none, junk(1023), junk(1025), junk(5000), junk(16384)]) no(await box.book(next, {}, sealed), "size", 413);
     assert.ok((await box.put({}, junk(16384))).ok);
     assert.ok((await box.put({ name: "long", ver: "c".repeat(16) }, junk(65536))).ok);
   });

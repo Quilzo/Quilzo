@@ -145,23 +145,8 @@ func Open(k *Keys, a About, sealed []byte) ([]byte, error) {
 	if err != nil || !IsSealedLen(len(sealed)) || sealed[0] != lockKind {
 		return nil, ErrLocked
 	}
-	n := keyOf(sealed)
-	private := k.letterKey(n)
-	if private == nil {
-		return nil, ErrLocked
-	}
-	kem, kdf, aead := theLock()
-	key, err := kem.NewPrivateKey(private)
-	if err != nil {
-		return nil, ErrLocked
-	}
-	// Never the one step hpke.Open: it asks for no words the lock is tied to.
-	with, err := hpke.NewRecipient(sealed[5:headLen], key, kdf, aead, boundTo(k.App, n))
-	if err != nil {
-		return nil, ErrLocked
-	}
-	filled, err := with.Open(words, sealed[headLen:])
-	if err != nil {
+	filled := k.unlock(words, sealed)
+	if filled == nil {
 		return nil, ErrLocked
 	}
 	size := binary.BigEndian.Uint32(filled)
@@ -173,6 +158,31 @@ func Open(k *Keys, a About, sealed []byte) ([]byte, error) {
 		return nil, ErrLocked
 	}
 	return plain, nil
+}
+
+// unlock is what is inside, or nil where no key with the letter's number opens
+// it.
+func (k *Keys) unlock(words, sealed []byte) []byte {
+	n := keyOf(sealed)
+	kem, kdf, aead := theLock()
+	for _, l := range k.Letters {
+		if l.N != n {
+			continue
+		}
+		key, err := kem.NewPrivateKey(l.Private)
+		if err != nil {
+			continue
+		}
+		// Never the one step hpke.Open: it asks for no words the lock is tied to.
+		with, err := hpke.NewRecipient(sealed[5:headLen], key, kdf, aead, boundTo(k.App, n))
+		if err != nil {
+			continue
+		}
+		if filled, err := with.Open(words, sealed[headLen:]); err == nil {
+			return filled
+		}
+	}
+	return nil
 }
 
 // hasCode says whether the code inside a booking is the one whose hash stands

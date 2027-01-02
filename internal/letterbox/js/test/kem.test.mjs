@@ -137,8 +137,9 @@ test("only seven lengths are ever seen, and a longer letter is not locked", asyn
     sizes.add(sealed.length - 1686);
   }
   assert.deepEqual([...sizes].sort((a, b) => a - b), [1024, 2048, 4096, 8192, 16384, 32768, 65536]);
-  assert.equal(await quilzoSeal(pub, app, 1, about, "x".repeat(65533)), null);
-  assert.equal(await quilzoSeal(pub, app, 1, about, "म".repeat(22000)), null, "counted in bytes, not letters");
+  // Not with equal: to show how 100,000 bytes differ from null takes minutes.
+  assert.ok((await quilzoSeal(pub, app, 1, about, "x".repeat(65533))) === null, "one byte too many");
+  assert.ok((await quilzoSeal(pub, app, 1, about, "म".repeat(22000))) === null, "counted in bytes, not letters");
 });
 
 test("ML-KEM-1024 comes to what Go comes to, for a thousand keys", async () => {
