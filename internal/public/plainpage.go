@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/phrase"
 )
 
@@ -29,17 +30,12 @@ type plainPage struct {
 	link, linkText string
 	// more is markup this program made, under the text.
 	more string
-	// class says which page it is, to a script that looks for it.
-	class string
 	// again has the page look again by itself, after that many seconds.
 	again int
 }
 
 func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainPage) {
-	lang, dir := "en", "ltr"
-	if st.Locales != nil && st.Locales.Default != "" {
-		lang, dir = string(st.Locales.Default), st.Locales.Default.Dir()
-	}
+	lang, dir := st.language()
 	// This program's words in the site's language, or marked as English where
 	// it has none for them; the site's own words as they are.
 	say := func(text string, own bool) (is, en string) {
@@ -70,10 +66,7 @@ func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainP
 	if strings.TrimSpace(st.Name) != "" {
 		called = `<p class="qz-plain-site">` + escape(name) + "</p>\n"
 	}
-	link, class := "", ""
-	if p.class != "" {
-		class = " " + escape(p.class)
-	}
+	link := ""
 	if p.linkText != "" {
 		words, en := say(p.linkText, false)
 		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(words))
@@ -100,13 +93,32 @@ body{font-family:system-ui,sans-serif}
 </style>
 </head>
 <body>
-<main class="qz-plain%s">
+<main class="qz-plain">
 %s<h1%s>%s</h1>
 %s%s%s</main>
 </body>
 </html>
-`, escape(lang), escape(dir), escape(title), escape(name), head, class, called, titled, escape(title), text, p.more, link)
+`, escape(lang), escape(dir), escape(title), escape(name), head, called, titled, escape(title), text, p.more, link)
 	_, _ = io.WriteString(w, InItsWords(st.native(r, page, r.URL.Path, false)))
+}
+
+// language is the one of the site, for a page that is not its owner's: the
+// first of those it is published in, or the one its front page is in.
+func (st *Site) language() (lang, dir string) {
+	is := i18n.Locale("")
+	if st.Locales != nil {
+		is = st.Locales.Default
+	} else if st.Store == nil {
+		return "en", "ltr"
+	} else if pages, _, err := st.pages(); err == nil {
+		front, _ := pages[st.indexName()].(map[string]any)
+		said, _ := front["lang"].(string)
+		is, _ = i18n.ParseLocale(strings.TrimSpace(said))
+	}
+	if is == "" {
+		return "en", "ltr"
+	}
+	return string(is), is.Dir()
 }
 
 // NotOpen is the header, and what it says, by which an update of a Quilzo

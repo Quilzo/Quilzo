@@ -4,10 +4,7 @@
 package public
 
 import (
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
-	"encoding/json"
 	"html/template"
 	"net/http"
 	"slices"
@@ -19,15 +16,17 @@ import (
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/phrase"
 	"github.com/quilzo/quilzo/internal/render"
 )
 
 // An app that feels like one made for the device it is on.
 //
-// A site people sign in to is an app, and a browser installs it from its
-// manifest. Opened from its icon it was still a website: its menu wrapped
-// over the top of a phone, its foot was under the bar the phone draws, there
-// was no way back on an iPhone, and nothing at all without a network.
+// What one person makes here is an app (Site.App), and so is a site people
+// sign in to: a browser installs it from its manifest. Opened from its icon it
+// was still a website: its menu wrapped over the top of a phone, its foot was
+// under the bar the phone draws, there was no way back on an iPhone, and
+// nothing at all without a network.
 //
 // Installed, it is now laid out as the device's own apps are. The first
 // places of its menu are tabs under the thumb, the rest are behind More, and
@@ -37,7 +36,7 @@ import (
 // Nobody turns it on, and nothing is asked. All of it is markup the pages of
 // an app carry, hidden, and a stylesheet that shows it and applies only where
 // the app was opened from its icon (nativeWhere), so in a browser nothing
-// moves and nothing waits for it, and a site without accounts carries none of
+// moves and nothing waits for it, and a site that is no app carries none of
 // it. The links, the menu and the look need no script. What cannot be done
 // without one is nativeJS.
 
@@ -53,6 +52,11 @@ const nativeWhere = "(display-mode:standalone),(display-mode:minimal-ui),(displa
 // iPhone's page is pulled down, which Android does by itself; and tells a
 // page going back from one going in, for the stylesheet to slide.
 //
+// A page opened without a connection is the one that was kept, and is loaded
+// again as soon as the site answers. So is one somebody comes back to after
+// ten minutes, since an app stays open for days and its prices do not: never
+// one that takes something from them, or says what became of it.
+//
 //go:embed native.js
 var nativeJS string
 
@@ -67,17 +71,21 @@ const NativeCSSPath = "/native.css"
 // NativeScript is nativeJS's source expression for script-src.
 var NativeScript = hashSource(nativeJS)
 
-// isApp says the site is one: people have accounts on it.
-func (st *Site) isApp() bool { return st.membersOn() }
+// isApp says the site is one: one person made it as one, or people have
+// accounts on it.
+func (st *Site) isApp() bool { return st.App || st.membersOn() }
 
 // appFor is whether this request is answered with an app's page. A static
-// copy of one is not: nobody can sign in to it.
+// copy of one with accounts is not: nobody can sign in to it.
 func (st *Site) appFor(r *http.Request) bool {
-	return st.isApp() && (r == nil || r.Header.Get(CopyHeader) == "")
+	if r != nil && r.Header.Get(CopyHeader) != "" {
+		return st.App && !st.membersOn()
+	}
+	return st.isApp()
 }
 
 func (st *Site) nativeStylesheet(w http.ResponseWriter, r *http.Request) {
-	if !st.isApp() {
+	if !st.appFor(r) {
 		http.NotFound(w, r)
 		return
 	}
@@ -89,7 +97,7 @@ func (st *Site) nativeStylesheet(w http.ResponseWriter, r *http.Request) {
 // tab is one of the app's own places.
 type tab struct {
 	Label, Href, Icon string
-	// Own says the word is this program's, which is English, and Listed that
+	// Own says the word is this program's and not the site's, and Listed that
 	// the place is in the site's menu.
 	Own, Listed bool
 }
@@ -127,7 +135,8 @@ func (st *Site) ownTabs(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // tabs are the app's places: the front page, the top of its menu, and the
-// account. What does not fit is rest, behind More.
+// account where people have one. What does not fit is rest, behind More. An
+// app with one place has none: there is nowhere to go.
 //
 // The pages for members are among them only on an answer that is one
 // member's own (member). A page for everybody names none, as the site's menu,
@@ -154,6 +163,7 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 		return slices.ContainsFunc(first, same) || slices.ContainsFunc(rest, same)
 	}
 	first = []tab{{Label: "Home", Href: "/", Icon: "home", Own: true}}
+	places := 1
 	var items []menu.Rendered
 	if m := st.mainMenu(); m != nil {
 		items = m.Render(pages, pages)
@@ -167,12 +177,16 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 			first[0].Label, first[0].Own, first[0].Listed = label, false, true
 			continue
 		}
+		if known(href) {
+			continue
+		}
 		t := tab{Label: label, Href: href, Icon: tabIcon(it.Target + " " + label), Listed: true}
-		switch {
-		case known(href):
-		case it.Kind == menu.Page && it.Depth == 0:
+		if it.Kind == menu.Page {
+			places++
+		}
+		if it.Kind == menu.Page && it.Depth == 0 {
 			first = append(first, t)
-		default:
+		} else {
 			rest = append(rest, t)
 		}
 	}
@@ -181,7 +195,12 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 			first = append(first, tab{Label: p.Title, Href: p.Href, Icon: tabIcon(name + " " + p.Title)})
 		}
 	}
-	fits := tabsMost - 1 // for the account
+	fits := tabsMost
+	if st.membersOn() {
+		fits--
+	} else if places == 1 {
+		return nil, nil
+	}
 	if len(first) > fits || len(rest) > 0 {
 		fits-- // for More
 	}
@@ -189,7 +208,7 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 		rest = append(slices.Clone(first[fits:]), rest...)
 		first = first[:fits]
 	}
-	if !known("/account") {
+	if st.membersOn() && !known("/account") {
 		first = append(first, tab{Label: "Account", Href: "/account", Icon: "person", Own: true})
 	}
 	return first, rest
@@ -254,10 +273,10 @@ var nativeTemplate = template.Must(template.New("native").Parse(`{{define "head"
 <meta name="theme-color" content="{{.Dark}}" media="(prefers-color-scheme: dark)">
 {{else}}<meta name="theme-color" content="{{.Light}}">
 {{end}}{{end}}
-{{- define "back"}}<div class="qz-back" hidden><a href="{{.Up}}"{{.En}}>{{.Icon}}<span>Back</span></a></div>{{end}}
-{{- define "link"}}<a class="{{.Class}}" href="{{.Href}}"{{if .Key}} accesskey="{{.Key}}"{{end}}{{if .On}} aria-current="page"{{end}}{{if .Own}}{{.En}}{{end}}><span class="qz-tab-icon">{{.Icon}}</span><span class="qz-tab-label">{{.Label}}</span></a>{{end}}
-{{- define "bar"}}<p class="qz-net" hidden role="status"{{.En}} data-say="You are offline"></p>{{if .First}}<div class="qz-tabs" hidden role="navigation" aria-label="App"{{if .Menu}} data-menu{{end}}>{{range .First}}{{template "link" .}}{{end -}}
-{{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.En}}><span class="qz-tab-icon">{{.More}}</span><span class="qz-tab-label">More</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</div>{{end}}{{end}}`))
+{{- define "back"}}<div class="qz-back" hidden><a href="{{.Up}}"{{.Back.In}}>{{.Icon}}<span>{{.Back.Is}}</span></a></div>{{end}}
+{{- define "link"}}<a class="{{.Class}}" href="{{.Href}}"{{if .Key}} accesskey="{{.Key}}"{{end}}{{if .On}} aria-current="page"{{end}}{{.In}}><span class="qz-tab-icon">{{.Icon}}</span><span class="qz-tab-label">{{.Label}}</span></a>{{end}}
+{{- define "bar"}}<p class="qz-net" hidden role="status"{{.Net.In}} data-say="{{.Net.Is}}"></p>{{if .First}}<div class="qz-tabs" hidden role="navigation" aria-label="{{.Main.Is}}"{{if .Menu}} data-menu{{end}}>{{range .First}}{{template "link" .}}{{end -}}
+{{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.More.In}}><span class="qz-tab-icon">{{.Dots}}</span><span class="qz-tab-label">{{.More.Is}}</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</div>{{end}}{{end}}`))
 
 // tabLink is a tab as the template draws it.
 type tabLink struct {
@@ -265,7 +284,23 @@ type tabLink struct {
 	Class, Key string
 	On         bool
 	Icon       template.HTML
-	En         template.HTMLAttr
+	In         template.HTMLAttr
+}
+
+// ownWord is a word of this program's as it stands on a page: in the page's
+// language, or said to be the English it is.
+type ownWord struct {
+	Is string
+	In template.HTMLAttr
+}
+
+func ownWordIn(lang, in, text string) ownWord {
+	is, have := phrase.SayIn(lang, in, text)
+	w := ownWord{Is: is}
+	if !have {
+		w.In = ` lang="en" dir="ltr"`
+	}
+	return w
 }
 
 // native puts into the page at path, drawn already, what it needs to feel
@@ -283,14 +318,8 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 		}
 		return b.String()
 	}
-	// This program's own words are English, and said to be on a site in
-	// another language.
-	var en template.HTMLAttr
-	if st.Locales != nil {
-		if l := string(st.Locales.Default); l != "" && l != "en" && !strings.HasPrefix(l, "en-") {
-			en = ` lang="en"`
-		}
-	}
+	lang := langOf(page)
+	nav := func(text string) ownWord { return ownWordIn(lang, "nav", text) }
 	light, dark := firstColour(st.Background, "#ffffff"), strings.TrimSpace(st.BackgroundDark)
 	if dark == light {
 		dark = ""
@@ -303,7 +332,11 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 	style := strings.TrimSuffix(st.IconStyle, "-filled")
 	draw := func(ts []tab, class string, keys bool) (out []tabLink) {
 		for i, t := range ts {
-			l := tabLink{tab: t, Class: class, On: at(t), En: en}
+			l := tabLink{tab: t, Class: class, On: at(t)}
+			if t.Own {
+				w := nav(t.Label)
+				l.Label, l.In = w.Is, w.In
+			}
 			look := style
 			if l.On {
 				look = firstColour(style, icons.DefaultStyle) + "-filled"
@@ -317,13 +350,14 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 		return out
 	}
 	if path != "/" && !slices.ContainsFunc(first, func(t tab) bool { return t.Href == path }) {
-		page = insertAfterBodyTag(page, part("back", map[string]any{"Up": st.above(path, first), "En": en,
+		page = insertAfterBodyTag(page, part("back", map[string]any{"Up": st.above(path, first), "Back": nav("Back"),
 			"Icon": template.HTML(icons.SVG("arrow_forward", style))}))
 	}
 	// The menu in the page's own header goes where it is the tabs.
 	listed := func(t tab) bool { return t.Listed }
-	return insertBeforeBodyEnd(page, part("bar", map[string]any{"En": en, "Menu": slices.ContainsFunc(first, listed) || slices.ContainsFunc(rest, listed), "First": draw(first, "qz-tab", true),
-		"Rest": draw(rest, "qz-more-link", false), "Here": slices.ContainsFunc(rest, at), "More": template.HTML(moreIcon)}))
+	return insertBeforeBodyEnd(page, part("bar", map[string]any{"Net": ownWordIn(lang, "", "You are offline"), "Main": nav("Main"), "More": nav("More"),
+		"Menu": slices.ContainsFunc(first, listed) || slices.ContainsFunc(rest, listed), "First": draw(first, "qz-tab", true),
+		"Rest": draw(rest, "qz-more-link", false), "Here": slices.ContainsFunc(rest, at), "Dots": template.HTML(moreIcon)}))
 }
 
 // above is the page one up from path, for the way back without a script: a
@@ -406,8 +440,12 @@ func (st *Site) writeNative(w http.ResponseWriter, status int, path string, memb
 // firstKept is the pages an app keeps on a device before anybody has read
 // them there: the ones its tabs open, as somebody with no account is given
 // them. One that is for members is refused to the worker, which asks as
-// nobody, and is not kept.
+// nobody, and is not kept. Nothing but text, and no more than the tabs can
+// name: it is asked for on somebody's phone, maybe for nothing.
 func (st *Site) firstKept() []string {
+	if !st.isApp() {
+		return []string{}
+	}
 	out := []string{"/", "/site.css", NativeCSSPath}
 	if st.memberDataOn() {
 		out = append(out, "/app.css")
@@ -421,28 +459,3 @@ func (st *Site) firstKept() []string {
 	sort.Strings(out)
 	return out
 }
-
-// nativeWorker is the worker's part that keeps those.
-func (st *Site) nativeWorker() string {
-	pages, err := json.Marshal(st.firstKept())
-	if err != nil {
-		return ""
-	}
-	// Named by what is live, so a publish is a new worker, which keeps them
-	// anew: a member's own visits are never kept.
-	live := sha256.Sum256([]byte(st.served()))
-	return strings.NewReplacer("APP_FIRST", string(pages), "APP_LIVE", hex.EncodeToString(live[:6])).Replace(nativeWorkerJS)
-}
-
-const nativeWorkerJS = `
-// An app opens without a network from the first visit: the pages its tabs
-// open are kept as soon as the worker runs, asked for as nobody, so a page
-// that is one person's is not among them. Asked for again after each publish
-// (APP_LIVE).
-const FIRST = APP_FIRST;
-self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FIRST.map((a) =>
-    fetch(a, { credentials: 'omit' }).then((res) =>
-      keeps(res, new URL(a, self.location.origin)) && !res.redirected ? c.put(a, res) : null).catch(() => null)))));
-});
-`

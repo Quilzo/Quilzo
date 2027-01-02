@@ -470,3 +470,19 @@ func TestOnIsWeakerWhereTrueIsWeaker(t *testing.T) {
 		t.Error("yes was not judged weaker where true is")
 	}
 }
+
+// Where what a setting is depends on the site, "false" is something somebody
+// said, and not the same as nothing said.
+func TestADefaultThatDependsOnTheSiteIsWrittenDown(t *testing.T) {
+	c := New()
+	if err := c.Set("site.offline", "false", "", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(c.file)
+	if err != nil || c.IsDefault("site.offline") || !strings.Contains(string(b), `"site.offline":"false"`) {
+		t.Errorf("it is not written down: %s %v", b, err)
+	}
+	if err := c.Unset("site.offline"); err != nil || !c.IsDefault("site.offline") {
+		t.Errorf("it cannot be taken back: %v", err)
+	}
+}

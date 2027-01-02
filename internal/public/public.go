@@ -353,6 +353,11 @@ type Site struct {
 	// The one deep OS integration this product can offer without client
 	// script: a manifest declaration and a form POST. See share.go.
 	Share *ShareTarget
+	// App is that it is an app one person made, which feels like one of the
+	// device's own where it was opened from its icon, and opens without a
+	// network: here, and where it is online as files (native.go, offline.go).
+	App bool
+
 	// FilesOnly is a site made to be put online as files, where nothing
 	// answers (filesonly.go).
 	FilesOnly bool
@@ -1215,6 +1220,9 @@ func (st *Site) securityHeaders(next http.Handler) http.Handler {
 			} else {
 				name = ""
 			}
+		}
+		if st.Offline && st.isApp() && r.Header.Get(CopyHeader) == "" {
+			h.Set(BuildHeader, st.build())
 		}
 		if name != "" {
 			if st.OnViolation != nil {
@@ -2113,12 +2121,14 @@ func (st *Site) serviceWorker(w http.ResponseWriter, r *http.Request) {
 
 func (st *Site) offline(w http.ResponseWriter, r *http.Request) {
 	// An app's own, in its look and with its tabs, all of which the worker
-	// keeps. The link looks again at the address that was asked for, which
-	// is the one this page is shown at.
+	// keeps. It looks by itself whether the site answers again, and so does
+	// the link, at the address that was asked for, which is the one this page
+	// is shown at.
 	if st.appFor(r) {
-		st.plain(w, r, http.StatusOK, plainPage{title: "You are offline", class: "qz-offline",
+		allowScript(w.Header(), goOnHash)
+		st.plain(w, r, http.StatusOK, plainPage{title: "You are offline",
 			text:     "This page opens when the connection is back. What you opened before may still be here.",
-			linkText: "Try again"})
+			linkText: "Try again", more: "<script>" + goOnJS + "</script>\n"})
 		return
 	}
 	// Plain, self-contained, and accessible: it is shown to somebody who has
@@ -2548,68 +2558,6 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 	return src
 }
 
-// offlineWorker is the worker's part that keeps pages for reading offline
-// (site.offline).
-const offlineWorker = `// quilzo service worker. Network-first: publishing must take effect at once,
-// and a stale page is worse than a slow one.
-//
-// Registered by every page of this site, which keeps the pages read here
-// for reading offline (site.offline).
-//
-// quilzo-v2, not v1: the worker that filled quilzo-v1 kept every answer, a
-// booking, a conversation and a members' page among them. Activating deletes
-// every cache but this one, which is how what it kept leaves the device.
-const CACHE = 'quilzo-v2';
-const OFFLINE = '/offline';
-// What an app keeps for one person (appaway.go), and the page of it there is
-// for an address when the network is gone.
-const MINE = 'quilzo-mine';
-let lost = () => undefined;
-
-const keeps = (res, url) => {
-  const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
-  return res.ok && !cc.includes('no-store') && !cc.includes('private') && url.search === '';
-};
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== MINE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        // An answer the site marks no-store or private (a booking with its
-        // cancel link, a conversation, a shared draft, a members' page) and
-        // an address with a query (one visitor's search or sign-up) are
-        // that visitor's alone, and are not kept on a device the next
-        // person may open.
-        if (keeps(res, url)) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-        }
-        return res;
-      })
-      .catch(() =>
-        caches.open(CACHE).then((c) => c.match(e.request).then((hit) => hit ||
-          (e.request.mode !== 'navigate' ? Response.error() : Promise.resolve(lost(url)).then((mine) => mine || c.match(OFFLINE)))))
-      )
-  );
-});
-`
-
 // keepNothingWorker is the worker's start on a site that keeps no pages
 // but needs a worker for something else (notifications, forms that wait):
 // it deletes whatever an earlier worker kept, and keeps nothing itself.
@@ -2635,12 +2583,9 @@ func (st *Site) workerJS() string {
 	}
 	js := keepNothingWorker
 	if st.Offline {
-		js = offlineWorker
-		if st.isApp() {
-			js += st.nativeWorker()
-			if st.memberDataOn() {
-				js += st.awayWorker()
-			}
+		js = st.keepingWorker()
+		if st.isApp() && st.memberDataOn() {
+			js += st.awayWorker()
 		}
 	}
 	if st.OfflineForms {

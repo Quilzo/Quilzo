@@ -401,6 +401,10 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// publishes, and serve every page without any navigation at all.
 	st.Menus = func() (*menu.Set, error) { return loadMenus(root) }
 
+	// What one person makes in the window is an app, in their browser here and
+	// in the copy of it that goes online, which is made from nowhere else.
+	st.App = opt.FilesOnly || isOnePersons(root)
+
 	// The policy is generated once, at startup, from what is live — the same
 	// moment and the same content the search index is built from. Regenerating
 	// per request would read every page to set a header.
@@ -471,10 +475,11 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name
 		}
-		// Reading offline, when the site keeps pages for it. One people sign
-		// in to is an app, and opens without a network unless it is told not to.
+		// Reading offline, when the site keeps pages for it. One person's own
+		// is an app, and so is one people sign in to: each opens without a
+		// network unless it is told not to.
 		st.Offline = cfg.Bool("site.offline") ||
-			cfg.IsDefault("site.offline") && membersMode(cfg) != "off"
+			cfg.IsDefault("site.offline") && (st.App || membersMode(cfg) != "off")
 		// Forms that wait for the connection, when the site lets them.
 		st.OfflineForms = cfg.Bool("app.offline_forms")
 		// Notifications, when the site offers them: its subscriptions and
@@ -975,6 +980,18 @@ func siteInstall(root string, design func() *Design) func() public.Install {
 			return public.Install{Findings: []public.AppFinding{{
 				Says: "the site cannot be built to check it: " + err.Error(), Stops: true}}}
 		}
-		return st.Install()
+		return installOf(root, st)
 	}
+}
+
+// installOf is what a browser offers somebody installing it. What one person
+// makes here is installed from the address it has online, which is not in the
+// settings.
+func installOf(root string, st *public.Site) public.Install {
+	if st.App && st.BaseURL == "" {
+		if k, err := loadPages(root); err == nil {
+			st.BaseURL = k.Site
+		}
+	}
+	return st.Install()
 }

@@ -174,6 +174,8 @@ func (st *Site) appFindings(in Install) []AppFinding {
 		stop = append(stop, AppFinding{Says: "it has no name, which installing needs", Setting: "site.name", Stops: true})
 	}
 	switch base := strings.TrimSpace(in.BaseURL); {
+	case base == "" && st.App:
+		improve = append(improve, AppFinding{Says: "it is not online yet, and people install it from its address there"})
 	case base == "":
 		improve = append(improve, AppFinding{Says: "where it is served is not set, so whether it is " +
 			"served over https, which installing needs, is not known", Setting: "site.base_url"})

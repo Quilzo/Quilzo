@@ -1581,14 +1581,18 @@ it without a word, so `quilzo site check` says which one it is and why.
 
 ### An app that feels like one
 
-A site people sign in to is an app. Opened from its icon, on a phone or a
-computer, it looks and moves like one made for that device. There is nothing to
-set, and in a browser, and on a site without accounts, nothing changes.
+A web app one person makes in the window is an app, and so is a site people sign
+in to. Opened from its icon, on a phone or a computer, it looks and moves like
+one made for that device. There is nothing to set, and in a browser nothing
+changes. The finished copy that goes online has all of it too. A copy of a site
+people sign in to has none, since nobody can sign in to a copy, and any other
+site stays as it is.
 
 - **On a phone**, the first places of the app's main menu, the pages for
   members and the account are tabs along the bottom, five at most, each with a
   picture chosen by its name; the rest are behind More, and the menu at the
-  top of the page makes way for them. Any other page has a way back at its top. The bars take the app's colour, in light and in dark,
+  top of the page makes way for them. An app with one page has none. Any other
+  page has a way back at its top. The bars take the app's colour, in light and in dark,
   and stay clear of a notch and of the bar at the foot of the screen. Pages
   slide in and out where the browser can, and do not for somebody who asked
   their device for less motion.
@@ -1603,7 +1607,7 @@ set, and in a browser, and on a site without accounts, nothing changes.
   the site's instead.
 - **Without a connection** the pages the tabs open are there from the first
   visit, a line says that there is none, and a page that is not there says so
-  and tries again when it is back.
+  and goes on by itself when it is back.
 - **With `app.push` on**, the icon shows how many notifications wait to be
   read, where the device has such a count.
 
@@ -1614,8 +1618,8 @@ and pulling down to refresh on an iPhone, where the browser has no such thing.
 
 ### Without a connection
 
-An app reads offline unless you say not to (`site.offline false`). Any other
-site does when you say so:
+An app, as above, reads offline unless you say not to (`site.offline false`).
+Any other site does when you say so:
 
 ```bash
 quilzo config set site.offline true
@@ -1625,9 +1629,18 @@ Every page then carries one script, which registers the service worker at
 `/sw.js` and does nothing else, and the site's policy allows exactly that
 script by its hash, and workers from the site (`worker-src 'self'`); no other
 script runs. The worker is network-first, because publishing has to take
-effect at once. It keeps no answer marked `no-store` or `private` and no address
-with a query, so a booking, a conversation or a members' page is not left on
-the device; a page not read there opens the offline page. Off, `/sw.js` is a
+effect at once. It keeps no answer marked `no-store` or `private`, no address
+with a query, and neither `/booking` nor `/order`, which open with a secret, so
+a booking, an order, a conversation or a members' page is not left on the
+device; a page not read there opens the offline page.
+
+What it keeps of an app is one version, never half of one and half of another.
+Each answer names its version (`X-Build`), and when another one answers, all
+that is kept is asked for once more, as nobody and with no visit counted, and
+takes the place of the old. Where the site was taken down, its address answers
+404 without a version, and then the device keeps nothing of it.
+
+Off, `/sw.js` is a
 worker that deletes what an earlier one kept and unregisters itself, so turning
 it off clears the devices that visit.
 

@@ -85,6 +85,10 @@ type Setting struct {
 	// organisation's policy declares those values (internal/odp), and the
 	// declaration becomes this setting's floor.
 	Params []string
+	// Depends is that what it is, unless somebody sets it, depends on the
+	// site. Its default is then written down as well where somebody sets it:
+	// left out, "false" was as good as never said.
+	Depends bool `json:"-"`
 }
 
 // Floor is the organisation's policy standing under a setting: a value it
@@ -516,7 +520,7 @@ func (c *Config) Set(key, value, reason, by string) error {
 		c.dropAcceptance(key)
 	}
 
-	if s.same(value, s.Default) {
+	if s.same(value, s.Default) && !s.Depends {
 		delete(c.file.Values, key)
 		return nil
 	}
@@ -546,7 +550,7 @@ func (c *Config) Put(key, value, reason, by string) error {
 			At: now.UTC().Format(time.RFC3339), Until: now.Add(MaxAcceptance).UTC().Format(time.RFC3339),
 		})
 	}
-	if s.same(value, s.Default) {
+	if s.same(value, s.Default) && !s.Depends {
 		delete(c.file.Values, key)
 		return nil
 	}

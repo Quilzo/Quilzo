@@ -27,13 +27,18 @@ func (b *Browser) NewPage(ctx context.Context) (*Page, error) {
 	if err := b.Call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &t); err != nil {
 		return nil, err
 	}
+	return b.Attach(ctx, t.TargetID)
+}
+
+// Attach is the page that target is, which is open already.
+func (b *Browser) Attach(ctx context.Context, target string) (*Page, error) {
 	var a struct {
 		SessionID string `json:"sessionId"`
 	}
-	if err := b.Call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": t.TargetID, "flatten": true}, &a); err != nil {
+	if err := b.Call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": target, "flatten": true}, &a); err != nil {
 		return nil, err
 	}
-	p := &Page{b: b, Target: t.TargetID, Session: a.SessionID}
+	p := &Page{b: b, Target: target, Session: a.SessionID}
 	for _, m := range []string{"Page.enable", "DOM.enable", "Accessibility.enable"} {
 		if err := p.call(ctx, m, nil, nil); err != nil {
 			return nil, err

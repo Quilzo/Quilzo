@@ -67,7 +67,7 @@ func TestASiteThatDoesNotReadOfflineRetiresItsWorker(t *testing.T) {
 	}
 	js := get(st, "/sw.js", nil).Body.String()
 	if !strings.Contains(js, "caches.delete(k)") || !strings.Contains(js, "self.registration.unregister()") ||
-		strings.Contains(js, "c.put(") {
+		strings.Contains(js, ".put(") {
 		t.Errorf("the worker does not retire:\n%s", js)
 	}
 }

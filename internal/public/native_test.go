@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/render"
 )
 
 // tabbed is a site people sign in to, with a menu that names pages.
@@ -203,6 +204,87 @@ func TestOnlyAnAppCarriesTheAppsParts(t *testing.T) {
 	if w := get(published(t, map[string]any{"index": map[string]any{"title": "Home"}}), NativeCSSPath, nil); w.Code != 404 {
 		t.Errorf("a site that is no app serves the stylesheet: %d", w.Code)
 	}
+	// One that one person made has them in a copy too, which is how it goes
+	// online. Nobody can sign in to a copy, so one with accounts has none.
+	st = app(t, "classes")
+	copied := map[string]string{CopyHeader: "static"}
+	w = get(st, "/classes", copied)
+	if first, _ := tabsOn(w.Body.String()); strings.Join(first, "|") != "/ Start|/classes Classes*" {
+		t.Errorf("in a copy its tabs are %q", first)
+	}
+	if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, NativeScript) || !strings.Contains(got, OfflineScript) || !strings.Contains(got, "worker-src 'self'") {
+		t.Errorf("the policy of a copy is %q", got)
+	}
+	if w := get(st, NativeCSSPath, copied); w.Code != 200 {
+		t.Errorf("a copy has no stylesheet: %d", w.Code)
+	}
+	st.Members = tabbed(t).Members
+	if page := get(st, "/classes", copied).Body.String(); strings.Contains(page, "qz-tab") {
+		t.Error("a copy of an app with accounts has tabs, and one of them is the account")
+	}
+}
+
+// An app with one place has no tabs, and keeps what its header shows: links
+// that lead out of it are no places of its own.
+func TestAnAppWithOnePlaceHasNoTabs(t *testing.T) {
+	for _, items := range [][]menu.Item{nil, {{ID: "home", Label: "Start", Kind: menu.Page, Target: "index"}},
+		{{ID: "pictures", Label: "Pictures", Kind: menu.External, Target: "https://pictures.example/me"}}} {
+		st := app(t)
+		set := &menu.Set{}
+		if items != nil {
+			if err := set.Add(menu.Menu{Name: "main", Label: "Main", Items: items}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		st.Menus = func() (*menu.Set, error) { return set, nil }
+		page := get(st, "/", nil).Body.String()
+		if strings.Contains(page, `class="qz-tabs"`) || !strings.Contains(page, `class="qz-net"`) {
+			t.Errorf("with %v:\n%s", items, page)
+		}
+		if back := reBack.FindStringSubmatch(get(st, "/nowhere", nil).Body.String()); back == nil || back[1] != "/" {
+			t.Errorf("from a page that is not there: %v", back)
+		}
+	}
+	// Five places fit, where nobody has an account.
+	if first, rest := tabsOn(get(app(t, "classes", "shop", "news", "team"), "/", nil).Body.String()); len(first) != 5 || len(rest) != 0 {
+		t.Errorf("five places are %q, then %q", first, rest)
+	}
+	if first, rest := tabsOn(get(app(t, "classes", "shop", "news", "team", "visit"), "/", nil).Body.String()); len(first) != 4 || len(rest) != 2 {
+		t.Errorf("six places are %q, then %q", first, rest)
+	}
+}
+
+// This program's words on them are in the language of the page, or said to be
+// the English they are. The owner's are as they wrote them.
+func TestTheTabsSpeakTheLanguageOfThePage(t *testing.T) {
+	for lang, want := range map[string][]string{
+		"ne": {`>गृहपृष्ठ<`, `<span>पछाडि</span>`, `>थप<`, `data-say="तपाईं अफलाइन हुनुहुन्छ"`, `aria-label="मुख्य"`},
+		"de": {`>Startseite<`, `<span>Zurück</span>`, `>Mehr<`, `data-say="Sie sind offline"`},
+		"sv": {`lang="en" dir="ltr"><span class="qz-tab-icon">`, `<a href="/" lang="en" dir="ltr">`, `role="status" lang="en" dir="ltr"`},
+		"en": {`>Home<`, `<span>Back</span>`, `>More<`},
+	} {
+		pages, items := map[string]any{}, []menu.Item{}
+		for i, name := range []string{"index", "a", "b", "c", "d", "e", "deep"} {
+			pages[name] = map[string]any{"title": name, "lang": lang}
+			if i > 0 && name != "deep" {
+				items = append(items, menu.Item{ID: name, Label: "More " + name, Kind: menu.Page, Target: name, Order: i})
+			}
+		}
+		st := published(t, pages)
+		st.Layouts = render.OneLayout(`<!doctype html><html lang="{{ page.lang }}"><head><title>x</title></head><body><main></main></body></html>`)
+		st.App = true
+		set := &menu.Set{}
+		if err := set.Add(menu.Menu{Name: "main", Label: "Main", Items: items}); err != nil {
+			t.Fatal(err)
+		}
+		st.Menus = func() (*menu.Set, error) { return set, nil }
+		page := get(st, "/deep", nil).Body.String()
+		for _, w := range append(want, ">More a<") {
+			if !strings.Contains(page, w) {
+				t.Errorf("%s lacks %s:\n%s", lang, w, page[strings.Index(page, "<body"):])
+			}
+		}
+	}
 }
 
 // The bar a phone draws over the app is the page's colour in light and dark,
@@ -253,28 +335,12 @@ func TestWhatTheIconOffersAndWhatIsKept(t *testing.T) {
 	}
 	st.Offline = true
 	js := get(st, "/sw.js", nil).Body.String()
-	if !strings.Contains(js, `["/","/classes","/native.css","/shop","/site.css"]`) || !strings.Contains(js, "credentials: 'omit'") {
+	if !strings.Contains(js, `["/","/classes","/native.css","/shop","/site.css"]`) || !strings.Contains(js, `const FIRST = ["/",`) {
 		t.Errorf("the worker keeps:\n%s", js)
 	}
 	page := get(st, "/offline", nil).Body.String()
-	if first, _ := tabsOn(page); len(first) != 4 || !strings.Contains(page, `<a href="">Try again</a>`) || !strings.Contains(page, "qz-offline") {
+	if first, _ := tabsOn(page); len(first) != 4 || !strings.Contains(page, `<a href="">Try again</a>`) {
 		t.Errorf("the page for no connection:\n%s", page)
-	}
-}
-
-// A page kept on the device is asked for again when the site has published:
-// a worker whose bytes are the same is not run again.
-func TestPublishingRenewsWhatIsKept(t *testing.T) {
-	st, s := livePages(t, map[string]any{"index": map[string]any{"title": "Home"}})
-	accounts, _ := memberSite(t, "open")
-	st.Members, st.Offline = accounts.Members, true
-	before := get(st, "/sw.js", nil).Body.String()
-	if before != get(st, "/sw.js", nil).Body.String() {
-		t.Fatal("the worker differs with nothing published")
-	}
-	republish(t, s, map[string]any{"index": map[string]any{"title": "Home, again"}})
-	if before == get(st, "/sw.js", nil).Body.String() {
-		t.Error("after a publish the worker is the same, so what it keeps stays as it was")
 	}
 }
 

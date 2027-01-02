@@ -956,6 +956,48 @@ ar تذييل الصفحة
 zh 页脚
 ja フッター
 
+nav: Home
+es Inicio
+fr Accueil
+de Startseite
+it Home
+pt Início
+nl Home
+pl Start
+ar الرئيسية
+hi होम
+ne गृहपृष्ठ
+zh 首页
+ja ホーム
+
+nav: Back
+es Volver
+fr Retour
+de Zurück
+it Indietro
+pt Voltar
+nl Terug
+pl Wstecz
+ar رجوع
+hi वापस
+ne पछाडि
+zh 返回
+ja 戻る
+
+nav: More
+es Más
+fr Plus
+de Mehr
+it Altro
+pt Mais
+nl Meer
+pl Więcej
+ar المزيد
+hi और
+ne थप
+zh 更多
+ja その他
+
 nav: More posts
 es Más entradas
 fr Autres articles
@@ -1573,8 +1615,12 @@ es Esta página se abre cuando vuelva la conexión. Lo que abrió antes puede se
 fr Cette page s’ouvrira au retour de la connexion. Ce que vous avez déjà ouvert est peut-être encore là.
 de Diese Seite öffnet sich, sobald die Verbindung wieder da ist. Was Sie schon geöffnet hatten, ist vielleicht noch hier.
 it Questa pagina si apre quando torna la connessione. Quello che hai già aperto potrebbe essere ancora qui.
+pt Esta página abre quando a ligação voltar. O que já tinha aberto pode ainda estar aqui.
 nl Deze pagina opent als de verbinding terug is. Wat u eerder opende, staat hier misschien nog.
 pl Ta strona otworzy się, gdy wróci połączenie. To, co było już otwarte, może nadal tu być.
+ar تُفتح هذه الصفحة عند عودة الاتصال. قد يبقى ما فتحته من قبل متاحًا هنا.
+hi कनेक्शन वापस आने पर यह पेज खुल जाएगा। जो आपने पहले खोला था, वह शायद अब भी यहाँ हो।
+ne इन्टरनेट फर्किएपछि यो पृष्ठ खुल्छ। तपाईंले पहिले खोल्नुभएका कुरा अझै यहाँ हुन सक्छन्।
 zh 恢复连接后即可打开此页面。您之前打开过的内容可能仍可查看。
 ja 接続が戻るとこのページが開きます。以前に開いたものはまだ見られるかもしれません。
 

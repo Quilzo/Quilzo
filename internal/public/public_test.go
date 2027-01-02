@@ -234,69 +234,13 @@ func TestTheManifestShortNameIsWholeWords(t *testing.T) {
 	}
 }
 
-// A caching bug in a service worker persists across reloads and serves stale
-// content to somebody who cannot work out why, so the strategy matters.
-func TestServiceWorkerIsNetworkFirst(t *testing.T) {
+// The worker itself is asked for anew each time, or it could not be replaced.
+// What it does is in offlineworker_test.go.
+func TestTheWorkerCanBeReplaced(t *testing.T) {
 	st, _ := setup(t)
 	st.Offline = true
-	w := get(st, "/sw.js", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("no service worker: %d", w.Code)
-	}
-	js := w.Body.String()
-
-	// The network is tried first and the cache is the fallback. Reversed, a
-	// publish would not reach anyone who had already visited.
-	fetchAt := strings.Index(js, "fetch(e.request)")
-	catchAt := strings.Index(js, ".catch(")
-	if fetchAt < 0 || catchAt < 0 || catchAt < fetchAt {
-		t.Error("the worker should try the network before falling back to cache")
-	}
-	if !strings.Contains(js, "e.request.method !== 'GET'") {
-		t.Error("only GETs should be cached; caching a POST would be a bug")
-	}
-	if strings.Contains(w.Header().Get("Cache-Control"), "max-age=3") {
-		t.Error("the worker itself must not be cached hard, or it cannot be replaced")
-	}
-}
-
-// TestTheServiceWorkerKeepsNoPrivateAnswer — found by reading the worker:
-// it put every 200 GET in the cache, so on a site whose layout registers it
-// a booking page with its cancel link, a conversation at /ask/NAME/c/SECRET,
-// a shared draft and a members' page after sign-out stayed on the device for
-// whoever opened the browser next, though each was answered no-store.
-func TestTheServiceWorkerKeepsNoPrivateAnswer(t *testing.T) {
-	st, _ := setup(t)
-	st.Offline = true
-	js := get(st, "/sw.js", nil).Body.String()
-	put := strings.Index(js, "c.put(")
-	if put < 0 {
-		t.Fatal("the worker caches nothing; this test is out of date")
-	}
-	before := js[:put]
-	for _, want := range []string{"Cache-Control", "no-store", "private", "url.search"} {
-		if !strings.Contains(before, want) {
-			t.Errorf("the worker caches an answer without looking at %q first", want)
-		}
-	}
-}
-
-// TestTheServiceWorkerDropsWhatAnEarlierOneKept — found by reading the
-// worker beside its fix. It stopped keeping answers marked no-store or
-// private, and went on reading the cache the worker before it had filled:
-// on a device where that one ran, the booking with its cancel link and the
-// members' page it kept were still there, and still what the worker showed
-// when the network was lost. A worker throws a cache away by not naming it:
-// activate deletes every cache but its own, so the name has to change.
-func TestTheServiceWorkerDropsWhatAnEarlierOneKept(t *testing.T) {
-	st, _ := setup(t)
-	st.Offline = true
-	js := get(st, "/sw.js", nil).Body.String()
-	if strings.Contains(js, "'quilzo-v1'") {
-		t.Error("the worker reads the cache that kept every answer, private ones among them")
-	}
-	if !strings.Contains(js, "keys.filter((k) => k !== CACHE && k !== MINE).map((k) => caches.delete(k))") {
-		t.Error("the worker no longer deletes the caches that are not its own; this test is out of date")
+	if w := get(st, "/sw.js", nil); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("the worker: %d, kept by a browser as %q", w.Code, w.Header().Get("Cache-Control"))
 	}
 }
 

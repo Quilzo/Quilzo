@@ -558,17 +558,45 @@ func (s *Cloudflare) page(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	w.Header().Set("X-Build", it.Build[it.Live])
 	set, p := it.Versions[it.Live], r.URL.Path
+	ruled(w.Header(), it.Headers, p)
+	w.Header().Set("X-Build", it.Build[it.Live])
 	h, ok := set[p]
 	if !ok {
 		h, ok = set[strings.TrimSuffix(p, "/")+"/index.html"]
 	}
 	if !ok {
-		w.WriteHeader(404)
 		h = set["/404.html"]
 	}
+	if kind := s.Kinds[h]; kind != "" {
+		w.Header().Set("Content-Type", kind)
+	}
+	w.Header().Set("ETag", `"`+h+`"`)
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+	}
+	switch {
+	case !ok:
+		w.WriteHeader(404)
+	case r.Header.Get("If-None-Match") == `"`+h+`"`:
+		w.WriteHeader(304)
+		return
+	}
 	_, _ = w.Write(s.Files[h])
+}
+
+// ruled puts on an answer what the list of headers has for its address.
+func ruled(h http.Header, rules, at string) {
+	on := false
+	for _, l := range strings.Split(rules, "\n") {
+		name, value, is := strings.Cut(strings.TrimSpace(l), ": ")
+		if strings.HasPrefix(l, "/") {
+			start, all := strings.CutSuffix(l, "*")
+			on = l == at || all && strings.HasPrefix(at, start)
+		} else if on && is {
+			h.Set(name, value)
+		}
+	}
 }
 
 // usedUp is Cloudflare's own page for a program that was asked more often in a

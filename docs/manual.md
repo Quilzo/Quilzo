@@ -16,6 +16,7 @@ Words in **bold** are words you will see on the screen.
 - [Earlier versions](#earlier-versions)
 - [Connect Cloudflare](#connect-cloudflare)
 - [Put it online](#put-it-online)
+- [Have it on a phone](#have-it-on-a-phone)
 - [Put an earlier one back](#put-an-earlier-one-back)
 - [Take it down](#take-it-down)
 - [Messages](#messages)
@@ -341,6 +342,25 @@ with them. While this computer is off, people see what was made last.
 
 What is online is a finished copy. Nothing on your computer can be reached through it.
 
+## Have it on a phone
+
+Anybody can put your web app on a phone or a computer, like any other app. It has the name, the
+icon and the colours you gave it, and it opens in a window of its own. It costs nothing, and
+there is nothing for you to turn on. Open its address there, and then:
+
+- **On an iPhone,** in Safari: press **Share**, then **Add to Home Screen**. On a newer iPhone,
+  **Share** is behind the three dots.
+- **On Android,** in Chrome: press the three dots, then **Add to home screen**, then **Install**.
+- **On a computer,** in Edge or Chrome: press the sign for installing at the end of the address
+  bar.
+
+Opened from its icon, its main pages are at the bottom of the phone, always within reach. They
+open without the internet too, and so does what somebody has read before. Free times, and
+everything that is sent, need the internet. Without it the page says so, and what was written
+stays there to be sent later.
+
+What you change, people see the next time they open a page with the internet.
+
 ## Put an earlier one back
 
 If the new version online is not right, open **Put it online** and press **Go back to an earlier
@@ -369,6 +389,9 @@ people wrote is still locked then.
 
 Other people may have kept a copy of what was public, and search engines show an old copy for
 a while. Nobody can take those back for you, so look before you put something online.
+
+A phone that has it as an app shows what it kept until it is opened there once with the
+internet. Then that is gone too.
 
 ## Messages
 

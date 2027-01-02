@@ -129,11 +129,15 @@ func Languages() []string {
 
 // Say is one of this program's own phrases in a language, and whether the
 // table has it.
-func Say(lang, text string) (string, bool) {
+func Say(lang, text string) (string, bool) { return SayIn(lang, "", text) }
+
+// SayIn is Say for a phrase that is one only as all of an element, such as a
+// word short enough to be somebody's own elsewhere.
+func SayIn(lang, in, text string) (string, bool) {
 	if lang = language(lang); lang == "" {
 		return text, true
 	}
-	if is, _, ok := say(lang, "", text); ok {
+	if is, _, ok := say(lang, in, text); ok {
 		return is, true
 	}
 	return text, false

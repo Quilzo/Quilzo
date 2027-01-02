@@ -209,6 +209,7 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/manifest.webmanifest", file: "manifest.webmanifest"},
 		{path: "/sw.js", file: "sw.js"},
 		{path: "/offline", file: "offline/index.html"},
+		{path: NativeCSSPath, file: strings.TrimPrefix(NativeCSSPath, "/")},
 		{path: "/llms.txt", file: "llms.txt"},
 		{path: "/catalogue.json", file: "catalogue.json"},
 		{path: ProductsPath, file: strings.TrimPrefix(ProductsPath, "/")},

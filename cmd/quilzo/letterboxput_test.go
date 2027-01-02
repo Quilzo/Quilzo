@@ -114,11 +114,17 @@ func (d *boxDesk) again() {
 
 func newBoxDesk(t *testing.T) *boxDesk {
 	t.Helper()
+	return deskWith(t, smallApp(t))
+}
+
+// deskWith is the desk with the app in that folder.
+func deskWith(t *testing.T, app string) *boxDesk {
+	t.Helper()
 	quickly(t)
 	was, http, waits := cloudKeyFile, boxHTTP, cloudput.Waits
 	t.Cleanup(func() { cloudKeyFile, boxHTTP, cloudput.Waits = was, http, waits })
 	cloudput.Waits.Fresh, cloudput.Waits.Look, cloudput.Waits.Pause = 0, 300*time.Millisecond, time.Millisecond
-	return boxDesk{T: t}.from(smallApp(t))
+	return boxDesk{T: t}.from(app)
 }
 
 func (d *boxDesk) is(err error) {

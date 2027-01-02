@@ -56,7 +56,7 @@ func checkSiteTouching(root, tplDir string, touch bool) (*siteCheck, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := siteCheckOf(st.Install())
+	c := siteCheckOf(installOf(root, st))
 	c.Features = appFeatures(root, st)
 	if c.MemberData, err = checkLeaks(root, "", tplDir); err != nil {
 		return nil, err

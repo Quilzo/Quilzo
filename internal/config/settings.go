@@ -1009,9 +1009,9 @@ var settings = []Setting{
 		},
 	},
 	{
-		Key: "site.offline", Kind: Bool, Default: "false",
+		Key: "site.offline", Kind: Bool, Default: "false", Depends: true,
 		Summary: "the site, installed as an app, opens the pages read on a device when the network is gone; " +
-			"on, unless set, where people have accounts",
+			"on, unless set, in what one person makes and where people have accounts",
 		Why: "A site installs as an app from its manifest; reading it offline " +
 			"takes a service worker, which a page has to register, and the " +
 			"site runs no script. On, every page carries one fixed script " +
@@ -1019,9 +1019,9 @@ var settings = []Setting{
 			"runs. The worker answers from the network first, so a publish " +
 			"reaches everybody at once, and keeps no booking, conversation, " +
 			"search or members' page. Off, the worker removes itself and what " +
-			"it kept from every device that visits. A site people sign in to is an " +
-			"app and does this unless it is set to false, and keeps the pages " +
-			"its tabs open from the first visit.",
+			"it kept from every device that visits. A web app one person makes, " +
+			"and a site people sign in to, is an app and does this unless it is " +
+			"set to false, and keeps the pages its tabs open from the first visit.",
 	},
 	// -- the installed app ----------------------------------------------------
 	//
