@@ -69,7 +69,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	r.press("/settings/save", url.Values{"key": {"site.name"}, "value": {"Momo Ghar"}})
 	momo := seen()
 	r.press("/build", url.Values{"kind": {"event"}, "name": {"Our fair"}, "replace": {"1"}})
-	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "What you have now is not in the list yet. It comes in when you publish it, and when you go back to another one.") {
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "What you have now is not in the list yet. It comes in with the next press on Put it online, and when you go back to another one.") {
 		t.Error("the one that waits is not spoken of")
 	}
 	publish()

@@ -43,8 +43,16 @@ const nearMost = 3
 var sayNothing = wordSet("webapp website webpage websites webpages homepage homepages internetpage internetsite onlinepage onlineapp " +
 	"webapplication web site sites page pages online internet app apps www")
 
-// before are the words that end what is named and begin what it is for.
-var before = wordSet("for with in at of about that who which from by on where when so")
+// before are the words that end what is named and begin what it is for, or
+// where it is: a room above a restaurant is a room.
+var before = wordSet("for with in at of about that who which from by on where when so above below beside behind near opposite inside")
+
+// smallWords are those that name nothing. Any other word that is not known is
+// a thing this does not know.
+var smallWords = wordSet("i my a an the this that these it its is am are was be been do does did have has had can could will would should " +
+	"want wants need needs like get gets got give put show make made making create build start open let say says please hi hello " +
+	"and or but not no to too also as up out now new small little big good best nice old very really just only some any all every each both " +
+	"something someone somebody anything thing one two three his her he she they them their your you me i'm own what how there here")
 
 // NearKinds is the beginnings near to what somebody said, the nearest first
 // and no more than three, and whether the first is the one that is meant.
@@ -93,11 +101,11 @@ func worthOf(said string) (worth []int, names bool) {
 	// is: a wedding photographer takes photographs, and cakes for weddings are
 	// cakes.
 	var head []leaning
-	rest, them := false, false
+	rest, them, unknown := false, false, false
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		if before[w] {
-			rest = rest || head != nil
+			rest = rest || head != nil || unknown
 			continue
 		}
 		var kinds []leaning
@@ -121,7 +129,9 @@ func worthOf(said string) (worth []int, names bool) {
 		}
 		// A wedding says what sort of films somebody makes, and an evening when
 		// the class is: what it is comes after it.
-		ahead := i+1 < len(words) && isOccasion(kinds) && kindWords().trade(words[i+1])
+		// So does a kitchen of the tables that are made for it.
+		ahead := i+1 < len(words) && (isOccasion(kinds) && kindWords().trade(words[i+1]) || isGoods(words[i+1]))
+		unknown = unknown || len(kinds) == 0 && isThing(w)
 		for _, k := range kinds {
 			switch {
 			case k.worth < worthLike:
@@ -149,6 +159,17 @@ func worthOf(said string) (worth []int, names bool) {
 		}
 	}
 	return worth, names
+}
+
+// isThing is whether a word nobody knows here names something.
+func isThing(w string) bool {
+	return len(w) > 2 && !smallWords[w] && !before[w] && !toThem[w] && !sayNothing[w] && !strings.ContainsFunc(w, unicode.IsDigit)
+}
+
+// isGoods is whether a word is more than one of a thing, and not itself a
+// trade or what one is for.
+func isGoods(w string) bool {
+	return len(w) > 4 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") && isThing(w) && loudest(kindWords().like(w)) < worthFor
 }
 
 // isOccasion is whether a word names an event and nothing besides.

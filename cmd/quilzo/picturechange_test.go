@@ -115,7 +115,7 @@ func TestAPictureIsCutTurnedAndPutInThePlaceOfAnother(t *testing.T) {
 		}
 	}
 	for _, c := range [][2]string{{shop, door}, {door, shop}, {shop, door}} {
-		if got := said("/media/replace", url.Values{"id": {c[0]}, "with": {c[1]}}); !strings.Contains(got, "in the place of") || !strings.Contains(got, "People see it after you publish") {
+		if got := said("/media/replace", url.Values{"id": {c[0]}, "with": {c[1]}}); !strings.Contains(got, "in the place of") || strings.Contains(got, "People see it") {
 			t.Errorf("replaced: %q", got)
 		}
 		has(c[1])
@@ -179,7 +179,7 @@ func TestAPictureIsShownUntilItsLastDayIsOver(t *testing.T) {
 		time.Sleep(3 * time.Minute)
 	}
 	until(time.Now())
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("on its last day: %d %.400s", code, said)
 	}
 	until(time.Now().AddDate(0, 0, -1))

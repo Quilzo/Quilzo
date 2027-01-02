@@ -266,7 +266,7 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 	if code, _, page := r.press("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.title"}, "value": {"The last word"}}); code != http.StatusOK {
 		t.Errorf("%d %.300s", code, page)
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.500s", code, said)
 	}
 	if said := visitors(); !strings.Contains(said, "The last word") {

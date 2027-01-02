@@ -107,7 +107,7 @@ func TestAFormIsMadeByHandInEveryWay(t *testing.T) {
 	if code, at, page := r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {order}}); code != http.StatusOK || !strings.Contains(at, "m=") {
 		t.Fatalf("it does not go on a page: %d %s %.300s", code, at, wordsIn(page))
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Fatalf("%d %.400s", code, said)
 	}
 	_, _, page = newTab(t, r.ready.Site).get("/contact")

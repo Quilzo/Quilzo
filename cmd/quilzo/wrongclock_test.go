@@ -38,7 +38,7 @@ func TestTheClockWasWrong(t *testing.T) {
 			}
 			publish := func(what string) {
 				t.Helper()
-				if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+				if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 					t.Fatalf("%s: %d %.400s", what, code, said)
 				}
 			}

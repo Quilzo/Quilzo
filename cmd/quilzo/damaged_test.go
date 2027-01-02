@@ -208,7 +208,7 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 				t.Errorf("%s, %s: %d %.300s", what, how, code, wordsIn(page))
 			}
 			r.same(what+", "+how, want)
-			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 				t.Errorf("%s, %s: it is not published: %d %.300s", what, how, code, said)
 			}
 			r.end(t)

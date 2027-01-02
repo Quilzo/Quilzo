@@ -87,7 +87,7 @@ func TestOtherProgramsReadEveryFileMeanwhile(t *testing.T) {
 		}
 		code, at, page = r.press("/settings/save", url.Values{"key": {"site.description"}, "value": {fmt.Sprint("Number ", n)}})
 		good("a setting", code, at, page)
-		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Errorf("number %d: %d %.400s", n, code, said)
 		}
 		was = append(was, r.seen(t))
@@ -136,7 +136,7 @@ func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
 		if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {fmt.Sprintf("Number %d.", n)}}) {
 			t.Errorf("%s: the words are not saved", what)
 		}
-		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 			t.Errorf("%s: %d %.300s", what, code, said)
 		}
 		// What is told to other programs is written beside the press, and may
