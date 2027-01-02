@@ -138,7 +138,7 @@ func selfKEV(root string, args []string) error {
 		return errMisused{errors.New("usage: quilzo self kev known_exploited_vulnerabilities.json " +
 			"(from https://www.cisa.gov/known-exploited-vulnerabilities-catalog; read here, nothing is fetched)")}
 	}
-	b, err := readBounded(args[0], 64<<20)
+	b, err := asWords(readBounded(args[0], 64<<20))
 	if err != nil {
 		return err
 	}

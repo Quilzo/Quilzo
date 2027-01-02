@@ -113,7 +113,7 @@ func fileNotThere(err error, typed []string) error {
 }
 
 // reNoName is what the systems say of a file whose name is empty.
-var reNoName = lazyre.New(`\b(?:open|stat|lstat|rename [^:]*) :`)
+var reNoName = lazyre.New(`(?i)\b(?:open|stat|lstat|rename [^:]*) :`)
 
 // reNoRoom is what they say of a disk that has no room for what is written:
 // full, over somebody's share of it, or too small for one file.

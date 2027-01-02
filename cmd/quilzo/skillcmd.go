@@ -277,7 +277,7 @@ func skillAdd(root string, st *skill.Store, caller *Caller, args []string) error
 		return errBlocked{err}
 	}
 	var kept []skill.Held
-	failed := 0
+	failed, lastWhy := 0, error(nil)
 	for _, b := range got {
 		why := b.Not
 		if why == "" {
@@ -287,12 +287,16 @@ func skillAdd(root string, st *skill.Store, caller *Caller, args []string) error
 				kept = append(kept, h)
 				continue
 			}
-			why = err.Error()
+			why, lastWhy = err.Error(), err
 		}
 		failed++
 		w.Human("  %snot kept%s %s: %s\n", red, reset, onOneLine(b.At), why)
 	}
 	if len(kept) == 0 {
+		// A disk that is full refused nobody.
+		if lastWhy != nil && reNoRoom.MatchString(lastWhy.Error()) {
+			return noRoomLeft(lastWhy)
+		}
 		return errBlocked{errors.New("nothing was kept")}
 	}
 	if w.JSON(map[string]any{"skills": kept, "not_kept": failed}) {

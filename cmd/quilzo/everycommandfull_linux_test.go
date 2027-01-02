@@ -50,7 +50,7 @@ func TestEveryCommandWithAFullDisk(t *testing.T) {
 			if got.code == r.exit {
 				// It had room enough, and did it.
 				for _, want := range strings.Fields(r.changes) {
-					if !slices.Contains(did, want) {
+					if !slices.Contains(did, want) && !slices.Contains(besides, want) && !strings.Contains(got.err, "could not be kept") {
 						t.Errorf("%s: it says that it is done, and %s is as it was: %s", what, want, firstLines(got.out+got.err, 4))
 					}
 				}

@@ -41,6 +41,11 @@ func oddWays(t *testing.T) {
 	}
 }
 
+// besides is what a command writes down for the program itself, on the way to
+// what it was asked: it does that without it, it is written the next time, and
+// the window writes it too.
+var besides = []string{"register", "self", "events"}
+
 // whatWrites is the rows that change something: one of each command, which are
 // the ones that can leave half of it behind.
 func whatWrites(t *testing.T) []aRow {
@@ -123,7 +128,7 @@ var (
 // window is open, until the test is over.
 func (s *ownShop) opened(t *testing.T) (stop func()) {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "quilzo-main", "start", "--open=false", "--addr", "127.0.0.1:0", "--site-addr", "127.0.0.1:0")
+	cmd := exec.Command(os.Args[0], "quilzo-main", "--token", s.owner, "start", "--open=false", "--addr", "127.0.0.1:0", "--site-addr", "127.0.0.1:0")
 	cmd.Dir = s.files()
 	cmd.Env = append(append(os.Environ(), homeEnv(s.home)...), "QUILZO_TOKEN=", "NO_COLOR=1")
 	var said saidSoFar
@@ -133,16 +138,22 @@ func (s *ownShop) opened(t *testing.T) (stop func()) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	over := make(chan struct{})
+	go func() { defer close(over); cmd.Wait() }()
 	stop = sync.OnceFunc(func() {
 		endAll(cmd)
-		cmd.Wait()
+		<-over
 	})
 	t.Cleanup(stop)
 	for end := time.Now().Add(30 * time.Second); !strings.Contains(said.String(), "Kept in"); {
-		if time.Now().After(end) {
+		select {
+		case <-over:
 			t.Fatalf("the window does not open: %s", said.String())
+		case <-time.After(20 * time.Millisecond):
 		}
-		time.Sleep(20 * time.Millisecond)
+		if time.Now().After(end) {
+			t.Fatalf("the window does not open in time: %s", said.String())
+		}
 	}
 	return stop
 }
@@ -168,7 +179,9 @@ func (s *saidSoFar) String() string {
 // While the window is open a command does what it does without it.
 func TestEveryCommandWhileTheWindowIsOpen(t *testing.T) {
 	oddWays(t)
-	tries(t, whatWrites(t), func(t *testing.T, s *ownShop, r aRow) {
+	// A web app under a key opens with it, which is in the line and not here.
+	rows := slices.DeleteFunc(whatWrites(t), func(r aRow) bool { return strings.HasPrefix(r.line, "QUILZO_KEY_FILE=") })
+	tries(t, rows, func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		stop := s.opened(t)
 		before := s.seen(t)
@@ -179,7 +192,7 @@ func TestEveryCommandWhileTheWindowIsOpen(t *testing.T) {
 			t.Errorf("%s:%d: with the window open it ends with %d, and not with %d: %s", theRows, r.at, got.code, r.exit, firstLines(got.err+got.out, 4))
 		}
 		for _, want := range strings.Fields(r.changes) {
-			if !slices.Contains(did, want) {
+			if !slices.Contains(did, want) && !slices.Contains(besides, want) {
 				t.Errorf("%s:%d: with the window open it does not change %s: %v", theRows, r.at, want, did)
 			}
 		}
@@ -319,6 +332,7 @@ func TestWhatIsWrongWithAFileIsSaidInWords(t *testing.T) {
 		var v any
 		return json.Unmarshal(b, &v)
 	}
+	stat := func(name string) error { _, err := os.Stat(name); return err }
 	full := fmt.Errorf("writing a.json: write .a.json.123: %w", errors.New("no space left on device"))
 	for _, c := range []struct {
 		err   error
@@ -329,6 +343,7 @@ func TestWhatIsWrongWithAFileIsSaidInWords(t *testing.T) {
 		{reads("nope.json"), "nope.json", `there is no file "nope.json" in this folder`, 4},
 		{reads("nowhere/x.json"), "nowhere/x.json", `there is no folder "nowhere" in this folder`, 4},
 		{reads(""), "", `the name of a file is wanted here, and "" is empty`, 2},
+		{stat(""), "", `the name of a file is wanted here, and "" is empty`, 2},
 		{reads("empty.json"), "page=empty.json", `there is nothing in the file "empty.json"`, 1},
 		{reads("photo.png"), "photo.png", "it is not JSON, and that is wanted here", 1},
 		{reads("wrong.json"), "wrong.json", "invalid character ']'", 1},
