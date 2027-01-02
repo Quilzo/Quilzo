@@ -102,6 +102,7 @@ type Box struct {
 	Erased  []Erased
 	Seen    map[letterbox.Seen]int // without its C
 	sources map[source]int
+	viewed  viewed
 	n       int64
 }
 
@@ -112,6 +113,12 @@ type Erased struct {
 }
 
 type source struct{ day, who, kind string }
+
+// viewed is how many visits were counted on a day in Greenwich.
+type viewed struct {
+	day string
+	n   int
+}
 
 func newBox(s *Cloudflare) *Box {
 	own := make([]byte, 32)
@@ -264,17 +271,21 @@ func (b *Box) today() string {
 			return b.Hours.Days[i].Date
 		}
 	}
-	return now.UTC().Format(time.DateOnly)
+	return b.utc()
 }
+
+// utc is the day in Greenwich. Everything that is limited is limited by it, for
+// so is what Cloudflare gives for nothing.
+func (b *Box) utc() string { return b.sky.now().UTC().Format(time.DateOnly) }
 
 // over says whether one more is too much: from one place, or of all.
 func (b *Box) over(who, kind string) (s said, is bool) {
-	all, each := b.sources[source{b.today(), "*", kind}], limits[kind][0]
+	all, each := b.sources[source{b.utc(), "*", kind}], limits[kind][0]
 	if all >= limits[kind][1] {
 		each = 1
 	}
 	switch {
-	case b.sources[source{b.today(), who, kind}] >= each:
+	case b.sources[source{b.utc(), who, kind}] >= each:
 		return no(429, "many"), true
 	case all >= limits[kind][2]:
 		return no(503, "full"), true
@@ -288,8 +299,8 @@ func (b *Box) away() int64 { return max(0, (b.sky.now().UnixMilli()-b.Heard)/day
 func (b *Box) shut() bool  { return b.Shut || b.away() >= closedAfter }
 
 func (b *Box) count(who, kind string) {
-	b.sources[source{b.today(), "*", kind}]++
-	b.sources[source{b.today(), who, kind}]++
+	b.sources[source{b.utc(), "*", kind}]++
+	b.sources[source{b.utc(), who, kind}]++
 }
 
 func (b *Box) stamp(unix int64) string {
@@ -329,17 +340,16 @@ func (b *Box) hello(a asked, _ []byte) said {
 	return yes(map[string]any{"stamp": b.stamp(b.sky.now().Unix()), "closed": closed, "paused": paused, "away": b.away()})
 }
 
-// seen counts one visit.
+// seen counts one visit, on the shop's own day.
 func (b *Box) seen(a asked) {
-	today, views := b.today(), 0
-	for s, n := range b.Seen {
-		if s.Day == today && s.What == "page" {
-			views += n
-		}
+	today := b.today()
+	if b.viewed.day != b.utc() {
+		b.viewed = viewed{day: b.utc()}
 	}
-	if views >= b.Offer.Views {
+	if b.viewed.n >= b.Offer.Views {
 		return
 	}
+	b.viewed.n++
 	one := func(what, name string) {
 		have := 0
 		for s := range b.Seen {
@@ -858,6 +868,6 @@ func (b *Box) sweepDue() {
 		return (over < ms-keptFetched && x.N <= b.Safe || over < old) && b.letter(x.ID) == nil
 	})
 	b.Erased = slices.DeleteFunc(b.Erased, func(e Erased) bool { return e.N <= old })
-	maps.DeleteFunc(b.sources, func(s source, _ int) bool { return s.day != b.today() })
+	maps.DeleteFunc(b.sources, func(s source, _ int) bool { return s.day != b.utc() })
 	maps.DeleteFunc(b.Seen, func(s letterbox.Seen, _ int) bool { return s.Day < time.UnixMilli(old).UTC().Format(time.DateOnly) })
 }

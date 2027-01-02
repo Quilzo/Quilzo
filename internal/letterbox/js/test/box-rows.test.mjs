@@ -10,8 +10,10 @@ import { Box, junk, needsRuntime } from "./runtime.mjs";
 test("a form writes 4 rows, a booking 7 and a visit 3 at most", needsRuntime, async (t) => {
   const box = await (await Box.start(t)).ready(), times = await box.times(), most = { put: 0, book: 0, hello: 0, free: 0, mine: 0, cancel: 0 };
   const reads = { ...most };
-  // The first of a day makes the key its marks are made with.
+  // The first of a day makes the key its marks are made with, and the first
+  // visit notes what the shop's day had already.
   await box.put();
+  await box.post("/1/hello", { page: "/", count: true });
   for (let i = 0; i < 40; i++) {
     const made = await box.book(times[i]), ask = {
       put: await box.put({}, junk(i % 2 ? 1024 : 16384)), book: made, free: await box.get("/1/free?s=cut"),

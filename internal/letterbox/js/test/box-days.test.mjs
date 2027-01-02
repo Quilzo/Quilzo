@@ -10,29 +10,73 @@ import { Box, DAY, HOUR, SECOND, hoursOf, junk, needsRuntime, newId, offerOf } f
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const count = async (box, table, where = "1") => (await box.sql(`SELECT count(*) c FROM ${table} WHERE ${where}`))[0].c;
 const kept = async (box, k) => JSON.parse((await box.sql("SELECT v FROM set_ WHERE k = ?", k))[0]?.v ?? "null");
-// untilMidnight is how long the day at the shop still is, in Kathmandu.
-const untilMidnight = (now) => DAY - ((now + 20700 * SECOND) % DAY);
+// untilMidnight is how long the day in Greenwich still is, and untilShops the
+// one at the shop in Kathmandu, which is over at a quarter past six there.
+const untilMidnight = (now) => DAY - (now % DAY), untilShops = (now) => DAY - ((now + 20700 * SECOND) % DAY);
 
-test("at midnight where the shop is, the limits begin anew and the marks change", needsRuntime, async (t) => {
-  const box = await Box.start(t), from = "203.0.113.5";
-  box.ahead += untilMidnight(box.now()) - 60 * SECOND;
+test("at midnight in Greenwich the limits begin anew and the marks change, and not at the shop's", needsRuntime, async (t) => {
+  const box = await Box.start(t), from = "203.0.113.5", visit = () => box.post("/1/hello", { page: "/", count: true });
+  box.ahead += untilShops(box.now()) - 60 * SECOND;
   await box.ready();
+  const [one, two, three, four] = await box.times();
   for (let i = 0; i < 10; i++) assert.ok((await box.put({}, junk(), { from })).ok);
-  assert.equal((await box.put({}, junk(), { from })).no, "many");
-  await box.post("/1/hello", { page: "/", count: true });
+  for (const start of [one, two, three]) assert.ok((await box.book(start, {}, junk(), { from })).ok);
+  await visit();
   const key = await kept(box, "daykey");
-  box.ahead += 60 * SECOND;
+  box.ahead += 120 * SECOND;
+  assert.equal((await box.put({}, junk(), { from })).no, "many", "the shop's day is a new one, and Cloudflare's is not");
+  assert.equal((await box.book(four, {}, junk(), { from })).no, "many");
+  await visit();
+  assert.equal(await count(box, "seen", "what = 'page'"), 2, "visits are written down by the shop's day");
+  await box.pc();
+  assert.deepEqual(await kept(box, "daykey"), key);
+
+  box.ahead += untilMidnight(box.now());
+  await box.ready();
   assert.ok((await box.put({}, junk(), { from })).ok, "a new day");
-  await box.post("/1/hello", { page: "/", count: true });
-  const marks = await box.sql("SELECT day, who, c FROM src WHERE who <> '*' ORDER BY day");
+  assert.ok((await box.book(four, {}, junk(), { from })).ok);
+  const marks = await box.sql("SELECT day, who, c FROM src WHERE who <> '*' AND kind = 'form' ORDER BY day");
   assert.deepEqual(marks.map((m) => m.c), [10, 1]);
   assert.notEqual(marks[0].who, marks[1].who, "nobody can tell it is the same house");
   const after = await kept(box, "daykey");
   assert.ok(after.day > key.day && after.key !== key.key, "the key of yesterday is thrown away");
-  assert.equal(await count(box, "seen", "what = 'page'"), 2, "a line for each day");
   // Nowhere does it say where somebody was.
   const everything = JSON.stringify([await box.sql("SELECT * FROM src"), await box.sql("SELECT * FROM set_")]);
   assert.ok(!everything.includes(from));
+});
+
+test("two days of the shop in one of Greenwich have the visits of one, whatever happens between", needsRuntime, async (t) => {
+  const box = await Box.start(t, { offer: { views: 10 } });
+  const all = async () => (await box.sql("SELECT sum(c) c FROM seen WHERE what = 'page'"))[0].c ?? 0;
+  const visits = async (n) => { for (let i = 0; i < n; i++) await box.post("/1/hello", { page: "/", count: true }); };
+  box.ahead += untilShops(box.now()) - HOUR;
+  await visits(7);
+  box.ahead += HOUR + SECOND;
+  await visits(2);
+  await box.sleep();
+  await visits(5);
+  assert.equal(await all(), 10, "the ten of the day, and none because the shop has a new one");
+  await box.sleep();
+  // The computer fetched what was counted, and deletes it here.
+  const shops = () => new Date(box.now() + 20700 * SECOND).toISOString().slice(0, 10);
+  await box.pc({ seenbefore: shops() });
+  assert.equal(await all(), 3);
+  await visits(2);
+  await box.pc({ seenbefore: "2999-01-01" });
+  await box.sleep();
+  await visits(2);
+  assert.equal(await all(), 0, "what is fetched was counted all the same");
+
+  box.ahead += untilMidnight(box.now());
+  await visits(4);
+  await box.sleep();
+  // The shop moves to where it is still yesterday.
+  const days = hoursOf(box.now()).days.map(([date, words, open]) => [date, words, open, [[Date.parse(date) / SECOND + 10 * 3600, 0, 1440, 1]]]);
+  await box.pc({ hours: hoursOf(box.now(), { rev: 2, days }) });
+  await visits(4);
+  await box.sleep();
+  await visits(4);
+  assert.equal(await all(), 10);
 });
 
 test("fetched letters stay for 14 days, and what was never fetched for 180", needsRuntime, async (t) => {

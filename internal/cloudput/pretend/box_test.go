@@ -192,3 +192,45 @@ func TestThePretendLetterboxTakesSoMuch(t *testing.T) {
 		t.Errorf("once this computer is back: %+v", s)
 	}
 }
+
+func TestThePretendLetterboxCountsByTheDayInGreenwich(t *testing.T) {
+	_, b, v, _, pass := aBox(t) // three in the morning there, a quarter to nine at the shop
+	v.From = "203.0.113.5"
+	write := func(want string) {
+		t.Helper()
+		if _, got := v.Write("contact", ver, nil); got.No != want {
+			t.Errorf("it says %q, not %q", got.No, want)
+		}
+	}
+	visits := func(n int) {
+		for range n {
+			v.Open("/", "", "")
+		}
+	}
+	for range 10 {
+		write("")
+	}
+	visits(2)
+	pass(16 * time.Hour) // the shop's next day
+	write("many")
+	visits(2)
+	days := map[string]bool{}
+	for s := range b.Seen {
+		days[s.Day] = true
+	}
+	if len(days) != 2 {
+		t.Errorf("the visits of two days of the shop are %v", b.Seen)
+	}
+	pass(6 * time.Hour)
+	write("")
+	visits(4)
+	sum := 0
+	for s, n := range b.Seen {
+		if s.What == "page" {
+			sum += n
+		}
+	}
+	if sum != 6 {
+		t.Errorf("%d visits are counted in two days with three each: %v", sum, b.Seen)
+	}
+}

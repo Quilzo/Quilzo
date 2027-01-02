@@ -26,7 +26,9 @@ const DESERTED = 60;
 
 // What one place may send in a day, what it may once many were sent that day,
 // and what all of them may. The owner's own trial letters are counted apart, so
-// that trying does not use up what visitors have.
+// that trying does not use up what visitors have. The day is the one in
+// Greenwich, as for everything Cloudflare gives for nothing: by the shop's own
+// day, two days' worth would fall into one of theirs, and all would stand still.
 const LIMITS = {
   form: { each: 10, many: 1000, all: 2000 },
   book: { each: 3, many: 150, all: 300 },
@@ -288,16 +290,18 @@ export class Letterbox extends DurableObject {
   }
 
   // count adds one visit, at once: the letterbox sleeps after some seconds and
-  // forgets what it has not written. It keeps totals of a day and no mark of
-  // who it was.
+  // forgets what it has not written. It keeps totals of the shop's day and no
+  // mark of who it was. How many it counts is limited by the day in Greenwich.
   count(asked, now) {
-    const day = this.day(now), { offer } = this.s;
-    if (this.counted?.day !== day) {
-      this.counted = { day, views: 0, page: new Set(), from: new Set(), code: new Set() };
+    const day = this.day(now), utc = isoDay(now), { offer } = this.s;
+    if (this.counted?.day !== day || this.counted.utc !== utc) {
+      const counted = { day, utc, views: 0, page: new Set(), from: new Set(), code: new Set() };
       for (const { what, name, c } of this.rows("SELECT what, name, c FROM seen WHERE day = ?", day)) {
-        this.counted[what]?.add(name);
-        if (what === "page") this.counted.views += c;
+        counted[what]?.add(name);
+        if (what === "page") counted.views += c;
       }
+      counted.views -= this.less(day, utc, counted.views);
+      this.counted = counted;
     }
     const { counted } = this;
     if (counted.views >= offer.views) return;
@@ -312,6 +316,20 @@ export class Letterbox extends DurableObject {
       if (asked.first === true) one("from", isHost(asked.from) ? asked.from : "");
       counted.views++;
     });
+  }
+
+  // less is what the visits of the shop's day have to be made less by, to be
+  // those since midnight in Greenwich: what there was by then. It is below zero
+  // once the shop's day has changed, by what was counted before that.
+  less(day, utc, views) {
+    const was = this.s.visits;
+    if (was?.utc !== utc) this.keep("visits", { utc, day, less: views });
+    else if (was.day !== day) this.keep("visits", { utc, day, less: views - (this.viewed(was.day) - was.less) });
+    return this.s.visits.less;
+  }
+
+  viewed(day) {
+    return this.rows("SELECT sum(c) c FROM seen WHERE day = ? AND what = 'page'", day)[0].c ?? 0;
   }
 
   // stamp is the time a page was opened, signed, so that a program cannot write
@@ -366,7 +384,7 @@ export class Letterbox extends DurableObject {
   async put(asked, sealed, now, place) {
     const { id, name, ver, key } = asked;
     if (!isId(id) || !isKey(key) || !SIZES.has(sealed.length)) return { no: "size" };
-    const stale = await this.stale(asked.stamp, now), day = this.day(now), who = await this.sender(place, day);
+    const stale = await this.stale(asked.stamp, now), day = isoDay(now), who = await this.sender(place, day);
     return this.within(() => {
       // Sent before, and the answer got lost on the way.
       if (this.rows("SELECT n FROM slip WHERE id = ?", id).length) return { ok: true, again: true };
@@ -419,7 +437,7 @@ export class Letterbox extends DurableObject {
     const { id, service: name, start, code, key } = asked;
     if (!isId(id) || !isHash(code) || !Number.isSafeInteger(start) || !isKey(key)) return { no: "size" };
     if (!SIZES.has(sealed.length) || sealed.length > MOST_BOOKING) return { no: "size" };
-    const stale = await this.stale(asked.stamp, now), day = this.day(now), who = await this.sender(place, day);
+    const stale = await this.stale(asked.stamp, now), day = isoDay(now), who = await this.sender(place, day);
     return this.within(() => {
       const before = this.rows("SELECT number FROM slip WHERE id = ?", id)[0];
       if (before) {
@@ -571,8 +589,16 @@ export class Letterbox extends DurableObject {
     }
     if (typeof asked.shut === "boolean" && asked.shut !== !!this.s.shut) this.keep("shut", asked.shut);
     this.fetched(this.since(asked, now), now);
-    if (asked.seenbefore) this.rows("DELETE FROM seen WHERE day < ?", String(asked.seenbefore));
+    if (asked.seenbefore) this.unsee(String(asked.seenbefore));
     return older;
+  }
+
+  // unsee deletes the visits of the days before one. Those of today stay counted
+  // for the limit.
+  unsee(before) {
+    const { visits } = this.s, gone = visits && visits.day < before ? this.viewed(visits.day) : 0;
+    if (gone) this.keep("visits", { ...visits, less: visits.less - gone });
+    this.rows("DELETE FROM seen WHERE day < ?", before);
   }
 
   // write puts a booking of the owner's own in the calendar. It stands whatever
@@ -722,7 +748,7 @@ export class Letterbox extends DurableObject {
         this.rows("DELETE FROM gone WHERE n <= ?", old);
         // The marks of who sent how much count for one day, and go at the first
         // tidying after it: within two days of what somebody sent.
-        const today = this.day(now);
+        const today = isoDay(now);
         this.rows("DELETE FROM src WHERE day <> ?", today);
         if (this.s.daykey && this.s.daykey.day !== today) this.keep("daykey", null);
         this.rows("DELETE FROM seen WHERE day < ?", isoDay(old));
