@@ -5,7 +5,6 @@ package pretend_test
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,6 +43,9 @@ type both struct {
 	sides         [2]*asker
 	now           time.Time
 	k             *letterbox.Keys
+	// strangers are keys to sign with of another computer, and of one that
+	// found out a half of this one's.
+	strangers []letterbox.SignKey
 
 	offer, hours int64 // the newest of each that was sent
 	zone         string
@@ -175,7 +177,7 @@ func (b *both) page(what, path string, l line, sealed int, more func(a *asker, l
 }
 
 func (b *both) size() int {
-	return pick(b, []int{1110, 1110, 1110, 1110, 2134, 4182, 8278, 16470, 32854, 65622, 0, 1111, 86}, 0)
+	return pick(b, []int{2710, 2710, 2710, 2710, 3734, 5782, 9878, 18070, 34454, 67222, 0, 2711, 1686}, 0)
 }
 
 func (b *both) step() {
@@ -221,8 +223,8 @@ func (b *both) step() {
 		if b.chance(6) {
 			start += pick(b, []int64{300, -300, 60, 1, 86400, -900, 3600}, 0)
 		}
-		l := line{"service": pick(b, []string{"cut", "cut", "talk", "none"}, ""), "start": start, "id": id, "code": letterbox.CodeHash("code"), "key": 1, "stamp": ""}
-		size := 1110
+		l := line{"service": pick(b, []string{"cut", "cut", "talk", "none"}, ""), "start": start, "id": id, "code": letterbox.CodeHash("code"), "key": 1 + b.rnd.IntN(2), "stamp": ""}
+		size := 2710
 		if b.chance(5) {
 			size = b.size()
 		}
@@ -329,6 +331,9 @@ func (b *both) newOffer() *letterbox.Offer {
 	if b.chance(5) {
 		delete(o.Services, "talk")
 	}
+	if b.chance(4) {
+		o.Key = 1 + b.rnd.Uint32N(2) // what is locked with an older key is not taken
+	}
 	return o
 }
 
@@ -349,7 +354,7 @@ func (b *both) computer() {
 		o := pick(b, b.own, letterbox.Own{})
 		if o.Number == "" || b.chance(2) {
 			start := pick(b, b.starts, b.now.Unix()/300*300)
-			o = letterbox.Own{ID: b.id(), Service: "cut", Start: start, Minutes: 45, Until: start + 3600, Key: 1, Len: 1110}
+			o = letterbox.Own{ID: b.id(), Service: "cut", Start: start, Minutes: 45, Until: start + 3600, Key: 1, Len: 2710}
 			o.Number = time.Unix(start, 0).UTC().Format("20060102") + "-" + o.ID[:12]
 			if b.chance(3) {
 				o.Service, o.Blocked, o.Len, o.Key = "", true, 0, 0
@@ -372,7 +377,7 @@ func (b *both) computer() {
 		l["shut"] = false
 	}
 	if b.chance(3) {
-		l["max"] = pick(b, []int{1, 1200, 5000, 300000}, 0)
+		l["max"] = pick(b, []int{1, 2800, 12000, 300000}, 0)
 	}
 	if b.chance(3) {
 		l["seenfrom"] = pick(b, append(b.dates, "2020-01-01"), "")
@@ -458,7 +463,7 @@ func (b *both) refused() {
 	b.do("signed wrongly", func(a *asker) map[string]any {
 		with, at := a.k.Sign, a.now().Add(off).UnixMilli()
 		if other {
-			_, with, _ = ed25519.GenerateKey(nil)
+			with = pick(b, b.strangers, with)
 		}
 		if same {
 			at = a.time
@@ -478,11 +483,17 @@ func bothOf(t *testing.T, seed uint64) *both {
 	if err != nil {
 		t.Fatal(err)
 	}
+	stranger, err := letterbox.NewKeys(k.App)
+	if err != nil {
+		t.Fatal(err)
+	}
 	real, sky := aRuntime(t), pretend.New(t)
 	real.clock = true
 	real.put(k)
 	b := &both{t: t, rnd: rand.New(rand.NewPCG(seed, 0)), bad: rand.New(rand.NewPCG(seed, 1)), k: k, now: time.Date(2035, 1, 8, 0, 15, 7, 100e6, time.UTC)}
 	clock := func() time.Time { return b.now }
+	mine, theirs := k.Sign, stranger.Sign
+	b.strangers = []letterbox.SignKey{theirs, {P384: mine.P384, MLDSA: theirs.MLDSA}, {P384: theirs.P384, MLDSA: mine.MLDSA}}
 	sky.Now, sky.Soon = clock, 2*time.Second
 	sky.Home = "mine"
 	putBox(t, sky, k)
@@ -507,6 +518,7 @@ func (b *both) from(what, path string, place int, l line, sealed int) map[string
 func TestTheyAnswerAlikeInACrowd(t *testing.T) {
 	b := bothOf(t, 1)
 	offer := b.newOffer()
+	offer.Key = 0
 	offer.Forms = map[string]letterbox.FormOffer{"contact": {Ver: []string{ver}, Max: 4096}, "-test": {Ver: []string{"0"}, Max: 1024}}
 	offer.Views, offer.Pages, offer.Codes = 340, nil, nil
 	for i := range 310 {
@@ -541,10 +553,10 @@ func TestTheyAnswerAlikeInACrowd(t *testing.T) {
 		if i%50 == 1 {
 			place = i - 1
 		}
-		note(b.from("a letter", "/1/put", place, line{"name": "contact", "ver": ver, "id": b.id(), "key": 1, "stamp": ""}, 1110))
+		note(b.from("a letter", "/1/put", place, line{"name": "contact", "ver": ver, "id": b.id(), "key": 1, "stamp": ""}, 2710))
 	}
 	for i := range 210 {
-		note(b.from("a trial", "/1/put", i/40, line{"name": "-test", "ver": "0", "id": b.id(), "key": 1, "stamp": ""}, 1110))
+		note(b.from("a trial", "/1/put", i/40, line{"name": "-test", "ver": "0", "id": b.id(), "key": 1, "stamp": ""}, 2710))
 	}
 	first := hours.Days[2].Clock[0].Unix
 	for i := range 340 {
@@ -552,7 +564,7 @@ func TestTheyAnswerAlikeInACrowd(t *testing.T) {
 		if i%20 < 5 {
 			place = i - i%20
 		}
-		note(b.from("a booking", "/1/book", place, line{"service": "cut", "start": first + int64(i/2)*3600, "id": b.id(), "code": letterbox.CodeHash("code"), "key": 1, "stamp": ""}, 1110))
+		note(b.from("a booking", "/1/book", place, line{"service": "cut", "start": first + int64(i/2)*3600, "id": b.id(), "code": letterbox.CodeHash("code"), "key": 1, "stamp": ""}, 2710))
 	}
 	for _, no := range []string{"many", "full"} {
 		if refused[no] < 30 {

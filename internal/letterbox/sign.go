@@ -18,7 +18,7 @@ import (
 
 // SignKey is what this computer signs its questions with. There are two
 // signatures on each, of P-384 and of ML-DSA-87, and the letterbox wants both
-// (js/sign2.js): somebody who can forge one of them is still not this computer.
+// (js/sign.js): somebody who can forge one of them is still not this computer.
 type SignKey struct {
 	// P384 is the number a key of P-384 is, and MLDSA what one of ML-DSA-87 is
 	// made from.
@@ -110,7 +110,7 @@ func (s SignKey) Question(app string, at int64, body []byte) (string, error) {
 }
 
 // IsQuestion says whether a question came from the computer with that public
-// key, as the letterbox does (js/sign2.js). Both signatures have to be right.
+// key, as the letterbox does (js/sign.js). Both signatures have to be right.
 func IsQuestion(pub []byte, app, at string, body []byte, sign string) bool {
 	got, err := base64.StdEncoding.DecodeString(sign)
 	if err != nil || len(got) != signLen || len(pub) != SignPublicLen {

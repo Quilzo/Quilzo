@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The page's lock: ML-KEM-1024 against Go's and Node's, and whole letters
-// against testdata/letters2.json, byte for byte.
+// against testdata/letters.json, byte for byte.
 import assert from "node:assert/strict";
 import { createECDH, createHash } from "node:crypto";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { change, open, publicOf, quilzoKEM, quilzoSeal, sha, source, vectors } from "./open2.mjs";
+import { change, open, publicOf, quilzoKEM, quilzoSeal, sha, source, vectors } from "./open.mjs";
 
 const { app, recipient: secret } = vectors, { subtle } = crypto, KEM = "ML-KEM-1024";
 const pub = new Uint8Array(Buffer.from(vectors.public, "base64"));
@@ -137,8 +137,9 @@ test("only seven lengths are ever seen, and a longer letter is not locked", asyn
     sizes.add(sealed.length - 1686);
   }
   assert.deepEqual([...sizes].sort((a, b) => a - b), [1024, 2048, 4096, 8192, 16384, 32768, 65536]);
-  assert.equal(await quilzoSeal(pub, app, 1, about, "x".repeat(65533)), null);
-  assert.equal(await quilzoSeal(pub, app, 1, about, "म".repeat(22000)), null, "counted in bytes, not letters");
+  // Not with equal: to show how 100,000 bytes differ from null takes minutes.
+  assert.ok((await quilzoSeal(pub, app, 1, about, "x".repeat(65533))) === null, "one byte too many");
+  assert.ok((await quilzoSeal(pub, app, 1, about, "म".repeat(22000))) === null, "counted in bytes, not letters");
 });
 
 test("ML-KEM-1024 comes to what Go comes to, for a thousand keys", async () => {

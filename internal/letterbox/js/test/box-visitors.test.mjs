@@ -104,6 +104,14 @@ test("every refusal", needsRuntime, async (t) => {
       no(await box.put(more), "gone", 404);
     }
     for (const service of ["other", "toString", 1, undefined]) no(await box.book(start, { service }), "gone", 404);
+    // A page that was left open until its key was lost or stolen.
+    await box.pc({ offer: offerOf({ key: 3 }) });
+    for (const key of [0, 1, 2]) {
+      no(await box.put({ key }), "gone", 404);
+      no(await box.book(start, { key }), "gone", 404);
+    }
+    for (const key of [3, 4]) assert.ok((await box.put({ key })).ok, `key ${key}`);
+    await box.pc({ offer: offerOf() });
     for (const path of ["/1/free", "/1/free?s=other", "/1/free?s=__proto__", "/", "/1/put", "/1/toString", "/1/hello"]) no(await box.get(path), "gone", 404);
     for (const path of ["/1/free", "/1/fetch", "/2/hello"]) no(await box.post(path, {}), "gone", 404);
     for (const method of ["PUT", "DELETE", "OPTIONS"]) assert.equal((await box.ask("/1/put", { method })).status, 404);
@@ -120,7 +128,7 @@ test("every refusal", needsRuntime, async (t) => {
     }
     for (const sealed of [none, new Uint8Array(1), junk(1023), junk(1025), junk(32768), junk(65536), junk(65537), junk(131072)]) no(await box.put({}, sealed), "size", 413);
     for (const more of [{ code: "x" }, { code: null }, { start: "1" }, { start: 1.5 }, { start: null }]) no(await box.book(next, more), "size", 413);
-    no(await box.book(next, {}, junk(16384)), "size", 413);
+    for (const sealed of [none, junk(1023), junk(1025), junk(5000), junk(16384)]) no(await box.book(next, {}, sealed), "size", 413);
     assert.ok((await box.put({}, junk(16384))).ok);
     assert.ok((await box.put({ name: "long", ver: "c".repeat(16) }, junk(65536))).ok);
   });
