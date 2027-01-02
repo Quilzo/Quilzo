@@ -137,7 +137,7 @@ func TestTheOldWebAppComesBackWhole(t *testing.T) {
 	r.press("/pages/new", url.Values{"title": {"Tomorrow"}, "menu": {"1"}})
 	before := r.seen(t)
 	r.press("/build", url.Values{"kind": {"event"}, "name": {"Big Day"}, "replace": {"1"}})
-	if said := r.backTo("never published"); !strings.Contains(said, "It is here again") {
+	if said := r.backTo("nobody else saw it"); !strings.Contains(said, "It is here again") {
 		t.Errorf("it says: %.700s", said)
 	}
 	r.same("the old one, not published", before)
@@ -149,8 +149,8 @@ func TestTheOldWebAppComesBackWhole(t *testing.T) {
 	}
 	// And the one it gave way to for a moment is there too.
 	r.backTo("Big Day")
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), "What is new") {
-		t.Errorf("nothing is there to publish: %.400s", wordsIn(page))
+	if _, _, page := r.get("/review"); !strings.Contains(page, `action="/publish"`) || strings.Contains(wordsIn(page), "nothing new") {
+		t.Errorf("nothing is there to put online: %.400s", wordsIn(page))
 	}
 	r.end(t)
 }

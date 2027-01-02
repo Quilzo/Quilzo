@@ -190,9 +190,10 @@ shop shows them all, and your first page the first three. Change a price on the 
 another price everywhere.
 
 - **More about it** has the rest, and all of it can stay empty: a few words, whether people can
-  have it now, its barcode or your own number, and whether it is used.
+  have it now, its barcode or your own number, who makes it, and whether it is used.
 - **Do you make these yourself?** is asked once for everything. Say *yes*, and shopping searches
-  show the name of your shop as the maker. Say *no*, and nothing is claimed.
+  show the name of your shop as the maker. Say that they were used before, and the searches say so
+  too. Say that others make them, and nothing is claimed.
 - **A price such as “from 80”** is shown as you wrote it. Nobody can buy it with a card, and it is
   not in shopping searches, because those want one price.
 - **A small photo** is said beside its line. Searches want 500 by 500 dots or more.
@@ -459,9 +460,9 @@ keeps the last of it for messages and bookings. The day begins again at midnight
 
 ## Payments
 
-What stands on [your card](#what-you-sell) with a price can be bought. Until you take payments, the
-button on its page says **Ask about it** and leads to your contact page, or to your telephone
-number or email address.
+What stands on [your card](#what-you-sell) with one price is what people can pay for with a card,
+once you take payments. Until then the button on its page says **Ask about it** and leads to your
+contact page, or to your telephone number or email address.
 
 **Payments** tells you the next thing to do: write what you sell, put it online, and then let
 people pay with a card. Stripe, a payment company, takes the cards and pays you. Make an account

@@ -236,7 +236,7 @@ func (s *Server) handlePagesOnline(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
-	if now, err := s.PagesOnline.Now(); err == nil && s.firstLook(now) && r.URL.Query().Get("e") == "" {
+	if s.firstLook(s.pagesNow()) && r.URL.Query().Get("e") == "" {
 		http.Redirect(w, r, "/review", http.StatusSeeOther)
 		return
 	}

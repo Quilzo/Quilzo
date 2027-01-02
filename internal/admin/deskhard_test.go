@@ -199,7 +199,7 @@ func TestAMenuThatLeadsNowhereIsSaidInWords(t *testing.T) {
 	}
 	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }}
 	page := b.do(http.MethodGet, "/structure", nil).Body.String()
-	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "Not online yet") {
+	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "not online yet") {
 		t.Errorf("the menus say: %.1500s", page[strings.Index(page, "<main"):])
 	}
 	page = html.UnescapeString(b.do(http.MethodGet, "/review", nil).Body.String())
@@ -281,7 +281,7 @@ func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
 		t.Error("something is said to lead nowhere, and all of it leads somewhere")
 	}
 	w := b.do(http.MethodPost, "/page/delete", url.Values{"name": {"visit"}})
-	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads to it") {
+	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads there. Change that before you put it online.") {
 		t.Errorf("taken away: %s", to)
 	}
 	page := b.do(http.MethodGet, "/review", nil).Body.String()

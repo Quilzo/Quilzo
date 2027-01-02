@@ -544,3 +544,37 @@ func TestAPriceWithoutMoneyWaitsForTheCountry(t *testing.T) {
 		t.Errorf("once it is said it is %v", l)
 	}
 }
+
+// Whoever looks for a thing by its name is led to its line on the card.
+func TestASearchFindsWhatIsSold(t *testing.T) {
+	r := sellsSomething(t, "shop")
+	r.writes(url.Values{"shop-country": {"GB"}})
+	r.puts("name", "Plum cake", "price", "4.50")
+	r.puts("name", "Honey cake", "price", "6")
+	r.puts("name", "Rye loaf", "price", "3")
+	lines := r.lines()
+	at := func(name string) string { return "/found?more=" + lines[name]["id"] + "#thing-" + lines[name]["id"] }
+	for said, want := range map[string][]string{
+		"change the price of the plum cake": {"Plum cake"},
+		"photo of rye loaf":                 {"Rye loaf"},
+		"cake":                              {"Plum cake", "Honey cake"},
+		"price":                             nil,
+	} {
+		_, _, answer := r.get("/find?few=1&q=" + url.QueryEscape(said))
+		var hits []struct{ Label, Href string }
+		if err := json.Unmarshal([]byte(answer), &hits); err != nil || len(hits) < len(want) {
+			t.Fatalf("%q: %v %.300s", said, err, answer)
+		}
+		for i, name := range want {
+			if hits[i].Href != at(name) || !strings.HasPrefix(hits[i].Label, name+", £") {
+				t.Errorf("%q leads to %+v, and not to %s", said, hits[i], name)
+			}
+		}
+		if n := strings.Count(answer, "#thing-"); n != len(want) {
+			t.Errorf("%q finds %d things", said, n)
+		}
+	}
+	if code, _, page := r.get(strings.Split(at("Plum cake"), "#")[0]); code != http.StatusOK || !strings.Contains(page, `id="thing-`+lines["Plum cake"]["id"]) {
+		t.Errorf("its line is not there: %d", code)
+	}
+}

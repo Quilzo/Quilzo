@@ -167,10 +167,14 @@ func (k *keptApp) put(root, templates string, by *Caller) error {
 	if err := atomicfile.WriteMany(put, 0o600); err != nil {
 		return err
 	}
-	var gone []string
 	for rel := range now.Files {
-		gone = append(gone, filepath.Join(root, filepath.FromSlash(rel)))
+		if !wanted[filepath.Join(root, filepath.FromSlash(rel))] {
+			if err := takeAway(root, rel); err != nil {
+				return err
+			}
+		}
 	}
+	var gone []string
 	for rel := range now.Look {
 		gone = append(gone, filepath.Join(templates, filepath.FromSlash(rel)))
 	}

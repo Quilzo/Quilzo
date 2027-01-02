@@ -223,15 +223,10 @@ func TestAChangeIsSeenOnThisComputerAtOnce(t *testing.T) {
 	}
 	(&sellingDesk{oneDeskRun: r}).sets("Plum cake", "price", "£5")
 	r.press("/found/do", url.Values{"phone": {"+44 113 496 0000"}})
-	// A browser that stays on one connection is told within a second or two.
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		_, _, menu = visitor.get("/menu")
-		_, _, contact := visitor.get("/contact")
-		if strings.Contains(menu, ">£5.00<") && strings.Contains(contact, "+44 113 496 0000") {
-			break
-		}
-		if time.Now().After(end) {
-			t.Fatalf("a price and a telephone number were written, and it says %.400s and %.400s", wordsIn(menu), wordsIn(contact))
-		}
+	// So does a browser that stays on one connection.
+	_, _, menu = visitor.get("/menu")
+	_, _, contact := visitor.get("/contact")
+	if !strings.Contains(menu, ">£5.00<") || !strings.Contains(contact, "+44 113 496 0000") {
+		t.Fatalf("a price and a telephone number were written, and it says %.400s and %.400s", wordsIn(menu), wordsIn(contact))
 	}
 }

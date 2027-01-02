@@ -475,7 +475,7 @@ func (p *Product) SetPrice(text, money string) error {
 func Address(name string, taken func(string) bool) string {
 	s := sheet.Slug(name)
 	if len(s) > maxAddress-4 {
-		s = s[:maxAddress-4]
+		s = plaintext.Clip(s, maxAddress-4, "")
 		// At a whole word, where there is one.
 		if i := strings.LastIndexByte(s, '-'); i > 12 {
 			s = s[:i]

@@ -69,6 +69,9 @@ func TestEveryBeginningIsInTheTextCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, pg := range pkg.Pages {
+			if pg.Body["detail"] != nil {
+				continue // it stands for each thing that is sold, and has no words of its own
+			}
 			md := oneLine(markdownOf(pg.Body, nil))
 			said := readOn(pg.Body["hero"], "")
 			for _, s := range pg.Body["sections"].([]any) {

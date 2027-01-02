@@ -45,12 +45,12 @@ type deskPlace struct {
 var deskFinds = []deskPlace{
 	{Does: "Get help", Says: "The manual, in your browser. It needs the internet.", Path: deskHelp(""), Outside: true,
 		Words: "help manual instruction instructions guide support question questions problem stuck explain tutorial", Verbs: "how learn understand"},
-	{Does: "Change a price, your opening hours or your address", Says: "Your card has them: written once, they are on every page.", Path: cardAt, Key: "found",
-		Words: "price prices price-list cost costs telephone phone phone-number telephone-number number mobile address street opening-hours opening-times open-hours hours times opening closed closing open holiday holidays menu-card dish dishes food cake cakes email email-address mail-address card your-card",
-		Verbs: "write edit change correct wrong update add"},
 	{Does: "Change the words", Says: "Press any words on the page and write.", Path: "/change", Key: "change", Page: true,
 		Words: "text words word sentence sentences spelling mistake typo title heading headline table about about-us paragraph writing offer discount news question-and-answer",
 		Verbs: "write edit change correct wrong rewrite update type fix"},
+	{Does: "Change a price, your opening hours or your address", Says: "Your card has them: written once, they are on every page.", Path: cardAt, Key: "found",
+		Words: "price prices price-list cost costs telephone phone phone-number telephone-number number mobile address street opening-hours opening-times open-hours hours times opening closed closing open holiday holidays menu-card dish dishes food cake cakes email email-address mail-address card your-card",
+		Verbs: "write edit change correct wrong update add"},
 	{Does: "Change a picture", Says: "Press the picture on the page and choose another.", Path: "/change", Key: "change", Page: true,
 		Words: "picture pictures photo photos photograph photographs image images background-picture", Verbs: "change swap replace"},
 	{Does: "Put pictures and files in", Says: "Your photographs, your logo, a price list to download.", Path: "/media", Key: "media",
@@ -283,6 +283,10 @@ func (s *Server) deskFind(p principal, query string) (places, pages, pictures []
 		hit.In, _ = menuOf(hit.Key)
 		places, pages = append(places, hit), slices.Delete(pages, i, i+1)
 	}
+	for _, hit := range s.soldAs(words) {
+		hit.In, _ = menuOf(hit.Key)
+		places = append(places, hit)
+	}
 	for _, pl := range placesFor(query) {
 		in, there := menuOf(pl.Key)
 		hit := deskHit{Does: pl.Does, Says: pl.Says, In: in, Key: pl.Key, Path: pl.Path, Outside: pl.Outside}
@@ -307,6 +311,37 @@ func (s *Server) deskFind(p principal, query string) (places, pages, pictures []
 		}
 	}
 	return places, pages, pictures
+}
+
+// soldAs are the things for sale that are called so, those with the most of the
+// words, and no more than a search shows first. What is asked of one may be its
+// price or its photo, and both are on its line.
+func (s *Server) soldAs(words []string) []deskHit {
+	_, all, err := s.shopNow()
+	if err != nil {
+		return nil
+	}
+	var out []deskHit
+	most := 0
+	for _, g := range all {
+		called, n := search.Tokenise(search.FoldLetters(g.Name)), 0
+		for _, w := range words {
+			if slices.Contains(called, w) {
+				n++
+			}
+		}
+		if n == 0 || n < most {
+			continue
+		}
+		if n > most {
+			most, out = n, nil
+		}
+		if len(out) < deskFound {
+			out = append(out, deskHit{Does: strings.TrimSuffix(g.Name+", "+g.Shown(), ", "), Says: "You sell it. Its name, its price and its photo are on your card.", Key: "found",
+				Path: cardAt + "?more=" + url.QueryEscape(g.ID) + "#thing-" + url.QueryEscape(g.ID)})
+		}
+	}
+	return out
 }
 
 // handleDeskFind is the search of one person: the screen, and for the box that

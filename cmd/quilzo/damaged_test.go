@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -115,7 +116,7 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 					differs += " " + path
 				}
 			}
-			_, _, page := r.get("/change?page=index")
+			_, _, page := r.get("/preview/index?plain=1")
 			if !strings.Contains(page, "Begun.") {
 				differs += " (what was begun)"
 			}
@@ -164,8 +165,12 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mine, err := s.GetTree(draft.Tree)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lost := map[string]string{"what is published": s.GetRef(site.RefLive), "its list of pages": live.Tree, "a page": pages["menu"],
-		"what was begun": s.GetRef(site.RefDraft), "its list of pages too": draft.Tree}
+		"what was begun": s.GetRef(site.RefDraft), "its list of pages too": draft.Tree, "a page with its open questions": mine["menu"]}
 	opens := func(copies bool, id, how string) *oneDeskRun {
 		at := t.TempDir()
 		if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
@@ -200,7 +205,7 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 			// as it has opened.
 			code, page := 0, ""
 			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-				if code, _, page = r.get("/change?page=index"); code == http.StatusOK && len(r.seen(t)) == len(want) {
+				if code, _, page = r.get("/preview/index?plain=1"); code == http.StatusOK && len(r.seen(t)) == len(want) {
 					break
 				}
 			}
@@ -208,20 +213,44 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 				t.Errorf("%s, %s: %d %.300s", what, how, code, wordsIn(page))
 			}
 			r.same(what+", "+how, want)
-			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 				t.Errorf("%s, %s: it is not published: %d %.300s", what, how, code, said)
 			}
 			r.end(t)
 		}
 	}
-	r = opens(false, pages["menu"], "gone")
+	r = opens(false, mine["menu"], "gone")
 	for _, at := range []string{"/", "/review"} {
 		_, _, page := r.get(at)
-		if said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you"); !strings.Contains(said, "open a copy you made before, under Backup") || strings.Contains(said, "nothing new") || strings.Contains(said, pages["menu"][:8]) || techWords.MatchString(said) {
+		if said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you"); !strings.Contains(said, "open a copy you made before, under Backup") || strings.Contains(said, "nothing new") || strings.Contains(said, mine["menu"][:8]) || techWords.MatchString(said) {
 			t.Errorf("%s: %.500s", at, said)
 		}
 	}
 	r.end(t)
+}
+
+// What another web app took the place of is not put back as if the disk had
+// lost it: neither what it was made from, nor its list.
+func TestWhatIsTakenAwayOnPurposeStaysAway(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, ".quilzo")
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	keepGood(root)
+	if now, err := shopKept(root); err != nil || now.Listing == "" || !fileExists(filepath.Join(root, lastGoodDir, "listings.json")) {
+		t.Fatalf("nothing of a list to lose: %+v %v", now, err)
+	}
+	r.press("/build", url.Values{"kind": {"portfolio"}, "name": {"Ana Draws"}, "replace": {"1"}})
+	r.end(t)
+	r = insideStudio(t, dir)
+	defer r.end(t)
+	installed, err := loadInstalledFeatures(root)
+	if names := slices.Collect(maps.Keys(installed)); err != nil || len(names) != 1 || names[0] != "ana-draws" {
+		t.Errorf("it is made from %v, %v", names, err)
+	}
+	if now, err := shopKept(root); err != nil || now.Listing != "" {
+		t.Errorf("the list of the other one is here: %+v, %v", now, err)
+	}
 }
 
 // Opened twice at once, as a person does who looks for the window they have,
