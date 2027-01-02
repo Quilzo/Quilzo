@@ -456,6 +456,8 @@ func outsideReview(root string, s *store.Store) (admin.OutsideReview, error) {
 				Email: public.MaskEmail(l.Email), Commit: l.Commit})
 		}
 	}
+	// Newest first, also of two in one tick of the clock.
+	slices.Reverse(out.Entries)
 	sort.SliceStable(out.Entries, func(i, j int) bool { return out.Entries[i].At.After(out.Entries[j].At) })
 	return out, nil
 }
