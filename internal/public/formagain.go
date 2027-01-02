@@ -257,11 +257,18 @@ func (a *formAgain) summary(found map[string]string) string {
 	if len(a.problems) > 0 {
 		b.WriteString("<ul>")
 		for _, p := range a.problems {
-			name := escape(a.label(p.Field))
-			if id := found[p.Field]; id != "" {
-				name = `<a href="#` + escape(id) + `">` + name + "</a>"
+			b.WriteString("<li>")
+			id := found[p.Field]
+			if id != "" {
+				b.WriteString(`<a href="#`)
+				b.WriteString(escape(id))
+				b.WriteString(`">`)
 			}
-			b.WriteString("<li>" + name + ": <span>" + escape(p.Says) + "</span></li>")
+			b.WriteString(escape(a.label(p.Field)))
+			if id != "" {
+				b.WriteString("</a>")
+			}
+			b.WriteString(": <span>" + escape(p.Says) + "</span></li>")
 		}
 		b.WriteString("</ul>")
 	}
