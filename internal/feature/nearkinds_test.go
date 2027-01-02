@@ -242,7 +242,7 @@ func TestOneWordOfItDoesNotDecide(t *testing.T) {
 		"vegetables from our farm, pickup or delivery": "shop",
 	} {
 		if near, _ := NearKinds(said); len(near) == 0 || near[0].Name != want {
-			t.Errorf("%q is for %s, and %v is the first that is offered", said, want, near)
+			t.Errorf("%q is for %s, and %s is offered", said, want, offeredAs(near))
 		}
 	}
 	// A thing nobody knows here is asked about, whatever else is said of it.
@@ -251,6 +251,13 @@ func TestOneWordOfItDoesNotDecide(t *testing.T) {
 			t.Errorf("%q is taken for %s without asking", said, near[0].Name)
 		}
 	}
+}
+
+func offeredAs(kinds []SiteKind) (names []string) {
+	for _, k := range kinds {
+		names = append(names, k.Name)
+	}
+	return names
 }
 
 // Each beginning is found by every name it is offered under, as the person

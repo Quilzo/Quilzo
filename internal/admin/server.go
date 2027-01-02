@@ -1472,9 +1472,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 			data["Crumb"] = nil
 		}
 		if name == "history.html" {
-			if data["Online"] = s.sentByItself(); data["Online"] != NotOnline {
-				data["Title"] = "What people saw before"
-			}
+			data["Online"] = s.sentByItself()
 		}
 		name = own
 	}

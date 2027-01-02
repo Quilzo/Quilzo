@@ -223,14 +223,14 @@ var siteKinds = []SiteKind{
 			"domestic nights checkin deck decks porch porches shed sheds patio patios roof roofs gutter gutters kitchens tiles wiring lawnmower mower " +
 			"mowers chainsaw engine boiler pipe pipes drill drilling borewell tank tanks tutor exam exams visa paperwork batch " +
 			"admission admissions training certificate hour bride brides bridal threading henna brow lash pressons therapy treatment treatments scooter scooters " +
-			"motorbike motorbikes tourists travelers travellers trip tandem scenic pickup delivery electric",
+			"motorbike motorbikes tourists travelers travellers trip tandem scenic pickup delivery deliver delivers delivering electric",
 		hints: "kiosk fence fences riding van trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
 			"cheese clothes shoe phone computer tv help paint book appointment visit area local town band dj play wedding party " +
 			"office market stall sewing sharpen knife knives key tool solar watch wool horse boat bus truck airport window door " +
 			"wood goat sheep cattle fruit apple potato plant used phones care marriage toy skating surf ski karate judo drive " +
-			"drives table electric poodle gift housekeeping lessons money dance swim dress agent interior delivering fitting",
+			"drives table electric poodle gift housekeeping lessons money dance swim dress agent interior fitting",
 		pages: func(name string, named []string) []sitePage {
 			services := serviceCards(named)
 			return []sitePage{
@@ -274,7 +274,7 @@ var siteKinds = []SiteKind{
 			"plantnursery honey pashmina sari ironmonger dealer merchant wholesaler importer exporter vegbox " +
 			"dollsclothes firewood furniture carpet vegetable vegetables milk cheese " +
 			"shop store shops kiosk webshop onlineshop onlinestore eshop ecommerce goods products merchandise resale thrift",
-		signs: "sell selling sells sold seller buy buys buyer order orders ordered ordering preorder ship ships shipping shipped postage pickup delivery wholesale retail " +
+		signs: "sell selling sells sold seller buy buys buyer order orders ordered ordering preorder ship ships shipping shipped postage pickup delivery homedelivery deliver delivers wholesale retail " +
 			"resell reseller flavor flavors flavour flavours dozen pieces piece stock instock sizes size pricelist madetoorder forsale " +
 			"shirt shirts tshirt tee tees hoodie hoodies sweater jumper jacket coat kurta kurtas saree dhaka topi waistcoat waistcoats shawl " +
 			"scarf scarves hat cap sock gloves shoe shoes sneaker sneakers boot boots slipper slippers sandal sandals uniform fabric cloth cloths clothing " +
@@ -363,7 +363,7 @@ var siteKinds = []SiteKind{
 			"cakeshop cakemaker chipshop friedchicken grilled marmalade chutney thukpa breakfastplace " +
 			"tiffin lunchbox mealprep mealbox khaja bhojanalaya bhoj cocktails tamale tamales empanada pierogi dosa idli thali paratha pakora " +
 			"namkeen mithai laddu jalebi dahi curd yogurt lassi chowmein brisket barbecued hotsauce saladbar homecooked homecooking",
-		signs: "achar pickle ketchup sauce craft takeout dinein reserve pickup delivery",
+		signs: "achar pickle ketchup sauce craft takeout dinein reserve pickup delivery homedelivery",
 		hints: "kiosk chicken rice lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
@@ -424,7 +424,7 @@ var siteKinds = []SiteKind{
 			"freelance freelancer filmmaker film video animator animation sculptor sculpture jeweller jewellery jewelry weaver " +
 			"knitting knitwear crochet quilt embroidery handmade handicraft carving woodcarving woodwork woodturning writer writing " +
 			"author poem poet poetry novel novelist shortstory musician song songwriter album singer composer blog blogger diary " +
-			"journal cv curriculum resume résumé gallery tattooist stylist actor actress model models lego collection calligraphy " +
+			"journal cv curriculum resume résumé gallery tattooist tattooartist stylist actor actress model models lego collection calligraphy " +
 			"sketchbook watercolour watercolor tapestry band dancer magician clown juggler comedian podcast vlog youtube essay " +
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
 			"interiordesigner fashiondesigner webdesigner portrait graffiti " +

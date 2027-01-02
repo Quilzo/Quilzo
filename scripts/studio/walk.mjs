@@ -210,7 +210,7 @@ try {
   // Everyday words, in the box that opens with Ctrl+K.
   where = "the search"; await go(ready.studio + "/build"); await key("k", "KeyK", 75, undefined, 2); await sleep(150); await type("opening hours"); await sleep(900);
   await shot("06-search"); before = loads; await enter(); await settled(before);
-  if (!(await js("location.pathname")).startsWith("/change")) note(where, "the opening hours are looked for on " + await js("location.pathname"));
+  if (await js("location.pathname") !== "/found") note(where, "the opening hours are looked for on " + await js("location.pathname"));
   for (const word of ["help", "colour", "delete a page", "nothing-of-the-kind"]) { where = `the search for ${word}`; await go(ready.studio + "/find?q=" + encodeURIComponent(word)); await check(where); }
 
   // Every screen of the menu, and every tab of each.
@@ -302,22 +302,24 @@ try {
   must(await inPage("w.innerWidth") >= 1000, "a computer is shown narrower than one");
   must(!(await inPage("d.body.innerText")).includes("[["), "a place to fill in is in brackets");
 
-  where = "filling in on the page"; await touch("Your address"); await type("4 Market Square"); await shot("14-filling-in");
-  must(await js("document.querySelector('#b-ask').value") === "4 Market Square", "what is typed on the page is not in the box");
-  await enter(); await changed("pages now"); must(/open/.test(await now()), "the next thing is not asked for: " + await now());
-  await type("7 to 2"); await enter(); await type("8 to 1"); await enter(); await type("closed"); await enter(); await changed("Filled in.");
-  must((await inPage("d.body.innerText")).includes("Saturday 8 to 1. Closed on Sunday."), "the hours are not a sentence");
-  await open("visit"); must((await inPage("d.body.innerText")).includes("4 Market Square"), "the address is asked for again on another page");
+  const lead = "Bread from six in the morning.";
+  where = "filling in on the page"; await touch("A sentence on the food and the place"); await type(lead); await shot("14-filling-in");
+  must(await js("document.querySelector('#b-ask').value") === lead, "what is typed on the page is not in the box");
+  await enter(); await changed("Filled in."); must((await inPage("d.body.innerText")).includes(lead), "what was written is not on the page");
+  await go(ready.studio + "/change?fill=1&page=about"); await until("!!document.querySelector('#b-ask')");
+  must(!(await js("location.search")).includes("fill") && /who you are/i.test(await now()), "going on with the next page asks " + await now());
 
-  await go(ready.studio + "/change?fill=1&page=contact"); await until("!!document.querySelector('#b-ask')");
-  must(!(await js("location.search")).includes("fill") && !/address/.test(await now()), "going on with the next page asks " + await now());
+  // What is sold is written once, on the card, and a press on its price on any
+  // page leads there.
+  where = "what is sold"; await go(ready.studio + "/found");
+  await js("(()=>{const s=document.querySelector('[name=shop-country]');s.value='GB';s.dispatchEvent(new Event('change',{bubbles:true}))})()"); await sleep(1200);
+  await js("document.querySelector('[data-goods] [data-name]').focus()"); await type("Country loaf"); await enter(); await type("4.20"); await enter();
+  await until("document.querySelector('[data-said]').textContent.includes('Saved')"); await shot("14-sold"); await check(where);
 
   where = "going along a link"; await open("index"); await touch("See the menu"); await shot("15-link"); await check(where); await press("Go to this page");
   must((await js("location.search")).includes("page=menu"), "the link led to " + await js("location.search"));
-  await touch("Your best-known dish"); await type("Country loaf"); await enter(); await changed("Filled in."); await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(200);
-  await touch("The price of your best-known dish"); await type("£4.20"); await enter(); await changed("Filled in.");
-  await touch("£4.20"); must(await now() === "The price of Country loaf", "a box of a table is called " + await now());
-  await press("Add one more"); await changed("two of that row"); await shot("16-one-more"); await check(where);
+  await touch("£4.20"); await shot("16-price"); await check(where); await press("Change it under “What you sell”");
+  must((await js("location.pathname")) === "/found", "the price leads to " + await js("location.pathname"));
 
   where = "dragging a part"; await open("index"); const order = await parts();
   await mouse("mouseMoved", await spot("Hungry?")); await sleep(300);

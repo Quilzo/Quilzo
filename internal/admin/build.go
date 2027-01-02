@@ -824,7 +824,7 @@ const unreadList = "The list of what you put online could not be read. Close Qui
 // was public before that afternoon was not in it to go back to.
 func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
 	pubs, err := site.Publications(s.Store)
-	data := map[string]any{"Nav": "history", "Title": "How it was before", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
+	data := map[string]any{"Nav": "history", "Title": "What people saw before", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
 		"Message": r.URL.Query().Get("m")}
 	if e := r.URL.Query().Get("e"); e != "" {
 		data["Error"] = e

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -190,6 +191,31 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 	now.Site = ""
 	if got := page(); strings.Contains(got, "until you press Put the change online") {
 		t.Errorf("with nothing online, it says: %s", got)
+	}
+}
+
+// The way back has one name, in the menu, on its screen and where a link leads
+// to it, whether or not anything is online.
+func TestTheWayBackHasOneName(t *testing.T) {
+	srv, b := atTheDesk(t)
+	now := PagesNow{Connected: true}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
+	leads := regexp.MustCompile(`(?s)<a[^>]* href="/history"[^>]*>(.*?)</a>`)
+	tags := regexp.MustCompile(`<[^>]*>`)
+	for _, at := range []string{"", "https://a.b.workers.dev"} {
+		now.Site = at
+		if got := b.do("GET", "/history", nil).Body.String(); !strings.Contains(got, "<h1>What people saw before</h1>") {
+			t.Errorf("online at %q, the screen is called %s", at, regexp.MustCompile(`<h1>.*?</h1>`).FindString(got))
+		}
+		found := leads.FindAllStringSubmatch(b.do("GET", "/history", nil).Body.String()+b.do("GET", "/review?e=x", nil).Body.String(), -1)
+		if len(found) < 2 {
+			t.Fatalf("online at %q, only %d links lead there", at, len(found))
+		}
+		for _, m := range found {
+			if said := strings.TrimSpace(tags.ReplaceAllString(m[1], "")); said != "What people saw before" {
+				t.Errorf("online at %q, a link there says %q", at, said)
+			}
+		}
 	}
 }
 
