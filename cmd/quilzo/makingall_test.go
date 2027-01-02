@@ -61,19 +61,27 @@ func TestEveryBeginningForEverybodyWhoWrites(t *testing.T) {
 					t.Errorf("%s: it is not made: %d %s %.400s", who.name, code, at, wordsIn(page))
 					continue
 				}
-				given, wrote := url.Values{}, 0
-				for i, q := range r.questions() {
-					if who.writes == "" || i%2 == 1 && who.name == halfOfIt {
-						continue
-					}
-					if r.answers(q, who.writes) {
-						wrote++
-					}
-				}
-				if who.writes != "" && wrote < 2 {
-					t.Errorf("%s: only %d of %v were answered", who.name, wrote, r.questions())
-				}
+				given := url.Values{}
 				if who.writes != "" {
+					on := map[string]url.Values{}
+					for i, q := range r.questions() {
+						if i%2 == 1 && who.name == halfOfIt {
+							continue
+						}
+						if on[q[0]] == nil {
+							on[q[0]] = url.Values{"page": {q[0]}, "do": {"fill"}}
+						}
+						on[q[0]].Add("asks", q[1])
+						on[q[0]].Add("value", who.writes)
+					}
+					if len(on) < 2 {
+						t.Errorf("%s: only %d pages ask for anything", who.name, len(on))
+					}
+					for page, form := range on {
+						if !r.sends("/change", form) {
+							t.Errorf("%s: %q is not taken on %s", who.name, form["asks"], page)
+						}
+					}
 					given = url.Values{"value0": {who.called}, "value1": {"hello@example.org"}}
 				}
 				if code, said := r.publish(given); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {

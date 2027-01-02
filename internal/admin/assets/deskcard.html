@@ -132,7 +132,7 @@
     <p class="shopcard-said{{if .Error}} bad{{end}}" role="status" data-said>{{or .Error .Message}}</p>
   </div>
   <iframe data-page name="page-beside" src="/preview/{{or (index $has.On "sells") (index $has.On "does") "index"}}?plain=1&amp;waits=1" title="Your page as it is now, to look at" tabindex="-1"></iframe>
-  <p class="actions"><a class="btn" href="/review">{{if .Online}}Put the change online{{else}}Put it online{{end}}</a>
+  <p class="actions"><a class="btn" href="/review">{{putword}}</a>
     <a class="btn tonal" href="/change?page=index">Change the pages</a></p>
 </aside>
 </div>
@@ -169,7 +169,7 @@
   <label>Who makes it, if not you<input name="g-{{$k}}-brand" type="text" maxlength="70" autocomplete="off" value="{{$g.Brand}}" data-part></label>
   {{if ne $g.State "refurbished"}}<label class="shopcard-tick"><input type="hidden" name="g-{{$k}}-ticks" value="1"><input type="checkbox" name="g-{{$k}}-differs" value="{{if eq .All "used"}}new{{else}}used{{end}}"{{if $g.Differs}} checked{{end}} data-part> This one is {{if eq .All "used"}}new{{else}}used{{end}}</label>{{end}}
   <p class="wide actions"><button type="button" class="btn-text" data-up hidden>{{icon "arrow_upward"}}Move it up</button><button type="button" class="btn-text" data-down hidden>{{icon "arrow_downward"}}Move it down</button></p>
-  {{if .Each}}<p class="wide" data-its-page{{if not $g.Slug}} hidden{{end}}><a href="/preview/{{.Each}}/{{$g.Slug}}?plain=1&amp;waits=1" target="page-beside" data-its-link="/preview/{{.Each}}/">See its page</a></p>{{end}}
+  {{if .Each}}<p class="wide" data-its-page{{if not $g.Slug}} hidden{{end}}><a{{if $g.Slug}} href="/preview/{{.Each}}/{{$g.Slug}}?plain=1&amp;waits=1"{{end}} target="page-beside" data-its-link="/preview/{{.Each}}/">See its page</a></p>{{end}}
 </div></details>{{end}}
 
 {{define "cardday"}}<label>From <input type="date" name="from" value="{{.Day.From}}" data-part data-whole></label>

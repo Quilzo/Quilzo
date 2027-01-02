@@ -241,8 +241,10 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 				}
 			}
 			switch {
-			case name != "publish" && (out != live || visitors() != read):
-				t.Errorf("%s with %d bytes: visitors read something else", name, left)
+			case name != "publish" && out != live:
+				t.Errorf("%s with %d bytes: what goes online is something else", name, left)
+			case told && name != "publish" && visitors() != read:
+				t.Errorf("%s with %d bytes: it says that it was not saved, and it is seen", name, left)
 			case told && name != "publish" && (now != draft || beside() != had):
 				t.Errorf("%s with %d bytes: it says that it was not saved, and it was", name, left)
 			case told && out != live:
@@ -262,8 +264,12 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 					t.Errorf("%s with %d bytes: it does not say that it was not saved, and it was not: %d %.400s", name, left, code, words)
 				}
 			}
-			if name == "publish" && !told && (code >= 400 || out != now) {
-				t.Errorf("publish with %d bytes: it is not public: %d %.400s", left, code, words)
+			// What is still asked for is not in what goes online, so the two
+			// are not the same; but there is nothing new to put online.
+			if name == "publish" && !told {
+				if _, at, _ := r.get("/review"); code >= 400 || !strings.HasPrefix(at, "/online") {
+					t.Errorf("publish with %d bytes: it does not go online: %d %.400s", left, code, words)
+				}
 			}
 		}
 	}

@@ -45,7 +45,7 @@
   {{if $.CanKey}}{{template "paykey" $}}{{end}}{{end}}
 {{else if $n}}<h2 id="pay-off">Put your web app online first</h2>
   <p>{{$n}} {{if eq $n 1}}thing has a price, and is{{else}}things have a price, and none of them is{{end}} online yet. Once {{if eq $n 1}}it is{{else}}they are{{end}}, come back here, and people can pay with a card.</p>
-  <p class="actions"><a class="btn" href="/review">Put it online</a></p>{{if .Key}}{{template "paykeychange" $}}{{end}}
+  <p class="actions"><a class="btn" href="/review">{{putword}}</a></p>{{if .Key}}{{template "paykeychange" $}}{{end}}
 {{else}}<h2 id="pay-off">First, what you sell</h2>
   <p>Nothing you sell has a price yet. Write it on your card, with its price. Then come back here, and people can pay with a card.</p>
   <p class="actions"><a class="btn" href="/found#h-goods">Write what you sell</a></p>{{if .Key}}{{template "paykeychange" $}}{{end}}

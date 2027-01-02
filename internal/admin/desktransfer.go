@@ -26,8 +26,10 @@ import (
 	"github.com/quilzo/quilzo/internal/export"
 	"github.com/quilzo/quilzo/internal/importer"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/tmpl"
@@ -54,6 +56,13 @@ func (s *Server) deskExport(w http.ResponseWriter, r *http.Request, p principal,
 		return
 	}
 	format := export.Format(r.FormValue("format"))
+	if format != export.JSON {
+		// One that stands for each thing they sell has no words of its own,
+		// and another program would show it as an empty page.
+		each := standForEach(pages)
+		pages = maps.Clone(pages)
+		maps.DeleteFunc(pages, func(name string, _ any) bool { return each[name] })
+	}
 	name, kind := "", ""
 	var body []byte
 	var err error
@@ -165,7 +174,7 @@ func (e notPages) Error() string { return string(e) }
 const (
 	whatComesIn = "What can be brought in is a file from WordPress, text files, and a file from another Quilzo."
 	brokenFile  = notPages("That file could not be read: a part of it is missing, or it is not what its name says. Get it again from where it came, and bring that in.")
-	notForAll   = notPages("Nothing in that file is public where it comes from, and what you bring in is published with the rest. Make it public there first, get a new file, and bring that in.")
+	notForAll   = notPages("Nothing in that file is public where it comes from, and what you bring in goes online with the rest. Make it public there first, get a new file, and bring that in.")
 )
 
 // cameIn is what was brought in, for the screen that says so.
@@ -173,9 +182,10 @@ type cameIn struct {
 	File  string
 	Pages []camePage
 	// Kept are the pages that are not public where they come from, Left how
-	// many other things stayed there, and Pictures how many pictures.
-	Kept           []string
-	Left, Pictures int
+	// many other things stayed there, Pictures how many pictures, and Lists how
+	// many parts and pages that show a list which is not here.
+	Kept                  []string
+	Left, Pictures, Lists int
 }
 
 // camePage is one page: what it is called now, and Was what it was called, when
@@ -259,8 +269,19 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 	}
 	moved := map[string]string{}
 	fresh := map[string]map[string]any{}
+	lists := s.listsHere()
 	for _, one := range in {
+		if d, each := render.DetailOf(one.Fields); each {
+			if !lists[d.Listing] {
+				came.Lists++
+				continue
+			}
+			if _, has := goodsShow(pages, d.Listing); has != "" {
+				continue // each thing has its page here already
+			}
+		}
 		fields, title := asDeskPage(one)
+		came.Lists += withoutLists(fields, lists)
 		name := comesAs(pages, fresh, one.Name, title)
 		if name != one.Name {
 			moved[one.Name] = name
@@ -276,6 +297,9 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 		}
 		fresh[name] = fields
 		came.Pages = append(came.Pages, c)
+	}
+	if len(fresh) == 0 {
+		return nil, notPages("There is no page in that file. " + whatComesIn)
 	}
 	lost := map[string]bool{}
 	for name, fields := range fresh {
@@ -295,6 +319,35 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 	}
 	s.byHand(p, read, now)
 	return came, nil
+}
+
+// listsHere are the lists there are here, by name.
+func (s *Server) listsHere() map[string]bool {
+	out := map[string]bool{}
+	if s.Listings != nil && s.Listings.Load != nil {
+		if set, err := s.Listings.Load(); err == nil {
+			for _, l := range set.Listings {
+				out[l.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// withoutLists takes the parts off a page that show a list which is not here,
+// and says how many. With one of them on it no page could go online.
+func withoutLists(fields map[string]any, here map[string]bool) int {
+	parts, _ := fields[section.Field].([]any)
+	left := slices.DeleteFunc(slices.Clone(parts), func(p any) bool {
+		part, _ := p.(map[string]any)
+		shows, is := part[listing.SectionKind].(map[string]any)
+		name, _ := shows["name"].(string)
+		return is && !here[name]
+	})
+	if len(left) < len(parts) {
+		fields[section.Field] = left
+	}
+	return len(parts) - len(left)
 }
 
 // pagesIn are the pages of a file, by what is in it. packed is whether it may

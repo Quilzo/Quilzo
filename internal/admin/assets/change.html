@@ -18,7 +18,7 @@
   <form method="get" action="/change" class="change-pick">
     <label for="c-page"{{if $only}} class="visually-hidden"{{end}}>Page</label>
     <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
-      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
+      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}{{if and alone (index $.Stands .)}} data-each{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
     </select>
     <button type="submit" class="btn-tonal"{{if .List}} form="c-list" name="do" value="go"{{end}} data-go>Show</button>
   </form>
@@ -28,13 +28,13 @@
     <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} disabled{{end}}>{{icon "redo"}}<span class="change-does">{{if alone}}Do it again{{else}}Put back{{end}}</span><span class="{{if $only}}change-what{{else}}visually-hidden{{end}}" data-redo-what>{{with $st.Redo}} {{.}}{{end}}</span></button>
   </form>
   {{if $only}}{{template "changewidths"}}{{end}}
-  {{if and .PublishNow alone}}<a class="btn" href="/review">Publish</a>{{else if .PublishNow}}<form method="post" action="/publish">
+  {{if alone}}{{if .PublishNow}}<a class="btn" href="/review">{{putword}}</a>{{end}}{{else if .PublishNow}}<form method="post" action="/publish">
     <input type="hidden" name="back" value="/change?page={{.Page}}">
     <button type="submit">Publish</button>
   </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}
 </header>
 {{if not $only}}<div class="change-second">
-<p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{if .Error}}{{.Error}}{{with .WrongID}} <a href="#{{.}}">Go to that box</a>{{end}}{{else if .Message}}{{.Message}}{{else}}Visitors see none of this until you press {{if .PublishNow}}Publish{{else}}publish it{{end}}.{{end}}</p>
+<p class="change-said{{if .Error}} bad{{end}}" role="status" data-said>{{if .Error}}{{.Error}}{{with .WrongID}} <a href="#{{.}}">Go to that box</a>{{end}}{{else if .Message}}{{.Message}}{{else if alone}}What you change is kept at once. Other people see it after you press {{putword}}.{{else}}Visitors see none of this until you press {{if .PublishNow}}Publish{{else}}publish it{{end}}.{{end}}</p>
   {{template "changewidths"}}
   <p class="change-ways">
     {{if .List}}<a class="btn btn-text" href="/change?page={{.Page}}&amp;view=page">{{icon "description"}}Show the page</a>

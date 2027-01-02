@@ -1639,11 +1639,11 @@ What it keeps of an app is one version, never half of one and half of another.
 Each answer names its version (`X-Build`), and when another one answers, all
 that is kept is asked for once more, as nobody and with no visit counted, and
 takes the place of the old. A page's stylesheets and fonts come from the set of
-its own version at once, without being asked for. Where the site was taken down, its address answers
-404 without a version, and then the device keeps nothing of it.
+its own version at once, without being asked for. Where the site was taken
+down, its address answers 404 without a version, and then the device keeps
+nothing of it.
 
-Off, `/sw.js` is a
-worker that deletes what an earlier one kept and unregisters itself, so turning
+Off, `/sw.js` is a worker that deletes what an earlier one kept and unregisters itself, so turning
 it off clears the devices that visit.
 
 Point `share.form` at one of your forms and it registers as a share target, so
@@ -4081,6 +4081,14 @@ reads it once more.
 - **It leaves out** what does not work there yet: comments, the newsletter's sign-up, files
   sent with a form, deposits, accounts, pages for members and a chatbot that asks a model. A
   page gets a way to be in touch instead, when the store holds one.
+
+**What visitors do not get.** One person's pages may still ask things: what the food is, when
+it opens. The press that puts them online leaves the pages as they are and makes a second
+version for visitors (`cmd/quilzo/forvisitors.go`), without the questions, the empty rows and
+the parts that say nothing without an answer. The two are tied by a note in the second, so
+"nothing is new" and "what people saw before" are about the pages somebody works on. Every way
+there makes it: the button, `quilzo publish`, the tool `publish`, a job, and what is sent by
+itself.
 
 **What answers there.** The letterbox takes the forms, decides who gets a time, keeps the
 calendar that a phone follows, and counts visits. What somebody writes is locked in their

@@ -188,7 +188,7 @@ func reviewWaiting(root string, s *store.Store) (*waitlist.Review, error) {
 		}
 	}
 	draft := s.GetRef(site.RefDraft)
-	if draft == "" || draft == s.GetRef(site.RefLive) {
+	if draft == "" || draft == keptThere(s) {
 		return nil, nil
 	}
 	pol, err := loadApprovalPolicy(root)

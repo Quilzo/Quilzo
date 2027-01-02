@@ -8,7 +8,7 @@
 
 {{if .Unpublished}}
 <p class="notice" role="status">
-  {{if alone}}<strong>You changed something that other people do not see yet.</strong> <a href="/review">Put it online</a>.{{else}}<strong>Unpublished changes.</strong> The draft differs from what is live.
+  {{if alone}}<strong>You changed something that other people do not see yet.</strong> <a href="/review">{{putword}}</a>.{{else}}<strong>Unpublished changes.</strong> The draft differs from what is live.
   <a href="/review">Review them</a>.{{end}}
 </p>
 {{end}}

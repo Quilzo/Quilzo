@@ -42,11 +42,22 @@ func (s *Server) goesOn(w http.ResponseWriter, r *http.Request, p principal) boo
 	return true
 }
 
+// asksCloudflare is whether the press opens Cloudflare in the browser: it is
+// the first one, and no account is connected yet. The screen says so beside
+// the button, and a page that said it once more and had a second button was one
+// to press away.
+func (s *Server) asksCloudflare() bool {
+	now := s.pagesNow()
+	return s.Desk != nil && s.PagesOnline != nil && s.PagesOnline.Connect != nil && s.PagesOnline.Browse != nil &&
+		now.CanSignIn && !now.Connected && now.Site == "" && now.Again == "" && now.Waiting == "" && len(now.Several) == 0 &&
+		(now.Run == nil || now.Run.Over)
+}
+
 // deskReview adds what one person's screen says: what people will see
 // differently, the few boxes that somebody other than them needs, and how many
 // questions are still open that nobody does.
 func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fillBlank, data map[string]any) {
-	data["Nav"], data["Title"] = "online", "Put it online"
+	data["Nav"], data["Title"], data["Asks"] = "online", s.putWord(), s.asksCloudflare()
 	data["Differs"], data["DiffersMore"] = s.differs(theirs)
 	pages := site.PagesOf(s.Store, shown)
 	is := map[string]string{}
@@ -68,7 +79,7 @@ func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fill
 	if has.Owner && is["owner"] == "" {
 		need("owner", "Who runs it: your name, or the name of your company")
 	}
-	if (has.Owner || has.Reach) && is["email"] == "" && is["phone"] == "" {
+	if (has.Owner || has.Reach || s.takesAnswers()) && is["email"] == "" && is["phone"] == "" {
 		need("email", "An email address people can write to")
 	}
 	data["Needed"] = needed

@@ -1,5 +1,5 @@
 {{template "head" .}}
-<h1>{{if .Online}}What people saw before{{else}}How it was before{{end}}</h1>
+<h1>{{.Title}}</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Whole}}<p>{{if .Online}}Everything you put online is kept{{else}}Your web app is kept each time you press Put it online{{end}}, and when a new one takes its place. Choose one, and your web app is that one again: its pages, its name, its links and how it looks. Nothing is lost: what you leave stays in this list.</p>

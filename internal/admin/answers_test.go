@@ -584,7 +584,7 @@ func TestAWishWaitsForAPress(t *testing.T) {
 		return PagesNow{Connected: true, Site: "https://bakery.example.workers.dev", Earlier: []PagesSet{{Build: "b2", Live: true},
 			{Build: "b1", When: time.Date(2026, 12, 29, 18, 18, 0, 0, time.Local), NoBooking: true}}}, nil
 	}
-	if body := b.page(t, "/forms", "Claude asks to go back to the one from 29 December, 18:18.", "A command asks to go back to an earlier one online."); strings.Count(body, noBookingThere) != 1 {
+	if body := b.page(t, "/forms", "Claude asks to show people the one from 29 December, 18:18.", "A command asks to show people an earlier one."); strings.Count(body, noBookingThere) != 1 {
 		t.Error("what going back does to the links for bookings is not said once")
 	}
 	box.wishes = []Wish{{ID: "w1", Do: "put", By: "Claude", Why: "The prices are new."}}

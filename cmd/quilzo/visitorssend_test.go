@@ -148,12 +148,6 @@ func TestAFormIsMadeByHandInEveryWay(t *testing.T) {
 		t.Errorf("a form that a page has: %q", said)
 	}
 	r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {""}})
-	if said := takes(url.Values{"do": {"gone"}, "form": {order}}); !strings.Contains(said, "People still see it on the page “Contact”. Publish first") {
-		t.Errorf("a form that the published page has: %q", said)
-	}
-	if code, said := r.publish(nil); code != http.StatusOK {
-		t.Fatalf("%d %.300s", code, said)
-	}
 	if said := takes(url.Values{"do": {"gone"}, "form": {order}}); !strings.Contains(said, "“Order a cake” is taken away.") {
 		t.Errorf("a form on no page: %q", said)
 	}

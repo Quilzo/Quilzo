@@ -374,5 +374,5 @@ func (r *turnRun) readFirst() (buildchat.Finding, bool) {
 	}
 	what := slices.Compact(slices.Sorted(slices.Values(r.private)))
 	return buildchat.Finding{Detail: fmt.Sprintf("It was written after reading %s. Check that nothing private is in it "+
-		"before you publish.", strings.Join(what, " and "))}, true
+		"before other people see it.", strings.Join(what, " and "))}, true
 }

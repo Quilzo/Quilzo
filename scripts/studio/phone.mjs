@@ -96,7 +96,7 @@ for (const kind of kinds.length ? kinds : all) for (const [who, [name, words]] o
     [...page.matchAll(/name="what" value="([^"]*)"/g)].forEach((m, i) => form.push(["what", plain(m[1])], ["value" + i, words]));
     if (round || page.includes('name="reason"')) form.push(["reason", "The owner read what was found and chose to publish"]);
     const done = await ask("/publish", form);
-    if (done.text.includes("It is published")) break;
+    if (done.text.includes("Your web app is ready")) break;
     const why = [...done.text.matchAll(/<div class="card warn">([\s\S]*?)<\/div>/g)].map((m) => plain(m[1].replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim());
     note(where, (round ? "it is not published: " : "it was asked about first: ") + why.join(" | "));
   }

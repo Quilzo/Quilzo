@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"image/color"
@@ -21,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/goods"
 	"github.com/quilzo/quilzo/internal/mcp"
+	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -509,6 +511,71 @@ func TestANewShopBeginsWithNothingOfTheLast(t *testing.T) {
 			}
 			if l := r.lines()["Plum cake"]; l["price"] != "4.50" {
 				t.Errorf("after going back the card has %v", r.lines())
+			}
+		})
+	}
+}
+
+// A computer that stopped while a web app was made leaves what was written by
+// then: a type, a place for the things and a list, and no web app they belong
+// to. One that sells is made all the same, also as the first one there is.
+// What somebody keeps in a list of that name is not let go of for it.
+func TestWhatAStoppedMakingLeftIsInNobodysWay(t *testing.T) {
+	for _, c := range []struct {
+		name, first  string
+		lists, holds bool
+	}{{"the first one", "", false, false}, {"the first one, with its list", "", true, false},
+		{"another one", "portfolio", false, false}, {"another one, with its list", "portfolio", true, false},
+		{"somebody keeps things there", "portfolio", true, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			root := filepath.Join(dir, ".quilzo")
+			r := insideStudio(t, dir)
+			if c.first != "" {
+				r.press("/build", url.Values{"kind": {c.first}, "name": {"Ana Draws"}})
+			}
+			r.end(t)
+			types, err := schema.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(types.Registry.Add(goods.Kind()), types.BindCollection(goods.Collection, goods.Type), types.Save()); err != nil {
+				t.Fatal(err)
+			}
+			if c.lists {
+				set, err := loadListings(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(set.Add(goods.List()), saveListings(root, set)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.holds {
+				cake := goods.Product{Name: "Plum cake", Slug: "plum-cake", Place: 1}
+				if _, err := putCheckedRecords(root, goods.Collection, []map[string]any{cake.Record().Fields}, theOwner(t, root)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r = insideStudio(t, dir)
+			code, at, page := r.press("/build", url.Values{"kind": {"shop"}, "name": {"Hill Shop"}, "replace": {"1"}})
+			if c.holds {
+				if code == http.StatusOK && isMade(at) {
+					t.Errorf("it took the place of what somebody keeps: %s", at)
+				}
+				if set, err := loadListings(root); err != nil || !slices.Contains(set.Names(), goods.Listing) {
+					t.Errorf("their list is gone: %v", err)
+				}
+				return
+			}
+			if code != http.StatusOK || !isMade(at) {
+				t.Fatalf("it cannot be made: %d %s %.400s", code, at, wordsIn(page))
+			}
+			shop := &sellingDesk{r, root, filepath.Join(dir, "templates")}
+			shop.writes(url.Values{"shop-country": {"GB"}})
+			shop.puts("name", "Plum cake", "price", "4.50")
+			if l := shop.lines()["Plum cake"]; l["price"] != "4.50" {
+				t.Errorf("on the card: %v", shop.lines())
 			}
 		})
 	}

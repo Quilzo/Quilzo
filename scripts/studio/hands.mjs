@@ -171,6 +171,10 @@ const walk = async (name, does) => {
   me.asks = "beforeunload"; await me.go("about:blank"); me.asks = ""; await ready.end();
   console.log(`${found.length === before ? "good" : "BAD "} ${name}, ${Date.now() - began} ms`);
 };
+// The questions of a page begin with one button, which says whether it is one.
+const fillIn = async (p) => p.press(await p.at("Fill them in") ? "Fill them in" : "Fill it in");
+// A part of a kind, at the end of the page that is open.
+const addPart = async (kind) => { await me.press("Add a part"); await sleep(500); await me.js(`document.querySelector('dialog[open] [data-kind=${kind}]').click()`); await me.calm(); };
 const LONG = "Supercalifragilisticexpialidocious".repeat(6);
 
 await me.size(1280, 860); await me.look(); await me.go(ready.open);
@@ -182,14 +186,15 @@ await me.open("index"); await me.go("about:blank"); await ready.end();
 
 // What a beginner was counted to need before the page itself was the screen, and
 // must not need again: 32 answers and 5 presses to fill everything in, 3 for a
-// price on another page, 6 for the opening hours, 2 to move a part.
+// price on another page, 6 for the opening hours, 2 to move a part. What is sold
+// and when it is open stand on the card, and are written there once.
 await walk("how many presses", async () => {
   const jobs = {}, counted = async (name, most, does) => { const before = me.presses; await does(); jobs[name] = me.presses - before; must(jobs[name] <= most, `${name} takes ${jobs[name]} presses, and ${most} are enough`); };
-  const write = { "a sentence on the food": "Bread and cakes, baked here every morning.", mail: "hello@hillbakery.example", address: "4 Market Square, Harwick", phone: "01555 010 020", weekday: "7 to 2", "best-known": "Country loaf", price: "£4.20", saturday: "8 to 1", sunday: "closed", monday: "7 to 2", open: "7 to 2" };
+  const write = { "a sentence on the food": "Bread and cakes, baked here every morning.", "who you are": "Two sisters and an oven." };
   let answers = 0;
   await me.open("index");
   await counted("filling everything in", 7, async () => {
-    await me.press("Fill them in");
+    await fillIn(me);
     for (let i = 0; i < 60; i++) {
       await me.calm();
       if (await me.js("!!document.querySelector('#b-ask')")) {
@@ -206,32 +211,66 @@ await walk("how many presses", async () => {
     }
   });
   await me.shot("filled-in");
-  must(answers <= 26, `${answers} answers are asked for`);
+  must(answers <= 12, `${answers} answers are asked for`);
   must(!/only you know/i.test(await me.panel()), "something is still asked for: " + await me.panel());
-  await me.open("index");
-  await counted("a price on another page", 3, async () => {
-    await me.touch("Menu"); const n = me.loads(); await me.press("Go to this page"); await me.settled(n); await me.until("!!document.querySelector('[data-in] button')"); await sleep(400);
-    await me.touch("£4.20"); await me.all(); await me.type("£4.50"); await me.key("Enter"); await me.calm();
+  // The card, as it is after the web app is made, with the hands on the keys.
+  const card = async (sel) => { await me.js(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:'center'})`); await me.click(await me.js(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)); };
+  const kept = async () => { await sleep(200); await me.until("/Saved/.test(document.querySelector('[data-said]').textContent)"); };
+  await me.go(ready.studio + "/found"); await me.js("(()=>{const s=document.querySelector('[name=shop-country]');s.value='GB';s.dispatchEvent(new Event('change',{bubbles:true}))})()"); await kept();
+  await counted("what is sold, and when it is open", 2, async () => {
+    await card("[data-goods] [data-name]"); for (const [name, price] of [["Country loaf", "4.20"], ["Rye bread", "3.80"]]) { await me.type(name); await me.key("Enter"); await me.type(price); await me.key("Enter"); await sleep(300); }
+    await card("#card-weekdays"); for (const open of ["7 to 2", "8 to 1", "closed"]) { await me.type(open); await me.key("Tab"); }
+    await kept();
   });
-  must((await me.inPage("d.body.innerText")).includes("£4.50"), "the price is not the new one");
-  await me.open("index");
-  await counted("the opening hours everywhere", 3, async () => {
-    await me.touch("7 to 2"); await me.shot("hours-pressed"); await me.all(); await me.type((await me.js("document.querySelector('.change-fields input,.change-fields textarea').value")).replaceAll("7 to 2", "7 to 3")); await me.key("Enter"); await me.calm(); await me.shot("hours-changed");
-    if (await me.at("Change it there too")) await me.press("Change it there too");
-    await me.calm();
+  await me.shot("card-written"); await me.open("index");
+  await counted("a price on another page", 4, async () => {
+    await me.touch("Menu"); let n = me.loads(); await me.press("Go to this page"); await me.settled(n); await me.until("!!document.querySelector('[data-in] button')"); await sleep(400);
+    await me.touch("£4.20"); n = me.loads(); await me.press("Change it under “What you sell”"); await me.settled(n); await me.shot("price-on-the-card");
+    await me.js("[...document.querySelectorAll('[data-goods] [data-price]')].find((e)=>/4.20/.test(e.value)).focus()"); await me.all(); await me.type("4.50"); await me.key("Enter"); await kept();
   });
-  await me.open("visit"); await me.shot("hours-other-page"); must(!(await me.inPage("d.body.innerText")).includes("7 to 2"), "the old hours still stand on another page"); await me.open("index");
+  await me.open("menu"); must((await me.inPage("d.body.innerText")).includes("£4.50"), "the price is not the new one");
+  await me.go(ready.studio + "/found");
+  await counted("the opening hours everywhere", 1, async () => { await card("#card-weekdays"); await me.all(); await me.type("7 to 3"); await me.key("Enter"); await kept(); });
+  for (const page of ["index", "visit"]) { await me.open(page); const on = await me.inPage("d.body.innerText"); must(on.includes("07:00 to 15:00") && !on.includes("07:00 to 14:00"), "the old hours still stand on " + page); }
+  await me.shot("hours-other-page"); await me.open("index");
   await counted("moving a part without pulling", 2, async () => { const was = await me.parts(); await me.js("document.querySelector('[data-n=\"1\"]').scrollIntoView()"); await me.press(await me.js("document.querySelector('[data-n=\"1\"]').textContent.slice(0,6)")); await me.press("Move down"); await me.says("moved down"); must(await me.parts() !== was, "it did not move"); });
   // A photo from the computer, up to the window in which Windows asks which one.
   const photo = join(home, "counter.png"); writeFileSync(photo, Buffer.from((await me.js("(()=>{const c=document.createElement('canvas');c.width=900;c.height=600;const x=c.getContext('2d');x.fillStyle='#c96';x.fillRect(0,0,900,600);x.fillStyle='#fff';x.fillRect(200,200,300,200);return c.toDataURL('image/png')})()")).split(",")[1], "base64"));
-  await me.open("index"); await me.send("Page.setInterceptFileChooserDialog", { enabled: true }); const before = await me.inPage("d.images.length");
+  await me.open("index"); await me.send("Page.setInterceptFileChooserDialog", { enabled: true }); const before = await me.inPage("d.images.length"); // one takes the place of the one there
   await counted("a photo of one's own", 3, async () => {
-    await me.press("Come and see us"); await me.press("Choose a picture"); const which = me.once("Page.fileChooserOpened"); await me.shot("photo"); await me.press("Choose a photo"); await me.send("DOM.setFileInputFiles", { files: [photo], backendNodeId: (await which).backendNodeId });
+    await me.press("The top of the page"); await me.press("Change the picture"); const which = me.once("Page.fileChooserOpened"); await me.shot("photo"); await me.press("Choose a photo"); await me.send("DOM.setFileInputFiles", { files: [photo], backendNodeId: (await which).backendNodeId });
     await me.until("/What is in the picture/.test(document.querySelector('[data-now]').textContent)"); await me.calm(); await me.shot("photo-asked"); await me.type("Our counter with the bread"); await me.key("Enter"); await me.calm();
   });
-  await me.shot("photo-there"); await me.whole(); must(await me.inPage("[...d.images].some(i=>i.alt==='Our counter with the bread'&&i.naturalWidth>0)") && await me.inPage("d.images.length") > before, "the photo is not on the page with its sentence: " + await me.said());
+  await me.shot("photo-there"); await me.whole(); must(await me.inPage("[...d.images].some(i=>i.alt==='Our counter with the bread'&&i.naturalWidth>0)") && await me.inPage("d.images.length") === before, "the photo is not on the page with its sentence: " + await me.said());
   await me.send("Page.setInterceptFileChooserDialog", { enabled: false });
   console.log(`  ${answers} answers; presses: ` + Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(", "));
+});
+
+// What somebody makes, said in their own words: one that is plain leads to its
+// name, one that is not is asked about once, with pictures. The next day the
+// first screen is their own web app, called by its name.
+await walk("said in a sentence", async () => {
+  for (const [dir, says, picks, most] of [["plain", "a bakery in our village, people order bread for the weekend", 0, 2], ["open", "my grandmother's things, people keep asking for them", 1, 3]]) {
+    where = `said in a sentence, ${dir}`;
+    const at = join(home, "said-" + dir); mkdirSync(at); let studio = await begin(at);
+    try {
+      const they = await person(), began = Date.now(); await they.size(1280, 860); await they.look(); await they.go(studio.open);
+      const screens = new Set(), seen = async () => screens.add(await they.js("document.querySelector('h1').innerText"));
+      await seen(); await they.js("document.querySelector('#b-say').focus()"); await they.type(says);
+      let n = they.loads(); await they.press("Start"); await they.settled(n); await seen(); await they.shot("said-" + dir); await they.whole();
+      must(await they.js("!!document.querySelector('.build-kinds')") === !!picks, `it ${picks ? "does not ask" : "asks"} which is nearest: ` + [...screens].join(" | "));
+      must((await they.js("document.querySelector('main').innerText")).includes(picks ? says : "nearest to what you wrote"), "it does not say what was understood");
+      if (picks) { n = they.loads(); await they.click(await they.js("(()=>{const r=document.querySelector('.build-kinds a strong').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")); await they.settled(n); await seen(); }
+      await they.js("document.querySelector('#b-name').focus()"); await they.type("Hill Bakery"); await they.js("document.querySelector('[name=write][value=yes]')?.click()");
+      n = they.loads(); await they.press("Make it"); await they.settled(n); await seen(); await they.shot("said-made-" + dir); await they.whole();
+      must((await they.js("document.querySelector('main').innerText")).includes("Hill Bakery"), "what was made is not called by its name");
+      must(they.presses <= most, `${they.presses} presses, and ${most} are enough`);
+      console.log(`  ${dir}: ${they.presses} presses, ${screens.size} screens, made after ${Date.now() - began} ms`);
+      await studio.end(); studio = await begin(at); await they.go(studio.open); await they.shot("next-day-" + dir);
+      must((await they.js("document.querySelector('h1').innerText")) === "Hill Bakery", "the next day it opens with " + await they.js("document.querySelector('h1').innerText"));
+      await they.close();
+    } finally { await studio.end(); }
+  }
 });
 
 await walk("two presses", async () => {
@@ -248,10 +287,9 @@ await walk("two presses", async () => {
   await me.click(await me.spot("Come and see us"), 2); await sleep(400);
   await me.type("!"); must(/Come and see us|!/.test(await me.inPage("d.activeElement.textContent")) && (await me.inPage("d.activeElement.textContent")).length > 10, "two presses and a letter lost the words: " + await me.inPage("d.activeElement.textContent"));
   await me.key("Escape"); await sleep(600);
-  await me.open("menu"); const rows = await me.inPage("d.querySelectorAll('tr').length");
-  await me.touch("td"); if (await me.at("All parts")) { await me.press("All parts"); }
-  await me.open("menu"); await me.js("[...document.querySelectorAll('[data-row]')].find(b=>/^part 0/.test(b.dataset.row)).click()"); await sleep(400);
-  await me.press("Add one more", 2); await me.calm();
+  await me.open("about"); await addPart("table"); await me.touch("td"); await me.type("Plum cake"); await me.key("Enter"); await me.calm();
+  await me.key("Escape"); await me.key("Escape"); await sleep(300); await me.touch("Plum cake"); const rows = await me.inPage("d.querySelectorAll('tr').length");
+  await me.press("Add one more", 2); await me.calm(); must(await me.inPage("d.querySelectorAll('tr').length") > rows, "nothing was added");
   must(await me.inPage("d.querySelectorAll('tr').length") <= rows + 1, "two presses added two");
   await me.kept(); await me.whole();
 });
@@ -287,8 +325,8 @@ await walk("very long words", async () => {
   await me.shot("long-panel"); await me.js("document.querySelector('[data-pick]').options.length"); await me.press("All parts").catch(() => {}); await sleep(400); await me.shot("long-parts"); await me.whole();
   await me.mouse("mouseMoved", await me.spot("h2", 0)); await sleep(300); await me.shot("long-hover"); await me.whole();
   await me.size(400, 800); await sleep(500); await me.shot("long-narrow"); await me.whole(); await me.size(1280, 860);
-  await me.open("menu"); await me.touch("td"); await me.type(LONG); await me.key("Enter"); await sleep(900); await me.calm(); await me.shot("long-cell"); await me.whole();
-  await me.open("index"); for (let i = 0; i < 3; i++) { await me.press("Undo"); await me.says("Taken back"); } must((await me.parts()).includes("Come and see us"), "three times Undo did not bring three things back"); await me.kept();
+  await me.open("about"); await addPart("table"); await me.touch("td"); await me.type(LONG); await me.key("Enter"); await sleep(900); await me.calm(); await me.shot("long-cell"); await me.whole();
+  await me.open("index"); for (let i = 0; i < 4; i++) { await me.press("Undo"); await me.says("Taken back"); } must((await me.parts()).includes("Come and see us"), "four times Undo did not bring four things back"); await me.kept();
 });
 
 await walk("pasted from elsewhere", async () => {
@@ -363,8 +401,9 @@ await walk("two windows", async () => {
 
 await walk("an answer given twice", async () => {
   const asks = () => me.js("document.querySelector('[data-now]').textContent+'|'+(document.querySelector('#b-ask')?.value??'no box')");
-  const other = await person(); await other.size(1280, 860); await other.look(); await me.front(); await me.open("index"); await other.front(); await other.open("index");
-  for (const p of [me, other]) { await p.front(); await p.press("Fill them in"); await p.calm(); }
+  await me.open("about"); await addPart("steps");
+  const other = await person(); await other.size(1280, 860); await other.look(); await me.front(); await me.open("about"); await other.front(); await other.open("about");
+  for (const p of [me, other]) { await p.front(); await fillIn(p); await p.calm(); }
   await me.front(); const first = await me.now(); await me.type("Bread, baked here"); await me.key("Enter"); await me.says("Filled in"); const second = await me.now(); must(second !== first, "it asks for the same again");
   // In the other window it is still asked for: what is written there is late.
   await other.front(); must(await other.now() === first, "the other window asks " + await other.now()); await other.type("Cakes"); await other.key("Enter"); await other.says("filled in already"); await other.shot("late-answer"); await other.whole();
@@ -381,12 +420,13 @@ await walk("an answer given twice", async () => {
 });
 
 await walk("a part left empty", async () => {
-  // It asks for its words when it is published, and what nobody wrote is not there.
-  await me.open("index"); await me.press("Add a part"); await sleep(500); await me.js("[...document.querySelectorAll('dialog[open] [data-kind=steps]')][0].click()"); await me.calm(); await me.shot("part-empty"); await me.whole();
-  const n = me.loads(); await me.press("Publish"); await me.settled(n); await me.until("location.pathname==='/review'"); await me.shot("publish-asks");
-  const asked = await me.js("[...document.querySelectorAll('.desk-publish label')].map(l=>l.textContent).join('|')"); must(/The first step\|The first step in a sentence/.test(asked), "publishing does not ask for what was added: " + asked);
-  const m = me.loads(); await me.js("document.querySelector('.desk-publish [name=reason]')?.click()"); await me.js("document.querySelector('.desk-publish').requestSubmit()"); await me.settled(m); await me.shot("published-empty"); must(/is published/.test(await me.js("document.querySelector('main').innerText")), "it is not published: " + (await me.js("document.querySelector('main').innerText")).slice(0, 300));
+  // What nobody wrote is not before visitors, and stays there for whoever does.
+  await me.open("index"); await addPart("steps"); await me.shot("part-empty"); await me.whole();
+  const n = me.loads(); await me.press("Put it online"); await me.settled(n); await me.until("location.pathname==='/review'"); await me.shot("online-open");
+  const open = await me.js("document.querySelector('.desk-publish').innerText"); must(/questions? on your pages (is|are) still open/.test(open), "nothing says that something is still open: " + open.slice(0, 300));
+  const m = me.loads(); await me.js("document.querySelector('.desk-publish [name=reason]')?.click()"); await me.js("document.querySelector('.desk-publish').requestSubmit()"); await me.settled(m); await me.shot("online-empty"); must(/Cloudflare is open in your browser/.test(await me.js("document.querySelector('main').innerText")), "it does not go on: " + (await me.js("document.querySelector('main').innerText")).slice(0, 300));
   await me.go(ready.site); await me.shot("published-page"); const left = await me.js("(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script,style').forEach(e=>e.remove());return /.{0,60}\\[\\[.{0,60}/.exec(d.outerHTML)?.[0]||''})()"); must(!left, "visitors read square brackets: " + left);
+  await me.open("index"); must(/the first step/i.test(await me.inPage("d.body.innerText")), "what nobody wrote yet is not asked for any more");
 });
 
 await walk("the keyboard alone", async () => {

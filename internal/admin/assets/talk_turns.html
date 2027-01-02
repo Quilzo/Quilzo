@@ -122,7 +122,7 @@
     {{if and .Menus (eq .State "done")}}{{if .Menus.Waits}}
     <form method="post" action="/assist/{{.ID}}" class="card">
       <input type="hidden" name="n" value="{{.N}}">
-      <p>Visitors see a menu as soon as it changes, before you publish anything else.</p>
+      {{if not alone}}<p>Visitors see a menu as soon as it changes, before you publish anything else.</p>{{end}}
       <p class="actions"><button type="submit" class="btn tonal" name="do" value="menus">Change the menu now</button></p>
     </form>
     {{end}}{{end}}
@@ -161,8 +161,8 @@
     {{if and .Drawn (or .Yes (eq .State "done"))}}<p class="hint">Checked at the width of a computer and of a phone.</p>{{end}}
     {{with .Helper}}<p class="hint">It did not come right at first, so your other model, {{.}}, was asked once to put it right.</p>{{end}}
     {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
-    {{if and .Unfinished (or .Yes (eq .State "done"))}}<p><strong>Part of this is not right yet.</strong> Look at what is listed here before you publish, or ask me to go on with it.</p>{{end}}
-    {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{if alone}}{{pageSaid .Page}}{{else}}{{.Page}}{{end}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
+    {{if and .Unfinished (or .Yes (eq .State "done"))}}<p><strong>Part of this is not right yet.</strong> Look at what is listed here{{if not alone}} before you publish{{end}}, or ask me to go on with it.</p>{{end}}
+    {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>{{if alone}}Change this first:{{else}}Before you publish:{{end}}</strong> {{end}}{{if .Page}}{{if alone}}{{pageSaid .Page}}{{else}}{{.Page}}{{end}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 
     {{if or .Undo .Redo}}<form method="post" action="/assist/{{.ID}}" class="actions">
       <input type="hidden" name="n" value="{{.N}}">

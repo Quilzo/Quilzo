@@ -782,7 +782,7 @@
         var k = refused(), f = k && byKey(k);
         if (f) {
           choose({ n: f.n, path: f.path, whole: true }, { focus: "box" });
-          tell("Not saved, and not published: “" + f.label + "”. " + waiting[k].why + " Write it another way or let it go, then press again.", true);
+          tell((alone ? "Not saved: “" : "Not saved, and not published: “") + f.label + "”. " + waiting[k].why + " Write it another way or let it go, then press again.", true);
           return;
         }
         tell("Something you wrote is not saved yet. Look at it here first, then press again.", true);
@@ -2152,7 +2152,7 @@
     var pick = el("select", { id: id, "aria-describedby": id + "-e", disabled: state.readonly }, [
       el("option", { value: "", text: "Nowhere yet" }),
       lost ? el("option", { value: to_, text: "A page that is not there: " + to_ }) : null,
-      el("optgroup", { label: "A page of yours" }, Array.prototype.map.call(root.querySelector("[data-pick]").options, function (o) { return el("option", { value: o.value === "index" ? "/" : "/" + o.value, text: o.text }); })),
+      el("optgroup", { label: "A page of yours" }, Array.prototype.filter.call(root.querySelector("[data-pick]").options, function (o) { return !o.hasAttribute("data-each") || o.value === own; }).map(function (o) { return el("option", { value: o.value === "index" ? "/" : "/" + o.value, text: o.text }); })),
       el("optgroup", { label: "Somewhere else" }, [el("option", { value: "tel", text: "Call a telephone number" }), el("option", { value: "mailto", text: "Write to a mail address" }), el("option", { value: "https", text: "Another website" })])
     ]);
     pick.value = lost ? to_ : own ? (own === "index" ? "/" : "/" + own) : kind || (v ? "https" : "");

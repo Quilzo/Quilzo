@@ -176,7 +176,7 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	s.pagesGone(w, r, s.says(fmt.Sprintf(
 		"%s is out of the draft. It is still in every commit that had it, and "+
 			"publishing takes it off the live site.", name),
-		"“"+called+"” is taken away. Publish, and your web app is without it."+s.leadHere([]string{name}, pages)), again)
+		"“"+called+"” is taken away."+s.stillSeen()+s.leadHere([]string{name}, pages)), again)
 }
 
 // pointingAt names the things that would break if a page went away, by the

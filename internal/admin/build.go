@@ -46,13 +46,14 @@ type buildNext struct {
 	Name string
 	// Draft is which draft the picture is of, and Shown whether there is a
 	// first page to have one of.
-	Draft   string
-	Shown   bool
-	Pages   int
-	Blanks  int
-	Changed int
-	Live    bool
-	Site    string
+	Draft  string
+	Shown  bool
+	Blanks int
+	// Site is where it is looked at on this computer, and There where other
+	// people open it, "" while they cannot. New is that something here is not
+	// as they see it.
+	Site, There string
+	New         bool
 }
 
 // needsAnswers is the ready beginning that is nothing without somebody to
@@ -267,7 +268,7 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 			give, kerr = s.AsItWas.Room()
 		}
 		if kerr != nil {
-			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
+			return errors.New(plainOr(kerr, "What you have could not be kept first, so nothing was changed. Do it once more."))
 		}
 		defer func() {
 			give()
@@ -327,15 +328,30 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 		return nil
 	}
 	var pages, forms []string
+	var left []feature.Ref
+	taken := func(r feature.Ref) error {
+		return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
+	}
 	for _, r := range plan.Taken {
 		if r.Kind == "form" && s.Desk != nil && s.AsItWas != nil && s.Forms != nil {
 			forms = append(forms, r.Name)
 			continue
 		}
+		if (r.Kind == "type" || r.Kind == "collection" || r.Kind == "listing") && s.Desk != nil && s.AsItWas != nil && s.Features.Free != nil {
+			left = append(left, r)
+			continue
+		}
 		if r.Kind != "page" {
-			return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
+			return taken(r)
 		}
 		pages = append(pages, r.Name)
+	}
+	if len(left) > 0 {
+		if busy, err := s.Features.Free(left); err != nil {
+			return err
+		} else if busy != nil {
+			return taken(*busy)
+		}
 	}
 	if err := s.makeRoomForForms(forms); err != nil {
 		return err
@@ -471,28 +487,14 @@ func (s *Server) lookWaits() bool {
 
 // buildNextFor is what is made, and what is left to do with it.
 func (s *Server) buildNextFor(p principal) buildNext {
-	draft, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
-	n := buildNext{Name: "Your web app", Live: live != "", Site: s.siteAddress()}
+	there := s.pagesNow()
+	n := buildNext{Name: "Your web app", Site: s.siteAddress(), There: there.Site, New: !s.nothingNew() || s.lookWaits() || there.Changed}
 	if s.Settings != nil && s.Settings.Load != nil {
 		if cfg, err := s.Settings.Load(); err == nil {
 			n.Name = cmp.Or(cfg.Raw("site.name"), n.Name)
 		}
 	}
 	n.Draft, n.Shown = s.firstPage()
-	at := draft
-	if at == "" {
-		at = live
-	}
-	if pages, err := site.PageIDsAt(s.Store, at); err == nil {
-		n.Pages = len(pages)
-	}
-	if draft != "" && draft != live {
-		changes, _ := s.changesTo(p, draft)
-		n.Changed = len(changes)
-	}
-	if n.Changed == 0 && s.lookWaits() {
-		n.Changed = 1
-	}
 	if blanks, err := s.blanksFor(p); err == nil {
 		n.Blanks = len(blanks)
 	}
@@ -762,7 +764,7 @@ func (s *Server) deskApproves(p principal, draft string) error {
 		return nil
 	}
 	if s.Approvals.Decide == nil || s.Approvals.Save == nil {
-		return errors.New("your yes could not be written down, so it was not published; close Quilzo and open it again")
+		return errors.New("your yes could not be written down, so nothing went online; close Quilzo and open it again")
 	}
 	author, kind, message := p.Name, "human", ""
 	if m := machineChange(s, draft); m != nil {
@@ -830,14 +832,14 @@ type deskVersion struct {
 }
 
 // unreadList is said when what was published cannot be listed.
-const unreadList = "The list of what you published could not be read. Close Quilzo and open it again: what is broken is mended then, where it can be."
+const unreadList = "The list of what you put online could not be read. Close Quilzo and open it again: what is broken is mended then, where it can be."
 
 // deskHistory lists what was published, the newest first. The team's history
 // lists every save, and the last thirty of those can be one afternoon's: what
 // was public before that afternoon was not in it to go back to.
 func (s *Server) deskHistory(w http.ResponseWriter, r *http.Request, p principal, live string) {
 	pubs, err := site.Publications(s.Store)
-	data := map[string]any{"Nav": "history", "Title": "Go back", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
+	data := map[string]any{"Nav": "history", "Title": "What people saw before", "Principal": p, "CanRollback": true, "AnyLive": len(pubs) > 0,
 		"Message": r.URL.Query().Get("m")}
 	if e := r.URL.Query().Get("e"); e != "" {
 		data["Error"] = e
