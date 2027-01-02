@@ -25,14 +25,15 @@ func TestALinkToNoPageIsFound(t *testing.T) {
 		"about":   map[string]any{"title": "About", "cta": map[string]any{"href": "/search?q=tea"}, "more": []any{map[string]any{"href": "/book/table.ics"}, map[string]any{"href": "/media/abc"}, map[string]any{"href": "/events.ics"}}},
 		"ne/home": map[string]any{"title": "घर", "cta": map[string]any{"href": "/ne/home"}, "b": map[string]any{"href": "/ne/%E0%A4%98%E0%A4%B0"}},
 	}
-	want := []nowhere{{"index", "Visit"}, {"index", "prices"}, {"index", "visit"}, {"ne/home", "ne/घर"}}
+	want := []nowhere{{"", "index", "visit"}, {"", "index", "Visit"}, {"our prices", "index", "prices"}, {"", "ne/home", "ne/घर"}}
+	srv, _ := atTheDesk(t)
 	if got := leadNowhere(pages); !reflect.DeepEqual(got, want) {
 		t.Errorf("found %v, want %v", got, want)
 	}
-	if said := leadHere([]string{"visit", "prices"}, pages); !strings.HasSuffix(said, "Something on “The first page” still leads there. Change that before you put it online.") {
+	if said := srv.leadHere([]string{"visit", "prices"}, pages); !strings.HasSuffix(said, "Something on “The first page” still leads there. Change that before you put it online.") {
 		t.Errorf("it says %q", said)
 	}
-	if said := leadHere([]string{"old"}, pages); said != "" {
+	if said := srv.leadHere([]string{"old"}, pages); said != "" {
 		t.Errorf("it says %q", said)
 	}
 }

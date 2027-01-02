@@ -146,7 +146,7 @@
       <div class="card {{ f.tone }}">{% if f.image %}<div class="card-media"><img src="{{ f.image }}"{% if f.image_srcset %} srcset="{{ f.image_srcset }}" sizes="(min-width: 64rem) 24vw, (min-width: 46rem) 46vw, 92vw"{% end %} alt="{{ f.alt }}" width="800" height="500" loading="lazy"></div>{% end %}
         {% if f.icon_svg %}<span class="card-icon">{{ f.icon_svg }}</span>{% end %}
         {% if f.chip %}<p class="chip">{{ f.chip }}</p>{% end %}
-        <h3>{% if f.href %}<a class="card-link" href="{{ f.href }}">{{ f.title }}</a>{% end %}{% if f.unlinked %}{{ f.title }}{% end %}</h3>
+        {% if f.title %}<h3>{% if f.href %}<a class="card-link" href="{{ f.href }}">{{ f.title }}</a>{% end %}{% if f.unlinked %}{{ f.title }}{% end %}</h3>{% end %}
         {% if f.body %}<p>{{ f.body }}</p>{% end %}
       </div>
       {% end %}
@@ -173,7 +173,7 @@
         {% for t in s.tabs.items %}
         <div class="tab-panel">
           <div class="tab-text">
-            <h3>{{ t.title }}</h3>
+            {% if t.title %}<h3>{{ t.title }}</h3>{% end %}
             {% if t.body %}<p>{{ t.body }}</p>{% end %}
             {% if t.cta_href %}<p><a class="btn btn-tonal" href="{{ t.cta_href }}">{{ t.cta_label }}</a></p>{% end %}
           </div>
@@ -290,7 +290,7 @@
     <ol class="steps">
       {% for st in s.steps.items %}
       <li><div class="step-body">
-        <h3>{{ st.title }}</h3>
+        {% if st.title %}<h3>{{ st.title }}</h3>{% end %}
         {% if st.body %}<p>{{ st.body }}</p>{% end %}
       </div></li>
       {% end %}
@@ -307,7 +307,7 @@
       {% for t in s.timeline.items %}
       <li>
         {% if t.date_on %}<time datetime="{{ t.date_on }}">{{ t.date_on | date }}</time>{% end %}{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}
-        <h3>{{ t.title }}</h3>
+        {% if t.title %}<h3>{{ t.title }}</h3>{% end %}
         {% if t.body %}<p>{{ t.body }}</p>{% end %}
       </li>
       {% end %}
@@ -348,7 +348,7 @@
     <div class="pricing">
       {% for p in s.pricing.items %}
       <div class="plan {{ p.featured }}">
-        <h3>{{ p.name }}</h3>
+        {% if p.name %}<h3>{{ p.name }}</h3>{% end %}
         {% if p.price %}<p class="price"><span class="amount">{{ p.price }}</span>{% if p.period %}<span class="period">{{ p.period }}</span>{% end %}</p>{% end %}
         {% if p.body %}<p>{{ p.body }}</p>{% end %}
         {% if p.features %}<ul>{% for f in p.features %}<li>{{ f }}</li>{% end %}</ul>{% end %}
@@ -480,7 +480,7 @@
       {% for c in s.carousel.items %}
       <li class="card">
         {% if c.image %}<img src="{{ c.image }}"{% if c.image_srcset %} srcset="{{ c.image_srcset }}" sizes="(min-width: 64rem) 26vw, (min-width: 46rem) 42vw, 55vw"{% end %} alt="{{ c.alt }}" width="800" height="600" loading="lazy">{% end %}
-        <h3>{% if c.href %}<a class="card-link" href="{{ c.href }}">{{ c.title }}</a>{% end %}{% if c.unlinked %}{{ c.title }}{% end %}</h3>
+        {% if c.title %}<h3>{% if c.href %}<a class="card-link" href="{{ c.href }}">{{ c.title }}</a>{% end %}{% if c.unlinked %}{{ c.title }}{% end %}</h3>{% end %}
         {% if c.body %}<p>{{ c.body }}</p>{% end %}
       </li>
       {% end %}

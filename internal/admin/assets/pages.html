@@ -2,6 +2,8 @@
 <h1>Pages</h1>
 
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{range .PutBack}}<form method="post" action="/change" class="inline"><input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="press" value="{{.Press}}">{{if .Listed}}<input type="hidden" name="menu" value="1">{{end}}
+  <button type="submit" name="do" value="undo" class="btn-tonal">{{icon "undo"}}Put “{{.Title}}” back</button></form>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Unpublished}}
@@ -66,7 +68,7 @@
       <td><input type="checkbox" name="page" value="{{.}}"
                  id="sel-{{.}}" aria-labelledby="name-{{.}}"></td>
       {{end}}
-      <th scope="row" id="name-{{.}}" class="depth-{{index $.Depth .}} page-cell"><a {{if alone}}href="/change?page={{.}}"{{else}}href="/page/{{.}}"{{end}}>{{with index $.Titles .}}{{.}}{{else}}{{.}}{{end}}</a>{{if index $.Titles .}}<span class="hint page-path">/{{if ne . "index"}}{{.}}{{end}}</span>{{end}}</th>
+      <th scope="row" id="name-{{.}}" class="depth-{{index $.Depth .}} page-cell"><a {{if alone}}href="/change?page={{.}}"{{else}}href="/page/{{.}}"{{end}}>{{with index $.Titles .}}{{.}}{{else}}{{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}{{end}}</a>{{if index $.Titles .}}<span class="hint page-path">/{{if ne . "index"}}{{.}}{{end}}</span>{{end}}</th>
       <td>{{if index $.Changed .}}<span class="tag tag-changed">changed</span>{{else if index $.New .}}<span class="tag tag-changed">{{if alone}}new{{else}}not published yet{{end}}</span>{{else}}{{if not alone}}<span class="tag">unchanged</span>{{end}}{{end}}
         {{with index $.Windows .}}
           {{if eq . "expired"}}<span class="tag tag-bad">expired</span>
@@ -101,7 +103,7 @@
       */}}
       <td class="actions">
         <button type="button" class="rowmenu-open" popovertarget="row-{{.}}"
-                title="More for {{.}}">{{icon "more_vert"}}<span class="visually-hidden">More for {{.}}</span></button>
+                title="More for {{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}">{{icon "more_vert"}}<span class="visually-hidden">More for {{if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</span></button>
         <div id="row-{{.}}" class="menu rowmenu" popover>
           {{if alone}}<a href="/change?page={{.}}">Change it</a>
           <a href="/page/{{.}}">Its form, and how searches show it</a>{{else}}<a href="/page/{{.}}">{{if $.CanEdit}}Edit{{else}}View{{end}}</a>{{end}}

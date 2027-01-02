@@ -40,7 +40,7 @@ func aWardrobe(t *testing.T) (*Server, *deskBrowser, func() map[string]string) {
 // Every way something can look has words for somebody who never drew: a look
 // added later fails here until it has some.
 func TestEveryLookHasWordsAChildKnows(t *testing.T) {
-	hard := regexp.MustCompile(`(?i)\b(tonal|serif|sans|chamfer\w*|radius|palette|scheme|monochrome|vibrant|typeface|material|contrast|WCAG|motion|neutral)\b`)
+	hard := regexp.MustCompile(`(?i)\b(tonal|serif|sans|chamfer\w*|radius|palette|scheme|monochrome|vibrant|typeface|material|contrast|WCAG|motion|neutral|token|stylesheet|backdrop|density|translucent|gradient)\b`)
 	for _, style := range theme.Styles {
 		if lookSays[style] == "" || hard.MatchString(lookSays[style]) {
 			t.Errorf("the look %s is said to be %q", style, lookSays[style])

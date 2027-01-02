@@ -19,10 +19,10 @@ import (
 	"github.com/quilzo/quilzo/internal/starter"
 )
 
-// What belongs to one person's web app beside its pages, as it is written down
-// to go back to (aswas.go).
+// What belongs to one person's web app beside its pages, to be written down and
+// put back with them (aswas.go).
 
-// keptApp is one.
+// keptApp is that, for one web app.
 type keptApp struct {
 	// Settings are those of keptSettings that were set.
 	Settings map[string]string `json:"settings"`
@@ -37,17 +37,15 @@ type keptApp struct {
 
 // keptSettings are the settings that say what a web app is, and keptFiles the
 // files. What is the person's or the computer's (the telephone number, the
-// clock, the address, who may do what) is the same for all of them.
+// clock, the address, who may do what) is the same for all of them. Forms are
+// not put in the place of others, because what people sent is under those, and
+// who wrote each page is a list of more pages than one web app has: both are
+// added to (besidePages).
 var (
 	keptSettings = []string{"site.name", "site.description", "site.events", "site.blog", "site.feed", "site.catalogue", goodsKey,
 		"site.icon", "site.icon_maskable", "site.icon_initial", "site.screenshots"}
 	keptFiles = []string{"menus.json", "types.json", "listings.json", "assistants.json", "features/site-prior.json"}
 )
-
-// goingBack names the web app that is being put back, for as long as that
-// takes: a computer that is switched off in the middle of it finishes at the
-// next start, and nobody has the pages of one with the menu of another.
-func goingBack(root string) string { return filepath.Join(root, "going-back") }
 
 // keptInstalled is the folder of the store that says what was added.
 const keptInstalled = "features/installed"

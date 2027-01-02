@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -14,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Every file the studio keeps beside the pages, emptied, cut in half and
@@ -31,7 +35,13 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 	r.sendsFile("/media/upload", url.Values{"alt": {"A picture"}}, "file", map[string][]byte{"photo.jpg": fromAPhone(t, 60, 40)})
 	r.press("/design/generate", url.Values{"seed": {"#0055aa"}, "variant": {"vibrant"}, "contrast": {"standard"}})
 	r.press("/settings/save", url.Values{"key": {"site.timezone"}, "value": {"Asia/Kathmandu"}})
-	r.press("/forms/save", url.Values{"label": {"Write to us"}, "notice": {"We answer you and do nothing else with it."}, "field_label": {"Your name"}, "field_kind": {"text"}})
+	r.press("/forms/save", url.Values{"label": {"Write to us"}, "notice": {"We answer you and do nothing else with it."}, "field_label": {"Your name"}, "field_kind": {"line"}})
+	if _, at, page := r.press("/bookings/act", url.Values{"do": {"setup"}, "zone": {"kathmandu"}, "week_mon": {"9-5"}, "svc_title": {"A table"}, "svc_minutes": {"60"}}); !strings.Contains(at, "m=") {
+		t.Fatalf("no bookings are taken: %s %.300s", at, wordsIn(page))
+	}
+	if _, at, page := r.press("/answers/do", url.Values{"do": {"reach"}, "to": {"settings"}, "phone": {"+977 980 1234567"}}); strings.Contains(at, "e=") {
+		t.Fatalf("no telephone is kept: %s %.300s", at, wordsIn(page))
+	}
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("%d %s", code, said)
 	}
@@ -57,7 +67,10 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 		t.Fatalf("only %d files: %s", len(files), files)
 	}
 	for _, f := range files {
-		for _, how := range []string{"emptied", "cut", "gone"} {
+		for _, how := range []string{"emptied", "cut", "gone", "one letter"} {
+			if how == "one letter" && !strings.HasPrefix(f, ".quilzo/features/packages/") {
+				continue // in any other file nobody can tell
+			}
 			at := t.TempDir()
 			if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
 				t.Fatal(err)
@@ -75,6 +88,8 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 				err = os.WriteFile(p, b[:len(b)/2], 0o600)
 			case "gone":
 				err = os.Remove(p)
+			case "one letter":
+				err = os.WriteFile(p, bytes.Replace(b, []byte("the"), []byte("tha"), 1), 0o600)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -89,8 +104,8 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 			resp, _ := opened(t, r.ready.Open)
 			r.tab = &tab{t: t, origin: r.ready.Studio, client: &http.Client{Transport: keeps{resp.Cookies()[0]}}}
 			odd := ""
-			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist"} {
-				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) {
+			for _, path := range []string{"/", "/build", "/change?page=index", "/media", "/history", "/design", "/structure", "/models", "/settings", "/transfer", "/review", "/online", "/assist", "/forms", "/bookings"} {
+				if code, _, page := r.get(path); code != http.StatusOK || strings.Contains(page, `role="alert"`) || strings.Contains(page, "could not be looked over") {
 					odd += " " + path + "=" + http.StatusText(code) + " " + strings.Join(strings.Fields(wordsIn(page)), " ")[:min(200, len(strings.Join(strings.Fields(wordsIn(page)), " ")))] + ";"
 				}
 			}
@@ -105,8 +120,8 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 				differs += " (what was begun)"
 			}
 			// Gone on purpose or not, nobody can tell, and nothing puts the
-			// two that say which version it is back.
-			lost := how == "gone" && slices.Contains([]string{".quilzo/config.json", ".quilzo/menus.json", ".quilzo/refs/draft", ".quilzo/refs/live"}, f) || strings.HasPrefix(f, "templates/")
+			// two that say which version it is back, or a telephone number.
+			lost := how == "gone" && slices.Contains([]string{".quilzo/config.json", ".quilzo/menus.json", ".quilzo/business.json", ".quilzo/refs/draft", ".quilzo/refs/live"}, f) || strings.HasPrefix(f, "templates/")
 			if (odd != "" || differs != "") && !lost {
 				t.Errorf("%s %s: visitors see something else at%s; and %.700s", f, how, differs, odd)
 			}
@@ -115,6 +130,98 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 			_ = os.RemoveAll(at)
 		}
 	}
+}
+
+// A page whose file the disk lost, or has other letters in, is there again the
+// next time the studio opens: with it gone no page could be changed and nothing
+// published. Where no second copy is left either, the person is told what to do,
+// and not that there is nothing new.
+func TestAPageTheDiskLostComesBack(t *testing.T) {
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %s", code, said)
+	}
+	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Begun."}})
+	want := r.seen(t)
+	r.end(t)
+	root := filepath.Join(dir, ".quilzo")
+	keepGood(root)
+	s, err := open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := s.GetCommit(s.GetRef(site.RefLive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := s.GetCommit(s.GetRef(site.RefDraft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := s.GetTree(live.Tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost := map[string]string{"what is published": s.GetRef(site.RefLive), "its list of pages": live.Tree, "a page": pages["menu"],
+		"what was begun": s.GetRef(site.RefDraft), "its list of pages too": draft.Tree}
+	opens := func(copies bool, id, how string) *oneDeskRun {
+		at := t.TempDir()
+		if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
+			t.Fatal(err)
+		}
+		p := pageFile(filepath.Join(at, ".quilzo"), id)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chmod(p, 0o600)
+		switch how {
+		case "cut":
+			err = os.WriteFile(p, b[:len(b)/2], 0o600)
+		case "gone":
+			err = os.Remove(p)
+		case "one letter":
+			err = os.WriteFile(p, bytes.Replace(b, []byte("e"), []byte("a"), 1), 0o600)
+		}
+		if err == nil && !copies {
+			err = os.RemoveAll(filepath.Join(at, ".quilzo", lastGoodDir, "pages"))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return insideStudio(t, at)
+	}
+	for what, id := range lost {
+		for _, how := range []string{"cut", "gone", "one letter"} {
+			r := opens(true, id, how)
+			// Of one that is as long as it was, the studio finds it out as soon
+			// as it has opened.
+			code, page := 0, ""
+			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+				if code, _, page = r.get("/change?page=index"); code == http.StatusOK && len(r.seen(t)) == len(want) {
+					break
+				}
+			}
+			if code != http.StatusOK || !strings.Contains(page, "Begun.") {
+				t.Errorf("%s, %s: %d %.300s", what, how, code, wordsIn(page))
+			}
+			r.same(what+", "+how, want)
+			if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+				t.Errorf("%s, %s: it is not published: %d %.300s", what, how, code, said)
+			}
+			r.end(t)
+		}
+	}
+	r = opens(false, pages["menu"], "gone")
+	for _, at := range []string{"/", "/review"} {
+		_, _, page := r.get(at)
+		if said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you"); !strings.Contains(said, "open a copy you made before, under Backup") || strings.Contains(said, "nothing new") || strings.Contains(said, pages["menu"][:8]) || techWords.MatchString(said) {
+			t.Errorf("%s: %.500s", at, said)
+		}
+	}
+	r.end(t)
 }
 
 // Opened twice at once, as a person does who looks for the window they have,
@@ -165,9 +272,42 @@ func TestTheStudioIsOpenedTwice(t *testing.T) {
 			}
 		}
 	}
+	// What a setting is, changed in one while the other still had the old
+	// words, is told and not written over. The same words are no quarrel.
+	const mine, theirs = "We sell tea and cakes", "We sell tea"
+	saves := func(r *oneDeskRun, value, was string) string {
+		_, at, _ := r.press("/settings/save", url.Values{"key": {"site.description"}, "value": {value}, "was": {was}})
+		said, _ := url.QueryUnescape(at)
+		return said
+	}
+	if _, _, page := b.get("/settings"); !strings.Contains(page, `name="was" value=""`) {
+		t.Error("the screen does not say what it was when it was opened")
+	}
+	if said := saves(a, theirs, ""); strings.Contains(said, "e=") {
+		t.Errorf("it is not saved: %s", said)
+	}
+	if said := saves(b, mine, ""); !strings.Contains(said, "changed in another window") || !strings.Contains(said, mine) || !strings.Contains(said, theirs) {
+		t.Errorf("it is written over: %s", said)
+	}
+	if said := saves(b, theirs, ""); strings.Contains(said, "e=") {
+		t.Errorf("the same words: %s", said)
+	}
+	if said := saves(b, mine, theirs); strings.Contains(said, "e=") {
+		t.Errorf("once more: %s", said)
+	}
+	if _, _, page := a.get("/settings"); !strings.Contains(page, mine) {
+		t.Error("what was written once more is not there")
+	}
+	// The same line of a menu, from both and twice, is there once.
+	for _, r := range []*oneDeskRun{a, b, a} {
+		r.press("/structure/menu", url.Values{"menu": {"main"}, "item_label": {"Come by for tea"}, "kind": {"page"}, "target": {"index"}})
+	}
 	// One publishes what the other has made, and both show it.
 	if code, said := a.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("%d %.300s", code, said)
+	}
+	if _, _, page := newTab(t, a.ready.Site).get("/"); strings.Count(page, ">Come by for tea<") != 1 {
+		t.Errorf("a visitor finds it in the menu %d times", strings.Count(page, ">Come by for tea<"))
 	}
 	for _, r := range []*oneDeskRun{a, b} {
 		if code, _, _ := newTab(t, r.ready.Site).get("/page-3-of-1"); code != http.StatusOK {

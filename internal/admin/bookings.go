@@ -130,7 +130,8 @@ func (s *Server) handleBookings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principal, data map[string]any, feed string) {
 	setup, err := s.Bookings.Setup()
 	if err != nil {
-		data["Error"] = err.Error()
+		data["Error"] = s.says(err.Error(), plainOr(err, "When you are open and what people can book could not be read. Who booked is still here. "+
+			"Close Quilzo and open it again. If it says this again, write it below once more, and press Save."))
 	}
 	data["CanSetup"] = s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["FeedURL"] = feed

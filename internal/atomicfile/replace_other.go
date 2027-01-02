@@ -21,5 +21,13 @@ func ReplaceIn(dir *os.Root, from, to string) error { return dir.Rename(from, to
 // the file as it was when it was opened.
 func Open(path string) (*os.File, error) { return os.Open(path) }
 
+// OpenFile is os.OpenFile for a file that is written to where it is: a lock, or
+// a log that grows.
+func OpenFile(path string, flag int, mode os.FileMode) (*os.File, error) {
+	return os.OpenFile(path, flag, mode)
+}
+
+func remove(path string) error { return os.Remove(path) }
+
 // Read is a whole file that may be replaced while it is read.
 func Read(path string) ([]byte, error) { return os.ReadFile(path) }

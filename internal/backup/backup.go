@@ -49,6 +49,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -370,7 +371,16 @@ func (o *opener) Read(p []byte) (int, error) {
 func open(r io.Reader, key []byte) (*tar.Reader, error) {
 	br := bufio.NewReaderSize(r, chunkSize+overhead+4)
 	header := make([]byte, len(Magic)+saltSize)
-	if _, err := io.ReadFull(br, header); err != nil || string(header[:len(Magic)]) != Magic {
+	n, err := io.ReadFull(br, header)
+	if first, _, whole := strings.Cut(string(header[:n]), "\n"); whole {
+		// Another kind of file altogether, and it says so.
+		if kind, ours := strings.CutPrefix(first, "QUILZO-BACKUP "); ours {
+			if k, err := strconv.Atoi(kind); err == nil && k > 1 {
+				return nil, ErrNewer
+			}
+		}
+	}
+	if err != nil || string(header[:len(Magic)]) != Magic {
 		return nil, errors.New("this is not a Quilzo backup")
 	}
 	sk, err := streamKey(key, header[len(Magic):])

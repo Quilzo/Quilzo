@@ -290,7 +290,7 @@ func answerOf(e entry, name string, kr *vault.Keyring) (Answer, error) {
 // that was locked, and otherwise it is taken again.
 func lock(path string) (func(), error) {
 	for {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		f, err := atomicfile.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return nil, err
 		}

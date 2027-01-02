@@ -409,9 +409,9 @@
         if (r.status === 403) throw { said: "You may look at this page and not change it." };
         if (r.status === 429 || r.status > 501) throw { lost: "Quilzo does not answer just now." };
         return r.json().catch(function () { throw { said: "Quilzo could not save that. What you wrote is still here. Try once more." }; });
-      }, function () { throw { lost: "There is no connection." }; }).catch(function (e) {
+      }, function () { throw { lost: "There is no connection.", off: true }; }).catch(function (e) {
         if (!e || !e.lost) throw e;
-        tell("Not saved yet. " + e.lost + " It is tried again by itself: leave this open.", true);
+        tell("Not saved yet. " + (alone && e.off ? "Quilzo is not open just now. Open it again and leave this open: it is tried again by itself." : e.lost + " It is tried again by itself: leave this open."), true);
         return pause(Math.min(20000, 1500 * Math.pow(2, tries))).then(function () { return once(tries + 1); });
       });
     }
@@ -425,7 +425,9 @@
     return answer;
   }
   function failed(e) {
-    if (e && e.signed) tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
+    if (e && e.undo) back(e.undo, ""); // The page was taken away, and comes back with it.
+    if (e && e.signed && alone) tell("Quilzo was started again since. What you wrote is still here. Press Open my web app in the Quilzo window, then change something here.", true);
+    else if (e && e.signed) tell("You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
     else if (e && (e.said || e.error)) tell(e.said || e.error, true);
   }
   function back(undo, redo) {
@@ -1048,7 +1050,7 @@
     show(
       el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
         : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
-        : words ? "These words are not written on this page. They come from a list, or from the look of your site." : "Touch words or a picture to change them." }),
+        : words ? "These words are not written on this page. They come from a list, or from the look of your " + (alone ? "web app." : "site.") : "Touch words or a picture to change them." }),
       own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
       alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });
@@ -1738,6 +1740,13 @@
       looks.length ? el("details", {}, [el("summary", {}, ["How it looks", el("span", { "class": "chev" }, icon("expand_more"))]), el("div", { "class": "change-fields" }, looks.map(box))]) : null);
   }
 
+  // called is a page by what the list above it calls it: an address says
+  // little, and nothing at all of a page with a Nepali title.
+  function called(name) {
+    var is = Array.prototype.filter.call(root.querySelector("[data-pick]").options, function (o) { return o.value === name; })[0];
+    return is ? is.text : name;
+  }
+
   // toFill is what only the owner knows and the page still waits for.
   function toFill() {
     var all = blanks(), also = state.waits || [], more = also.reduce(function (n, w) { return n + w.n; }, 0);
@@ -1976,7 +1985,7 @@
     var pick = el("select", { id: id, "aria-describedby": id + "-e", disabled: state.readonly }, [
       el("option", { value: "", text: "Nowhere yet" }),
       lost ? el("option", { value: to_, text: "A page that is not there: " + to_ }) : null,
-      el("optgroup", { label: "A page of yours" }, Array.prototype.map.call(root.querySelector("[data-pick]").options, function (o) { return el("option", { value: o.value === "index" ? "/" : "/" + o.value, text: o.text }); })),
+      el("optgroup", { label: "A page of yours" }, pages.map(function (n) { return el("option", { value: n === "index" ? "/" : "/" + n, text: called(n) }); })),
       el("optgroup", { label: "Somewhere else" }, [el("option", { value: "tel", text: "Call a telephone number" }), el("option", { value: "mailto", text: "Write to a mail address" }), el("option", { value: "https", text: "Another website" })])
     ]);
     pick.value = lost ? to_ : own ? (own === "index" ? "/" : "/" + own) : kind || (v ? "https" : "");

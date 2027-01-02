@@ -115,7 +115,7 @@ func askedOnCard(what string) bool {
 }
 
 // cardFromReview writes on the card what was written here, and takes it out of
-// what is written into the pages.
+// what is written into the pages. The press holds s.Desk.making already.
 func (s *Server) cardFromReview(p principal, values map[string]string) error {
 	pieces := map[string]string{}
 	for what, v := range values {
@@ -127,8 +127,6 @@ func (s *Server) cardFromReview(p principal, values map[string]string) error {
 	if len(pieces) == 0 {
 		return nil
 	}
-	s.Desk.making.Lock()
-	defer s.Desk.making.Unlock()
 	base, pages, _, err := s.draftFor(p)
 	if err != nil {
 		return err

@@ -1,10 +1,11 @@
 {{template "head" .}}
-<h1>Edit a picture</h1>
+<h1>{{if alone}}Cut or turn a picture{{else}}Edit a picture{{end}}</h1>
 
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
-<p class="lead">This makes a copy. <strong>{{.Parent.Name}}</strong> is not
-  changed, is not replaced, and stays on any page already using it.</p>
+<p class="lead">This makes a copy. <strong>{{.Parent.Name}}</strong> {{if alone}}stays as it is, also on your pages.{{else}}is not
+  changed, is not replaced, and stays on any page already using it.{{end}}</p>
+{{if eq .Parent.Format "gif"}}<p class="hint">If it moves, the copy stands still.</p>{{end}}
 
 {{/*
   Two pictures, side by side: the original and what the recipe would make.
@@ -37,7 +38,7 @@
   <input type="hidden" name="id" value="{{.Parent.ID}}">
 
   <fieldset class="shapes">
-    <legend>Crop to a shape</legend>
+    <legend>{{if alone}}Cut it to a shape{{else}}Crop to a shape{{end}}</legend>
     <label class="shape">
       <input type="radio" name="aspect" value=""{{if not .Edit.Aspect}} checked{{end}}>
       <span>Leave the shape alone</span>
@@ -48,12 +49,12 @@
       <span>{{.Label}}</span>
     </label>
     {{end}}
-    <p class="hint">A shape is cut around the focal point, so the part
+    {{if alone}}<p class="hint">What must be seen stays in it. You say what that is under <a href="/media">Pictures and files</a>, in the picture's Details. Else it is the middle.</p>{{else}}<p class="hint">A shape is cut around the focal point, so the part
       somebody marked as the subject stays in frame.
       {{if .Parent.Focus}}This picture's is at
         {{.Parent.Focus.X}}%, {{.Parent.Focus.Y}}%.{{else}}
         This picture has none, so the cut is taken from the middle —
-        <a href="/media">set one</a> and it follows the subject.{{end}}</p>
+        <a href="/media">set one</a> and it follows the subject.{{end}}</p>{{end}}
   </fieldset>
 
   <div class="grid2">
@@ -81,9 +82,9 @@
   <p class="field"><input id="e-grey" type="checkbox" name="grey" value="1"{{if .Edit.Grey}} checked{{end}}> <label for="e-grey">Take the colour out</label></p>
 
   <details{{if .Edit.Crop}} open{{end}}>
-    <summary>Cut an exact rectangle instead<span class="chev">{{icon "expand_more"}}</span></summary>
-    <p class="hint">Percentages, so the numbers mean the same thing on every
-      copy of this picture. Filling these in overrides the shape above.</p>
+    <summary>{{if alone}}Cut out a piece by numbers{{else}}Cut an exact rectangle instead{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+    <p class="hint">{{if alone}}Numbers from 0 to 100: 50 is half of the picture. With these, the shape above does not count.{{else}}Percentages, so the numbers mean the same thing on every
+      copy of this picture. Filling these in overrides the shape above.{{end}}</p>
     <div class="grid2">
       <p class="field"><label for="e-x">Across, from the left</label>
         <input id="e-x" name="x" inputmode="numeric"
@@ -113,7 +114,7 @@
   </div>
 </form>
 
-<p class="help">The copy keeps the original's licence and where it came from.
-  The original is not changed.</p>
+{{if not alone}}<p class="help">The copy keeps the original's licence and where it came from.
+  The original is not changed.</p>{{end}}
 
 {{template "foot" .}}

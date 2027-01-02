@@ -140,7 +140,7 @@ func (f *Folder) begin(p Plan, by string, seq int, now time.Time) (*Run, *os.Fil
 		return nil, nil, err
 	}
 	f.keepLeft(r.ID, p.Left)
-	w, err := os.OpenFile(f.path(r.ID), os.O_WRONLY|os.O_APPEND, 0o600)
+	w, err := atomicfile.OpenFile(f.path(r.ID), os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -69,7 +69,7 @@
 {{define "bookings-here"}}{{if .CanAdd}}{{with .Add}}<details class="pages-more"{{if .Faults}} open{{end}}><summary>Add a booking yourself<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="add"><input type="hidden" name="once" value="{{.Once}}">
-<p class="hint">For somebody who rang, or who asked you in person. The time is then taken on the site too.</p>
+<p class="hint">For somebody who rang, or who asked you in person. The time is then taken {{if alone}}in your web app{{else}}on the site{{end}} too.</p>
 {{$service := .Service}}<label for="add-service">What {{template "req"}}</label>{{template "kit-field-error" (.At "add-service")}}
 <select id="add-service" name="service" required{{template "bad-box" (.At "add-service")}}>{{range $.Setup.Services}}<option value="{{.Name}}"{{if eq .Name $service}} selected{{end}}>{{.Title}}, {{.Minutes}} minutes</option>{{end}}</select>
 <label for="add-date">Day {{template "req"}}</label>{{template "kit-field-error" (.At "add-date")}}
@@ -118,9 +118,9 @@
 <h2 id="bookings-setup">{{if alone}}When you are open, and what people can book{{else}}How the site takes bookings{{end}}</h2>
 {{with .Form}}<form method="post" action="/bookings/act" class="param-form">
 <input type="hidden" name="do" value="setup">
-<label for="bk-zone">Time zone {{template "req"}}</label>{{template "kit-field-error" (.At "bk-zone")}}
-<input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Europe/London"{{if $.ZoneGuessed}} data-zone-here{{end}}{{template "bad-box" (.At "bk-zone")}}>
-<p class="hint">A name such as Europe/London or America/New_York. Times are shown to visitors on this clock, and say so.</p>
+<label for="bk-zone">The clock where you are{{template "req"}}</label>{{template "kit-field-error" (.At "bk-zone")}}
+<input id="bk-zone" name="zone" value="{{.Zone}}" required maxlength="64" placeholder="Kathmandu"{{if $.ZoneGuessed}} data-zone-here{{end}}{{template "bad-box" (.At "bk-zone")}}>
+<p class="hint">Write a large city near you, in English, such as Kathmandu or London. Visitors see the free times on this clock, and the page says so.</p>
 <fieldset><legend>Hours each week</legend>
 <p class="hint">{{if and $.FromFound (not alone)}}These are the hours you gave under <a href="/found">Get found</a>. Change them if bookings have other hours. {{end}}Such as 9-5, or 9:00-12:30, 13:30-17:00. Leave a day empty when closed.</p>
 {{range .Week}}{{$bad := $.Form.At (print "bk-week-" .Key)}}<div class="week-day"><label for="bk-week-{{.Key}}">{{.Label}}</label><div>{{template "kit-field-error" $bad}}<input id="bk-week-{{.Key}}" name="week_{{.Key}}" value="{{.Spans}}" maxlength="80"{{template "bad-box" $bad}}></div></div>

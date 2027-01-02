@@ -5,14 +5,14 @@ package admin
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"net/http"
-	"net/url"
+	"runtime"
 	"strings"
-	"sync"
+	"syscall"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -24,29 +24,51 @@ import (
 // the few things their own computer does to them are said in their words, with
 // what became of their work and what to do next.
 
-// troubles are what a computer answers, and what is said instead. The words
-// are the system's own, which come in English on every Windows.
+// troubles are what a computer answers, and what is said instead, beside a full
+// disk and a file that another program holds (atomicfile.Trouble). The words
+// are the system's own. They come in English where Windows has any, and else in
+// its own language, so what it numbers so is known by that too.
 var troubles = []struct {
-	any  []string
-	says string
+	any     []string
+	windows []syscall.Errno
+	says    string
 }{
-	{[]string{"no space left on device", "not enough space on the disk", "disk is full", "disk quota exceeded"},
-		"The disk of this computer is full, so this could not be finished. What you had before is still there. Make some room, and do it once more."},
-	{[]string{"being used by another process", "sharing violation", "locked a portion of the file", "resource temporarily unavailable"},
-		"Another program is holding one of the files, so this could not be finished. What you had before is still there. Wait a moment, and do it once more."},
-	{[]string{"access is denied", "permission denied", "read-only file system", "operation not permitted", "media is write protected", "blocked by your administrator", "contains a virus"},
+	{[]string{"access is denied", "permission denied", "read-only file system", "operation not permitted", "media is write protected", "blocked by your administrator", "contains a virus"}, []syscall.Errno{5, 19, 225, 1260},
 		"This computer did not let Quilzo write its files, so this could not be finished. What you had before is still there. " +
 			"Restart the computer and do it once more. If it says this again, a program that guards the computer may be in the way."},
-	{[]string{"input/output error", "i/o device error", "cyclic redundancy check", "file or directory is corrupted", "device is not ready", "network name is no longer available"},
+	{[]string{"input/output error", "i/o device error", "cyclic redundancy check", "file or directory is corrupted", "device is not ready", "network name is no longer available"}, []syscall.Errno{1117, 23, 1392, 21, 64},
 		"The disk of this computer did not answer as it should, so this could not be finished. Make a copy of what you have, under Backup, and keep it on another disk."},
+	{[]string{"json: unknown field"}, nil,
+		"A newer Quilzo than this one made something here, and this one cannot read it. Nothing of yours is lost. Get the newest Quilzo, and open your web app with it once more."},
+	{[]string{"does not hash to its own id", "no object ", "is malformed"}, nil,
+		"A page of your web app cannot be read, because the disk lost a part of it. Close Quilzo and open it again, which mends what can be mended. " +
+			"If it says this again, open a copy you made before, under Backup."},
+	{[]string{"no longer has the digest"}, nil,
+		"A file your web app was made from is broken, so this could not be finished. Your pages are still there. Close Quilzo and try again. If it says this again, open a copy you made before, under Backup."},
+}
+
+// inItsWords is what this Windows says of a fault, and "" elsewhere.
+var inItsWords = func(n syscall.Errno) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	return n.Error()
 }
 
 // troubleSaid is a fault of the computer in words, and whether it was one.
 func troubleSaid(msg string) (string, bool) {
+	if said := atomicfile.Trouble(msg); said != "" {
+		return said, true
+	}
 	low := strings.ToLower(msg)
 	for _, t := range troubles {
 		for _, a := range t.any {
 			if strings.Contains(low, a) {
+				return t.says, true
+			}
+		}
+		for _, n := range t.windows {
+			if its := inItsWords(n); its != "" && strings.Contains(msg, its) {
 				return t.says, true
 			}
 		}
@@ -71,6 +93,15 @@ func plainOr(err error, other string) string {
 		return said
 	}
 	return other
+}
+
+// whyNot is why something the assistant wanted was not done. The one who said
+// no to it is the one who reads it, and was told so by their own name.
+func whyNot(why string) string {
+	if strings.Contains(why, " declined this") {
+		return "you said no"
+	}
+	return why
 }
 
 // deskAnswer turns an answer of bare words into a screen. An address from
@@ -146,27 +177,11 @@ func (s *Server) asScreens(next http.Handler) http.Handler {
 	})
 }
 
-// deskPress is one press of Publish at the desk, by what the form held.
-//
-// A button is pressed twice by many people, and the second press arrives when
-// the first has published: it was told that something had changed meanwhile and
-// that nothing was published, over a web app that was public. The presses go
-// one after another, and one that is the last again gets the answer that one
-// had.
-type deskPress struct {
-	mu   sync.Mutex
-	form [32]byte
-	live string
-	then AfterPublish
-}
-
-// pressSum is a form as one press of it.
-func pressSum(form url.Values) [32]byte { return sha256.Sum256([]byte(form.Encode())) }
-
 // saidPublished goes on to where it goes online, which is the other half of the
 // same press: to the account there, to what is looked at first, or to what is
 // on its way. same is that there was nothing new in it.
 func (s *Server) saidPublished(w http.ResponseWriter, r *http.Request, p principal, same bool) {
+	s.thenOnline(p)
 	if s.PagesOnline != nil && s.PagesOnline.Now != nil {
 		http.Redirect(w, r, "/online?kept=1", http.StatusSeeOther)
 		return
@@ -182,26 +197,6 @@ const (
 	sayReadFirst = "It is not online yet. Read what was found below. Mend it, or tick the box at the end and put it online all the same."
 	sayMendFirst = "It is not online yet. Mend what is said below first."
 )
-
-// deskGoesBack has the pages one person works on go back with the web app.
-//
-// The draft stayed the later one, so the screen said that the web app was that
-// one again while every page opened to be changed was the other, and Publish
-// offered it as new. Changes nobody published are not in the list to come back
-// to: with those the draft stays where it is, and that is said. from is what
-// was public before, and target what is now.
-func (s *Server) deskGoesBack(from, target string) (kept bool) {
-	draft, to := s.Store.GetRef(site.RefDraft), site.MadeFrom(s.Store, target)
-	switch {
-	case draft == "" || draft == to:
-		return false
-	case s.theirs(draft) != from:
-		if d, err := site.Diff(s.Store, from, s.theirs(draft)); err != nil || len(d) > 0 {
-			return true
-		}
-	}
-	return s.Store.CompareAndSwapRef(site.RefDraft, draft, to) != nil
-}
 
 // accountFor writes down who wrote the pages that the computer went off over,
 // between the page and the note of who wrote it: where every change since the
@@ -231,11 +226,4 @@ func (s *Server) accountFor(p principal, draft string) {
 			return nil
 		})
 	}
-}
-
-// leadsNowhere is what is wrong with the menu for the pages that are public.
-// The menu is not a page and does not go back with them.
-func (s *Server) leadsNowhere() bool {
-	broken, err := s.brokenLinks(site.PagesOf(s.Store, s.Store.GetRef(site.RefLive)))
-	return err == nil && len(broken) > 0
 }

@@ -62,11 +62,16 @@ type Desk struct {
 	titles   map[string]string
 	titlesAt [2]string
 
-	// making is held while a web app is made, written down or put back
-	// (aswas.go), and made is the answers the last one was made from and the
+	// making is held while a web app is made, published, written down or put
+	// back (aswas.go), and made is the answers the last one was made from and the
 	// draft it is, for a button that is pressed twice.
 	making sync.Mutex
 	made   [2]string
+	// came is what the last file brought in, of cameSum, left at cameAt, for
+	// the same (desktransfer.go).
+	came    *cameIn
+	cameSum [32]byte
+	cameAt  string
 
 	// cardSteps are what was done on the card, to be taken back (deskcard.go).
 	cardSteps []cardStep
@@ -217,22 +222,23 @@ type deskKey struct{}
 // deskWords has a screen say in words for one person what the system says of
 // its disk, whichever handler it came through, and an error as a sentence.
 func (s *Server) deskWords(data map[string]any) {
-	if said, ok := data["Error"].(string); ok {
-		data["Error"] = deskSaid(said)
-	}
 	for _, k := range []string{"Message", "Body"} {
 		if said, ok := data[k].(string); ok {
 			data[k], _ = troubleSaid(said)
 		}
 	}
+	if said, ok := data["Error"].(string); ok && said != "" {
+		data["Error"] = deskSaid(said)
+	}
 }
 
 // fault is what a screen's script, or a conversation, is told of an error.
 func (s *Server) fault(err error) string {
-	if s.Desk != nil {
-		return plainOr(err, err.Error())
+	if s.Desk == nil {
+		return err.Error()
 	}
-	return err.Error()
+	said, _ := troubleSaid(err.Error())
+	return said
 }
 
 // says is what is told after something was done: to a team in the words its

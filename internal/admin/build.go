@@ -20,10 +20,14 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -257,13 +261,16 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 	if s.Desk != nil && s.AsItWas != nil {
 		// What is there is written down whole first, to go back to, and is
 		// there again when the new one stops halfway.
-		s.deskPress.mu.Lock()
-		defer s.deskPress.mu.Unlock()
 		was, kerr := s.AsItWas.Keep()
+		give := func() {}
+		if kerr == nil {
+			give, kerr = s.AsItWas.Room()
+		}
 		if kerr != nil {
 			return errors.New(plainOr(kerr, "What you have could not be put under Go back first, so nothing was changed. Do it once more."))
 		}
 		defer func() {
+			give()
 			if err == nil {
 				// What was done on the card of the last one is no step of this.
 				s.Desk.mu.Lock()
@@ -319,12 +326,19 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 		// What Check has against it, Install says.
 		return nil
 	}
-	var pages []string
+	var pages, forms []string
 	for _, r := range plan.Taken {
+		if r.Kind == "form" && s.Desk != nil && s.AsItWas != nil && s.Forms != nil {
+			forms = append(forms, r.Name)
+			continue
+		}
 		if r.Kind != "page" {
 			return fmt.Errorf("something here is already called %s, and it is not part of a web app that can be replaced. Give that another name first, or ask your assistant to", wordsOf(r.Name))
 		}
 		pages = append(pages, r.Name)
+	}
+	if err := s.makeRoomForForms(forms); err != nil {
+		return err
 	}
 	read := s.Store.GetRef(site.RefDraft)
 	if read == "" {
@@ -366,8 +380,24 @@ func (s *Server) makeRoomFor(p principal, body []byte) error {
 			}
 		}
 	}
-	_, _, err = site.SaveDraftOver(s.Store, now, "take away the pages a new web app replaces", p.Name, read)
+	_, _, err = site.SaveDraftOver(s.Store, now, madeRoom, p.Name, read)
 	return err
+}
+
+// makeRoomForForms takes away the forms somebody made by hand that have the
+// names of the ones to come. They are written down with the web app they are of
+// (AsItWas), and are there again with it: a form called Contact kept every
+// beginning with a form from being made, and nobody could give it another name.
+func (s *Server) makeRoomForForms(names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	set, err := s.Forms.Load()
+	if err != nil {
+		return err
+	}
+	set.Forms = slices.DeleteFunc(slices.Clone(set.Forms), func(f form.Form) bool { return slices.Contains(names, f.Name) })
+	return s.Forms.Save(set)
 }
 
 // called is a page as the person knows it: by the title they gave it, and by
@@ -467,6 +497,31 @@ func (s *Server) buildNextFor(p principal) buildNext {
 		n.Blanks = len(blanks)
 	}
 	return n
+}
+
+// windowsOwn are names that Windows keeps for itself: no file can be called
+// that, whatever it ends in, and each page is a file when it is taken out.
+var windowsOwn = lazyre.New(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+
+// addressFor is the address of a new page with this title, and "" for a title
+// that has no spelling in Latin letters. One that no page can have gets a
+// word more: a page called Offline was made, and then nothing at all could be
+// published, because the site answers there itself.
+func addressFor(title string) string {
+	name := sheet.Slug(title)
+	if name == "" {
+		return ""
+	}
+	if addressTaken(name) {
+		name += "-page"
+	}
+	return name
+}
+
+// addressTaken is whether no page can have this address.
+func addressTaken(name string) bool {
+	return public.OwnAddress(name, false, false, false) != "" || windowsOwn.MatchString(name) ||
+		store.CheckPath(name) != nil || !store.ValidPageName(name)
 }
 
 // deskNewPage makes a page by what it is called, puts it in the menu and
@@ -697,15 +752,6 @@ func asWritten(v string) string {
 	}
 	return strings.TrimSpace(plaintext.Clean(v))
 }
-
-// errMovedSince is a draft that is not the one the screen showed.
-var errMovedSince = errors.New("something changed while this page was open, so it was not published. This is how it is now: look, and publish again")
-
-// errReadFirst is a publish that was pressed past something that was found.
-const errReadFirst = "It is not published yet. Read what was found below. Mend it, or tick the box at the end and publish it all the same."
-
-// errMendFirst is one that was pressed past something nobody can press past.
-const errMendFirst = "It is not published yet. Mend what is said below first."
 
 // deskApproves writes down the one person's yes to a draft a model wrote some
 // of, as the approval publishing asks for. It does nothing for a draft that

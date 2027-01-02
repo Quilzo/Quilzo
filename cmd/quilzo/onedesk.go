@@ -551,7 +551,9 @@ func deskCopyHooks(root string, c *admin.Copy, again func()) *admin.Copy {
 		m, err := unpackCopy(file, k, filepath.Join(next, "store"), filepath.Join(next, "templates"))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  the copy was not opened: %v\n", err)
-			if atomicfile.Trouble(err.Error()) == "" {
+			if errors.Is(err, backup.ErrNewer) {
+				err = errors.New("that copy was made by a newer Quilzo than this one. Get the newest Quilzo first, and open the copy then. Nothing here was changed")
+			} else if atomicfile.Trouble(err.Error()) == "" {
 				err = errors.New("that file did not open. Either it is not a copy, or not all of it is there, or the key is that of another copy. Nothing here was changed")
 			}
 		} else if err = onePersons(filepath.Join(next, "store")); err == nil {

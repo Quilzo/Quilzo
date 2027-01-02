@@ -91,7 +91,7 @@
     {{if .Did}}
     <details class="did looked">
       <summary>{{plural (len .Did) "thing" "things"}} looked up or done<span class="chev">{{icon "expand_more"}}</span></summary>
-      <ul>{{range .Did}}<li>{{.What}}{{if .Not}}. Not done: {{.Not}}{{end}}</li>{{end}}</ul>
+      <ul>{{range .Did}}<li>{{.What}}{{if .Not}}. Not done: {{if alone}}{{whyNot .Not}}{{else}}{{.Not}}{{end}}{{end}}</li>{{end}}</ul>
       {{if and .Run (not alone)}}<p class="hint"><a href="/agents/run/{{.Run}}">Every step, as it was recorded</a></p>{{end}}
     </details>
     {{end}}

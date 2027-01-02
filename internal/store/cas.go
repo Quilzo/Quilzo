@@ -44,7 +44,7 @@ func (s *Store) lockFile() (*os.File, error) {
 		return nil, errNested
 	}
 	path := filepath.Join(s.root, "refs.lock")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := atomicfile.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the ref lock: %w", err)
 	}

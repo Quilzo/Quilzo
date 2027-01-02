@@ -167,6 +167,7 @@ func TestACopyOpensWholeInAnotherFolder(t *testing.T) {
 		"a changed letter":        {changed, key, "did not open"},
 		"more behind it":          {append(bytes.Clone(file), "more"...), key, "did not open"},
 		"a picture":               {aPhoto(t, 4, 4, color.White), key, "it is not a copy"},
+		"one of a newer Quilzo":   {append([]byte("QUILZO-BACKUP 2\n"), file[16:]...), key, "made by a newer Quilzo than this one. Get the newest Quilzo first"},
 		"an empty file":           {nil, key, "did not open"},
 	} {
 		code, at, page := other.sendsFile("/transfer/restore", url.Values{"key": {c.key}}, "file", map[string][]byte{"copy.qzb": c.file})

@@ -6,6 +6,8 @@
 {{if .Unmade}}
 <p>There is nothing to put online yet. Make your web app first, and come back here.</p>
 <p class="actions"><a class="btn" href="/build">Make your web app</a></p>
+{{else if and .Nothing .Error (not .LookWaits)}}
+<p class="actions"><a class="btn tonal" href="/transfer">Backup</a></p>
 {{else if and .Nothing (not .LookWaits)}}
 <p>There is nothing new. {{if .Online}}People see what you see here.{{else}}Your web app is ready.{{end}}</p>
 <p class="actions">{{with .Site}}<a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Look at it in the browser{{template "newtab"}}</a>{{end}}
@@ -27,11 +29,10 @@
   {{with $mend}}<p><a href="{{.}}">Mend it<span class="sr">: {{$said.Title}}</span></a></p>{{end}}</div>
 {{end}}{{end}}{{end}}
 {{with .Stop}}<div class="card warn"><p><strong>{{.Title}}</strong> {{.Then}}</p>
-  {{with .Why}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-  {{if .On}}<ul>{{range .On}}<li>{{with .Says}}“{{.}}”. {{end}}<a href="{{.At}}">{{.Mend}}<span class="sr">{{with .Says}}: {{.}}{{end}}</span></a></li>{{end}}</ul>{{end}}
+  {{with .Lines}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .On}}<ul>{{range .On}}<li>{{with .Says}}“{{.}}”. {{end}}<a href="{{.At}}">{{.Mend}}<span class="sr">{{with .Says}}: {{.}}{{end}}</span></a></li>{{end}}</ul>{{end}}
   {{with .Help}}<p class="hint">For somebody who helps you: {{.}}</p>{{end}}</div>{{end}}
 {{with .Nowhere}}<div class="card warn"><p><strong>Something on your pages leads to a page that is not there.</strong> People who press it find nothing there.</p>
-  <ul>{{range .}}<li>On “{{pageSaid .Page}}” it leads to “{{pageSaid .To}}”. <a href="/change?page={{.Page}}">Mend it<span class="sr">: {{pageSaid .Page}}</span></a></li>{{end}}</ul></div>{{end}}
+  <ul>{{range .}}<li>{{with .Words}}“{{.}}” on {{else}}Something on {{end}}<a href="/change?page={{.Page}}">{{pageSaid .Page}}</a> leads to “{{pageSaid .To}}”.</li>{{end}}</ul></div>{{end}}
 {{with .Samples}}<div class="card warn"><p><strong>Some words on your pages are still an example.</strong> Write your own, or take that part away. People read them as they are.</p>
   <ul>{{range .}}<li>On “{{pageSaid .Page}}” it says “{{.What}}”. <a href="/change?page={{.Page}}">Mend it<span class="sr">: {{.What}}</span></a></li>{{end}}</ul></div>{{end}}
 {{if .Unmarked}}<div class="card warn"><p><strong>Nothing says who wrote these pages, you or an assistant.</strong> Read them before other people do.</p>

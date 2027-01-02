@@ -145,7 +145,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		if f.Kind != media.Image {
 			continue
 		}
-		row := rightsOf(f, now)
+		row := s.rightsOf(f, now)
 		rights[f.ID] = row
 		if row.State == "undeclared" && !folded(f) {
 			undeclared++
@@ -198,8 +198,8 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		"FFmpeg": ffmpeg, "HaveFFmpeg": haveFFmpeg,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanWrite":  s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
-		"MaxUpload": humanSize(MaxUpload),
-		"Spoken":    s.spokenLanguages(), "CaptionFiles": captionFiles(files),
+		"MaxUpload": humanSize(MaxUpload), "Sizes": media.Sizes,
+		"Spoken": s.spokenLanguages(), "CaptionFiles": captionFiles(files),
 	})
 }
 
