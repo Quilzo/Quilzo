@@ -55,6 +55,7 @@ var pageScripts = []struct {
 	{src: js.ForPart["ask"].Path, PageScript: PageScript{"asks the chatbot, and shows the sentences it picked from the pages", "a chatbot that a model answers"}},
 	{src: js.ForPart["money"].Path, PageScript: PageScript{"leads somebody to the payment company, and says when their time is held", "a service that asks for a deposit"}},
 	{src: js.ForPart["bell"].Path, PageScript: PageScript{"asks a device to be rung, when somebody presses the button", "reminders"}},
+	{src: js.ForPart["later"].Path, PageScript: PageScript{"shows a page from a minute on, or until one", "a page that comes or goes at a minute"}},
 	{body: frameSizerJS, PageScript: PageScript{"sizes each component's frame to what it holds", "site.scripts, on a page with a component"}},
 	{body: frameReportJS, PageScript: PageScript{"tells the page how tall a component is", "site.scripts, in a component's frame"}},
 }

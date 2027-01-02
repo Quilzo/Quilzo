@@ -58,9 +58,25 @@ test("nothing waits between looking and writing", () => {
   }
 });
 
+// What one script may and no other, and what for.
+const MAY = {
+  // The link to an answer, and a yes to other companies' code: each after a press.
+  "letters-page.js": ["localStorage"],
+  "side-page.js": ["localStorage"],
+  // The number and the code of a booking, before somebody goes to pay for it.
+  "money-page.js": ["sessionStorage"],
+  // The worker that is rung, and the key it asks with, which it can read only there.
+  "bell-page.js": ["serviceWorker", "indexedDB"],
+  // The page that Go drew, of which only what stands in <main> is taken.
+  "later-page.js": ["DOMParser"],
+};
+
 test("the page makes no markup of a text, and keeps nothing in the browser", () => {
-  assert.doesNotMatch(code(page), /innerHTML|outerHTML|insertAdjacent|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\b|new Function|setTimeout\("/);
-  assert.doesNotMatch(code(page), /localStorage|sessionStorage|indexedDB|document\.cookie|\bcaches\b|serviceWorker/);
+  for (const name of ["bring.js", ...scripts]) {
+    const may = MAY[name] ?? [], found = (pattern) => (code(read(name)).match(pattern) ?? []).filter((word) => !may.includes(word));
+    assert.deepEqual(found(/innerHTML|outerHTML|insertAdjacent|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\b|new Function|setTimeout\("/g), [], name);
+    assert.deepEqual(found(/localStorage|sessionStorage|indexedDB|document\.cookie|\bcaches\b|serviceWorker/g), [], name);
+  }
   assert.doesNotMatch(code(page), /content-type|headers/i, "a request with a header of its own would need a permission first");
   assert.doesNotMatch(page, /<\/script|<!--/i, "it stands in a page");
 });

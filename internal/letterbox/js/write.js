@@ -208,7 +208,7 @@ if (quilzo) (() => {
       try {
         const trap = control(form, "website_url");
         const got = await post({ page: path, trap: trap ? trap.value : "", took: Date.now() - opened });
-        if (got && got.ok) done(got);
+        if (got && got.ok) await done(got);
         else if (got && got.no === "said") tell();
         else tell(notice(await failed(got), "critical"));
       } catch (e) {
@@ -231,6 +231,66 @@ if (quilzo) (() => {
     answer.focus();
   }
 
+  // ---- What another script adds to a form or a booking
+
+  // beside takes in what the script of another part has for them, and each of
+  // these may be left out. Those that may wait are add, again and sent.
+  //
+  //   look(form)                  an element with something wrong in it, which
+  //                               it said there, or nothing
+  //   add(form, asked, letter)    adds to what the letterbox is told (asked) and
+  //                               to what is locked (letter), in which the
+  //                               answers are values. {no: "said"} stops it,
+  //                               where the person was told why
+  //   again(form, got, asked)     the letterbox said no: true where that is
+  //                               mended and it is to go once more
+  //   sent(form, got, answer)     it arrived, and answer is what will stand in
+  //                               the form's place. True where this leads on to
+  //                               another page itself
+  //   booking(got, code, answer)  the page of a booking: adds to what is shown
+  const others = [];
+  const beside = (part) => void others.push(part);
+
+  async function added(form, asked, letter) {
+    for (const part of others) {
+      const no = part.add && (await part.add(form, asked, letter));
+      if (no && no.no) return no;
+    }
+    return null;
+  }
+
+  // goes locks a letter and sends it, with what the others have for it. about is
+  // what it is locked for, by what is asked.
+  async function goes(form, to, asked, letter, about) {
+    const no = await added(form, asked, letter);
+    if (no) return no;
+    const sealed = await lock(about, letter);
+    if (!sealed) return { no: "size" };
+    for (let tries = 0; ; tries++) {
+      const got = await send(to, asked, sealed);
+      if (!got || got.ok || tries > 2) return got;
+      let mended = false;
+      for (const part of others) if (part.again && (await part.again(form, got, asked))) mended = true;
+      if (!mended) return got;
+    }
+  }
+
+  // arrived has the others hear that it did, and says whether one of them leads
+  // on from here. It did arrive, so a fault in one of them says nothing else.
+  async function arrived(form, got, answer) {
+    let leads = false;
+    for (const part of others) {
+      try {
+        if (part.sent && (await part.sent(form, got, answer))) leads = true;
+      } catch {
+        // What one has to add is missing, and the thanks stand.
+      }
+    }
+    return leads;
+  }
+
+  const wrongIn = (form) => others.reduce((first, part) => first || (part.look && part.look(form)) || null, null);
+
   // ---- A form
 
   function letter(form) {
@@ -248,23 +308,27 @@ if (quilzo) (() => {
           mark(el, text);
           if (text && !first) first = el;
         }
-        return first;
+        return first || wrongIn(form);
       },
       async post(more) {
         const values = {};
         for (const el of boxes()) if (!["checkbox", "radio"].includes(el.type) || el.checked) values[el.name] = typed(el);
-        // The same once more has the same number, so that it is there once.
-        if (JSON.stringify(values) !== last) id = hex(random(16));
-        last = JSON.stringify(values);
-        const sealed = await lock(["form", about.name, about.ver, id, ""], Object.assign({ values }, more));
-        return sealed ? send("/1/put", Object.assign({ id, key: box.key }, about), sealed) : { no: "size" };
+        // The same once more has the same number, so that it is there once. Of
+        // a file it is enough to know which one it is.
+        const files = Array.from(form.querySelectorAll('input[type="file"]')).map((el) => Array.from(el.files).map((f) => [f.name, f.size, f.lastModified]));
+        const now = JSON.stringify([values, files]);
+        if (now !== last) id = hex(random(16));
+        last = now;
+        return goes(form, "/1/put", Object.assign({ id, key: box.key }, about), Object.assign({ values }, more), ["form", about.name, about.ver, id, ""]);
       },
-      done() {
-        const next = form.getAttribute("data-next");
+      async done(got) {
+        const next = form.getAttribute("data-next"), answer = notice(form.getAttribute("data-thanks") || say("sent"), "positive");
+        const leads = await arrived(form, got, answer);
         HTMLFormElement.prototype.reset.call(form);
         last = "";
+        if (leads) return;
         if (next) location.assign(next);
-        else instead(form, notice(form.getAttribute("data-thanks") || say("sent"), "positive"));
+        else instead(form, answer);
       },
     });
   }
@@ -342,7 +406,7 @@ if (quilzo) (() => {
         }
         mark(first, chosen() ? "" : say("time"), days);
         const wrong = list.filter((el) => (mark(el, problem(el)), el.hasAttribute("aria-invalid")));
-        return chosen() ? wrong[0] : first;
+        return chosen() ? wrong[0] || wrongIn(form) : first;
       },
       async post(more) {
         const { value, dataset } = chosen(), letter = {};
@@ -351,8 +415,7 @@ if (quilzo) (() => {
         // The number and the code stay the same until it is booked: if an
         // answer gets lost, the next press finds that booking and makes no
         // second one.
-        const sealed = await lock(["book", service, value, id, hash], Object.assign(letter, { code }, more));
-        const got = sealed ? await send("/1/book", { service, start: +value, id, code: hash, key: box.key }, sealed) : { no: "size" };
+        const got = await goes(form, "/1/book", { service, start: +value, id, code: hash, key: box.key }, Object.assign(letter, { code }, more), ["book", service, value, id, hash]);
         if (got && got.no === "taken") {
           await load();
           const first = days.querySelector("input");
@@ -363,9 +426,11 @@ if (quilzo) (() => {
         }
         return got && Object.assign({ service, start: +value, when: dataset.when, zone }, got);
       },
-      done(got) {
+      async done(got) {
+        const answer = booked(got, code);
+        const leads = await arrived(form, Object.assign({ code }, got), answer);
         HTMLFormElement.prototype.reset.call(form);
-        instead(form, booked(got, code));
+        if (!leads) instead(form, answer);
       },
     });
     // Times that were looked up a while ago are old when somebody comes back.
@@ -425,14 +490,22 @@ if (quilzo) (() => {
   async function mine(place) {
     const [, number, code] = /^#([\w-]+)\.([\w-]+)$/.exec(location.hash) || [];
     if (!number) return;
+    let got = null;
     const tell = (...inside) => {
       const answer = make("div", { tabindex: "-1" }, ...inside);
+      for (const part of got && got.ok ? others : []) {
+        try {
+          if (part.booking) part.booking(got, code, answer);
+        } catch {
+          // The booking is shown without what one has to add.
+        }
+      }
       place.textContent = "";
       place.append(answer);
       reveal(place);
       answer.focus();
     };
-    const got = await ask("/1/mine", { number, code });
+    got = await ask("/1/mine", { number, code });
     if (!got || !got.ok) return tell(notice(got && got.no === "booking" ? say("wrong") : await failed(got, false), "critical"));
     got.number = number;
     const gone = () => tell(notice(say("cancelled", { when: when(got) }), "positive"));
@@ -463,7 +536,10 @@ if (quilzo) (() => {
       news.textContent = say("sending");
       const over = await ask("/1/cancel", { number, code });
       busy = false;
-      if (over && over.ok) return gone();
+      if (over && over.ok) {
+        Object.assign(got, over);
+        return gone();
+      }
       news.textContent = "";
       news.append(notice(over && over.no === "past" ? say("past") : await failed(over, false), "critical"));
     }
@@ -516,6 +592,6 @@ if (quilzo) (() => {
   }
 
   // What the scripts of other parts of a page use, which come after this one.
-  Object.assign(quilzo, { say, hex, random, make, put, line, notice, show, reveal, send, failed, bring, lock, control, typed, problem, mark, writer, instead });
+  Object.assign(quilzo, { say, hex, random, make, put, line, notice, show, reveal, send, failed, bring, lock, control, typed, problem, mark, writer, instead, beside });
   start();
 })();
