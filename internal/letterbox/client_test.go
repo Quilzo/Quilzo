@@ -540,7 +540,7 @@ func TestNothingSecretGoesOut(t *testing.T) {
 	if err := json.Unmarshal(kept, &in); err != nil || len(in.Letters) != 1 {
 		t.Fatal(err)
 	}
-	for _, secret := range [][]byte{[]byte("Maya"), []byte("5550142"), in.Letters[0].Private, p.keys.Sign.Seed()} {
+	for _, secret := range [][]byte{[]byte("Maya"), []byte("5550142"), in.Letters[0].Private, p.keys.Sign.P384, p.keys.Sign.MLDSA} {
 		if bytes.Contains(out.Bytes(), secret) {
 			t.Errorf("%q went out", secret)
 		}

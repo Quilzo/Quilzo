@@ -67,6 +67,7 @@ import (
 	"github.com/quilzo/quilzo/internal/privacy"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/site"
@@ -563,6 +564,7 @@ func (st *Site) Patterns() []Pattern {
 	}
 	if st.Letterbox != nil {
 		add("GET "+herePath, st.here)
+		add("GET "+lockPath, st.lock)
 		add(BookingPath, st.bookingHere)
 		if st.Letterbox.trial != nil {
 			st.trialPatterns(add)
@@ -2061,7 +2063,7 @@ func (st *Site) shortcuts(app bool) []map[string]any {
 	if app {
 		first, rest := st.tabs(false)
 		for _, t := range append(first, rest...) {
-			if t.Href != "/" && strings.HasPrefix(t.Href, "/") {
+			if t.Href != "/" && sameorigin.Path(t.Href) {
 				add(t.Label, t.Href)
 			}
 		}

@@ -165,7 +165,7 @@ func TestACopyOnAnotherComputerHasAKeyOfItsOwn(t *testing.T) {
 	old.root, _ = openedCopyOf(t, file, key)
 	keys, err := loadBoxKeys(old.root, shopApp)
 	s.is(err)
-	if keys.Sign.Equal(s.keys.Sign) || len(keys.Letters) != 1 || !bytes.Equal(keys.Letters[0].Private, s.keys.Letters[0].Private) {
+	if bytes.Equal(listening(keys), listening(s.keys)) || len(keys.Letters) != 1 || !bytes.Equal(keys.Letters[0].Private, s.keys.Letters[0].Private) {
 		t.Error("the keys are not those there, or it pretends to be the computer before")
 	}
 	if at, _ := cloudKeyFile(); at == here || !fileExists(filepath.Join(filepath.Dir(at), "letterbox-"+shopApp+".keys")) {
@@ -255,7 +255,7 @@ func TestTheDailyCopyHasTheKeyForMessages(t *testing.T) {
 	var paths []string
 	if _, err := backup.VerifyEach(f, key, func(x backup.File, r io.Reader) error {
 		paths = append(paths, x.Path)
-		if b, err := io.ReadAll(r); err != nil || bytes.Contains(b, []byte(s.keys.Sign.Seed())) {
+		if b, err := io.ReadAll(r); err != nil || bytes.Contains(b, s.keys.Sign.P384) || bytes.Contains(b, s.keys.Sign.MLDSA) {
 			t.Errorf("%s has the key of this computer in it, or is not whole: %v", x.Path, err)
 		}
 		return nil

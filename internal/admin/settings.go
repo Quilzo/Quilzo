@@ -4,12 +4,16 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
@@ -17,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/ical"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Configuration in the admin.
@@ -273,12 +278,75 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	s.audit("config.set", "/", detail)
 	// As the table under it says it, not as the file holds it.
 	saved := "Saved."
+	if s.Desk != nil && key == "site.name" {
+		saved += s.stillCalled(before, cfg.Raw(key))
+	}
 	if s.Desk != nil && s.pagesNow().Site != "" {
 		// No publishing comes of it, and only publishing sends by itself.
 		saved += " People online see it once you send the changes, under Put it online."
 	}
 	s.settingsBack(w, r, s.says(key+" is now "+cfg.Shown(key), saved))
 }
+
+// stillCalled says on which pages the name from before stands written. It is
+// in their words, which are the person's own and may mean it, so they are not
+// changed for them: but a web app that was renamed still said the old name in
+// large letters on its first page, and nobody told its owner.
+func (s *Server) stillCalled(before, now string) string {
+	if before == "" || strings.Contains(strings.ToLower(now), strings.ToLower(before)) {
+		return ""
+	}
+	pages, err := pagesAtOrNone(s, cmp.Or(s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)))
+	if err != nil {
+		return ""
+	}
+	var on []string
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		if saysName(pages[name], before) {
+			on = append(on, "“"+s.called(name)+"”")
+		}
+	}
+	switch {
+	case len(on) == 0:
+		return ""
+	case len(on) > 4:
+		on = append(on[:3], fmt.Sprintf("%d more", len(on)-3))
+	}
+	return fmt.Sprintf(" The name from before, “%s”, still stands in the words of %s. Change it there under Change it by hand.", before, listed(on))
+}
+
+// saysName is whether a name stands in the words of a page, by itself and not
+// as a piece of a longer word. Not every language has a space after a name:
+// Nepali writes "in Momo Ghar" as one word with it.
+func saysName(v any, name string) bool {
+	switch v := v.(type) {
+	case string:
+		for rest := v; ; {
+			i := strings.Index(rest, name)
+			if i < 0 {
+				return false
+			}
+			before, _ := utf8.DecodeLastRuneInString(rest[:i])
+			after, _ := utf8.DecodeRuneInString(rest[i+len(name):])
+			if !spaced(before) && !spaced(after) {
+				return true
+			}
+			rest = rest[i+len(name):]
+		}
+	case []any:
+		return slices.ContainsFunc(v, func(e any) bool { return saysName(e, name) })
+	case map[string]any:
+		for _, e := range v {
+			if saysName(e, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// spaced is a letter of a language that puts a space between its words.
+func spaced(r rune) bool { return unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic) }
 
 func (s *Server) settingsBack(w http.ResponseWriter, r *http.Request, msg string) {
 	http.Redirect(w, r, "/settings?m="+urlQueryEscape(msg), http.StatusSeeOther)

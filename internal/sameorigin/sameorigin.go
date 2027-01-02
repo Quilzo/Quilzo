@@ -25,6 +25,13 @@ import (
 	"strings"
 )
 
+// Path reports whether v is a place on the site that says it: a slash, and
+// not the two that begin another site's address. A browser reads a backslash
+// there as a slash, so /\other.example is another site's too.
+func Path(v string) bool {
+	return strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") && !strings.HasPrefix(v, "/\\")
+}
+
 // Policy is what a door admits beyond a request its own pages made.
 type Policy struct {
 	// None admits Sec-Fetch-Site: none, a request a person started by

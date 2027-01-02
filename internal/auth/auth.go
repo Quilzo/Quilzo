@@ -331,17 +331,7 @@ type Policy struct {
 // place, and treating them differently is a way to grant access twice and
 // revoke it once.
 func normalise(resource string) string {
-	r := strings.TrimSpace(resource)
-	if r == "" {
-		return "/"
-	}
-	if !strings.HasPrefix(r, "/") {
-		r = "/" + r
-	}
-	for strings.HasSuffix(r, "/") && len(r) > 1 {
-		r = r[:len(r)-1]
-	}
-	return r
+	return "/" + strings.Trim(strings.TrimSpace(resource), "/")
 }
 
 // covers reports whether a binding on `scope` applies to `target`.

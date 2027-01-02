@@ -419,9 +419,9 @@
         if (r.status === 403) throw { said: "You may look at this page and not change it." };
         if (r.status === 429 || r.status > 501) throw { lost: "Quilzo does not answer just now." };
         return r.json().catch(function () { throw { said: "Quilzo could not save that. What you wrote is still here. Try once more." }; });
-      }, function () { throw { lost: alone ? "Quilzo does not answer. Its window has to stay open." : "There is no connection." }; }).catch(function (e) {
+      }, function () { throw { lost: "There is no connection.", off: true }; }).catch(function (e) {
         if (!e || !e.lost) throw e;
-        tell("Not saved yet. " + e.lost + " It is tried again by itself: leave this open.", true);
+        tell("Not saved yet. " + (alone && e.off ? "Quilzo is not open just now. Open it again and leave this open: it is tried again by itself." : e.lost + " It is tried again by itself: leave this open."), true);
         return pause(Math.min(20000, 1500 * Math.pow(2, tries))).then(function () { return once(tries + 1); });
       });
     }
@@ -435,7 +435,8 @@
     return answer;
   }
   function failed(e) {
-    if (e && e.signed) tell(alone ? "Quilzo was closed in between. What you wrote is still here. Press “Open my web app” in the Quilzo window, then change something here." : "You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
+    if (e && e.undo) back(e.undo, ""); // The page was taken away, and comes back with it.
+    if (e && e.signed) tell(alone ? "Quilzo was started again since. What you wrote is still here. Press “Open my web app” in the Quilzo window, then change something here." : "You were signed out. What you wrote is still here. Sign in again in another tab, then change something here.", true);
     else if (e && (e.said || e.error)) tell(e.said || e.error, true);
   }
   function back(undo, redo) {

@@ -67,6 +67,13 @@ nothing leaves it unless you asked for that.
   booked and for what, and how often a page was opened. Whoever takes over the Cloudflare account
   can change the pages, and could then read what is written from that moment on. Turn on sign-in
   in two steps there.
+- **Two locks are on everything people write.** One is P-384. The other is ML-KEM-1024, which is
+  made so that a quantum computer does not open it. Whoever keeps a letter until there is such a
+  computer still cannot read it, as long as one of the two holds. The orders of the computer
+  have two signatures in the same way, P-384 and ML-DSA-87. Most browsers do not have ML-KEM
+  yet, so a script of our own does its part. It gives the same bytes as the work of two others,
+  but no laboratory has looked at it. What others decide is not ready for that day: passkeys,
+  notifications, and the certificates of web addresses.
 - **Only the computer can empty or change the letterbox.** Each of its orders is signed, and an
   order that is sent a second time is refused. Nothing goes online, comes down or is cancelled
   for a command or a model before the person presses Yes in the window.

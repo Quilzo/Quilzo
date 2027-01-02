@@ -108,6 +108,64 @@ func TestOtherProgramsReadEveryFileMeanwhile(t *testing.T) {
 	}
 }
 
+// Each of the files that every press writes in is held for a moment, as what
+// looks for viruses does with a file that was just written. What was pressed is
+// done, and no line of what happened is missing because of it.
+func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
+	dir := t.TempDir()
+	r := insideStudio(t, dir)
+	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+	logs := []string{"audit.jsonl", "events/admin/events.jsonl", "reflogs/draft", "reflogs/live"}
+	at := func(file string) string { return filepath.Join(dir, ".quilzo", filepath.FromSlash(file)) }
+	n := 0
+	press := func(what string) (wrote [4]int) {
+		t.Helper()
+		lines := func() (out [4]int) {
+			for i, file := range logs {
+				b, err := os.ReadFile(at(file))
+				if err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				out[i] = strings.Count(string(b), "\n")
+			}
+			return out
+		}
+		was := lines()
+		n++
+		if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {fmt.Sprintf("Number %d.", n)}}) {
+			t.Errorf("%s: the words are not saved", what)
+		}
+		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+			t.Errorf("%s: %d %.300s", what, code, said)
+		}
+		for i, now := range lines() {
+			wrote[i] = now - was[i]
+		}
+		return wrote
+	}
+	press("the first")
+	want := press("nothing held")
+	if want[0] == 0 || want[1] == 0 || want[2] == 0 || want[3] == 0 {
+		t.Fatalf("a press writes %v lines in %v", want, logs)
+	}
+	for _, file := range append([]string{"refs.lock", "refs/draft", "refs/live"}, logs...) {
+		h, err := opensAlone(at(file))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		let := make(chan struct{})
+		time.AfterFunc(400*time.Millisecond, func() {
+			_ = syscall.CloseHandle(h)
+			close(let)
+		})
+		if got := press(file + " held"); got != want {
+			t.Errorf("%s held: %v lines in %v, and not %v", file, got, logs, want)
+		}
+		<-let
+	}
+	r.end(t)
+}
+
 // One file that a program does not let go of: it is said, in words, that it
 // is not saved, and nothing that was there is lost. Let go, it is saved.
 func TestAnotherProgramKeepsAFile(t *testing.T) {

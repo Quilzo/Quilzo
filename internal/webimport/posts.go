@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/sheet"
 	"github.com/quilzo/quilzo/internal/tmpl"
@@ -140,7 +141,7 @@ func postRows(s *Site, picture func(*url.URL, string) string, link func(string) 
 			olds = append([]string{pst.URL.EscapedPath()}, olds...)
 		}
 		for _, old := range olds {
-			if trimmed := strings.TrimSuffix(old, "/"); strings.HasPrefix(old, "/") && trimmed != "" && trimmed != now {
+			if trimmed := strings.TrimSuffix(old, "/"); sameorigin.Path(old) && trimmed != "" && trimmed != now {
 				redirects = append(redirects, seo.Redirect{From: old, To: now, Permanent: true})
 			}
 		}

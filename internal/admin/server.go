@@ -5928,12 +5928,29 @@ func (s *Server) pageFromForm(pages map[string]any, name string, form url.Values
 // counted as a body change, history and approvals recorded one, and a
 // colleague's --merge of a real body edit was refused as "you both changed
 // this field". The CLI, the API and MCP all store \n, so the browser does too.
+//
+// A word processor ends its lines with marks of its own, and leaves others that
+// nobody sees and that no feed and no file for another program can hold. And
+// words that are only such marks are none: a page whose title was one space had
+// a line in every list with nothing to press.
 func formText(s string) string {
-	if !strings.Contains(s, "\r") {
-		return s
+	s = lineEnds.Replace(s)
+	said := false
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		said = said || !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
+		return r
+	}, s)
+	if !said {
+		return ""
 	}
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return s
 }
+
+// lineEnds are the ways a line ends, as a page has it.
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 // keepType is a value submitted for a field no type describes, in the type
 // the value it replaces had: every field of a page with no type, and the

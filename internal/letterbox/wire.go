@@ -143,6 +143,9 @@ type Offer struct {
 	Codes    []string                `json:"codes"`
 	// Views is how many visits are counted in a day.
 	Views int `json:"views"`
+	// Key is the oldest key that is still locked with. A page with one before
+	// it, that somebody left open, is told to be opened anew.
+	Key uint32 `json:"key,omitempty"`
 }
 
 // FormOffer is one form: the versions of it that are out there, the newest
@@ -367,7 +370,7 @@ func list[T any](l []T) []T {
 
 // readGot reads an answer to a question that had all up to since.
 func readGot(from io.Reader, since int64) (*Got, error) {
-	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+over+1), 32<<10)
+	in := bufio.NewReaderSize(io.LimitReader(from, mostLine+mostSent+mostLetter+Over+1), 32<<10)
 	line, err := in.ReadBytes('\n')
 	switch {
 	case len(line) > mostLine:

@@ -10,7 +10,7 @@ import { DAY, HOUR, SECOND, hoursOf } from "./runtime.mjs";
 
 const times = () => document.querySelectorAll(".slot-input").length;
 const press = (tab, text) => tab.run((text) => Array.from(document.querySelectorAll("button, a")).find((b) => b.textContent === text).click(), text);
-const unseal = (l) => JSON.parse(open(l.sealed, { secret: vectors.recipient_private, app: vectors.app, about: ["book", l.name, String(l.start), l.id, l.code] }));
+const unseal = async (l) => JSON.parse(await open(l.sealed, { secret: vectors.recipient, app: vectors.app, about: ["book", l.name, String(l.start), l.id, l.code] }));
 
 // ready has the page open, with the times there and who books filled in.
 async function ready(app, path = "/book", how) {
@@ -63,7 +63,7 @@ test("a booking, with the keyboard and a screen reader", needsBrowser, async (t)
   assert.match(await tab.run(() => document.activeElement.innerText), /^You are booked for/, "the answer has the focus");
   assert.equal(await tab.sees("form"), false);
 
-  const { letters: [letter], books: [book] } = await app.box.pc({ since: 0 }), { took, code, ...rest } = unseal(letter);
+  const { letters: [letter], books: [book] } = await app.box.pc({ since: 0 }), { took, code, ...rest } = await unseal(letter);
   assert.deepEqual(rest, { name: "Maya", email: "maya@example.com", phone: "", note: "", page: "/book", trap: "" });
   assert.deepEqual([letter.start, letter.code, book.number], [chosen.start, sha("quilzo booking " + code), letter.number]);
   const link = await tab.run(() => document.querySelector(".booked p a[href*='#']").href);
@@ -97,7 +97,7 @@ test("a time that somebody else takes meanwhile", needsBrowser, async (t) => {
   await press(tab, "Book");
   await tab.says("You are booked for Haircut, short, " + other.label.replace(",", " at"));
   const { letters } = await app.box.pc({ since: 0 });
-  assert.deepEqual(unseal(letters.at(-1)).note, "my words");
+  assert.deepEqual((await unseal(letters.at(-1))).note, "my words");
 });
 
 test("the answer gets lost: it is booked once, at the time it was booked for", needsBrowser, async (t) => {

@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/prodlist"
+	"github.com/quilzo/quilzo/internal/sameorigin"
 )
 
 // What a customer's own assistant can ask of the site, at /mcp.
@@ -251,7 +252,7 @@ func (st *Site) toolProducts(_ *http.Request, args map[string]any) (any, string)
 
 // onSite is an address in full, when it is one of this site's.
 func (st *Site) onSite(at string) string {
-	if strings.HasPrefix(at, "/") {
+	if sameorigin.Path(at) {
 		return st.absoluteURL(at)
 	}
 	return at

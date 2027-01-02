@@ -136,6 +136,9 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	srv, b := bakery(t)
 	pages := draftPages(t, srv)
 	pages["index"].(map[string]any)["title"] = "Second Try"
+	srv.Features = &FeatureHooks{Installed: func() ([]feature.Installed, error) {
+		return []feature.Installed{{Name: "second-try", Owns: []feature.Ref{feature.SiteRef}}}, nil
+	}}
 	if _, err := site.SaveDraft(srv.Store, pages, "feature second-try 1.0.0", "editor"); err != nil {
 		t.Fatal(err)
 	}
@@ -204,8 +207,20 @@ func TestAnAnswerGivenTwiceIsGoneOnFrom(t *testing.T) {
 	if a := b.press(answer()); !a.Filled || !a.Redraw || a.Base != now || a.Error == "" {
 		t.Errorf("the second is answered with %+v", a)
 	}
+	other := answer()
+	other.Set("value", "Cakes")
+	if a := b.press(other); !a.Filled || a.Base != now {
+		t.Errorf("another answer, later, is answered with %+v", a)
+	}
 	if srv.Store.GetRef(site.RefDraft) != now {
 		t.Error("the same answer made another version")
+	}
+	// The same press sent again, because its answer did not arrive, was no
+	// second answer.
+	once := url.Values{"do": {"fill"}, "base": {now}, "press": {"a-press-of-its-own"}, "asks": {"your address"}, "value": {"4 Market Square"}}
+	first := b.did(once)
+	if a := b.did(once); a.Base != first.Base {
+		t.Errorf("sent again, it is answered with %+v", a)
 	}
 }
 

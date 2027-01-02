@@ -6,7 +6,6 @@ package pretend
 import (
 	"bytes"
 	"cmp"
-	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -32,13 +31,13 @@ import (
 // What the letterbox takes (the plan for both ends).
 const (
 	mostLine      = 2048 // of a page's question, in front of the letter
-	mostPage      = mostLine + 1 + 64<<10 + 86
+	mostPage      = mostLine + 1 + 64<<10 + letterbox.Over
 	mostAsked     = 600_000 // of this computer's
 	mostSent      = 256 << 10
 	mostRows      = 250 // of one answer to this computer
 	mostCounts    = 5000
 	mostTidied    = 2000 // letters at once
-	bookingMost   = 8<<10 + 86
+	bookingMost   = 8<<10 + letterbox.Over
 	hourMS        = 60 * 60 * 1000
 	dayMS         = 24 * hourMS
 	keptFetched   = 14 * dayMS
@@ -70,7 +69,10 @@ type Box struct {
 	sky *Cloudflare
 	// App, Place and PC are what it was told when it was put there.
 	App, Place string
-	PC         ed25519.PublicKey
+	PC         []byte
+	// modern is that it can check both signatures of this computer. Without
+	// that it takes nobody for it.
+	modern bool
 
 	// Self is its own mark, and Born when it was made.
 	Self string
@@ -388,7 +390,7 @@ func isHex(s string, n int) bool {
 // isSealed says whether that many bytes can be a letter of at most so many.
 func isSealed(n, most int) bool {
 	for full := 1 << 10; full <= 64<<10; full *= 2 {
-		if n == full+86 {
+		if n == full+letterbox.Over {
 			return n <= most
 		}
 	}
@@ -405,7 +407,7 @@ func (b *Box) letter(id string) *letterbox.Letter {
 
 func (b *Box) put(a asked, sealed []byte) said {
 	key, isKey := a.key()
-	if !isHex(a.ID, 32) || !isKey || !isSealed(len(sealed), 64<<10+86) {
+	if !isHex(a.ID, 32) || !isKey || !isSealed(len(sealed), 64<<10+letterbox.Over) {
 		return no(413, "size")
 	}
 	if b.letter(a.ID) != nil {
@@ -416,11 +418,11 @@ func (b *Box) put(a asked, sealed []byte) said {
 	}
 	f, ok := b.Offer.Forms[a.Name]
 	switch {
-	case !ok || !slices.Contains(f.Ver, a.Ver):
+	case !ok || !slices.Contains(f.Ver, a.Ver) || key < b.Offer.Key:
 		return no(404, "gone")
 	case b.shut() || b.Hours != nil && slices.Contains(b.Hours.Closed, a.Name):
 		return no(503, "closed")
-	case len(sealed) > f.Max+86:
+	case len(sealed) > f.Max+letterbox.Over:
 		return no(413, "size")
 	}
 	kind := "form"
@@ -463,7 +465,7 @@ func (b *Box) book(a asked, sealed []byte) said {
 	now := b.sky.now()
 	sv, ok := b.Offer.Services[a.Service]
 	switch {
-	case !ok || b.Hours == nil:
+	case !ok || b.Hours == nil || key < b.Offer.Key:
 		return no(404, "gone")
 	case b.shut():
 		return no(503, "closed")
@@ -588,9 +590,7 @@ func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	at, _ := strconv.ParseInt(r.Header.Get("X-Quilzo-Time"), 10, 64)
-	sign, _ := base64.StdEncoding.DecodeString(r.Header.Get("X-Quilzo-Sign"))
-	sum := sha256.Sum256(body)
-	if !ed25519.Verify(b.PC, []byte("quilzo pc 1\n"+b.App+"\n"+r.Header.Get("X-Quilzo-Time")+"\n"+hex.EncodeToString(sum[:])), sign) {
+	if !b.modern || !letterbox.IsQuestion(b.PC, b.App, r.Header.Get("X-Quilzo-Time"), body, r.Header.Get("X-Quilzo-Sign")) {
 		refuse(map[string]any{"no": "sign", "now": now})
 		return
 	}

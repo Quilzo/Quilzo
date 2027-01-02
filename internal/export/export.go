@@ -718,12 +718,23 @@ func exportWXR(s Site, now time.Time) ([]File, error) {
 			Note: "where WordPress puts this page"})
 	}
 
-	out := []File{{Path: "content/wordpress-export.xml", Body: []byte(b.String())}}
+	out := []File{{Path: "content/wordpress-export.xml", Body: []byte(strings.Map(inXML, b.String()))}}
 	out = append(out, readme(WXR, s))
 	if f, ok := redirectFile(s); ok {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// inXML is a letter as XML can hold it. It has no way at all to write most
+// control marks, and a program that reads one in a page's words, where a word
+// processor left it, refuses the whole file and every page in it.
+func inXML(r rune) rune {
+	switch {
+	case r == '\t', r == '\n', r == '\r', r >= 0x20 && r <= 0xFFFD, r >= 0x10000:
+		return r
+	}
+	return ' '
 }
 
 // cdata neutralises the one sequence that can end a CDATA section early.
