@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+name: try
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Temporary files on the fast disk
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir -p /d/t && echo 'TMP=D:\t' >> "$GITHUB_ENV" && echo 'TEMP=D:\t' >> "$GITHUB_ENV" && echo 'TMPDIR=D:\t' >> "$GITHUB_ENV"
+      - name: try
+        shell: bash
+        run: |
+          set +e +o pipefail
+          bad=0; mkdir -p kept
+          bash scripts/studio/walks.sh kept 2>&1 | grep -v csp: | sed 's/^/SAY /'; [ "${PIPESTATUS[0]}" = 0 ] || bad=1
+          go vet ./... 2>&1 | cut -c1-300 | tail -20
+          go test -timeout 40m $(go list ./... | grep -v '/cmd/quilzo$') > all.txt 2>&1
+          echo "SAY $(grep -c '^ok' all.txt) packages pass, $(grep -c '^FAIL.*github' all.txt) fail"
+          grep -E '^(FAIL|panic|--- FAIL)' all.txt | cut -c1-200 | head -60
+          grep -E -A14 '^ *--- FAIL' all.txt | cut -c1-400 | head -200
+          grep -q '^FAIL' all.txt && bad=1
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: kept-${{ matrix.os }}
+          retention-days: 1
+          path: kept
