@@ -246,6 +246,33 @@ await walk("how many presses", async () => {
   console.log(`  ${answers} answers; presses: ` + Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(", "));
 });
 
+// What somebody makes, said in their own words: one that is plain leads to its
+// name, one that is not is asked about once, with pictures. The next day the
+// first screen is their own web app, called by its name.
+await walk("said in a sentence", async () => {
+  for (const [dir, says, picks, most] of [["plain", "a bakery in our village, people order bread for the weekend", 0, 2], ["open", "my grandmother's things, people keep asking for them", 1, 3]]) {
+    where = `said in a sentence, ${dir}`;
+    const at = join(home, "said-" + dir); mkdirSync(at); let studio = await begin(at);
+    try {
+      const they = await person(), began = Date.now(); await they.size(1280, 860); await they.look(); await they.go(studio.open);
+      const screens = new Set(), seen = async () => screens.add(await they.js("document.querySelector('h1').innerText"));
+      await seen(); await they.js("document.querySelector('#b-say').focus()"); await they.type(says);
+      let n = they.loads(); await they.press("Start"); await they.settled(n); await seen(); await they.shot("said-" + dir); await they.whole();
+      must(await they.js("!!document.querySelector('.build-kinds')") === !!picks, `it ${picks ? "does not ask" : "asks"} which is nearest: ` + [...screens].join(" | "));
+      must((await they.js("document.querySelector('main').innerText")).includes(picks ? says : "nearest to what you wrote"), "it does not say what was understood");
+      if (picks) { n = they.loads(); await they.click(await they.js("(()=>{const r=document.querySelector('.build-kinds a strong').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")); await they.settled(n); await seen(); }
+      await they.js("document.querySelector('#b-name').focus()"); await they.type("Hill Bakery"); await they.js("document.querySelector('[name=write][value=yes]')?.click()");
+      n = they.loads(); await they.press("Make it"); await they.settled(n); await seen(); await they.shot("said-made-" + dir); await they.whole();
+      must((await they.js("document.querySelector('main').innerText")).includes("Hill Bakery"), "what was made is not called by its name");
+      must(they.presses <= most, `${they.presses} presses, and ${most} are enough`);
+      console.log(`  ${dir}: ${they.presses} presses, ${screens.size} screens, made after ${Date.now() - began} ms`);
+      await studio.end(); studio = await begin(at); await they.go(studio.open); await they.shot("next-day-" + dir);
+      must((await they.js("document.querySelector('h1').innerText")) === "Hill Bakery", "the next day it opens with " + await they.js("document.querySelector('h1').innerText"));
+      await they.close();
+    } finally { await studio.end(); }
+  }
+});
+
 await walk("two presses", async () => {
   await me.open("index");
   const was = await me.parts();

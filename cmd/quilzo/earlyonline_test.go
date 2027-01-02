@@ -137,7 +137,11 @@ func TestACommandSaysThatItIsKeptAndNotOnline(t *testing.T) {
 	r.end(t)
 	root, templates := filepath.Join(dir, ".quilzo"), filepath.Join(dir, "templates")
 	me := theOwner(t, root)
-	// Somebody at the command line, with the key the press in Settings makes.
+	// Somebody at the command line, with the key the press in Settings makes,
+	// which is kept among their own files.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	if err := letCommands(root, true, admin.Actor{Name: me.Name, Role: auth.RoleAdmin}); err != nil {
 		t.Fatal(err)
 	}

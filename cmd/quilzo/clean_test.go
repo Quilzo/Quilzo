@@ -95,8 +95,18 @@ func TestMain(m *testing.M) {
 	// One that is about the terminal says so itself.
 	stdinIsTerminal = func() bool { return false }
 	before := looseEntries()
+	key := tokenFile()
+	_, had := os.Lstat(key)
 	code := m.Run()
 
+	// A key left among the files of whoever runs the tests is theirs for every
+	// command after it, and every test after it is refused with it.
+	if _, err := os.Lstat(key); had != nil && err == nil {
+		fmt.Fprintf(os.Stderr, "\na test left a key in %s. Give it a HOME and a USERPROFILE of its own, and delete that file.\n", key)
+		if code == 0 {
+			code = 1
+		}
+	}
 	if left := newEntries(before, looseEntries()); len(left) > 0 {
 		fmt.Fprintf(os.Stderr,
 			"\nthe tests left %s in cmd/quilzo:\n  %s\n"+

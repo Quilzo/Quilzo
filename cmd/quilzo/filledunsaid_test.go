@@ -63,13 +63,16 @@ func TestWhatWasFilledInIsTheirsWithoutTheNoteOfIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pageHashes(storeOf(t, dir), "draft")
-	if err != nil || len(ids) == 0 {
-		t.Fatal(err, len(ids))
-	}
-	for name, id := range ids {
-		if got, ok := idx.Get(name); !ok || got.ContentHash != id {
-			t.Errorf("who wrote %s is not written down: %+v", name, got)
+	// Of their own pages, and of what visitors get of them.
+	for _, of := range []string{"draft", "live"} {
+		ids, err := pageHashes(storeOf(t, dir), of)
+		if err != nil || len(ids) == 0 {
+			t.Fatal(of, err, len(ids))
+		}
+		for name, id := range ids {
+			if got, ok := idx.Get(name); !ok || !got.Of(id) {
+				t.Errorf("who wrote %s, %s, is not written down: %+v", name, of, got)
+			}
 		}
 	}
 	if _, _, page := newTab(t, r.ready.Site).get("/"); strings.Contains(wordsIn(page), "[[") {

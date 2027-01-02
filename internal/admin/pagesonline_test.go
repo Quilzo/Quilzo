@@ -223,6 +223,9 @@ func TestTheWayBackHasOneName(t *testing.T) {
 // looks are, and what each way out keeps.
 func TestPutItOnlineWithALetterbox(t *testing.T) {
 	srv, b, box := customers(t)
+	// Before it is online, the first half of the press asks how people are
+	// reached.
+	b.page(t, "/review", "An email address people can write to")
 	if _, err := site.Publish(srv.Store, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +240,6 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
 	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "!How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
 		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
-	// Before it is online, the first half of the press asks for that.
-	b.page(t, "/review?e=x", "An email address people can write to")
 	now.Site = "https://bakery.x.workers.dev"
 	b.page(t, "/online", "How else can people reach you?")
 	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}})
