@@ -147,6 +147,13 @@ func (s *boxShop) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (s *boxShop) hasAllUpTo(since int64) {
+	now := time.Now
+	if s.sky.Now != nil {
+		now = s.sky.Now
+	}
+	if since > now().UnixMilli() {
+		return // that is no number of its own, and it takes it for none
+	}
 	for _, l := range s.box.Letters {
 		if l.N > since || s.erased[l.ID] || s.erased[l.Number] || strings.HasPrefix(l.Name, "-") {
 			continue
@@ -561,6 +568,27 @@ func TestAThinLineBringsOneAtATime(t *testing.T) {
 	}
 	if got := s.look(); got.Messages != 12 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A letterbox that does not know the number this computer is at was put back to
+// an earlier day. It begins with the first it has, and this computer goes on
+// from there and does not ask for the same part for ever.
+func TestALetterboxThatWasPutBackIsFollowed(t *testing.T) {
+	s := openBoxShop(t)
+	s.look()
+	for i := range 12 {
+		s.writes(fmt.Sprint("number ", i))
+	}
+	s.is(changeBox(s.root, shopApp, nil, func(st *boxState) { st.Since = time.Now().Add(time.Hour).UnixMilli() }))
+	before, came := s.asked, 0
+	for range 3 {
+		got, err := lookInto(t.Context(), s.root, func(l *boxLook) { l.max = smallestPart })
+		s.is(err)
+		came += got.Messages
+	}
+	if asked := s.asked - before; came != 12 || asked > 14 || s.state().Since > time.Now().UnixMilli() {
+		t.Errorf("%d came in %d questions, and it is at %d", came, asked, s.state().Since)
 	}
 }
 

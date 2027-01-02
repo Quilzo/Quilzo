@@ -602,7 +602,7 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 		if gap {
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
-		st.Self, st.Since, st.Anew = got.Self, max(st.Since, got.Last), false
+		st.Self, st.Since, st.Anew = got.Self, got.Last, false
 		st.Behind = st.Behind && got.More
 		for _, id := range ask.Erase {
 			delete(st.Letters, id)
