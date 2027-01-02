@@ -99,10 +99,14 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 	if said := wordsIn(page); strings.Contains(said, stillAnExample) {
 		t.Errorf("a part that was added holds an example: %.700s", said)
 	}
-	for _, want := range []string{"Only you know", ">A heading over the film<", ">What happens on that day<", ">The first heading, such as Name<", ">What the second price is for<", ">What you want to announce<", ">What you want to announce (2)<"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("it does not ask for %q: %.900s", want, wordsIn(page))
+	asked := strings.ToLower(fmt.Sprint(r.questions()))
+	for _, want := range []string{"a heading over the film", "what happens on that day", "the first heading, such as name", "what the second price is for", "what you want to announce]", "what you want to announce (2)]"} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("it does not ask for %q: %.1500s", want, asked)
 		}
+	}
+	if !regexp.MustCompile(`\d\d questions on your pages are still open`).MatchString(wordsIn(page)) {
+		t.Errorf("before it goes online, it does not say how many: %.900s", wordsIn(page))
 	}
 	pages, err := draftPages(filepath.Join(dir, ".quilzo"))
 	if err != nil {

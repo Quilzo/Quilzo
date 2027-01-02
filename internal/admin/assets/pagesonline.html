@@ -23,6 +23,7 @@
   <h2>{{.Run.Doing}}</h2>
   {{if ge .Run.Percent 0}}<p><progress max="100" value="{{.Run.Percent}}" aria-label="{{.Run.Doing}}"></progress> {{.Run.Percent}}%</p>
   {{else}}<p><progress aria-label="{{.Run.Doing}}"></progress></p>{{end}}
+  {{if .Run.Slow}}<p>This takes longer than usual: Cloudflare, or the line to it, does not answer just now. Quilzo goes on trying, and what you made is safe here.</p>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="stop"><button type="submit" class="btn-text">Stop</button></form>
 </div>
 
@@ -130,12 +131,12 @@
   <p class="hint">What you change stays here until you press that. By itself Quilzo only finishes what was cut off, and makes pages that show a date new when the day changes.</p>
 </form>
 {{if $.Letterbox}}{{template "pages-looks" $}}{{end}}
-{{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Go back to an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
-  {{if $.Letterbox}}<p>Only the pages change. Messages and bookings stay.</p>{{end}}
+{{if gt (len .Earlier) 1}}<details class="pages-more"><summary>Show people an earlier one<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>Only what other people see changes.{{if $.Letterbox}} Messages and bookings stay.{{end}} What you work on here stays as it is. To have an earlier one back here as well, open <a href="/history">What people saw before</a>.</p>
   <ul class="plain-list" id="earlier">{{range .Earlier}}<li><span>{{if .Close}}<time datetime="{{.When.Format "2006-01-02T15:04:05Z07:00"}}">{{.When.Format "2 January, 15:04:05"}}</time>{{else}}{{template "pages-when" .When}}{{end}}, {{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</span>
     {{if .Live}}<span class="tag">online now</span>{{else}}<form method="post" action="/online/do" class="inline">
     <input type="hidden" name="do" value="back"><input type="hidden" name="build" value="{{.Build}}">
-    <button type="submit" class="btn-text">Put this one back<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{if .NoBooking}}<p class="hint">Links to see or cancel a booking will not open there.</p>{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
+    <button type="submit" class="btn-text">Show this one<span class="sr">, from {{.When.Format "2 January, 15:04:05"}}</span></button></form>{{if .NoBooking}}<p class="hint">Links to see or cancel a booking will not open there.</p>{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
 {{if $.Letterbox}}{{template "pages-lock" $}}{{end}}
 <details class="pages-more"><summary>Take it off the internet<span class="chev">{{icon "expand_more"}}</span></summary>
   {{if $.Letterbox}}<p>First Quilzo fetches what is waiting. Then everything there is deleted.</p>{{end}}
@@ -147,7 +148,6 @@
 <p class="lead">Cloudflare is connected. One press, and anybody can open your web app.</p>
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>
 <p class="actions"><a class="btn" href="/review">Look at what is missing</a></p>{{end}}
-{{if $.AskReach}}{{template "pages-reach" $}}{{end}}
 {{with $.Look}}{{if .Stops}}{{template "pages-look" .}}{{else}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">
@@ -164,7 +164,8 @@
 {{end}}
 {{end}}
 {{end}}
-{{template "answers-waits" .Card}}
+{{if not .Now.Waiting}}{{with .Card}}{{with .Waits}}<details class="pages-more"><summary>What does not work online yet<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>{{.}}</p></details>{{end}}{{end}}{{end}}
 {{template "foot" .}}
 
 {{define "pages-stay"}}<form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Keep it online</button></form>{{end}}

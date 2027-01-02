@@ -16,7 +16,7 @@ Words in **bold** are words you will see on the screen.
 - [Earlier versions](#earlier-versions)
 - [Connect Cloudflare](#connect-cloudflare)
 - [Put it online](#put-it-online)
-- [Put an earlier one back](#put-an-earlier-one-back)
+- [Show people an earlier one](#show-people-an-earlier-one)
 - [Take it down](#take-it-down)
 - [Messages](#messages)
 - [Bookings](#bookings)
@@ -238,8 +238,8 @@ began with stays in the row as **Yours**. **More** has the small things: light o
 moves, the corners, the small drawings, and a colour that you mix yourself.
 **Links at the top** has the row of links that people press to go from page to page.
 
-What you change is there to look at on this computer at once: press **Look at it in the
-browser**. Other people see it after you [put it online](#put-it-online).
+What you change is there to look at on this computer at once: press **Look at it as a
+visitor**. Other people see it after you [put it online](#put-it-online).
 
 ## Pictures
 
@@ -264,7 +264,7 @@ all of them and stays as it is.
 
 Is your web app online? Then the page tells you, before you press, whether other people see the
 one you go back to at once. To change only what they see, read
-[Put an earlier one back](#put-an-earlier-one-back).
+[Show people an earlier one](#show-people-an-earlier-one).
 
 ## Connect Cloudflare
 
@@ -274,10 +274,12 @@ plan is enough.
 
 You do this once:
 
-1. Open **Put it online**.
-2. Press **Connect Cloudflare**. Their own page opens in your browser.
-3. Sign in there, or make a free account.
-4. Press **Authorize**, and come back to the window.
+1. Press **Put it online**, and on the page that opens press it once more. The page of Cloudflare
+   opens in your browser.
+2. Sign in there, or make a free account.
+3. Press **Authorize**, and come back to the window. It goes on there by itself.
+
+Did you close it? Open **Put it online** and press **Connect Cloudflare**.
 
 **If it asks for a key instead,** follow the three steps it shows: **Open Cloudflare**, press
 **Continue to summary** and then **Create Token**, and put what you copied into the box. A key is
@@ -300,7 +302,8 @@ until you take it down, so do that first if you want it gone.
 1. Press **Put it online**. It is on every page where you work on your web app. You see what is
    missing and what Quilzo thinks is wrong, such as a link that leads nowhere. What you do not
    fill in is not shown to visitors, and stays there for you.
-2. Press **Put it online** there. Before anything is sent, you see:
+2. Press **Put it online** there. The first time, this [connects Cloudflare](#connect-cloudflare),
+   and then you choose the name in the address. Before anything is sent, you see:
    - **which pages** everybody in the world will be able to read;
    - **what does not work online yet,** and stays here. The page says how to reach you
      instead, when your telephone number or email address is on [your card](#your-card);
@@ -337,15 +340,15 @@ letters to people who wrote or booked, deposits, accounts for visitors, a chatbo
 in words of its own, pages that differ from visitor to visitor, and scripts of other companies.
 
 **Pages that go by the date,** such as a list of what is coming, are made again once a day, when
-Quilzo looks for messages, and go online by themselves. Nothing that you have not published goes
-with them. While this computer is off, people see what was made last.
+Quilzo looks for messages, and go online by themselves. Nothing that you have not pressed for
+goes with them. While this computer is off, people see what was made last.
 
 What is online is a finished copy. Nothing on your computer can be reached through it.
 
-## Put an earlier one back
+## Show people an earlier one
 
-If the new version online is not right, open **Put it online** and press **Go back to an earlier
-one**. Choose it by its date and put it back. Nothing has to be sent again.
+If the new version online is not right, open **Put it online** and press **Show people
+an earlier one**. Choose it by its date, and press **Show this one**. Nothing has to be sent again.
 
 Only the pages change. Messages and bookings stay. If the earlier one has no page for bookings
 yet, the links people have to see or cancel theirs do not open there, and the list says so

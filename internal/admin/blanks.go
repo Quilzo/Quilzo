@@ -132,9 +132,9 @@ func writtenIn(r *http.Request) map[string]string {
 // stillBlank says how many are left.
 func stillBlank(n int) string {
 	if n == 1 {
-		return "One thing only you know is still to be written in. Write it, or leave it out, and publish again."
+		return "One thing only you know is still to be written in. Write it, or leave it out, and press once more."
 	}
-	return strconv.Itoa(n) + " things only you know are still to be written in. Write them, or leave them out, and publish again."
+	return strconv.Itoa(n) + " things only you know are still to be written in. Write them, or leave them out, and press once more."
 }
 
 // siteAddress is where the site is, to go and look at what was published.

@@ -19,7 +19,7 @@
   <ul>{{range .Details}}<li>{{.}}</li>{{end}}</ul>
 </div>
 {{end}}
-{{if .Override}}<p class="notice bad">Published, waiving
+{{if and (not alone) .Override}}<p class="notice bad">Published, waiving
   {{range $i, $g := .Waived}}{{if $i}}, {{end}}{{$g}}{{else}}nothing{{end}}:
   {{.Override}}</p>{{end}}
 {{if and (not alone) .NobodyIn}}<form method="post" action="/members/act" class="notice ok">

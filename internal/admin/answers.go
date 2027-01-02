@@ -269,7 +269,7 @@ var wishSays = map[string]struct {
 	ends             bool
 }{
 	"put":      {"asks to put this online.", "What you made here goes online, for everybody.", "/online", false},
-	"back":     {"asks to go back to an earlier one online.", "Online, people see the earlier one. Messages and bookings stay.", "/online#earlier", false},
+	"back":     {"asks to show people an earlier one.", "Online, people see the earlier one. Messages and bookings stay.", "/online#earlier", false},
 	"down":     {"asks to take this off the internet.", "First Quilzo fetches what is waiting. Then everything there is deleted.", "/online#down", true},
 	"pause":    {"asks to take no new bookings.", "Nobody can book a time until you take bookings again. Those made stand.", "/bookings", false},
 	"resume":   {"asks to take bookings again.", "People can book a time again.", "/bookings", false},
@@ -311,7 +311,7 @@ func (s *Server) wishes(there PagesNow) []wish {
 		case a.Do == "back":
 			// Which one, because a yes here is pressed without the list.
 			if i := slices.IndexFunc(there.Earlier, func(e PagesSet) bool { return e.Build == a.Build }); i >= 0 {
-				w.Asks = sentenceCase(who) + " asks to go back to the one from " + there.Earlier[i].said() + "."
+				w.Asks = sentenceCase(who) + " asks to show people the one from " + there.Earlier[i].said() + "."
 				if there.Earlier[i].NoBooking {
 					w.Then += " " + noBookingThere
 				}
@@ -709,5 +709,5 @@ func (s *Server) keepReach(p principal, phone, email string) (string, error) {
 	if err := s.Found.Save(pieces, p.actor()); err != nil {
 		return "", err
 	}
-	return "Saved. It is online once you send your web app the next time.", nil
+	return "Saved. People see it after you press " + s.putWord() + ".", nil
 }

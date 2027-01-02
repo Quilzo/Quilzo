@@ -59,6 +59,18 @@ type ShopHooks struct {
 	Close func(by Actor) error
 }
 
+// standForEach are the pages that stand for each thing of a list, and are
+// nothing by themselves: a link to one leads nowhere.
+func standForEach(pages map[string]any) map[string]bool {
+	out := map[string]bool{}
+	for name, body := range pages {
+		if _, each := render.DetailOf(body); each {
+			out[name] = true
+		}
+	}
+	return out
+}
+
 // goodsShow is the page that shows everything there is, and goodsEach the one
 // that stands for each.
 func goodsShow(pages map[string]any, listed string) (all, each string) {

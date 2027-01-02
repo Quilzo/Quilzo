@@ -114,9 +114,10 @@ type SiteKind struct {
 	Picture string `json:"picture,omitempty"`
 	// Names are what people call theirs, each of them one that it is found by.
 	Names []string `json:"names,omitempty"`
-	// words in a description name this kind, and hints only lean to it
+	// words in a description name this kind. signs are what one sells, does or
+	// has, which speak for it and name nothing, and hints only lean to it
 	// (nearkinds.go).
-	words, hints string
+	words, signs, hints string
 	// pages are its pages before the ones every site has, with the services
 	// the description names (asked.go).
 	pages func(name string, services []string) []sitePage
@@ -192,8 +193,8 @@ var siteKinds = []SiteKind{
 			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
 			"nailstudio nailsalon makeup spa tattoo garage mechanic repair repairs cleaning cleaner builder building firm company " +
 			"practice tutor tutoring teacher teaching coach coaching trainer landscaping gardener gardening lawn hedge vet " +
-			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator roofer roofing plasterer tiler joiner " +
-			"carpenter carpentry locksmith handyman removals storage courier delivery taxi driver drivingschool driving dogwalker " +
+			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator housepainter roofer roofing plasterer tiler joiner " +
+			"carpenter carpentry locksmith handyman removals storage courier taxi driver drivingschool driving dogwalker " +
 			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
 			"childminding nanny optician tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
 			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
@@ -213,14 +214,23 @@ var siteKinds = []SiteKind{
 			"acupuncturist eyebrow eyebrows lashes eyelashes waxing manicure pedicure facials reflexology drainage driveways " +
 			"bricklayer towing scrapyard skiphire notary adviser advisor pianotuner beekeeper farrier shoemaker tuition academy " +
 			"personaltrainer psychotherapist optometrist guesthouse photocopying tarot palmreading clairvoyant homehelp " +
-			"makewebsites buildwebsites surgery hospital rickshaw typist pictureframing framer clockmaker workshop",
-		hints: "kiosk fence fences riding van sell selling shop store buy price prices customer client trade job hire hiring rent renting rental room rooms " +
+			"makewebsites buildwebsites surgery hospital rickshaw typist pictureframing framer clockmaker workshop " +
+			"parlour parlor cabin lodge resort chalet villa apartment refrigeration airconditioning acrepair homeservice welding " +
+			"acupressure cupping ayurveda ayurvedic studyabroad consultancies retreatcenter yogaretreat dancelessons languageclass computerclass " +
+			"hennaartist mehndiartist mehendiartist nailartist tattooartist " +
+			"musicclass artclass cookingclass dogtrainer photolab carrental bikerental scooterrental tourguide daytrips daytours citytour citytours treks",
+		signs: "appointment booking advance quote estimate install installation service servicing hour callout emergency client clients commercial " +
+			"domestic nights checkin deck decks porch porches shed sheds patio patios roof roofs gutter gutters kitchens tiles wiring lawnmower mower " +
+			"mowers chainsaw engine boiler pipe pipes drill drilling borewell tank tanks tutor exam exams visa paperwork batch " +
+			"admission admissions training certificate hour bride brides bridal threading henna brow lash pressons therapy treatment treatments scooter scooters " +
+			"motorbike motorbikes tourists travelers travellers trip tandem scenic pickup delivery deliver delivers delivering electric",
+		hints: "kiosk fence fences riding van trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
 			"cheese clothes shoe phone computer tv help paint book appointment visit area local town band dj play wedding party " +
 			"office market stall sewing sharpen knife knives key tool solar watch wool horse boat bus truck airport window door " +
 			"wood goat sheep cattle fruit apple potato plant used phones care marriage toy skating surf ski karate judo drive " +
-			"drives table electric poodle gift housekeeping lessons money dance swim dress agent interior delivering fitting",
+			"drives table electric poodle gift housekeeping lessons money dance swim dress agent interior fitting",
 		pages: func(name string, named []string) []sitePage {
 			services := serviceCards(named)
 			return []sitePage{
@@ -264,7 +274,17 @@ var siteKinds = []SiteKind{
 			"plantnursery honey pashmina sari ironmonger dealer merchant wholesaler importer exporter vegbox " +
 			"dollsclothes firewood furniture carpet vegetable vegetables milk cheese " +
 			"shop store shops kiosk webshop onlineshop onlinestore eshop ecommerce goods products merchandise resale thrift",
-		hints: "sell selling sells sold sale buy price prices things customer stall market stand farm clothes dresses",
+		signs: "sell selling sells sold seller buy buys buyer order orders ordered ordering preorder ship ships shipping shipped postage pickup delivery homedelivery deliver delivers wholesale retail " +
+			"resell reseller flavor flavors flavour flavours dozen pieces piece stock instock sizes size pricelist madetoorder forsale " +
+			"shirt shirts tshirt tee tees hoodie hoodies sweater jumper jacket coat kurta kurtas saree dhaka topi waistcoat waistcoats shawl " +
+			"scarf scarves hat cap sock gloves shoe shoes sneaker sneakers boot boots slipper slippers sandal sandals uniform fabric cloth cloths clothing " +
+			"bag handbag backpack purse wallet belt watch watches earring ring rings necklace bracelet bangle bead beads pendant " +
+			"mug cup plate bowl bowls spoon spoons knife knives vase coaster coasters tray trays basket cushion blanket rug lampshade " +
+			"toy doll plushie plushies puppet sticker stickers poster card cards notebook notebooks incense perfume lotion balm shampoo oils " +
+			"tea spice spices herbs pickle achar ghee oil egg eggs syrup seed seeds seedling seedlings plant plants sapling goat goats " +
+			"fan light wire battery charger spareparts parts accessories phonecase phonestand template templates preset presets stencil " +
+			"bean beans nuts rice flour dryfruit thangka singingbowl felt wool hanger hangers bikes boxes",
+		hints: "sale price prices things customer stall market stand farm clothes dresses store shopping",
 		pages: shopPages, sells: true,
 	},
 	{
@@ -276,7 +296,8 @@ var siteKinds = []SiteKind{
 			"integration game computergame videogame boardgame cardgame puzzle invention invented invent inventor phoneapp " +
 			"mobileapp program programme robot prototype timer reminder calculator drone sensor patent chatbot quizapp gameapp " +
 			"mousetrap " +
-			"mod spreadsheet smartwatch opensource planner scanner simulator converter generator electronics jigsaw",
+			"mod spreadsheet smartwatch opensource planner scanner simulator converter generator electronics jigsaw tracker phonestand",
+		signs: "download downloads downloadable template templates preset presets digital pdf printed designed renames tracks",
 		hints: "app apps learn count sort phone computer machine new kind code works clock alarm lamp trap quiz kit engine remember " +
 			"built mobile",
 		pages: func(name string, _ []string) []sitePage {
@@ -339,7 +360,10 @@ var siteKinds = []SiteKind{
 			"pancakehouse cookery dumpling dumplings salad wrap roast pickles " +
 			"creperie cafeteria samosa tuckshop biryani tandoori ramen bagel muffin scone gingerbread toffee fudge candy " +
 			"sweetshop roti taco burrito falafel seafood tavern taverna trattoria gastropub distillery vineyard winery cider " +
-			"cakeshop cakemaker chipshop friedchicken grilled marmalade chutney thukpa breakfastplace",
+			"cakeshop cakemaker chipshop friedchicken grilled marmalade chutney thukpa breakfastplace " +
+			"tiffin lunchbox mealprep mealbox khaja bhojanalaya bhoj cocktails tamale tamales empanada pierogi dosa idli thali paratha pakora " +
+			"namkeen mithai laddu jalebi dahi curd yogurt lassi chowmein brisket barbecued hotsauce saladbar homecooked homecooking",
+		signs: "achar pickle ketchup sauce craft takeout dinein reserve pickup delivery homedelivery",
 		hints: "kiosk chicken rice lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{
@@ -400,12 +424,14 @@ var siteKinds = []SiteKind{
 			"freelance freelancer filmmaker film video animator animation sculptor sculpture jeweller jewellery jewelry weaver " +
 			"knitting knitwear crochet quilt embroidery handmade handicraft carving woodcarving woodwork woodturning writer writing " +
 			"author poem poet poetry novel novelist shortstory musician song songwriter album singer composer blog blogger diary " +
-			"journal cv curriculum resume résumé gallery tattooist stylist actor actress model models lego collection calligraphy " +
+			"journal cv curriculum resume résumé gallery tattooist tattooartist stylist actor actress model models lego collection calligraphy " +
 			"sketchbook watercolour watercolor tapestry band dancer magician clown juggler comedian podcast vlog youtube essay " +
 			"memoir memories biography costume cosplay origami bonsai minecraft stainedglass crocheted patterns pattern " +
 			"interiordesigner fashiondesigner webdesigner portrait graffiti " +
 			"knitted lyrics playwright journalist violinist pianist guitarist drummer rapper linocut printmaker engraver " +
 			"dollsclothes goldsmith silversmith glassblower basketry leatherwork macrame sewn quilting comedy scrapbook photoalbum portraits doodles",
+		signs: "videography videographer cinematography vlogs write writes wrote sketches draws carve carved sew sewn knit crocheted handcrafted turned forged " +
+			"clay resin macrame earring necklace bracelet ring rings thangka patterns logo commission commissions gigs shows",
 		hints: "homework picture pot pots knit sew sewed story stories book music show draw paint made make craft wood glass travel travels " +
 			"journey work school garden cat hobby wooden toy violin guitar piano play dance recipe stamp coin doll train bird built " +
 			"project colour grandchildren grandmother carve animal pictures letter life hiking thesis writes sing singing design " +
@@ -453,10 +479,11 @@ var siteKinds = []SiteKind{
 			"chess ngo campaign petition council library museum federation rotary ringers bellringers brownies cubs prayer bible " +
 			"sangha gurdwara shrine ashram mission ministry homeless amateur footballteam footballers ourschool villagehall " +
 			"schoolclub university students alumni friendsof fc quiltingbee sewingbee committee supportgroup helpers carers residents orphanage orphans " +
-			"buddhist hindu muslim christian jewish sikh centre center " +
+			"buddhist hindu muslim christian jewish sikh samiti " +
 			"ramblers rambling masjid mandir pagoda cadets guild legion veterans fanclub supporters samaj guthi sisterhood " +
 			"twinning",
-		hints: "saving save friends hedgehog we our us together meet join member help mother father family people town street history old donate sport sports dog " +
+		signs: "notices savings members dads mums moms fathers mothers",
+		hints: "centre center saving save friends hedgehog we our us together meet join member help mother father family people town street history old donate sport sports dog " +
 			"animal school class classroom football rugby cricket netball hockey basketball tennis golf running cycling sailing " +
 			"rowing bowling judo karate theatre village homes woman women men bridge",
 		pages: func(name string, _ []string) []sitePage {
@@ -502,7 +529,7 @@ var siteKinds = []SiteKind{
 			"funrun marathon party birthday birthdayparty celebration retreat hackathon launch reunion ceremony anniversary " +
 			"christening baptism engagement babyshower graduation funeral memorial invitation invite christmasmarket fleamarket " +
 			"quiznight openday openevening tournament carnival parade theatreplay premiere screening fundraiser charityrun " +
-			"jumblesale bazaar hen stag night evening openhouse bootsale carbootsale housewarming disco ball prom pantomime recital " +
+			"garagesale yardsale jumblesale bazaar hen stag night evening openhouse bootsale carbootsale housewarming disco ball prom pantomime recital " +
 			"competition contest championship rally procession mela jatra puja tihar holi eid barmitzvah communion seminar webinar " +
 			"lecture summercamp egghunt treasurehunt sponsoredwalk sponsoredrun sportsday racenight farewell " +
 			"picnic bikeride bonfire fireworks gala sleepover bachelorette wake vigil expo ceilidh karaoke mehndi sangeet " +

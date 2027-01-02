@@ -4067,6 +4067,14 @@ reads it once more.
   sent with a form, deposits, accounts, pages for members and a chatbot that asks a model. A
   page gets a way to be in touch instead, when the store holds one.
 
+**What visitors do not get.** One person's pages may still ask things: what the food is, when
+it opens. The press that puts them online leaves the pages as they are and makes a second
+version for visitors (`cmd/quilzo/forvisitors.go`), without the questions, the empty rows and
+the parts that say nothing without an answer. The two are tied by a note in the second, so
+"nothing is new" and "what people saw before" are about the pages somebody works on. Every way
+there makes it: the button, `quilzo publish`, the tool `publish`, a job, and what is sent by
+itself.
+
 **What answers there.** The letterbox takes the forms, decides who gets a time, keeps the
 calendar that a phone follows, and counts visits. What somebody writes is locked in their
 browser to a key on the computer (`internal/letterbox`), so the letterbox keeps what it

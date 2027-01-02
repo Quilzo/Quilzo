@@ -148,10 +148,11 @@ func (s *Server) deskFormLess(w http.ResponseWriter, r *http.Request, p principa
 		said = "“" + asked.Label + "” is not asked any more. What people answered before is still under their messages."
 	} else {
 		// One that a page has stays: a page would have a place with no form.
+		// What was only kept to go online, and is not, nobody sees.
 		for _, on := range []struct{ ref, says string }{
 			{site.RefDraft, "“" + title + "” is on the page “%s”. Take it off there first: open that page under Change it by hand, press “More”, and choose “No form”."},
-			{site.RefLive, "People still see it on the page “%s”. Publish first, and then take it away."}} {
-			if page := s.pageWith(on.ref, name); page != "" {
+			{site.RefLive, "People still see it on the page “%s”. Put the change online first, and then take it away."}} {
+			if page := s.pageWith(on.ref, name); page != "" && (on.ref == site.RefDraft || s.sentByItself() != NotOnline) {
 				s.formRedirect(w, r, "", fmt.Sprintf(on.says, s.called(page)))
 				return
 			}

@@ -797,6 +797,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// a screen tells nothing of passkeys, colleagues or a command line.
 		"alone":    func() bool { return srv.Desk != nil },
 		"pageSaid": func(name string) string { return srv.called(name) },
+		// The one button that has other people see it (pagesonline.go).
+		"putword":  func() string { return srv.putWord() },
 		"artSmall": art.Small,
 		"kindSaid": kindSaid, "whyNot": whyNot,
 		// A part of a page, drawn small; every shape is this program's own.
@@ -1466,6 +1468,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
+			// The entry of the menu leads here, so a way back to it led here too.
+			data["Crumb"] = nil
 		}
 		if name == "history.html" {
 			data["Online"] = s.sentByItself()
@@ -1566,8 +1570,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	// into the order they chose.
 	if p, ok := data["Principal"].(principal); ok {
 		data["Nav"] = navKey
-		menu := s.navigation(r, p, navKey)
-		data["NavGroups"], data["Tabs"] = menu, tabsOf(menu, r.URL.Path)
+		menu, path := s.navigation(r, p, navKey), r.URL.Path
+		if name == "deskpublish.html" {
+			path = "/online" // the two halves of one press are one screen to them
+		}
+		data["NavGroups"], data["Tabs"] = menu, tabsOf(menu, path)
 		// The way up, from any screen below a destination; see layout.html.
 		if _, set := data["Crumb"]; !set && !s.trails[name] {
 			if c, found := s.crumbFor(r, p, navKey); found {

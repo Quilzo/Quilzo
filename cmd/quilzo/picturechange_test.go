@@ -115,7 +115,7 @@ func TestAPictureIsCutTurnedAndPutInThePlaceOfAnother(t *testing.T) {
 		}
 	}
 	for _, c := range [][2]string{{shop, door}, {door, shop}, {shop, door}} {
-		if got := said("/media/replace", url.Values{"id": {c[0]}, "with": {c[1]}}); !strings.Contains(got, "in the place of") || !strings.Contains(got, "People see it after you publish") {
+		if got := said("/media/replace", url.Values{"id": {c[0]}, "with": {c[1]}}); !strings.Contains(got, "in the place of") || strings.Contains(got, "People see it") {
 			t.Errorf("replaced: %q", got)
 		}
 		has(c[1])

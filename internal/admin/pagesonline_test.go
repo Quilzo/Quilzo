@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 		}
 		return body
 	}
-	page("First, connect Cloudflare", "https://dash.example/make", "!Another way", "!Put this one back")
+	page("First, connect Cloudflare", "https://dash.example/make", "!Another way", "!Show this one")
 	now.CanSignIn = true
 	page(`value="connect"`, "Another way")
 	now.Waiting = "https://dash.example/say-yes"
@@ -193,10 +194,38 @@ func TestGoingBackSaysWhatBecomesOnline(t *testing.T) {
 	}
 }
 
+// The way back has one name, in the menu, on its screen and where a link leads
+// to it, whether or not anything is online.
+func TestTheWayBackHasOneName(t *testing.T) {
+	srv, b := atTheDesk(t)
+	now := PagesNow{Connected: true}
+	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }}
+	leads := regexp.MustCompile(`(?s)<a[^>]* href="/history"[^>]*>(.*?)</a>`)
+	tags := regexp.MustCompile(`<[^>]*>`)
+	for _, at := range []string{"", "https://a.b.workers.dev"} {
+		now.Site = at
+		if got := b.do("GET", "/history", nil).Body.String(); !strings.Contains(got, "<h1>What people saw before</h1>") {
+			t.Errorf("online at %q, the screen is called %s", at, regexp.MustCompile(`<h1>.*?</h1>`).FindString(got))
+		}
+		found := leads.FindAllStringSubmatch(b.do("GET", "/history", nil).Body.String()+b.do("GET", "/review?e=x", nil).Body.String(), -1)
+		if len(found) < 2 {
+			t.Fatalf("online at %q, only %d links lead there", at, len(found))
+		}
+		for _, m := range found {
+			if said := strings.TrimSpace(tags.ReplaceAllString(m[1], "")); said != "What people saw before" {
+				t.Errorf("online at %q, a link there says %q", at, said)
+			}
+		}
+	}
+}
+
 // With a letterbox the screen says what goes there and what does not, what the
 // looks are, and what each way out keeps.
 func TestPutItOnlineWithALetterbox(t *testing.T) {
 	srv, b, box := customers(t)
+	// Before it is online, the first half of the press asks how people are
+	// reached.
+	b.page(t, "/review", "An email address people can write to")
 	if _, err := site.Publish(srv.Store, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +238,10 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	var kept *business.Details // held to the rules details are held to
 	srv.Found = foundOver(&kept, new(bool))
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
-	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
+	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "!How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
 		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
+	now.Site = "https://bakery.x.workers.dev"
+	b.page(t, "/online", "How else can people reach you?")
 	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}})
 	if at := w.Header().Get("Location"); !strings.Contains(at, "e=Write+a+telephone") {
 		t.Errorf("nothing is taken for an answer: %s", at)
@@ -220,7 +251,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 		t.Fatalf("kept: %+v", kept)
 	}
 	b.page(t, "/online", "!How else can people reach you?")
-	now.Connected = false
+	now.Connected, now.Site = false, ""
 	b.page(t, "/online", goes)
 	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
 	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one", `name="do" value="cancel"`, "Put in another key")
@@ -228,7 +259,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 
 	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
 	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1, NoBooking: true}}
-	b.page(t, "/online", "Only the pages change. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
+	b.page(t, "/online", "Only what other people see changes. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
 		"First Quilzo fetches what is waiting. Then everything there is deleted.", "Do not look while Quilzo is closed", "Renew the lock", "My computer or a copy of it was stolen", "When and what somebody booked is not locked")
 	now.Back, now.Changed = true, true
 	b.page(t, "/online", "You went back to the one from", "They take the place of the earlier one.")

@@ -133,8 +133,8 @@ func (s *Server) handleMediaReplace(w http.ResponseWriter, r *http.Request) {
 		"%s now supersedes %s, in %s in the draft. The commit this "+
 			"moved from is still stored, so History undoes it.",
 		next.Name, old.Name, countOf(changed, "place", "places")),
-		fmt.Sprintf("“%s” is in the place of “%s” now, in %s on your pages. People see it after you publish.",
-			next.Name, old.Name, countOf(changed, "place", "places"))), "")
+		fmt.Sprintf("“%s” is in the place of “%s” now, in %s on your pages.",
+			next.Name, old.Name, countOf(changed, "place", "places"))+s.stillOld()), "")
 }
 
 // notHereNow is a file that was on the screen and is gone.

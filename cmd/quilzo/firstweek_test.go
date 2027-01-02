@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -448,7 +450,7 @@ func TestNoPartIsOfferedThatNobodyCanFill(t *testing.T) {
 	r.press("/build", url.Values{"kind": {"business"}, "name": {"Tea House"}})
 	for _, view := range []string{"page", "list"} {
 		_, _, page := r.get("/change?page=index&view=" + view)
-		if said := html.UnescapeString(page); strings.Contains(said, section.PlainOf("app_data").Name) || !strings.Contains(said, section.PlainOf("table").Name) {
+		if said := html.UnescapeString(page); strings.Contains(said, section.PlainOf("app_data").Name) || strings.Contains(said, "business details") || !strings.Contains(said, "From your card") || !strings.Contains(said, section.PlainOf("table").Name) {
 			t.Errorf("shown as a %s, the parts are not the ones that can be filled: %.600s", view, wordsIn(page))
 		}
 	}
@@ -466,41 +468,70 @@ func TestHowLargeAFileMayBeIsSaidFirst(t *testing.T) {
 	r.end(t)
 }
 
-// Everything is published, and then the disk loses a page and its copy. That
-// everything is published and there is nothing new is not what to say above it.
+// Everything is kept to go online, and then the disk loses a page and its copy.
+// One that was only made from what they work on is made again. One they wrote is
+// gone, and that there is nothing new is not what to say above it.
 func TestAPublishedWebAppThatLostAPageIsNotCalledWhole(t *testing.T) {
-	dir := t.TempDir()
-	root := filepath.Join(dir, ".quilzo")
-	r := insideStudio(t, dir)
+	made := t.TempDir()
+	r := insideStudio(t, made)
 	r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("%d %s", code, said)
 	}
 	r.end(t)
-	s := storeOf(t, dir)
-	c, err := s.GetCommit(s.GetRef(site.RefLive))
-	if err != nil {
-		t.Fatal(err)
+	treeAt := func(dir, ref string) map[string]string {
+		t.Helper()
+		s := storeOf(t, dir)
+		c, err := s.GetCommit(s.GetRef(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages, err := s.GetTree(c.Tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pages
 	}
-	pages, err := s.GetTree(c.Tree)
-	if err != nil {
-		t.Fatal(err)
+	theirs, mine := treeAt(made, site.RefLive), treeAt(made, site.RefDraft)
+	onlyTheirs, both := "", ""
+	for _, name := range slices.Sorted(maps.Keys(theirs)) {
+		if theirs[name] == mine[name] {
+			both = name
+		} else {
+			onlyTheirs = name
+		}
 	}
-	if err := os.RemoveAll(filepath.Join(root, lastGoodDir, "pages")); err != nil {
-		t.Fatal(err)
+	if onlyTheirs == "" || both == "" {
+		t.Fatalf("there is no page of each kind: %v %v", theirs, mine)
 	}
-	lost := pageFile(root, pages["menu"])
-	_ = os.Chmod(lost, 0o600)
-	if err := os.Remove(lost); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{onlyTheirs, both} {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(made)); err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(dir, ".quilzo")
+		if err := os.RemoveAll(filepath.Join(root, lastGoodDir, "pages")); err != nil {
+			t.Fatal(err)
+		}
+		lost := pageFile(root, theirs[name])
+		_ = os.Chmod(lost, 0o600)
+		if err := os.Remove(lost); err != nil {
+			t.Fatal(err)
+		}
+		r := insideStudio(t, dir)
+		_, at, page := r.get("/review")
+		r.end(t)
+		said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you")
+		if name == onlyTheirs {
+			if !strings.HasPrefix(at, "/online") || !fileExists(lost) {
+				t.Errorf("%s is not made again: %s %.500s", name, at, said)
+			}
+			continue
+		}
+		if strings.Contains(said, "nothing new") || !strings.Contains(said, "Backup") || !strings.Contains(page, `href="/transfer"`) {
+			t.Errorf("without %s it says %.500s", name, said)
+		}
 	}
-	r = insideStudio(t, dir)
-	_, _, page := r.get("/review")
-	said, _, _ := strings.Cut(wordsIn(page), "For somebody who helps you")
-	if strings.Contains(said, "nothing new") || !strings.Contains(said, "Backup") || !strings.Contains(page, `href="/transfer"`) {
-		t.Errorf("it says %.500s", said)
-	}
-	r.end(t)
 }
 
 // Another name, and nothing else: what is online is not that any more.

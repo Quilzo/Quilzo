@@ -70,7 +70,7 @@ func registerOnlineOps(srv *mcp.Server, root, templates string, caller *Caller) 
 
 	srv.Register(mcp.Operation{
 		Name: "online_ask", NeedsRole: "author", Writes: true,
-		Summary: "ask the person to put this online, go back to an earlier one, take it down, or pause bookings",
+		Summary: "ask the person to put this online, show people an earlier one, take it down, or pause bookings",
 		Detail: "This does nothing by itself and cannot. It writes down a wish; the person reads it in the Quilzo window and " +
 			"presses Yes or No, and after a day it is gone. Say so to them, and do not say it is done.",
 		Args: map[string]string{"do": "put, back, down, pause or resume", "build": "for back: the number or the build of an earlier one, " +

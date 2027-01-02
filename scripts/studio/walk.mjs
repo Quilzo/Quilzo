@@ -4,9 +4,10 @@
 // node scripts/studio/walk.mjs QUILZO OUT [KIND]
 //
 // Walks `quilzo studio` as one person does, in a real browser: from the first
-// screen to a published web app, with the mouse and then with the keyboard
-// alone, and through every screen its menu shows, wide and narrow, light and
-// dark. Each is photographed into OUT and looked at for what a person would
+// screen to a web app of their own and to the page of Cloudflare that puts it
+// online, with the mouse and then with the keyboard alone, and through every
+// screen its menu shows, wide and narrow, light and dark. Nothing is asked of
+// Cloudflare: its page is opened by the window, and here there is none. Each is photographed into OUT and looked at for what a person would
 // meet: an error, a script that failed, a screen wider than the window, a
 // control with no name, words too faint to read. At the end a page is changed
 // on the page itself: filled in, gone along, dragged, and given a photo.
@@ -36,7 +37,9 @@ const home = mkdtempSync(join(tmpdir(), "studio-walk-"));
 const studio = spawn(resolve(quilzo), ["--root", join(home, ".quilzo"), "studio", "--templates", join(home, "templates")],
   { cwd: home, stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, HOME: home } });
 const lines = createInterface({ input: studio.stdout })[Symbol.asyncIterator]();
-const answer = async () => JSON.parse((await lines.next()).value);
+// asked are the pages it asked the window to open in the browser.
+const asked = [];
+const answer = async () => { for (;;) { const said = JSON.parse((await lines.next()).value); if (!said.browse) return said; asked.push(said.browse); } };
 const began = Date.now();
 const ready = await answer();
 if (!ready.ready) { console.error(ready); process.exit(1); }
@@ -152,6 +155,16 @@ const pictured = (most = 20000) => js(`new Promise((r)=>{const t0=performance.no
   const t=()=>{const all=[...document.querySelectorAll('main iframe')].filter(seen),not=all.filter((f)=>!there(f));if(all.length&&!not.length)r(Math.round(performance.now()-t0));else if(performance.now()-t0>${most})r('never: '+(not[0]?.src||'there is none'));else setTimeout(t,30)};t()})`);
 const sees = async (what) => { const ms = await pictured(); if (typeof ms === "number") console.log(`${what} seen after ${ms} ms more`); else note(where, `${what} not seen, ${ms}`); };
 
+// opens presses the one button, which leads to Cloudflare's page in the browser
+// of whoever has one, and then lets it be.
+const opens = async () => {
+  await press("Put it online"); await shot("05-cloudflare"); await check(where);
+  if (!(await js("document.querySelector('main').innerText")).includes("Cloudflare is open in your browser")) note(where, "it does not lead to Cloudflare: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
+  const n = asked.length; await link("/build");
+  if (asked.length !== n + 1 || !asked[n].startsWith("https://dash.cloudflare.com/")) note(where, "the window is asked to open " + asked.slice(n));
+  await press("Not now"); presses--;
+};
+
 const title = { restaurant: "A café, restaurant or bar", business: "A business", product: "A product or app", portfolio: "Your own work",
   community: "A club, charity or group", event: "An event" }[kind] || kind;
 try {
@@ -166,14 +179,19 @@ try {
   await type("Momo House");
   if ((await js("document.querySelector('.build-pick iframe').contentDocument.querySelector('h1').innerText")).toLowerCase() !== "momo house") note(where, "the name does not stand on the picture while it is written");
   await press("No "); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
-  if ((await js("document.querySelector('h1').innerText")) !== "Momo House") note(where, "it is not called by its name");
-  await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
+  // Somebody who sells writes what on the card first, with the page beside it;
+  // everybody else sees the page and what can be done with it.
+  const onCard = (await js("location.pathname")) === "/found";
+  if (!(await js("document.querySelector('h1').innerText")).startsWith("Momo House")) note(where, "it is not called by its name");
+  await press(onCard ? "Change the pages" : "Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the page does not open");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
   await size(1180, 800); await go(ready.studio + "/build");
-  await press("Publish it on this computer"); where = "publish"; await shot("04-publish"); await check(where);
-  await press("Publish"); where = "published"; await shot("05-published"); await check(where);
-  if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published");
-  console.log(`published after ${presses} presses, ${Date.now() - t0} ms`);
+  console.log(`there to change after ${presses} presses and one name, ${Date.now() - t0} ms`);
+  where = "the web app, before it is online"; const seenHere = await js("[...document.querySelectorAll('main a')].find(a=>a.textContent.includes('Look at it as a visitor'))?.href");
+  if (new URL(seenHere || "about:blank").origin !== new URL(ready.site).origin) note(where, "there is no way to look at it: " + seenHere);
+  await go(ready.site); if (!/momo house/i.test(await js("document.body.innerText"))) note(where, "it cannot be looked at"); await go(ready.studio + "/build");
+  await press("Put it online"); where = "put it online"; await shot("04-online"); await check(where);
+  await opens(); console.log(`at Cloudflare after ${presses} presses, ${Date.now() - t0} ms`);
   where = "the web app"; await go(ready.site); await shot("06-site"); await check(where);
 
   // What it looks like: another look by one press, seen at once, and taken back.
@@ -192,7 +210,7 @@ try {
   // Everyday words, in the box that opens with Ctrl+K.
   where = "the search"; await go(ready.studio + "/build"); await key("k", "KeyK", 75, undefined, 2); await sleep(150); await type("opening hours"); await sleep(900);
   await shot("06-search"); before = loads; await enter(); await settled(before);
-  if (!(await js("location.pathname")).startsWith("/change")) note(where, "the opening hours are looked for on " + await js("location.pathname"));
+  if (await js("location.pathname") !== "/found") note(where, "the opening hours are looked for on " + await js("location.pathname"));
   for (const word of ["help", "colour", "delete a page", "nothing-of-the-kind"]) { where = `the search for ${word}`; await go(ready.studio + "/find?q=" + encodeURIComponent(word)); await check(where); }
 
   // Every screen of the menu, and every tab of each.
@@ -223,8 +241,7 @@ try {
       await until(`document.querySelector('main').innerText.includes(${JSON.stringify(seen)})`); await shot("09-" + name); await check(where);
     };
     await ask("words", "Say that the momo are steamed", "It is done.");
-    await go(ready.studio + "/review"); await shot("10-publish-its-words"); await check(where); await press("Publish");
-    if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published: " + (await js("document.querySelector('main').innerText")).slice(0, 400));
+    await go(ready.studio + "/review"); await shot("10-its-words"); await check(where); await opens();
     if (!(await (await fetch(ready.site)).text()).includes("Steamed momo")) note(where, "what it wrote is not in the web app");
     await ask("telephone", "Put our telephone number in", "Yes, do it");
     await press("Yes, do it"); await until("document.querySelector('main').innerText.includes('It is done.')"); await shot("11-allowed"); await check(where);
@@ -243,9 +260,9 @@ try {
   if (await js("!!document.querySelector('main input[type=radio][name=write]')")) { await focusOn("Yes"); await key(" ", "Space", 32, " "); }
   await focusOn("Put it in the place"); await key(" ", "Space", 32, " ");
   await focusOn("Make it"); n = loads; await enter(); await settled(n);
-  await focusOn("Publish it on this computer"); n = loads; await enter(); await settled(n);
-  await focusOn("Publish"); n = loads; await enter(); await settled(n);
-  if (!(await js("document.body.innerText")).includes("It is published")) note(where, "it was not published: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
+  await focusOn("Put it online"); n = loads; await enter(); await settled(n);
+  await focusOn("Put it online"); n = loads; await enter(); await settled(n);
+  if (!(await js("document.body.innerText")).includes("Cloudflare is open in your browser")) note(where, "it does not lead to Cloudflare: " + (await js("[...document.querySelectorAll('main .card.warn,main .notice')].map(e=>e.innerText).join(' | ')")).slice(0, 600));
   await shot("07-keyboard");
 
   // Changing a page on the page itself: what is pressed, written, dragged and
@@ -285,22 +302,24 @@ try {
   must(await inPage("w.innerWidth") >= 1000, "a computer is shown narrower than one");
   must(!(await inPage("d.body.innerText")).includes("[["), "a place to fill in is in brackets");
 
-  where = "filling in on the page"; await touch("Your address"); await type("4 Market Square"); await shot("14-filling-in");
-  must(await js("document.querySelector('#b-ask').value") === "4 Market Square", "what is typed on the page is not in the box");
-  await enter(); await changed("pages now"); must(/open/.test(await now()), "the next thing is not asked for: " + await now());
-  await type("7 to 2"); await enter(); await type("8 to 1"); await enter(); await type("closed"); await enter(); await changed("Filled in.");
-  must((await inPage("d.body.innerText")).includes("Saturday 8 to 1. Closed on Sunday."), "the hours are not a sentence");
-  await open("visit"); must((await inPage("d.body.innerText")).includes("4 Market Square"), "the address is asked for again on another page");
+  const lead = "Bread from six in the morning.";
+  where = "filling in on the page"; await touch("A sentence on the food and the place"); await type(lead); await shot("14-filling-in");
+  must(await js("document.querySelector('#b-ask').value") === lead, "what is typed on the page is not in the box");
+  await enter(); await changed("Filled in."); must((await inPage("d.body.innerText")).includes(lead), "what was written is not on the page");
+  await go(ready.studio + "/change?fill=1&page=about"); await until("!!document.querySelector('#b-ask')");
+  must(!(await js("location.search")).includes("fill") && /who you are/i.test(await now()), "going on with the next page asks " + await now());
 
-  await go(ready.studio + "/change?fill=1&page=contact"); await until("!!document.querySelector('#b-ask')");
-  must(!(await js("location.search")).includes("fill") && !/address/.test(await now()), "going on with the next page asks " + await now());
+  // What is sold is written once, on the card, and a press on its price on any
+  // page leads there.
+  where = "what is sold"; await go(ready.studio + "/found");
+  await js("(()=>{const s=document.querySelector('[name=shop-country]');s.value='GB';s.dispatchEvent(new Event('change',{bubbles:true}))})()"); await sleep(1200);
+  await js("document.querySelector('[data-goods] [data-name]').focus()"); await type("Country loaf"); await enter(); await type("4.20"); await enter();
+  await until("document.querySelector('[data-said]').textContent.includes('Saved')"); await shot("14-sold"); await check(where);
 
   where = "going along a link"; await open("index"); await touch("See the menu"); await shot("15-link"); await check(where); await press("Go to this page");
   must((await js("location.search")).includes("page=menu"), "the link led to " + await js("location.search"));
-  await touch("Your best-known dish"); await type("Country loaf"); await enter(); await changed("Filled in."); await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(200);
-  await touch("The price of your best-known dish"); await type("£4.20"); await enter(); await changed("Filled in.");
-  await touch("£4.20"); must(await now() === "The price of Country loaf", "a box of a table is called " + await now());
-  await press("Add one more"); await changed("two of that row"); await shot("16-one-more"); await check(where);
+  await touch("£4.20"); await shot("16-price"); await check(where); await press("Change it under “What you sell”");
+  must((await js("location.pathname")) === "/found", "the price leads to " + await js("location.pathname"));
 
   where = "dragging a part"; await open("index"); const order = await parts();
   await mouse("mouseMoved", await spot("Hungry?")); await sleep(300);

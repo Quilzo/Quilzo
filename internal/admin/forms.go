@@ -398,7 +398,7 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 	if s.Desk != nil {
 		said = map[string]string{"open": "People can send you messages again.", "closed": "People cannot send you messages with it now."}[state]
 		if s.answersOnline() {
-			said = map[string]string{"open": "It takes messages again", "closed": "It takes no more messages"}[state] + ", once you have sent your web app again under Put it online."
+			said = map[string]string{"open": "It takes messages again", "closed": "It takes no more messages"}[state] + ", once you have pressed " + s.putWord() + "."
 		}
 	}
 	s.formRedirect(w, r, said, "")

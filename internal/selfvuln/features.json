@@ -21,6 +21,7 @@
   "cmp": [
    "*",
    "import",
+   "mcp",
    "signals"
   ],
   "compress/flate": [

@@ -137,6 +137,7 @@ func TestACopyOpensWholeInAnotherFolder(t *testing.T) {
 	if code, said := r.publish(nil); code != http.StatusOK {
 		t.Fatalf("%d %.400s", code, said)
 	}
+	r.press("/online/do", url.Values{"do": {"cancel"}}) // nobody signs in at Cloudflare here
 	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Not published yet."}})
 	want := r.seen(t) // on this computer a change is seen at once
 	_, _, media := r.get("/media")

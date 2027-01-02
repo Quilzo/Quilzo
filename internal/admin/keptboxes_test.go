@@ -188,6 +188,7 @@ func TestThePageOfEachThingLeadsToWhereTheyAreKept(t *testing.T) {
 	srv, b := bakery(t)
 	set := &listing.Set{Listings: []listing.Listing{{Name: "for_sale", Collection: "products", Fields: []string{"slug", "name"}}}}
 	srv.Listings = &Listings{Load: func() (*listing.Set, error) { return set, nil }}
+	srv.Shop = &ShopHooks{Look: func() (ShopKept, error) { return ShopKept{Listing: "for_sale", Collection: "products"}, nil }}
 	pages := draftPages(t, srv)
 	pages["product"] = map[string]any{"detail": "for_sale", "detail_key": "slug"}
 	pages["everything"] = map[string]any{"title": "Everything", "listings": "for_sale"}

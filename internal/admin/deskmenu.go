@@ -130,7 +130,7 @@ func deskHelp(screen string) string {
 var deskParts = map[string]string{
 	"build": "make-a-web-app", "assist": "change-it", "change": "change-it", "pages": "change-it",
 	"structure": "change-it", "design": "change-it", "media": "pictures",
-	"review": "change-it", "history": "earlier-versions", "online": "put-it-online",
+	"found": "your-card", "history": "earlier-versions", "online": "put-it-online",
 	"transfer": "back-up-and-move-to-a-new-computer", "models": "connect-a-model",
 	"forms": "messages", "bookings": "bookings", "analytics": "visitors", "links": "visitors", "pay": "payments",
 }
@@ -152,6 +152,7 @@ var deskBuild = destination{"build", "Your web app", "/build", "Make", "", "make
 var deskScreens = []deskScreen{
 	{Key: "build", Place: "Make", Online: staysHere},
 	{Key: "assist", Place: "Make", Label: "Ask for changes", Online: staysHere},
+	{Key: "found", Place: "Make", Label: "Your card", Online: worksThere},
 	{Key: "change", Place: "Make", Label: "Change it by hand", Online: worksThere},
 	{Key: "pages", Place: "Make", Beside: "change", Online: worksThere},
 	{Key: "structure", Place: "Make", Beside: "change", Label: "Links at the top", Online: worksThere},
@@ -159,9 +160,8 @@ var deskScreens = []deskScreen{
 	{Key: "media", Place: "Make", Label: "Pictures and files", Online: worksThere},
 	{Key: "records", Place: "Make", Label: "Lists", Online: worksThere},
 
-	{Key: "review", Place: "Online", Label: "Publish", Online: worksThere},
-	{Key: "history", Place: "Online", Beside: "review", Label: "Go back", Online: worksThere},
 	{Key: "online", Place: "Online", Online: worksThere},
+	{Key: "history", Place: "Online", Beside: "online", Label: "What people saw before", Online: worksThere},
 
 	// What people send, and what came of the pages (answers.go).
 	{Key: "forms", Place: "Customers", Label: "Messages", Online: worksThere},
@@ -174,6 +174,7 @@ var deskScreens = []deskScreen{
 	{Key: "transfer", Place: "Settings", Label: "Backup", Online: staysHere},
 	{Key: "settings", Place: "Settings", Label: "Settings", Online: staysHere},
 
+	{Key: "review", Not: "the first half of Put it online, which leads to it", Online: worksThere},
 	{Key: "members", Not: "nobody signs in to it while it is online", Online: notYet},
 	{Key: "sections", Not: "the parts of a page are put in order on the page itself, under Change it by hand", Online: worksThere},
 	{Key: "skills", Not: "written with the chat, which keeps what it is told", Online: staysHere},
@@ -201,7 +202,6 @@ var deskScreens = []deskScreen{
 	{Key: "boards", Not: "work shared out among people", Online: notYet},
 	{Key: "today", Not: "what waits for a team; the first screen says what is next", Online: staysHere},
 	{Key: "approvals", Not: "there is nobody else to approve, and the chat asks where it is", Online: staysHere},
-	{Key: "found", Not: "what search engines are told is made from the pages, and how else people reach them is asked where that matters", Online: worksThere},
 	{Key: "experiments", Not: "needs many visitors", Online: notYet},
 	{Key: "personalise", Not: "needs many visitors", Online: notYet},
 	{Key: "logs", Not: "who did what, where there is one person", Online: staysHere},
@@ -241,9 +241,10 @@ var deskScreens = []deskScreen{
 // says so.
 var deskOpens = map[string]bool{
 	// what every screen is drawn with
-	"/style.css": true, "/brand.css": true, "/admin.js": true, "/change.js": true, "/fonts/quilzo-ui.woff2": true,
+	"/style.css": true, "/brand.css": true, "/admin.js": true, "/change.js": true, "/card.js": true, "/fonts/quilzo-ui.woff2": true,
 	"/fonts/": true, "/icon.svg": true, "/manifest.webmanifest": true, "/theme": true, "/sidebar": true, "/find": true,
 	LivePath: true, public.ReportsPath: true,
+	"/found/do": true,
 	// the page as visitors see it
 	"/preview/": true, "/preview.css": true, "/site.css": true, "/app.css": true, "/art/": true,
 	// the chat, and what it asks
@@ -262,7 +263,7 @@ var deskOpens = map[string]bool{
 	"/answers/do": true, "/forms/save": true, "/forms/close": true, "/forms/purge": true, "/forms/export": true, "/forms/file": true,
 	"/forms/submission/delete": true, "/bookings/act": true, "/bookings/calendar.ics": true, "/links/do": true, "/links/code": true, "/pay/act": true,
 	// live, online and kept
-	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
+	"/review": true, "/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
 	// settings
 	"/models/change": true, "/models/check": true, "/models/add": true, "/models/offers": true, "/models/connect": true, "/settings/save": true,
 }
