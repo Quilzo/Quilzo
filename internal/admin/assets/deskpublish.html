@@ -52,7 +52,7 @@
   {{range $i, $b := .Needed}}<div class="field">
     <input type="hidden" name="what" value="{{$b.What}}">
     <label for="fill-{{$i}}">{{$b.Label}}</label>
-    <textarea id="fill-{{$i}}" class="desk-fill" name="value{{$i}}" rows="1" maxlength="2000">{{$b.Value}}</textarea></div>
+    <input id="fill-{{$i}}" name="value{{$i}}" type="{{if eq $b.What "card:email"}}email{{else}}text{{end}}" maxlength="200" autocomplete="off" value="{{$b.Value}}"></div>
   {{end}}
   {{end}}
   {{with .Shop}}<p class="hint">{{.}} <a href="/found#h-goods">Look at what you sell</a></p>{{end}}

@@ -27,6 +27,7 @@ var (
 	fileNamed = regexp.MustCompile(`(?:https://hill\.example)?(/media/[0-9a-f]{64}[a-z0-9.]*)`)
 	scripts   = regexp.MustCompile(`(?s)<script\b.*?</script>`)
 	goesTo    = regexp.MustCompile(`\s(?:href|src)="(?:https://hill\.example)?(/[^"#?]*)`)
+	inScript  = regexp.MustCompile(`(?s)<script.*?</script>`)
 	inHidden  = regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?)</script>`)
 )
 
@@ -163,7 +164,7 @@ func everythingOpens(t *testing.T, files map[string][]byte) {
 		if filepath.Ext(name) != ".html" {
 			continue
 		}
-		for _, m := range goesTo.FindAllSubmatch(scripts.ReplaceAll(body, nil), -1) {
+		for _, m := range goesTo.FindAllSubmatch(inScript.ReplaceAll(body, nil), -1) {
 			if !there(string(m[1])) {
 				t.Errorf("%s leads to %s, which is not there", name, m[1])
 			}

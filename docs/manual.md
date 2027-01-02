@@ -257,9 +257,9 @@ Every one that you put online is kept.
 1. Open **Put it online**, then **What people saw before**.
 2. Find it by its name and its date, and press **Go back to this one**.
 
-Its pages come back, and its name, its links at the top and its look with them, with every question
-that was still open. Nothing is lost by that: the one you left stays in the list too. Your card
-belongs to all of them and stays as it is.
+Its pages come back, and its name, its links and its look with them, with every question that was
+still open. Nothing is lost by that: the one you left stays in the list too. Your card belongs to
+all of them and stays as it is.
 
 Is your web app online? Then the page tells you, before you press, whether other people see the
 one you go back to at once. To change only what they see, read

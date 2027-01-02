@@ -2131,6 +2131,9 @@ func (s *Server) partFrom(path string) (from, screen string) {
 	return "", ""
 }
 
+// soldAt is where one person says what they sell and what it costs.
+const soldAt = cardAt + "#h-goods"
+
 // shownFrom is the screen on which what a part shows is changed. A list shows
 // what is kept under Lists, and a price on a page is one of those: it is changed
 // where it is kept, and is the new one everywhere.
@@ -2157,10 +2160,19 @@ func (s *Server) listedFrom(name string) (from, screen string) {
 	if from, screen = s.partFrom("/records"); from != "" && in != "" {
 		from += "?c=" + url.QueryEscape(in)
 	}
-	if card, _ := s.partFrom(cardAt); card != "" && in != "" && in == s.soldFrom() {
-		return card + cardGoods, "What you sell"
+	if card, _ := s.partFrom(cardAt); card != "" && in != "" && s.sellsFrom(in) {
+		return soldAt, "What you sell"
 	}
 	return from, screen
+}
+
+// sellsFrom is whether what is in a collection is what the shop sells.
+func (s *Server) sellsFrom(coll string) bool {
+	if s.Shop == nil || s.Shop.Look == nil {
+		return false
+	}
+	kept, err := s.Shop.Look()
+	return err == nil && kept.Collection == coll
 }
 
 // listsToShow are the lists a part can show, by what they are called: one person

@@ -106,15 +106,8 @@ func writtenSaid(root, name, commit string) string {
 		"and is not public until someone publishes", name, short(commit))
 }
 
-// publishTool is the tool that publishes, and what is said of it.
-func publishTool(root string) mcp.Operation {
-	op := mcp.Operation{
-		Name: "publish", Summary: "make the draft live",
-		Detail: "Runs the accessibility and provenance gates first and refuses if " +
-			"either fails. There is no override here; that is a human decision.",
-		Writes: true, Publishes: true, NeedsRole: "publisher",
-		Keywords: []string{"publish", "live", "release", "deploy", "ship", "put", "go", "launch", "changes"},
-	}
+// publishSaid is the tool that publishes, said for one person in their words.
+func publishSaid(root string, op mcp.Operation) mcp.Operation {
 	if isOnePersons(root) {
 		op.Summary = "keep this person's web app as it is now, on their computer, ready to go online"
 		op.Detail = "It puts nothing online. The person does that with " + putWord(root) + " in the Quilzo window, and online_ask " +

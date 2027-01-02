@@ -188,7 +188,7 @@ func TestAFormMadeByHandIsInNobodysWay(t *testing.T) {
 		t.Fatal("their own form is not there")
 	}
 	code, at, page := r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}, "write": {"yes"}, "replace": {"1"}})
-	if code != http.StatusOK || !strings.Contains(at, "is+made") {
+	if code != http.StatusOK || !isMade(at) {
 		t.Fatalf("the new one is not made: %d %s %.400s", code, at, wordsIn(page))
 	}
 	if code, said := r.publish(nil); code != http.StatusOK {

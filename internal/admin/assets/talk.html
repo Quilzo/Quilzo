@@ -72,7 +72,7 @@
       <button type="button" class="btn-text" data-width="full" aria-pressed="true">Full</button>
     </div>
     <button type="button" class="btn tonal" data-point aria-pressed="false" hidden>Point at it</button>
-    {{if and alone .MayPublish}}<a class="btn" href="/review">{{putword}}</a>{{else if .PublishNow}}<form method="post" action="/publish" class="inline">
+    {{if alone}}{{if .MayPublish}}<a class="btn" href="/review">{{putword}}</a>{{end}}{{else if .PublishNow}}<form method="post" action="/publish" class="inline">
       <input type="hidden" name="back" value="{{.Here}}">
       <button type="submit">Publish</button>
     </form>{{else if .MayPublish}}<a class="btn" href="/review">Review and publish</a>{{end}}

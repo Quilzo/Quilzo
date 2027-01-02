@@ -115,7 +115,7 @@ func TestTheStudioOpensWhateverFileIsBroken(t *testing.T) {
 					differs += " " + path
 				}
 			}
-			_, _, page := r.get("/change?page=index")
+			_, _, page := r.get("/preview/index?plain=1")
 			if !strings.Contains(page, "Begun.") {
 				differs += " (what was begun)"
 			}
@@ -200,7 +200,7 @@ func TestAPageTheDiskLostComesBack(t *testing.T) {
 			// as it has opened.
 			code, page := 0, ""
 			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-				if code, _, page = r.get("/change?page=index"); code == http.StatusOK && len(r.seen(t)) == len(want) {
+				if code, _, page = r.get("/preview/index?plain=1"); code == http.StatusOK && len(r.seen(t)) == len(want) {
 					break
 				}
 			}

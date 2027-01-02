@@ -4120,7 +4120,7 @@ details > [id] { scroll-margin-top: 6rem; }
    that are rows of words with their buttons beside them. */
 .build-kinds, .looks, .do-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .build-kinds { gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
-.build-kinds.large { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 24rem)); margin-bottom: 2rem; }
+.build-kinds.large { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 21rem)); margin-bottom: 2rem; }
 .build-kinds a { display: flex; flex-direction: column; gap: .25rem; height: 100%; padding: .5rem .5rem 1rem; border-radius: var(--shape-xl); background: var(--surface-container-low); border: 1px solid var(--outline-variant); color: inherit; text-decoration: none; transition: border-radius var(--motion-fast-spatial-duration) var(--motion-fast-spatial), background-color var(--motion-fast-effects-duration) var(--motion-fast-effects); }
 .build-kinds a:hover { background: var(--surface-container-high); border-radius: var(--shape-lg-inc); }
 .build-kinds a > :not(.little) { padding: 0 .75rem; }

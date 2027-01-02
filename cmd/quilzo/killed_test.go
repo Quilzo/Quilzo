@@ -211,7 +211,7 @@ func TestTheStudioFallsWhileANewWebAppComes(t *testing.T) {
 		}
 		r = insideStudio(t, dir)
 		code, at, page := r.press("/build", url.Values{"kind": {kinds[now]}, "name": {"Once more"}, "replace": {"1"}})
-		if code != http.StatusOK || !strings.Contains(at, "is+made") {
+		if code != http.StatusOK || !isMade(at) {
 			t.Fatalf("round %d: and it cannot be made again: %d %s %.500s", round, code, at, wordsIn(page))
 		}
 		if got := names(keptPages(t, root, site.RefDraft)); got != is[kinds[now]] {

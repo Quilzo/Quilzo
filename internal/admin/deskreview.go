@@ -24,10 +24,14 @@ import (
 const onCard = "card:"
 
 // goesOn leads to the other half where this one has nothing to say: all there
-// is was looked at and kept, so what is left is the address, or a press there.
-func (s *Server) goesOn(w http.ResponseWriter, r *http.Request) bool {
+// is was looked at and kept, so what is left is the address, or a press there. A
+// page that the disk lost since is something to say.
+func (s *Server) goesOn(w http.ResponseWriter, r *http.Request, p principal) bool {
 	if s.Desk == nil || s.PagesOnline == nil || s.PagesOnline.Now == nil || r.URL.Query().Get("e") != "" ||
 		s.Store.GetRef(site.RefLive) == "" || !s.nothingNew() || s.lookWaits() {
+		return false
+	}
+	if _, err := s.blanksFor(p); err != nil {
 		return false
 	}
 	to := "/online"

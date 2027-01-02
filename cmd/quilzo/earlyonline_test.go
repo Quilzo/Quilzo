@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/cloudput"
 	"github.com/quilzo/quilzo/internal/cloudput/pretend"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -136,6 +137,10 @@ func TestACommandSaysThatItIsKeptAndNotOnline(t *testing.T) {
 	r.end(t)
 	root, templates := filepath.Join(dir, ".quilzo"), filepath.Join(dir, "templates")
 	me := theOwner(t, root)
+	// Somebody at the command line, with the key the press in Settings makes.
+	if err := letCommands(root, true, admin.Actor{Name: me.Name, Role: auth.RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
 	says := func(what string, run func() error, want string, never ...string) {
 		t.Helper()
 		said, err := quietly(t, run)

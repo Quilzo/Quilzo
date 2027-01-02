@@ -167,6 +167,10 @@ func TestEveryReadyBeginningGoesOnline(t *testing.T) {
 				Greeting: "Hello", Public: true, Launcher: &assistant.Launcher{Label: "Talk to Quill"}}}}); err != nil {
 				t.Fatal(err)
 			}
+			// How to reach them stands on the card, which the contact page shows.
+			if err := os.WriteFile(businessPath(root), []byte(`{"kind":"other","reach":"online","phone":"+44 113 496 0000","email":"hello@sample.example"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			publishNow(t, root)
 			fin, err := finishSite(root, tpl, "https://sample.example")
 			if err != nil {

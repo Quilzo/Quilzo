@@ -228,7 +228,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 
 	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
 	now.Earlier = []PagesSet{{Build: "b2", When: time.Now(), Pages: 2, Live: true}, {Build: "b1", When: time.Now(), Pages: 1, NoBooking: true}}
-	b.page(t, "/online", "Only the pages change. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
+	b.page(t, "/online", "Only what other people see changes. Messages and bookings stay.", "Links to see or cancel a booking will not open there.",
 		"First Quilzo fetches what is waiting. Then everything there is deleted.", "Do not look while Quilzo is closed", "Renew the lock", "My computer or a copy of it was stolen", "When and what somebody booked is not locked")
 	now.Back, now.Changed = true, true
 	b.page(t, "/online", "You went back to the one from", "They take the place of the earlier one.")

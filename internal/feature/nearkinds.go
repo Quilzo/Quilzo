@@ -47,6 +47,9 @@ var sayNothing = wordSet("webapp website webpage websites webpages homepage home
 // where it is: a room above a restaurant is a room.
 var before = wordSet("for with in at of about that who which from by on where when so above below beside behind near opposite inside")
 
+// doesSomething is what stands between an app and what it does.
+var doesSomething = wordSet("that which to")
+
 // smallWords are those that name nothing. Any other word that is not known is
 // a thing this does not know.
 var smallWords = wordSet("i my a an the this that these it its is am are was be been do does did have has had can could will would should " +
@@ -121,6 +124,11 @@ func worthOf(said string) (worth []int, names bool) {
 		if kinds == nil {
 			kinds = kindWords().like(w)
 		}
+		// An app that does something is one, and an app for a bakery is a
+		// bakery's.
+		if (w == "app" || w == "apps") && i+1 < len(words) && doesSomething[words[i+1]] {
+			kinds = []leaning{{kindAt("product"), worthName}}
+		}
 		if toThem[w] {
 			if them {
 				continue
@@ -130,7 +138,7 @@ func worthOf(said string) (worth []int, names bool) {
 		// A wedding says what sort of films somebody makes, and an evening when
 		// the class is: what it is comes after it.
 		// So does a kitchen of the tables that are made for it.
-		ahead := i+1 < len(words) && (isOccasion(kinds) && kindWords().trade(words[i+1]) || isGoods(words[i+1]))
+		ahead := i+1 < len(words) && !before[words[i+1]] && (isOccasion(kinds) && kindWords().trade(words[i+1]) || isGoods(words[i+1]))
 		unknown = unknown || len(kinds) == 0 && isThing(w)
 		for _, k := range kinds {
 			switch {
@@ -159,6 +167,11 @@ func worthOf(said string) (worth []int, names bool) {
 		}
 	}
 	return worth, names
+}
+
+// kindAt is where a kind is among them.
+func kindAt(name string) int {
+	return slices.IndexFunc(siteKinds, func(k SiteKind) bool { return k.Name == name })
 }
 
 // isThing is whether a word nobody knows here names something.
@@ -283,7 +296,8 @@ func (v *vocabulary) like(w string) []leaning {
 		off = 3
 	}
 	for _, one := range v.long {
-		if d := lettersOff(key, one, off); d < off {
+		// Whoever writes by ear has the beginning right: ginger is no singer.
+		if d := lettersOff(key, one, off); d < off && one[0] == key[0] {
 			off, best = d, one
 		}
 	}

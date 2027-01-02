@@ -760,7 +760,13 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		return strings.TrimSpace(b.String()), nil
 	})
 
-	srv.Register(publishTool(root), func(context.Context, map[string]any) (any, error) {
+	srv.Register(publishSaid(root, mcp.Operation{
+		Name: "publish", Summary: "make the draft live",
+		Detail: "Runs the accessibility and provenance gates first and refuses if " +
+			"either fails. There is no override here; that is a human decision.",
+		Writes: true, Publishes: true, NeedsRole: "publisher",
+		Keywords: []string{"publish", "live", "release", "deploy", "ship", "put", "go", "launch", "changes"},
+	}), func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

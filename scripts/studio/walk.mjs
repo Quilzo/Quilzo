@@ -179,8 +179,11 @@ try {
   await type("Momo House");
   if ((await js("document.querySelector('.build-pick iframe').contentDocument.querySelector('h1').innerText")).toLowerCase() !== "momo house") note(where, "the name does not stand on the picture while it is written");
   await press("No "); await press("Make it"); where = "made"; await sees("their own page"); await shot("03-made"); await check(where);
-  if ((await js("document.querySelector('h1').innerText")) !== "Momo House") note(where, "it is not called by its name");
-  await press("Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the picture does not open the page");
+  // Somebody who sells writes what on the card first, with the page beside it;
+  // everybody else sees the page and what can be done with it.
+  const onCard = (await js("location.pathname")) === "/found";
+  if (!(await js("document.querySelector('h1').innerText")).startsWith("Momo House")) note(where, "it is not called by its name");
+  await press(onCard ? "Change the pages" : "Open Momo House"); if (!(await js("location.href")).includes("/change?page=index")) note(where, "the page does not open");
   await size(400, 800); await go(ready.studio + "/change?page=index"); await shot("03-made-narrow"); await check("changing it, before it is published, narrow");
   await size(1180, 800); await go(ready.studio + "/build");
   console.log(`there to change after ${presses} presses and one name, ${Date.now() - t0} ms`);

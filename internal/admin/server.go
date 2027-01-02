@@ -1468,6 +1468,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if own := deskPages[name]; s.Desk != nil && own != "" {
 		if name == "review.html" {
 			data["Shown"], data["Site"], data["Online"] = s.Store.GetRef(site.RefDraft), s.siteAddress(), s.sentByItself()
+			// The entry of the menu leads here, so a way back to it led here too.
+			data["Crumb"] = nil
 		}
 		if name == "history.html" {
 			if data["Online"] = s.sentByItself(); data["Online"] != NotOnline {
@@ -4349,7 +4351,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.goesOn(w, r) {
+	if s.goesOn(w, r, p) {
 		return
 	}
 	s.showReview(w, r, p, 0, r.URL.Query().Get("e"))
@@ -5869,11 +5871,11 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?plain=1 turns it off, for looking at the page exactly as a reader gets
 	// it. A toolbar with no way to take it off is a toolbar in every
 	// screenshot.
-	q := r.URL.Query()
-	panel := q.Get("plain") != "1" && q.Get("picture") != "1"
-	if panel && s.Desk != nil {
+	if q := r.URL.Query(); q.Get("plain") == "1" || q.Get("picture") == "1" {
+		// As a reader gets it.
+	} else if s.Desk != nil {
 		out = injectBar(out, deskBar(name))
-	} else if panel {
+	} else {
 		var t schema.Type
 		typed := false
 		if s.TypeFor != nil {

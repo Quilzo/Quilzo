@@ -144,7 +144,7 @@ func TestNothingIsLostOnAFullDisk(t *testing.T) {
 				form := url.Values{"shown": {m[1]}, "reason": {"The owner read what was found and chose to publish"}}
 				for i, w := range leftOpen.FindAllStringSubmatch(page, -1) {
 					form.Add("what", html.UnescapeString(w[1]))
-					form.Set("value"+strconv.Itoa(i), "Known")
+					form.Set("value"+strconv.Itoa(i), "known@example.org")
 				}
 				return r.press("/publish", form)
 			},

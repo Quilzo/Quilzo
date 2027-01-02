@@ -129,18 +129,6 @@ func (s *Server) shopCleared(p principal) error {
 	return s.Shop.Close(p.actor())
 }
 
-// soldFrom is where the things for sale are kept, "" for nothing of the kind.
-func (s *Server) soldFrom() string {
-	if s.Shop == nil || s.Shop.Look == nil {
-		return ""
-	}
-	kept, err := s.Shop.Look()
-	if err != nil {
-		return ""
-	}
-	return kept.Collection
-}
-
 // goodsExamples is what a page shows of a shop with nothing in it to whoever
 // is making it; nil where nothing is sold.
 func (s *Server) goodsExamples() func(string) []any {

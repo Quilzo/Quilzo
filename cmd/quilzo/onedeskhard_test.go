@@ -260,7 +260,7 @@ func TestAWebAppIsMadeOnceHoweverOftenItIsAskedFor(t *testing.T) {
 	}
 	wg.Wait()
 	for _, s := range said {
-		if !strings.HasPrefix(s, "/build?") || !strings.Contains(s, "Momo [House] is made.") {
+		if !isMade(s) || !strings.Contains(s, "Momo [House] is made.") {
 			t.Errorf("one of them was told %.300s", s)
 		}
 	}

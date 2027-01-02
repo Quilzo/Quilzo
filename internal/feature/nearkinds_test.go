@@ -229,6 +229,30 @@ func TestTheRightBeginningIsGuessedOrOffered(t *testing.T) {
 	}
 }
 
+// What is said decides, and not one word of it that means something else
+// there: where it is, what it is made for, how it gets to people, or a word
+// that only looks like another.
+func TestOneWordOfItDoesNotDecide(t *testing.T) {
+	for said, want := range map[string]string{
+		"five rooms above our restaurant":              "business",
+		"an app that waters the plants in a hotel":     "product",
+		"a house painter":                              "business",
+		"henna artist for brides":                      "business",
+		"cakes with home delivery":                     "restaurant",
+		"vegetables from our farm, pickup or delivery": "shop",
+	} {
+		if near, _ := NearKinds(said); len(near) == 0 || near[0].Name != want {
+			t.Errorf("%q is for %s, and %v is the first that is offered", said, want, near)
+		}
+	}
+	// A thing nobody knows here is asked about, whatever else is said of it.
+	for _, said := range []string{"ginger from our field", "a zarf for the garden", "kitchen tables", "a newsletter about hotels"} {
+		if near, sure := NearKinds(said); sure {
+			t.Errorf("%q is taken for %s without asking", said, near[0].Name)
+		}
+	}
+}
+
 // Each beginning is found by every name it is offered under, as the person
 // reads it there, and the word alone is enough to be sure.
 func TestABeginningIsFoundByItsNames(t *testing.T) {

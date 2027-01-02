@@ -193,8 +193,8 @@ var siteKinds = []SiteKind{
 			"massage masseur salon barber barbershop hairdresser hairdressing hairsalon haircut hairstylist beautician beauty nails " +
 			"nailstudio nailsalon makeup spa tattoo garage mechanic repair repairs cleaning cleaner builder building firm company " +
 			"practice tutor tutoring teacher teaching coach coaching trainer landscaping gardener gardening lawn hedge vet " +
-			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator roofer roofing plasterer tiler joiner " +
-			"carpenter carpentry locksmith handyman removals storage courier delivery taxi driver drivingschool driving dogwalker " +
+			"veterinary physio physiotherapy osteopath chiropractor midwife carer decorator housepainter roofer roofing plasterer tiler joiner " +
+			"carpenter carpentry locksmith handyman removals storage courier taxi driver drivingschool driving dogwalker " +
 			"dogwalking dogsitter petsitter petsitting groomer grooming kennels cattery stables babysitter babysitting childminder " +
 			"childminding nanny optician tailor seamstress alterations dressmaker cobbler upholsterer laundry ironing launderette " +
 			"hotel hostel guesthouse homestay bedandbreakfast bnb cottage campsite camping holidayflat holidayhome holidaylet " +
@@ -217,12 +217,13 @@ var siteKinds = []SiteKind{
 			"makewebsites buildwebsites surgery hospital rickshaw typist pictureframing framer clockmaker workshop " +
 			"parlour parlor cabin lodge resort chalet villa apartment refrigeration airconditioning acrepair homeservice welding " +
 			"acupressure cupping ayurveda ayurvedic studyabroad consultancies retreatcenter yogaretreat dancelessons languageclass computerclass " +
+			"hennaartist mehndiartist mehendiartist nailartist tattooartist " +
 			"musicclass artclass cookingclass dogtrainer photolab carrental bikerental scooterrental tourguide daytrips daytours citytour citytours treks",
 		signs: "appointment booking advance quote estimate install installation service servicing hour callout emergency client clients commercial " +
 			"domestic nights checkin deck decks porch porches shed sheds patio patios roof roofs gutter gutters kitchens tiles wiring lawnmower mower " +
 			"mowers chainsaw engine boiler pipe pipes drill drilling borewell tank tanks tutor exam exams visa paperwork batch " +
 			"admission admissions training certificate hour bride brides bridal threading henna brow lash pressons therapy treatment treatments scooter scooters " +
-			"motorbike motorbikes tourists travelers travellers trip tandem scenic pickup electric",
+			"motorbike motorbikes tourists travelers travellers trip tandem scenic pickup delivery electric",
 		hints: "kiosk fence fences riding van trade job hire hiring rent renting rental room rooms " +
 			"breakfast car bike bicycle mend fix hair cut nail teach learn piano guitar violin singing swimming maths english " +
 			"language child children baby walk dog pet animal house home wash clean mow cake bake baker baking egg vegetable milk " +
@@ -273,7 +274,7 @@ var siteKinds = []SiteKind{
 			"plantnursery honey pashmina sari ironmonger dealer merchant wholesaler importer exporter vegbox " +
 			"dollsclothes firewood furniture carpet vegetable vegetables milk cheese " +
 			"shop store shops kiosk webshop onlineshop onlinestore eshop ecommerce goods products merchandise resale thrift",
-		signs: "sell selling sells sold seller buy buys buyer order orders ordered ordering preorder ship ships shipping shipped postage wholesale retail " +
+		signs: "sell selling sells sold seller buy buys buyer order orders ordered ordering preorder ship ships shipping shipped postage pickup delivery wholesale retail " +
 			"resell reseller flavor flavors flavour flavours dozen pieces piece stock instock sizes size pricelist madetoorder forsale " +
 			"shirt shirts tshirt tee tees hoodie hoodies sweater jumper jacket coat kurta kurtas saree dhaka topi waistcoat waistcoats shawl " +
 			"scarf scarves hat cap sock gloves shoe shoes sneaker sneakers boot boots slipper slippers sandal sandals uniform fabric cloth cloths clothing " +
@@ -283,7 +284,7 @@ var siteKinds = []SiteKind{
 			"tea spice spices herbs pickle achar ghee oil egg eggs syrup seed seeds seedling seedlings plant plants sapling goat goats " +
 			"fan light wire battery charger spareparts parts accessories phonecase phonestand template templates preset presets stencil " +
 			"bean beans nuts rice flour dryfruit thangka singingbowl felt wool hanger hangers bikes boxes",
-		hints: "sale price prices things customer stall market stand farm clothes dresses store",
+		hints: "sale price prices things customer stall market stand farm clothes dresses store shopping",
 		pages: shopPages, sells: true,
 	},
 	{
@@ -362,7 +363,7 @@ var siteKinds = []SiteKind{
 			"cakeshop cakemaker chipshop friedchicken grilled marmalade chutney thukpa breakfastplace " +
 			"tiffin lunchbox mealprep mealbox khaja bhojanalaya bhoj cocktails tamale tamales empanada pierogi dosa idli thali paratha pakora " +
 			"namkeen mithai laddu jalebi dahi curd yogurt lassi chowmein brisket barbecued hotsauce saladbar homecooked homecooking",
-		signs: "achar pickle ketchup sauce craft takeout dinein reserve",
+		signs: "achar pickle ketchup sauce craft takeout dinein reserve pickup delivery",
 		hints: "kiosk chicken rice lemonade cinnamon rolls breakfast place cake bake baking biscuit cookie chocolate tea eat drink table sweet jam birthday hot recipe meat fish",
 		pages: func(name string, _ []string) []sitePage {
 			return []sitePage{

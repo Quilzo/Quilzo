@@ -25,7 +25,7 @@ func TestTheFirstMinute(t *testing.T) {
 	// What somebody is given to choose from is finished pages.
 	_, _, page := r.get("/build")
 	shown := pictured.FindAllStringSubmatch(page, -1)
-	if len(shown) != 6 {
+	if len(shown) != 7 {
 		t.Fatalf("%d beginnings are shown as pages", len(shown))
 	}
 	for _, m := range shown {
