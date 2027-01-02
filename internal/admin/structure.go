@@ -131,8 +131,11 @@ func (s *Server) handleStructure(w http.ResponseWriter, r *http.Request) {
 	data["Menus"] = menus
 
 	names := make([]string, 0, len(draft))
+	each := standForEach(draft)
 	for n := range draft {
-		names = append(names, n)
+		if s.Desk == nil || !each[n] {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	data["Pages"] = names

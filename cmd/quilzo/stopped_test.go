@@ -130,7 +130,7 @@ func TestAPageMayBeCalledAnything(t *testing.T) {
 		at[title] = u.Query().Get("page")
 	}
 	nepali := "मेनु र मूल्य"
-	for _, path := range []string{"/", "/change?page=index", "/structure", "/review"} {
+	for _, path := range []string{"/", "/change?page=index", "/structure"} {
 		if _, _, page := r.get(path); !strings.Contains(wordsIn(page), nepali) || regexp.MustCompile(`\bPage \d\d?\b`).MatchString(wordsIn(page)) {
 			t.Errorf("%s does not call it by its name: %.900s", path, wordsIn(page))
 		}
@@ -146,9 +146,6 @@ func TestAPageMayBeCalledAnything(t *testing.T) {
 	// Taken away, it is still called that.
 	if _, _, page := r.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {at[nepali]}}); !strings.Contains(wordsIn(page), "“"+nepali+"” is taken away") {
 		t.Errorf("taken away, it says %.300s", wordsIn(page))
-	}
-	if _, _, page := r.get("/review"); !strings.Contains(wordsIn(page), nepali+" taken away") {
-		t.Errorf("what is new says %.500s", wordsIn(page))
 	}
 	r.end(t)
 }

@@ -9,6 +9,7 @@
 {{with .Kept}}<div class="card warn"><p><strong>These are not public where they come from, so they stayed there.</strong> To have them here, make them public there first and bring in a new file.</p>
   <ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .Left}}<p class="notice">{{if eq .Left 1}}One more thing in the file is no page, and was{{else}}{{.Left}} more things in the file are no pages, and were{{end}} left out.</p>{{end}}
+{{if .Lists}}<p class="notice">The lists on these pages did not come along, such as what is sold: this file has pages only. A copy made under <a href="/transfer">Backup</a> has everything.</p>{{end}}
 {{if .Pictures}}<p class="notice">{{if eq .Pictures 1}}One picture{{else}}{{.Pictures}} pictures{{end}} did not come along. Bring them in under <a href="/media">Pictures and files</a>, and put them on the pages again.</p>{{end}}
 {{end}}
 <h2>What next</h2>

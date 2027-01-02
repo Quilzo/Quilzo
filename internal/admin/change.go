@@ -585,7 +585,7 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 //
 // why is what was refused, nil for nothing: the box it is about says so too.
 func (s *Server) renderChange(w http.ResponseWriter, r *http.Request, p principal, name, base string, names []string, pages map[string]any, list bool, typed url.Values, problem string, why error) {
-	data := map[string]any{"Title": "Change a page", "Principal": p, "Nav": "change", "Pages": names, "Page": name, "List": list,
+	data := map[string]any{"Title": "Change a page", "Principal": p, "Nav": "change", "Pages": names, "Page": name, "List": list, "Stands": standForEach(pages),
 		"Message": r.URL.Query().Get("m"), "Error": problem, "Script": "/change.js", "Assist": s.Assist != nil, "Blocks": s.reusable(p, name, pages), "Press": rand.Text()}
 	if len(names) > 0 {
 		st := s.changeStateOf(p, name, base, pages)
@@ -1842,7 +1842,7 @@ func answersOf(form url.Values) map[string]string {
 	out := map[string]string{}
 	for i, asks := range form["asks"] {
 		if i < len(form["value"]) {
-			out[asks] = formText(form["value"][i])
+			out[asks] = asWritten(formText(form["value"][i]))
 		}
 	}
 	return out

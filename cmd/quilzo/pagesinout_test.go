@@ -19,6 +19,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -64,6 +65,12 @@ func TestPagesGoToAnotherProgram(t *testing.T) {
 	r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Momo & chiya ]]> every day."}})
 	pages := pagesNow(t, storeOf(t, dir))
 	titles := map[string]string{}
+	// The page that stands for each thing they sell is no page to read.
+	each := len(pages)
+	maps.DeleteFunc(pages, func(_ string, body any) bool { _, is := render.DetailOf(body); return is })
+	if each != len(pages)+1 {
+		t.Fatalf("%d pages stand for each thing they sell", each-len(pages))
+	}
 	for name, body := range pages {
 		titles[name], _ = body.(map[string]any)["title"].(string)
 	}
@@ -131,8 +138,9 @@ func TestPagesGoToAnotherProgram(t *testing.T) {
 	}{{"my-pages-for-quilzo.json", whole}, {"my-pages.zip", texts}, {"my-pages-for-wordpress.xml", wp}} {
 		empty := t.TempDir()
 		other := insideStudio(t, empty)
-		if code, _, page := other.sendsFile("/transfer/import", nil, "file", map[string][]byte{file.name: file.body}); code != http.StatusOK || !strings.Contains(wordsIn(page), fmt.Sprint(len(pages))+" pages are here now") {
-			t.Fatalf("%s: %d %.500s", file.name, code, wordsIn(page))
+		code, _, brought := other.sendsFile("/transfer/import", nil, "file", map[string][]byte{file.name: file.body})
+		if code != http.StatusOK || !strings.Contains(wordsIn(brought), fmt.Sprint(len(pages))+" pages are here now") {
+			t.Fatalf("%s: %d %.500s", file.name, code, wordsIn(brought))
 		}
 		there := pagesNow(t, storeOf(t, empty))
 		if len(there) != len(pages) {
@@ -146,6 +154,9 @@ func TestPagesGoToAnotherProgram(t *testing.T) {
 			}
 			if at := linksByPlace(there); len(at) == 0 {
 				t.Error("no link came along")
+			}
+			if said := wordsIn(brought); !strings.Contains(said, "The lists on these pages did not come along, such as what is sold") {
+				t.Errorf("that the list is not here is not said: %.500s", said)
 			}
 		}
 		if code, page := other.publish(url.Values{"reason": {"The owner read what was found and chose to publish"}}); code != http.StatusOK || !strings.Contains(page, "Your web app is ready") {

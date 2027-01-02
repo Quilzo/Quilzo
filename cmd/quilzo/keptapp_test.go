@@ -77,11 +77,11 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	if fair == momo || !strings.Contains(fair, "Our fair") || !strings.Contains(momo, "Momo Ghar") {
 		t.Fatalf("the two are not told apart:\n%s\n%s", momo, fair)
 	}
-	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "Momo Ghar, 7 pages") {
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "Momo Ghar, 8 pages") {
 		t.Errorf("the list does not name them: %.400s", wordsIn(page))
 	}
 
-	if said := back("Momo Ghar, 7 pages"); !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "That is its pages.") {
+	if said := back("Momo Ghar, 8 pages"); !strings.Contains(said, "Your web app is that one again.") || strings.Contains(said, "That is its pages.") {
 		t.Errorf("gone back: %.300s", said)
 	}
 	if got := seen(); got != momo {
@@ -126,7 +126,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	if err := os.Remove(asItWasPath(root)); err != nil {
 		t.Fatal(err)
 	}
-	if said := back("7 pages"); !strings.Contains(said, "That is its pages.") {
+	if said := back("8 pages"); !strings.Contains(said, "That is its pages.") {
 		t.Errorf("with nothing written down: %.300s", said)
 	}
 	r.end(t)

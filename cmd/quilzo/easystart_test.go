@@ -146,3 +146,23 @@ func TestListsAreInTheMenuWhenThereIsAWayToHaveOne(t *testing.T) {
 		t.Error("with an assistant, who begins a list when asked, Lists is not in the menu")
 	}
 }
+
+// A page that stands for each thing they sell is nothing by itself, so no link
+// can be led to it: whoever pressed that would be on an empty page.
+func TestNoLinkIsLedToThePageOfEachThing(t *testing.T) {
+	r := insideStudio(t, t.TempDir())
+	defer r.end(t)
+	r.press("/build", url.Values{"kind": {"shop"}, "name": {"Tea House"}})
+	_, _, page := r.get("/change?page=index")
+	each := regexp.MustCompile(`<option value="([^"]+)" data-each>`).FindStringSubmatch(page)
+	if each == nil {
+		t.Fatalf("no page is marked as the one of each thing: %.600s", wordsIn(page))
+	}
+	_, _, menus := r.get("/structure")
+	if !strings.Contains(menus, `<option value="about">`) || strings.Contains(menus, `<option value="`+each[1]+`">`) {
+		t.Errorf("a link can be led to %q, or to no page", each[1])
+	}
+	if strings.Contains(wordsIn(menus), "not online yet. It is there") {
+		t.Error("with nothing online, one link is said to be missing there")
+	}
+}

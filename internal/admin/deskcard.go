@@ -924,6 +924,9 @@ func (s *Server) cardPagesBack(p principal, step cardStep, was map[string]any) e
 	changes := map[string]map[string]any{}
 	for name, page := range was {
 		if m, _ := page.(map[string]any); m != nil && !reflect.DeepEqual(page, now[name]) {
+			if fault := s.newFault(name, now[name], m); fault != "" {
+				return errors.New("that cannot be taken back: " + fault)
+			}
 			changes[name] = m
 		}
 	}

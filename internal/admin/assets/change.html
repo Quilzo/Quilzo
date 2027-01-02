@@ -18,7 +18,7 @@
   <form method="get" action="/change" class="change-pick">
     <label for="c-page"{{if $only}} class="visually-hidden"{{end}}>Page</label>
     <select id="c-page" name="{{if .List}}go{{else}}page{{end}}"{{if .List}} form="c-list"{{end}} data-pick>
-      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
+      {{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}{{if and alone (index $.Stands .)}} data-each{{end}}>{{if eq . "index"}}The first page{{else if alone}}{{pageSaid .}}{{else}}{{.}}{{end}}</option>{{end}}
     </select>
     <button type="submit" class="btn-tonal"{{if .List}} form="c-list" name="do" value="go"{{end}} data-go>Show</button>
   </form>

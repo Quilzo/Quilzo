@@ -257,6 +257,49 @@ func TestTheSameButtonSendsTheChange(t *testing.T) {
 	}
 }
 
+// What people will see differently is said by what each page is called, in any
+// letters, also once it is taken away. A form that people still have before them
+// cannot be thrown away first: what they write would go nowhere.
+func TestWhatChangesIsCalledByItsName(t *testing.T) {
+	p := startsUnder(t)
+	p.isThere()
+	nepali := "मेनु र मूल्य"
+	_, at, _ := p.press("/pages/new", url.Values{"title": {nepali}, "menu": {"1"}})
+	u, err := url.Parse(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.press("/forms/save", url.Values{"label": {"Order a cake"}, "notice": {"We read it and delete it after a month."}, "field_label": {"Which one"}, "field_kind": {"line"}})
+	p.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {"order_a_cake"}})
+	if _, _, said := p.reads("/review"); !strings.Contains(said, "A new page: “"+nepali+"”") {
+		t.Errorf("a new page: %.600s", said)
+	}
+	if at, said := p.pressNow(); at != "/online?kept=1" {
+		t.Fatalf("the press leads to %s: %.1200s", at, said)
+	}
+	if said := p.ends(); !strings.Contains(said, "The changes are online") {
+		t.Fatalf("it says %.500s", said)
+	}
+
+	p.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {u.Query().Get("page")}})
+	if _, _, said := p.reads("/review"); !strings.Contains(said, "“"+nepali+"” is taken away") {
+		t.Errorf("a page taken away: %.600s", said)
+	}
+	p.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {""}})
+	gone := func() string {
+		_, _, page := p.press("/forms/save", url.Values{"do": {"gone"}, "form": {"order_a_cake"}})
+		return wordsIn(page)
+	}
+	if said := gone(); !strings.Contains(said, "People still see it on the page “Contact”. Put the change online first") {
+		t.Errorf("a form that people see: %.400s", said)
+	}
+	p.pressNow()
+	p.ends()
+	if said := gone(); !strings.Contains(said, "“Order a cake” is taken away.") {
+		t.Errorf("a form that nobody sees any more: %.400s", said)
+	}
+}
+
 // There is no line, or Cloudflare has trouble: people go on seeing what they
 // saw, what was made is kept, and one press sends it.
 func TestWithoutALineNothingIsLost(t *testing.T) {
@@ -306,13 +349,13 @@ func TestWithoutALineNothingIsLost(t *testing.T) {
 func TestTheComputerStopsInTheMiddle(t *testing.T) {
 	p := startsUnder(t)
 	p.isThere()
-	for i, step := range []string{"first", "assets-upload-session", "/versions", "/deployments", "workers.dev"} {
-		words := "Words number " + step + "."
+	for i, step := range []string{"first", "assets-upload-session", "/scripts/hill-bakery ", "/deployments", "workers.dev"} {
+		words := "Words number " + strings.TrimSpace(step) + "."
 		p.writes(words)
 		reached, free := make(chan struct{}), make(chan struct{})
 		var once sync.Once
 		p.breaks(func(r *http.Request) pretend.When {
-			if step != "first" && !strings.Contains(r.URL.Host+r.URL.Path, step) {
+			if step != "first" && !strings.Contains(r.URL.Host+r.URL.Path+" ", step) {
 				return pretend.Never
 			}
 			once.Do(func() { close(reached) })
