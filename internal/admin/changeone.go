@@ -89,20 +89,28 @@ func shutSaid(answers map[string]string) map[string]string {
 	return out
 }
 
-// hoursSaid is the sentence on the opening hours that the table under Visit
-// makes, "" while a day in it is still to be written.
-func hoursSaid(pages map[string]any) string {
+// hoursTable is the table the opening hours stand in: on which page, where in it
+// each of the days is, and what it says as a sentence, "" while a day is still
+// to be written.
+type hoursTable struct {
+	page, says string
+	cells      map[string]string
+}
+
+// hoursIn is the first table of hours there is.
+func hoursIn(pages map[string]any) hoursTable {
 	for _, page := range slices.Sorted(maps.Keys(pages)) {
 		m, _ := pages[page].(map[string]any)
 		parts, _ := m[section.Field].([]any)
-		for _, p := range parts {
+		for at, p := range parts {
 			part, _ := p.(map[string]any)
 			table, _ := part["table"].(map[string]any)
 			rows, _ := table["rows"].([]any)
-			hours := map[string]string{}
-			for _, r := range rows {
+			hours, where := map[string]string{}, map[string]string{}
+			for i, r := range rows {
 				if cells := cellsOf(r); len(cells) == 2 {
 					hours[cells[0]] = strings.TrimRight(strings.TrimSpace(cells[1]), ".")
+					where[cells[0]] = fmt.Sprintf("%s.%d.table.rows.%d.cells.1", section.Field, at, i)
 				}
 			}
 			var open, shut []string
@@ -110,7 +118,7 @@ func hoursSaid(pages map[string]any) string {
 				says := hours[r.days]
 				switch {
 				case says == "" || len(section.Unfilled(says)) > 0:
-				case slices.Contains(shutWords, strings.ToLower(says)):
+				case isShut(says):
 					shut = append(shut, r.days)
 				default:
 					open = append(open, r.days+" "+says)
@@ -126,10 +134,81 @@ func hoursSaid(pages map[string]any) string {
 			if len(shut) > 0 {
 				out = append(out, "Closed on "+strings.Join(shut, " and ")+".")
 			}
-			return strings.Join(out, " ")
+			return hoursTable{page, strings.Join(out, " "), where}
 		}
 	}
-	return ""
+	return hoursTable{}
+}
+
+func isShut(says string) bool { return slices.Contains(shutWords, strings.ToLower(says)) }
+
+// hoursSaid is the sentence on the opening hours that the table makes.
+func hoursSaid(pages map[string]any) string { return hoursIn(pages).says }
+
+// hoursRead is that sentence read again, as what it says of each of the days.
+func hoursRead(says string) map[string]string {
+	out := map[string]string{}
+	open, shut, _ := strings.Cut(says, ". Closed on ")
+	if only, all := strings.CutPrefix(says, "Closed on "); all {
+		open, shut = "", only
+	}
+	for _, days := range strings.Split(strings.TrimSuffix(shut, "."), " and ") {
+		if days != "" {
+			out[days] = "Closed"
+		}
+	}
+	open = strings.TrimSuffix(open, ".")
+	for _, r := range slices.Backward(hourRows) {
+		if at := strings.LastIndex(open, r.days+" "); at >= 0 {
+			out[r.days] = strings.Trim(open[at+len(r.days):], " ,")
+			open = open[:at]
+		}
+	}
+	return out
+}
+
+// withHours are changes with the table of hours changed too, when somebody
+// wrote other hours into the sentence that says them again. They are one fact,
+// whichever of the two it is written in, and moved is whether the table went with
+// it. What cannot be read as hours leaves the table as it is, and stays says so.
+func withHours(before map[string]any, changes map[string]map[string]any) (out map[string]map[string]any, moved, stays bool) {
+	table := hoursIn(before)
+	if table.says == "" {
+		return changes, false, false
+	}
+	now, wrote := maps.Clone(before), ""
+	for _, name := range slices.Sorted(maps.Keys(changes)) {
+		now[name] = changes[name]
+		for _, path := range whereSaid(before[name], table.says) {
+			if says, _ := section.Get(changes[name], path); says != "" && says != table.says {
+				wrote = says
+			}
+		}
+	}
+	// Somebody who wrote in both said what each is to be.
+	if wrote == "" || hoursIn(now).says != table.says {
+		return changes, false, false
+	}
+	page, hours := now[table.page], hoursRead(wrote)
+	for days, path := range table.cells {
+		had, _ := section.Get(page, path)
+		says, told := hours[days]
+		if had = strings.TrimRight(strings.TrimSpace(had), "."); !told || had == says || isShut(had) && isShut(says) {
+			continue
+		}
+		next, err := section.Set(page, path, says)
+		if err != nil {
+			return changes, false, true
+		}
+		page = next
+	}
+	now[table.page] = page
+	if hoursIn(now).says != wrote {
+		return changes, false, true
+	}
+	out = maps.Clone(changes)
+	out[table.page], _ = page.(map[string]any)
+	return out, true, false
 }
 
 func cellsOf(row any) []string {
@@ -256,6 +335,10 @@ type also struct {
 	// N is in how many places, and On the pages, as they are called.
 	N  int      `json:"n"`
 	On []string `json:"on"`
+	// Table is the page with the table of hours, when it says other hours than
+	// the sentence that was written, and Called what that page is called.
+	Table  string `json:"table,omitempty"`
+	Called string `json:"called,omitempty"`
 }
 
 // alsoSaid is what is offered after other words were written: to write them

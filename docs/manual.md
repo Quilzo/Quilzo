@@ -148,7 +148,9 @@ have not published are lost, so press **Publish** first if you may want them aga
 
 Open **Change it by hand**.
 
-- **Press on any words** and write other words.
+- **Press on any words** and write other words. When the old ones stand somewhere else too, you
+  are asked whether to change them there. Your opening hours are the same in their table and in
+  every sentence, whichever of them you change.
 - **Press on a dashed box** and write what it asks for, such as your address. You are asked
   once: it goes everywhere it belongs, and the next one comes by itself.
 - **Press on a picture** to choose another, or drop a photo from your computer on it. Dropped

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,7 +134,7 @@ func TestTheListHasWhatAPageHolds(t *testing.T) {
 // price written there would be another one than the thing is sold at.
 func TestWhatAListShowsLeadsToWhereItIsKept(t *testing.T) {
 	srv, b := bakery(t)
-	set := &listing.Set{Listings: []listing.Listing{{Name: "for_sale", Collection: "products"}, {Name: "helpers", Collection: "helpers"}}}
+	set := &listing.Set{Listings: []listing.Listing{{Name: "for_sale", Label: "What we sell", Collection: "products"}, {Name: "helpers", Collection: "helpers"}}}
 	srv.Listings = &Listings{Load: func() (*listing.Set, error) { return set, nil }}
 	pages := draftPages(t, srv)
 	pages["shop"] = map[string]any{"title": "Shop", "sections": []any{
@@ -153,6 +154,13 @@ func TestWhatAListShowsLeadsToWhereItIsKept(t *testing.T) {
 	}
 	if parts[1].From != "/records?c=helpers" || parts[1].Screen != "Lists" {
 		t.Errorf("another list leads to %q, called %q", parts[1].From, parts[1].Screen)
+	}
+	// Which list it is, is chosen by what the lists are called.
+	if i := slices.IndexFunc(parts[0].Fields, func(f changeField) bool { return strings.HasSuffix(f.Path, ".name") }); i < 0 || len(parts[0].Fields[i].Choices) != 2 || parts[0].Fields[i].Choices[0].Label != "What we sell" {
+		t.Errorf("the list is not chosen by its name: %+v", parts[0].Fields)
+	}
+	if a := b.press(of("shop", say("sections.0.listing.name", "nothing_of_the_kind"))); a.Error == "" {
+		t.Error("a part shows a list that is not there")
 	}
 	if parts[2].From != "" {
 		t.Errorf("words on the page lead to %q", parts[2].From)

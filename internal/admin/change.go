@@ -327,7 +327,9 @@ func (s *Server) changeStateOf(p principal, name, base string, pages map[string]
 			if sort, _ := section.FileKind(c.Path); sort == string(media.Image) {
 				c.AltPath = c.Path[:strings.LastIndexByte(c.Path, '.')+1] + "alt"
 			}
-			c.Choices = s.choicesFor(kind, f.Path, f.Value)
+			if c.Choices = s.choicesFor(kind, f.Path, f.Value); kind == "listing" && len(c.Choices) > 0 {
+				c.Label = "Which list it shows"
+			}
 			part.Fields = append(part.Fields, c)
 			part.name(c, f.Path)
 		}
@@ -774,6 +776,8 @@ type changed struct {
 	// Also is where else the old words stand, and Asks the question to go to.
 	Also *also  `json:"also,omitempty"`
 	Asks string `json:"asks,omitempty"`
+	// Filled is for an answer that came when it was given already.
+	Filled bool `json:"filled,omitempty"`
 	// called is what the change is called on Undo and in the history, when
 	// that is more than what was done, and on the card or column that was moved,
 	// as chosenBeside reads it.
@@ -819,6 +823,7 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 			said = inTwoWindows(err, said)
 		}
 		out = changed{Error: strings.TrimSuffix(sentenceCase(said), ".") + ".", At: -1}
+		out.Filled = errors.Is(err, errFilled)
 		// The page is not as it was drawn, or the change would have been made:
 		// it is drawn again, from the version that says so.
 		if head := s.Store.GetRef(site.RefDraft); head != "" && head != r.PostForm.Get("base") {
@@ -897,6 +902,9 @@ func spotAt(name string, pages map[string]any, path string) (touched, error) {
 	at.where, err = section.Find(pages[at.part.Page], at.path)
 	return at, err
 }
+
+// errFilled is for an answer to what is asked nowhere any more.
+var errFilled = errors.New("that is filled in already. This is how the page stands now")
 
 var errPartGone = errors.New("that part of the page is not there any more. This is how the page stands now")
 
@@ -1264,6 +1272,16 @@ func (s *Server) change(p principal, name string, form url.Values) (changed, err
 			now := maps.Clone(pages)
 			now[target] = next
 			out.Also = s.alsoSaid(p, name, now, old, out.Now)
+			if s.Desk != nil {
+				switch _, moved, stays := withHours(pages, map[string]map[string]any{target: next}); {
+				case moved:
+					out.Say, out.Also, out.Redraw = "Saved. The table of hours says so too.", nil, true
+				case stays:
+					out.Also = cmp.Or(out.Also, &also{Was: old, Now: out.Now})
+					out.Also.Table = hoursIn(pages).page
+					out.Also.Called = pageInWords(s, out.Also.Table)
+				}
+			}
 		}
 	case "picture":
 		var alt string
@@ -1604,6 +1622,9 @@ func (s *Server) newFault(page string, before, next any) string {
 // target the one the button was about, "" for words alone.
 func (s *Server) saveChange(p principal, name, target, read, do, once string, before map[string]any, changes map[string]map[string]any, out changed) (changed, error) {
 	pages := maps.Clone(before)
+	if s.Desk != nil {
+		changes, _, _ = withHours(before, changes)
+	}
 	changes, more := s.followed(p, before, changes)
 	out.Redraw = out.Redraw || more
 	var words []string // the pages with words of their own changed beside it
@@ -1793,7 +1814,7 @@ func (s *Server) fillIn(p principal, name string, pages map[string]any, answers 
 		}
 	}
 	if places == 0 {
-		return nil, out, errors.New("that is filled in already. This is how the page stands now")
+		return nil, out, errFilled
 	}
 	now := maps.Clone(pages)
 	for kept, next := range changes {
@@ -2048,6 +2069,33 @@ func (s *Server) listedFrom(name string) (from, screen string) {
 		return card + goodsPart, "What you sell"
 	}
 	return from, screen
+}
+
+// listsToShow are the lists a part can show, by what they are called: one person
+// chooses among them, and has no name of one to write.
+func (s *Server) listsToShow(now string) []fieldChoice {
+	if s.Listings == nil || s.Listings.Load == nil {
+		return nil
+	}
+	set, err := s.Listings.Load()
+	if err != nil {
+		return nil
+	}
+	var out []fieldChoice
+	has := false
+	for _, l := range set.Listings {
+		if has = has || l.Name == now; l.Name == now || len(l.Params) == 0 {
+			out = append(out, fieldChoice{l.Name, cmp.Or(l.Label, l.Name)})
+		}
+	}
+	if !has && len(out) > 0 {
+		says := "Choose a list"
+		if now != "" {
+			says = now + " (not there any more)"
+		}
+		out = append([]fieldChoice{{now, says}}, out...)
+	}
+	return out
 }
 
 // listedUnder is listedFrom for what is not a part, nil when one person has no

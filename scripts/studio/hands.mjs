@@ -53,6 +53,7 @@ const KEYS = { Tab: 9, Enter: 13, Escape: 27, " ": 32, End: 35, Home: 36, ArrowL
 const FRAME = "document.querySelector('[data-frame] iframe:not(.coming)')";
 
 // person is somebody with a window of their own.
+const everyone = [];
 async function person(url = "about:blank") {
   let t;
   for (let i = 0; i < 400 && !t; i++) try { t = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })).json(); } catch { await sleep(150); }
@@ -67,7 +68,7 @@ async function person(url = "about:blank") {
     if (m.id) { waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id); return; }
     if (m.method === "Page.loadEventFired") loads++;
     if (m.method === "Runtime.exceptionThrown") note("a script failed: " + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).slice(0, 300));
-    if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !away && !/status of 409/.test(m.params.entry.text)) note("the browser says: " + m.params.entry.text.slice(0, 200) + " " + (m.params.entry.url || ""));
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !away && !/status of 409/.test(m.params.entry.text) && !/favicon\.ico$/.test(m.params.entry.url || "")) note("the browser says: " + m.params.entry.text.slice(0, 200) + " " + (m.params.entry.url || ""));
     if (m.method === "Page.javascriptDialogOpening") { if (p.asks === m.params.type) { p.asks = ""; send("Page.handleJavaScriptDialog", { accept: true }); return; } note("the browser asks: " + m.params.type + " " + m.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
   };
   const js = async (e) => {
@@ -76,7 +77,7 @@ async function person(url = "about:blank") {
     return r.result?.value;
   };
   for (const d of ["Runtime", "Log", "Page", "Network"]) await send(d + ".enable");
-  const p = { send, js, loads: () => loads, close: () => send("Page.close"), front: () => send("Page.bringToFront") };
+  const p = { send, js, loads: () => loads, close: () => { everyone.splice(everyone.indexOf(p), 1); return send("Page.close"); }, front: () => send("Page.bringToFront") };
   p.size = (width, height, mobile = false) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   p.look = (motion = "reduce", scheme = "light") => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion }] });
   p.finger = (is) => send("Emulation.setTouchEmulationEnabled", { enabled: is, maxTouchPoints: 1 });
@@ -86,7 +87,8 @@ async function person(url = "about:blank") {
   p.shot = async (name) => { const r = await send("Page.captureScreenshot", { format: "jpeg", quality: 80 }); writeFileSync(join(out, name + ".jpg"), Buffer.from(r.data, "base64")); };
   p.until = async (what, ms = 12000) => { for (let i = 0; i < ms / 60; i++) { if (await js(what).catch(() => false)) return true; await sleep(60); } throw new Error("never: " + what.slice(0, 200)); };
   p.mouse = (type, [x, y], down, clickCount = 1) => send("Input.dispatchMouseEvent", { type, x, y, ...(down ? { button: "left", buttons: 1, clickCount } : {}) });
-  p.click = async (at, n = 1) => { await p.mouse("mouseMoved", at); for (let i = 1; i <= n; i++) { await p.mouse("mousePressed", at, true, i); await p.mouse("mouseReleased", at, true, i); } };
+  p.presses = 0;
+  p.click = async (at, n = 1) => { p.presses += n; await p.mouse("mouseMoved", at); for (let i = 1; i <= n; i++) { await p.mouse("mousePressed", at, true, i); await p.mouse("mouseReleased", at, true, i); } };
   p.tap = async ([x, y]) => { await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(350); };
   p.slide = async (from, to, steps = 12) => {
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from[0], y: from[1] }] });
@@ -103,6 +105,10 @@ async function person(url = "about:blank") {
   p.inPage = (e) => js(`((w,d)=>(${e}))(${FRAME}.contentWindow,${FRAME}.contentDocument)`);
   // spot is where words, or a thing of the page, are on the screen.
   p.spot = async (find, nth = 0) => {
+    // Pictures that come in above it move it: it is looked for until it rests.
+    for (let i = 0, was = await p.seek(find, nth); ; i++) { await sleep(60); const at = await p.seek(find, nth); if (i > 30 || Math.hypot(at[0] - was[0], at[1] - was[1]) < 1) return at; was = at; }
+  };
+  p.seek = async (find, nth) => {
     const at = await js(`(()=>{const f=${FRAME},d=f.contentDocument,t=d.createTreeWalker(d.body,4),w=${JSON.stringify(find)};let k=${nth},e=null,n;if(/^[.#]|^(img|h1|h2|td|th|footer|header|main)\\b/.test(w))e=d.querySelectorAll(w)[k];while(!e&&(n=t.nextNode()))if(n.data.includes(w)&&!k--)e=n.parentElement;if(!e)return null;
       let r=e.getBoundingClientRect();if(r.top<70||r.bottom>f.contentWindow.innerHeight-70){e.scrollIntoView({block:'center',behavior:'instant'});r=e.getBoundingClientRect()}const q=f.getBoundingClientRect(),s=q.width/f.offsetWidth;return [q.left+(r.left+r.width/2)*s,q.top+(r.top+Math.min(r.height/2,200))*s]})()`);
     if (!at) throw new Error(`no "${find}" on the page`);
@@ -139,6 +145,7 @@ async function person(url = "about:blank") {
     const has = await p.inPage("d.querySelector('main').innerText.replace(/\\s+/g,' ').trim()");
     if (shown !== has) { let i = 0; while (shown[i] === has[i]) i++; note(`the screen shows another page than is kept: “${shown.slice(Math.max(0, i - 20), i + 60)}” and “${has.slice(Math.max(0, i - 20), i + 60)}”`); }
   };
+  everyone.push(p);
   return p;
 }
 
@@ -151,7 +158,8 @@ const walk = async (name, does) => {
   cpSync(made, at, { recursive: true });
   ready = await begin(at); await me.front(); await me.go(ready.open);
   const began = Date.now();
-  try { await does(); } catch (e) { note("stopped: " + e.message); await me.shot("stopped-" + name.replace(/\W+/g, "-")).catch(() => {}); }
+  try { await does(); } catch (e) { note("stopped: " + e.message); for (const [i, p] of everyone.entries()) { await p.front(); await p.shot("stopped-" + name.replace(/\W+/g, "-") + (i || "")).catch(() => {}); } }
+  while (everyone.length > 1) { everyone[1].asks = "beforeunload"; await everyone[1].close(); }
   await me.finger(false); await me.size(1280, 860); await me.offline(false);
   me.asks = "beforeunload"; await me.go("about:blank"); me.asks = ""; await ready.end();
   console.log(`${found.length === before ? "good" : "BAD "} ${name}, ${Date.now() - began} ms`);
@@ -164,6 +172,51 @@ await me.js("document.querySelector('main input[type=text]').focus()"); await me
 await me.js("document.querySelector('main input[type=radio][name=write][value=yes]')?.click()");
 await me.press("Make it"); await me.until("location.pathname!=='/build'||/is made|Change/.test(document.querySelector('main').innerText)", 20000);
 await me.open("index"); await me.go("about:blank"); await ready.end();
+
+// What a beginner was counted to need before the page itself was the screen, and
+// must not need again: 32 answers and 5 presses to fill everything in, 3 for a
+// price on another page, 6 for the opening hours, 2 to move a part.
+await walk("how many presses", async () => {
+  const jobs = {}, counted = async (name, most, does) => { const before = me.presses; await does(); jobs[name] = me.presses - before; must(jobs[name] <= most, `${name} takes ${jobs[name]} presses, and ${most} are enough`); };
+  const write = { "a sentence on the food": "Bread and cakes, baked here every morning.", mail: "hello@hillbakery.example", address: "4 Market Square, Harwick", phone: "01555 010 020", weekday: "7 to 2", "best-known": "Country loaf", price: "£4.20", saturday: "8 to 1", sunday: "closed", monday: "7 to 2", open: "7 to 2" };
+  let answers = 0;
+  await me.open("index");
+  await counted("filling everything in", 7, async () => {
+    await me.press("Fill them in");
+    for (let i = 0; i < 60; i++) {
+      await me.calm();
+      if (await me.js("!!document.querySelector('#b-ask')")) {
+        const asks = (await me.now() + " " + await me.js("document.activeElement.labels?.[0]?.textContent||document.activeElement.getAttribute('aria-label')||''")).toLowerCase(), key = Object.keys(write).find((k) => asks.includes(k));
+        if (i === 0) await me.shot("filling-first");
+        await me.type(key ? write[key] : "Something about " + asks.slice(0, 24)); answers++; await me.key("Enter"); await sleep(300);
+        if (process.env.TELL) console.log("  ", await me.js("location.search"), asks, "|", await me.said(), "|", await me.js("document.querySelector('#b-ask-e')?.textContent"));
+        continue;
+      }
+      if (/Does this still/.test(await me.now())) { await me.press("Yes, keep it so"); continue; }
+      const on = await me.js("[...document.querySelectorAll('.change-fill a')].map(a=>a.textContent)[0]||''");
+      if (!on) break;
+      const n = me.loads(); await me.press(on); await me.settled(n); await me.until("!!document.querySelector('[data-in] button')"); await sleep(400);
+    }
+  });
+  await me.shot("filled-in");
+  must(answers <= 26, `${answers} answers are asked for`);
+  must(!/only you know/i.test(await me.panel()), "something is still asked for: " + await me.panel());
+  await me.open("index");
+  await counted("a price on another page", 3, async () => {
+    await me.touch("Menu"); const n = me.loads(); await me.press("Go to this page"); await me.settled(n); await me.until("!!document.querySelector('[data-in] button')"); await sleep(400);
+    await me.touch("£4.20"); await me.all(); await me.type("£4.50"); await me.key("Enter"); await me.calm();
+  });
+  must((await me.inPage("d.body.innerText")).includes("£4.50"), "the price is not the new one");
+  await me.open("index");
+  await counted("the opening hours everywhere", 3, async () => {
+    await me.touch("7 to 2"); await me.shot("hours-pressed"); await me.all(); await me.type((await me.js("document.querySelector('.change-fields input,.change-fields textarea').value")).replaceAll("7 to 2", "7 to 3")); await me.key("Enter"); await me.calm(); await me.shot("hours-changed");
+    if (await me.at("Change it there too")) await me.press("Change it there too");
+    await me.calm();
+  });
+  await me.open("visit"); await me.shot("hours-other-page"); must(!(await me.inPage("d.body.innerText")).includes("7 to 2"), "the old hours still stand on another page"); await me.open("index");
+  await counted("moving a part without pulling", 2, async () => { const was = await me.parts(); await me.js("document.querySelector('[data-n=\"1\"]').scrollIntoView()"); await me.press(await me.js("document.querySelector('[data-n=\"1\"]').textContent.slice(0,6)")); await me.press("Move down"); await me.says("moved down"); must(await me.parts() !== was, "it did not move"); });
+  console.log(`  ${answers} answers; presses: ` + Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(", "));
+});
 
 await walk("two presses", async () => {
   await me.open("index");
@@ -284,9 +337,27 @@ await walk("two windows", async () => {
   await sleep(1500); await other.press("Keep what I wrote here"); await sleep(1200); await other.calm(); must((await other.parts()).includes("Visit us"), "what was chosen is not there: " + await other.parts()); await other.kept();
   // A part that is taken away in one while it is written in in the other.
   await me.front(); await me.open("index"); await other.front(); await other.open("index"); await other.touch("Hungry?"); await other.all(); await other.type("Are you hungry?");
-  await me.front(); await me.js("[...document.querySelectorAll('[data-row]')].find(b=>/Hungry/.test(b.textContent)).click()"); await sleep(1600); await me.press("Take it away"); await sleep(800); await me.calm(); await other.front(); await other.touch("Are you hungry?"); await other.all(); await other.type("Are you very hungry?"); await other.key("Enter"); await sleep(1500); await other.shot("two-windows-gone"); await other.whole();
+  await me.front(); await me.js("[...document.querySelectorAll('[data-row]')].find(b=>/Hungry/.test(b.textContent)).click()"); await sleep(1600); await me.press("Take it away"); await sleep(800); await me.calm();
+  // The words were saved when that window was left: this one says so once.
+  if (/ungry/.test(await me.parts())) { must(/another window/.test(await me.said()), "the part is still there: " + await me.said()); await sleep(1600); await me.press("Take it away"); await sleep(800); await me.calm(); }
+  await me.shot("two-windows-taken"); must(!/ungry/.test(await me.parts()), "the part is still there: " + await me.said()); await other.front(); await other.touch("Are you hungry?"); await other.all(); await other.type("Are you very hungry?"); await other.key("Enter"); await sleep(1500); await other.shot("two-windows-gone"); await other.whole();
   must((await other.panel()).includes("Are you very hungry?"), "the words written in a part that went are lost: " + await other.panel());
-  await other.press("Let them go"); await other.whole(); await me.front(); await me.press("Undo"); await me.says("Taken back"); must((await me.parts()).includes("Hungry?"), "Undo did not bring the part back"); await other.close();
+  await other.press("Let them go"); await other.whole(); await me.front(); await me.press("Undo"); await me.says("Taken back"); must(/ungry/.test(await me.parts()), "Undo did not bring the part back: " + await me.parts()); await other.close();
+});
+
+await walk("an answer given twice", async () => {
+  const asks = () => me.js("document.querySelector('[data-now]').textContent+'|'+(document.querySelector('#b-ask')?.value??'no box')");
+  const other = await person(); await other.size(1280, 860); await other.look(); await me.front(); await me.open("index"); await other.front(); await other.open("index");
+  for (const p of [me, other]) { await p.front(); await p.press("Fill them in"); await p.calm(); }
+  await me.front(); const first = await me.now(); await me.type("Bread, baked here"); await me.key("Enter"); await me.says("Filled in"); const second = await me.now(); must(second !== first, "it asks for the same again");
+  // In the other window it is still asked for: what is written there is late.
+  await other.front(); must(await other.now() === first, "the other window asks " + await other.now()); await other.type("Cakes"); await other.key("Enter"); await other.says("filled in already"); await other.shot("late-answer"); await other.whole();
+  must(await other.now() === second, "the other window goes on to " + await other.now()); must((await other.inPage("d.body.innerText")).includes("Bread, baked here"), "the first answer is gone"); await other.close();
+  // Saved by itself while the window was being left, and then pressed.
+  await me.front(); await me.type("Country loaf"); me.asks = "beforeunload"; await me.js("window.dispatchEvent(new Event('beforeunload',{cancelable:true}))"); await me.key("Enter"); await sleep(1200); await me.calm(); me.asks = "";
+  const third = await asks(); must(!third.startsWith(second) && third.endsWith("|"), "after an answer saved by itself it asks " + third);
+  // Typed on at once, before the next question is there.
+  await me.type("One"); await me.key("Enter"); await me.type("Two"); await sleep(1200); await me.calm(); const fourth = await asks(); must(fourth !== third && fourth.endsWith("|"), "what was typed too soon is under " + fourth); await me.whole(); await me.kept();
 });
 
 await walk("the keyboard alone", async () => {
@@ -363,7 +434,7 @@ await walk("a shop that was there", async () => {
     const they = await person(); await they.size(1280, 860); await they.look(); await they.go(shop.open);
     // A part of a page that shows things from a list, a page that shows them
     // beside its parts, and the page each of them has.
-    for (const [page, press] of [["market", "£"], ["shop", "£"], ["product", "h1"]]) {
+    for (const [page, press] of [["market", "£"], ["shop", "£"], ["product", "£"]]) {
       where = "a shop that was there, " + page;
       await they.open(page, shop.studio).catch((e) => { throw new Error(e.message + "\n" + told.slice(-600)); });
       await they.shot("shop-" + page); await they.whole();
@@ -390,7 +461,8 @@ await walk("a team", async () => {
   must(token, "no token was given");
   // Two factors are asked for a day later than now: this is about the screen.
   writeFileSync(join(root, "mfa.json"), JSON.stringify({ enforced_from: new Date(Date.now() + 864e5).toISOString() }));
-  const at = await freePort(), pub = await freePort(), serve = spawn(program, ["--root", root, "serve", "--addr", `127.0.0.1:${at}`, "--public-addr", `127.0.0.1:${pub}`], { ...own, env: { ...own.env, QUILZO_TOKEN: token }, stdio: "ignore" });
+  // The pages are drawn as the web app that was made is.
+  const at = await freePort(), pub = await freePort(), serve = spawn(program, ["--root", root, "serve", "--addr", `127.0.0.1:${at}`, "--public-addr", `127.0.0.1:${pub}`, "--templates", join(made, "templates")], { ...own, env: { ...own.env, QUILZO_TOKEN: token }, stdio: "ignore" });
   try {
     for (let i = 0; i < 100; i++) try { await fetch(`http://127.0.0.1:${at}/signin`); break; } catch { await sleep(100); }
     const they = await person(); await they.size(1280, 860); await they.look(); await they.send("Network.setExtraHTTPHeaders", { headers: { Authorization: "Bearer " + token } });
@@ -398,7 +470,8 @@ await walk("a team", async () => {
     must(await they.js("!document.querySelector('.change-alone')&&!!document.querySelector('.change-second')"), "a team has the screen of one person");
     must(/The whole site/.test(await they.panel()), "the whole site is not led to: " + await they.panel());
     const was = await they.parts(); await they.touch("Ask us"); await they.all(); await they.type("Written by a team"); await they.key("Enter"); await they.says("Saved"); must((await they.parts()).includes("Written by a team"), "what a team writes is not on the page"); await they.whole(); await they.press("Undo"); await they.says("Taken back"); must(await they.parts() === was, "Undo did not bring it back");
-    await they.touch("For sale"); await they.shot("team-list"); must(/comes from another screen|For sale/.test(await they.panel()), "a list says nothing of where it is kept: " + await they.panel()); await they.whole();
+    await they.touch("For sale"); await they.shot("team-list"); await they.whole();
+    await they.touch("£"); await they.shot("team-price"); must(/comes from another screen/.test(await they.panel()), "a price that was pressed says nothing of where it is kept: " + await they.panel()); await they.whole();
     await they.touch("footer"); must(/every page/.test(await they.now()), "the foot is called " + await they.now()); await they.shot("team-foot");
     await they.go(`http://127.0.0.1:${at}/page/market`); await they.shot("team-older"); must((await they.js("location.pathname")) === "/page/market" && await they.js("!!document.querySelector('main form[action=\"/save\"]')"), "a team has lost its editor: " + await they.js("location.href")); await they.close();
   } finally { serve.kill(); }

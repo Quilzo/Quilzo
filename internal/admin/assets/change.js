@@ -242,11 +242,18 @@
     return box;
   }
 
+  // lent is whether words on the page are of something in a list, drawn here and
+  // kept there. They are nobody's to write in this place.
+  function lent(it) {
+    var p = part(it.n);
+    return !!(p && p.from) && !p.fields.some(function (f) { return f.path === it.path; });
+  }
+
   // touched is what somebody meant by a place on the page: the words under it,
   // the picture, or the words nearest to it, because a finger is wide and not
   // every hand is steady.
   function touched(x, y, target) {
-    var best = null, least = Infinity, near = null, least2 = 24, n = partAt(target), within = items.filter(function (it) { return it.n === n; });
+    var best = null, least = Infinity, near = null, least2 = 24, n = partAt(target), within = items.filter(function (it) { return it.n === n && !lent(it); });
     within.forEach(function (it) {
       if (it.attr) return;
       rects(it).forEach(function (r) {
@@ -256,8 +263,8 @@
       });
     });
     if (best) return best;
-    // Words that come from a list are not the ones beside them on the page.
-    if (alone && part(n) && part(n).from && Array.prototype.some.call(target.childNodes, function (c) { return c.nodeType === 3 && c.data.trim(); }) && !within.some(function (it) { return it.host === target; })) return null;
+    // Nor are they the ones beside them on the page.
+    if (part(n) && part(n).from && Array.prototype.some.call(target.childNodes, function (c) { return c.nodeType === 3 && c.data.trim(); }) && !within.some(function (it) { return it.host === target; })) return null;
     var pic = within.filter(function (it) { return (it.attr === "src" || it.attr === "poster" || it.attr === "icon") && (it.host === target || it.host.contains(target) || target.contains(it.host) && target.children.length < 3); })[0];
     if (pic) return pic;
     // Beside the words, on their own line: a short headline in the middle of a
@@ -559,25 +566,35 @@
       what.value.push(q.sent);
     });
     if (out && ask.hours) { what.asks.push(HOURS); what.value.push(""); }
-    function forget() { qs.forEach(function (q) { delete tried[q.asks]; }); }
+    function forget() { qs.forEach(function (q) { delete tried[q.asks]; q.kept = q.sent; }); }
     function no(e) {
-      if (filling !== ask) return;
+      qs.forEach(function (q) { q.input.readOnly = false; });
+      if (filling !== ask) return null;
+      // It is written there by now, from another window or a moment ago.
+      if (next && e.filled) return on([]);
       ask.why.textContent = e.error;
       ask.why.hidden = false;
       qs[0].input.setAttribute("aria-invalid", "true");
       qs[0].input.focus();
       saidThere();
+      return null;
     }
     if (next) {
       // What is asked next is what comes after this on the page.
       var onPage = !!(typing && typing.q), at = chosen ? chosen.n : -1, order = blanks().map(function (b) { return b.asks; }), i = order.indexOf(askOf(qs[0].asks));
+      var on = function (loose) { return { next: true, loose: loose, onPage: onPage, rest: order.slice(i + 1) }; };
       settle();
+      // Saved by itself already, it is only gone on from.
+      if (qs.every(function (q) { return q.kept !== undefined && q.kept === q.sent; })) { line = line.then(function () { redraw(on([])); }); return line; }
+      // Until the next question is there, what is typed is for that one: it
+      // would stay behind here, under a question that is answered.
+      qs.forEach(function (q) { q.input.readOnly = true; });
       return act(what, function (a) {
         forget();
         // What is in a picture is asked where the picture was put, and is not
         // the beginning of everything else the page waits for.
         if (isPicture(qs[0].asks)) { var more = blanks().filter(function (b) { return isPicture(b.asks) && b.asks !== qs[0].asks; })[0]; return more ? { asks: more.asks } : { see: at }; }
-        return { next: true, loose: a.loose, onPage: onPage, rest: order.slice(i + 1) };
+        return on(a.loose);
       }, no);
     }
     line = line.then(function () { return send(what); }).then(took).then(function () { forget(); redraw({ quiet: true }); }).catch(function (e) { failed(e); no(e); });
@@ -594,11 +611,15 @@
       return;
     }
     offered = { k: k, was: also.was, now: now };
-    var on = also.on.length > 3 ? also.on.slice(0, 3).join(", ") + " and " + (also.on.length - 3) + " more" : also.on.length > 1 ? also.on.slice(0, -1).join(", ") + " and " + also.on[also.on.length - 1] : also.on[0];
+    // The table of hours is not the same words, and is changed where it stands.
+    var go = also.table && el("button", { type: "button", "class": "btn-tonal", text: "Go to the table", on: { click: function () { keepAll().then(function () { location.href = "/change?page=" + encodeURIComponent(also.table); }); } } });
+    var on = !also.n ? "" : also.on.length > 3 ? also.on.slice(0, 3).join(", ") + " and " + (also.on.length - 3) + " more" : also.on.length > 1 ? also.on.slice(0, -1).join(", ") + " and " + also.on[also.on.length - 1] : also.on[0];
     offer.replaceChildren(el("section", { "class": "change-offer", "aria-label": "The same words elsewhere" }, [
-      el("p", { text: "“" + short(also.was, 60) + "” also stands on " + on + "." }),
+      on ? el("p", { text: "“" + short(also.was, 60) + "” also stands on " + on + "." }) : null,
+      go ? el("p", { text: "The table of hours on " + also.called + " still says “" + short(also.was, 80) + "”" }) : null,
       el("p", { "class": "actions" }, [
-        el("button", { type: "button", "class": "btn-tonal", text: "Change it there too", on: { click: function () { var o = offered; offers0(); heading.focus({ preventScroll: true }); keepAll(); act({ "do": "alike", was: o.was, value: o.now }, function () { return { quiet: true }; }); } } }),
+        go,
+        !on ? null : el("button", { type: "button", "class": "btn-tonal", text: "Change it there too", on: { click: function () { var o = offered; offers0(); heading.focus({ preventScroll: true }); keepAll(); act({ "do": "alike", was: o.was, value: o.now }, function () { return { quiet: true }; }); } } }),
         el("button", { type: "button", "class": "btn-text", text: "Leave it there", on: { click: function () { offers0(); heading.focus({ preventScroll: true }); } } })])]));
   }
   function offers0() { offered = null; offer.replaceChildren(); }
@@ -692,10 +713,10 @@
       going--;
       panel.removeAttribute("aria-busy");
       failed(e);
-      if (no && e && e.error) no(e);
+      var to = no && e ? no(e) : null;
       // The page is not what it was taken for: it is shown as it is.
       if (e && e.base) state.base = e.base;
-      if (e && e.redraw) redraw({ n: chosen ? chosen.n : undefined });
+      if (to || e && e.redraw) redraw(to || { n: chosen ? chosen.n : undefined });
     });
     return line;
   }
@@ -834,7 +855,7 @@
     }, { once: true });
     holder.append(next);
     // A page that does not come back leaves the buttons usable.
-    setTimeout(function () { if (coming === next || !coming) panel.removeAttribute("aria-busy"); }, 8000);
+    setTimeout(function () { if (coming === next || !coming && !going) panel.removeAttribute("aria-busy"); }, 8000);
   }
 
   var oldies = 0;
@@ -883,7 +904,9 @@
     // put back in the box they are in, wherever it is now.
     var next = to && to.gone && on && on.path !== to.gone && state.moved && state.moved[on.path] || "";
     if (to && to.gone && on && on.path !== to.gone && !next) left_ = true;
-    if (was && to && (to.quiet || left_ || to.moves !== moves || document.querySelector("dialog[open]") || hands())) {
+    // Who answered what is asked no more goes on, whatever else there was.
+    var past = to && to.next && filling && !answered().length && !blanks().some(function (b) { return filling.about.indexOf(b.asks) >= 0; }) && !document.querySelector("dialog[open]");
+    if (was && to && !past && (to.quiet || left_ || to.moves !== moves || document.querySelector("dialog[open]") || hands())) {
       stay(was);
       if (to.gone) inside.querySelectorAll("input,textarea").forEach(function (e) { if (e.of && e.of.path === to.gone && e !== at) e.closest(".change-field").hidden = true; });
       return;
@@ -1891,7 +1914,7 @@
   }
   // eachOf says what a page is that stands for every thing in a list, and bare
   // is whether that is all there is on it.
-  function eachOf() { return state.each ? leads("Each thing in that list has a page like this one. What it says is kept in one place, and is the same everywhere.", state.each) : null; }
+  function eachOf() { return state.each ? leads("Each thing in your list has a page like this one. What it says is kept in one place, and is the same everywhere.", state.each) : null; }
   function bare() { return !!state.each && !count(); }
   function overview() {
     var list = el("ol", { "class": "change-list" });

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -192,18 +193,24 @@ func (s *Server) valueFor(at touched, value string, pages map[string]any) (strin
 }
 
 // oneOfOurs is a value that names something of the site's own, a service to
-// book, by the name it is kept under, or what there is to choose from instead.
+// book or a list, by the name it is kept under, or what there is to choose from instead.
 func (s *Server) oneOfOurs(at section.Spot, value string) (string, error) {
 	there := s.choicesFor(at.Kind, at.Field, "")
 	if len(there) == 0 || value == "" {
 		return value, nil
 	}
-	if svc, ok := s.bookable().Called(value); ok {
-		return svc.Name, nil
-	}
 	var names []string
 	for _, c := range there[1:] {
 		names = append(names, c.Label)
+	}
+	if at.Kind == "listing" {
+		if slices.ContainsFunc(there, func(c fieldChoice) bool { return c.Value == value }) {
+			return value, nil
+		}
+		return "", fmt.Errorf("there is no such list. There is: %s", strings.Join(names, ", "))
+	}
+	if svc, ok := s.bookable().Called(value); ok {
+		return svc.Name, nil
 	}
 	return "", fmt.Errorf("that is none of the services people can book. There is: %s. Others are added under Bookings", strings.Join(names, ", "))
 }

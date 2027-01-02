@@ -147,6 +147,68 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	}
 }
 
+// The hours stand in a table on one page and in a sentence on others. Whichever
+// of them is changed, the rest say so too; what is no list of hours any more
+// leaves the table alone, and whoever wrote it is told.
+func TestTheHoursAreTheSameInTheTableAndTheSentence(t *testing.T) {
+	srv, b := bakery(t)
+	b.did(url.Values{"do": {"fill"}, "asks": {"weekday hours", "Saturday hours", "Sunday hours"}, "value": {"7 to 2", "8 to 1", "shut"}})
+	pages := draftPages(t, srv)
+	table, sentence := hoursIn(pages), hoursSaid(pages)
+	at := whereSaid(pages["index"], sentence)
+	if sentence != "Open Monday to Friday 7 to 2, Saturday 8 to 1. Closed on Sunday." || len(at) != 1 {
+		t.Fatalf("the hours are %q, in %v", sentence, at)
+	}
+	cell := func(days string) string {
+		says, _ := section.Get(draftPages(t, srv)[table.page], table.cells[days])
+		return says
+	}
+	shut := cell("Sunday")
+	a := b.did(say(at[0], "Open Monday to Friday 7 to 3. Closed on Saturday and Sunday."))
+	if cell("Monday to Friday") != "7 to 3" || cell("Saturday") != "Closed" || cell("Sunday") != shut || !strings.Contains(a.Say, "table") || a.Also != nil {
+		t.Errorf("the table says %q, %q and %q, and the answer is %+v", cell("Monday to Friday"), cell("Saturday"), cell("Sunday"), a)
+	}
+	for name, body := range draftPages(t, srv) {
+		if len(whereSaid(body, sentence)) > 0 {
+			t.Errorf("%s still says the old hours", name)
+		}
+	}
+	// And all of it goes back with one Undo.
+	b.did(url.Values{"do": {"undo"}})
+	if cell("Saturday") != "8 to 1" || hoursSaid(draftPages(t, srv)) != sentence {
+		t.Errorf("after Undo the table says %q", cell("Saturday"))
+	}
+	a = b.did(say(at[0], "Open whenever the lights are on."))
+	if cell("Monday to Friday") != "7 to 2" || a.Also == nil || a.Also.Table != table.page || a.Also.Called == "" {
+		t.Errorf("the table says %q, and the answer is %+v", cell("Monday to Friday"), a.Also)
+	}
+	for _, says := range []string{"Open Monday to Friday 7.30 to 2.", "Closed on Monday to Friday and Saturday and Sunday.", "Open Monday to Friday 9-5, Saturday 9-5, Sunday 10, and 4."} {
+		if got := hoursRead(says); len(got) == 0 {
+			t.Errorf("nothing is read in %q", says)
+		}
+	}
+}
+
+// An answer that comes when it was given already, a moment ago or in another
+// window, says so in a way the screen can go on from.
+func TestAnAnswerGivenTwiceIsGoneOnFrom(t *testing.T) {
+	srv, b := bakery(t)
+	base, asks := srv.Store.GetRef(site.RefDraft), section.Unfilled(draftPages(t, srv)["index"])[0].What
+	answer := func() url.Values {
+		return url.Values{"do": {"fill"}, "base": {base}, "asks": {asks}, "value": {"Bread, baked here"}}
+	}
+	if a := b.did(answer()); a.Filled {
+		t.Error("the first answer is taken for the second")
+	}
+	now := srv.Store.GetRef(site.RefDraft)
+	if a := b.press(answer()); !a.Filled || !a.Redraw || a.Base != now || a.Error == "" {
+		t.Errorf("the second is answered with %+v", a)
+	}
+	if srv.Store.GetRef(site.RefDraft) != now {
+		t.Error("the same answer made another version")
+	}
+}
+
 // How much is left to fill in is the same number, seen from any page.
 func TestEachThingIsCountedOnceAcrossThePages(t *testing.T) {
 	srv, _ := bakery(t)
