@@ -172,22 +172,34 @@ func TestAClockThatWasPutRightIsStillHeard(t *testing.T) {
 
 // Every look has a client of its own, and the clock of some computers stands
 // still for a hundredth of a second. Two looks within that are two questions
-// all the same, and none is taken for the other come twice.
+// all the same, and none is taken for the other come twice. That holds after
+// one whose answer was lost, and where they are signed ahead of the clock.
 func TestNoTwoQuestionsAreSignedAlike(t *testing.T) {
 	p := aPlace(t)
 	still := time.Now()
+	p.box.Last = still.Add(30 * time.Second).UnixMilli()
 	asked := 0
 	count := answering(func(r *http.Request) (*http.Response, error) { asked++; return p.sky.RoundTrip(r) })
-	for i := range 3 {
-		c := &letterbox.Client{At: p.client.At, Keys: p.keys, HTTP: &http.Client{Transport: count}, Now: func() time.Time { return still }}
-		if _, err := c.Call(t.Context(), letterbox.Ask{Erase: []string{strings.Repeat(strconv.Itoa(i), 32)}}); err != nil || asked != i+1 {
-			t.Errorf("look %d was asked in %d questions, %v", i+1, asked-i, err)
+	for i := range 6 {
+		lost := i%2 == 1
+		p.sky.Cut = func(*http.Request) pretend.When {
+			if lost {
+				return pretend.After
+			}
+			return pretend.Never
 		}
-		asked = i + 1
+		c := &letterbox.Client{At: p.client.At, Keys: p.keys, HTTP: &http.Client{Transport: count}, Now: func() time.Time { return still }}
+		most := 1
+		if i == 0 {
+			most = 2 // it may say that it had a later one, from before this program began
+		}
+		if _, err := c.Call(t.Context(), letterbox.Ask{Erase: []string{strings.Repeat(strconv.Itoa(i), 32)}}); (err != nil) != lost || asked > most {
+			t.Errorf("look %d was asked in %d questions, %v", i+1, asked, err)
+		}
+		asked = 0
 	}
 }
 
-// answering has every request answered by a function.
 type answering func(*http.Request) (*http.Response, error)
 
 func (a answering) RoundTrip(r *http.Request) (*http.Response, error) { return a(r) }

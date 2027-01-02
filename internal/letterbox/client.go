@@ -133,26 +133,28 @@ func (c *Client) setBy(off *offClock) time.Duration {
 	return 0
 }
 
-// taken is the time that the newest question was signed with that a letterbox
-// took, by its web app, for it takes none twice. Every look has a Client of its
-// own, and the clock of some computers stands still for a hundredth of a
-// second, so this is kept for as long as the program runs.
-var taken = struct {
+// signed is the time of the newest question to each letterbox, by its web app,
+// for it takes none twice. Every look has a Client of its own, and the clock of
+// some computers stands still for a hundredth of a second, so this is kept for
+// as long as the program runs.
+var signed = struct {
 	sync.Mutex
 	at map[string]int64
 }{at: map[string]int64{}}
 
-// signedAt is the time for a question, later than any before. One that was more
-// than a minute later was not taken by the clock there is now.
+// signedAt is the time for a question, later than that of any before, whether
+// or not that one was answered: it may have got there all the same. One more
+// than a minute later was signed by a clock that was wrong, and not taken.
 func (c *Client) signedAt(later time.Duration) int64 {
 	c.mu.Lock()
 	at := c.clock().Add(c.ahead + later).UnixMilli()
 	c.mu.Unlock()
-	taken.Lock()
-	defer taken.Unlock()
-	if last := taken.at[c.Keys.App]; last >= at && last-at <= time.Minute.Milliseconds() {
-		return last + 1
+	signed.Lock()
+	defer signed.Unlock()
+	if last := signed.at[c.Keys.App]; last >= at && last-at <= time.Minute.Milliseconds() {
+		at = last + 1
 	}
+	signed.at[c.Keys.App] = at
 	return at
 }
 
@@ -180,9 +182,6 @@ func (c *Client) ask(ctx context.Context, a Ask, body []byte, later time.Duratio
 		}
 		return nil, no.why()
 	}
-	taken.Lock()
-	taken.at[c.Keys.App] = at
-	taken.Unlock()
 	return readGot(resp.Body, a.Since)
 }
 
