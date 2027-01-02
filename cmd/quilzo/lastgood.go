@@ -37,7 +37,7 @@ const lastGoodDir = "last-good"
 // people sent is not among them: what is deleted there is to be gone.
 func smallFiles(root string) []string {
 	files := []string{"config.json", "policy.json", "menus.json", "provenance.json", "forms.json", "listings.json",
-		"assistants.json", "gateway.json", "as-it-was.json", "bookings.json", "business.json"}
+		"assistants.json", "gateway.json", "as-it-was.json", "bookings.json", "business.json", "types.json"}
 	for _, glob := range []string{"features/*.json", "features/*/*.json", "features/packages/*/*.json"} {
 		found, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(glob)))
 		for _, f := range found {

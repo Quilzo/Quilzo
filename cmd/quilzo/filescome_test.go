@@ -16,6 +16,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -90,6 +91,10 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 	if err := gif.EncodeAll(&moves, moving); err != nil {
 		t.Fatal(err)
 	}
+	avif, err := os.ReadFile("../../internal/media/testdata/sample.avif")
+	if err != nil {
+		t.Fatal(err)
+	}
 	small := func(n uint8) []byte { return aPhoto(t, 9, 9, color.RGBA{n, 0, 0, 255}) }
 	long := strings.Repeat("मोमो", 75) + ".png"
 	for _, c := range []struct {
@@ -108,6 +113,7 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 		{"it is a png.jpg", small(9), "is here now"},
 		{"moves.gif", moves.Bytes(), "is here now"},
 		{"photo.jpg", fromAPhone(t, 60, 40), "is here now"},
+		{"new kind.avif", avif, "is here now"},
 		{"empty.png", nil, "is empty"},
 		{"photo.heic", []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"), "iPhone"},
 		{"logo.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), "Save it as a PNG"},
@@ -148,8 +154,8 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 			t.Errorf("it does not say %q: %.300s", says, wordsIn(page))
 		}
 	}
-	if _, _, page := r.get("/media"); !strings.Contains(wordsIn(page), "11 files") || strings.Contains(page, "<b>bold") {
-		t.Errorf("of 11 that were taken it lists %.300s", wordsIn(page))
+	if _, _, page := r.get("/media"); !strings.Contains(wordsIn(page), "12 files") || strings.Contains(page, "<b>bold") {
+		t.Errorf("of 12 that were taken it lists %.300s", wordsIn(page))
 	}
 	r.end(t)
 }

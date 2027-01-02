@@ -46,7 +46,9 @@ func TestTheClockWasWrong(t *testing.T) {
 			words("The second.")
 			publish("the second")
 			words("The third, not published.")
-			m.will(func(_ int, w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(modelSays("It is good as it is."))) })
+			m.will(func(_ int, w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(modelSays("It is good as it is.")))
+			})
 			_, talk := r.talk("Is my web app good?")
 			r.end(t)
 			// Ended once; what ends it with the test finds it so.

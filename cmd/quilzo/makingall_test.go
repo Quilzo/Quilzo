@@ -15,6 +15,9 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 )
 
+// halfOfIt leaves every second thing empty.
+const halfOfIt = "somebody who writes half of it"
+
 // whoWrites are people who make a web app: what it is called, what they say of
 // it, and what they write into every blank. Each has a way with words that has
 // gone wrong somewhere.
@@ -27,6 +30,7 @@ var whoWrites = []struct{ name, called, say, writes string }{
 	{"marks", `<b>Tom</b> & "Jerry's" {{ bar }}`, `<script>alert("say")</script> {% for x in y %}`,
 		`</textarea><script>alert("hi")</script> "quoted" 'single' & <b>bold</b> {{ page.title }} {% if x %} $& $1 \n %s %d 100% [link](javascript:alert(1))`},
 	{"one long word", strings.Repeat("Aa", 40), strings.Repeat("longword", 100), strings.Repeat("Donaudampfschifffahrtsgesellschaft", 30)},
+	{halfOfIt, "The Corner", "We mend shoes", "On the corner. Ring twice."},
 	{"lines, tabs and what Word puts between them", "Tea", "First\r\nsecond\tthird", "First line\r\nsecond line\twith a tab\vand a soft line\u0000 [[not a blank]] \u202Ebackwards"},
 }
 
@@ -61,6 +65,9 @@ func TestEveryBeginningForEverybodyWhoWrites(t *testing.T) {
 				_, _, page = r.get("/review")
 				given := url.Values{}
 				for i := range leftOpen.FindAllStringSubmatch(page, -1) {
+					if i%2 == 1 && who.name == halfOfIt {
+						continue
+					}
 					given.Set("value"+strconv.Itoa(i), who.writes)
 				}
 				if code, said := r.publish(given); code != http.StatusOK || !strings.Contains(said, "It is published") {
@@ -119,6 +126,9 @@ func (b *tab) readsAll(who string) {
 		for what, re := range map[string]*regexp.Regexp{"has an empty place": emptyHeading, "has a link of no words": emptyLink,
 			"has a link that goes nowhere": goesNowhere, "has somebody's marks in it": tagsGotIn} {
 			for _, m := range re.FindAllString(page, 2) {
+				if m == "<td></td>" && who == halfOfIt {
+					continue // a price that was written, of a dish that was not
+				}
 				said(what, m)
 			}
 		}
