@@ -682,11 +682,11 @@ func (s *Server) handleRecordImport(w http.ResponseWriter, r *http.Request) {
 		s.recordsProblem(w, r, coll, err.Error())
 		return
 	}
-	s.recordsBack(w, r, coll, broughtSentence(res, opts.DryRun))
+	s.recordsBack(w, r, coll, s.broughtSentence(res, opts.DryRun))
 }
 
 // broughtSentence is what bringing a file in did, as the screen says it.
-func broughtSentence(res *BringResult, dry bool) string {
+func (s *Server) broughtSentence(res *BringResult, dry bool) string {
 	verb := "Brought in"
 	if dry {
 		verb = "Checked: it would bring in"
@@ -720,7 +720,7 @@ func broughtSentence(res *BringResult, dry bool) string {
 	if dry {
 		parts = append(parts, "Nothing was written.")
 	} else if res.New+res.Updated > 0 {
-		parts = append(parts, "They are in the draft until you publish.")
+		parts = append(parts, s.says("They are in the draft until you publish.", "They are in your lists now."+s.stillOld()))
 	}
 	return strings.Join(parts, " ")
 }

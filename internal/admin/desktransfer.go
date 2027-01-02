@@ -165,7 +165,7 @@ func (e notPages) Error() string { return string(e) }
 const (
 	whatComesIn = "What can be brought in is a file from WordPress, text files, and a file from another Quilzo."
 	brokenFile  = notPages("That file could not be read: a part of it is missing, or it is not what its name says. Get it again from where it came, and bring that in.")
-	notForAll   = notPages("Nothing in that file is public where it comes from, and what you bring in is published with the rest. Make it public there first, get a new file, and bring that in.")
+	notForAll   = notPages("Nothing in that file is public where it comes from, and what you bring in goes online with the rest. Make it public there first, get a new file, and bring that in.")
 )
 
 // cameIn is what was brought in, for the screen that says so.

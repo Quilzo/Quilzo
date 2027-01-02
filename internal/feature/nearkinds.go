@@ -30,6 +30,11 @@ const (
 	enough = 3
 )
 
+// toThem are the words for who it is, or who it is for. Any number of them
+// leans as much as one: a mother who makes pickles for people is a shop, and a
+// group of mothers says that it is a group.
+var toThem = wordSet("we our us mother father family people friends town together children child baby woman women man men school")
+
 // nearMost is how many are offered when it is not sure.
 const nearMost = 3
 
@@ -88,7 +93,7 @@ func worthOf(said string) (worth []int, names bool) {
 	// is: a wedding photographer takes photographs, and cakes for weddings are
 	// cakes.
 	var head []leaning
-	rest := false
+	rest, them := false, false
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		if before[w] {
@@ -108,10 +113,19 @@ func worthOf(said string) (worth []int, names bool) {
 		if kinds == nil {
 			kinds = kindWords().like(w)
 		}
+		if toThem[w] {
+			if them {
+				continue
+			}
+			them = true
+		}
+		// A wedding says what sort of films somebody makes, and an evening when
+		// the class is: what it is comes after it.
+		ahead := i+1 < len(words) && isOccasion(kinds) && kindWords().trade(words[i+1])
 		for _, k := range kinds {
 			switch {
 			case k.worth < worthLike:
-			case rest:
+			case rest || ahead:
 				k.worth = worthFor
 			default:
 				names = true
@@ -119,7 +133,7 @@ func worthOf(said string) (worth []int, names bool) {
 			worth[k.kind] += k.worth
 		}
 		switch {
-		case rest || len(kinds) == 0:
+		case rest || ahead || len(kinds) == 0:
 		case loudest(kinds) >= worthLike || loudest(head) < worthLike:
 			head = kinds
 		default:
@@ -135,6 +149,17 @@ func worthOf(said string) (worth []int, names bool) {
 		}
 	}
 	return worth, names
+}
+
+// isOccasion is whether a word names an event and nothing besides.
+func isOccasion(kinds []leaning) bool {
+	return len(kinds) > 0 && loudest(kinds) >= worthLike && !slices.ContainsFunc(kinds, func(l leaning) bool { return siteKinds[l.kind].Name != "event" })
+}
+
+// trade is whether a word is work that somebody does, or a thing they have: one
+// that speaks for another kind than an event, and not only leans to it.
+func (v *vocabulary) trade(w string) bool {
+	return slices.ContainsFunc(v.like(w), func(l leaning) bool { return l.worth >= worthFor && siteKinds[l.kind].Name != "event" })
 }
 
 func loudest(kinds []leaning) int {
@@ -187,6 +212,7 @@ var kindWords = sync.OnceValue(func() *vocabulary {
 			add(strings.ReplaceAll(name, " ", ""), i, worthName)
 		}
 		add(k.words, i, worthName)
+		add(k.signs, i, worthFor)
 		add(k.hints, i, worthHint)
 	}
 	return v
@@ -218,9 +244,13 @@ func (v *vocabulary) exact(w string) []leaning {
 // What somebody wrote may have lost one of them.
 const likeLetters = 6
 
-// like is exact, and for a longer word the one it is nearly written like.
+// like is exact, and for a longer word the one it is made from, or nearly
+// written like.
 func (v *vocabulary) like(w string) []leaning {
 	if kinds := v.exact(w); kinds != nil {
+		return kinds
+	}
+	if kinds := v.from(w); kinds != nil {
 		return kinds
 	}
 	key := soundOf(strings.TrimSuffix(w, "s"))
@@ -243,6 +273,27 @@ func (v *vocabulary) like(w string) []leaning {
 		}
 	}
 	return out
+}
+
+// from is what the word speaks for that another is made from: whoever does the
+// repairing repairs.
+func (v *vocabulary) from(w string) []leaning {
+	for _, end := range []string{"ing", "ings", "er", "ers"} {
+		stem, ends := strings.CutSuffix(w, end)
+		if !ends || len(stem) < 4 {
+			continue
+		}
+		for _, whole := range []string{stem, stem + "e"} {
+			if kinds := v.words[soundOf(whole)]; kinds != nil {
+				out := slices.Clone(kinds)
+				for i := range out {
+					out[i].worth = min(out[i].worth, worthLike)
+				}
+				return out
+			}
+		}
+	}
+	return nil
 }
 
 // SoundsLike is whether somebody who wrote one word may have meant the other:

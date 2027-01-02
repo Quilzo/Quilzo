@@ -59,6 +59,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -288,6 +289,10 @@ type Server struct {
 	Once  *idempotency.Store
 	Scope string
 
+	// Publishing is what quilzo_publish says it does, where publishing is
+	// something else than what people outside see at once. "" is that.
+	Publishing string
+
 	operations map[string]Operation
 	handlers   map[string]Handler
 }
@@ -377,9 +382,9 @@ func (s *Server) tools() []Tool {
 	if s.publishes() {
 		tools = append(tools, Tool{
 			Name: "quilzo_publish",
-			Description: "Do what people outside see at once: make the draft live, " +
-				"after the checks that gate publishing, or change what customers are " +
-				"told, such as an answer to a review or the letters they get.",
+			Description: cmp.Or(s.Publishing, "Do what people outside see at once: make the draft live, "+
+				"after the checks that gate publishing, or change what customers are "+
+				"told, such as an answer to a review or the letters they get."),
 			InputSchema: s.writeSchema("a publish operation name from quilzo_find"),
 			// Destructive in the sense hosts read it: what readers see is
 			// replaced. Open world, because they are outside this program.

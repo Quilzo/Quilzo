@@ -439,7 +439,7 @@ func onlineTestCmd(root string, args []string) error {
 // wishes are what can be asked for, and what the person is asked.
 var wishes = map[string]string{
 	"put": "put this online", "back": "go back to an earlier one", "down": "take it down",
-	"auto-on": "have what you publish go online by itself", "auto-off": "have what you publish wait for your press",
+	"auto-on": "send your changes at once when you press", "auto-off": "show you each change before it is sent",
 	"pause": "take no bookings for now", "resume": "take bookings again", "backup": "make a copy of everything",
 }
 

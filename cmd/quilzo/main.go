@@ -854,10 +854,10 @@ online (a web app you put online from the Quilzo window; a command only looks, o
   quilzo online look                       what would go online now, and what stops it (then it ends with 3)
   quilzo online fetch                      bring the messages and bookings that wait there to this computer, now
   quilzo online test                       send a message the way a visitor does, and see it arrive
-  quilzo online put [--why TEXT]           ask to put online what is published. Open Quilzo and press Yes
+  quilzo online put [--why TEXT]           ask to put it online. Open Quilzo and press Yes
   quilzo online back [N] [--why TEXT]      ask to go back: N as status lists them, 1 is the one before
   quilzo online down [--why TEXT]          ask to take it off the internet
-  quilzo online auto on|off [--why TEXT]   ask that what you publish goes by itself, or waits for your press
+  quilzo online auto on|off [--why TEXT]   ask that Put the change online sends it at once, or shows it to you first
   quilzo online pause|resume [--why TEXT]  ask to take no bookings for now, or to take them again
   quilzo online backup [--why TEXT]        ask for a copy of everything
   quilzo __sandbox --allow DIR -- CMD       run CMD confined to DIR. Not a
@@ -2111,7 +2111,10 @@ func cmdDiff(root string) error {
 	if err != nil {
 		return err
 	}
-	live, draft := s.GetRef(site.RefLive), s.GetRef(site.RefDraft)
+	// One person's own pages are compared with the ones they kept last, and
+	// not with what visitors got of those.
+	live, draft := keptThere(s), s.GetRef(site.RefDraft)
+	one := isOnePersons(root)
 	if w.Mode == out.JSON {
 		doc := map[string]any{"live": live, "draft": draft, "changes": []any{}}
 		if draft != "" && live != draft {
@@ -2133,10 +2136,18 @@ func cmdDiff(root string) error {
 		return nil
 	}
 	if draft == "" {
+		if one {
+			w.Human("There is no web app yet.\n")
+			return nil
+		}
 		fmt.Println("no draft")
 		return nil
 	}
 	if live == draft {
+		if one {
+			w.Human("Nothing is new since you kept it last.\n")
+			return nil
+		}
 		fmt.Println("draft matches live")
 		return nil
 	}
@@ -2159,7 +2170,14 @@ func cmdDiff(root string) error {
 			}
 		}
 	}
-	fmt.Printf("\n  %d change(s) between live and draft\n", len(changes))
+	switch {
+	case !one:
+		fmt.Printf("\n  %d change(s) between live and draft\n", len(changes))
+	case live == "":
+		w.Human("\n  %s, and nothing was put online yet.\n", count(len(changes), "change"))
+	default:
+		w.Human("\n  %s since you kept it last.\n", count(len(changes), "change"))
+	}
 	return nil
 }
 
@@ -2425,6 +2443,9 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 	// to examine no commit answered "not an object id", which sent a first
 	// publish off looking for a broken image.
 	if target == "" {
+		if isOnePersons(root) {
+			return errors.New("there is no web app yet. Open Quilzo and make one")
+		}
 		return fmt.Errorf("there is nothing to publish: no page has been " +
 			"drafted yet. quilzo add NAME=FILE.json drafts one")
 	}
@@ -2760,6 +2781,10 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 		if opts.answer && w.JSON(map[string]any{"commit": pub.Published, "previous": pub.Previous, "changes": []string{}, "already_live": true}) {
 			return nil
 		}
+		if isOnePersons(root) {
+			w.Human("Nothing is new. %s\n", keptHere(root))
+			return nil
+		}
 		w.Human("already live\n")
 		return nil
 	}
@@ -2779,11 +2804,16 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 		detail["a11y"] = "not checked"
 	}
 	record(root, caller.auditRecord("publish", "/", audit.Success, detail))
+	keepToGoBackTo(root, *tplDir, s, caller)
 	if !pagesMoved {
 		// Only the design: the pages were live already, and nothing a
 		// pointer could go back to has moved. Under --json it says so as
 		// one document, as every other publish answers.
 		if opts.answer && w.JSON(map[string]any{"commit": pub.Published, "previous": pub.Previous, "changes": []string{}, "design": "changed"}) {
+			return nil
+		}
+		if isOnePersons(root) {
+			w.Human("%s\n", keptHere(root))
 			return nil
 		}
 		w.Human("the design is live now; the pages were live already (%s)\n", onOneLine(short(pub.Published)))
@@ -2806,7 +2836,7 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 		return nil
 	}
 	if isOnePersons(root) {
-		w.Human("your web app is kept as it is now; people online see it after you press Put it online in Quilzo's window\n")
+		w.Human("%s\n", keptHere(root))
 		syncPayAfterLive(root, caller)
 		return nil
 	}
@@ -2836,7 +2866,13 @@ func cmdRollback(root string, args []string) error {
 		return err
 	}
 	caller := resolveCaller(root, "")
-	pub, err := site.Rollback(s, *steps)
+	rollBack := site.Rollback
+	if isOnePersons(root) {
+		rollBack = func(s *store.Store, steps int) (site.Publication, error) {
+			return rollbackWhole(root, s, steps, caller)
+		}
+	}
+	pub, err := rollBack(s, *steps)
 	if err != nil {
 		record(root, caller.auditRecord("rollback", "/", audit.Denied,
 			map[string]string{"steps": fmt.Sprintf("%d", *steps),
@@ -2858,6 +2894,11 @@ func cmdRollback(root string, args []string) error {
 	fireWebhooks(root, "rolled-back", pub.Published, reverted)
 	// As publish answers: this printed its prose under --json too.
 	if w.JSON(map[string]any{"commit": pub.Published, "previous": pub.Previous, "reverted": reverted}) {
+		syncPayAfterLive(root, caller)
+		return nil
+	}
+	if isOnePersons(root) {
+		w.Human("It is the one from before again. What you had is under What people saw before. %s\n", onlineAfter(root))
 		syncPayAfterLive(root, caller)
 		return nil
 	}

@@ -543,7 +543,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			return nil, &site.UnsetError{Ref: site.RefDraft, Msg: "there is no draft yet, so nothing differs; " +
 				"`quilzo add NAME=FILE.json` starts one"}
 		}
-		changes, err := site.Diff(s, s.GetRef(site.RefLive), draft)
+		changes, err := site.Diff(s, keptThere(s), draft)
 		if err != nil {
 			return nil, err
 		}
@@ -760,13 +760,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		return strings.TrimSpace(b.String()), nil
 	})
 
-	srv.Register(mcp.Operation{
-		Name: "publish", Summary: "make the draft live",
-		Detail: "Runs the accessibility and provenance gates first and refuses if " +
-			"either fails. There is no override here; that is a human decision.",
-		Writes: true, Publishes: true, NeedsRole: "publisher",
-		Keywords: []string{"publish", "live", "release", "deploy", "ship", "put", "go", "launch", "changes"},
-	}, func(context.Context, map[string]any) (any, error) {
+	srv.Register(publishTool(root, srv), func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -891,6 +885,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			Principal: who, Kind: audit.KindAI, Model: model,
 			Verified: caller.Verified, Detail: detail,
 		})
+		keepToGoBackTo(root, tplDir, s, caller)
 		var changed []string
 		for _, c := range pub.Changes {
 			changed = append(changed, c.Path)
@@ -902,6 +897,9 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// it, so the agent interface could exit in the middle of a sync, and
 		// it went on writing into a store whose caller had finished with it.
 		inBackground(func() { _, _, _ = syncPay(root, caller) })
+		if isOnePersons(root) {
+			return keptHere(root), nil
+		}
 		if designChanged && len(pub.Changes) == 0 {
 			return "published; the design is live, and the pages were live already", nil
 		}

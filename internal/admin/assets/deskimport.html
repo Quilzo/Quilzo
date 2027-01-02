@@ -1,7 +1,7 @@
 {{template "head" .}}
 <h1>{{with .Came}}{{if eq (len .Pages) 1}}The page is here now{{else}}{{len .Pages}} pages are here now{{end}}{{end}}</h1>
 {{with .Came}}
-<p class="lead">They came from “{{.File}}”. Nobody else sees them before you publish.</p>
+<p class="lead">They came from “{{.File}}”. Nobody else sees them before you put them online.</p>
 <ul class="desk-list">
   {{range .Pages}}<li><div><strong><a href="{{.Change}}">{{.Title}}</a></strong>{{with .Was}}
     <div class="hint">You have a page called “{{.}}” already. That one stays as it is, and this one has a number.</div>{{end}}</div></li>{{end}}

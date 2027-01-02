@@ -26,8 +26,9 @@ import (
 // PagesOnline puts the finished pages online.
 type PagesOnline struct {
 	Now func() (PagesNow, error)
-	// Brief is Now without Changed and LookWaits, for a screen that only says
-	// where it is: to find those out, the whole web app is made. Nil is Now.
+	// Brief is Now for a screen that only says where it is: without LookWaits,
+	// and with Changed told by the version alone. To find those out to the last
+	// byte, the whole web app is made. Nil is Now.
 	Brief func() (PagesNow, error)
 	// Look is what would go now, made for it.
 	Look func() (PagesLook, error)
@@ -87,6 +88,32 @@ func (s *Server) sentByItself() AfterPublish {
 		return ItGoes
 	}
 	return ItWaits
+}
+
+// putWord is what the one button of one person is called just now: they have a
+// web app that is on this computer only, or one that people see as it was.
+func (s *Server) putWord() string {
+	if s.sentByItself() == NotOnline {
+		return "Put it online"
+	}
+	return "Put the change online"
+}
+
+// stillSeen is said after something was taken away, of a web app that other
+// people have open.
+func (s *Server) stillSeen() string {
+	if s.sentByItself() == NotOnline {
+		return ""
+	}
+	return " People see it until you press " + s.putWord() + "."
+}
+
+// stillOld is said after something was changed that other people see as it was.
+func (s *Server) stillOld() string {
+	if s.sentByItself() == NotOnline {
+		return ""
+	}
+	return " People see it after you press " + s.putWord() + "."
 }
 
 // sendMyself has what is published next wait for a press before it goes
@@ -225,7 +252,10 @@ type PagesRun struct {
 	Doing string
 	// Percent is of this step, -1 where nobody can say.
 	Percent int
-	Over    bool
+	// Slow is that nothing has moved for a while: Cloudflare, or the line to
+	// it, does not answer.
+	Slow bool
+	Over bool
 	// Done is what came of it, with a Note where there is more to say, and
 	// Problem why nothing did.
 	Done, Note, Problem string
@@ -236,7 +266,7 @@ func (s *Server) handlePagesOnline(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
-	if now, err := s.PagesOnline.Now(); err == nil && s.firstLook(now) && r.URL.Query().Get("e") == "" {
+	if s.firstLook(s.pagesNow()) && r.URL.Query().Get("e") == "" {
 		http.Redirect(w, r, "/review", http.StatusSeeOther)
 		return
 	}

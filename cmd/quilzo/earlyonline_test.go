@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +113,110 @@ func TestPuttingItOnlineEarlyLosesNothing(t *testing.T) {
 			if site.MadeFrom(s, live) != draft {
 				t.Error("what visitors get does not say which pages it was made from")
 			}
+			if list, err := loadAsItWas(root); err != nil || !slices.ContainsFunc(list, func(w asItWas) bool { return w.Public && w.Commit == draft }) {
+				t.Errorf("there is nothing to come back to: %+v %v", list, err)
+			}
 		})
+	}
+}
+
+// A command and Claude say what they did, and count as new what is: the pages
+// somebody works on have questions that visitors never see, and those are no
+// change.
+func TestACommandSaysThatItIsKeptAndNotOnline(t *testing.T) {
+	r, dir, s := earlyShop(t)
+	r.end(t)
+	root, templates := filepath.Join(dir, ".quilzo"), filepath.Join(dir, "templates")
+	me := theOwner(t, root)
+	says := func(what string, run func() error, want string, never ...string) {
+		t.Helper()
+		said, err := quietly(t, run)
+		if err != nil || !strings.Contains(said, want) {
+			t.Errorf("%s says %q, %v", what, said, err)
+		}
+		for _, no := range append(never, "publish", "draft", "live") {
+			if strings.Contains(strings.ToLower(said), no) {
+				t.Errorf("%s says %q: %q", what, no, said)
+			}
+		}
+	}
+	publish := func() error { return publishAs(root, nil, me, publishFlags{tplDir: templates}) }
+	says("quilzo diff", func() error { return cmdDiff(root) }, "nothing was put online yet")
+	says("quilzo publish", publish, "Other people see it after you press Put it online in the Quilzo window.")
+	says("quilzo publish again", publish, "Nothing is new.")
+	says("quilzo diff after it", func() error { return cmdDiff(root) }, "Nothing is new since you kept it last.")
+	tool := func(tool, op string) string {
+		t.Helper()
+		said, err := callTool(t, buildMCP(root, s, me, templates), tool, op, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return said
+	}
+	if said := tool("quilzo_read", "diff"); said != "no differences" {
+		t.Errorf("Claude reads of %q", said)
+	}
+
+	if err := changePages(root, nil, func(k *pagesKept) { k.Site = "https://my-shop.me.workers.dev" }); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := site.PagesAt(s, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["index"].(map[string]any)["description"] = "Bread every morning."
+	if _, err := site.SaveDraft(s, pages, "a change", "me"); err != nil {
+		t.Fatal(err)
+	}
+	says("quilzo diff of a change", func() error { return cmdDiff(root) }, "1 change since you kept it last")
+	if said := tool("quilzo_read", "diff"); !strings.Contains(said, "modified index") || strings.Contains(said, "menu") {
+		t.Errorf("Claude reads of %q", said)
+	}
+	if said := tool("quilzo_publish", "publish"); !strings.Contains(said, "after you press Put the change online in the Quilzo window") || strings.Contains(said, "live") {
+		t.Errorf("Claude is told %q", said)
+	}
+
+	// And back: their own pages go along, questions and all.
+	says("quilzo rollback", func() error { return cmdRollback(root, nil) }, "It is the one from before again.")
+	if got := saysAll(t, s, site.RefDraft); strings.Contains(got, "Bread every morning.") || !strings.Contains(got, menuHours) {
+		t.Errorf("gone back, their pages are %.500s", got)
+	}
+	if theirs := saysAll(t, s, site.RefLive); strings.Contains(theirs, "Bread every morning.") || strings.Contains(theirs, "[[") {
+		t.Errorf("gone back, visitors get %.500s", theirs)
+	}
+	if _, err := quietly(t, func() error { return cmdRollback(root, []string{"-steps", "9"}) }); err == nil {
+		t.Error("it goes back further than there is")
+	}
+}
+
+// One that was kept before the whole of it was written down has its pages
+// alone. Those are the ones with the questions, and not what visitors got.
+func TestGoingBackToPagesAloneKeepsTheQuestions(t *testing.T) {
+	r, dir, s := earlyShop(t)
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %.300s", code, said)
+	}
+	if !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Bread every morning."}}) {
+		t.Fatal("it is not kept")
+	}
+	if code, said := r.publish(nil); code != http.StatusOK {
+		t.Fatalf("%d %.300s", code, said)
+	}
+	if err := os.Remove(asItWasPath(filepath.Join(dir, ".quilzo"))); err != nil {
+		t.Fatal(err)
+	}
+	list := r.toGoBackTo()
+	if len(list) == 0 {
+		t.Fatal("there is nothing to go back to")
+	}
+	if code, _, page := r.press("/rollback", list[len(list)-1]); code != http.StatusOK {
+		t.Fatalf("back: %d %.300s", code, wordsIn(page))
+	}
+	if got := saysAll(t, s, site.RefDraft); strings.Contains(got, "Bread every morning.") || !strings.Contains(got, menuHours) {
+		t.Errorf("gone back, their pages are %.500s", got)
+	}
+	if theirs := saysAll(t, s, site.RefLive); strings.Contains(theirs, "[[") {
+		t.Errorf("gone back, visitors get %.500s", theirs)
 	}
 }
 
@@ -158,7 +263,7 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 		t.Fatal(run.Problem)
 	}
 
-	// Another line, kept and cut off before it got there.
+	// Another line, kept by a command: nobody pressed for it in the window.
 	pages, err := site.PagesAt(s, site.RefDraft)
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +276,19 @@ func TestGoingOnlineByItselfAndBackKeepTheQuestions(t *testing.T) {
 	if err := publishAs(root, nil, theOwner(t, root), publishFlags{tplDir: filepath.Join(dir, "templates")}); err != nil {
 		t.Fatal(err)
 	}
+	o.goOnAfter(by)
+	if n := isNow(t, o); n.Run != nil || isSaying(t, sky, "Bread every morning.") || !n.Changed {
+		t.Errorf("a command sent it: %+v", n)
+	}
+	// Then they press, and the line is cut before it gets there.
+	sky.Cut = noLine
+	if _, err := o.published(by); err != nil {
+		t.Fatal(err)
+	}
+	if run := over(t, o); run.Problem == "" {
+		t.Errorf("with no line: %+v", run)
+	}
+	sky.Cut = nil
 	o.goOnAfter(by)
 	if run := over(t, o); run.Problem != "" || !isSaying(t, sky, "Bread every morning.") || isSaying(t, sky, "[[") {
 		t.Errorf("by itself: %+v", run)

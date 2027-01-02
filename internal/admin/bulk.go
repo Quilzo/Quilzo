@@ -341,13 +341,13 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	s.audit("page.delete", "/", map[string]string{
 		"by": p.Name, "pages": strings.Join(names, " "),
 	})
-	gone, them := countOf(len(names), "page is", "pages are"), "them"
+	gone := countOf(len(names), "page is", "pages are")
 	if len(names) == 1 {
-		gone, them = "“"+called+"” is", "it"
+		gone = "“" + called + "” is"
 	}
 	s.pagesGone(w, r, s.says(fmt.Sprintf(
 		"%s out of the draft. They are still in every commit that "+
 			"had them, and publishing takes them off the live site.",
 		countOf(len(names), "page is", "pages are")),
-		gone+" taken away. Publish, and your web app is without "+them+"."+s.leadHere(names, remaining)), again)
+		gone+" taken away."+s.stillSeen()+s.leadHere(names, remaining)), again)
 }

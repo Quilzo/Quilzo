@@ -41,12 +41,14 @@
       <span class="hint">Say it in your own words.</span></a></li>{{end}}
     <li><a href="/design">{{screenicon "design"}}<strong>Colours and look</strong>
       <span class="hint">See your page in other clothes.</span></a></li>
-    {{if or .Changed (not .Live)}}<li><a href="/review">{{screenicon "review"}}<strong>Publish it on this computer</strong>
-      <span class="hint">You see what is new before it happens.</span></a></li>
-    {{else if .Site}}<li><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{icon "check_circle"}}<strong>Published on this computer</strong>
-      <span class="hint">Open it in your browser.</span>{{template "newtab"}}</a></li>{{end}}
-    <li><a href="/online">{{screenicon "online"}}<strong>Put it online</strong>
+    {{with .Site}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{icon "description"}}<strong>Look at it as a visitor</strong>
+      <span class="hint">Nobody else sees it before you put it online.</span>{{template "newtab"}}</a></li>{{end}}
+    {{if not .There}}<li><a href="/online">{{screenicon "online"}}<strong>{{putword}}</strong>
       <span class="hint">So that other people can open it.</span></a></li>
+    {{else if .New}}<li><a href="/review">{{screenicon "online"}}<strong>{{putword}}</strong>
+      <span class="hint">People still see it as it was before.</span></a></li>
+    {{else}}<li><a href="/online">{{icon "check_circle"}}<strong>It is online</strong>
+      <span class="hint">People see what you see here.</span></a></li>{{end}}
   </ul>
 </div>
 {{end}}

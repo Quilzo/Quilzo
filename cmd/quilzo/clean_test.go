@@ -80,6 +80,7 @@ func TestMain(m *testing.M) {
 			os.Args = append([]string{"quilzo"}, os.Args[2:]...)
 			// The site `quilzo start` runs is this same command line.
 			siteArgs = func() []string { return []string{"quilzo-main"} }
+			underAPretendSky()
 			if os.Getenv(hasteEnv) != "" {
 				for i := range assist.Waits {
 					assist.Waits[i] = time.Millisecond

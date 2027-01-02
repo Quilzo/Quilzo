@@ -23,6 +23,7 @@
   <h2>{{.Run.Doing}}</h2>
   {{if ge .Run.Percent 0}}<p><progress max="100" value="{{.Run.Percent}}" aria-label="{{.Run.Doing}}"></progress> {{.Run.Percent}}%</p>
   {{else}}<p><progress aria-label="{{.Run.Doing}}"></progress></p>{{end}}
+  {{if .Run.Slow}}<p>This takes longer than usual: Cloudflare, or the line to it, does not answer just now. Quilzo goes on trying, and what you made is safe here.</p>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="stop"><button type="submit" class="btn-text">Stop</button></form>
 </div>
 

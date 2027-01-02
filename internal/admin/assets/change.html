@@ -28,7 +28,7 @@
     <button type="submit" name="do" value="redo" class="btn-text"{{if .List}} form="c-list"{{end}} data-redo{{if not $st.Redo}} disabled{{end}}>{{icon "redo"}}<span class="change-does">{{if alone}}Do it again{{else}}Put back{{end}}</span><span class="{{if $only}}change-what{{else}}visually-hidden{{end}}" data-redo-what>{{with $st.Redo}} {{.}}{{end}}</span></button>
   </form>
   {{if $only}}{{template "changewidths"}}{{end}}
-  {{if and .PublishNow alone}}<a class="btn" href="/review">Publish</a>{{else if .PublishNow}}<form method="post" action="/publish">
+  {{if and .PublishNow alone}}<a class="btn" href="/review">{{putword}}</a>{{else if .PublishNow}}<form method="post" action="/publish">
     <input type="hidden" name="back" value="/change?page={{.Page}}">
     <button type="submit">Publish</button>
   </form>{{else if .MayPublish}}<p><a class="btn" href="/review">Look over and publish</a></p>{{end}}

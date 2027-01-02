@@ -160,6 +160,9 @@ func TestUndoDoesNotBringOnePageOfAnotherSiteBack(t *testing.T) {
 	if _, err := site.SaveDraft(srv.Store, pages, "feature second-try 1.0.0", "editor"); err != nil {
 		t.Fatal(err)
 	}
+	srv.Features = &FeatureHooks{Installed: func() ([]feature.Installed, error) {
+		return []feature.Installed{{Name: "second-try", Owns: []feature.Ref{feature.SiteRef}}}, nil
+	}}
 	if st := changeStateNow(t, srv, "index"); st.Undo != "" {
 		t.Errorf("Undo offers to take back %q", st.Undo)
 	}

@@ -35,7 +35,7 @@ const (
 type toTheTest struct{ at string }
 
 func (e toTheTest) RoundTrip(r *http.Request) (*http.Response, error) {
-	to, err := http.NewRequestWithContext(r.Context(), r.Method, e.at+r.URL.Path, r.Body)
+	to, err := http.NewRequestWithContext(r.Context(), r.Method, e.at+r.URL.RequestURI(), r.Body)
 	if err != nil {
 		return nil, err
 	}

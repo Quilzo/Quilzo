@@ -147,14 +147,16 @@ func (s *Server) goBackPages(w http.ResponseWriter, r *http.Request, p principal
 	}
 	// The one that is changed from now on is this one too. Left where it was,
 	// it took away again at the next publish what somebody had gone back for.
-	draft := s.Store.GetRef(site.RefDraft)
-	if err := s.Store.CompareAndSwapRef(site.RefDraft, draft, target); err != nil {
+	// Their own pages are the ones with the questions that were open then, and
+	// not what visitors got of those.
+	draft, theirs := s.Store.GetRef(site.RefDraft), site.MadeFrom(s.Store, target)
+	if err := s.Store.CompareAndSwapRef(site.RefDraft, draft, theirs); err != nil {
 		no(err)
 		return
 	}
 	pub, err := site.Publish(s.Store, target)
 	if err != nil {
-		_ = s.Store.CompareAndSwapRef(site.RefDraft, target, draft)
+		_ = s.Store.CompareAndSwapRef(site.RefDraft, theirs, draft)
 		no(err)
 		return
 	}

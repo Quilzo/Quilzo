@@ -281,7 +281,7 @@ func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
 		t.Error("something is said to lead nowhere, and all of it leads somewhere")
 	}
 	w := b.do(http.MethodPost, "/page/delete", url.Values{"name": {"visit"}})
-	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads to it") {
+	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads there. Change that before you put it online.") {
 		t.Errorf("taken away: %s", to)
 	}
 	page := b.do(http.MethodGet, "/review", nil).Body.String()

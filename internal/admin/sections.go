@@ -362,7 +362,7 @@ func (s *Server) handleSectionEdit(w http.ResponseWriter, r *http.Request) {
 	})
 	if r.FormValue("then") == "change" {
 		// From another screen: on to the page itself, where it is seen.
-		http.Redirect(w, r, "/change?"+url.Values{"page": {name}, "m": {"It is at the end of this page. Visitors see it once you publish."}}.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, "/change?"+url.Values{"page": {name}, "m": {s.says("It is at the end of this page. Visitors see it once you publish.", "It is at the end of this page.")}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	s.sectionsRedirect(w, r, name, msg, "")

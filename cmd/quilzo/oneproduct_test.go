@@ -25,6 +25,7 @@ var (
 	nameOfBox = regexp.MustCompile(`\sname="([^"]*)"`)
 	saysInBox = regexp.MustCompile(`\svalue="([^"]*)"`)
 	fileNamed = regexp.MustCompile(`(?:https://hill\.example)?(/media/[0-9a-f]{64}[a-z0-9.]*)`)
+	scripts   = regexp.MustCompile(`(?s)<script\b.*?</script>`)
 	goesTo    = regexp.MustCompile(`\s(?:href|src)="(?:https://hill\.example)?(/[^"#?]*)`)
 	inHidden  = regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?)</script>`)
 )
