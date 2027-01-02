@@ -174,6 +174,7 @@ func TestEveryDestinationIsServedAndEveryScreenIsADestination(t *testing.T) {
 // notADestination is every top-level route that is not a place to navigate to.
 var notADestination = map[string]string{
 	"/build":                 "is in the menu one person has at their own computer (deskmenu.go), and answers 404 where many share a server",
+	"/orders":                "is in the menu of one person who sells something (deskmenu.go), and answers 404 where many share a server",
 	"/shares":                "the editor's form that makes and revokes a link to a draft; POST only",
 	"/save":                  "a form target",
 	"/publish":               "a form target",

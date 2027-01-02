@@ -18,6 +18,7 @@ Words in **bold** are words you will see on the screen.
 - [Take it down](#take-it-down)
 - [Messages](#messages)
 - [Bookings](#bookings)
+- [Orders](#orders)
 - [Visitors](#visitors)
 - [Payments](#payments)
 - [What is locked, and what waits](#what-is-locked-and-what-waits)
@@ -341,6 +342,37 @@ entry for their own calendar.
 address. Put it in your calendar app as a calendar to follow. It shows when each booking is and
 for what, and never who. New bookings can take half a day to show in your calendar. Who booked is
 in Quilzo.
+
+## Orders
+
+**Orders** stands in the menu once something you sell has a price. Nobody can order in your web app
+yet. This is how an order is looked after once one is here.
+
+- **New.** Somebody wants something and waits for your answer. **Take it** says yes, and **Say no**
+  asks why not. After 7 days without an answer an order is over by itself.
+- **To do.** You said yes. Press **It is ready** or **I have sent it**, and then **Handed over and
+  paid**. Where they pay by bank, look in your bank app first and then press **The money came**.
+- **Finished.** A wrong press is put right with **That was a mistake**, up to 30 days later.
+
+Nothing is sent to anybody. After each press, tell them yourself.
+
+**How many you have.** Count what is on the shelf and write it down. From then on Quilzo takes away
+what you hand over, and says when you would promise more than there is. Leave it empty for what you
+can always make.
+
+**Find a number.** Every order has a number of eight figures, such as 4827 1357. Write it in the box
+on top. One wrong figure is noticed.
+
+**The paper in the parcel.** Under **More**, **Print the paper** makes a sheet of A4 with what was
+ordered. It is a copy of the order. What you need for your taxes is something else.
+
+**About this shop.** The name, the address, the telephone number, and what happens with a wrong or
+broken thing. It stands at the foot of every page. When you sell from home, choose **No shop to
+visit**, and nobody is told where you live.
+
+Who ordered is forgotten 30 days after an order that came to nothing, and some years after one that
+was handed over: 5 in Nepal, 3 in the United States. Until then, whoever takes this computer can
+read your orders, unless Windows locks the disk.
 
 ## Visitors
 

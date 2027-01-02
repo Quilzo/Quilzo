@@ -4063,6 +4063,62 @@ details > [id] { scroll-margin-top: 6rem; }
 form.inline[role="search"] > .pair { flex: 0 1 20rem; }
 form.inline[role="search"] > .pair input { width: 100%; }
 /* What somebody has to do something about, before the list. */
+/* Orders: the number stands where the time of a booking does. */
+.find-number { margin: 0 0 1rem; max-width: 30rem; }
+.find-number > div { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.find-number input { flex: 1 1 10rem; margin: 0; font-variant-numeric: tabular-nums; }
+.find-number button { margin: 0; }
+.order-count { font-weight: 400; color: var(--on-surface-variant); }
+.order-top { flex: 0 0 auto; min-width: 9rem; }
+.order-top p { margin: 0 0 .25rem; }
+.order-lines { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.order-lines li { padding: .15rem 0; }
+.order-sum { font-size: 1.15rem; }
+.order-parcel { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; flex: 1 1 100%; }
+.order-parcel label { margin: 0; }
+.order-parcel input { flex: 1 1 8rem; max-width: 16rem; margin: 0; }
+.order-why { border: 0; margin: 0; padding: 0; }
+.order-why label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; font-weight: 400; }
+.order-why label input { flex: none; margin: 0; }
+.order-copy { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0 0 .5rem; padding: .75rem 1rem;
+  border-radius: var(--shape-sm); background: var(--surface-container); }
+.shelf li { align-items: center; }
+.shelf label { flex: 1 1 12rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.shelf input { flex: 0 0 6rem; width: 6rem; margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.shelf .hint { flex: 1 1 14rem; margin: 0; }
+
+.shop-card:has(input[name="reach"][value="online"]:checked) .shop-where { display: none; }
+.shop-where { padding-inline-start: 2rem; }
+.shop-where label { display: block; min-height: 0; margin-top: .5rem; }
+.shop-card .narrow { max-width: 6rem; }
+.shop-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.5rem; margin: 0 0 .5rem; max-width: none; }
+.shop-rows dt { color: var(--on-surface-variant); }
+.shop-rows dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 30rem) { .shop-rows { grid-template-columns: minmax(0, 1fr); } .shop-rows dd { margin-bottom: .5rem; } }
+
+/* The paper in the parcel: black on white in any theme, for it is paper. */
+.paper { box-sizing: border-box; max-width: 210mm; margin: 1rem 0; padding: clamp(1rem, 6vw, 18mm); background: #fff; color: #000; border: 1px solid var(--outline-variant); font-size: 1rem; }
+.paper h1, .paper h2, .paper p, .paper th, .paper td { color: #000; }
+.paper h1 { margin: 0 0 .25rem; font-size: 1.75rem; }
+.paper h2 { margin: 0 0 .25rem; font-size: 1rem; }
+.paper-number { margin: 0; font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.paper-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem 2rem; margin: 1.5rem 0; }
+.paper-two p { overflow-wrap: anywhere; margin: 0 0 .5rem; }
+.paper-to { white-space: pre-line; }
+.paper .table-wrap { margin: 0; border: 0; border-radius: 0; background: none; }
+.paper table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; background: none; }
+.paper th, .paper td { padding: .5rem .25rem; border: 0; border-bottom: 1px solid #767676; text-align: start; background: none; overflow-wrap: break-word; }
+.paper :is(th, td):nth-child(n+2), .paper tfoot td { text-align: end; font-variant-numeric: tabular-nums; }
+.paper tfoot :is(th, td) { border-bottom: 2px solid #000; font-size: 1.25rem; font-weight: 600; }
+.paper tr { break-inside: avoid; }
+.paper footer { margin-top: 2rem; }
+.paper-tools .actions { margin-top: .5rem; }
+@page paper { size: A4; margin: 0; }
+@media print {
+  .paper-tools { display: none; }
+  .paper { page: paper; max-width: none; margin: 0; padding: 18mm; border: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+}
+
 .urgent { border-left: 4px solid var(--warning); }
 .urgent.worst { border-left-color: var(--error); }
 #now > .urgent:first-child { margin-top: 1rem; }

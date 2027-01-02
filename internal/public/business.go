@@ -51,6 +51,18 @@ func (st *Site) businessData() map[string]any {
 	return out
 }
 
+// shopRows is who sells here, for the foot of the page.
+func (st *Site) shopRows() []any {
+	if st.Shop == nil {
+		return nil
+	}
+	var out []any
+	for _, r := range st.Shop() {
+		out = append(out, map[string]any{"label": r.Label, "text": r.Text, "href": r.Href, "plain": r.Href == ""})
+	}
+	return out
+}
+
 // businessLD is the details for the head of a page, "" where they are not
 // what the page is about.
 func (st *Site) businessLD(page string, body any) string {

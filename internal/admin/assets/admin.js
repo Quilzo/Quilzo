@@ -469,6 +469,12 @@
     }, 5000);
   })();
 
+  // Printing: hidden until it can be asked for.
+  document.querySelectorAll("button[data-print]").forEach(function (btn) {
+    btn.hidden = false;
+    btn.addEventListener("click", function () { window.print(); });
+  });
+
   // Copy buttons: hidden until the clipboard can be written (it needs a
   // secure context), so without it the text is still there to select.
   document.querySelectorAll("button[data-copy]").forEach(function (btn) {

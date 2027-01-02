@@ -10,6 +10,17 @@ package render
 // the whole site (internal/business), so that changing it changes every page
 // that shows it, and no page is left with last year's hours.
 
+// shop is who sells here, for the foot of the page.
+func (s Sources) shop() map[string]any {
+	out := map[string]any{}
+	if s.Shop != nil {
+		if rows := s.Shop(); len(rows) > 0 {
+			out["rows"] = rows
+		}
+	}
+	return out
+}
+
 // placeBusiness fills every business section on a page. A site that has not
 // said anything yet leaves it empty, and the layout draws nothing for it.
 func placeBusiness(page any, resolve func() map[string]any) {

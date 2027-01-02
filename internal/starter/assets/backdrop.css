@@ -113,3 +113,14 @@
 .reviews-sum .reviews-stars { font-size: var(--text-xl); }
 .reviews-who { font-size: var(--text-sm); }
 .reviews-answer { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-inline-start: 3px solid var(--primary); background: var(--surface); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+
+/* -- about this shop ------------------------------------------------------- */
+
+/* At the foot of the pages of somebody who sells. Nobody else has it. */
+.about-shop summary { display: flex; align-items: center; min-height: 2.75rem; width: fit-content; cursor: pointer; font-weight: 600; color: var(--on-surface); }
+.about-shop summary::after { content: "+"; margin-inline-start: var(--space-2); }
+.about-shop[open] summary::after { content: "\2212"; }
+.about-shop dl { margin: 0; display: grid; gap: var(--space-2); max-width: var(--measure); }
+.about-shop dl > div { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: 0 var(--space-4); }
+.about-shop dd { margin: 0; color: var(--on-surface); overflow-wrap: anywhere; }
+.about-shop dd a:not(.btn) { color: inherit; }

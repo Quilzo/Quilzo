@@ -180,6 +180,11 @@ func TestEveryScreenSurvivesWithNothingWiredIn(t *testing.T) {
 var notAScreen = map[string]string{
 	"/build": "is the first screen of the studio one person has at their own computer, and a server that many share " +
 		"answers 404 there (build.go)",
+	"/orders": "is for one person at their own computer who sells something, and a server that many share answers 404 there. " +
+		"orders_test.go opens it and the three below, and holds them to the same checks",
+	"/orders/act":   "takes the presses on Orders",
+	"/orders/paper": "is the paper for a parcel, reached from its order",
+	"/orders/shop":  "is what a shop says of itself, reached from Orders",
 	"/forms/file": "is a download of a file a submission carries, reached from the Forms screen's link with the submission named; " +
 		"with none named there is nothing to give, so it answers 404",
 	"/links/code": "is a link's code as a file, reached from the Links screen with the link named; with none named it answers " +

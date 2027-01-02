@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/store"
+	"github.com/quilzo/quilzo/internal/trade"
 )
 
 // What a template may see, built once for every command that renders one.
@@ -94,6 +95,7 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	st.MemberData = &public.MemberData{Set: func() (*memberdata.Set, error) { return memberdata.Load(root) }}
 	st.Bookings = publicBookings(root)
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Shop = func() []trade.Row { return shopRows(root) }
 	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }

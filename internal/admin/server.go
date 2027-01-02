@@ -396,6 +396,9 @@ type Server struct {
 	// Bookings reach who booked and how the site takes bookings. Nil
 	// shows the screen saying so.
 	Bookings *BookingHooks
+	// Orders is what people want to buy from one person at their own computer
+	// (orders.go).
+	Orders *OrderHooks
 	// Found reaches what the business says of itself and what stands between
 	// the site and its customers. Nil, and the screen says so.
 	Found *FoundHooks
@@ -862,6 +865,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		// plural is a count with its noun: "1 advisory", "8 advisories".
 		"plural":   countOf,
+		"order":    func(o orderRow, no []string, at string) drawnOrder { return drawnOrder{o, no, at} },
 		"mendAt":   mendAt,
 		"paidFrom": public.PaidFrom,
 		// fixparts splits a fix into the command to run and the words
@@ -2016,6 +2020,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/found/do", s.handleFoundDo)
 	mux.HandleFunc("/bookings/act", s.handleBookingsAct)
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
+	mux.HandleFunc("/orders", s.handleOrders)
+	mux.HandleFunc("/orders/act", s.handleOrdersAct)
+	mux.HandleFunc("/orders/paper", s.handleOrderPaper)
+	mux.HandleFunc("/orders/shop", s.handleShopCard)
 	mux.HandleFunc("/mail", s.handleMail)
 	mux.HandleFunc("/mail/do", s.handleMailDo)
 	mux.HandleFunc("/tell", s.handleTell)

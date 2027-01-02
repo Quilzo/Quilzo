@@ -570,11 +570,11 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 }
 
 // Every rule the opt-in sheet adds selects a class only a page that asked
-// for a backdrop, a card picture, a component, a business's details or its
-// reviews carries,
+// for a backdrop, a card picture, a component, a business's details, its
+// reviews or its shop carries,
 // so no other page is restyled.
 func TestTheOptInRulesTouchOnlyWhatOptsIn(t *testing.T) {
-	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer)\b`)
+	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback|business|business-name|business-links|business-hours|reviews|review|reviews-sum|reviews-stars|reviews-told|reviews-who|reviews-answer|about-shop)\b`)
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(Backdrops(), "")
 	for _, sel := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(css, -1) {
 		head := strings.TrimSpace(sel[1])

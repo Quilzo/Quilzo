@@ -73,6 +73,7 @@ import (
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"github.com/quilzo/quilzo/internal/trade"
 	"github.com/quilzo/quilzo/internal/ucp"
 	"github.com/quilzo/quilzo/internal/webfont"
 )
@@ -120,6 +121,9 @@ type Site struct {
 	// (internal/business); nil when it has said nothing. A nil function is a
 	// site that keeps none.
 	Business func() (*business.Details, error)
+	// Shop is what a shop says of itself at the foot of the pages
+	// (internal/trade); nil, or nothing, where nothing is sold.
+	Shop func() []trade.Row
 	// Zone is the clock on the business's own wall, which its hours are on.
 	// Nil is the site's (listing.Zone).
 	Zone func() *time.Location
@@ -2527,7 +2531,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.buying(), Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Reviews: st.reviewsData}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample, Business: st.businessData, Shop: st.shopRows, Reviews: st.reviewsData}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

@@ -121,6 +121,10 @@ type Sources struct {
 	// Business is what the business says of itself once, for a business
 	// section. Nil, or nothing in it, draws no such section. See business.go.
 	Business func() map[string]any
+	// Shop is what a shop says of itself at the foot of every page, as rows
+	// with a label, a text and perhaps a link. Nil, or none of them, and the
+	// layout draws nothing there.
+	Shop func() []any
 	// Reviews is what customers said, up to most of them, about one service
 	// or product or about all of it. See rated.go.
 	Reviews func(of string, most int) map[string]any
@@ -185,6 +189,7 @@ func (s Sources) For(name string, body any, args map[string]string) (map[string]
 		"page":  s.titled(decoratePage(body, s.asks())),
 		"site":  s.site(name),
 		"menus": s.menus(name),
+		"shop":  s.shop(),
 		// When this page was rendered, for a form's timing check.
 		//
 		// internal/form refuses a submission with no timestamp and one older

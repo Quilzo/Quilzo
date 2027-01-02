@@ -1,0 +1,19 @@
+{{template "head" .}}
+<div class="paper-tools"><p><a href="/orders#o-{{.O.ID}}">Back to the orders</a></p>
+<p>Put this paper in the parcel. It fits on a sheet of A4.</p>
+<p class="actions"><button type="button" data-print hidden>Print</button></p><noscript><p class="hint">Press Ctrl and P to print it.</p></noscript></div>
+<article class="paper" aria-labelledby="paper-h">
+  <header><h1 id="paper-h">Your order</h1><p class="paper-number">{{.O.Number}}</p><p>{{.Day}}</p></header>
+  <div class="paper-two">
+    <section><h2>From</h2><p><strong>{{.Shop.Name}}</strong>{{with .Shop.Address}}<br>{{.}}{{end}}{{with .Shop.Phone}}<br>{{.}}{{end}}{{with .Shop.Email}}<br>{{.}}{{end}}{{with .Shop.Number}}<br>Shop’s number: {{.}}{{end}}</p></section>
+    <section><h2>For</h2>{{if .O.Forgotten}}<p>Not kept any more.</p>{{else}}<p><strong>{{.O.Who.Name}}</strong>{{with .O.Who.Phone}}<br>{{.}}{{end}}</p>{{if not .Collect}}<p class="paper-to">{{.O.Who.To}}</p>{{end}}{{end}}</section>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th scope="col">What</th><th scope="col">How many</th><th scope="col">Price</th></tr></thead>
+  <tbody>{{range .O.Lines}}<tr><td>{{.Name}}</td><td>{{.Count}}</td><td>{{.Sum}}</td></tr>{{end}}
+  {{with .O.Post}}<tr><td>Sending</td><td></td><td>{{.}}</td></tr>{{end}}</tbody>
+  <tfoot><tr><th scope="row" colspan="2">{{if .Paid}}Paid{{else}}To pay{{end}}</th><td>{{.O.Sum}}</td></tr></tfoot></table></div>
+  <p>{{if .Collect}}To be collected.{{else}}{{with .O.Parcel}}Parcel {{.}}.{{else}}To be sent.{{end}}{{end}}</p>
+  {{with .Shop.Wrong}}<h2>Is something wrong or broken?</h2><p>{{.}}{{if or $.Shop.Phone $.Shop.Email}} Tell {{$.Shop.Name}}: {{or $.Shop.Phone $.Shop.Email}}.{{end}}</p>{{end}}
+  <footer><p>This paper is a copy of the order. For your taxes ask {{.Shop.Name}} for what the law provides.</p></footer>
+</article>
+{{template "foot" .}}

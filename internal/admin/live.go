@@ -52,6 +52,7 @@ var liveAbout = map[string][]string{
 	"/records":            {"draft"},
 	"/forms":              {"messages"},
 	"/bookings":           {"bookings"},
+	"/orders":             {"orders"},
 	"/member-records/in/": {"kept"},
 }
 

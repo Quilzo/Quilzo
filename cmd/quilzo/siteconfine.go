@@ -223,7 +223,7 @@ func checkSiteConfined(root string) error {
 	// And the newsletter's key: a site that could replace it could make
 	// every link already mailed stop working.
 	for _, name := range []string{"policy.json", "tokens.json", "config.json", "pay/links.json", "pay/pay.json",
-		"bookings.json", "business.json", "newsletter.key", "reviews.json", "links.json"} {
+		"bookings.json", "business.json", "shop.json", "newsletter.key", "reviews.json", "links.json"} {
 		path := filepath.Join(root, name)
 		f, err := os.OpenFile(path, os.O_WRONLY, 0)
 		if err == nil {

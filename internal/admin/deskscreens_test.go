@@ -103,17 +103,18 @@ func TestEveryEntryOfTheMenuIsDecidedAboutForOnePerson(t *testing.T) {
 		}
 	}
 	for _, c := range deskScreens {
-		if c.Key != deskBuild.Key && !slices.ContainsFunc(destinations, func(d destination) bool { return d.Key == c.Key }) {
+		if !slices.ContainsFunc(append(slices.Clone(deskOwn), destinations...), func(d destination) bool { return d.Key == c.Key }) {
 			t.Errorf("%s is decided about, and the menu has no such entry", c.Key)
 		}
 		if c.Beside != "" && decided[c.Beside].Place != c.Place {
 			t.Errorf("%s is a tab of %s, which is not shown in the same place", c.Key, c.Beside)
 		}
 	}
-	// Few and plain is the point of it.
+	// Few and plain is the point of it. Orders are there only for somebody who
+	// sells something (orders_test.go).
 	inMenu := 0
 	for _, d := range deskDestinations() {
-		if d.Beside == "" {
+		if d.Beside == "" && d.Key != deskOrders.Key {
 			inMenu++
 		}
 		if regexp.MustCompile(`(?i)admin|passkey|approv|role|audit|polic`).MatchString(d.Label) {
@@ -285,7 +286,7 @@ func TestALinkOpenedFromTheWindowsOwnPageArrives(t *testing.T) {
 // Every other admin has never heard of the way in, nor of the first screen.
 func TestNoOtherAdminHasTheWayIn(t *testing.T) {
 	srv, token := setup(t)
-	for _, path := range []string{"/desk/" + strings.Repeat("a", 43), "/desk/", "/build", "/build/anything"} {
+	for _, path := range []string{"/desk/" + strings.Repeat("a", 43), "/desk/", "/build", "/build/anything", "/orders", "/orders/act", "/orders/paper"} {
 		for _, who := range []string{"", token} {
 			w := get(t, srv, path, who)
 			if w.Code == http.StatusOK || strings.HasPrefix(w.Header().Get("Set-Cookie"), "quilzo_desk") {

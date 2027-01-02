@@ -1,0 +1,7 @@
+# What a shop in Nepal is asked for. Read: the official English text of the
+# Electronic Commerce Act 2081, sections 4, 6 and 10. The directive of 2082 was
+# not read, so nothing is claimed of it.
+read: 2027-01-02
+number: Listing or registration number
+number-hint: Ask your ward office or the Department of Commerce whether you must be listed.
+days-hint: From the order until it is ready to collect or on its way.

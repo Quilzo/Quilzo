@@ -34,7 +34,9 @@ func looks(root string) func(topic string) []lookout.Path {
 		"chats":    {{Path: handoffDir(root), Deep: 1, Files: true}},
 		"messages": {{Path: formsPath(root)}, below(submissionDir(root), 1)},
 		"bookings": {{Path: bookingSetupPath(root)}, below(bookingsDir(root), 1)},
-		"kept":     {below(memberDataDir(root), 2)},
+		// The folder, and each below it: a step leaves no file with a new name.
+		"orders": {{Path: ordersDir(root), Deep: 1, Files: true}},
+		"kept":   {below(memberDataDir(root), 2)},
 	}
 	return func(topic string) []lookout.Path { return topics[topic] }
 }

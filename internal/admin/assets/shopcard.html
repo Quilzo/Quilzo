@@ -1,0 +1,45 @@
+{{template "head" .}}
+<h1>About this shop</h1>
+<p class="lead">Whoever buys wants to know from whom. What you write here stands at the foot of every page of your web app.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/orders/shop" class="param-form shop-card">
+  <label for="sc-country">Country of your shop</label>
+  <select id="sc-country" name="country"><option value="">Choose it</option>{{range .Countries}}<option value="{{.Code}}"{{if eq .Code $.F.Country}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+  {{if not .F.Country}}<p class="hint">Save this first. Then the card asks what shops there are asked for.</p>{{end}}
+  <label for="sc-name">Name of the shop</label>
+  <input id="sc-name" name="name" value="{{.F.Name}}" maxlength="120" autocomplete="organization" placeholder="{{.SiteName}}">
+  <fieldset class="order-why"><legend>Can people come to your shop?</legend>
+    <label><input type="radio" name="reach" value="visit"{{if eq .F.Reach "visit"}} checked{{end}}> Yes, this is where it is:</label>
+    <div class="shop-where">
+      <label for="sc-street">Street and number</label><input id="sc-street" name="street" value="{{.F.Street}}" maxlength="120" autocomplete="street-address">
+      <label for="sc-town">Town</label><input id="sc-town" name="town" value="{{.F.Town}}" maxlength="120" autocomplete="address-level2">
+      <label for="sc-region">State or district, where addresses have one</label><input id="sc-region" name="region" value="{{.F.Region}}" maxlength="120" autocomplete="address-level1">
+      <label for="sc-postcode">Postcode, if there is one</label><input id="sc-postcode" name="postcode" value="{{.F.Postcode}}" maxlength="120" autocomplete="postal-code">
+    </div>
+    <label><input type="radio" name="reach" value="online"{{if ne .F.Reach "visit"}} checked{{end}}> No shop to visit. I do not tell where I live.</label>
+  </fieldset>
+  <label for="sc-phone">Telephone, with the number of your country first</label>
+  <input id="sc-phone" name="phone" type="tel" value="{{.F.Phone}}" maxlength="40" autocomplete="tel" placeholder="+977 980 1234567">
+  <label for="sc-email">Email address, if you have one</label>
+  <input id="sc-email" name="email" type="email" value="{{.F.Email}}" maxlength="200" autocomplete="email">
+  {{if .In.Sells}}{{with .In.Number}}<label for="sc-number">{{.}}</label>
+  <input id="sc-number" name="number" value="{{$.F.Number}}" maxlength="60" autocomplete="off" aria-describedby="sc-number-h">
+  <p class="hint" id="sc-number-h">{{$.In.NumberHint}}</p>{{end}}
+  <fieldset class="order-why"><legend>What happens with a wrong or broken thing?</legend>
+    {{range .Wrongs}}<label><input type="radio" name="wrong" value="{{.}}"{{if eq . $.F.Wrong}} checked{{end}}> {{.}}</label>{{end}}
+    <label><input type="radio" name="wrong" value="own"{{if eq .F.Wrong "own"}} checked{{end}}> Something else:</label>
+    <input name="own" value="{{.F.Own}}" maxlength="300" aria-label="What happens with a wrong or broken thing, in your own words">
+  </fieldset>
+  <label for="sc-days">How many days does an order take at most?</label>
+  <input id="sc-days" name="days" value="{{.F.Days}}" inputmode="numeric" maxlength="2" autocomplete="off" class="narrow" aria-describedby="sc-days-h">
+  <p class="hint" id="sc-days-h">{{.In.DaysHint}}</p>
+  {{with .In.Ask}}<p><label class="check"><input type="checkbox" name="asked" value="1"{{if $.F.Asked}} checked{{end}}> {{.}}</label></p>{{end}}
+  {{else if .CountryName}}<p class="notice">In {{.CountryName}}, your web app shows what you sell, what it costs and how to reach you. People order from you themselves, by telephone or in a message.</p>{{end}}
+  <div class="auto-controls"><button type="submit">Save</button></div>
+</form>
+{{with .Read}}<p class="hint">This card asks what we read on {{.}}. The law may ask more.{{if $.Old}} This was read a year ago.{{end}}</p>{{end}}
+{{with .Rows}}<section class="card" aria-labelledby="sc-foot"><h2 id="sc-foot">At the foot of your pages</h2>
+<dl class="shop-rows">{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
+<p class="hint">It is online once you send your web app the next time.</p></section>{{end}}
+{{template "foot" .}}

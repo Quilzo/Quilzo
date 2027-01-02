@@ -40,6 +40,7 @@ import (
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/trade"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -245,6 +246,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Bookings = publicBookings(root)
 	// What the business says of itself once, read per request.
 	st.Business = func() (*business.Details, error) { return loadBusiness(root) }
+	st.Shop = func() []trade.Row { return shopRows(root) }
 	st.Zone = shopZone(root)
 	st.Reviews = publicReviews(root)
 	st.SellsTo = func() []string { return chatGPTCountries(root) }

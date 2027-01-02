@@ -3415,3 +3415,185 @@ hi आपने जो लिखा वह बहुत लंबा है। �
 ne तपाईंले लेखेको धेरै लामो छ। यसलाई छोटो बनाउनुहोस्।
 zh 您写的内容太长了。请缩短。
 ja 入力した文章が長すぎます。短くしてください。
+
+summary: About this shop
+es Sobre esta tienda
+fr À propos de cette boutique
+de Über dieses Geschäft
+it Informazioni su questo negozio
+pt Sobre esta loja
+nl Over deze winkel
+pl O tym sklepie
+ar عن هذا المتجر
+hi इस दुकान के बारे में
+ne यो पसलको बारेमा
+zh 关于本店
+ja この店について
+
+dt: Shop
+es Tienda
+fr Boutique
+de Geschäft
+it Negozio
+pt Loja
+nl Winkel
+pl Sklep
+ar المتجر
+hi दुकान
+ne पसल
+zh 店铺
+ja 店名
+
+dt: Address
+es Dirección
+fr Adresse
+de Adresse
+it Indirizzo
+pt Endereço
+nl Adres
+pl Adres
+ar العنوان
+hi पता
+ne ठेगाना
+zh 地址
+ja 住所
+
+dt: Telephone
+es Teléfono
+fr Téléphone
+de Telefon
+it Telefono
+pt Telefone
+nl Telefoon
+pl Telefon
+ar الهاتف
+hi फ़ोन
+ne फोन
+zh 电话
+ja 電話番号
+
+dt: Email
+es Correo electrónico
+fr E-mail
+de E-Mail
+it E-mail
+pt E-mail
+nl E-mail
+pl E-mail
+ar البريد الإلكتروني
+hi ईमेल
+ne इमेल
+zh 电子邮件
+ja メールアドレス
+
+dt: Shop’s number
+es Número de registro
+fr Numéro d’enregistrement
+de Registernummer
+it Numero di registrazione
+pt Número de registo
+nl Registratienummer
+pl Numer rejestrowy
+ar رقم التسجيل
+hi पंजीकरण संख्या
+ne दर्ता नम्बर
+zh 登记号
+ja 登録番号
+
+dt: Orders
+es Pedidos
+fr Commandes
+de Bestellungen
+it Ordini
+pt Encomendas
+nl Bestellingen
+pl Zamówienia
+ar الطلبات
+hi ऑर्डर
+ne अर्डर
+zh 订单
+ja ご注文
+
+dt: Wrong or broken
+es Equivocado o roto
+fr Erreur ou casse
+de Falsch oder kaputt
+it Sbagliato o rotto
+pt Errado ou partido
+nl Verkeerd of kapot
+pl Pomyłka lub uszkodzenie
+ar خطأ أو كسر
+hi गलत या टूटा सामान
+ne गलत वा बिग्रेको सामान
+zh 发错或损坏
+ja 間違い・破損
+
+dd: No shop to visit
+es Sin tienda que visitar
+fr Pas de boutique à visiter
+de Kein Ladengeschäft
+it Nessun negozio da visitare
+pt Sem loja para visitar
+nl Geen winkel om te bezoeken
+pl Bez sklepu stacjonarnego
+ar لا يوجد متجر للزيارة
+hi आने के लिए कोई दुकान नहीं
+ne आउनका लागि पसल छैन
+zh 没有实体店
+ja 実店舗はありません
+
+dd: Ready or on its way within 1 day
+es Listo o en camino en 1 día
+fr Prêt ou en route sous 1 jour
+de Fertig oder unterwegs innerhalb von 1 Tag
+it Pronto o in viaggio entro 1 giorno
+pt Pronto ou a caminho em 1 dia
+nl Klaar of onderweg binnen 1 dag
+pl Gotowe lub w drodze w ciągu 1 dnia
+ar جاهز أو في الطريق خلال يوم واحد
+hi 1 दिन के भीतर तैयार या रास्ते में
+ne 1 दिनभित्र तयार वा बाटोमा
+zh 1 天内备好或寄出
+ja 1日以内に準備または発送
+
+dd: Ready or on its way within {n1} days
+es Listo o en camino en {1} días
+fr Prêt ou en route sous {1} jours
+de Fertig oder unterwegs innerhalb von {1} Tagen
+it Pronto o in viaggio entro {1} giorni
+pt Pronto ou a caminho em {1} dias
+nl Klaar of onderweg binnen {1} dagen
+pl Gotowe lub w drodze w ciągu {1} dni
+ar جاهز أو في الطريق خلال {1} من الأيام
+hi {1} दिनों के भीतर तैयार या रास्ते में
+ne {1} दिनभित्र तयार वा बाटोमा
+zh {1} 天内备好或寄出
+ja {1}日以内に準備または発送
+
+dd: You get another one, or your money back.
+es Recibe otro o le devolvemos el dinero.
+fr Vous en recevez un autre, ou vous êtes remboursé.
+de Sie bekommen ein neues oder Ihr Geld zurück.
+it Riceve un altro oggetto oppure il rimborso.
+pt Recebe outro ou o seu dinheiro de volta.
+nl U krijgt een ander exemplaar of uw geld terug.
+pl Otrzymasz inny egzemplarz albo zwrot pieniędzy.
+ar تحصل على بديل أو تسترد نقودك.
+hi आपको दूसरा मिलेगा, या आपके पैसे वापस।
+ne तपाईंले अर्को पाउनुहुन्छ, वा पैसा फिर्ता।
+zh 为您更换或退款。
+ja 交換または返金いたします。
+
+dd: You get your money back.
+es Le devolvemos el dinero.
+fr Vous êtes remboursé.
+de Sie bekommen Ihr Geld zurück.
+it Riceve il rimborso.
+pt Recebe o seu dinheiro de volta.
+nl U krijgt uw geld terug.
+pl Otrzymasz zwrot pieniędzy.
+ar تسترد نقودك.
+hi आपको आपके पैसे वापस मिलेंगे।
+ne तपाईंको पैसा फिर्ता हुन्छ।
+zh 为您退款。
+ja 返金いたします。

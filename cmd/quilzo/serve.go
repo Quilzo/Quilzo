@@ -272,6 +272,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Pay = payHooks(root, signedIn)
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
+	srv.Orders = orderHooks(root, signedIn)
 	srv.Found = foundHooks(root, signedIn)
 	srv.Letters = lettersHooks(root, signedIn)
 	srv.Links = linksHooks(root, signedIn)
@@ -1631,6 +1632,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	// And the box for a voucher code, taken off the checkouts when the last
 	// code there is to type in it has ended.
 	jobs = append(jobs, vouchersJob(root))
+	// And orders nobody answered in time, and who bought something long ago.
+	jobs = append(jobs, ordersJob(root))
 	// And letters to customers, those that fall due by the clock.
 	jobs = append(jobs, lettersJob(root))
 	// And what the security modules registered, each from its own file

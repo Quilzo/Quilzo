@@ -310,7 +310,7 @@ func TestAScreenUpdatingItselfAsksNoModel(t *testing.T) {
 func TestEveryLiveScreenHasAPartToUpdate(t *testing.T) {
 	drawnBy := map[string]string{"/today": "today", "/approvals": "approvals", "/agents/runs": "agent_runs",
 		"/agents/run/": "agent_run", "/agents/evals/": "agent_eval", "/inbox": "inbox", "/inbox/": "conversation",
-		"/records": "records", "/forms": "forms", "/bookings": "bookings", "/member-records/in/": "memberrecord_list"}
+		"/records": "records", "/forms": "forms", "/bookings": "bookings", "/orders": "orders", "/member-records/in/": "memberrecord_list"}
 	part := regexp.MustCompile(`data-fresh id="([a-z]+)"`)
 	// One person's own live screens are those with the card of what people
 	// send, whose parts are the same on each.

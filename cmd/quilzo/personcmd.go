@@ -162,7 +162,7 @@ func personDigest(root, addr string) string {
 // personHeld is one thing a store keeps about a person: what it is, where,
 // since when, for how long and why, and, asked for, what it holds.
 type personHeld struct {
-	// Store is which store keeps it: forms, bookings, reviews, newsletter,
+	// Store is which store keeps it: forms, bookings, orders, reviews, newsletter,
 	// meetings, memberdata, members or register.
 	Store string `json:"store"`
 	// What it is, and Ref which one: an identifier, never a value.
@@ -222,6 +222,7 @@ var personStores = []struct {
 }{
 	{"forms", personForms},
 	{"bookings", personBookings},
+	{"orders", personOrders},
 	{"reviews", personReviews},
 	{"newsletter", personNewsletter},
 	{"meetings", personMeetings},

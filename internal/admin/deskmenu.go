@@ -90,6 +90,8 @@ var deskWaits = []deskWait{
 		Why: "every visitor is given the same file"},
 	{Is: []string{"scripts"}, Says: "other companies\u2019 scripts in the pages", At: []string{"online"},
 		Why: "they could read what somebody writes before it is locked"},
+	{Is: []string{"orders"}, Says: "orders for what you sell", At: []string{"orders", "online"},
+		Why: "the page people order on is not made yet"},
 }
 
 // waitsAt is what somebody looks for on a screen and does not find yet, in one
@@ -132,16 +134,23 @@ var deskParts = map[string]string{
 	"structure": "change-it", "design": "change-it", "media": "pictures",
 	"review": "change-it", "history": "earlier-versions", "online": "put-it-online",
 	"transfer": "back-up-and-move-to-a-new-computer", "models": "connect-a-model",
-	"forms": "messages", "bookings": "bookings", "analytics": "visitors", "links": "visitors", "pay": "payments",
+	"forms": "messages", "bookings": "bookings", "orders": "orders", "shop": "orders", "analytics": "visitors", "links": "visitors", "pay": "payments",
 }
 
 // deskIcons is which of the menu's own drawings a place has, by the entry it
 // is of.
 var deskIcons = map[string]string{"Make": "make", "Online": "online", "Customers": "members", "Settings": "settings",
-	"build": "start", "forms": "inbox"}
+	"build": "start", "forms": "inbox", "orders": "logs"}
 
-// deskBuild is the first screen, which only one person at their computer has.
-var deskBuild = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+// deskBuild is the first screen, which only one person at their computer has,
+// and deskOrders what people want to buy from them, with what their shop says of
+// itself.
+var (
+	deskBuild  = destination{"build", "Start here", "/build", "Make", "", "make", auth.ActUseModels}
+	deskOrders = destination{"orders", "Orders", ordersPath, "Customers", "", "orders", auth.ActEditDraft}
+	deskShop   = destination{"shop", "About this shop", shopPath, "Customers", "orders", "orders", auth.ActPublish}
+	deskOwn    = []destination{deskBuild, deskOrders, deskShop}
+)
 
 // deskScreens is the decision for every entry.
 var deskScreens = []deskScreen{
@@ -161,6 +170,8 @@ var deskScreens = []deskScreen{
 
 	// What people send, and what came of the pages (answers.go).
 	{Key: "forms", Place: "Customers", Label: "Messages", Online: worksThere},
+	{Key: "orders", Place: "Customers", Online: notYet},
+	{Key: "shop", Place: "Customers", Beside: "orders", Online: worksThere},
 	{Key: "bookings", Place: "Customers", Online: worksThere},
 	{Key: "analytics", Place: "Customers", Label: "Visitors", Online: worksThere},
 	{Key: "links", Place: "Customers", Beside: "analytics", Label: "Codes to print", Online: worksThere},
@@ -255,7 +266,7 @@ var deskOpens = map[string]bool{
 	"/records/save": true, "/records/delete": true, recordUploadPath: true, "/records/export": true,
 	// what people send, and what came of the pages
 	"/answers/do": true, "/forms/save": true, "/forms/close": true, "/forms/purge": true, "/forms/export": true, "/forms/file": true,
-	"/forms/submission/delete": true, "/bookings/act": true, "/bookings/calendar.ics": true, "/links/do": true, "/links/code": true, "/pay/act": true,
+	"/forms/submission/delete": true, "/bookings/act": true, "/bookings/calendar.ics": true, "/orders/act": true, "/orders/paper": true, "/links/do": true, "/links/code": true, "/pay/act": true,
 	// live, online and kept
 	"/publish": true, "/rollback": true, "/online/do": true, "/transfer/copy": true, "/transfer/export": true, "/transfer/import": true, restorePath: true,
 	// settings
@@ -270,14 +281,16 @@ var deskDestinations = func() func() []destination {
 			if c.Place == "" {
 				continue
 			}
-			d := deskBuild
-			if c.Key != deskBuild.Key {
-				i := slices.IndexFunc(destinations, func(d destination) bool { return d.Key == c.Key })
-				if i < 0 {
-					continue
-				}
-				d = destinations[i]
+			named := func(d destination) bool { return d.Key == c.Key }
+			table := deskOwn
+			if !slices.ContainsFunc(table, named) {
+				table = destinations
 			}
+			i := slices.IndexFunc(table, named)
+			if i < 0 {
+				continue
+			}
+			d := table[i]
 			d.Group, d.Beside = c.Place, c.Beside
 			if c.Label != "" {
 				d.Label = c.Label

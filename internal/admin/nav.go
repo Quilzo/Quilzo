@@ -591,6 +591,9 @@ func visibleTo(s *Server, p principal) []destination {
 		if d.Key == "online" && s.Online == nil && s.PagesOnline == nil {
 			continue
 		}
+		if (d.Key == deskOrders.Key || d.Key == deskShop.Key) && (s.Orders == nil || !s.Orders.Sells()) {
+			continue
+		}
 		// Where it is online already there is nothing to put there.
 		if d.Key == "online" && s.Online != nil && s.Online.Used != nil {
 			d.Label = "Online"
@@ -679,6 +682,8 @@ func Screens() []find.Destination {
 		"transfer":      {"export", "import", "backup", "migrate"},
 		"pay":           {"shop", "sell", "checkout", "stripe", "payment", "order", "buy", "price", "deposit", "vouchers", "discounts", "gift vouchers", "products"},
 		"make":          {"products", "shop", "spreadsheets", "excel", "website", "build", "feature", "app"},
+		"shop":          {"about this shop", "address", "phone number", "registration", "broken", "returns", "law"},
+		"orders":        {"buy", "sell", "stock", "pieces", "parcel", "number"},
 		"bookings":      {"appointments", "deposits", "calendar", "reserve", "services", "diary", "times"},
 		"found":         {"opening hours", "holidays", "closed", "address", "phone number", "google", "map", "business"},
 		"links":         {"posters", "qr codes", "codes", "flyers", "print"},

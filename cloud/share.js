@@ -37,7 +37,7 @@ export const GIVEN = ['agents.json', 'assistants.json', 'audit.key', 'boards.jso
   'memberdata.json', 'menus.json', 'newsletter.key', 'parameters.json', 'pay/links.json', 'pay/pay.json',
   'personalise.json', 'profile.json', 'provenance.crt', 'provenance.json', 'provenance.key', 'providers.json',
   'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'reviews.json', 'scripts.json', 'secrets.json', 'shares.json',
-  'webhooks.json'];
+  'shop.json', 'webhooks.json'];
 const given = new Set(GIVEN.map((f) => STORE + f));
 const TEMPLATE = /^\/app\/templates\/(?!.*\.tmp)/, SIDECAR = /^\/app\/\.quilzo\/media\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\.json$/;
 export const isGiven = (p) => given.has(p) || TEMPLATE.test(p) || SIDECAR.test(p);
