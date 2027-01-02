@@ -58,6 +58,9 @@ type boxState struct {
 	Day string `json:"day,omitempty"`
 	// Late is how many messages it says went before anybody fetched them.
 	Late int `json:"late,omitempty"`
+	// Tried are the numbers of the keys that the letters which did not open
+	// were tried with last.
+	Tried string `json:"tried,omitempty"`
 	// Tested is that a message sent as a visitor does came back.
 	Tested bool `json:"tested,omitempty"`
 

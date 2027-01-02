@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -111,6 +112,9 @@ func lookInto(ctx context.Context, root string, set func(*boxLook)) (admin.Looke
 		err = l.before()
 	}
 	if err == nil {
+		err = l.openAgain()
+	}
+	if err == nil {
 		err = l.run(ctx)
 	}
 	if err == nil {
@@ -134,7 +138,9 @@ func newLook(root string) (*boxLook, error) {
 		return nil, err
 	}
 	l.anew = l.st.Anew
-	if l.keys, err = loadBoxKeys(root, k.App); err != nil {
+	if l.keys, err = loadBoxKeys(root, k.App); errors.Is(err, fs.ErrNotExist) {
+		return l, errNoKeys
+	} else if err != nil {
 		return l, err
 	}
 	if l.subs, err = openSubmissions(root); err != nil {
@@ -383,6 +389,80 @@ func (l *boxLook) keepClosed(closed map[string][]byte) error {
 		l.came.Unreadable++
 	}
 	return nil
+}
+
+// openAgain reads the letters that did not open when they came, once there is a
+// key here that there was not: it was lost, and a copy that has it was opened
+// since.
+func (l *boxLook) openAgain() error {
+	var numbers []string
+	for _, k := range l.keys.Letters {
+		numbers = append(numbers, strconv.FormatUint(uint64(k.N), 10))
+	}
+	with := strings.Join(numbers, " ")
+	closed, _ := os.ReadDir(unreadableDir(l.root)) // there is no such folder before the first
+	if len(closed) == 0 || l.st.Tried == with {
+		return nil
+	}
+	for _, e := range closed {
+		if err := l.openOne(filepath.Join(unreadableDir(l.root), e.Name())); err != nil {
+			return err
+		}
+	}
+	return changeBox(l.root, l.k.App, l.st, func(st *boxState) { st.Tried = with })
+}
+
+// openOne reads one of them, and keeps what it says as if it came now. One that
+// does not open still, or whose booking is not here, stays as it is.
+func (l *boxLook) openOne(at string) error {
+	b, err := atomicfile.Read(at)
+	if err != nil {
+		return err
+	}
+	line, sealed, _ := bytes.Cut(b, []byte("\n"))
+	x := letterbox.Letter{}
+	if json.Unmarshal(line, &x) != nil {
+		return nil
+	}
+	x.Sealed = sealed
+	got := &letterbox.Got{Letters: []letterbox.Letter{x}}
+	was := booking.Busy{}
+	if x.Kind != letterbox.KindForm {
+		switch was, err = l.book.Find(x.Number); {
+		case errors.Is(err, booking.ErrNotFound):
+			return nil
+		case err != nil:
+			return err
+		case !was.Live():
+			return atomicfile.Remove(at) // nobody is expected, and who it was is forgotten
+		}
+		got.Books = []letterbox.Booked{{Number: x.Number}}
+	}
+	in := l.sort(got)
+	if len(in.closed) > 0 {
+		return nil
+	}
+	err = l.keepMessages(in.messages)
+	for _, e := range in.visitors {
+		e.Busy = was // its time is here, and the letter says who it is for
+		_, _, terr := l.takeBookings([]booking.Elsewhere{e})
+		err = errors.Join(err, terr)
+	}
+	if err != nil {
+		return err
+	}
+	l.tell()
+	if there, ok := l.st.Books[x.Number]; ok {
+		// Whoever is forgotten here is forgotten there too.
+		there.Letter = x.ID
+		if err := changeBox(l.root, l.k.App, l.st, func(st *boxState) { st.Books[x.Number] = there }); err != nil {
+			return err
+		}
+	}
+	if err := boxStep("opened"); err != nil {
+		return err
+	}
+	return atomicfile.Remove(at)
 }
 
 func (l *boxLook) keepMessages(all []form.Submission) error {

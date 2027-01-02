@@ -672,6 +672,74 @@ func TestANewLock(t *testing.T) {
 	}
 }
 
+// The key for what people send is lost, or damaged. That is said in words that
+// help, a new lock has people write again, and with the key from a copy what
+// waited meanwhile is read as well.
+func TestAKeyThatIsLost(t *testing.T) {
+	d := newBoxDesk(t)
+	if run := d.puts(); run.Problem != "" {
+		t.Fatal(run.Problem)
+	}
+	file, key := copied(t, d.root)
+	id, _, _ := d.writes()
+	at, _, err := boxKeysAt(d.kept().App)
+	d.is(err)
+	good, err := os.ReadFile(at)
+	d.is(err)
+	helps := func(when string) {
+		t.Helper()
+		_, err := fetchLetters(t.Context(), d.root)
+		if err == nil || !strings.Contains(err.Error(), "renew the lock") || strings.Contains(err.Error(), filepath.Dir(at)) {
+			t.Errorf("%s it says: %v", when, err)
+		}
+	}
+	d.is(os.Remove(at))
+	helps("gone")
+	// One that another program has open is no lost one.
+	d.is(os.Mkdir(at, 0o700))
+	helps("not to be read just now")
+	if err := d.o.renew(false, d.by); err == nil {
+		d.ends()
+		t.Error("the lock was renewed over a key that may be good")
+	}
+	d.is(os.Remove(at))
+	d.is(os.WriteFile(at, good[:len(good)/2], 0o600))
+	helps("damaged")
+	if run := d.puts(); !strings.Contains(run.Problem, "renew the lock") {
+		t.Errorf("put online: %+v", run)
+	}
+	d.is(d.o.renew(false, d.by))
+	if run := d.ends(); run.Problem != "" || run.Note != "" {
+		t.Fatalf("a new lock: %+v", run)
+	}
+	if k := d.kept(); k.Box.Key != 2 {
+		t.Errorf("pages lock with key %d", k.Box.Key)
+	}
+	d.works("with a new lock")
+	ids := func() map[string]bool {
+		t.Helper()
+		subs, err := openSubmissions(d.root)
+		d.is(err)
+		all, err := subs.IDs("contact")
+		d.is(err)
+		return all
+	}
+	if ids()[id] {
+		t.Fatal("it was read without its key")
+	}
+	openedCopyOf(t, file, key)
+	d.works("with both keys")
+	if !ids()[id] {
+		t.Error("the key is here again, and what waited is not read")
+	}
+	if run := d.takesDown(); run.Problem != "" {
+		t.Fatalf("%+v", run)
+	}
+	if left, err := filepath.Glob(at + "*"); err != nil || len(left) != 0 {
+		t.Errorf("keys of a web app that is gone: %d, %v", len(left), err)
+	}
+}
+
 // A computer whose disk broke opens a copy of an app that is online, and it
 // goes on from there once its owner presses Put it online.
 func TestANewComputerTakesOver(t *testing.T) {
