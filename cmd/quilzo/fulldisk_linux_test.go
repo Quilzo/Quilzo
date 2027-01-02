@@ -75,6 +75,50 @@ func fills(t *testing.T, disk string, left int64) func() {
 	return func() { _ = os.Remove(name) }
 }
 
+// The first web app needs little room: there is none to go back to, so none is
+// kept for that. What was not made leaves nothing half there, and the same
+// press makes it once there is room.
+func TestTheFirstWebAppNeedsLittleRoom(t *testing.T) {
+	disk := onASmallDisk(t, 60)
+	if disk == "" {
+		return
+	}
+	dir := filepath.Join(disk, "app")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := insideStudio(t, dir)
+	said := ""
+	made := func() bool {
+		_, _, page := r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}})
+		said = wordsIn(page)
+		s := storeOf(t, dir)
+		if _, err := s.Verify(); err != nil {
+			t.Fatalf("the store does not check: %v", err)
+		}
+		at := s.GetRef(site.RefDraft)
+		if at == "" {
+			return false
+		}
+		pages, err := site.PagesAt(s, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(pages) > 0
+	}
+	for _, left := range []int64{0, 16 << 10, 1 << 20} {
+		empty := fills(t, disk, left)
+		is := made()
+		empty()
+		if want := left == 1<<20; is != want {
+			t.Fatalf("with %d bytes left: made %v, want %v; it says %s", left, is, want, said)
+		}
+		if !is && !strings.Contains(said, "no room left on the disk") {
+			t.Fatalf("with %d bytes left it says %s", left, said)
+		}
+	}
+}
+
 // On a disk with no room, and on one with a little, whatever somebody presses
 // is done or it is not, and the screen says which and what to do. Nothing that
 // was there is less for it, visitors read what they read before, and with room

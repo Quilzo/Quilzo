@@ -138,8 +138,9 @@ jobs:
             LICENSE
             NOTICE
           body: |
-            Quilzo is a program for Windows 10 and 11, for one person on their
-            own computer. Open PowerShell from the Start menu and paste:
+            Quilzo is a program for Windows 10 and 11. With it you make your own
+            web app on your own computer, and one button puts it online.
+            Open PowerShell from the Start menu and paste:
 
             ```powershell
             irm https://quilzo.io/install.ps1 | iex

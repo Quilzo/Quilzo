@@ -264,7 +264,7 @@ func (s *Server) startFrom(r *http.Request, p principal, b feature.SiteBrief) (e
 		// there again when the new one stops halfway.
 		was, kerr := s.AsItWas.Keep()
 		give := func() {}
-		if kerr == nil {
+		if kerr == nil && was.ID != "" { // the first one has none to go back to
 			give, kerr = s.AsItWas.Room()
 		}
 		if kerr != nil {
