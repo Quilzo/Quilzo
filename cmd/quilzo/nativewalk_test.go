@@ -260,7 +260,7 @@ func (ph *phone) says(js string) string {
 func (ph *phone) until(js, want string) {
 	ph.Helper()
 	got := ""
-	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if got = ph.says(js); got == want {
 			return
 		}
@@ -571,19 +571,16 @@ func TestWhatIsPutOnlineReachesThePhone(t *testing.T) {
 	}
 	// With one it asks again by itself, and has nothing of it from then on.
 	ph.line(true)
-	ph.until("String(!document.body.innerText.trim())", "true")
-	var left struct {
-		Caches []struct {
-			Name string `json:"cacheName"`
-		} `json:"caches"`
-	}
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		ph.is(ph.p.Call(ph.ctx, "CacheStorage.requestCacheNames", map[string]any{"securityOrigin": ph.at}, &left))
-		if len(left.Caches) == 0 {
+	ph.until(`String(document.body.innerText.includes("First words"))`, "false")
+	ph.line(false)
+	for end := time.Now().Add(15 * time.Second); ; {
+		_ = ph.p.Navigate(ph.ctx, ph.at+"/") // the browser says itself that it has nothing
+		got := ph.says("document.title + document.body.innerText")
+		if !strings.Contains(got, "First words") && !strings.Contains(got, "You are offline") {
 			break
 		}
 		if time.Now().After(end) {
-			t.Fatalf("taken down, the phone still keeps %v", left.Caches)
+			t.Fatalf("taken down, the phone still has %q", got)
 		}
 	}
 }

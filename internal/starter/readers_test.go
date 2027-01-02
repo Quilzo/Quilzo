@@ -29,7 +29,7 @@ var forReaders = [][2]string{
 	{`/* Above the page by its own height, not by a number: with letters twice the
    size its words take two lines, and part of it lay over the name. */
 .skip {
-  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(-100%);
+  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(calc(-100% - 1px));
 `,
 		".skip {\n  position: absolute; left: 0; top: -4rem; z-index: 20;\n"},
 	{`  transition: transform 150ms var(--ease);

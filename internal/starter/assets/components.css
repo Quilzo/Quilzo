@@ -77,7 +77,7 @@ a:hover { text-decoration-thickness: 2px; }
 /* Above the page by its own height, not by a number: with letters twice the
    size its words take two lines, and part of it lay over the name. */
 .skip {
-  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(-100%);
+  position: absolute; inset-inline-start: 0; top: 0; z-index: 70; transform: translateY(calc(-100% - 1px));
   background: var(--primary); color: var(--on-primary);
   padding: var(--space-3) var(--space-5);
   border-end-end-radius: var(--radius-lg);

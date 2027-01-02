@@ -42,7 +42,7 @@ func TestThePageSaysWhichScriptsItCarries(t *testing.T) {
 func TestEveryScriptThisPackageWritesIsNamed(t *testing.T) {
 	known := map[string]string{"offlineJS": offlineJS, "liveJS": liveJS, "awayJS": awayJS, "remindJS": remindJS, "fieldJS": fieldJS, "agentJS": agentJS,
 		"askVoiceJS": askVoiceJS, "askStaticJS": askStaticJS, "frameSizerJS": frameSizerJS, "frameReportJS": frameReportJS,
-		"nativeJS": nativeJS, "pushJS": pushJS, "offlineFormsJS": offlineFormsJS, "boxJS": boxJS}
+		"nativeJS": nativeJS, "pushJS": pushJS, "offlineFormsJS": offlineFormsJS, "boxJS": boxJS, "goOnJS": goOnJS}
 	bodies, srcs := map[string]bool{}, map[string]bool{}
 	for _, s := range pageScripts {
 		bodies[s.body], srcs[s.src] = true, true
