@@ -63,6 +63,9 @@ type FeatureHooks struct {
 	// takeSite lets a site package take over a site somebody set up by
 	// hand, as `feature install --take-site` does.
 	Install func(body []byte, rows string, takeSite bool, by Actor) (string, []string, error)
+	// Free lets go of the types, collections and lists of these names that
+	// belong to nobody and hold nothing, or says which one does not go.
+	Free func(names []feature.Ref) (*feature.Ref, error)
 	// Draft asks a model for a package from a description; invalid says
 	// why the draft would not install yet.
 	Draft func(description string, by Actor) (body []byte, notes []string, invalid string, err error)

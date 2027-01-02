@@ -28,6 +28,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -1552,6 +1553,86 @@ func typeUsers(st *schema.Store, name string) []string {
 	return out
 }
 
+// freeNames lets go of the types, collections and lists of these names that
+// belong to nobody and hold nothing. A computer that stopped while a web app
+// was made leaves them so, and with the name taken neither that one nor any
+// other that sells could be made again. busy is the first that is somebody's:
+// nothing goes then.
+func freeNames(root string, names []feature.Ref) (busy *feature.Ref, err error) {
+	st, _, err := featureState(root)
+	if err != nil {
+		return nil, err
+	}
+	types, err := schema.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	set, err := loadListings(root)
+	if err != nil {
+		return nil, err
+	}
+	s, err := open(root)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := draftTree(s)
+	if err != nil {
+		return nil, err
+	}
+	holds := func(coll string) (bool, error) {
+		if tree == "" {
+			return false, nil
+		}
+		_, n, err := collection.List(s, tree, coll, collection.Query{Limit: 1})
+		return n > 0, err
+	}
+	for _, r := range names {
+		used := st.Owner[r] != ""
+		switch r.Kind {
+		case "type":
+			for coll, of := range types.Collections {
+				used = used || of == r.Name && !slices.Contains(names, feature.Ref{Kind: "collection", Name: coll})
+			}
+			for _, of := range types.Bound {
+				used = used || of == r.Name
+			}
+		case "collection":
+			has, err := holds(r.Name)
+			if err != nil {
+				return nil, err
+			}
+			used = used || has
+		case "listing":
+			if l, ok := set.Get(r.Name); ok {
+				has, err := holds(l.Collection)
+				if err != nil {
+					return nil, err
+				}
+				used = used || has
+			}
+		default:
+			used = true
+		}
+		if used {
+			return &r, nil
+		}
+	}
+	for _, r := range names {
+		switch r.Kind {
+		case "type":
+			delete(types.Registry.Types, r.Name)
+		case "collection":
+			types.UnbindCollection(r.Name)
+		case "listing":
+			_ = set.Remove(r.Name)
+		}
+	}
+	if err := types.Save(); err != nil {
+		return nil, err
+	}
+	return nil, saveListings(root, set)
+}
+
 func featurePendingList(root string) error {
 	pend, err := pendingFeatures(root)
 	if err != nil {
@@ -2034,6 +2115,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			}
 			return "", o.Secrets, err
 		},
+		Free: func(names []feature.Ref) (*feature.Ref, error) { return freeNames(root, names) },
 		Draft: func(description string, by admin.Actor) ([]byte, []string, string, error) {
 			ctx, cancel := drafting(context.Background())
 			defer cancel()
