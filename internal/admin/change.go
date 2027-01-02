@@ -878,7 +878,7 @@ func (s *Server) changeAct(w http.ResponseWriter, r *http.Request, p principal) 
 		if s.inMenu(p, name, cmp.Or(titleOf(pages[name]), wordsOf(name)), pages) == nil {
 			out.Say += " It is in the menu again, at the end."
 		} else {
-			out.Say += " It is in no menu. Put it in one under Menus."
+			out.Say += " It is in no menu. Put it in yourself, under Links at the top."
 		}
 	}
 	if !asked {
