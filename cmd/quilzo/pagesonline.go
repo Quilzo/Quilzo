@@ -889,15 +889,6 @@ func (o *pagesOnline) stay(by admin.Actor) error {
 		if k.Account != at.Account {
 			return "", errors.New("it is online at another Cloudflare account. Connect that one to keep it there")
 		}
-		st, err := loadBox(o.root, k.App)
-		if err != nil {
-			return "", err
-		}
-		// It may have heard that it is to take nothing more. What the pages have
-		// is what opens it, and that goes only where it is not known to be there.
-		if err := changeBox(o.root, k.App, st, func(st *boxState) { st.Offer.Sum = "" }); err != nil {
-			return "", err
-		}
 		if err := changePages(o.root, k, func(k *pagesKept) { k.Closing, k.Emptied = false, false }); err != nil {
 			return "", err
 		}
@@ -978,9 +969,10 @@ func (o *pagesOnline) published(by admin.Actor) (admin.AfterPublish, error) {
 	if busy {
 		return admin.ItGoes, nil
 	}
-	// What is online may be newer than a copy that was opened here, and is not
-	// taken away by a press that only publishes.
-	if k.Unsure || k.Copied || k.live() == nil {
+	// What is online may be newer than a copy that was opened here, or come from
+	// another computer by now, and is not taken away by a press that only
+	// publishes.
+	if k.Unsure || k.Copied || k.live() == nil || anothers(o.root, k.App) {
 		return admin.ItWaits, nil
 	}
 	l, err := o.finish()
