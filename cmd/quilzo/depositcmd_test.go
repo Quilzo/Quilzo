@@ -179,7 +179,7 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if err := gaveBack(root, second, asAdmin("dana")); !errors.Is(err, booking.ErrNothingOwed) {
 		t.Errorf("one nobody paid: %v", err)
 	}
-	if err := gaveBack(root, id, asAdmin("dana")); err != nil {
+	if err := bookingDepositCmd(root, "returned", []string{id}, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
 	if err := gaveBack(root, id, asAdmin("dana")); err == nil {
@@ -191,7 +191,7 @@ func TestABookingWithADepositFromTheSiteToTheLetter(t *testing.T) {
 	if err := markPaid(root, third, human("nobody")); err == nil {
 		t.Error("anybody says a deposit was paid")
 	}
-	if err := markPaid(root, third, asAdmin("dana")); err != nil {
+	if err := bookingDepositCmd(root, "paid", []string{third}, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
 	if err := markPaid(root, third, asAdmin("dana")); err == nil {

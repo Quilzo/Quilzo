@@ -333,6 +333,16 @@ func everyCommandLine(t *testing.T) [][]string {
 		for _, alternative := range strings.Split(m[2], " | ") {
 			line := []string{c}
 			for _, word := range strings.Fields(alternative) {
+				if choices := strings.Split(word, "|"); len(choices) > 1 {
+					// `agent credential issue|list|revoke`: each is one. Read
+					// as no word at all, four of those were tried by nothing.
+					for _, choice := range choices {
+						if name := strings.Join(append(line, choice), " "); helpSubcommand.MatchString(choice) && !tried[name] {
+							asks, tried[name] = append(asks, append(slices.Clone(line), choice)), true
+						}
+					}
+					break
+				}
 				if !helpSubcommand.MatchString(word) {
 					break
 				}

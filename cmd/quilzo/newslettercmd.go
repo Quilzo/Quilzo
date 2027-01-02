@@ -567,7 +567,11 @@ func newsletterCmd(root string, args []string, caller *Caller) error {
 		if len(args) != 2 {
 			return errMisused{errors.New("usage: quilzo newsletter dismiss ISSUE")}
 		}
-		return dismissIssue(root, args[1], caller)
+		if err := dismissIssue(root, args[1], caller); err != nil {
+			return err
+		}
+		w.Human("%s is set aside; nobody gets it\n", args[1])
+		return nil
 	default:
 		return errMisused{fmt.Errorf("unknown newsletter command %q; try status, list, add, remove, import, export, test, "+
 			"send, issues or dismiss", args[0])}

@@ -476,7 +476,7 @@ func TestAGroupControlWithNoEvidenceSaysWhoWasSupposedToOperateIt(t *testing.T) 
 	if !strings.Contains(why, "operated by acme") {
 		t.Errorf("the summary does not say who should have: %q", why)
 	}
-	if !strings.Contains(why, "5 compan(ies) beneath") {
+	if !strings.Contains(why, "5 companies beneath") {
 		t.Errorf("the summary does not say how many it was meant to "+
 			"cover: %q", why)
 	}

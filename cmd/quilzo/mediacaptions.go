@@ -6,6 +6,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/audit"
@@ -77,6 +78,9 @@ func mediaCaptions(root string, args []string) error {
 			"%s is %s; captions go on a video", shortID(video.ID), video.Kind.Said())
 	}
 	track, err := lib.Stat(rest[1])
+	if at, serr := os.Stat(rest[1]); err != nil && serr == nil && !at.IsDir() {
+		return errMisused{fmt.Errorf("captions are kept first, and then named by their id: quilzo media add %s", rest[1])}
+	}
 	if err != nil {
 		return err
 	}

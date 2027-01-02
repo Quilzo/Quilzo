@@ -128,7 +128,7 @@ func TestEveryLengthOfTimeTakesDays(t *testing.T) {
 	if _, e, code := cliRun(t, root, token, "add", "about="+fileOf(t, "about.json", `{"title":"About"}`), "-m", "a draft to schedule"); code != 0 {
 		t.Fatalf("add: %s", e)
 	}
-	refused := regexp.MustCompile(`invalid value|parse error|neither a time|not a number of days|is a length of time|not a length of time`)
+	refused := regexp.MustCompile(`invalid value|parse error|takes a length of time|neither a time|not a number of days|is a length of time|not a length of time`)
 	for _, line := range [][]string{
 		{"token", "issue", "y", "--principal", "owner", "--ttl", "1d"},
 		{"token", "stale", "--idle", "4w"},

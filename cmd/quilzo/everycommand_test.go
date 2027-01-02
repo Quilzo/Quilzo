@@ -223,6 +223,13 @@ func openOwnShop(t *testing.T) *ownShop {
 		is(err)
 		s.words[[]string{"booking", "booking2"}[i]] = b.ID
 	}
+	// And somebody had booked for a day that is over.
+	then := now.AddDate(0, 0, -7)
+	were, err := booking.Free(setup, visit, nil, then)
+	is(err)
+	past, _, err := book.Reserve(setup, visit, were[0].Slots[0].Start, then, booking.Details{Name: "Ram Thapa", Email: "ram@example.com"})
+	is(err)
+	s.words["past"] = past.ID
 	s.words["day"] = days[3].Date
 	s.words["time"] = days[3].Slots[0].Start.Format("15:04")
 	// As the window makes it: an address to answer is asked for, and may be

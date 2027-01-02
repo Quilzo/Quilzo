@@ -414,7 +414,11 @@ func policyExport(root string, args []string) error {
 	}
 	body = append(body, '\n')
 	if !toStdout(*out) {
-		return atomicfile.Write(*out, body, 0o644)
+		if err := atomicfile.Write(*out, body, 0o644); err != nil {
+			return err
+		}
+		w.Human("  wrote %s\n", *out)
+		return nil
 	}
 	_, err = os.Stdout.Write(body)
 	return err

@@ -155,7 +155,7 @@ func Draft(ctx context.Context, r Request) (Result, error) {
 			continue
 		}
 		if err != nil {
-			return res, fmt.Errorf("the model's answer to %d sentences: %w", len(batch), err)
+			return res, fmt.Errorf("the model gave no translation that can be used: %w. Nothing was changed; ask again, or ask another model", err)
 		}
 		if model = strings.TrimSpace(model); model != "" {
 			models[model] = true
@@ -234,14 +234,14 @@ func retag(body any, from, to i18n.Locale) {
 func readAnswer(answer string, n int) ([]string, error) {
 	i, j := strings.Index(answer, "["), strings.LastIndex(answer, "]")
 	if i < 0 || j < i {
-		return nil, errors.New("it is not a JSON array")
+		return nil, errors.New("its answer is no list of sentences")
 	}
 	var got []string
-	if err := json.Unmarshal([]byte(answer[i:j+1]), &got); err != nil {
-		return nil, fmt.Errorf("it is not a JSON array of strings: %w", err)
+	if json.Unmarshal([]byte(answer[i:j+1]), &got) != nil {
+		return nil, errors.New("its answer is no list of sentences")
 	}
 	if len(got) != n {
-		return nil, fmt.Errorf("it has %d translations for %d sentences", len(got), n)
+		return nil, fmt.Errorf("it gave %d sentences for %d", len(got), n)
 	}
 	return got, nil
 }

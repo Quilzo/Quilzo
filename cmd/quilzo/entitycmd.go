@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -95,10 +96,9 @@ func entityTree(root string) error {
 		return nil
 	}
 	if t.Len() == 0 {
-		w.Human("no entities in %s\n", entitiesPath(root))
-		w.Human("  %sone company per line, with its parent. Without this "+
-			"every control is measured once against the whole "+
-			"organisation%s\n", dim, reset)
+		w.Human("No companies are named, so every control is measured once, for the whole organisation. "+
+			"A group names one to a line in %s, such as\n", entitiesPath(root))
+		w.Human("  {\"id\": \"group\", \"name\": \"The group\", \"owner\": \"maya\"}\n  {\"id\": \"ink\", \"name\": \"Ink Press\", \"parent\": \"group\"}\n")
 		return nil
 	}
 	var walk func(id string, depth int)
@@ -122,7 +122,7 @@ func entityTree(root string) error {
 		}
 	}
 	walk(t.Root(), 0)
-	w.Human("\n  %s%d compan(ies)%s\n", dim, t.Len(), reset)
+	w.Human("\n  %s%d %s%s\n", dim, t.Len(), plural(t.Len(), "company", "companies"), reset)
 	return nil
 }
 
@@ -139,7 +139,7 @@ func entityReport(root string, args []string) error {
 		return err
 	}
 	if t.Len() == 0 {
-		return fmt.Errorf("no entities in %s", entitiesPath(root))
+		return errors.New("no companies are named here: quilzo entity tree says how a group names them")
 	}
 	scope := t.Root()
 	if len(pos) == 1 {
@@ -174,8 +174,9 @@ func entityReport(root string, args []string) error {
 		colour = yellow
 	}
 	w.Human("%s%s%s\n", colour, g.Why(), reset)
-	w.Human("  %s%d compan(ies), %d control(s), %d uneven, %d silent, %d "+
-		"inherited without a record%s\n\n", dim, g.Companies, g.Controls,
+	w.Human("  %s%d %s, %d %s, %d uneven, %d silent, %d "+
+		"inherited without a record%s\n\n", dim, g.Companies, plural(g.Companies, "company", "companies"),
+		g.Controls, plural(g.Controls, "control", "controls"),
 		g.Uneven, g.Silent, g.Assumed, reset)
 
 	for _, d := range divs {

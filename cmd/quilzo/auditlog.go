@@ -359,7 +359,10 @@ func auditReady(root string) error {
 		return refuse(err.Error())
 	}
 	if free, ok := audit.FreeBytes(auditDir(root)); ok && free < auditHeadroom {
-		return refuse(fmt.Sprintf("%d bytes are left where it is kept", free))
+		// Said on its own: looking the log over, as the others say to, finds
+		// nothing wrong and makes no room.
+		return fmt.Errorf("the audit log cannot take a record: there is almost no room left on its disk (%d KB), so it was not done. "+
+			"Make some room, and do it again", free>>10)
 	}
 	return nil
 }

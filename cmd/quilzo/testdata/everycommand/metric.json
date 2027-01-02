@@ -1,0 +1,4 @@
+{"name": "encrypted", "title": "Laptops that are encrypted", "population": "laptops",
+ "target": {"direction": "at-least", "in_hundred": 95},
+ "query": {"of": "Observation", "member": "about", "terms": [{"field": "fact", "op": "equals", "values": ["encrypted"]},
+  {"field": "value", "op": "equals", "values": [true]}]}}

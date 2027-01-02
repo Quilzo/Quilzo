@@ -93,7 +93,7 @@ func buildApprovalProof(root, surface string, now time.Time) (*proof.Bundle, err
 		return nil, errMisused{fmt.Errorf("%q is not an approval's hash (sha256:…)", surface)}
 	}
 	return provedOrNone(root, proof.Subject{Kind: proof.Approval, ID: surface}, now,
-		"the log holds no approval of "+surface)
+		"the log holds no approval of "+surface+"; what was decided about a record of the register is proved by its write: quilzo proof decision COMMIT")
 }
 
 // buildDecisionProof is one write to the register, by its commit or its

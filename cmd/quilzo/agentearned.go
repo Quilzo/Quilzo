@@ -280,7 +280,7 @@ func agentEarned(root string, args []string) error {
 	caller := resolveCaller(root, "")
 	if *resetAll {
 		unearnHook(root, name, caller)("reset by a person")
-		fmt.Printf("  %severy kind of action %s had earned asks again%s\n", green, name, reset)
+		w.Human("  %severy kind of action %s had earned asks again%s\n", green, name, reset)
 		return nil
 	}
 	t, err := loadTrack(root, name)

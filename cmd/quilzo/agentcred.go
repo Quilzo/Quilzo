@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -157,17 +158,20 @@ func agentCredentialCmd(root string, args []string) error {
 		if err != nil {
 			return err
 		}
+		if len(args) > 1 {
+			reg = slices.DeleteFunc(reg, func(c issuedCred) bool { return c.Agent != args[1] })
+		}
 		if w.JSON(map[string]any{"credentials": reg}) {
 			return nil
 		}
-		if len(reg) == 0 {
+		switch {
+		case len(reg) == 0 && len(args) > 1:
+			w.Human("%s has no credential\n", onOneLine(args[1]))
+		case len(reg) == 0:
 			w.Human("no agent has a credential\n")
 		}
 		now := time.Now()
 		for _, c := range reg {
-			if len(args) > 1 && c.Agent != args[1] {
-				continue
-			}
 			state := "valid until " + c.Until.Format("2 Jan 2006 15:04")
 			switch {
 			case !c.Revoked.IsZero():
@@ -189,7 +193,7 @@ func agentCredentialCmd(root string, args []string) error {
 		if err := revokeCredential(root, caller, args[1]); err != nil {
 			return err
 		}
-		fmt.Printf("  %s%s is withdrawn; it is refused from its next request%s\n", green, args[1], reset)
+		w.Human("  %s%s is withdrawn; it is refused from its next request%s\n", green, args[1], reset)
 		return nil
 	case "verify":
 		if len(args) != 2 {
@@ -199,6 +203,9 @@ func agentCredentialCmd(root string, args []string) error {
 		if err != nil {
 			return err
 		}
+		if strings.Count(strings.TrimSpace(string(b)), ".") != 2 {
+			return fmt.Errorf("%s holds no credential, which is one long word as quilzo agent credential issue gives it", args[1])
+		}
 		keys, err := credPublicKeys(root)
 		if err != nil {
 			return err
@@ -207,7 +214,10 @@ func agentCredentialCmd(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("  %svalid%s: %s for %s, answered for by %s, %s, until %s\n", green, reset,
+		if w.JSON(map[string]any{"valid": true, "grant": c.Grant, "agent": c.Agent, "sponsor": c.Sponsor, "act": c.Act, "until": c.ValidUntil}) {
+			return nil
+		}
+		w.Human("  %svalid%s: %s for %s, answered for by %s, %s, until %s\n", green, reset,
 			c.Grant, c.Agent, c.Sponsor, map[bool]string{true: "may act", false: "reads only"}[c.Act],
 			c.ValidUntil.Format("2 Jan 2006 15:04 UTC"))
 		return nil
@@ -215,6 +225,9 @@ func agentCredentialCmd(root string, args []string) error {
 		tok, err := issueCredential(root, caller, args[1:])
 		if err != nil {
 			return err
+		}
+		if w.JSON(map[string]string{"credential": tok}) {
+			return nil
 		}
 		fmt.Println(tok)
 		return nil
@@ -228,6 +241,13 @@ func revokeCredential(root string, caller *Caller, id string) error {
 		return err
 	}
 	found := false
+	// Asked of a store that never issued one, it said that a lock cannot be
+	// opened, in a folder there is none of.
+	if reg, err := loadCredRegister(root); err != nil {
+		return err
+	} else if len(reg) == 0 {
+		return errNotFound{fmt.Errorf("no credential %s is in force", onOneLine(id))}
+	}
 	if err := changeCredRegister(root, func(reg []issuedCred) ([]issuedCred, error) {
 		for i := range reg {
 			if reg[i].ID == id && reg[i].Revoked.IsZero() {
@@ -239,7 +259,7 @@ func revokeCredential(root string, caller *Caller, id string) error {
 		return err
 	}
 	if !found {
-		return errNotFound{fmt.Errorf("no credential %s is in force", id)}
+		return errNotFound{fmt.Errorf("no credential %s is in force", onOneLine(id))}
 	}
 	record(root, caller.auditRecord("agent.credential.revoke", "/", audit.Success, map[string]string{"credential": id}))
 	return nil

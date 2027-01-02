@@ -179,7 +179,11 @@ func cmdApps(root string, args []string) error {
 		if len(args) != 2 {
 			return errMisused{errors.New("quilzo apps disconnect GRANT_ID")}
 		}
-		return oa.End(args[1], by.Name, "disconnected from the command line")
+		if err := oa.End(args[1], by.Name, "disconnected from the command line"); err != nil {
+			return err
+		}
+		w.Human("ended; that app reaches nothing here until somebody connects it again\n")
+		return nil
 	default:
 		return errMisused{fmt.Errorf("unknown apps command %q; try list, allow, disallow, register, unregister, disconnect, receipt or could", args[0])}
 	}

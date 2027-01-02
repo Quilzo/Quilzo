@@ -5370,8 +5370,8 @@ nobody sign in as anybody. A sign-in unlike the person's own (impossible travel,
 a session copied to another device) gets no session until a passkey confirms it.
 
 **OpenID Connect** against whatever your organisation already runs:
-`quilzo oidc configure --issuer ... --client-id ...`, with PKCE. `quilzo oidc check`
-talks to the provider and reports what it offers.
+`quilzo oidc configure --issuer ... --client-id ... --redirect-uri ...`, with PKCE.
+`quilzo oidc check` talks to the provider and reports what it offers.
 
 **SAML**, for the providers that speak only that:
 `quilzo saml add NAME --metadata F --url U`, with a preset for each common console (`quilzo saml

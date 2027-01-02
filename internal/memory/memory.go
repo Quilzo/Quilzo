@@ -596,7 +596,7 @@ func (s *Store) Get(id string) (Entry, error) {
 func (s *Store) Confirm(id, by string, now time.Time, retain time.Duration) (Entry, error) {
 	return s.changeIn(id, func(f *file, e *Entry) (bool, error) {
 		if !e.Held {
-			return true, errors.New("that memory is not held")
+			return true, errors.New("that memory waits for nobody: it is in use already")
 		}
 		e.Held, e.Confirmed, e.ConfirmedBy = false, now.UTC(), by
 		if retain > 0 && retain <= MaxRetain {

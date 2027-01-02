@@ -106,7 +106,7 @@ func cmdSource(root string, args []string) error {
 		fs := flag.NewFlagSet("source add", flag.ContinueOnError)
 		recipe := fs.String("recipe", "", "the recipe it runs: "+strings.Join(recipeNames(), ", "))
 		region := fs.String("region", "", "the tool's region, when the recipe has more than one")
-		every := fs.Duration("every", 0, "how often it should report (the recipe's own when not given)")
+		every := flagDuration(fs, "every", 0, "how often it should report (the recipe's own when not given)")
 		owner := fs.String("owner", "", "the mail address of whoever is told when it is stale")
 		title := fs.String("title", "", "what people call it")
 		var params multiFlag
@@ -131,7 +131,7 @@ func cmdSource(root string, args []string) error {
 		fs := flag.NewFlagSet("source add-pipeline", flag.ContinueOnError)
 		repo := fs.String("repository", "", "the repository whose pipeline pushes: owner/name, or a GitLab project's path")
 		workflow := fs.String("workflow", "", "the path of the workflow's file: .github/workflows/evidence.yml, .gitlab-ci.yml")
-		every := fs.Duration("every", 0, "how often it should push (a week when not given)")
+		every := flagDuration(fs, "every", 0, "how often it should push (a week when not given)")
 		owner := fs.String("owner", "", "the mail address of whoever is told when it is stale")
 		title := fs.String("title", "", "what people call it")
 		var pos []string
@@ -402,7 +402,7 @@ func sourceCredential(root, name, credential string) error {
 	caller := resolveCaller(root, flagToken)
 	record(root, caller.auditRecord("source.credential", register.Area, audit.Success,
 		map[string]string{"source": name, "name": credential}))
-	fmt.Printf("%s of %s is kept, sealed in the vault. It is never shown again; keep it again to change it.\n", credential, name)
+	w.Human("%s of %s is kept, sealed in the vault. It is never shown again; keep it again to change it.\n", credential, name)
 	return nil
 }
 
@@ -423,7 +423,7 @@ func sourceForget(root, name, credential string) error {
 		audit.Success, map[string]string{"source": name, "name": credential})); err != nil {
 		return err
 	}
-	fmt.Printf("%s of %s is gone from the vault. Take it back where it was made too: a copy elsewhere still works.\n",
+	w.Human("%s of %s is gone from the vault. Take it back where it was made too: a copy elsewhere still works.\n",
 		credential, name)
 	return nil
 }

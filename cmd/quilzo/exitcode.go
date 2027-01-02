@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -122,10 +124,47 @@ var reNoRoom = lazyre.New(`no space left on device|disk quota exceeded|file too 
 // noRoomLeft says so in words, and what to do. It was "write …/.tmp-20323309:
 // no space left on device", at whichever file it was that did not fit.
 func noRoomLeft(err error) error {
-	if err == nil || !reNoRoom.MatchString(err.Error()) {
+	if err == nil || !isNoRoom(err) && !reNoRoom.MatchString(err.Error()) {
 		return err
 	}
 	return errSaid{err, "there is no room left on this disk, so it was not done. Make some room, and type it again"}
+}
+
+// isNoRoom is that in the system's number, which is the same in every language:
+// a Windows that has no English says it in its own.
+func isNoRoom(err error) bool {
+	var no syscall.Errno
+	if !errors.As(err, &no) {
+		return false
+	}
+	const handleDiskFull, diskFull = 39, 112
+	return no == syscall.ENOSPC || runtime.GOOS == "windows" && (no == handleDiskFull || no == diskFull)
+}
+
+// nobodyAnswers says in words that what a command asks over a network is not
+// there: the systems say "dial tcp 127.0.0.1:2525: connect: connection refused",
+// and "No connection could be made because the target machine actively refused
+// it", and neither says what to do.
+func nobodyAnswers(err error) error {
+	var op *net.OpError
+	var dns *net.DNSError
+	if err == nil || !errors.As(err, &op) && !errors.As(err, &dns) || op != nil && op.Op != "dial" {
+		return err
+	}
+	var said error = op
+	if op == nil {
+		said = dns
+	}
+	words := ""
+	switch {
+	case errors.As(err, &dns):
+		words = dns.Name + " is not found: look whether the address is right, and whether this computer is on the internet"
+	case op.Addr == nil:
+		return err
+	default:
+		words = op.Addr.String() + " does not answer: look whether the address is right, and whether it is switched on"
+	}
+	return errSaid{err, strings.Replace(err.Error(), said.Error(), words, 1)}
 }
 
 // reNotJSON is where a file that is of another kind stops being read.

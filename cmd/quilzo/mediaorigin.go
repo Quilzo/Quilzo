@@ -92,8 +92,7 @@ func mediaOrigin(root string, args []string) error {
 		// people's software; a typo would be a disclosure nothing recognises.
 		if !provenance.SourceType(*sourceType).Valid() {
 			return errMisused{fmt.Errorf(
-				"%q is not an IPTC digital source type. The ones this "+
-					"program uses are:\n"+
+				"%q is not a source type this program uses. They are:\n"+
 					"    trainedAlgorithmicMedia                a model made it\n"+
 					"    compositeWithTrainedAlgorithmicMedia   a person and a model\n"+
 					"    algorithmicMedia                       software, not a model\n"+

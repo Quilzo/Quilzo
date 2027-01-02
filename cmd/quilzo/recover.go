@@ -217,6 +217,11 @@ func cmdRecover(root string, args []string) error {
 	})
 	tellOfRecovery(root, principal, reason, ttl)
 
+	// The token alone on stdout, and what is said of it on stderr, as `token
+	// issue` writes one.
+	if w.JSON(map[string]any{"token": secret, "id": tok.ID, "principal": principal, "expires_at": tok.ExpiresAt}) {
+		return nil
+	}
 	fmt.Println(secret)
 	fmt.Fprintf(os.Stderr, "\n  %sid %s · admin on / · expires in %s%s\n",
 		noteDim, tok.ID, ttl, noteReset)

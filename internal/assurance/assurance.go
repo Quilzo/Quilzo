@@ -237,7 +237,7 @@ func (e Evidence) Validate() error {
 		return fmt.Errorf("evidence needs a control")
 	}
 	if !e.Outcome.known() {
-		return fmt.Errorf("%s: %q is not an outcome", e.Control, e.Outcome)
+		return fmt.Errorf("%s: %q is not an outcome; one of %s, %s or %s is", e.Control, e.Outcome, Operated, Failed, NotObserved)
 	}
 	if e.From.IsZero() || e.To.IsZero() {
 		return fmt.Errorf(
@@ -249,7 +249,7 @@ func (e Evidence) Validate() error {
 		return fmt.Errorf("%s: evidence ends before it begins", e.Control)
 	}
 	if strings.TrimSpace(e.What) == "" {
-		return fmt.Errorf("%s: evidence that says nothing", e.Control)
+		return fmt.Errorf("%s: evidence says what it shows, and this says nothing", e.Control)
 	}
 	if strings.TrimSpace(e.Source) == "" {
 		return fmt.Errorf(

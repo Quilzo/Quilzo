@@ -171,7 +171,8 @@ importing
   quilzo media focus ID --at top-left      which part survives a crop
   quilzo media edit ID --crop 16:9        derive a crop; the original stays
   quilzo media generate "..." --alt "..."  ask a model; marked as generated
-  quilzo media captions VIDEO FILE --lang en  a video with sound will not publish without; a silent one needs its description
+  quilzo media captions VIDEO TRACK --lang en  both by their ids, and media add keeps the file of captions first; a video
+                                            with sound will not publish without, and a silent one needs its description
   quilzo media transcribe VIDEO --lang en --author WHO  a model drafts them; you attach
   quilzo media speak "text" --voice V --author WHO  read aloud; marked as a synthetic voice
   quilzo media film "prompt" --author WHO [--aspect 9:16]  a video from a prompt; marked as generated
@@ -265,19 +266,20 @@ auditors
 groups of companies
   quilzo entity tree                       the structure, and who is accountable where
   quilzo entity report [SCOPE]             every control across every company in scope
-  quilzo entity relies CO ON CONTROL       record why a parent's control counts here
+  quilzo entity relies CO ON CONTROL --because WHY   record why a parent's control counts here
 
 frameworks
   quilzo framework list                    which frameworks have requirements loaded
   quilzo framework status NAME             where every requirement stands, and why
   quilzo framework adopt NAME              what it would take to add one
-  quilzo framework map CONTROL REQ REL     record a relationship, with its rationale
+  quilzo framework map CONTROL REQ REL --why WHY   record a relationship, with its rationale
   quilzo framework relations               the five, and what each one means
 
 assurance
   quilzo assurance report                  what the evidence shows over a period, and what it does not
   quilzo assurance show CONTROL            every piece, and the days nobody can speak to
-  quilzo assurance record CONTROL OUTCOME  add evidence, into the audit chain as well
+  quilzo assurance record CONTROL OUTCOME --what TEXT --source WHO --ref WHERE   add evidence, into the audit chain as well;
+                                            OUTCOME is operated, failed or not-observed
   quilzo assurance controls                what this organisation says it does
 
 this program
@@ -563,9 +565,9 @@ the assistant
   quilzo provenance review PAGE [--note N] you read a model's page and answer for publishing it
 
 access
-  quilzo oidc configure --issuer ... --client-id ...   sign in with an IdP
-  quilzo oidc configure --provider google --domain D   sign in with Google Workspace
-  quilzo oidc configure --provider microsoft --tenant T   sign in with Microsoft Entra
+  quilzo oidc configure --issuer U --client-id ID --redirect-uri U   sign in with an IdP
+  quilzo oidc configure --provider google --domain D ...   the same with Google Workspace, in place of --issuer
+  quilzo oidc configure --provider microsoft --tenant T ...   the same with Microsoft Entra
   quilzo oidc status                       whether an IdP is configured, and which
   quilzo oidc check                        talk to the provider, report what it offers
   quilzo saml add NAME --metadata F --url U --preset okta   sign in with a SAML IdP
@@ -1539,7 +1541,7 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = noRoomLeft(fileHasNothing(fileNotThere(overInTheirWords(root, cmd, nearestSubcommand(err)), cmdArgs), cmdArgs))
+		err = nobodyAnswers(noRoomLeft(fileHasNothing(fileNotThere(overInTheirWords(root, cmd, nearestSubcommand(err)), cmdArgs), cmdArgs)))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.

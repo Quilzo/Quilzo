@@ -1,0 +1,2 @@
+{"id": "shop", "name": "The shop", "owner": "maya"}
+{"id": "online", "name": "The shop online", "parent": "shop"}

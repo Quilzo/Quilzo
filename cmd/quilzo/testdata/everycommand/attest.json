@@ -1,0 +1,5 @@
+{"format": 1, "organisation": "Fine Paper",
+ "attestations": [{"id": "soc2-2025", "kind": "report", "title": "SOC 2 Type II report", "framework": "SOC 2",
+  "period_start": "2025-01-01", "period_end": "2025-12-31", "issuer": "Ashby & Rowe LLP", "issued": "2026-02-14",
+  "available": "on request"}],
+ "policies": [{"title": "Information security policy", "version": "4.2", "approved": "2026-01-20"}]}

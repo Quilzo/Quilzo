@@ -1,0 +1,4 @@
+{"name": "helper", "kind": "task", "purpose": "helps the owner of the shop",
+ "capabilities": ["read_page", "list_pages", "remember", "recall"], "autonomy": "draft",
+ "memory": {"semantic": true, "retain": "720h"},
+ "budget": {"steps": 10, "tool_calls": 5, "duration": "1m"}}

@@ -106,10 +106,8 @@ func issueToken(t *testing.T, root, owner, name, who, role string) string {
 }
 
 // misuseSaid is whether the first line a command wrote to stderr refuses
-// its command line: its usage, a subcommand it does not have, or a flag the
-// flag package could not read.
-var misuseSaid = regexp.MustCompile(`^(usage: |quilzo [a-z]|unknown [a-z -]*command |there is no "[^"]*" command|` +
-	`flag provided but not defined: |flag needs an argument: |invalid value |invalid boolean |bad flag syntax: )`)
+// its command line: its usage, or a subcommand it does not have.
+var misuseSaid = regexp.MustCompile(`^(usage: |quilzo [a-z]|unknown [a-z -]*command |there is no "[^"]*" command)`)
 
 // firstErrLine is the first line of what a command wrote to stderr.
 func firstErrLine(stderr string) string {

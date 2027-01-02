@@ -304,6 +304,16 @@ func assuranceRecord(root string, args []string) error {
 				"--to ... --what ... --source ... --ref ...\n" +
 				"  outcomes: operated, failed, not-observed")}
 	}
+	var without []string
+	for _, f := range []struct{ name, said string }{{"--what", *what}, {"--source", *source}, {"--ref", *ref}} {
+		if strings.TrimSpace(f.said) == "" {
+			without = append(without, f.name)
+		}
+	}
+	if len(without) > 0 {
+		return errMisused{fmt.Errorf("usage: evidence is what it shows (--what), what produced it (--source) and where it is (--ref), and this has no %s",
+			strings.Join(without, " and no "))}
+	}
 	period, err := window(*from, *to)
 	if err != nil {
 		return err

@@ -143,6 +143,9 @@ func tokenProof(args []string) error {
 	if err != nil {
 		return err
 	}
+	if w.JSON(map[string]string{"proof": proof}) {
+		return nil
+	}
 	fmt.Println(proof)
 	return nil
 }

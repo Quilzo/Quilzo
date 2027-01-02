@@ -96,7 +96,7 @@ func TestASeedSetIsAddedOnceAndReadAsItWasWritten(t *testing.T) {
 	}
 	// Seeding a kind there is no set for says so.
 	root2, _ := waitingRun(t)
-	if err := cmdEval(root2, []string{"seed", "tidy"}); err == nil || !strings.Contains(err.Error(), "no seed set for a task agent") {
+	if err := cmdEval(root2, []string{"seed", "tidy"}); err == nil || !strings.Contains(err.Error(), "no seed set for an agent of the kind task") {
 		t.Errorf("seeding a task agent: %v", err)
 	}
 }

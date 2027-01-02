@@ -241,7 +241,6 @@ func stampExport(root string, args []string) error {
 	// do it is printed because a proof nobody can check is not one.
 	w.Human("  %sverify it yourself — this tool does not ask you to take its word:%s\n",
 		dim, reset)
-	w.Human("    openssl ts -verify -in %s -token_in -data %s \\\n", tok, data)
-	w.Human("      -CAfile <the authority's root> -untrusted <its signing cert>\n")
+	w.Human("    openssl ts -verify -in %s -token_in -data %s -CAfile <the authority's root> -untrusted <its signing cert>\n", tok, data)
 	return nil
 }

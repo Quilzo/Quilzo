@@ -53,9 +53,9 @@ func agentReceipt(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%d records of run %s, each with its proof, against a head of %d signed by %s\n",
+		w.Human("%d records of run %s, each with its proof, against a head of %d signed by %s\n",
 			len(rf.Entries), rf.Subject.ID, rf.Head.Size, rf.Head.KeyID)
-		fmt.Printf("  the replay is %s; it opens by itself and carries the proof bundle inside\n", *bundle)
+		w.Human("  the replay is %s; it opens by itself and carries the proof bundle inside\n", *bundle)
 		return nil
 	}
 	rest := []string{args[0]}

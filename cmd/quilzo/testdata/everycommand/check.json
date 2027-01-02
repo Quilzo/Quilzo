@@ -1,0 +1,3 @@
+{"control": "c1", "name": "encrypted", "population": "laptops", "assertion": "all",
+ "query": {"of": "Observation", "member": "about", "terms": [{"field": "fact", "op": "equals", "values": ["encrypted"]},
+  {"field": "value", "op": "equals", "values": [true]}]}}

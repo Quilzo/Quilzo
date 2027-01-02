@@ -453,7 +453,7 @@ func agentWorkspace(root string, args []string) error {
 			map[string]string{"agent": m.Name, "removed": strconv.Itoa(len(ents))})); err != nil {
 			return err
 		}
-		fmt.Printf("%s%s's workspace is empty%s (%d removed)\n", green, m.Name, reset, len(ents))
+		w.Human("%s%s's workspace is empty%s (%d removed)\n", green, m.Name, reset, len(ents))
 		return nil
 	}
 	size, files := int64(0), 0

@@ -571,16 +571,16 @@ func agentProgramCmd(root string, args []string) error {
 		return err
 	}
 	if *remove {
-		fmt.Printf("%s has no program; it runs by walking its manifest, or with --model\n", name)
+		w.Human("%s has no program; it runs by walking its manifest, or with --model\n", name)
 		return nil
 	}
 	if p := m.Program; p.Digest != "" {
-		fmt.Printf("%s runs %s in a box, pinned to the file as it is now (%s): once it changes, the program\n"+
+		w.Human("%s runs %s in a box, pinned to the file as it is now (%s): once it changes, the program\n"+
 			"  is refused until it is pinned again; quilzo agent run %s --program \"what it should do\"\n",
 			name, p.Command[0], p.Digest, name)
 		return nil
 	}
-	fmt.Printf("%s runs %s in a box; quilzo agent run %s --program \"what it should do\"\n", name, m.Program.Command[0], name)
+	w.Human("%s runs %s in a box; quilzo agent run %s --program \"what it should do\"\n", name, m.Program.Command[0], name)
 	return nil
 }
 

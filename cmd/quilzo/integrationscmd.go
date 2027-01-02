@@ -191,6 +191,15 @@ func integrationsTools(root string, args []string) error {
 	if err != nil {
 		return farError{err}
 	}
+	if w.Mode == out.JSON {
+		rows := make([]map[string]any, 0, len(tools))
+		for _, t := range tools {
+			rows = append(rows, map[string]any{"name": t.Name, "description": t.Description, "agreed": t.Allowed,
+				"pinned": t.Pinned != "", "changed": t.Pinned != "" && !t.Matches(), "definition": t.Definition})
+		}
+		w.JSON(rows)
+		return nil
+	}
 	var unreviewed int
 	for _, t := range tools {
 		mark, colour := "not agreed", yellow
@@ -419,12 +428,12 @@ func integrationsPin(root string, args []string) error {
 		// terminal obeys: printed as the server sent it, a description
 		// could clear the screen and put a review of the server's own
 		// choosing in place of the one being approved.
-		fmt.Printf("%s%s%s  %s\n", bold, onOneLine(t.Name), reset, t.Definition[:16])
+		w.Human("%s%s%s  %s\n", bold, onOneLine(t.Name), reset, t.Definition[:16])
 		if t.Description != "" {
-			fmt.Printf("  %s\n", wrapIndent(forTerminal(t.Description), 70, 2))
+			w.Human("  %s\n", wrapIndent(forTerminal(t.Description), 70, 2))
 		}
 		if len(t.InputSchema) > 0 {
-			fmt.Printf("  %sinput: %s%s\n", dim, onOneLine(clampString(string(t.InputSchema), 400)), reset)
+			w.Human("  %sinput: %s%s\n", dim, onOneLine(clampString(string(t.InputSchema), 400)), reset)
 		}
 		if old := in.Pins[t.Name]; old != t.Definition {
 			fresh[t.Name] = t.Definition
@@ -458,10 +467,10 @@ func integrationsPin(root string, args []string) error {
 		return err
 	}
 	if len(fresh) == 0 {
-		fmt.Printf("\n  %snothing changed: every definition was already pinned as it is%s\n", dim, reset)
+		w.Human("\n  %snothing changed: every definition was already pinned as it is%s\n", dim, reset)
 		return nil
 	}
-	fmt.Printf("\npinned %d definition(s) of %s; a change by the server is refused until pinned again\n", len(fresh), in.Name)
+	w.Human("\npinned %d definition(s) of %s; a change by the server is refused until pinned again\n", len(fresh), in.Name)
 	return nil
 }
 
@@ -576,14 +585,14 @@ func integrationsGateway(root string, args []string) error {
 		return err
 	}
 	if *off {
-		fmt.Printf("%s is no longer offered through the gateway\n", in.Name)
+		w.Human("%s is no longer offered through the gateway\n", in.Name)
 		return nil
 	}
-	fmt.Printf("%s is offered through the gateway at /mcp/gateway/%s to %ss, %d calls a caller a day\n",
+	w.Human("%s is offered through the gateway at /mcp/gateway/%s to %ss, %d calls a caller a day\n",
 		in.Name, in.Name, in.Gateway.Role, in.Gateway.DailyLimit())
-	fmt.Printf("  %sonly the tools it uses that are pinned and unchanged are offered: quilzo integrations pin %s%s\n", dim, in.Name, reset)
+	w.Human("  %sonly the tools it uses that are pinned and unchanged are offered: quilzo integrations pin %s%s\n", dim, in.Name, reset)
 	if !in.Enabled {
-		fmt.Printf("  %sit is not enabled, so nothing is offered until it is%s\n", yellow, reset)
+		w.Human("  %sit is not enabled, so nothing is offered until it is%s\n", yellow, reset)
 	}
 	return nil
 }

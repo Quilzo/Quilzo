@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/config"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -166,19 +167,16 @@ var templatesAt string
 // designDir is where the design is, for what is not told.
 func designDir() string { return cmp.Or(templatesAt, "templates") }
 
-// flagRefusal is the refusal of a flag the set could not read: the flag
-// package's line, the flag most likely meant, written as the help writes
-// it, and the help's lines for the command. A set with no flags (positionals)
+// flagRefusal is the refusal of a flag the set could not read: what is wrong
+// with it, the flag most likely meant, written as the help writes it, and
+// the help's lines for the command. A set with no flags (positionals)
 // is left to name the word itself, as strayWord does. Either way it is a
 // misused command line (badFlag), exit 2.
 func flagRefusal(fs *flag.FlagSet, err error) error {
 	var names []string
 	fs.VisitAll(func(f *flag.Flag) { names = append(names, f.Name) })
-	if len(names) == 0 {
-		return errMisused{badFlag{err}}
-	}
-	msg := err.Error()
-	if typed, ok := strings.CutPrefix(msg, "flag provided but not defined: -"); ok {
+	msg := flagWords(fs, err.Error())
+	if typed, ok := strings.CutPrefix(err.Error(), notDefined); ok {
 		typed, _, _ = strings.Cut(strings.TrimLeft(typed, "-"), "=")
 		if near := nearestWords(typed, names); len(near) > 0 {
 			for i := range near {
@@ -191,6 +189,56 @@ func flagRefusal(fs *flag.FlagSet, err error) error {
 		msg += "\n" + strings.TrimRight(help, "\n")
 	}
 	return errMisused{badFlag{errors.New(msg)}}
+}
+
+// notDefined is how the flag package begins about a flag a command does not
+// take, and reBadValue how it says that what came after one is not of its kind.
+const notDefined = "flag provided but not defined: -"
+
+var reBadValue = lazyre.New(`(?s)^invalid (?:boolean )?value ("(?:[^"\\]|\\.)*") for (?:flag )?-(\S+): (.*)$`)
+
+// flagWords says what is wrong with a flag as a stray word is said, and as the
+// help writes it. The flag package says "flag provided but not defined: -note"
+// and "invalid value "soon" for flag -limit: parse error", which is for who
+// writes a program and not for who types a line.
+func flagWords(fs *flag.FlagSet, said string) string {
+	if typed, ok := strings.CutPrefix(said, notDefined); ok {
+		return fmt.Sprintf("usage: %s does not take --%s", invokedName(), strings.TrimLeft(typed, "-"))
+	}
+	if name, ok := strings.CutPrefix(said, "flag needs an argument: -"); ok {
+		return fmt.Sprintf("usage: --%s needs something after it", name)
+	}
+	if typed, ok := strings.CutPrefix(said, "bad flag syntax: "); ok {
+		return fmt.Sprintf("usage: %q is no flag", typed)
+	}
+	m := reBadValue.FindStringSubmatch(said)
+	if m == nil {
+		return said
+	}
+	typed, name, why := m[1], m[2], m[3]
+	f := fs.Lookup(name)
+	if f == nil || why != "parse error" {
+		return fmt.Sprintf("usage: --%s cannot be %s: %s", name, typed, why)
+	}
+	if isBoolFlag(f) {
+		return fmt.Sprintf("usage: --%s is on when it is typed, and %s cannot follow it", name, typed)
+	}
+	return fmt.Sprintf("usage: --%s takes a whole number, and not %s", name, typed)
+}
+
+// invokedName is the command as it is typed, with its subcommand where the
+// first word is one: the help has lines of its own for it. `lock about` is a
+// page.
+func invokedName() string {
+	if invoked.cmd == "" {
+		return "this command"
+	}
+	name := "quilzo " + invoked.cmd
+	if len(invoked.args) > 0 && !strings.HasPrefix(invoked.args[0], "-") &&
+		helpFor(invoked.cmd, invoked.args[:1]) != helpFor(invoked.cmd, nil) {
+		name += " " + invoked.args[0]
+	}
+	return name
 }
 
 // endsTheFlags reports whether the "--" that read ends with, the words Parse
@@ -229,17 +277,7 @@ func isBoolFlag(f *flag.Flag) bool {
 // word after the names a command takes (afterName) is the rest of the last
 // of them, as `note add index the price is wrong` is.
 func strayWord(fs *flag.FlagSet, args []string, i int, afterName bool) error {
-	name := "this command"
-	if invoked.cmd != "" {
-		name = "quilzo " + invoked.cmd
-		// The subcommand, where the first word is one: the help has lines
-		// of its own for it. `lock about` is a page.
-		if len(invoked.args) > 0 && !strings.HasPrefix(invoked.args[0], "-") &&
-			helpFor(invoked.cmd, invoked.args[:1]) != helpFor(invoked.cmd, nil) {
-			name += " " + invoked.args[0]
-		}
-	}
-	msg := fmt.Sprintf("usage: %s does not take %q", name, args[i])
+	msg := fmt.Sprintf("usage: %s does not take %q", invokedName(), args[i])
 	if flagAt, value := valueBefore(fs, args, i); flagAt >= 0 {
 		end := i + 1
 		for end < len(args) && !strings.HasPrefix(args[end], "-") {
@@ -365,7 +403,7 @@ func (f durationFlag) String() string {
 func (f durationFlag) Set(s string) error {
 	d, err := config.ParseDuration(strings.TrimSpace(s))
 	if err != nil {
-		return errors.New("a length of time, like 90m, 72h, 30d or 2w")
+		return errors.New("it takes a length of time, like 90m, 72h, 30d or 2w")
 	}
 	*f.d = d
 	return nil

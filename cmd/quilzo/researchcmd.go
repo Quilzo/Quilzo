@@ -251,8 +251,11 @@ func cmdResearch(root string, args []string) error {
 			return usage("claim NAME [VALUE…] --run RUN   (no VALUE: every value it wrote down)")
 		}
 		claims, err := researchClaim(root, pos[0], *run, pos[1:], caller())
+		if err == nil && w.JSON(claims) {
+			return nil
+		}
 		for _, c := range claims {
-			fmt.Printf("{{%s}} = %s, from %s\n", c.Name, research.Format(c.Value, c.Unit), c.Run)
+			w.Human("{{%s}} = %s, from %s\n", c.Name, research.Format(c.Value, c.Unit), c.Run)
 		}
 		return err
 	case "search":
@@ -269,6 +272,9 @@ func cmdResearch(root string, args []string) error {
 		if err != nil {
 			return err
 		}
+		if w.JSON(found) {
+			return nil
+		}
 		for _, c := range found {
 			by := ""
 			if len(c.Authors) > 0 {
@@ -277,10 +283,10 @@ func cmdResearch(root string, args []string) error {
 					by += " et al."
 				}
 			}
-			fmt.Printf("%s\n  %s (%d) %s, cited %d times\n", c.ID, c.Title, c.Year, by, c.CitedBy)
+			w.Human("%s\n  %s (%d) %s, cited %d times\n", c.ID, c.Title, c.Year, by, c.CitedBy)
 		}
 		if len(found) > 0 {
-			fmt.Println("cite one with quilzo research cite PROJECT ID")
+			w.Human("cite one with quilzo research cite PROJECT ID\n")
 		}
 		return nil
 	case "cite":
@@ -297,17 +303,24 @@ func cmdResearch(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("[@%s] %s\n  resolved in %s", src.Key, research.Reference(src), src.Resolver)
-		if src.Abstract == "" {
-			fmt.Printf("; the index holds no abstract, so quote the passage a sentence rests on: quilzo research quote %s %s \"…\"", pos[0], src.Key)
+		if w.JSON(src) {
+			return nil
 		}
-		fmt.Println()
+		w.Human("[@%s] %s\n  resolved in %s", src.Key, research.Reference(src), src.Resolver)
+		if src.Abstract == "" {
+			w.Human("; the index holds no abstract, so quote the passage a sentence rests on: quilzo research quote %s %s \"…\"", pos[0], src.Key)
+		}
+		w.Human("\n")
 		return nil
 	case "quote":
 		if len(rest) != 3 {
 			return usage(`quote NAME KEY "PASSAGE"`)
 		}
-		return researchQuote(root, rest[0], rest[1], rest[2], caller())
+		if err := researchQuote(root, rest[0], rest[1], rest[2], caller()); err != nil {
+			return err
+		}
+		w.Human("kept; a sentence that cites [@%s] can rest on it\n", rest[1])
+		return nil
 	case "write":
 		if len(rest) != 2 {
 			return usage("write NAME REPORT.md")
@@ -948,26 +961,29 @@ func researchRerun(ctx context.Context, root, name, id string, caller *Caller) (
 }
 
 func printRun(r research.Run) {
+	if w.JSON(r) {
+		return
+	}
 	state := "finished"
 	if !r.OK() {
 		state = fmt.Sprintf("failed (exit %d) %s", r.Exit, r.Stopped)
 	}
-	fmt.Printf("%s %s %s in %s, %s %s\n", r.ID, r.Code.Path, state, r.Took, r.Environment.Interpreter, r.Environment.Version)
+	w.Human("%s %s %s in %s, %s %s\n", r.ID, r.Code.Path, state, r.Took, r.Environment.Interpreter, r.Environment.Version)
 	for _, v := range r.Values {
-		fmt.Printf("  %s = %s\n", v.Name, research.Format(v.Value, v.Unit))
+		w.Human("  %s = %s\n", v.Name, research.Format(v.Value, v.Unit))
 	}
 	for _, f := range r.Outputs {
-		fmt.Printf("  wrote %s  %s\n", f.Path, f.Digest[:12])
+		w.Human("  wrote %s  %s\n", f.Path, f.Digest[:12])
 	}
 	if r.Reproduced != nil {
 		if *r.Reproduced {
-			fmt.Printf("  reproduced %s: the same numbers and files\n", r.Rerun)
+			w.Human("  reproduced %s: the same numbers and files\n", r.Rerun)
 		} else {
-			fmt.Printf("  did not reproduce %s: %s\n", r.Rerun, strings.Join(r.Differs, "; "))
+			w.Human("  did not reproduce %s: %s\n", r.Rerun, strings.Join(r.Differs, "; "))
 		}
 	}
 	if !r.OK() && r.Log != "" {
-		fmt.Println(r.Log)
+		w.Human("%s\n", r.Log)
 	}
 }
 

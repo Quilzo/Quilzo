@@ -140,6 +140,10 @@ $ media origin {media} --source-type digitalCapture
 +media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
 > 2 key
 
+$ media origin {film} --source-type humanEdits --author maya
++film id (\w{64}) < media add clip.mp4 --alt "A cup"
+> 0 key media
+
 $ media focus {media} --at top-left
 +media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
 > 0 key media
@@ -151,17 +155,38 @@ $ media edit {media} --crop 16:9
 $ media generate "a blue cup" --alt "A blue cup" --author maya
 > 3 key
 
+$ QUILZO_MODEL_URL={ai} QUILZO_IMAGE_MODEL=a-painter media generate "a blue cup" --alt "A blue cup" --author maya
+> 0 key media
+
 $ media captions {media} words.vtt --lang en
 +media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
 > 1 key
 ~ is a picture; captions go on
 
+$ media captions {film} words.vtt --lang en
++film id (\w{64}) < media add clip.mp4 --alt "A cup"
+> 2 key
+
+$ media captions {film} {words} --lang en
++film id (\w{64}) < media add clip.mp4 --alt "A cup"
++words id (\w{64}) < media add words.vtt
+> 0 key media
+
 $ media transcribe {media} --lang en --author maya
 +media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
 > 1 key
 
+$ media transcribe {film} --lang en --author maya
++film id (\w{64}) < media add clip.mp4 --alt "A cup"
++ gateway route add ears --url {ai} --model hears --transcribes --personal
+> 0 key media usage
+
 $ media speak "Fine paper" --voice amy --author maya
 > 3 key
+
+$ media speak "Fine paper" --author maya
++ gateway route add voice --url {ai} --model speaks --speaks --personal
+> 0 key media usage
 
 $ media film "a cup on a table" --author maya
 > 3 key
@@ -439,6 +464,8 @@ $ shield slow 203.0.113.0/24 --where site --for 1h --reason "a flood"
 $ shield feature forms --for 1h --reason "junk"
 > 0 over shield
 
+$ shield feature api --for 1h --reason "junk"
+
 $ shield lift all
 + shield block 203.0.113.0/24 --where site --for 1h --reason "a flood"
 > 0 over shield
@@ -447,6 +474,10 @@ $ shield judge {shield} mistake
 + shield block 203.0.113.0/24 --where site --for 1h --reason "a flood"
 +shield (sh_[a-z0-9]+|[0-9a-f]{8,}) < shield list
 > 4 over
+
+$ shield judge {block} mistake
++block (sh-\w+) < shield block 203.0.113.0/24 --where site --for 1h --reason "a test"
+> 0 over shield
 
 $ shield lockdown --for 6h --reason "a test"
 > 0 over shield
@@ -485,6 +516,10 @@ $ shield hold --why "a test"
 
 $ shield release --why "a test"
 > 1 over
+
+$ shield release --why "a test"
++ shield hold --why "a test"
+> 0 over shield shield-playbooks.json
 
 $ shield decoy
 > 0 over
@@ -561,11 +596,29 @@ $ framework list
 $ framework status iso27001
 > 4 key
 
+$ framework status nist-csf
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 key
+
 $ framework adopt iso27001
 > 4 key
 
+$ framework adopt nist-csf
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 key
+
 $ framework map AC-2 iso27001:A.5.15 equal --why "the same thing"
 > 4 over
+
+$ framework map quilzo/AC-2 nist-csf:PR.AA equal --why "the same thing"
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 over assurance
 
 $ framework relations
 > 0 key
@@ -579,8 +632,23 @@ $ assurance report
 $ assurance show AC-2
 > 4 key
 
+$ assurance show quilzo/AC-2
++ assurance record quilzo/AC-2 operated --what "looked at it" --source maya --ref minutes.txt
+> 0 key
+
 $ assurance record AC-2 effective --note "looked at it"
 > 2 key
+
+$ assurance record quilzo/AC-2 operated --what "looked at it" --source maya --ref minutes.txt
+> 0 key assurance
+
+$ assurance record quilzo/AC-2 good --what "looked at it" --source maya --ref minutes.txt
+> 1 key
+~ one of operated, failed or not-observed is
+
+$ assurance record quilzo/AC-2 operated --what "looked at it"
+> 2 key
+~ has no --source and no --ref
 
 $ assurance controls
 > 0 key
@@ -640,6 +708,18 @@ $ lang translate --all --to fr
 + lang add fr
 > 3 key
 
+$ lang translate about --to fr
++ lang init en
++ lang add fr
++ gateway route add local --url {ai} --model small --personal
+> 0 key draft locales.json provenance.json usage
+
+$ lang translate --all --to fr
++ lang init en
++ lang add fr
++ gateway route add local --url {ai} --model small --personal
+> 0 key draft locales.json provenance.json usage
+
 $ lang review about fr
 + lang init en
 + lang add fr
@@ -656,6 +736,12 @@ $ lang reviewer fr maya
 + lang init en
 + lang add fr
 > 3 key
+
+$ lang reviewer fr maya
++ lang init en
++ lang add fr
++ auth grant maya publisher --on /
+> 0 person locales.json
 
 $ lang glossary
 + lang init en
@@ -858,6 +944,9 @@ $ letters friend
 $ letters friend on --to /about --code TEA10
 > 1 over
 
+$ letters friend on --to /about
+> 0 over letters.json links.json
+
 $ letters friend off
 > 0 over letters.json
 
@@ -948,6 +1037,9 @@ $ booking cancel {booking} --erase --yes
 $ booking missed {booking}
 > 1 press
 
+$ booking missed {past}
+> 0 press bookings
+
 $ booking paid {booking}
 > 1 over
 
@@ -1008,6 +1100,11 @@ $ mail set mail.example.com:587 --from shop@example.com --user shop <<< not-a-re
 $ mail test maya@example.com
 > 1 over
 ~ no mail goes out yet from a web app you keep on your own computer
+
+$ mail test maya@example.com
++ mail set 127.0.0.1:1 --from shop@example.com
+> 1 over
+~ 127[.]0[.]0[.]1:1 does not answer: look whether the address is right
 
 $ mail off
 > 0 over
@@ -1474,6 +1571,11 @@ $ env promote staging production
 + env add staging --before production
 > 1 over
 
+$ env promote staging production
++ env add staging --before production
++ env promote draft staging
+> 0 over
+
 $ env promote draft staging
 + env add staging --before production
 > 0 over env-staging
@@ -1535,6 +1637,9 @@ $ assist "Say that we are closed on Sunday" --author maya
 $ QUILZO_MODEL_URL={ai} assist "Say that we are closed on Sunday" --author maya
 > 1 key
 ~ the answer was no change that can be made here, and nothing was changed[.] Ask again, or say it in other words
+
+$ QUILZO_MODEL_URL={ai} assist "Say that we are closed on Monday" --author maya
+> 0 key draft provenance.json
 
 $ assistant
 > 0 key
@@ -1810,11 +1915,18 @@ $ provenance set contact --source humanEdits
 $ provenance review contact --note "read it"
 > 2 person
 
+$ provenance review about --note "read it"
++ QUILZO_MODEL_URL={ai} assist "Say that we are closed on Monday" --author maya
+> 0 person provenance.json
+
 $ oidc
 > 0 over
 
 $ oidc configure --issuer https://login.example.com --client-id quilzo
 > 2 over
+
+$ oidc configure --issuer https://login.example.com --client-id quilzo --redirect-uri https://cms.example.com/auth/callback
+> 0 over oidc.json
 
 $ oidc status
 > 0 over
@@ -1834,14 +1946,30 @@ $ saml presets
 $ saml show work
 > 4 over
 
+$ saml show work
++ saml add work --metadata idp.xml --url https://shop.example.com --fingerprint D4:1A:46:6A:11:4F:42:0B:EF:5E:70:15:55:D1:C9:3C:C0:9E:E6:CD:DF:B8:01:39:87:DC:97:6F:4B:07:9A:BB
+> 0 over
+
 $ saml add work --metadata idp.xml --url https://shop.example.com
-> 4 over
+> 1 over
+
+$ saml add work --metadata idp.xml --url https://shop.example.com --fingerprint D4:1A:46:6A:11:4F:42:0B:EF:5E:70:15:55:D1:C9:3C:C0:9E:E6:CD:DF:B8:01:39:87:DC:97:6F:4B:07:9A:BB
+> 0 over saml
 
 $ saml remove work
 > 4 over
 
+$ saml remove work
++ saml add work --metadata idp.xml --url https://shop.example.com --fingerprint D4:1A:46:6A:11:4F:42:0B:EF:5E:70:15:55:D1:C9:3C:C0:9E:E6:CD:DF:B8:01:39:87:DC:97:6F:4B:07:9A:BB
+> 0 over saml
+
 $ saml metadata work
 > 4 over
+
+$ saml metadata work
++ saml add work --metadata idp.xml --url https://shop.example.com --fingerprint D4:1A:46:6A:11:4F:42:0B:EF:5E:70:15:55:D1:C9:3C:C0:9E:E6:CD:DF:B8:01:39:87:DC:97:6F:4B:07:9A:BB
+> 0 over
+- json raw
 
 $ network
 > 0 key
@@ -1998,6 +2126,11 @@ $ token delegate helper
 + agent new helper --does "answers questions about the shop"
 > 3 key
 
+$ token delegate helper
++ agent new helper --does "answers questions about the shop"
++ auth grant agent/helper author --on /
+> 0 person
+
 $ token stale
 > 0 over
 
@@ -2046,6 +2179,11 @@ $ spend list
 
 $ spend revoke s1
 > 4 key
+
+$ spend revoke {mandate}
++ agent new helper --does "buys paper"
++mandate (md_\w+) < spend grant helper --currency USD --per 50 --budget 500 --payee "Paper Ltd" --purpose "paper"
+> 0 over spending.json
 
 $ spend receipts
 > 0 key
@@ -2289,6 +2427,10 @@ $ policy import ssp.json --reason "a test"
 $ policy export
 > 0 key
 
+$ policy export -o profile.json
+> 0 key files/profile.json
+~ wrote profile[.]json
+
 $ pending
 > 0 key
 
@@ -2337,6 +2479,11 @@ $ agent new helper --does "answers questions about the shop"
 $ agent connect outside
 > 3 over
 
+$ agent connect outside --kind task
++ config set models.remote true --accept-risk "a test"
++ gateway route add local --url {ai} --model small
+> 0 over agents.json policy.json
+
 $ agent draft "answers questions about the shop"
 > 1 key
 
@@ -2359,10 +2506,18 @@ $ agent check
 + agent new helper --does "answers questions about the shop"
 > 0 key
 
+$ agent check helper --against less.json
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
 $ agent watch helper helper.json
 + agent new helper --does "answers questions about the shop"
 + agent show helper > helper.json
 > 1 over
+
+$ agent watch helper less.json
++ agent new helper --does "answers questions about the shop"
+> 0 over agents.json
 
 $ agent sponsor helper {me}
 + agent new helper --does "answers questions about the shop"
@@ -2410,6 +2565,12 @@ $ agent receipt {run}
 $ agent verify-receipt receipt.json
 > 4 key
 
+$ agent verify-receipt r.json
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
++ agent receipt {run} -o r.json
+> 0 key
+
 $ agent run helper "what is new?"
 + agent new helper --does "answers questions about the shop"
 > 0 key agents
@@ -2456,6 +2617,50 @@ $ agent credential
 $ agent credential list
 > 0 over
 ~ no agent has a credential
+
+$ agent credential keys
+> 0 over agents
+
+$ agent credential issue helper --grant browser:shop --generate agent.key
+> 4 over
+
+$ agent credential issue helper --grant browser:shop --generate agent.key
++ agent declare remembers.json
++ agent sponsor helper {me}
++ browser grant shop --read shop.example.com
+> 0 over agents files/agent.key
+
+$ agent credential list helper
++ agent declare remembers.json
+> 0 over
+
+$ agent credential verify words.vtt
+> 1 over
+~ holds no credential
+
+$ agent credential verify signed.txt
++ agent declare remembers.json
++ agent sponsor helper {me}
++ browser grant shop --read shop.example.com
++ agent credential issue helper --grant browser:shop --generate agent.key > signed.txt
+> 0 over
+
+$ agent credential revoke c1
+> 4 over
+
+$ agent credential revoke {cred}
++ agent declare remembers.json
++ agent sponsor helper {me}
++ browser grant shop --read shop.example.com
++ agent credential issue helper --grant browser:shop --generate agent.key > signed.txt
++cred (?m)^\s+(\S+)\s+helper < agent credential list
+> 0 over agents
+
+$ agent lessons adopt helper l1
+> 4 over
+
+$ agent lessons retire helper l1 --why "a better one is written"
+> 4 over
 
 $ agent backends
 > 0 key
@@ -2508,6 +2713,9 @@ $ agent replay {run} 1
 $ agent probe <<< {}
 > 1 key
 
+$ agent probe --file probe.json
+> 0 key
+
 $ agents
 > 0 key
 ~ in the last day
@@ -2521,11 +2729,30 @@ $ memory list
 $ memory confirm m1
 > 4 key
 
+$ memory confirm {memory}
++ agent declare remembers.json
++ QUILZO_MODEL_URL={ai} agent run --model helper "remember that I like tea"
++memory (m_\w+) < memory list
+> 1 key
+~ in use already
+
 $ memory delete m1
 > 4 key
 
+$ memory delete {memory}
++ agent declare remembers.json
++ QUILZO_MODEL_URL={ai} agent run --model helper "remember that I like tea"
++memory (m_\w+) < memory list
+> 0 key memory
+
 $ memory edit m1 "I like tea"
 > 4 key
+
+$ memory edit {memory} "I like green tea"
++ agent declare remembers.json
++ QUILZO_MODEL_URL={ai} agent run --model helper "remember that I like tea"
++memory (m_\w+) < memory list
+> 0 key memory
 
 $ memory history helper colour
 > 0 key
@@ -2535,6 +2762,12 @@ $ memory forget --yes
 
 $ memory receipt
 > 1 key
+
+$ memory receipt -o forgotten.json
++ agent declare remembers.json
++ QUILZO_MODEL_URL={ai} agent run --model helper "remember that I like tea"
++ memory forget --yes
+> 0 key files/forgotten.json
 
 $ browser
 > 0 key
@@ -2597,6 +2830,12 @@ $ eval remove helper c1
 + agent new helper --does "answers questions about the shop"
 > 2 over
 
+$ eval remove scout {case}
++ agent new scout --does "answers from the pages" --kind retrieval
++ eval add scout --goal "when are you open" --finishes
++case (case-\w+) < eval cases scout
+> 0 over evals
+
 $ eval seed helper
 + agent new helper --does "answers questions about the shop"
 > 1 over
@@ -2635,6 +2874,10 @@ $ integrations list
 $ integrations tools notes
 > 4 key
 
+$ integrations tools notes
++ integrations import notes.json --uses getNote
+> 0 key
+
 $ integrations call notes add
 > 4 over
 
@@ -2659,8 +2902,16 @@ $ integrations template calendar
 $ integrations pin notes
 > 4 over
 
+$ integrations pin notes
++ integrations import notes.json --uses getNote
+> 0 over integrations.json
+
 $ integrations gateway notes --role reader
 > 4 over
+
+$ integrations gateway notes --role reader
++ integrations import notes.json --uses getNote
+> 0 over integrations.json
 
 $ integrations held
 > 0 over
@@ -2724,6 +2975,12 @@ $ webhook remove https://hooks.example.com/quilzo
 
 $ webhook test
 > 1 over
+
+$ webhook test
++ webhook add https://hooks.example.com/x
+> 1 over
+~ attempt 2 — the same
+~ the test did not arrive at 1 of 1
 
 $ config
 > 0 key
@@ -2826,6 +3083,10 @@ $ auditlog prove 1
 $ auditlog consistency
 > 1 key
 
+$ auditlog consistency
++ auditlog head --save
+> 0 key
+
 $ auditlog witness
 > 0 key
 
@@ -2860,8 +3121,21 @@ $ proof install fine-paper
 $ proof approval abc
 > 2 key
 
+$ proof approval {hash}
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 1 key
+~ quilzo proof decision COMMIT
+
 $ proof decision abc
 > 2 key
+
+$ proof decision {commit}
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++commit under the commit (\w{64}) < approval approve {id} --surface {hash}
+> 0 key
 
 $ proof script shop.js
 > 1 key
@@ -2943,8 +3217,18 @@ $ ai questions
 $ ai assess --role deployer --use text
 > 2 key
 
+$ ai assess --role deployer --use art50:generates-content
+> 0 key
+
 $ ai show helper
 > 4 key register
+
+$ ai show scout
++ agent new scout --does "answers from the pages" --kind retrieval
++id approval show (\w+) < ai propose scout
++hash what this shows: (sha256:\w+) < approval show {id}
++ approval approve {id} --surface {hash}
+> 0 key register
 
 $ ai propose helper --title "Helper" --role deployer
 > 0 person register-proposals
@@ -2961,8 +3245,22 @@ $ ai prove helper
 $ ai suspend helper --why "a test"
 > 4 key
 
+$ ai suspend scout --why "a test"
++ agent new scout --does "answers from the pages" --kind retrieval
++id approval show (\w+) < ai propose scout
++hash what this shows: (sha256:\w+) < approval show {id}
++ approval approve {id} --surface {hash}
+> 0 key register
+
 $ ai retire helper --why "a test"
 > 4 key
+
+$ ai retire scout --why "a test"
++ agent new scout --does "answers from the pages" --kind retrieval
++id approval show (\w+) < ai propose scout
++hash what this shows: (sha256:\w+) < approval show {id}
++ approval approve {id} --surface {hash}
+> 0 key register
 
 $ approval
 > 0 key register
@@ -2973,8 +3271,17 @@ $ approval list
 $ approval show a1
 > 2 key
 
+$ approval show {id}
++id approval show (\w+) < requirement install nist-csf
+> 0 key
+
 $ approval approve a1 --surface abc
 > 2 over
+
+$ approval approve {id} --surface {hash}
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
 
 $ approval reject a1
 > 2 over
@@ -2984,6 +3291,12 @@ $ approval review a1 upheld --surface abc
 
 $ approval check a1
 > 2 key
+
+$ approval check {id}
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 key register
 
 $ approval policy
 > 0 key
@@ -2998,10 +3311,15 @@ $ attest show
 > 0 key
 
 $ attest set attest.json
-> 4 over
+> 0 over attestations.json
 
 $ attest publish --reason "a test"
 > 4 over
+
+$ attest publish --reason "a test"
++ attest set attest.json
++ public target {files}
+> 0 over attestations.published.json dual.json files/{when} public-heads.json public-sent.json
 
 $ profile
 > 0 key
@@ -3012,11 +3330,23 @@ $ profile show
 $ profile manifest
 > 4 key
 
+$ profile manifest
++ profile disable boards --reason "a test"
+> 0 key
+
+$ profile apply security --reason "a test"
+
+$ profile apply solutions --reason "a test"
+
 $ profile apply standard --reason "a test"
 > 0 over feature-manifest.json profile.json
 
 $ profile enable boards --reason "a test"
 > 2 over
+
+$ profile enable boards --reason "a test"
++ profile disable boards --reason "a test"
+> 0 over feature-manifest.json profile.json
 
 $ profile disable boards --reason "a test"
 > 0 over feature-manifest.json profile.json
@@ -3041,8 +3371,17 @@ $ public target
 $ public target ./carry
 > 2 over
 
+$ public target {files}/carried
+> 0 over public-target.json
+
 $ public send --reason "a test"
 > 4 over
+
+$ public send --reason "a test"
++ attest set attest.json
++ public target {files}
++ attest publish --reason "a test"
+> 0 over files/{when} public-heads.json public-sent.json
 
 $ public import carry
 > 3 over
@@ -3062,6 +3401,11 @@ $ solution on agents --packages none --reason "a test"
 $ solution off agents --reason "a test"
 > 2 over
 
+$ solution off agents --reason "a test"
++ solution on agents --reason "a test"
++ solution on websites --reason "a test"
+> 0 over feature-manifest.json profile.json
+
 $ control
 > 0 key
 
@@ -3075,14 +3419,39 @@ $ control map c1 iso27001 A.5.15 --relation equal --why "the same"
 + control add c1 --title "Locks" --domain endpoints
 > 4 key
 
+$ control map c1 nist-csf PR.AA --relation equal --why "the same"
++ control add c1 --title "Locks" --domain identity
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 key register
+
 $ control schema
 > 0 key
 
 $ control draft draft.json
 > 4 key
 
+$ control draft check.json
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ control add c1 --title "Locks" --domain endpoints
+> 0 key register-proposals
+
 $ control approve c1 --surface abc
 > 2 over
+
+$ control approve {id} --surface {hash}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ control add c1 --title "Locks" --domain endpoints
++id approval show (\w+) < control draft check.json
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
 
 $ control tests
 > 0 key
@@ -3093,11 +3462,48 @@ $ control run c1
 $ control run --due
 > 0 key
 
+$ control run {id}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ control add c1 --title "Locks" --domain endpoints
++id approval show (\w+) < control draft check.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ control approve {id} --surface {hash}
+> 0 key register
+
 $ control explain r1
 > 2 key
 
+$ control explain {run}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ control add c1 --title "Locks" --domain endpoints
++id approval show (\w+) < control draft check.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ control approve {id} --surface {hash}
++ control run {id}
++run ([0-9a-f]{32}) < register list testrun
+> 0 key
+
 $ control replay r1
 > 2 key
+
+$ control replay {run}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ control add c1 --title "Locks" --domain endpoints
++id approval show (\w+) < control draft check.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ control approve {id} --surface {hash}
++ control run {id}
++run ([0-9a-f]{32}) < register list testrun
+> 0 key
 
 $ decision
 > 0 key
@@ -3109,15 +3515,35 @@ $ decision show d1
 + decision record d1 --title "Close on Sunday" --authority management
 > 4 key
 
+$ decision show d1
++id approval show (\w+) < decision record d1 --title "Buy the cups" --authority minuted --minute m7 --extract plan.md
++hash what this shows: (sha256:\w+) < approval show {id}
++ decision approve {id} --surface {hash}
+> 0 key
+
 $ decision record d1 --title "Close on Sunday" --authority management
+> 0 person register-proposals
+
+$ decision record d1 --title "Buy the cups" --authority minuted --minute m7 --extract plan.md
 > 0 person register-proposals
 
 $ decision extract d1 -o d1.json
 + decision record d1 --title "Close on Sunday" --authority management
 > 4 key
 
+$ decision extract d1 -o d1.md
++id approval show (\w+) < decision record d1 --title "Buy the cups" --authority minuted --minute m7 --extract plan.md
++hash what this shows: (sha256:\w+) < approval show {id}
++ decision approve {id} --surface {hash}
+> 0 key files/d1.md
+
 $ decision approve d1 --surface abc
 > 2 over
+
+$ decision approve {id} --surface {hash}
++id approval show (\w+) < decision record d1 --title "Buy the cups" --authority minuted --minute m7 --extract plan.md
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
 
 $ evidence
 > 0 key register
@@ -3127,6 +3553,12 @@ $ evidence list
 
 $ evidence show e1
 > 2 key
+
+$ evidence show {file}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++file (sha256:\w{64}) < ingest csv laptops.csv --map laptops
+> 0 key register
 
 $ evidence verify
 > 0 key register
@@ -3146,11 +3578,21 @@ $ evidence keys
 $ evidence draft-map csv prices.csv --kind host
 > 2 key
 
+$ evidence draft-map csv laptops.csv --kind Observation --name laptops
+> 0 key
+
 $ evidence confirm-map map.json
 > 4 key
 
+$ evidence confirm-map map.json
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
+> 0 person register
+
 $ evidence pin ann key.pub
 > 4 key
+
+$ evidence pin build key.pem --title "the build"
+> 0 person register-proposals
 
 $ evidence push prices.csv --format csv --to https://evidence.example.com
 > 1 key
@@ -3166,6 +3608,13 @@ $ exception show x1
 + exception ask x1 --control c1 --days 30 --why "a test"
 > 4 key
 
+$ exception show x1
++ control add c1 --title "Locks" --domain identity
++id approval show (\w+) < exception ask x1 --control c1 --days 30 --why "The part is on its way"
++hash what this shows: (sha256:\w+) < approval show {id}
++ approval approve {id} --surface {hash}
+> 0 key register
+
 $ exception ask x1 --control c1 --days 30 --why "a test"
 + control add c1 --title "Locks" --domain endpoints
 > 0 person register register-proposals
@@ -3173,11 +3622,22 @@ $ exception ask x1 --control c1 --days 30 --why "a test"
 $ exception approve x1 --surface abc
 > 2 over
 
+$ exception approve {id} --surface {hash}
++ control add c1 --title "Locks" --domain identity
++id approval show (\w+) < exception ask x1 --control c1 --days 30 --why "The part is on its way"
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
+
 $ ingest formats
 > 0 key
 
 $ ingest csv prices.csv --preview
 > 2 key
+
+$ ingest csv laptops.csv --map laptops
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
+> 0 key register
 
 $ ingest
 > 2 key
@@ -3191,41 +3651,112 @@ $ meeting list
 $ meeting import talk.vtt --title "Monday" --setting workplace
 > 1 key
 
+$ meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key meetings
+
 $ meeting show m1
 > 4 key
+
+$ meeting show {meeting}
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key
 
 $ meeting consent m1 Ann --yes
 > 4 key
 
+$ meeting consent {meeting} "Ada Byron" --yes
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key meetings
+
 $ meeting who m1 Ann ann
 > 4 key
+
+$ meeting who {meeting} "Ada Byron" {me}
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key meetings
 
 $ meeting write m1 --kind summary --text "we met" --from 1
 > 4 key
 
+$ meeting write {meeting} --kind action --text "Take the blue cups off the shelf" --from 1 --owner "Ada Byron" --due Friday
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting who {meeting} "Ada Byron" {me}
+> 0 key meetings
+
 $ meeting draft m1 --agent helper
 > 4 key
+
+$ QUILZO_MODEL_URL={ai} meeting draft {meeting} --agent taker
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting consent {meeting} "Ada Byron" --yes
++ meeting consent {meeting} "Grace Hopper" --yes
++ agent new taker --does "takes the minutes" --kind scribe
+> 0 key agents idempotency meetings
 
 $ meeting accept m1
 > 4 key
 
+$ meeting accept {meeting}
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting consent {meeting} "Ada Byron" --yes
++ meeting consent {meeting} "Grace Hopper" --yes
++ agent new taker --does "takes the minutes" --kind scribe
++ QUILZO_MODEL_URL={ai} meeting draft {meeting} --agent taker
+> 0 key meetings
+
 $ meeting strike m1 1
 > 4 key
+
+$ meeting strike {meeting} 1
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting consent {meeting} "Ada Byron" --yes
++ meeting consent {meeting} "Grace Hopper" --yes
++ agent new taker --does "takes the minutes" --kind scribe
++ QUILZO_MODEL_URL={ai} meeting draft {meeting} --agent taker
+> 0 key meetings
 
 $ meeting confirm m1 1
 > 4 key
 
+$ meeting confirm {meeting} 1
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting who {meeting} "Ada Byron" {me}
++ meeting write {meeting} --kind action --text "Take the blue cups off the shelf" --from 1 --owner "Ada Byron" --due Friday
+> 0 key meetings
+
 $ meeting decline m1 1
 > 4 key
+
+$ meeting decline {meeting} 1 --why "on holiday"
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting who {meeting} "Ada Byron" {me}
++ meeting write {meeting} --kind action --text "Take the blue cups off the shelf" --from 1 --owner "Ada Byron" --due Friday
+> 0 key meetings
 
 $ meeting hand m1 1 --agent helper
 > 4 key
 
+$ QUILZO_MODEL_URL={ai} meeting hand {meeting} 1 --agent helper
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
++ meeting who {meeting} "Ada Byron" {me}
++ meeting write {meeting} --kind action --text "Take the blue cups off the shelf" --from 1 --owner "Ada Byron" --due Friday
++ meeting confirm {meeting} 1
++ agent new helper --does "answers questions about the shop"
+> 0 key agents meetings
+
 $ meeting erase m1 Ann --yes
 > 4 key
 
+$ meeting erase {meeting} "Ada Byron" --yes
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key meetings
+
 $ meeting remove m1 --yes
 > 4 key
+
+$ meeting remove {meeting} --yes
++meeting ([0-9a-f]{16}) < meeting import meet.vtt --title "Monday" --setting workplace
+> 0 key meetings
 
 $ memberdata
 > 0 key
@@ -3272,23 +3803,69 @@ $ metric list
 $ metric show m1
 > 4 key
 
+$ metric show encrypted
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++id approval show (\w+) < metric draft metric.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ approval approve {id} --surface {hash}
+> 0 key
+
 $ metric schema
 > 0 key
 
 $ metric draft draft.json
 > 4 key
 
+$ metric draft metric.json
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
+> 0 key register-proposals
+
 $ metric approve m1 --surface abc
 > 2 over
 
+$ metric approve {id} --surface {hash}
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++id approval show (\w+) < metric draft metric.json
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
+
 $ metric measure --due
 > 0 key
+
+$ metric measure encrypted
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++id approval show (\w+) < metric draft metric.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ metric approve {id} --surface {hash}
+> 0 key register
 
 $ metric appetite
 > 0 key
 
 $ metric appetite set board --allow mfa>=95
 > 4 key
+
+$ metric appetite set board --allow encrypted>=95
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++id approval show (\w+) < metric draft metric.json
++hash what this shows: (sha256:\w+) < approval show {id}
++ metric approve {id} --surface {hash}
+> 0 person register-proposals
 
 $ person
 > 2 over
@@ -3299,11 +3876,20 @@ $ person find maya@example.com
 $ person find maya@example.com --values
 > 0 over
 
+$ person find maya@example.com
++ person erase maya@example.com --basis request --yes
+> 0 over
+~ nothing is kept about maya@example.com
+
 $ person export maya@example.com -o maya.json
 > 0 over files/maya.json
 
 $ person erase maya@example.com --basis asked
 > 2 over
+
+$ person erase maya@example.com --basis request --yes
+> 0 over bookings events submissions
+~ forms +10 things erased
 
 $ person link maya@example.com --member m1
 > 4 over
@@ -3317,14 +3903,39 @@ $ population list
 $ population define hosts --source s1 --query query.json
 > 4 key
 
+$ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
+> 0 key register
+
 $ population count hosts
 > 4 key
+
+$ population count laptops
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
+> 0 key register
 
 $ population show hosts
 > 4 key
 
+$ population show laptops
++ --json evidence draft-map csv laptops.csv --kind Observation --name laptops > map.json
++ evidence confirm-map map.json
++ ingest csv laptops.csv --map laptops
++ population define laptops --source uploaded-laptops --query query.json --title "The laptops"
+> 0 key
+
 $ population link --on email --a s1:mail --b s2:mail
 > 4 key
+
+$ population link --on hostname --a s1 --b s2
++ source add s1 --recipe okta --param org=shop
++ source add s2 --recipe okta --param org=other
+> 0 key
 
 $ programme
 > 0 key register
@@ -3350,8 +3961,18 @@ $ register list control
 $ register show c1
 > 2 key
 
+$ register show {id}
++ control add c1 --title "Locks" --domain identity
++id ([0-9a-f]{32}) < register list control
+> 0 key
+
 $ register history c1
 > 2 key
+
+$ register history {id}
++ control add c1 --title "Locks" --domain identity
++id ([0-9a-f]{32}) < register list control
+> 0 key
 
 $ register export control
 > 0 key register
@@ -3377,17 +3998,37 @@ $ requirement starters
 $ requirement install iso27001
 > 4 key
 
+$ requirement install nist-csf
+> 0 person register-proposals
+
 $ requirement uninstall iso27001
 > 4 key
 
+$ requirement uninstall nist-csf
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 person register-proposals
+
 $ requirement approve r1 --surface abc
 > 2 over
+
+$ requirement approve {id} --surface {hash}
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
 
 $ requirement list
 > 0 key
 
 $ requirement show iso27001 A.5.15
 > 4 key
+
+$ requirement show nist-csf GV.OC
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
+> 0 key
 
 $ risk
 > 0 key register
@@ -3398,20 +4039,42 @@ $ risk list
 $ risk show r1
 > 4 key register
 
+$ risk show r1
++ risk raise r1 --title "A flood" --seen never
+> 0 key register
+
 $ risk raise r1 --title "A flood" --seen never
 > 0 key register
 
 $ risk revise r1 --why "a test"
 > 4 key register
 
+$ risk revise r1 --why "a test"
++ risk raise r1 --title "A flood" --seen never
+> 0 key register
+
 $ risk accept r1 --why "a test"
 > 4 key register
+
+$ risk accept r1 --why "a test"
++ risk raise r1 --title "A flood" --seen never
+> 0 person register register-proposals
 
 $ risk close r1 --why "a test"
 > 4 key register
 
+$ risk close r1 --why "a test"
++ risk raise r1 --title "A flood" --seen never
+> 0 person register register-proposals
+
 $ risk approve r1 --surface abc
 > 2 over
+
+$ risk approve {id} --surface {hash}
++ risk raise r1 --title "A flood" --seen never
++id approval show (\w+) < risk accept r1 --why "a test"
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
 
 $ soa
 > 0 key
@@ -3422,14 +4085,37 @@ $ soa scopes
 $ soa scope shop --title "The shop" --domains access
 > 2 person
 
+$ soa scope shop --title "The shop" --domains identity
+> 0 person register-proposals
+
 $ soa decide shop iso27001 A.5.15 --applies --why "a test"
 > 4 key
+
+$ soa decide shop nist-csf PR.AA --applies --why "a test"
++id approval show (\w+) < requirement install nist-csf
++hash what this shows: (sha256:\w+) < approval show {id}
++ requirement approve {id} --surface {hash}
++id approval show (\w+) < soa scope shop --title "The shop" --domains identity
++hash what this shows: (sha256:\w+) < approval show {id}
++ soa approve {id} --surface {hash}
+> 0 person register-proposals
 
 $ soa approve s1 --surface abc
 > 2 over
 
+$ soa approve {id} --surface {hash}
++id approval show (\w+) < soa scope shop --title "The shop" --domains identity
++hash what this shows: (sha256:\w+) < approval show {id}
+> 0 over approvals register register-proposals
+
 $ soa show shop
 > 4 key
+
+$ soa show shop
++id approval show (\w+) < soa scope shop --title "The shop" --domains identity
++hash what this shows: (sha256:\w+) < approval show {id}
++ soa approve {id} --surface {hash}
+> 0 key
 
 $ source
 > 0 key register
@@ -3440,6 +4126,10 @@ $ source list
 $ source show s1
 > 4 key register
 
+$ source show s1
++ source add s1 --recipe okta --param org=shop
+> 0 key register
+
 $ source stale
 > 0 key register
 
@@ -3449,11 +4139,18 @@ $ source recipes
 $ source add s1 --recipe nothing
 > 2 key
 
+$ source add s1 --recipe okta --param org=shop
+> 0 key register
+
 $ source add-pipeline p1 --repository shop/site --workflow ci.yml
 > 0 key register
 
 $ source owner s1 maya@example.com
 > 4 key
+
+$ source owner s1 maya@example.com
++ source add s1 --recipe okta --param org=shop
+> 0 key register
 
 $ source credential s1 token <<< not-a-real-token
 > 4 key

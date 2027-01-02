@@ -246,8 +246,12 @@ func seedEvalCases(root, name string, caller *Caller) ([]evals.Case, int, error)
 		return nil, 0, err
 	}
 	if set == nil {
-		return nil, 0, fmt.Errorf("there is no seed set for a %s agent; keep a run as a case (quilzo eval keep RUN-ID) "+
-			"or write one (quilzo eval add)", m.Shape())
+		of := "an agent without a kind"
+		if kind := m.Shape(); kind != "" {
+			of = "an agent of the kind " + string(kind)
+		}
+		return nil, 0, fmt.Errorf("there is no seed set for %s; keep a run as a case (quilzo eval keep RUN-ID) "+
+			"or write one (quilzo eval add)", of)
 	}
 	for i := range set {
 		set[i] = set[i].Under(m.Retrieval.Path)

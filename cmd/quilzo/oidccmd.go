@@ -205,8 +205,9 @@ func oidcConfigure(root string, args []string) error {
 	}
 	if *issuer == "" || *clientID == "" || *redirect == "" {
 		return errMisused{fmt.Errorf(
-			"usage: quilzo oidc configure --issuer https://idp.example \\\n" +
-				"    --client-id ... --redirect-uri https://cms.example/auth/callback")}
+			"usage: quilzo oidc configure --issuer https://idp.example " +
+				"--client-id ID --redirect-uri https://cms.example/auth/callback; " +
+				"--provider google or microsoft stands for --issuer")}
 	}
 	sso, err := ssoClient(root)
 	if err != nil {
@@ -296,7 +297,7 @@ func oidcStatus(root string) error {
 			return nil
 		}
 		w.Human("no identity provider is configured\n")
-		w.Human("  %squilzo oidc configure --issuer ... --client-id ...%s\n",
+		w.Human("  %squilzo oidc configure --issuer ... --client-id ... --redirect-uri ...%s\n",
 			dim, reset)
 		w.Human("\n  %sSAML identity providers are set up with quilzo saml add.%s\n", dim, reset)
 		return nil

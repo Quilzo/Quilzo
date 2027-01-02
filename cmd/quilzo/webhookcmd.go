@@ -251,26 +251,36 @@ func hookTest(root string, args []string) error {
 	}
 
 	s := sender{fetch.For("webhook")}
+	missed := 0
 	for _, e := range f.Endpoints {
-		if len(args) == 1 && e.URL != args[0] {
-			continue
-		}
 		w.Human("%s\n", e.URL)
+		took, last := false, ""
 		for _, d := range webhook.Send(s, e, ev, time.Now()) {
-			if d.Succeeded {
+			took = d.Succeeded
+			if took {
 				w.Human("  %sdelivered%s attempt %d, status %d\n",
 					green, reset, d.Attempt, d.Status)
-			} else {
-				w.Human("  %sfailed%s attempt %d", yellow, reset, d.Attempt)
-				if d.Status > 0 {
-					w.Human(", status %d", d.Status)
-				}
-				if d.Error != "" {
-					w.Human(" — %s", d.Error)
-				}
-				w.Human("\n")
+				continue
 			}
+			w.Human("  %sfailed%s attempt %d", yellow, reset, d.Attempt)
+			if d.Status > 0 {
+				w.Human(", status %d", d.Status)
+			}
+			if d.Error == last && last != "" {
+				w.Human(" — the same")
+			} else if d.Error != "" {
+				w.Human(" — %s", d.Error)
+			}
+			last = d.Error
+			w.Human("\n")
 		}
+		if !took {
+			missed++
+		}
+	}
+	// Whoever asks from a script whether it arrives reads how this ends.
+	if missed > 0 {
+		return fmt.Errorf("the test did not arrive at %d of %d", missed, len(f.Endpoints))
 	}
 	return nil
 }

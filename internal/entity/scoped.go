@@ -94,11 +94,11 @@ func (d Divergence) Why() string {
 		// puzzle.
 		return fmt.Sprintf(
 			"nothing evidences this anywhere. It is operated by %s for the "+
-				"%d compan(ies) beneath, and %s has no evidence for the "+
-				"period", d.Silent[0], len(t2n(d)), d.Silent[0])
+				"%s beneath, and %s has no evidence for the "+
+				"period", d.Silent[0], companies(len(t2n(d))), d.Silent[0])
 	case len(d.Silent) > 0:
-		why := fmt.Sprintf("evidenced for %d of %d compan(ies); %s",
-			covered, len(d.By), nothing(d.Silent))
+		why := fmt.Sprintf("evidenced for %d of %s; %s",
+			covered, companies(len(d.By)), nothing(d.Silent))
 		if len(d.By) > 1 {
 			// Only where there is a union to show. Auditing one subsidiary
 			// is a real scope, and telling its report about a group
@@ -115,15 +115,15 @@ func (d Divergence) Why() string {
 		return why
 	case covered < len(d.By):
 		return fmt.Sprintf(
-			"evidenced for %d of %d compan(ies); the rest have gaps, and "+
+			"evidenced for %d of %s; the rest have gaps, and "+
 				"the group is entitled to claim the worst of them",
-			covered, len(d.By))
+			covered, companies(len(d.By)))
 	case len(d.Assumed) > 0:
 		return fmt.Sprintf(
 			"evidenced everywhere; %s on an ancestor's evidence with no "+
 				"reliance recorded", relyVerb(d.Assumed))
 	default:
-		return fmt.Sprintf("evidenced for all %d compan(ies)", len(d.By))
+		return fmt.Sprintf("evidenced for all of %s", companies(len(d.By)))
 	}
 }
 
@@ -327,23 +327,30 @@ func (g Group) Why() string {
 		return "nothing in scope"
 	case g.Silent > 0:
 		return fmt.Sprintf(
-			"%d of %d control(s) have no evidence anywhere in the %d "+
-				"compan(ies) under %s", g.Silent, g.Controls, g.Companies,
-			g.Scope)
+			"%d of %d controls have no evidence anywhere in the %s under %s",
+			g.Silent, g.Controls, companies(g.Companies), g.Scope)
 	case g.Uneven > 0:
 		return fmt.Sprintf(
-			"%d of %d control(s) are in a different state in different "+
+			"%d of %d controls are in a different state in different "+
 				"companies. A group report showing one figure for each "+
 				"would be showing the best of them", g.Uneven, g.Controls)
 	case g.Assumed > 0:
 		return fmt.Sprintf(
-			"every control is evidenced across %d compan(ies); %d are "+
+			"every control is evidenced across %s; %d are "+
 				"inherited somewhere with no reliance recorded",
-			g.Companies, g.Assumed)
+			companies(g.Companies), g.Assumed)
 	default:
-		return fmt.Sprintf("every control is evidenced across all %d "+
-			"compan(ies) under %s", g.Companies, g.Scope)
+		return fmt.Sprintf("every control is evidenced across the %s under %s",
+			companies(g.Companies), g.Scope)
 	}
+}
+
+// companies is so many of them, in words.
+func companies(n int) string {
+	if n == 1 {
+		return "1 company"
+	}
+	return fmt.Sprintf("%d companies", n)
 }
 
 // Assess measures every control across a scope.

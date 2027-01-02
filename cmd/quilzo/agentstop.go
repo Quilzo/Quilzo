@@ -143,6 +143,6 @@ func agentStop(root string, args []string) error {
 	if err := stopRun(root, args[0], resolveCaller(root, ""), time.Now()); err != nil {
 		return err
 	}
-	fmt.Printf("%sasked %s to stop%s; it stops within a second, wherever it is\n", green, args[0], reset)
+	w.Human("%sasked %s to stop%s; it stops within a second, wherever it is\n", green, args[0], reset)
 	return nil
 }

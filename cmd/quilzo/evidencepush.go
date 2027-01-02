@@ -54,7 +54,6 @@ type pushOptions struct {
 	// token in; idToken, when set, is the token itself (for a test).
 	tokenEnv string
 	idToken  string
-	json     bool
 }
 
 // pushClient is how a push reaches the platform and the server: through
@@ -70,7 +69,6 @@ func evidencePushCmd(args []string) error {
 	fs.StringVar(&o.source, "source", "", "the pipeline's source on the server, when its repository and workflow do not find it")
 	fs.StringVar(&o.audience, "audience", "", "the audience the server's trust expects in the identity token (its address by default)")
 	fs.StringVar(&o.tokenEnv, "token-env", "QUILZO_ID_TOKEN", "on GitLab CI, the variable id_tokens puts the job's identity token in")
-	fs.BoolVar(&o.json, "json", false, "print what the server answered as JSON")
 	var pos []string
 	if err := parseFlags(fs, args, &pos, 1); err != nil {
 		return err
@@ -85,8 +83,8 @@ func evidencePushCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if o.json {
-		return json.NewEncoder(os.Stdout).Encode(res)
+	if w.JSON(res) {
+		return nil
 	}
 	fmt.Printf("Pushed %s to %s: %v fact(s) read, %v written, graded %v, under the source %v.\n", o.file,
 		o.to, res["facts"], res["written"], res["grade"], res["source"])

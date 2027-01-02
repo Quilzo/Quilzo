@@ -93,6 +93,10 @@ jobs:
       # As the race job splits them.
       - name: The commands
         if: matrix.part != 'program' && matrix.part != 'internal'
+        env:
+          # Every command with a full disk, on small disks the test makes. It
+          # takes an administrator, which is who runs here.
+          QUILZO_SMALL_DISK: "1"
         run: |
           set -o pipefail
           cmd=./cmd/quilzo

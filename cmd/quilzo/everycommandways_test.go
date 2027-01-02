@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -363,14 +365,14 @@ func changedIn(before, after map[string][32]byte) []string {
 			in, isStore := strings.CutPrefix(at, startFolder+"/"+defaultRoot+"/")
 			first, _, _ := strings.Cut(in, "/")
 			switch {
-			case isStore && (first == "side" || strings.HasPrefix(in, "audit") || in == "tokens.json" || first == "objects" || first == "reflogs" || in == "head.key" || in == "head.pub.json"):
+			case isStore && (first == "side" || strings.HasPrefix(in, "audit") || in == "tokens.json" || first == "objects" || first == "reflogs" || in == "head.key" || in == "head.pub.json" || in == "register/index"):
 			case isStore && first == "refs":
 				names[strings.TrimPrefix(in, "refs/")] = true
 			case isStore:
 				names[first] = true
 			case strings.HasPrefix(at, "files/"):
 				p := strings.Split(at, "/")
-				names["files/"+p[1]] = true
+				names["files/"+reStamped.ReplaceAllString(p[1], "{when}")] = true
 			case strings.HasPrefix(at, startFolder+"/templates/"):
 				names["design"] = true
 			default:
@@ -385,6 +387,9 @@ func changedIn(before, after map[string][32]byte) []string {
 	slices.Sort(out)
 	return out
 }
+
+// reStamped is a name a command gives by the clock.
+var reStamped = regexp.MustCompile(`\d{8}T\d{6}Z`)
 
 // visitors are the changes people who visit the shop see at once, or that
 // decide what they can do there.
@@ -462,6 +467,9 @@ func well(t *testing.T, what string, got lineSaid) {
 	if got.code != goesOn && (got.code < 0 || got.code > 5) {
 		t.Errorf("%s: it ends with %d, which the help does not know", what, got.code)
 	}
+	if got.code == 0 && strings.TrimSpace(all) == "" {
+		t.Errorf("%s: it goes well and says nothing", what)
+	}
 	if got.code != 0 && got.code != goesOn && strings.TrimSpace(got.err) == "" {
 		t.Errorf("%s: it ends with %d and does not say why: %s", what, got.code, firstLines(got.out, 3))
 	}
@@ -525,12 +533,55 @@ func tries(t *testing.T, rows []aRow, do func(t *testing.T, s *ownShop, r aRow))
 	wg.Wait()
 }
 
-// anAI is the address of one that says the same whatever it is asked.
+// anAI is the address of one that does what it is asked, in the fewest words: it
+// translates, draws, speaks and writes down, and an agent that is to remember
+// something, or to take minutes, does so once. To anything else it says the
+// same, which for some is no answer.
 func anAI(t *testing.T) string {
 	t.Helper()
+	picture := base64.StdEncoding.EncodeToString(smallPNG(t))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "transcriptions":
+			fmt.Fprint(w, "WEBVTT\n\n00:00.000 --> 00:02.000\nA blue cup.\n")
+			return
+		case "speech":
+			w.Write(append([]byte{0xFF, 0xFB, 0x90, 0x64}, make([]byte, 400)...))
+			return
+		case "generations":
+			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, picture)
+			return
+		}
+		var asked struct {
+			Messages []struct{ Content string }
+		}
+		json.NewDecoder(r.Body).Decode(&asked)
+		var told, wish string
+		if n := len(asked.Messages); n > 0 {
+			told, wish = asked.Messages[0].Content, asked.Messages[n-1].Content
+		}
+		say := `{"op":"done","say":"We are closed on Sunday."}`
+		begins := strings.Contains(wish, "Nothing has been done yet")
+		switch {
+		case strings.HasPrefix(told, "You translate"):
+			var words []string
+			json.Unmarshal([]byte(wish), &words)
+			for i := range words {
+				words[i] = "FR " + words[i]
+			}
+			b, _ := json.Marshal(words)
+			say = string(b)
+		case strings.Contains(wish, "closed on Monday"):
+			say = `{"pages":{"about":{"title":"About us","body":"We are closed on Monday."}}}`
+		case begins && strings.Contains(wish, "remember that"):
+			say = `{"op":"remember","input":{"text":"The owner likes tea"}}`
+		case begins && strings.Contains(told, "propose_minute"):
+			say = fmt.Sprintf(`{"op":"propose_minute","input":{"id":%q,"kind":"decision","text":"The blue cups come off the shelf.","anchors":[1]}}`,
+				regexp.MustCompile(`\b[0-9a-f]{16}\b`).FindString(wish))
+		}
+		b, _ := json.Marshal(say)
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"{\"op\":\"done\",\"say\":\"We are closed on Sunday.\"}"}}]}`)
+		fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","content":%s}}]}`, b)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/v1"
@@ -694,7 +745,7 @@ func TestEveryCommandWritesForPrograms(t *testing.T) {
 }
 
 // What is said to be typed can be typed: the prompt most people have on Windows
-// takes no "&&" between two commands.
+// takes no "&&" between two commands, and no "\" where a line goes on.
 func TestNoLineToTypeJoinsTwoCommands(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) < 50 {
@@ -711,6 +762,9 @@ func TestNoLineToTypeJoinsTwoCommands(t *testing.T) {
 		for i, l := range strings.Split(string(b), "\n") {
 			if strings.Contains(l, "&& quilzo") {
 				t.Errorf("%s:%d: two commands on one line: %s", at, i+1, strings.TrimSpace(l))
+			}
+			if strings.Contains(l, `\\\n`) && !strings.HasPrefix(strings.TrimSpace(l), "//") {
+				t.Errorf("%s:%d: a line that goes on after a \\: %s", at, i+1, strings.TrimSpace(l))
 			}
 		}
 	}

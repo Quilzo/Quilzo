@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -72,7 +74,8 @@ func doneAlready(got lineSaid) bool {
 
 // reOnlyForPrograms is what the system and the libraries say, which tells
 // nobody what to do.
-var reOnlyForPrograms = regexp.MustCompile(`no such file or directory|cannot find the (?:file|path)|unexpected end of JSON input|invalid character|\bEOF\b|: is a directory|Incorrect function`)
+var reOnlyForPrograms = regexp.MustCompile(`no such file or directory|cannot find the (?:file|path)|unexpected end of JSON input|invalid character|\bEOF\b|: is a directory|Incorrect function` +
+	`|flag provided but not|flag needs an argument|parse error|invalid (?:boolean )?value|connection refused|actively refused it|no such host`)
 
 // A command typed with no words, or with words nobody meant, says what it wants
 // and breaks nothing.
@@ -348,6 +351,7 @@ func TestWhatIsWrongWithAFileIsSaidInWords(t *testing.T) {
 		{reads("photo.png"), "photo.png", "it is not JSON, and that is wanted here", 1},
 		{reads("wrong.json"), "wrong.json", "invalid character ']'", 1},
 		{reads("sub"), "sub", `"sub" is a folder, and a file is wanted here`, 2},
+		{inGerman{syscall.ENOSPC}, "a.json", "there is no room left on this disk", 1},
 		{full, "a.json", "there is no room left on this disk, so it was not done. Make some room, and type it again", 1},
 	} {
 		typed := []string{"add", c.typed}
@@ -379,3 +383,59 @@ func TestTheLeftOverPartOfABackupGoes(t *testing.T) {
 		}
 	}
 }
+
+// A flag that is wrong is said in the words of the help: "flag provided but not
+// defined: -note" and "invalid value "soon" for flag -limit: parse error" are
+// for who writes a program.
+func TestAWrongFlagIsSaidInWords(t *testing.T) {
+	root, token := accessStore(t)
+	for _, c := range []struct {
+		line []string
+		says string
+	}{
+		{[]string{"register", "list", "control", "--note", "x"}, "usage: quilzo register list does not take --note"},
+		{[]string{"register", "list", "control", "--limit", "soon"}, `usage: --limit takes a whole number, and not "soon"`},
+		{[]string{"register", "list", "control", "--limit"}, "usage: --limit needs something after it"},
+		{[]string{"person", "erase", "ann@example.com", "--yes=perhaps"}, `usage: --yes is on when it is typed, and "perhaps" cannot follow it`},
+		{[]string{"shield", "block", "203.0.113.0/24", "--where", "site", "--for", "soon", "--reason", "x"}, "--for"},
+	} {
+		_, e, code := cliRun(t, root, token, c.line...)
+		if code != 2 || !strings.Contains(e, c.says) || reOnlyForPrograms.MatchString(e) {
+			t.Errorf("quilzo %s: %d, %q is not in\n%s", strings.Join(c.line, " "), code, c.says, firstLines(e, 3))
+		}
+	}
+}
+
+// A server that is not there is said with what to look at, whatever the system
+// calls it.
+func TestAServerThatIsNotThereIsSaidInWords(t *testing.T) {
+	nobody, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := nobody.Addr().String()
+	nobody.Close()
+	_, err = net.DialTimeout("tcp", at, 10*time.Second)
+	if err == nil {
+		t.Skip("something answers there")
+	}
+	said := nobodyAnswers(fmt.Errorf("the letter did not go: %w", err)).Error()
+	if !strings.HasPrefix(said, "the letter did not go: ") || !strings.Contains(said, at+" does not answer: look whether") || reOnlyForPrograms.MatchString(said) {
+		t.Errorf("it says %q", said)
+	}
+	said = nobodyAnswers(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "shop.example"}}).Error()
+	if !strings.Contains(said, "shop.example is not found: look whether") || reOnlyForPrograms.MatchString(said) {
+		t.Errorf("a name nobody has: %q", said)
+	}
+	if other := errors.New("no"); nobodyAnswers(other) != other || nobodyAnswers(nil) != nil {
+		t.Error("another error is changed")
+	}
+}
+
+// inGerman is what a system says in another language.
+type inGerman struct{ error }
+
+func (inGerman) Error() string {
+	return "Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung."
+}
+func (g inGerman) Unwrap() error { return g.error }
