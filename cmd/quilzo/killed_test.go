@@ -39,7 +39,12 @@ func (r *oneDeskRun) sends(path string, form url.Values) bool {
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(res.Body)
-	return err == nil && res.StatusCode == http.StatusOK && (path != "/change" || !strings.Contains(string(body), `"error":"`))
+	done := res.StatusCode == http.StatusOK && (path != "/change" || !strings.Contains(string(body), `"error":"`))
+	if err == nil && !done {
+		// Ended, it says nothing. What it says no to is a fault.
+		r.t.Errorf("%s was refused: %d %.1500s", path, res.StatusCode, wordsIn(string(body)))
+	}
+	return err == nil && done
 }
 
 // falls ends the studio as a cut of the power does: at once, with nothing
@@ -98,9 +103,15 @@ func TestTheStudioFallsWhileItSaves(t *testing.T) {
 		return n
 	}
 	var n, sure, public atomic.Int64
-	n.Store(-1)
-	sure.Store(-1)
-	public.Store(-1)
+	// What one change and its way to visitors take here, so that some get
+	// through on a slow disk as well.
+	began := time.Now()
+	s, err := store.Open(root)
+	if err != nil || !r.sends("/change", url.Values{"page": {"index"}, "do": {"words"}, "path": {"hero.lead"}, "value": {"Number 0."}}) ||
+		!r.sends("/publish", url.Values{"shown": {s.GetRef(site.RefDraft)}}) {
+		t.Fatal("it does not save and publish", err)
+	}
+	within := max(500*time.Millisecond, 5*time.Since(began))
 	for round := range 24 {
 		if round > 0 {
 			r = insideStudio(t, dir)
@@ -130,7 +141,7 @@ func TestTheStudioFallsWhileItSaves(t *testing.T) {
 				}
 			}
 		}()
-		time.Sleep(time.Duration(30+rand.IntN(500)) * time.Millisecond)
+		time.Sleep(30*time.Millisecond + rand.N(within))
 		r.falls(t)
 		<-gone
 		if got := said(site.RefDraft); got < int(sure.Load()) || got > int(n.Load()) {
@@ -146,6 +157,7 @@ func TestTheStudioFallsWhileItSaves(t *testing.T) {
 			t.Errorf("round %d: nobody may work there: %v", round, err)
 		}
 	}
+	t.Logf("%d were saved and %d published, each round up to %s", sure.Load(), public.Load(), within.Round(time.Millisecond))
 	if sure.Load() < 5 || public.Load() < 1 {
 		t.Errorf("only %d were saved and %d published, which proves little", sure.Load(), public.Load())
 	}
