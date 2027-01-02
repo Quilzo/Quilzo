@@ -156,9 +156,9 @@ func secretSetCmd(root, name string, caller *Caller) error {
 		return err
 	}
 	record(root, caller.auditRecord("secret.set", "/", audit.Success, map[string]string{"name": name}))
-	fmt.Printf("%s is kept, sealed. It is never shown again; set it again to change it.\n", name)
+	w.Human("%s is kept, sealed. It is never shown again; set it again to change it.\n", name)
 	if os.Getenv(secretEnvName(name)) != "" {
-		fmt.Printf("  %s%s is set in this environment, and wins over the sealed one while it is%s\n",
+		w.Human("  %s%s is set in this environment, and wins over the sealed one while it is%s\n",
 			yellow, secretEnvName(name), reset)
 	}
 	return nil
@@ -229,7 +229,7 @@ func secretRemove(root, name string, caller *Caller) error {
 		return err
 	}
 	record(root, caller.auditRecord("secret.remove", "/", audit.Success, map[string]string{"name": name}))
-	fmt.Printf("%s is gone.\n", name)
+	w.Human("%s is gone.\n", name)
 	return nil
 }
 

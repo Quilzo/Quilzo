@@ -34,7 +34,7 @@ func cmdAgents(root string, args []string) error {
 	}
 
 	if len(reports) == 0 {
-		w.Human("no model has acted in the last %s\n", agentwatch.Window)
+		w.Human("no model has acted in the last day\n")
 		return nil
 	}
 

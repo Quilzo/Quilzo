@@ -188,9 +188,9 @@ func peerAdd(root string, args []string) error {
 		return err
 	}
 
-	fmt.Printf("added %s%s%s  %s %s%s%s\n", bold, name, reset, url, dim, ref, reset)
-	fmt.Printf("  %sset the credential: export %s=…%s\n", dim, p.tokenEnv(), reset)
-	fmt.Printf("  %s`quilzo peer pull %s` — it lands on %s and does not touch "+
+	w.Human("added %s%s%s  %s %s%s%s\n", bold, name, reset, url, dim, ref, reset)
+	w.Human("  %sset the credential: export %s=…%s\n", dim, p.tokenEnv(), reset)
+	w.Human("  %s`quilzo peer pull %s` — it lands on %s and does not touch "+
 		"this site%s\n", dim, name, replica.QuarantineRef(name), reset)
 	return nil
 }
@@ -229,8 +229,8 @@ func peerRemove(root string, args []string) error {
 	// deleting the ref would drop the record of what was last received from a
 	// peer somebody may be removing precisely because they are investigating
 	// it.
-	fmt.Printf("removed %s\n", name)
-	fmt.Printf("  %s%s still points at what was last pulled%s\n",
+	w.Human("removed %s\n", name)
+	w.Human("  %s%s still points at what was last pulled%s\n",
 		dim, replica.QuarantineRef(name), reset)
 	return nil
 }
@@ -280,10 +280,10 @@ func peerPull(root string, args []string) error {
 		// Not a failure. Two people editing the same site in two places is
 		// what local-first means, and reporting it as an error code would put
 		// it in a log rather than in front of somebody.
-		fmt.Printf("%s%s%s and this store have diverged\n", bold, name, reset)
-		fmt.Printf("  %s is at %s\n", name, shortCommit(res.Head))
-		fmt.Printf("  here      %s\n", shortCommit(res.Diverged))
-		fmt.Printf("  %s%d objects were fetched and nothing was moved. "+
+		w.Human("%s%s%s and this store have diverged\n", bold, name, reset)
+		w.Human("  %s is at %s\n", name, shortCommit(res.Head))
+		w.Human("  here      %s\n", shortCommit(res.Diverged))
+		w.Human("  %s%d objects were fetched and nothing was moved. "+
 			"Compare them and decide.%s\n", dim, res.Fetched, reset)
 		return nil
 	}
@@ -291,13 +291,13 @@ func peerPull(root string, args []string) error {
 		return err
 	}
 
-	fmt.Printf("%s%s%s  %s\n", bold, name, reset, shortCommit(res.Head))
-	fmt.Printf("  %d new, %d already here, %d bytes\n",
+	w.Human("%s%s%s  %s\n", bold, name, reset, shortCommit(res.Head))
+	w.Human("  %d new, %d already here, %d bytes\n",
 		res.Fetched, res.Present, res.Bytes)
-	fmt.Printf("  %slanded on %s — this site is unchanged%s\n",
+	w.Human("  %slanded on %s — this site is unchanged%s\n",
 		dim, res.Ref, reset)
 	if res.Fetched > 0 {
-		fmt.Printf("  %s`quilzo peer adopt %s` to make it the draft%s\n",
+		w.Human("  %s`quilzo peer adopt %s` to make it the draft%s\n",
 			dim, name, reset)
 	}
 	record(root, resolveCaller(root, "").auditRecord(
@@ -340,7 +340,7 @@ func peerAdopt(root string, args []string) error {
 	}
 	current := s.GetRef(site.RefDraft)
 	if current == head {
-		fmt.Printf("  %sthe draft is already %s%s\n", dim, shortCommit(head), reset)
+		w.Human("  %sthe draft is already %s%s\n", dim, shortCommit(head), reset)
 		return nil
 	}
 	// Fast-forward only, checked here as well as in the pull. The pull checked
@@ -356,8 +356,8 @@ func peerAdopt(root string, args []string) error {
 	if err := s.SetRef(site.RefDraft, head); err != nil {
 		return err
 	}
-	fmt.Printf("the draft is now %s, from %s\n", shortCommit(head), name)
-	fmt.Printf("  %spublishing it is still publishing%s\n", dim, reset)
+	w.Human("the draft is now %s, from %s\n", shortCommit(head), name)
+	w.Human("  %spublishing it is still publishing%s\n", dim, reset)
 	record(root, resolveCaller(root, "").auditRecord(
 		"peer.adopt", "/", audit.Success, map[string]string{
 			"peer": name, "commit": shortCommit(head)}))

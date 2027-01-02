@@ -342,9 +342,9 @@ func ParseProposal(raw string) (*Proposal, error) {
 	dec := json.NewDecoder(strings.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&p); err != nil {
+		// What the decoder says of it is for nobody who asked for a change.
 		return nil, &Rejection{
-			Reason: "the model did not return a usable proposal",
-			Detail: err.Error()}
+			Reason: "the answer was no change that can be made here, and nothing was changed. Ask again, or say it in other words"}
 	}
 	// Trailing content means the model said more than the schema allows, and
 	// guessing which part was meant is not something a validator should do.
@@ -607,15 +607,25 @@ func isLocalEndpoint(raw string) (bool, string) {
 	return true, ""
 }
 
+// ErrNoModel is that no model was ever named, neither its address nor a key.
+// It was answered with the address of the one that is asked with a key, and why
+// that is not on this computer, which is nothing anybody had chosen; and the
+// address was looked up for it, by a web app whose network is off.
+var ErrNoModel = errors.New("no model is set up. Set QUILZO_MODEL_KEY to your key for one, or QUILZO_MODEL_URL to the address of " +
+	"one on this computer, which needs no key")
+
 // NewHTTPModel reads configuration from the environment.
 func NewHTTPModel() (*HTTPModel, error) {
 	base := os.Getenv("QUILZO_MODEL_URL")
-	if base == "" {
-		base = "https://ollama.com/v1"
-	}
 	key := os.Getenv("QUILZO_MODEL_KEY")
 	if key == "" {
 		key = os.Getenv("OLLAMA_API_KEY")
+	}
+	if base == "" {
+		if key == "" {
+			return nil, ErrNoModel
+		}
+		base = "https://ollama.com/v1"
 	}
 	return NewHTTPModelAt(base, key, ConfiguredModel())
 }
@@ -643,11 +653,8 @@ func NewHTTPModelAt(base, key, model string) (*HTTPModel, error) {
 		local, why := isLocalEndpoint(base)
 		if !local {
 			return nil, fmt.Errorf(
-				"no model key, and %s is not a model on this machine (%s).\n"+
-					"  Set QUILZO_MODEL_KEY for a hosted endpoint, or point "+
-					"QUILZO_MODEL_URL at a local one — Ollama, llama.cpp, LM "+
-					"Studio and vLLM all serve this protocol and need no key",
-				base, why)
+				"the model at %s needs a key, because it is not on this computer or its network (%s). "+
+					"Set QUILZO_MODEL_KEY to your key for it, or name one on this computer, which needs none", base, why)
 		}
 	}
 	// A key over plain http is a key anybody on the path can read: sent

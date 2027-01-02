@@ -150,7 +150,7 @@ func personaliseState(root, verb string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo personalise %s NAME", verb)}
 	}
 	caller := resolveCaller(root, flagToken)
-	return changeRules(root, caller, verb, args[0], func(s *personalise.Set) error {
+	if err := changeRules(root, caller, verb, args[0], func(s *personalise.Set) error {
 		r, ok := s.Get(args[0])
 		if !ok {
 			return errNotFound{fmt.Errorf("no rule called %s", args[0])}
@@ -164,7 +164,11 @@ func personaliseState(root, verb string, args []string) error {
 		}
 		r.Enabled = verb == "enable"
 		return s.Put(r)
-	})
+	}); err != nil {
+		return err
+	}
+	w.Human("%s is %s\n", args[0], map[string]string{"enable": "on", "disable": "off", "remove": "removed"}[verb])
+	return nil
 }
 
 // personaliseTest says which rule a described visitor would get.

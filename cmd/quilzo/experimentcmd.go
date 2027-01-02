@@ -154,7 +154,7 @@ func experimentState(root, verb string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo experiment %s NAME", verb)}
 	}
 	caller := resolveCaller(root, flagToken)
-	return changeExperiments(root, caller, verb, args[0], func(s *experiment.Set) error {
+	if err := changeExperiments(root, caller, verb, args[0], func(s *experiment.Set) error {
 		e, ok := s.Get(args[0])
 		if !ok {
 			return errNotFound{fmt.Errorf("no experiment called %s", args[0])}
@@ -172,7 +172,12 @@ func experimentState(root, verb string, args []string) error {
 			e.Running = false
 		}
 		return s.Put(e)
-	})
+	}); err != nil {
+		return err
+	}
+	w.Human("%s is %s\n", args[0], map[string]string{"start": "running: visitors see one version or the other",
+		"stop": "stopped: everybody sees the page itself", "remove": "removed"}[verb])
+	return nil
 }
 
 func experimentReport(root string, args []string) error {

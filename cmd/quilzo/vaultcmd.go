@@ -371,9 +371,7 @@ func vaultRotate(root string, args []string) error {
 	n.Human("    export %s='%s=…,%s=…'\n", keyEnv, previous, *id)
 	n.Human("\n  %sthen move what is already there:%s\n", n.Bold(), n.Reset())
 	n.Human("    quilzo vault rewrap\n")
-	n.Human("\n  %suntil that runs, %s is mandatory. This command used to say\n"+
-		"  rotation rewraps data keys — it does, and nothing was calling the\n"+
-		"  function that does it, so the old key stayed necessary forever.%s\n",
+	n.Human("\n  %suntil that is done, %s has to be there as well.%s\n",
 		n.Dim(), previous, n.Reset())
 	return nil
 }

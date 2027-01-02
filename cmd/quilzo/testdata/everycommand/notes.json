@@ -1,0 +1,9 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Notes"},
+  "servers": [{"url": "https://notes.example.com/v1"}],
+  "paths": {
+    "/notes/{id}": {"get": {"operationId": "getNote", "summary": "One note",
+      "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]}}
+  }
+}

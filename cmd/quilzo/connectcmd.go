@@ -367,7 +367,7 @@ func finishConnect(ctx context.Context, root string, a answered, person string, 
 func revokeConnection(ctx context.Context, root, provider, person string) error {
 	err := revokeAccount(ctx, root, provider, accountKey(provider, person))
 	if errors.Is(err, errNotConnected) {
-		return fmt.Errorf("%s has no account connected at %s", person, provider)
+		return errNotFound{fmt.Errorf("%s has no account connected at %s", person, provider)}
 	}
 	return err
 }
@@ -532,10 +532,10 @@ func connectProvider(root string, caller *Caller, args []string) error {
 			"       quilzo connect provider remove NAME\n" +
 			"       quilzo connect provider discover NAME https://SERVER/mcp [--client-id ID] [--scope S] [--title T]")}
 	}
-	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-		return err
+	verb, name, flags := args[0], args[1], args[2:]
+	if isHelpFlag(name) {
+		flags = args[1:] // what its flags are, asked of none in particular
 	}
-	verb, name := args[0], args[1]
 	fs := flag.NewFlagSet("provider", flag.ContinueOnError)
 	template := fs.String("template", "", "start from a known provider: "+strings.Join(connect.TemplateNames(), ", "))
 	title := fs.String("title", "", "what people connecting see")
@@ -549,7 +549,10 @@ func connectProvider(root string, caller *Caller, args []string) error {
 	var scopes, hosts multiFlag
 	fs.Var(&scopes, "scope", "a scope to ask for; repeat for more")
 	fs.Var(&hosts, "host", "an API host its tokens may go to; repeat for more")
-	if err := parseFlags(fs, args[2:], nil, 0); err != nil {
+	if err := parseFlags(fs, flags, nil, 0); err != nil {
+		return err
+	}
+	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return err
 	}
 	unlock, err := atomicfile.Lock(connectProvidersPath(root) + ".lock")
@@ -624,6 +627,7 @@ func connectProvider(root string, caller *Caller, args []string) error {
 		return err
 	}
 	record(root, caller.auditRecord("connect.provider."+verb, "/connections", audit.Success, map[string]string{"provider": name}))
+	w.Human("%s is %s\n", name, map[string]string{"add": "added", "remove": "removed"}[verb])
 	if verb == "add" {
 		if inferred != "" {
 			w.Human("  %sit speaks %s, its platform's dialect of OAuth; --dialect oauth2 declares it otherwise%s\n",

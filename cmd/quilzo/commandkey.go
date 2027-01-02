@@ -40,6 +40,19 @@ const pressLet = "Open Quilzo, Settings, and press “Let commands and Claude wo
 // it on a server is not: the file this asks about does not travel (stays).
 func openedInWindow(root string) bool { return fileExists(deskFile(root)) }
 
+// screenNamed is a screen as the person who types here knows it: called what
+// it is on a server, or by its name in their window, and "" when the window has
+// no such screen, for the caller to say what to do instead.
+func screenNamed(root, path, server string) string {
+	if !openedInWindow(root) {
+		return server
+	}
+	if name := admin.DeskName(path); name != "" {
+		return name + " in the window"
+	}
+	return ""
+}
+
 // letKeys are the keys for commands that stand.
 func letKeys(ts *auth.TokenStore) []auth.Token {
 	var keys []auth.Token

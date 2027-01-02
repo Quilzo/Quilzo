@@ -539,7 +539,7 @@ func Judge(root, id, verdict, by string, now time.Time) (Protection, error) {
 				}
 			}
 		}
-		return fmt.Errorf("there is no protection %s", id)
+		return fmt.Errorf("%w %s was ever in force", ErrNoProtection, id)
 	})
 	return out, err
 }

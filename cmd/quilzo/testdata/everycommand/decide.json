@@ -1,0 +1,2 @@
+{"name": "triage", "title": "Where a letter goes", "questions": [
+  {"name": "queue", "ask": "Which folder?", "kind": "choice", "options": ["orders", "returns"]}]}

@@ -97,7 +97,9 @@ type Rule struct {
 	// Confirm lets a rule reject its own match. Used by the secret rules to
 	// require entropy, so that `api_key = "example"` in documentation does not
 	// become a critical finding.
-	Confirm func(match string) bool
+	// Not written as JSON: a func cannot be, and the whole list of rules
+	// failed under --json for it.
+	Confirm func(match string) bool `json:"-"`
 }
 
 // Kind is what is being scanned.

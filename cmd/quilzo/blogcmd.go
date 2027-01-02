@@ -91,9 +91,9 @@ func blogSetup(root string, caller *Caller) error {
 			"quilzo template use sections --force, for the list of posts and each post's page%s\n", yellow, reset)
 	}
 	if o.Waiting == nil {
-		w.Human("write posts on the Records screen (collection posts) or with quilzo records add posts " +
-			"title=… slug=… published=2026-11-14 body=…; publish the draft for the Blog page, and the feed " +
-			"is at /feed.xml\n")
+		w.Human("write posts under %s (posts) or with quilzo records add posts "+
+			"title=… slug=… published=2026-11-14 body=…; publish the draft for the Blog page, and the feed "+
+			"is at /feed.xml\n", screenNamed(root, "/records", "Records"))
 	}
 	return nil
 }

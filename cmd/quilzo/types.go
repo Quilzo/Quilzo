@@ -129,7 +129,7 @@ func typesAdd(root string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo type add <definition.json>\n" +
 			"  quilzo type example > article.json   writes one you can edit")}
 	}
-	raw, err := atomicfile.Read(args[0])
+	raw, err := asWords(atomicfile.Read(args[0]))
 	if err != nil {
 		return err
 	}
@@ -583,8 +583,7 @@ func cmdTypeStub(root string, args []string) error {
 		fmt.Fprintf(os.Stderr, "\n%smust be filled in: %s%s\n",
 			noteDim, strings.Join(required, ", "), noteReset)
 	}
-	fmt.Fprintf(os.Stderr, "%squilzo type stub %s > new.json && quilzo "+
-		"records add COLLECTION --from new.json%s\n", noteDim, args[0], noteReset)
+	fmt.Fprintf(os.Stderr, "%squilzo type stub %s > new.json\nquilzo records add COLLECTION --from new.json%s\n", noteDim, args[0], noteReset)
 	return nil
 }
 
@@ -637,7 +636,6 @@ func cmdTypeExample(args []string) error {
 		strings.Join(schema.Kinds(), ", "), noteReset)
 	fmt.Fprintf(os.Stderr, "%sno pattern, $ref, oneOf or nesting, deliberately%s\n",
 		noteDim, noteReset)
-	fmt.Fprintf(os.Stderr, "%squilzo type example > %s.json && quilzo type "+
-		"add %s.json%s\n", noteDim, name, name, noteReset)
+	fmt.Fprintf(os.Stderr, "%squilzo type example > %s.json\nquilzo type add %s.json%s\n", noteDim, name, name, noteReset)
 	return nil
 }

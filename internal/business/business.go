@@ -135,6 +135,11 @@ const (
 // MaxFile bounds the file it is kept in.
 const MaxFile = 64 << 10
 
+// ErrReach is that nobody said how the business and its customers meet. It is
+// a question of its own because a street is asked for with one answer and kept
+// back with another.
+var ErrReach = errors.New("say whether customers come to you, you go to them, or it is all online")
+
 var rePhone = lazyre.New(`^\+?[0-9][0-9 ()./-]{3,30}$`)
 
 // Parse reads details as they are kept, and holds them to the rules.
@@ -185,7 +190,7 @@ func (d Details) Checked() (Details, error) {
 	case Online:
 		d.Street, d.Postcode, d.Town, d.Region, d.Area = "", "", "", "", ""
 	default:
-		return d, errors.New("say whether customers come to you, you go to them, or it is all online")
+		return d, ErrReach
 	}
 	if d.Phone != "" && !rePhone.MatchString(d.Phone) {
 		return d, errors.New("write the telephone number in figures, with its country code first, such as +44 113 496 0000")

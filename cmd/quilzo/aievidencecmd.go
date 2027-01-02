@@ -31,7 +31,7 @@ func aiEvidenceInputs(root string, days int, now time.Time) (aievidence.Inputs, 
 	in := aievidence.Inputs{Name: cfg.Raw("site.name"), Version: version,
 		From: now.Add(-time.Duration(days) * 24 * time.Hour), Now: now,
 		Sponsors: map[string]string{}, Standing: map[string]bool{}, Uses: map[string][]string{}}
-	in.State = Observe(root, "templates", posture.ServerFacts{})
+	in.State = Observe(root, designDir(), posture.ServerFacts{})
 	in.Findings = posture.Scan(in.State, nil).Findings
 	set, err := loadAgents(root)
 	if err != nil {

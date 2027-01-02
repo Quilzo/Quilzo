@@ -488,7 +488,7 @@ func selfVEX(root string) error {
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 		"version":   1,
 	}
-	var stmts []stmt
+	stmts := []stmt{}
 	for _, f := range rep.Findings {
 		var s stmt
 		s.Vulnerability.Name, s.Vulnerability.Aliases = f.ID, f.Aliases

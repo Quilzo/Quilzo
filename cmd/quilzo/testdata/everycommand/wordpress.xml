@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old shop</title><link>https://old.example</link><wp:wxr_version>1.2</wp:wxr_version>
+<item><title>Our story</title><link>https://old.example/our-story/</link><content:encoded><![CDATA[<p>We began in 1990.</p>]]></content:encoded>
+<wp:post_id>7</wp:post_id><wp:post_name>our-story</wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type></item>
+</channel></rss>

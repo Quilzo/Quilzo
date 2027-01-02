@@ -88,6 +88,22 @@ const (
 	Text     Kind = "text"
 )
 
+// Said is what a file of this kind is called in a sentence. The kinds are
+// names for programs, and "is a image" was said with them.
+func (k Kind) Said() string {
+	switch k {
+	case Image:
+		return "a picture"
+	case Audio:
+		return "a sound"
+	case Caption:
+		return "a file of captions"
+	case Text:
+		return "a text"
+	}
+	return "a " + string(k)
+}
+
 // Format is one accepted file format.
 type Format struct {
 	// MIME is what will be served. Taken from this table, never from the

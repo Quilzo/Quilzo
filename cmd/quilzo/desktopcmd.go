@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
@@ -51,6 +52,10 @@ func desktopStatus(root string) error {
 		if w.JSON(map[string]bool{"session_bus": false}) {
 			return nil
 		}
+		if runtime.GOOS != "linux" {
+			w.Human("  %v\n", notHere("working on a desktop"))
+			return nil
+		}
 		fmt.Printf("  %sno session bus is addressed here, so no desktop can be reached%s\n", yellow, reset)
 		fmt.Printf("  the sixth tier is off for everyone, which is its default and its design\n")
 		return nil
@@ -72,11 +77,14 @@ func desktopStatus(root string) error {
 // doing nothing is the honest demonstration, and the only one this
 // offers.
 func desktopConsent(root string) error {
+	if runtime.GOOS != "linux" {
+		return notHere("working on a desktop")
+	}
 	caller := resolveCaller(root, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	fmt.Printf("  %sasking the desktop's portal for the keyboard and the pointer…%s\n", dim, reset)
-	fmt.Printf("  the dialog is the desktop's own; nothing happens until it is answered\n")
+	w.Human("  %sasking the desktop's portal for the keyboard and the pointer…%s\n", dim, reset)
+	w.Human("  the dialog is the desktop's own; nothing happens until it is answered\n")
 	d, err := portal.Consent(ctx)
 	outcome, detail := audit.Success, map[string]string{"asked": "keyboard,pointer"}
 	switch {
@@ -89,7 +97,7 @@ func desktopConsent(root string) error {
 		record(root, caller.auditRecord("desktop.consent", "/", audit.Failure, detail))
 		return fmt.Errorf("the desktop could not be asked: %w", err)
 	case d == nil:
-		fmt.Printf("  %sthe person declined, and that is an answer%s\n", yellow, reset)
+		w.Human("  %sthe person declined, and that is an answer%s\n", yellow, reset)
 		record(root, caller.auditRecord("desktop.consent", "/", audit.Denied, detail))
 		return nil
 	default:
@@ -100,9 +108,9 @@ func desktopConsent(root string) error {
 		if ptr {
 			detail["granted"] = detail["granted"] + ",pointer"
 		}
-		fmt.Printf("  %sthe person allowed their %s desktop, for as long as the portal says%s\n",
+		w.Human("  %sthe person allowed their %s desktop, for as long as the portal says%s\n",
 			green, detail["granted"], reset)
-		fmt.Printf("  given straight back: no run may use this yet, by design\n")
+		w.Human("  given straight back: no run may use this yet, by design\n")
 	}
 	record(root, caller.auditRecord("desktop.consent", "/", outcome, detail))
 	return d.Close()

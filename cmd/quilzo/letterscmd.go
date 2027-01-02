@@ -136,6 +136,12 @@ func newPostman(root string) (*postman, error) {
 		return nil, err
 	}
 	if u, err := url.Parse(p.from.Base); err != nil || u.Scheme != "https" || u.Host == "" {
+		// One person's web app is online as finished pages, and nothing there
+		// or here sends a letter for it yet: it was told to go online, where
+		// it is.
+		if openedInWindow(root) {
+			return nil, errors.New("letters to people who wrote or booked do not go out yet from a web app you keep on your own computer")
+		}
 		return nil, errors.New("letters need the site's own https address, for the link where somebody sees or cancels what they booked. " +
 			"Put the site online, or set site.base_url under Settings")
 	}

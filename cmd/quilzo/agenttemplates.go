@@ -210,7 +210,7 @@ func cmdAgentTemplate(root string, args []string) error {
 }
 
 func saveCustomTemplate(root, file string) error {
-	b, err := atomicfile.Read(file)
+	b, err := asWords(atomicfile.Read(file))
 	if err != nil {
 		return err
 	}

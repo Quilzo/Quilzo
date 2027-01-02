@@ -542,7 +542,7 @@ func memberDataDeclare(root, file string, c *Caller) error {
 	if err := memberDataStaff(root, c, auth.ActGrant, auth.AreaData); err != nil {
 		return err
 	}
-	body, err := atomicfile.Read(file)
+	body, err := asWords(atomicfile.Read(file))
 	if err != nil {
 		return err
 	}

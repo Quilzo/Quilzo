@@ -45,10 +45,36 @@ import (
 // once, and not after more than a minute.
 const hasteEnv = "QUILZO_TEST_HASTE"
 
+// isProgramEnv makes this binary the command line itself, under a name of its
+// own, for a test that types at a prompt (everycommandprompt_windows_test.go).
+const isProgramEnv = "QUILZO_TEST_IS_PROGRAM"
+
+// noRoom limits how large a file may grow in a program that a test starts with a
+// full disk, where the system can (everycommandfull_linux_test.go).
+var noRoom = func() {}
+
+// itsCloudflare has a program that a test starts find the letterbox in that test
+// (everycommandonline_test.go).
+var itsCloudflare = func() {}
+
+// shopsToRemove are folders several tests use, which outlive the one that made
+// them: they go when all are over.
+var shopsToRemove []string
+
 func TestMain(m *testing.M) {
 	// The confined public site, executed again under Landlock by the site a
 	// test started (siteconfine.go): it is the command line, as it was.
 	if os.Getenv(siteConfinedEnv) != "" {
+		main()
+		os.Exit(0)
+	}
+	if os.Getenv(isProgramEnv) != "" {
+		main()
+		os.Exit(0)
+	}
+	// What the program runs itself again as, its own box for one, when it is
+	// this binary that is the program (quilzo-main below).
+	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "__") {
 		main()
 		os.Exit(0)
 	}
@@ -80,6 +106,8 @@ func TestMain(m *testing.M) {
 			os.Args = append([]string{"quilzo"}, os.Args[2:]...)
 			// The site `quilzo start` runs is this same command line.
 			siteArgs = func() []string { return []string{"quilzo-main"} }
+			noRoom()
+			itsCloudflare()
 			if os.Getenv(hasteEnv) != "" {
 				for i := range assist.Waits {
 					assist.Waits[i] = time.Millisecond
@@ -95,6 +123,9 @@ func TestMain(m *testing.M) {
 	stdinIsTerminal = func() bool { return false }
 	before := looseEntries()
 	code := m.Run()
+	for _, at := range shopsToRemove {
+		os.RemoveAll(at)
+	}
 
 	if left := newEntries(before, looseEntries()); len(left) > 0 {
 		fmt.Fprintf(os.Stderr,

@@ -264,7 +264,7 @@ func cmdSiemVerify(root string, args []string) error {
 			"usage: quilzo siem verify EXPORT.jsonl --envelope envelope.json")}
 	}
 
-	raw, err := atomicfile.Read(pos[0])
+	raw, err := asWords(atomicfile.Read(pos[0]))
 	if err != nil {
 		return err
 	}

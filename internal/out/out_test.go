@@ -38,6 +38,36 @@ func TestJSONModeEmitsExactlyOneDocumentOnStdout(t *testing.T) {
 	}
 }
 
+// What only prose was said of is done, for a program too, and what answered is
+// left as it was.
+func TestJSONModeSaysThatItIsDone(t *testing.T) {
+	for name, c := range map[string]struct {
+		do   func(*Writer)
+		want string
+	}{
+		"prose alone": {func(w *Writer) { w.Human("removed\n") }, "{\n  \"done\": true\n}\n"},
+		"a document":  {func(w *Writer) { w.JSON([]int{1}); w.Human("one\n") }, "[\n  1\n]\n"},
+		"neither":     {func(*Writer) {}, ""},
+	} {
+		var b bytes.Buffer
+		w := New(true)
+		w.Out = &b
+		c.do(w)
+		w.Done()
+		if b.String() != c.want {
+			t.Errorf("%s: %q", name, b.String())
+		}
+	}
+	var b bytes.Buffer
+	w := New(false)
+	w.Out = &b
+	w.Human("removed\n")
+	w.Done()
+	if b.String() != "removed\n" {
+		t.Errorf("for a person: %q", b.String())
+	}
+}
+
 // A list with nothing in it is [], and nothing is null.
 //
 // A nil slice is how Go spells an empty list, and encoding/json writes it

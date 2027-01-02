@@ -127,6 +127,13 @@ func splitConversation(arg string) (string, string, error) {
 	return name, id, nil
 }
 
+// sayNoAddress says where the messages are that nobody can answer.
+func sayNoAddress(root string, n int) {
+	if n > 0 {
+		w.Human("  %s without an address to answer: under %s\n", count(n, "message"), screenNamed(root, "/forms", "Forms"))
+	}
+}
+
 func cmdInbox(root string, args []string) error {
 	if len(args) == 0 {
 		args = []string{"list"}
@@ -150,6 +157,11 @@ func cmdInbox(root string, args []string) error {
 		} else {
 			w.Notes().Human("  What came through the forms is left out: %v\n", may)
 		}
+		// Who may read the messages is told how many there are, and nobody else.
+		silent := 0
+		if may == nil {
+			silent = noAddress(root)
+		}
 		if w.Mode == out.JSON {
 			rows := make([]map[string]any, 0, len(all))
 			for _, c := range all {
@@ -171,11 +183,14 @@ func cmdInbox(root string, args []string) error {
 				}
 				sent = append(sent, map[string]any{"form": e.Form, "id": e.ID, "state": state, "at": e.At})
 			}
-			w.JSON(map[string]any{"conversations": rows, "enquiries": sent})
+			w.JSON(map[string]any{"conversations": rows, "enquiries": sent, "without_address": silent})
 			return nil
 		}
 		if len(all) == 0 && len(enquiries) == 0 {
-			fmt.Println("  nobody has written")
+			if silent == 0 {
+				fmt.Println("  nobody has written")
+			}
+			sayNoAddress(root, silent)
 			return nil
 		}
 		// Whoever has waited longest first, however they wrote.
@@ -226,6 +241,7 @@ func cmdInbox(root string, args []string) error {
 		for _, l := range lines {
 			fmt.Println(l.text)
 		}
+		sayNoAddress(root, silent)
 		return nil
 	case "show":
 		if len(args) != 2 {
@@ -307,9 +323,9 @@ func cmdInbox(root string, args []string) error {
 			return err
 		}
 		if args[0] == "reply" {
-			fmt.Println("  sent")
+			w.Human("  sent\n")
 		} else {
-			fmt.Println("  ended")
+			w.Human("  ended\n")
 		}
 		return nil
 	}

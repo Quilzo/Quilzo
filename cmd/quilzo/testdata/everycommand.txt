@@ -1,0 +1,3456 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+
+# Every command of the program, as somebody types it in the folder "files" of
+# the home of one person with a shop that is online (everycommand_test.go).
+#
+#   $ the line that is typed; {name} is a name of something in that shop
+#   + a line before it, by the owner; +name expression < line  keeps a name
+#   > how it ends, who may, and what is changed afterwards
+#     who: key     the key that lets commands in is enough
+#          over    it is refused: more than commands may do here
+#          press   it is refused: a press in the window
+#          words   it is refused: what people wrote is read in the window
+#          window  it is refused: the web app opens in the window
+#          person  it is refused: only a person decides that
+#   ~ an expression that what it says must match
+#   - json N       it ends with N when --json is added
+#   - json raw     what it writes is a document of another kind
+#   - windows N    it ends with N on Windows
+#
+# A file of what somebody would have is in testdata/everycommand.
+
+$ start --open=false --addr 127.0.0.1:0 --site-addr 127.0.0.1:0
+> 99 window agents assurance chatact chatact.dispatch register self
+
+$ init
+> 0 key files/.quilzo
+
+$ init --admin maya
+> 0 key files/.quilzo
+
+$ add about=about.json -m "new words about us"
+> 0 key draft
+
+$ add "नेपाल=about.json"
+> 1 key
+~ "नेपाल" is not a usable path: it is not
+
+$ add about=nope.json
+> 4 key
+~ there is no file "nope.json" in this folder
+
+$ find delivery
+> 0 key
+
+$ diff
+> 0 key
+
+$ log
+> 0 key
+
+$ log --ref live
+> 0 key
+
+$ render about page
+> 4 key
+~ there is no template "page"
+
+$ render about ../Quilzo/templates/page.html
+> 0 key
+- json raw
+
+$ render about ../Quilzo/templates/page.html -o about.html
+> 0 key files/about.html
+
+$ verify
+> 0 key
+
+$ export
+> 0 key files/export
+
+$ export markdown --to out
+> 0 key files/out
+
+$ export wxr --to out
+> 0 key files/out
+
+$ export json --to out
+> 0 key files/out
+
+$ export ro-crate --licence https://creativecommons.org/licenses/by/4.0/ --to out
+> 0 key files/out
+
+$ siem ocsf
+> 0 key
+
+$ siem cef
+> 0 key
+
+$ siem jsonl --envelope envelope.json
+> 0 key files/envelope.json
+
+$ siem verify log.jsonl --envelope envelope.json
++ siem jsonl --envelope envelope.json -o log.jsonl
+> 0 key
+
+$ siem stream
+> 0 key
+
+$ siem stream status
+> 0 key
+
+$ siem stream key
+> 0 key stream.key
+
+$ siem stream send
+> 1 key
+
+$ import wordpress.xml
+> 0 key draft provenance.json
+
+$ media
+> 0 key
+
+$ media add photo.png --alt "A blue cup"
+> 0 key
+
+$ media add photo.png --decorative
+> 0 key
+
+$ media get https://example.com/cup.png --alt "A blue cup"
+> 3 key
+
+$ media list
+> 0 key
+
+$ media remove {media}
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 0 press media
+
+$ media replace {media} {media2}
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
++media2 "id": "([0-9a-f]{64})" < media add photo2.png --alt "A green cup" --json
+> 0 key media
+
+$ media renditions
+> 0 key
+
+$ media origin {media} --source-type digitalCapture
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 2 key
+
+$ media focus {media} --at top-left
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 0 key media
+
+$ media edit {media} --crop 16:9
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 0 key media
+
+$ media generate "a blue cup" --alt "A blue cup" --author maya
+> 3 key
+
+$ media captions {media} words.vtt --lang en
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 1 key
+~ is a picture; captions go on
+
+$ media transcribe {media} --lang en --author maya
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 1 key
+
+$ media speak "Fine paper" --voice amy --author maya
+> 3 key
+
+$ media film "a cup on a table" --author maya
+> 3 key
+
+$ media verify
+> 0 key
+
+$ media formats
+> 0 key
+
+$ form
+> 0 key
+
+$ form list
+> 0 key
+
+$ form expire
+> 0 press
+
+$ form erase maya@example.com --yes
+> 0 press submissions
+
+$ listing
+> 0 key
+
+$ listing list
+> 0 key
+
+$ listing run all_prices
+> 0 key
+
+$ listing run nothing
+> 4 key
+
+$ terms
+> 0 key
+
+$ terms list
+> 0 key
+
+$ terms check
+> 0 key
+
+$ menu
+> 0 key
+
+$ menu list
+> 0 key
+
+$ menu check
+> 0 key
+
+$ menu add main --label "Write to us" --target write
+> 0 key menus.json
+
+$ menu remove main {item}
++item "id": "([^"]+)" < menu --json
+> 0 key menus.json
+
+$ ipfs
+> 0 key
+
+$ ipfs id
+> 0 key
+
+$ ipfs write -o site
+> 0 key files/site
+
+$ ipfs verify {cid}
++cid (bafy[a-z0-9]+) < ipfs id
+> 0 key
+
+$ demo --templates templates
+> 1 over
+
+$ demo remove
+> 1 over
+
+$ demo remove --yes
+> 1 over
+
+$ template
+> 0 key
+
+$ template list
+> 0 key
+
+$ template show article
+> 0 key
+
+$ template use article --dir design
+> 0 over files/design
+
+$ template layouts
+> 0 key
+
+$ theme
+> 0 key
+
+$ theme show
+> 0 key
+~ theme
+
+$ theme tokens
+> 0 key
+
+$ theme set primary "#0b5d3b"
+> 1 key
+
+$ theme set scheme dark
+> 0 key design
+
+$ theme set scrim-strength 90%
+> 0 key design
+
+$ theme unset scheme
++ theme set scheme dark
+> 0 key design
+
+$ theme check
+> 0 key
+
+$ theme fonts
+> 0 key
+
+$ theme font add face.woff2 --name Face-400
+> 0 over design
+
+$ theme css
+> 0 key
+
+$ theme apply article
+> 1 key
+
+$ theme apply article --force
+> 0 key design
+
+$ theme generate "#0b5d3b"
+> 1 key
+
+$ theme generate "#0b5d3b" --replace
+> 0 key design
+
+$ theme import tokens.json --list
++ theme export --out tokens.json
+> 0 key
+
+$ theme export
+> 0 key
+
+$ theme export --tailwind
+> 0 key
+- json raw
+
+$ theme styles
+> 0 key
+
+$ theme layer
+> 0 key
+
+$ theme layer set mine.css
+> 0 over design
+
+$ section
+> 0 key
+
+$ section list
+> 0 key
+
+$ section kinds
+> 0 key
+
+$ section add about prose
+> 0 key draft
+
+$ section remove services 0
+> 0 key draft
+
+$ section move services 1 up
++ section add services prose
+> 0 key draft
+
+$ section fields services 0
+> 0 key
+
+$ section set services 1 body=Hello
++ section add services prose
+> 1 key
+
+$ section set services 0 title="What we make"
+> 0 key draft
+
+$ section item
+> 2 key
+
+$ section item add services 1 items
++ section add services features
+> 0 key draft
+
+$ section reuse about privacy
++ section add privacy prose
++ section block privacy
+> 0 key draft
+
+$ section block privacy
++ section add privacy prose
+> 0 key draft
+
+$ section blocks
+> 0 key
+
+$ section backdrop services 0 {media}
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 0 key draft
+
+$ screen
+> 0 key
+
+$ screen cost --width 1920
+> 0 key
+
+$ annotate
+> 0 key
+
+$ annotate follow --scroll 128
+> 0 key
+
+$ apps
+> 0 over
+
+$ apps list
+> 0 over
+
+$ apps allow example.com
+> 0 over oauth
+
+$ apps disallow example.com
++ apps allow example.com
+> 0 over oauth
+
+$ apps register Notes --redirect https://example.com/back
+> 0 over oauth
+
+$ apps unregister {app}
++app "client_id": "([^"]+)" < apps register Notes --redirect https://example.com/back --json
+> 0 over oauth
+
+$ apps disconnect nobody
+> 4 over oauth
+
+$ apps receipt nobody
+> 2 key
+
+$ apps could nobody page_read about
+> 4 key
+
+$ shield
+> 0 key
+
+$ shield status
+> 0 key
+
+$ shield list
+> 0 key
+
+$ shield list --all
+> 0 key
+
+$ shield block 203.0.113.0/24 --where site --for 1h --reason "a flood"
+> 0 over shield
+
+$ shield slow 203.0.113.0/24 --where site --for 1h --reason "a flood"
+> 0 over shield
+
+$ shield feature forms --for 1h --reason "junk"
+> 0 over shield
+
+$ shield lift all
++ shield block 203.0.113.0/24 --where site --for 1h --reason "a flood"
+> 0 over shield
+
+$ shield judge {shield} mistake
++ shield block 203.0.113.0/24 --where site --for 1h --reason "a flood"
++shield (sh_[a-z0-9]+|[0-9a-f]{8,}) < shield list
+> 4 over
+
+$ shield lockdown --for 6h --reason "a test"
+> 0 over shield
+
+$ shield freeze --for 6h --reason "a test"
+> 0 over shield
+
+$ shield pause helper --for 24h --reason "a test"
+> 0 over shield
+
+$ shield cut main --for 6h --reason "a test"
+> 0 over shield
+
+$ shield suspend {token} --for 6h --reason "a test"
++token ([0-9a-f]{12}) +commands < token list
+> 0 over shield
+
+$ shield quarantine {media} --for 6h --reason "a test"
++media "id": "([0-9a-f]{64})" < media add photo.png --alt "A blue cup" --json
+> 0 over shield
+
+$ shield playbook
+> 0 over
+
+$ shield playbook mode signin-attack watch --why "a test"
+> 0 over shield-playbooks.json
+
+$ shield dry-run
+> 0 key
+
+$ shield dry-run --days 7
+> 0 key
+
+$ shield hold --why "a test"
+> 0 over shield
+
+$ shield release --why "a test"
+> 1 over
+
+$ shield decoy
+> 0 over
+
+$ shield decoy add --where "CI variable"
+> 0 over shield
+
+$ shield trust
+> 0 over
+
+$ shield trust add 198.51.100.7/32
+> 0 over shield
+
+$ shield repair
+> 1 over
+
+$ self
+> 0 key self
+
+$ self check
+> 0 key self
+
+$ self verify
+> 0 key self
+
+$ self vex
+> 0 key self
+
+$ self update vulndb.zip
+> 4 over
+
+$ self kev kev.json
+> 1 over
+
+$ self kev kev2.json
+> 0 over self
+
+$ engagement
+> 0 key
+
+$ engagement list
+> 0 key
+
+$ engagement open soc2 --firm "Ann and Co" --auditor ann --scope shop --frameworks soc2 --from 2026-07-01 --to 2026-12-31 --until 2027-06-30 --because "the yearly look"
+> 0 over assurance
+
+$ engagement issue soc2 -o auditor.json
++ engagement open soc2 --firm "Ann and Co" --auditor ann --scope shop --frameworks soc2 --from 2026-07-01 --to 2026-12-31 --until 2027-06-30 --because "the yearly look"
+> 0 over files/auditor.json
+
+$ engagement check auditor.json
++ engagement open soc2 --firm "Ann and Co" --auditor ann --scope shop --frameworks soc2 --from 2026-07-01 --to 2026-12-31 --until 2027-06-30 --because "the yearly look"
++ engagement issue soc2 -o auditor.json
+> 0 key
+
+$ entity
+> 0 key
+
+$ entity tree
+> 0 key
+
+$ entity report
+> 1 key
+
+$ entity relies shop ON AC-2
+> 4 over
+
+$ framework
+> 0 key
+
+$ framework list
+> 0 key
+
+$ framework status iso27001
+> 4 key
+
+$ framework adopt iso27001
+> 4 key
+
+$ framework map AC-2 iso27001:A.5.15 equal --why "the same thing"
+> 4 over
+
+$ framework relations
+> 0 key
+
+$ assurance
+> 0 key
+
+$ assurance report
+> 0 key
+
+$ assurance show AC-2
+> 4 key
+
+$ assurance record AC-2 effective --note "looked at it"
+> 2 key
+
+$ assurance controls
+> 0 key
+
+$ version
+> 0 key
+
+$ help
+> 0 key
+- json raw
+
+$ help booking
+> 0 key
+- json raw
+
+$ lang
+> 0 key
+
+$ lang init en
+> 0 over locales.json
+
+$ lang add fr
++ lang init en
+> 0 over locales.json
+
+$ lang status
+> 0 key
+
+$ lang check
++ lang init en
++ lang add fr
+> 0 key
+
+$ lang translated about fr
++ lang init en
++ lang add fr
+> 1 key
+
+$ lang translated about fr
++ lang init en
++ lang add fr
++ add fr/about=about.json
+> 0 key locales.json
+
+$ lang translate about --to fr
++ lang init en
++ lang add fr
+> 3 key
+
+$ QUILZO_MODEL_URL={ai} lang translate about --to fr
++ lang init en
++ lang add fr
+> 3 key
+
+$ lang translate --all --to fr
++ lang init en
++ lang add fr
+> 3 key
+
+$ lang review about fr
++ lang init en
++ lang add fr
+> 4 person
+
+$ lang review about fr
++ lang init en
++ lang add fr
++ add fr/about=about.json
++ lang translated about fr
+> 0 person locales.json translation-memory.json
+
+$ lang reviewer fr maya
++ lang init en
++ lang add fr
+> 3 key
+
+$ lang glossary
++ lang init en
++ lang add fr
+> 0 key
+
+$ lang glossary keep Marginalia
++ lang init en
++ lang add fr
+> 0 person locales.json
+
+$ lang glossary set paper --locale fr --as papier
++ lang init en
++ lang add fr
+> 0 person locales.json
+
+$ lang memory
++ lang init en
++ lang add fr
+> 0 key
+
+$ lang memory forget 1
++ lang init en
++ lang add fr
+> 4 person
+
+$ site --addr 127.0.0.1:0 --confine=false
+> 99 key
+
+$ site new "a bakery by the lake"
+> 2 key
+~ add --name NAME
+
+$ site new "a bakery by the lake" --name Lakeside --kind business --colour "#0b5d3b" --no-model -o site.json
+> 0 key features files/site.json
+
+$ site kinds
+> 0 key
+
+$ site fill
+> 0 key
+
+$ site fill "phone=0123 456789"
+> 1 key
+
+$ site import https://example.com
+> 1 key
+
+$ site import wordpress.xml
+> 0 key features files/old-shop.json
+
+$ site import wordpress.xml -o site.json
+> 0 key features files/site.json
+
+$ site view
+> 0 key
+
+$ site view /about
+> 0 key
+
+$ site view / --draft
+> 0 key
+
+$ site check
+> 0 key
+
+$ site check --no-touch
+> 0 key
+
+$ site try
+> 0 key
+
+$ site try /wholesale --fill message=Hello
+> 0 key
+
+$ site scripts
+> 0 key
+
+$ site scripts show shop.js
+> 4 key
+
+$ site scripts approve shop.js
+> 4 over
+
+$ site scripts revoke shop.js
+> 4 over
+
+$ site scripts fetch shop.js
+> 4 key
+
+$ site scripts check
+> 0 key
+
+$ site scripts watch
+> 1 key
+
+$ site scripts evidence
+> 1 key
+
+$ site scripts evidence -o scripts
+> 1 key
+
+$ pay
+> 0 key
+
+$ pay status
+> 0 key
+
+$ pay enable stripe
++ secret set stripe <<< rk_test_abcdefghijklmnop
+> 0 over dual.json pay
+
+$ pay enable stripe --ship-to GB,IE --done "Thank you"
++ secret set stripe <<< rk_test_abcdefghijklmnop
+> 0 over dual.json pay
+
+$ pay disable
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 0 over pay
+
+$ pay sync
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 1 over
+
+$ pay orders
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 1 over
+
+$ pay orders --limit 5
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 1 over
+
+$ pay voucher
+> 0 over
+
+$ pay voucher add TEA10 --off 10% --until 2027-01-31
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 1 over
+
+$ pay voucher stop TEA10
++ secret set stripe <<< rk_test_abcdefghijklmnop
++ pay enable stripe
+> 1 over
+
+$ business
+> 0 key
+
+$ business show
+> 0 key
+
+$ business set
+> 2 over
+
+$ business set name="Fine Paper" phone="0123 456789" town=Pokhara
+> 2 over
+~ add reach=visit, reach=come or reach=online
+
+$ business set name="Fine Paper" kind=shop reach=online phone="0123 456789"
+> 0 over business.json
+
+$ business set "name=राम्रो कागज"
+> 2 over
+
+$ business set "name=राम्रो कागज" kind=shop reach=online
+> 0 over business.json
+
+$ business check
+> 0 key
+
+$ business off
++ business set name="Fine Paper" kind=shop reach=online phone="0123 456789"
+> 0 over business.json
+
+$ letters
+> 0 key
+~ do not go out yet
+
+$ letters show
+> 0 key
+
+$ letters on
+> 1 over
+~ do not go out yet
+
+$ letters off
+> 0 over letters.json
+
+$ letters set booked --subject "See you soon"
+> 0 over letters.json
+
+$ letters friend
+> 2 over
+
+$ letters friend on --to /about --code TEA10
+> 1 over
+
+$ letters friend off
+> 0 over letters.json
+
+$ letters test maya@example.com
+> 1 over
+
+$ letters send
+> 0 over
+
+$ next
+> 0 key whatnext.json
+~ (Where|How|Say to your assistant): 
+
+$ next skip
+> 0 key whatnext.json
+
+$ go
+> 0 key
+
+$ go list
+> 0 key
+
+$ go list --days 7
+> 0 key
+
+$ go add "Poster in the window" --to /about
+> 0 over links.json
+~ https://my-shop\.
+
+$ go code poster poster.svg
++ go add "Poster in the window" --to /about --name poster
+> 0 key files/poster.svg
+
+$ go code poster poster.png
++ go add "Poster in the window" --to /about --name poster
+> 0 key files/poster.png
+
+$ go remove poster
++ go add "Poster in the window" --to /about --name poster
+> 0 over links.json
+
+$ reviews
+> 0 words
+
+$ reviews list
+> 0 words
+
+$ reviews answer r1 "Thank you"
+> 4 over
+
+$ reviews hide r1 --because advert
+> 4 over
+
+$ reviews unhide r1
+> 4 over
+
+$ booking
+> 0 words
+
+$ booking example
+> 0 key
+
+$ booking setup
+> 0 key
+
+$ booking setup hours.json
+> 0 over
+
+$ booking list
+> 0 words
+
+$ booking list --days 30
+> 0 words
+
+$ booking add visit {day} {time} --name "Dev O'Neil" --phone "0123 456789"
+> 0 press bookings events
+
+$ booking block {day} all-day --why "the dentist"
+> 0 press bookings
+~ nobody can book \w+ \d+ \w+, all day;
+
+$ booking cancel {booking} --yes
+> 0 press bookings events
+
+$ booking cancel {booking} --erase --yes
+> 0 press bookings events
+
+$ booking missed {booking}
+> 1 press
+
+$ booking paid {booking}
+> 1 over
+
+$ booking returned {booking}
+> 1 over
+
+$ booking pause
+> 0 over bookings.json
+
+$ booking resume
++ booking pause
+> 0 over bookings.json
+
+$ booking feed
+> 0 over bookings.json
+~ it answers a calendar on this computer, while Quilzo is open
+
+$ booking feed --off
+> 0 over
+
+$ blog
+> 0 key
+
+$ blog list
+> 0 key
+
+$ blog setup
+> 0 over config.json draft features listings.json provenance.json types.json
+
+$ blog example
+> 0 key
+
+$ events
+> 0 key
+
+$ events list
+> 0 key
+
+$ events setup
+> 0 over config.json draft features listings.json provenance.json types.json
+
+$ events import fair.ics
++ events setup
+> 0 key draft events
+
+$ events example
+> 0 key
+
+$ mail
+> 0 over
+
+$ mail show
+> 0 over
+
+$ mail set mail.example.com:587 --from shop@example.com --user shop <<< not-a-real-password
+> 0 over mail.json
+
+$ mail test maya@example.com
+> 1 over
+
+$ mail off
+> 0 over
+
+$ newsletter
+> 0 key
+
+$ newsletter status
+> 0 key
+
+$ newsletter list
+> 0 words
+
+$ newsletter list --all
+> 0 words
+
+$ newsletter add maya@example.com
+> 1 press
+
+$ newsletter remove maya@example.com --yes
+> 0 press newsletter
+
+$ newsletter import people.csv --agreed "signed at the counter"
+> 0 over newsletter
+
+$ newsletter export
+> 0 words
+
+$ newsletter export people-out.csv
+> 0 words files/people-out.csv
+
+$ newsletter test about --to maya@example.com
+> 1 press
+
+$ newsletter send about --yes
+> 1 over
+
+$ newsletter issues
+> 0 key
+
+$ newsletter dismiss i1
+> 4 over
+
+$ app
+> 2 over
+
+$ app push
+> 0 key
+
+$ app push send --title "Open late"
+> 1 over
+
+$ app push draft --title "Open late" --body "Until nine" --url /about
+> 0 key push.json
+
+$ app push dismiss d1
+> 4 over
+
+$ feature
+> 0 key
+
+$ feature example
+> 0 key
+
+$ feature ready
+> 0 over
+
+$ feature ready blog
+> 0 over
+
+$ feature draft "a list of my workshops"
+> 1 key
+
+$ QUILZO_MODEL_URL={ai} feature draft "a list of my workshops"
+> 0 key files/feature-draft.json
+
+$ feature from prices.csv -o prices.json
+> 0 key features files/prices.json files/prices.rows.json
+
+$ feature check sample.json
++ feature example > sample.json
+> 0 key
+
+$ feature check nope.json
+> 4 key
+~ there is no file "nope.json" in this folder
+
+$ feature install sample.json
++ feature example > sample.json
+> 0 over draft features listings.json types.json
+
+$ feature approve f1
+> 2 over
+
+$ feature decline f1
+> 2 over
+
+$ feature pending
+> 0 key
+
+$ feature proposals
+> 0 key
+
+$ feature list
+> 0 key
+
+$ feature show blog
++ blog setup
+> 0 key
+
+$ feature remove blog
++ blog setup
+> 0 over config.json draft features listings.json types.json
+
+$ feature rollback blog
++ blog setup
+> 1 over
+
+$ feature rollback tea
++ feature from prices.csv --name tea -o a.json
++ feature install a.json
++ feature from goods.csv --name tea -o b.json
++ feature install b.json
+> 0 over features types.json
+
+$ feature export blog
++ blog setup
+> 0 over
+
+$ feature capture about-us --page about
+> 1 over
+
+$ feature capture about-us --page about --title "About us" --purpose "Says who we are."
+> 0 over
+
+$ research
+> 0 key
+
+$ research list
+> 0 key
+
+$ research new tea --question "Who buys tea?"
+> 0 key research
+
+$ research show tea
++ research new tea --question "Who buys tea?"
+> 0 key
+
+$ research add tea prices.csv --to data
++ research new tea --question "Who buys tea?"
+> 0 key research
+
+$ research plan tea plan.md
++ research new tea --question "Who buys tea?"
+> 0 key research
+
+$ research register tea
++ research new tea --question "Who buys tea?"
++ research plan tea plan.md
+> 0 key research
+
+$ research ideas tea
++ research new tea --question "Who buys tea?"
+> 0 key
+
+$ research ideas tea --count 2
++ research new tea --question "Who buys tea?"
+> 1 key
+
+$ research run tea analysis.py --input data/prices.csv
++ research new tea --question "Who buys tea?"
++ research add tea prices.csv --to data
++ research add tea analysis.py
+> 1 key
+
+$ research rerun tea r1
++ research new tea --question "Who buys tea?"
+> 1 key
+
+$ research claim tea share --run r1
++ research new tea --question "Who buys tea?"
+> 1 key
+
+$ research search "tea"
+> 1 key
+
+$ research cite tea doi:10.1000/182
++ research new tea --question "Who buys tea?"
+> 1 key
+
+$ research quote tea key "a passage"
++ research new tea --question "Who buys tea?"
+> 1 key
+
+$ research write tea plan.md
++ research new tea --question "Who buys tea?"
+> 0 key research
+
+$ research check tea
++ research new tea --question "Who buys tea?"
+> 0 key
+
+$ research report tea
++ research new tea --question "Who buys tea?"
+> 0 key
+- json raw
+
+$ ext
+> 0 key
+
+$ ext list
+> 0 key
+
+$ ext add hello --command "{files}/hello.sh" --on validate --fields title
+> 0 over extensions.json
+
+$ ext remove hello
++ ext add hello --command "{files}/hello.sh" --on validate --fields title
+> 0 over extensions.json
+
+$ ext pin hello
++ ext add hello --command "{files}/hello.sh" --on validate --fields title
+> 0 over
+
+$ ext test hello
++ ext add hello --command "{files}/hello.sh" --on validate --fields title
+> 0 key
+- windows 1
+
+$ records
+> 0 key
+
+$ records collections
+> 0 key
+
+$ records list prices
+> 0 key
+
+$ records list prices --where "name=Blue cup"
+> 0 key
+
+$ records add prices name="काठमाडौंको चिया" price=9
+> 0 key draft events
+
+$ records get prices {record}
++record "id": "([^"]+)" < records list prices --json
+> 0 key
+
+$ records delete prices {record}
++record "id": "([^"]+)" < records list prices --json
+> 0 key draft events
+
+$ records import prices goods.csv
+> 0 key draft events
+
+$ records import prices prices.csv
+> 0 key draft events
+
+$ records import prices goods.csv --dry-run
+> 0 key
+
+$ records export prices
+> 0 key
+- json raw
+
+$ records export prices -o out.xlsx --excel
+> 0 key files/out.xlsx
+
+$ type
+> 0 key
+
+$ type list
+> 0 key
+
+$ type example
+> 0 key
+
+$ type add article.json
++ type example > article.json
+> 0 over types.json
+
+$ type show article
++ type example > article.json
++ type add article.json
+> 0 key
+
+$ type stub article
++ type example > article.json
++ type add article.json
+> 0 key
+
+$ type bind contact article
++ type example > article.json
++ type add article.json
+> 0 over types.json
+
+$ type bind contact nothing
+> 4 over
+~ there is no type "nothing"
+
+$ type unbind contact
++ type example > article.json
++ type add article.json
++ type bind contact article
+> 0 over types.json
+
+$ type bind-collection prices article
++ type example > article.json
++ type add article.json
+> 0 over types.json
+
+$ type bind-collection prices nothing
+> 4 over
+~ there is no type "nothing"
+
+$ type check
+> 0 key
+
+$ type show nothing
+> 4 key
+
+$ lock contact --note "rewriting it"
+> 0 key locks.json
+
+$ lock
+> 0 key
+
+$ lock list
+> 0 key
+
+$ lock release contact
++ lock contact
+> 0 key locks.json
+
+$ checked
+> 0 key
+
+$ checked set contact --every 168h
+> 0 key checked
+
+$ checked list
+> 0 key
+
+$ checked due
+> 0 key
+
+$ checked own contact maya
+> 0 key checked
+
+$ checked disown contact
++ checked own contact maya
+> 0 key checked
+
+$ checked clear contact
++ checked set contact
+> 0 key checked
+
+$ note
+> 0 key
+
+$ note add contact "the number is old"
+> 0 key notes
+
+$ note list
+> 0 key
+
+$ note resolve contact {note}
++note "id": "([^"]+)" < note add contact "the number is old" --json
+> 0 key notes
+
+$ note remove contact {note}
++note "id": "([^"]+)" < note add contact "the number is old" --json
+> 0 key notes
+
+$ skill
+> 0 key
+
+$ skill list
+> 0 key
+
+$ skill show answer-from-the-site
+> 0 key
+
+$ skill add myskill
+> 0 over skills skills.json
+
+$ skill add no/such/folder
+> 4 over
+~ there is no folder
+
+$ skill on write-my-letters --read {hash}
++ skill add myskill
++hash ([0-9a-f]{64}|[0-9a-f]{12}) < skill show write-my-letters
+> 0 over skills.json
+
+$ skill asked write-my-letters --read {hash}
++ skill add myskill
++hash ([0-9a-f]{64}|[0-9a-f]{12}) < skill show write-my-letters
+> 0 over skills.json
+
+$ skill off write-my-letters
++ skill add myskill
+> 0 over skills.json
+
+$ skill remove write-my-letters
++ skill add myskill
+> 0 over skills skills.json
+
+$ rule
+> 0 key
+
+$ rule list
+> 0 key
+
+$ rule add "Never promise a delivery day"
+> 0 over house.json
+
+$ rule add "Never say cheap" --never-say cheap
+> 0 over house.json
+
+$ rule remove {rule}
++rule (r[a-z0-9-]+|[0-9a-f]{6,}) < rule add "Never promise a delivery day"
+> 0 over house.json
+
+$ review
+> 0 key
+
+$ review status
+> 0 key
+
+$ review approve
+> 3 over
+
+$ review require 1
+> 0 over approval.json
+
+$ review link --all --for Maya --email maya@example.com
+> 0 over review-links.json
+
+$ review links
+> 0 key
+
+$ review unlink r1
+> 4 key
+
+$ review unlink {link}
++ review link --all --for Maya --email maya@example.com
++link "id": "(\w+)" < review links --json
+> 0 key review-links.json
+
+$ env
+> 0 key
+
+$ env list
+> 0 key
+
+$ env add staging --before production
+> 0 over environments.json
+
+$ env promote staging production
++ env add staging --before production
+> 1 over
+
+$ env promote draft staging
++ env add staging --before production
+> 0 over env-staging
+
+$ env diff staging production
++ env add staging --before production
+> 0 key
+
+$ env remove staging
++ env add staging --before production
+> 0 over environments.json
+
+$ publish
+> 0 over
+
+$ publish
++ add contact=about.json -m "new words"
+> 3 over
+
+$ publish --reason "a test" --no-a11y-check
++ add contact=about.json -m "new words"
+> 3 over
+
+$ schedule
+> 0 key
+
+$ schedule list
+> 0 key
+
+$ schedule add 48h
+> 0 over events schedule.json
+
+$ schedule run
+> 0 over
+
+$ schedule cancel {job}
++job ([0-9a-f]{12}) will publish < schedule add 48h
+> 0 over schedule.json
+
+$ rollback
+> 0 over events live
+
+$ rollback --steps 1
+> 0 over events live
+
+$ rollback --steps 99
+> 1 over
+
+$ a11y
+> 0 key
+
+$ a11y --ref draft
+> 0 key
+
+$ assist "Say that we are closed on Sunday" --author maya
+> 1 key
+~ no model is set up
+
+$ QUILZO_MODEL_URL={ai} assist "Say that we are closed on Sunday" --author maya
+> 1 key
+~ the answer was no change that can be made here, and nothing was changed[.] Ask again, or say it in other words
+
+$ assistant
+> 0 key
+
+$ assistant list
+> 0 key
+
+$ assistant add desk --title "Ask us"
+> 0 key assistants.json
+
+$ assistant action desk book --target /contact --description "Write to us"
++ assistant add desk --title "Ask us"
+> 0 over assistants.json
+
+$ assistant ask desk "When are you open?"
++ assistant add desk --title "Ask us"
+> 0 key
+
+$ QUILZO_MODEL_URL={ai} assistant ask desk "When are you open?"
++ assistant add desk --title "Ask us"
+> 0 key
+
+$ assistant eval desk questions.jsonl
++ assistant add desk --title "Ask us"
+> 0 key evals
+
+$ assistant gaps desk
++ assistant add desk --title "Ask us"
+> 0 words
+
+$ assistant embed desk
++ assistant add desk --title "Ask us"
+> 1 over
+
+$ assistant remove desk
++ assistant add desk --title "Ask us"
+> 0 over assistants.json
+
+$ inbox
+> 0 words
+~ enquiry/contact/
+
+$ inbox list
+> 0 words
+~ 1 message without an address to answer: under Messages in the window
+~ enquiry/contact/
+
+$ inbox show enquiry/contact/{message}
+> 0 words
+
+$ inbox show enquiry/contact/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+> 1 words
+
+$ inbox reply enquiry/contact/{message} "Yes, we do"
+> 1 words
+
+$ inbox close enquiry/contact/{message}
+> 0 words submissions
+
+$ member
+> 0 over
+
+$ member list
+> 0 over
+
+$ member show m1
+> 4 over
+
+$ member disable m1
+> 4 over
+
+$ member enable m1
+> 4 over
+
+$ member roles m1 manager
+> 4 over
+
+$ member remove m1 --yes
+> 4 over
+
+$ member invite
+> 0 over members
+
+$ member invites
+> 0 over
+
+$ member revoke-invite abc
+> 2 over
+
+$ member revoke-invite {invite}
++ member invite
++invite "hash": "(\w+)" < member invites --json
+> 0 over members
+
+$ board
+> 0 key
+
+$ board list
+> 0 key
+
+$ board add talk --title "Talk" --moderation pre
+> 0 over boards.json
+
+$ board held
+> 0 words
+
+$ board recent
+> 0 words
+
+$ board approve p1
+> 4 press
+
+$ board delete p1
+> 4 press
+
+$ board remove talk
++ board add talk --title "Talk" --moderation pre
+> 0 over boards.json
+
+$ analytics
+> 0 key
+
+$ analytics --days 7
+> 0 key
+
+$ experiment
+> 0 key
+
+$ experiment list
+> 0 key
+
+$ experiment add title --page index --variant b=contact --goal form:contact
+> 0 over experiments.json
+
+$ experiment start title
++ experiment add title --page index --variant b=contact --goal form:contact
+> 0 over experiments.json
+~ title is running
+
+$ experiment stop title
++ experiment add title --page index --variant b=contact --goal form:contact
+> 0 over
+~ title is stopped
+
+$ experiment remove title
++ experiment add title --page index --variant b=contact --goal form:contact
+> 0 over experiments.json
+~ title is removed
+
+$ experiment report title
++ experiment add title --page index --variant b=contact --goal form:contact
+> 0 key
+
+$ personalise
+> 0 key
+
+$ personalise list
+> 0 key
+
+$ personalise add spring --page index --variant contact --when campaign=spring
+> 0 over personalise.json
+
+$ personalise enable spring
++ personalise add spring --page index --variant contact --when campaign=spring
+> 0 over personalise.json
+~ spring is on
+
+$ personalise disable spring
++ personalise add spring --page index --variant contact --when campaign=spring
+> 0 over
+~ spring is off
+
+$ personalise remove spring
++ personalise add spring --page index --variant contact --when campaign=spring
+> 0 over personalise.json
+~ spring is removed
+
+$ personalise test index --campaign spring
+> 0 key
+
+$ decide
+> 0 key
+
+$ decide list
+> 0 key
+
+$ decide set decide.json
+> 0 over deciders.json
+
+$ decide ask triage '{"letter": "my parcel is late"}'
++ decide set decide.json
+> 0 key
+
+$ decide eval triage questions.jsonl
++ decide set decide.json
+> 1 over
+
+$ QUILZO_MODEL_URL={ai} decide eval triage letters.jsonl
++ decide set decide.json
+> 0 over evals
+
+$ decide recheck
+> 0 over
+
+$ decide remove triage
++ decide set decide.json
+> 0 over deciders.json
+~ triage is removed
+
+$ gateway
+> 0 over
+
+$ gateway status
+> 0 over
+
+$ gateway providers
+> 0 over
+
+$ gateway providers nothing
+> 4 over
+
+$ gateway route add main --url http://127.0.0.1:11434/v1 --model small
+> 0 over gateway.json
+
+$ gateway route remove main
++ gateway route add main --url http://127.0.0.1:11434/v1 --model small
+> 0 over gateway.json
+
+$ gateway budget maya --tokens-per-day 1000
+> 0 over gateway.json
+
+$ gateway currency GBP
+> 0 over gateway.json
+
+$ fediverse
+> 0 over
+
+$ fediverse init
+> 0 over fediverse-key.pem
+
+$ fediverse status
+> 0 over
+
+$ fediverse followers
+> 0 over
+
+$ fediverse block spam.example
+> 0 over fediverse
+
+$ fediverse unblock spam.example
+> 4 over
+
+$ fediverse unblock spam.example
++ fediverse block spam.example
+> 0 over fediverse
+
+$ fediverse blocked
+> 0 over
+
+$ provenance
+> 0 key
+
+$ provenance backfill --dry-run
+> 0 key
+
+$ provenance check
+> 0 key
+
+$ provenance set contact --source humanEdits
+> 0 over provenance.json
+
+$ provenance review contact --note "read it"
+> 2 person
+
+$ oidc
+> 0 over
+
+$ oidc configure --issuer https://login.example.com --client-id quilzo
+> 2 over
+
+$ oidc status
+> 0 over
+
+$ oidc check
+> 1 key
+
+$ saml
+> 0 over
+
+$ saml list
+> 0 over
+
+$ saml presets
+> 0 key
+
+$ saml show work
+> 4 over
+
+$ saml add work --metadata idp.xml --url https://shop.example.com
+> 4 over
+
+$ saml remove work
+> 4 over
+
+$ saml metadata work
+> 4 over
+
+$ network
+> 0 key
+
+$ marking
+> 0 key
+
+$ transfer
+> 2 key
+
+$ transfer record out --approved-by maya --carried-by ann --from shop --to home --reason "a copy"
++ export markdown --to out
+> 0 key files/out
+
+$ transfer verify out
++ export markdown --to out
++ transfer record out --approved-by maya --carried-by ann --from shop --to home --reason "a copy"
+> 0 key
+
+$ move contact reach-us
+> 0 key draft menus.json provenance.json
+
+$ move contact write
+> 1 key
+
+$ move contact reach-us --dry-run
+> 0 key
+
+$ links
+> 0 key
+
+$ links contact
+> 0 key
+
+$ links --broken
+> 0 key
+
+$ auth
+> 0 over
+- json 2
+
+$ auth grant ann author --on /
+> 0 over policy.json
+
+$ auth deny ann author
+> 0 over policy.json
+
+$ auth revoke ann author
++ auth grant ann author
+> 0 over policy.json
+
+$ auth elevate admin --why "a test"
+> 1 person
+
+$ auth cover ann --by maya --until 2027-02-01
+> 3 over
+
+$ auth enrol ann
++ auth grant ann author
+> 0 over enrolments.json
+
+$ auth unlock ann
+> 0 over
+
+$ auth recover
+> 3 window
+
+$ auth list
+> 0 key
+
+$ auth roles
+> 0 over
+
+$ auth explain {me}
+> 0 key
+
+$ auth explain {me} publish --on /
+> 0 key
+
+$ scim
+> 0 over
+
+$ scim status
+> 0 over
+
+$ scim token
+> 0 over scim-token
+
+$ scim map editors author
+> 0 over scim.json
+
+$ scim unmap editors
++ scim map editors author
+> 0 over scim.json
+
+$ signals
+> 0 over
+
+$ signals status
+> 0 over
+
+$ signals connect --provider oidc --client-id quilzo
+> 1 over
+
+$ signals off
+> 0 over
+
+$ geo
+> 0 key
+
+$ geo status
+> 0 key
+
+$ geo help
+> 0 key
+
+$ geo network
+> 2 over
+
+$ geo network add 203.0.113.0/24 office --kind office
+> 0 over geo.json
+~ 203.0.113.0/24 is named office
+
+$ geo network remove 203.0.113.0/24
++ geo network add 203.0.113.0/24 office --kind office
+> 0 over geo.json
+~ is not named any more
+
+$ geo network remove 198.51.100.0/24
+> 4 over
+~ no network 198.51.100.0/24 is named
+
+$ token
+> 0 over
+- json 2
+
+$ token issue laptop --principal {me}
+> 0 over dual.json
+
+$ token list
+> 0 key
+
+$ token revoke {token}
++token "id": "([0-9a-f]+)" < token issue laptop --principal {me} --json
+> 0 over
+
+$ token exchange
+> 0 key
+
+$ token delegate helper
+> 1 person
+
+$ token delegate helper
++ agent new helper --does "answers questions about the shop"
+> 3 key
+
+$ token stale
+> 0 over
+
+$ token keygen key.jwk
+> 0 key files/key.jwk files/key.jwk.pub
+
+$ token proof --key key.jwk --url https://example.com/mcp
++ token keygen key.jwk
+> 0 key
+- json raw
+
+$ access
+> 1 over
+
+$ access review
+> 1 over
+
+$ access review start
+> 0 over access
+
+$ access review items
++ access review start
+> 0 over
+
+$ access review decide i1 keep
++ access review start
+> 1 over
+
+$ access review close
++ access review start
+> 0 over access assurance
+
+$ spend
+> 0 key
+- json 2
+
+$ spend grant helper --currency GBP --per 5 --budget 20 --payee "Paper Ltd" --purpose "stamps"
+> 4 over
+
+$ spend grant helper --currency GBP --per 5 --budget 20 --payee "Paper Ltd" --purpose "stamps"
++ agent new helper --does "answers questions about the shop"
+> 0 over spending.json
+
+$ spend list
+> 0 key
+
+$ spend revoke s1
+> 4 key
+
+$ spend receipts
+> 0 key
+
+$ evolve
+> 0 key
+- json 2
+
+$ evolve run --program prog.py --evaluator prog.py
+> 1 key
+
+$ trust
+> 0 over
+- json 2
+
+$ trust add docs --issuer https://ci.example.com --claim repository=shop/site --as ci:docs --role author --audience https://shop.example.com
+> 0 over trust.json
+
+$ trust list
+> 0 over
+
+$ trust remove docs
++ trust add docs --issuer https://ci.example.com --claim repository=shop/site --as ci:docs --role author --audience https://shop.example.com
+> 0 over trust.json
+
+$ vault
+> 0 key
+
+$ vault status
+> 0 key
+
+$ vault enable
+> 0 over keyring.json
+
+$ vault rotate
+> 1 over
+
+$ QUILZO_KEY_FILE=vault.key vault rotate
++ vault enable > vault.key
+> 0 over keyring.json
+~ until that is done, k1 has to be there as well
+
+$ vault rewrap
+> 1 over
+
+$ QUILZO_KEY_FILE=vault.key vault rewrap
++ vault enable > vault.key
+> 0 over
+
+$ secret
+> 0 over
+
+$ secret list
+> 0 over
+
+$ secret set stripe <<< rk_test_abcdefghijklmnop
+> 0 over credentials.key secrets.json
+
+$ secret remove stripe
++ secret set stripe <<< rk_test_abcdefghijklmnop
+> 0 over secrets.json
+
+$ redirect
+> 0 key
+
+$ redirect list
+> 0 key
+
+$ redirect add /old /contact
+> 0 over redirects.json
+
+$ redirect remove /old
++ redirect add /old /contact
+> 0 over redirects.json
+
+$ share contact --days 7
+> 0 over shares.json
+
+$ share
+> 2 over
+
+$ share list
+> 0 key
+~ nothing is shared
+
+$ share revoke s1
+> 4 key
+
+$ share revoke {shared}
++shared share revoke (\w+) ends < share contact --days 7
+> 0 key shares.json
+
+$ backup
+> 2 over
+
+$ backup key
+> 0 key
+
+$ QUILZO_BACKUP_KEY_FILE=backup.key backup create copy.qzb
++ backup key > backup.key
+> 0 over files/copy.qzb
+
+$ backup create copy.qzb
+> 1 over
+
+$ QUILZO_BACKUP_KEY_FILE=backup.key backup verify copy.qzb
++ backup key > backup.key
++ QUILZO_BACKUP_KEY_FILE=backup.key backup create copy.qzb
+> 0 key
+
+$ QUILZO_BACKUP_KEY_FILE=backup.key backup restore copy.qzb --into back
++ backup key > backup.key
++ QUILZO_BACKUP_KEY_FILE=backup.key backup create copy.qzb
+> 0 key files/back
+
+$ connect
+> 0 key
+
+$ connect providers
+> 0 key
+
+$ connect provider
+> 2 key
+
+$ connect provider add notes --auth-url https://notes.example.com/a --token-url https://notes.example.com/t --host notes.example.com --client-id abc --title Notes
+> 0 over connect.json
+~ notes is added
+
+$ connect provider discover notes https://mcp.example.com/mcp
+> 1 over
+
+$ connect start notes
+> 4 key
+
+$ connect list
+> 0 key
+
+$ connect revoke notes
+> 4 key credentials.key
+
+$ compliance
+> 0 key
+
+$ compliance summary
+> 0 key
+
+$ compliance sbom
+> 0 key
+
+$ compliance sbom bom.json
+> 0 key files/bom.json
+
+$ compliance crypto
+> 0 key
+
+$ compliance controls
+> 0 key
+
+$ compliance site
+> 0 key
+
+$ compliance site --statement
+> 0 key
+
+$ compliance accessibility
+> 0 key
+
+$ compliance acr
+> 0 key
+
+$ compliance implementation
+> 0 key
+
+$ compliance implementation AC-7
+> 0 key
+
+$ compliance component
+> 0 key
+
+$ compliance component -o component.json
+> 0 key files/component.json
+~ wrote component.json
+
+$ compliance pledge
+> 0 key
+
+$ compliance ssp --impact moderate
+> 0 key register self
+
+$ compliance ksi
+> 0 key register
+
+$ compliance ai-act
+> 0 key register
+
+$ compliance ai-act pages
+> 0 key
+
+$ compliance iso42001
+> 0 key register
+
+$ compliance aibom
+> 0 key register
+
+$ policy
+> 0 key
+
+$ policy show
+> 0 key
+
+$ policy params
+> 0 key
+
+$ policy propose ac-12_odp="8 hours" --reason "a test"
+> 0 over parameters.json
+
+$ policy approve p1
+> 4 over
+
+$ policy approve {asked}
++asked proposed (\w+) < policy propose ac-12_odp="8 hours" --reason "a test"
+> 0 over parameters.json
+
+$ policy decline p1
+> 4 over
+
+$ policy decline {asked}
++asked proposed (\w+) < policy propose ac-12_odp="8 hours" --reason "a test"
+> 0 over parameters.json
+
+$ policy withdraw p1
+> 4 over
+
+$ policy withdraw {asked}
++asked proposed (\w+) < policy propose ac-12_odp="8 hours" --reason "a test"
+> 0 over parameters.json
+
+$ policy import ssp.json --reason "a test"
+> 4 over
+
+$ policy export
+> 0 key
+
+$ pending
+> 0 key
+
+$ pending list
+> 0 key
+
+$ pending show p1
+> 4 over
+
+$ pending approve p1
+> 4 over
+
+$ pending decline p1
+> 4 over
+
+$ pending withdraw p1
+> 4 key
+
+$ pending redeem p1
+> 4 over
+
+$ agent
+> 2 over
+
+$ agent templates
+> 0 key
+
+$ agent template
+> 0 over
+
+$ agent template list
+> 0 key
+
+$ agent template save mykind.json
+> 4 over
+
+$ agent template remove mykind
+> 4 over
+
+$ agent capabilities
+> 0 over
+
+$ agent new helper --does "answers questions about the shop"
+> 0 over agents.json
+
+$ agent connect outside
+> 3 over
+
+$ agent draft "answers questions about the shop"
+> 1 key
+
+$ QUILZO_MODEL_URL={ai} agent draft "answers questions about the shop"
+> 0 key
+
+$ agent declare helper.json
++ agent new helper --does "answers questions about the shop"
++ agent show helper > helper.json
+> 0 over
+
+$ agent list
+> 0 key
+
+$ agent show helper
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent check
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent watch helper helper.json
++ agent new helper --does "answers questions about the shop"
++ agent show helper > helper.json
+> 1 over
+
+$ agent sponsor helper {me}
++ agent new helper --does "answers questions about the shop"
+> 0 over agents.json
+
+$ agent renew helper --for 720h
++ agent new helper --does "answers questions about the shop"
+> 0 key agents.json
+
+$ agent rules helper
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent prove helper
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent narrow helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ agent sends helper
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent trigger helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ agent trigger helper add --every 24h --at 07:30 --goal "say what is new"
++ agent new helper --does "answers questions about the shop"
+> 0 over agents.json
+
+$ agent trigger events
+> 0 over
+
+$ agent receipt r1
+> 2 key
+
+$ agent receipt {run}
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 0 key
+
+$ agent verify-receipt receipt.json
+> 4 key
+
+$ agent run helper "what is new?"
++ agent new helper --does "answers questions about the shop"
+> 0 key agents
+
+$ QUILZO_MODEL_URL={ai} agent run helper "what is new?"
++ agent new helper --does "answers questions about the shop"
+> 0 key agents
+
+$ agent runs
+> 0 over
+
+$ agent trace r1
+> 2 over
+
+$ agent trace {run}
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 0 over
+
+$ agent cost
+> 0 over
+
+$ agent cost --by person
+> 0 over
+
+$ agent earned helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ agent lessons helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ agent lessons reflect r1
+> 2 over
+
+$ agent lessons try helper l1
++ agent new helper --does "answers questions about the shop"
+> 4 over
+
+$ agent credential
+> 2 over
+
+$ agent credential list
+> 0 over
+~ no agent has a credential
+
+$ agent backends
+> 0 key
+
+$ agent could helper read_page contact
++ agent new helper --does "answers questions about the shop"
+> 0 key
+
+$ agent program helper -- python3 run.py
++ agent new helper --does "answers questions about the shop"
+> 4 over
+
+$ agent approve r1 1
+> 2 key
+
+$ agent answer r1 1 yes=yes
+> 2 key
+
+$ agent decline r1 1
+> 2 key
+
+$ agent stop r1
+> 2 over
+
+$ agent stop {run}
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 1 over
+
+$ agent workspace helper
++ agent new helper --does "answers questions about the shop"
+> 1 over
+
+$ agent resume r1
+> 2 key
+
+$ agent resume {run}
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 1 key
+
+$ agent replay r1 1
+> 2 over
+
+$ agent replay {run} 1
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 0 over agents
+
+$ agent probe <<< {}
+> 1 key
+
+$ agents
+> 0 key
+~ in the last day
+
+$ memory
+> 0 key
+
+$ memory list
+> 0 key
+
+$ memory confirm m1
+> 4 key
+
+$ memory delete m1
+> 4 key
+
+$ memory edit m1 "I like tea"
+> 4 key
+
+$ memory history helper colour
+> 0 key
+
+$ memory forget --yes
+> 0 key
+
+$ memory receipt
+> 1 key
+
+$ browser
+> 0 key
+
+$ browser status
+> 0 key
+
+$ browser install
+> 1 over
+- windows 5
+
+$ browser find
+> 0 over
+
+$ browser grant
+> 0 over
+
+$ browser grant outside --read example.com
+> 0 over browser
+
+$ cell
+> 0 key
+
+$ cell status
+> 0 key
+
+$ cell warm --socket /nowhere.sock
+> 1 over
+- windows 5
+
+$ desktop
+> 0 key
+
+$ desktop status
+> 0 key
+
+$ desktop consent
+> 1 key
+- windows 5
+
+$ eval
+> 2 over
+
+$ eval jobs nothing
+> 1 over
+
+$ eval cases helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ eval show helper
++ agent new helper --does "answers questions about the shop"
+> 0 over
+
+$ eval add helper --goal "what is new?" --finishes
++ agent new helper --does "answers questions about the shop"
+> 0 over evals
+
+$ eval remove helper c1
++ agent new helper --does "answers questions about the shop"
+> 2 over
+
+$ eval seed helper
++ agent new helper --does "answers questions about the shop"
+> 1 over
+
+$ eval import helper cases.json
++ agent new helper --does "answers questions about the shop"
+> 4 over
+
+$ eval keep r1
+> 2 over
+
+$ eval keep {run}
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
+> 0 over evals
+
+$ eval run helper
++ agent new helper --does "answers questions about the shop"
+> 1 over
+
+$ eval run helper
++ agent new helper --does "answers questions about the shop"
++run kept as (run-\S+) < agent run helper "what is new?"
++ eval keep {run}
+> 0 over agents evals
+
+$ approvals
+> 0 key register
+
+$ integrations
+> 0 key
+
+$ integrations list
+> 0 key
+
+$ integrations tools notes
+> 4 key
+
+$ integrations call notes add
+> 4 over
+
+$ integrations import api.json
+> 4 over
+
+$ integrations import notes.json
+> 0 over
+
+$ integrations import notes.json --uses getNote
+> 0 over integrations.json
+
+$ integrations undelivered
+> 0 key
+
+$ integrations template
+> 0 over
+
+$ integrations template calendar
+> 4 over
+
+$ integrations pin notes
+> 4 over
+
+$ integrations gateway notes --role reader
+> 4 over
+
+$ integrations held
+> 0 over
+
+$ integrations approve i1
+> 4 over
+
+$ integrations decline i1
+> 4 over
+
+$ rights
+> 0 key
+
+$ brand
+> 0 over
+
+$ brand init
+> 0 over brand.json
+
+$ brand list
++ brand init
+> 0 over
+
+$ brand check
+> 0 over
+
+$ brand check --text "The best paper in the world"
+> 0 over
+
+$ peer
+> 0 over
+
+$ peer list
+> 0 over
+
+$ peer add friend https://friend.example.com
+> 0 over peers.json
+
+$ peer pull friend
+> 4 over
+
+$ peer adopt friend
+> 4 over
+
+$ peer remove friend
++ peer add friend https://friend.example.com
+> 0 over peers.json
+
+$ webhook
+> 0 over
+
+$ webhook list
+> 0 over
+
+$ webhook add https://hooks.example.com/quilzo
+> 0 over webhooks.json
+
+$ webhook remove https://hooks.example.com/quilzo
++ webhook add https://hooks.example.com/quilzo
+> 0 over webhooks.json
+
+$ webhook test
+> 1 over
+
+$ config
+> 0 key
+
+$ config show
+> 0 key
+
+$ config list
+> 0 key
+
+$ config explain site.name
+> 0 key
+
+$ config set site.name "राम्रो कागज"
+> 0 over config.json
+
+$ config unset site.name
+> 0 over config.json
+
+$ posture
+> 3 key register
+
+$ posture scan
+> 3 key register
+
+$ posture scan --min critical
+> 3 key register
+
+$ posture rules
+> 0 key
+
+$ posture explain access.sole-admin
+> 0 key
+
+$ posture frameworks
+> 0 key register
+
+$ posture frameworks iso27001
+> 4 key register
+
+$ posture suppress access.sole-admin --reason "a test"
+> 0 over suppressions.json
+
+$ serve --addr 127.0.0.1:0
+> 99 window agents assurance chatact chatact.dispatch register self
+
+$ studio --addr 127.0.0.1:0
+> 99 over
+
+$ audit
+> 0 key
+
+$ audit ../Quilzo/templates
+> 0 key
+
+$ scan
+> 0 key
+
+$ scan --rules
+> 0 key
+~ xss
+
+$ csp
+> 0 key
+
+$ logd
+> 3 window
+
+$ logd status
+> 0 key
+
+$ auditlog
+> 0 key
+
+$ auditlog dir
+> 0 over
+
+$ auditlog verify
+> 0 key
+
+$ auditlog show 1
+> 0 key
+
+$ auditlog export -o all.jsonl
+> 0 key files/all.jsonl
+
+$ auditlog head
+> 0 key
+
+$ auditlog head --save
+> 0 key log-heads.json
+
+$ auditlog verify-head head.json
++ auditlog head --save --json > head.json
+> 0 over
+
+$ auditlog prove 1
+> 0 key
+
+$ auditlog consistency
+> 1 key
+
+$ auditlog witness
+> 0 key
+
+$ auditlog witness list
+> 0 key
+
+$ auditlog witness add w https://w.example.com w.example.com+deadbeef+AAAA
+> 2 over
+
+$ auditlog witness remove w
+> 4 over
+~ no witness named w
+
+$ auditlog witness vkey
+> 0 key
+
+$ auditlog witness run
+> 2 over
+
+$ proof
+> 2 key
+
+$ proof publish {live}
+> 0 key
+
+$ proof publish {live} -o proof.json
+> 0 key files/proof.json
+
+$ proof install fine-paper
+> 0 key
+
+$ proof approval abc
+> 2 key
+
+$ proof decision abc
+> 2 key
+
+$ proof script shop.js
+> 1 key
+
+$ proof verify proof.json
++ proof publish {live} -o proof.json
+> 0 key
+
+$ proof stamp proof.json
++ proof publish {live} -o proof.json
+> 1 key
+
+$ timestamp
+> 0 key
+
+$ timestamp list
+> 0 key
+
+$ timestamp stamp
+> 1 over
+
+$ timestamp export
+> 1 key
+
+$ mcp --list
+> 0 key
+
+$ online
+> 0 key
+
+$ online status
+> 0 key
+
+$ online look
+> 0 key
+
+$ online fetch
+> 1 key letterbox
+
+$ online test
+> 1 key
+
+$ online put --why "new prices"
+> 0 key letterbox
+
+$ online back 1 --why "the old one was better"
+> 0 key letterbox
+
+$ online down --why "closing"
+> 0 key letterbox
+
+$ online auto off
+> 0 key letterbox
+
+$ online auto on
+> 0 key letterbox
+
+$ online pause
+> 0 key letterbox
+
+$ online resume
+> 0 key letterbox
+
+$ online backup
+> 0 key letterbox
+
+$ __sandbox --allow . -- echo hello
+> 1 key
+
+$ ai
+> 0 key register
+
+$ ai list
+> 0 key register
+
+$ ai questions
+> 0 key
+
+$ ai assess --role deployer --use text
+> 2 key
+
+$ ai show helper
+> 4 key register
+
+$ ai propose helper --title "Helper" --role deployer
+> 0 person register-proposals
+
+$ ai check --agent helper --tool page_read
+> 3 key register
+
+$ ai rules helper
+> 4 key
+
+$ ai prove helper
+> 4 key
+
+$ ai suspend helper --why "a test"
+> 4 key
+
+$ ai retire helper --why "a test"
+> 4 key
+
+$ approval
+> 0 key register
+
+$ approval list
+> 0 key register
+
+$ approval show a1
+> 2 key
+
+$ approval approve a1 --surface abc
+> 2 over
+
+$ approval reject a1
+> 2 over
+
+$ approval review a1 upheld --surface abc
+> 2 over
+
+$ approval check a1
+> 2 key
+
+$ approval policy
+> 0 key
+
+$ approval policy set policy.json
+> 4 over
+
+$ attest
+> 0 key
+
+$ attest show
+> 0 key
+
+$ attest set attest.json
+> 4 over
+
+$ attest publish --reason "a test"
+> 4 over
+
+$ profile
+> 0 key
+
+$ profile show
+> 0 key
+
+$ profile manifest
+> 4 key
+
+$ profile apply standard --reason "a test"
+> 0 over feature-manifest.json profile.json
+
+$ profile enable boards --reason "a test"
+> 2 over
+
+$ profile disable boards --reason "a test"
+> 0 over feature-manifest.json profile.json
+
+$ profile verify manifest.json
++ solution on websites --packages none --reason "a test"
++ profile manifest -o manifest.json
+> 0 key
+
+$ public
+> 0 key
+
+$ public status
+> 0 key
+
+$ public key
+> 0 key
+
+$ public target
+> 0 over
+
+$ public target ./carry
+> 2 over
+
+$ public send --reason "a test"
+> 4 over
+
+$ public import carry
+> 3 over
+
+$ solution
+> 0 key
+
+$ solution list
+> 0 key
+
+$ solution show websites
+> 0 key
+
+$ solution on agents --packages none --reason "a test"
+> 0 over feature-manifest.json profile.json
+
+$ solution off agents --reason "a test"
+> 2 over
+
+$ control
+> 0 key
+
+$ control list
+> 0 key
+
+$ control add c1 --title "Locks" --domain endpoints
+> 0 key register
+
+$ control map c1 iso27001 A.5.15 --relation equal --why "the same"
++ control add c1 --title "Locks" --domain endpoints
+> 4 key
+
+$ control schema
+> 0 key
+
+$ control draft draft.json
+> 4 key
+
+$ control approve c1 --surface abc
+> 2 over
+
+$ control tests
+> 0 key
+
+$ control run c1
+> 2 key
+
+$ control run --due
+> 0 key
+
+$ control explain r1
+> 2 key
+
+$ control replay r1
+> 2 key
+
+$ decision
+> 0 key
+
+$ decision list
+> 0 key
+
+$ decision show d1
++ decision record d1 --title "Close on Sunday" --authority management
+> 4 key
+
+$ decision record d1 --title "Close on Sunday" --authority management
+> 0 person register-proposals
+
+$ decision extract d1 -o d1.json
++ decision record d1 --title "Close on Sunday" --authority management
+> 4 key
+
+$ decision approve d1 --surface abc
+> 2 over
+
+$ evidence
+> 0 key register
+
+$ evidence list
+> 0 key register
+
+$ evidence show e1
+> 2 key
+
+$ evidence verify
+> 0 key register
+
+$ evidence readings
+> 0 key register
+
+$ evidence confirm e1
+> 2 key
+
+$ evidence maps
+> 0 key register
+
+$ evidence keys
+> 0 key register
+
+$ evidence draft-map csv prices.csv --kind host
+> 2 key
+
+$ evidence confirm-map map.json
+> 4 key
+
+$ evidence pin ann key.pub
+> 4 key
+
+$ evidence push prices.csv --format csv --to https://evidence.example.com
+> 1 key
+
+$ exception
+> 0 key register
+
+$ exception list
+> 0 key register
+
+$ exception show x1
++ control add c1 --title "Locks" --domain endpoints
++ exception ask x1 --control c1 --days 30 --why "a test"
+> 4 key
+
+$ exception ask x1 --control c1 --days 30 --why "a test"
++ control add c1 --title "Locks" --domain endpoints
+> 0 person register register-proposals
+
+$ exception approve x1 --surface abc
+> 2 over
+
+$ ingest formats
+> 0 key
+
+$ ingest csv prices.csv --preview
+> 2 key
+
+$ ingest
+> 2 key
+
+$ meeting
+> 0 key
+
+$ meeting list
+> 0 key
+
+$ meeting import talk.vtt --title "Monday" --setting workplace
+> 1 key
+
+$ meeting show m1
+> 4 key
+
+$ meeting consent m1 Ann --yes
+> 4 key
+
+$ meeting who m1 Ann ann
+> 4 key
+
+$ meeting write m1 --kind summary --text "we met" --from 1
+> 4 key
+
+$ meeting draft m1 --agent helper
+> 4 key
+
+$ meeting accept m1
+> 4 key
+
+$ meeting strike m1 1
+> 4 key
+
+$ meeting confirm m1 1
+> 4 key
+
+$ meeting decline m1 1
+> 4 key
+
+$ meeting hand m1 1 --agent helper
+> 4 key
+
+$ meeting erase m1 Ann --yes
+> 4 key
+
+$ meeting remove m1 --yes
+> 4 key
+
+$ memberdata
+> 0 key
+
+$ memberdata list
+> 0 key
+
+$ memberdata declare tasks.json
+> 4 over
+
+$ memberdata remove tasks
+> 4 over
+
+$ memberdata records tasks
+> 4 words
+
+$ memberdata show tasks t1
+> 4 words
+
+$ memberdata decide tasks t1 done=yes
+> 4 press
+
+$ memberdata import tasks prices.csv
+> 4 over
+
+$ memberdata let tasks t1
+> 4 press
+
+$ memberdata hide tasks t1
+> 4 press
+
+$ memberdata erase tasks t1 --yes
+> 4 over
+
+$ memberdata expire
+> 0 press
+
+$ metric
+> 0 key
+
+$ metric list
+> 0 key
+
+$ metric show m1
+> 4 key
+
+$ metric schema
+> 0 key
+
+$ metric draft draft.json
+> 4 key
+
+$ metric approve m1 --surface abc
+> 2 over
+
+$ metric measure --due
+> 0 key
+
+$ metric appetite
+> 0 key
+
+$ metric appetite set board --allow mfa>=95
+> 4 key
+
+$ person
+> 2 over
+
+$ person find maya@example.com
+> 0 over
+
+$ person find maya@example.com --values
+> 0 over
+
+$ person export maya@example.com -o maya.json
+> 0 over files/maya.json
+
+$ person erase maya@example.com --basis asked
+> 2 over
+
+$ person link maya@example.com --member m1
+> 4 over
+
+$ population
+> 0 key
+
+$ population list
+> 0 key
+
+$ population define hosts --source s1 --query query.json
+> 4 key
+
+$ population count hosts
+> 4 key
+
+$ population show hosts
+> 4 key
+
+$ population link --on email --a s1:mail --b s2:mail
+> 4 key
+
+$ programme
+> 0 key register
+
+$ programme posture
+> 0 key register
+
+$ programme due
+> 0 key register
+
+$ register
+> 0 key register
+
+$ register kinds
+> 0 key register
+
+$ register proposals
+> 0 key
+
+$ register list control
+> 0 key register
+
+$ register show c1
+> 2 key
+
+$ register history c1
+> 2 key
+
+$ register export control
+> 0 key register
+
+$ register inventory
+> 0 key
+
+$ register erase --subject maya --basis asked
+> 2 over
+
+$ register expire
+> 0 press
+
+$ register migrate
+> 0 over
+
+$ requirement
+> 0 key
+
+$ requirement starters
+> 0 key
+
+$ requirement install iso27001
+> 4 key
+
+$ requirement uninstall iso27001
+> 4 key
+
+$ requirement approve r1 --surface abc
+> 2 over
+
+$ requirement list
+> 0 key
+
+$ requirement show iso27001 A.5.15
+> 4 key
+
+$ risk
+> 0 key register
+
+$ risk list
+> 0 key register
+
+$ risk show r1
+> 4 key register
+
+$ risk raise r1 --title "A flood" --seen never
+> 0 key register
+
+$ risk revise r1 --why "a test"
+> 4 key register
+
+$ risk accept r1 --why "a test"
+> 4 key register
+
+$ risk close r1 --why "a test"
+> 4 key register
+
+$ risk approve r1 --surface abc
+> 2 over
+
+$ soa
+> 0 key
+
+$ soa scopes
+> 0 key
+
+$ soa scope shop --title "The shop" --domains access
+> 2 person
+
+$ soa decide shop iso27001 A.5.15 --applies --why "a test"
+> 4 key
+
+$ soa approve s1 --surface abc
+> 2 over
+
+$ soa show shop
+> 4 key
+
+$ source
+> 0 key register
+
+$ source list
+> 0 key register
+
+$ source show s1
+> 4 key register
+
+$ source stale
+> 0 key register
+
+$ source recipes
+> 0 key
+
+$ source add s1 --recipe nothing
+> 2 key
+
+$ source add-pipeline p1 --repository shop/site --workflow ci.yml
+> 0 key register
+
+$ source owner s1 maya@example.com
+> 4 key
+
+$ source credential s1 token <<< not-a-real-token
+> 4 key
+
+$ source run s1
+> 4 key sources

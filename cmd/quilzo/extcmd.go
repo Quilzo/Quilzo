@@ -431,12 +431,14 @@ func extTest(root string, args []string) error {
 		res := runner.Run(context.Background(), m, ext.Request{
 			Hook: m.Hooks[0], Page: "example", Fields: fields})
 
-		if w.JSON(res) {
-			return nil
-		}
 		w.Human("%s on %s, %s\n", m.Name, m.Hooks[0], res.Took.Round(1e6))
+		// Before the document: with --json one that failed ended well, and
+		// its error is a kind no document can hold.
 		if res.Err != nil {
 			return res.Err
+		}
+		if w.JSON(res) {
+			return nil
 		}
 		switch {
 		case res.Response.Refuse:

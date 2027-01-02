@@ -136,7 +136,7 @@ func metricDraft(root string, args []string) error {
 	if pos[0] == "-" {
 		b, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 	} else {
-		b, err = atomicfile.Read(pos[0])
+		b, err = asWords(atomicfile.Read(pos[0]))
 	}
 	if err != nil {
 		return err

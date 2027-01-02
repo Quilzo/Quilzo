@@ -408,7 +408,7 @@ func readTokenFile(path string) (*dtcg.File, error) {
 			"%s is %d bytes. The largest design system export published is "+
 				"about 93 KB, so this is not one of those", path, info.Size())
 	}
-	b, err := atomicfile.Read(path)
+	b, err := asWords(atomicfile.Read(path))
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}

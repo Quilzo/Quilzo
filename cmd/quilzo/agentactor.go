@@ -42,7 +42,7 @@ import (
 // runs in the log, and:
 //
 //	$ quilzo agents
-//	no model has acted in the last 24h0m0s
+//	no model has acted in the last day
 //
 // The principal matters as much as the kind: agentwatch buckets by it, so with
 // the human there, every agent one person runs would have merged into one

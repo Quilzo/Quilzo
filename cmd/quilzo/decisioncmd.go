@@ -127,7 +127,7 @@ func decisionRecord(root string, args []string) error {
 		ask.About = append(ask.About, id)
 	}
 	if *extract != "" {
-		if ask.Extract, err = atomicfile.Read(*extract); err != nil {
+		if ask.Extract, err = asWords(atomicfile.Read(*extract)); err != nil {
 			return err
 		}
 	}

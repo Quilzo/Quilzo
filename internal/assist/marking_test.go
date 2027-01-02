@@ -49,8 +49,8 @@ func TestAModelCannotDeclareItsOwnProvenance(t *testing.T) {
 	}
 	// DisallowUnknownFields is what makes this structural rather than a check
 	// somebody has to remember to write.
-	if !strings.Contains(err.Error(), "unknown field") {
-		t.Errorf("expected the unknown field to be named, got %q", err)
+	if !strings.Contains(err.Error(), "no change that can be made here") {
+		t.Errorf("it is refused for another reason: %q", err)
 	}
 }
 

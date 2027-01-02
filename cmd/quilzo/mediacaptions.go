@@ -74,7 +74,7 @@ func mediaCaptions(root string, args []string) error {
 	}
 	if video.Kind != media.Video {
 		return fmt.Errorf(
-			"%s is a %s; captions go on a video", shortID(video.ID), video.Kind)
+			"%s is %s; captions go on a video", shortID(video.ID), video.Kind.Said())
 	}
 	track, err := lib.Stat(rest[1])
 	if err != nil {
@@ -82,8 +82,8 @@ func mediaCaptions(root string, args []string) error {
 	}
 	if track.Kind != media.Caption {
 		return fmt.Errorf(
-			"%s is a %s, and a caption track is a WebVTT file. `quilzo media "+
-				"add captions.vtt` stores one", shortID(track.ID), track.Kind)
+			"%s is %s, and a caption track is a WebVTT file. `quilzo media "+
+				"add captions.vtt` stores one", shortID(track.ID), track.Kind.Said())
 	}
 
 	if !media.ValidTrackKind(*kind) {

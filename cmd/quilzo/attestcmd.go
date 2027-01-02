@@ -241,7 +241,7 @@ func cmdAttest(root string, args []string) error {
 		if len(args) != 2 {
 			return errMisused{errors.New("usage: quilzo attest set FILE")}
 		}
-		body, err := readInput(args[1], attest.MaxBytes+1)
+		body, err := asWords(readInput(args[1], attest.MaxBytes+1))
 		if err != nil {
 			return missingFile(err)
 		}

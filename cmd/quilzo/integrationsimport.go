@@ -35,7 +35,7 @@ func integrationsImport(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo integrations import openapi.json|server.json|agent-card.json [--name N] [--endpoint HOST] [--uses A,B] [--secret NAME] [--keeps-keys]")}
 	}
-	body, err := readBounded(pos[0], apiimport.MaxDocument)
+	body, err := asWords(readBounded(pos[0], apiimport.MaxDocument))
 	if err != nil {
 		return err
 	}

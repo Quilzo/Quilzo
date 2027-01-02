@@ -70,7 +70,7 @@ func draftFeature(ctx context.Context, root, description string, caller *Caller)
 	model, why := draftModelFor(root, caller, "studio:feature")
 	if model == nil {
 		return out, errors.New("drafting from a description needs a model, and " + why +
-			"; start from quilzo feature example instead")
+			"; or start from quilzo feature example")
 	}
 	names, kinds := renderedSections()
 	system := feature.DraftPrompt(names)
@@ -162,7 +162,7 @@ func featureFromCmd(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo feature from FILE.csv|FILE.json [--name N] [-o FILE]")}
 	}
-	body, err := readBounded(pos[0], 64<<20)
+	body, err := asWords(readBounded(pos[0], 64<<20))
 	if err != nil {
 		return err
 	}

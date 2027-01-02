@@ -43,7 +43,8 @@ func nextFacts(root string, now time.Time) (whatnext.Facts, error) {
 		return f, err
 	}
 	f.Points, f.Site = foundpkg.Look(s), s
-	if f.Days, err = analytics.Read(analyticsDir(root), whatnext.Looked, now); err != nil {
+	_, counted := visitedAt(root)
+	if f.Days, err = analytics.Read(counted, whatnext.Looked, now); err != nil {
 		return f, err
 	}
 	if err := leaveOutMended(root, f.Days, now); err != nil {
@@ -204,7 +205,15 @@ func cmdNext(root string, args []string) error {
 		w.Human("%s\n", printable(n.Says))
 		return nil
 	}
-	w.Human("%s\n  %s\n  Where: %s in the admin. Not for you? quilzo next skip\n", printable(n.Step.Title), printable(n.Step.Why), n.Step.Where)
+	w.Human("%s\n  %s\n", printable(n.Step.Title), printable(n.Step.Why))
+	if at := screenNamed(root, n.Step.Where, n.Step.Where+" in the admin"); at != "" {
+		w.Human("  Where: %s.", at)
+	} else if n.Step.Ask != "" {
+		w.Human("  Say to your assistant: %s.", strings.TrimRight(printable(n.Step.Ask), "."))
+	} else {
+		w.Human("  How: quilzo business check.")
+	}
+	w.Human("  Not for you? quilzo next skip\n")
 	return nil
 }
 

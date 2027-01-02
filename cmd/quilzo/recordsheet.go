@@ -494,7 +494,7 @@ func broughtForAdmin(b *broughtRows) *admin.BringResult {
 }
 
 // sayBrought tells a person what bringing a file in did.
-func sayBrought(b *broughtRows, name string) {
+func sayBrought(root string, b *broughtRows, name string) {
 	if b == nil {
 		return
 	}
@@ -538,7 +538,7 @@ func sayBrought(b *broughtRows, name string) {
 	case b.DryRun:
 		w.Human("%snothing was written: run it again without --dry-run to bring them in%s\n", dim, reset)
 	case b.New+b.Updated > 0:
-		w.Human("%sthey are in the draft: look them over on the Records screen, and publish to put them on the site%s\n",
-			dim, reset)
+		w.Human("%sthey are in the draft: look them over under %s, and publish to put them on the site%s\n",
+			dim, screenNamed(root, "/records", "Records"), reset)
 	}
 }

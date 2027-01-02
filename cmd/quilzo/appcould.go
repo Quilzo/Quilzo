@@ -79,7 +79,7 @@ func appCould(root, connection, op, page string, now time.Time) (appCouldAnswer,
 		return appCouldAnswer{}, err
 	}
 	caller := remoteCaller(tok)
-	srv := buildMCP(root, s, caller, "templates")
+	srv := buildMCP(root, s, caller, designDir())
 	var found *mcp.Operation
 	var names []string
 	for _, o := range srv.Operations() {

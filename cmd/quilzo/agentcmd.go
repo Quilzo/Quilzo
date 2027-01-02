@@ -110,7 +110,7 @@ func knownCapabilities(root string) map[string]bool {
 		return nil
 	}
 	caller := resolveCaller(root, "")
-	srv := buildMCP(root, s, caller, "templates")
+	srv := buildMCP(root, s, caller, designDir())
 	// What a run performs, of what the agent interface offers: what the
 	// executor does itself, and what it does through the interface
 	// (agentexec.Bridged). An administrator's reports and the rest are not
@@ -1776,7 +1776,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 			}
 			from.RunID = runID
 		}
-		catalog := buildMCP(root, s, caller, "templates").Operations()
+		catalog := buildMCP(root, s, caller, designDir()).Operations()
 		if prog, err = startProgram(ctx, root, m, sess, caller, goal, runID, catalog); err != nil {
 			return out, err
 		}

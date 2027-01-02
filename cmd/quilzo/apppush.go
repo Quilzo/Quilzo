@@ -233,9 +233,9 @@ func pushMessage(title, body, page string) (webpush.Message, error) {
 // token.
 func personSends(caller *Caller) error {
 	if caller.Kind == audit.KindAI || caller.Kind == audit.KindService {
-		return errors.New("a notification is sent by a person: it reaches everybody who asked for them at once " +
+		return errBlocked{errors.New("a notification is sent by a person: it reaches everybody who asked for them at once " +
 			"and cannot be taken back. An agent drafts one (quilzo app push draft, or propose_notification), " +
-			"and a person sends it")
+			"and a person sends it")}
 	}
 	return nil
 }
@@ -283,7 +283,7 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 			}
 		}
 		if d == nil || d.State != "proposed" {
-			return pushSent{}, fmt.Errorf("there is no draft %s waiting to be sent; quilzo app push lists them", o.Draft)
+			return pushSent{}, errNotFound{fmt.Errorf("there is no draft %s waiting to be sent; quilzo app push lists them", o.Draft)}
 		}
 		if o.Title == "" {
 			o.Title = d.Title
@@ -335,7 +335,7 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 				}
 			}
 			if !claimed {
-				return fmt.Errorf("there is no draft %s waiting to be sent; quilzo app push lists them", o.Draft)
+				return errNotFound{fmt.Errorf("there is no draft %s waiting to be sent; quilzo app push lists them", o.Draft)}
 			}
 		}
 		b.Sent = append(b.Sent, sent)
@@ -421,12 +421,12 @@ func dismissPush(root string, caller *Caller, id string) error {
 				b.Drafts[i].State, found = "dismissed", true
 			}
 		}
+		if !found {
+			return errNotFound{fmt.Errorf("there is no draft %s waiting to be sent", id)}
+		}
 		return nil
 	}); err != nil {
 		return err
-	}
-	if !found {
-		return fmt.Errorf("there is no draft %s waiting to be sent", id)
 	}
 	return recordE(root, caller.auditRecord("app.push.dismiss", public.NotificationsPath, audit.Success,
 		map[string]string{"draft": id}))

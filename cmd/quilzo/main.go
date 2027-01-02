@@ -16,7 +16,6 @@
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -513,7 +512,7 @@ publishing
   quilzo env remove NAME                   take one out of the pipeline
   quilzo publish [COMMIT]                  move live to the draft
   quilzo schedule add 48h | list | run     publish later, as you, checked again then; serve publishes on time
-  quilzo schedule cancel ID                call one off before it fires
+  quilzo schedule cancel COMMIT            call one off before it fires
   quilzo rollback [--steps N]              back to a version that was live before
   quilzo a11y [--ref REF]                  accessibility check, blocking publish
 
@@ -1540,11 +1539,15 @@ func commandLine() {
 		err = nil
 	}
 	if err != nil {
-		err = overInTheirWords(root, cmd, nearestSubcommand(err))
+		err = noRoomLeft(fileHasNothing(fileNotThere(overInTheirWords(root, cmd, nearestSubcommand(err)), cmdArgs), cmdArgs))
 		w.Error(err)
 		// A gate refusing is a different outcome from the command breaking, and
 		// a caller branching on exit status should be able to tell which.
 		os.Exit(exitCode(err))
+	}
+	// A server is stopped rather than done, and `mcp` speaks a protocol there.
+	if n, _ := lookupNeed(cmd, cmdArgs); !n.server && cmd != "mcp" && cmd != "studio" {
+		w.Done()
 	}
 }
 
@@ -1958,7 +1961,7 @@ func cmdAdd(root string, args []string) error {
 			}
 			piped = true
 		}
-		body, err := readInput(path, 64<<20)
+		body, err := asWords(readInput(path, 64<<20))
 		if err != nil {
 			return fmt.Errorf("cannot read %s: %w", path, err)
 		}
@@ -2390,7 +2393,7 @@ var beforeLiveMoves func()
 func publishAs(root string, args []string, caller *Caller, opts publishFlags) error {
 	force, reason, tplDir, skip, forceUnmarked := &opts.force, &opts.reason, &opts.tplDir, &opts.skip, &opts.forceUnmarked
 	if *tplDir == "" {
-		*tplDir = "templates"
+		*tplDir = designDir()
 	}
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 		record(root, caller.auditRecord("publish", "/", audit.Denied,
@@ -3018,6 +3021,9 @@ func cmdRender(root string, args []string) error {
 	}
 
 	src, err := atomicfile.Read(templatePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return errNotFound{fmt.Errorf("there is no template %q. TEMPLATE is a file with the page's HTML in it, such as %s", templatePath, filepath.Join(designDir(), "page.html"))}
+	}
 	if err != nil {
 		return err
 	}
@@ -3049,7 +3055,7 @@ func cmdRender(root string, args []string) error {
 		if err := os.WriteFile(*out, []byte(html), 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("wrote %s\n", onOneLine(*out))
+		w.Human("wrote %s\n", onOneLine(*out))
 		return nil
 	}
 	writeRendered(os.Stdout, html)
@@ -3073,7 +3079,7 @@ func writeRendered(out *os.File, html string) {
 }
 
 func cmdAudit(args []string) error {
-	dir := cmp.Or(templatesAt, "templates")
+	dir := designDir()
 	pos, err := positionals(args, 1)
 	if err != nil {
 		return err

@@ -71,6 +71,11 @@ func isHelpFlag(a string) bool {
 // bookings; with anything before the flag, the help's lines are the answer.
 func helpGoesToTheCommand(cmd string, args []string) bool {
 	key := helpKey(cmd, args)
+	// One a word further down, with what it is about before it or not: agent
+	// credential issue --help, agent trigger NAME add --help.
+	if at := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, "-") }); at > 1 && answersOwnHelp[key+" "+args[at-1]] {
+		return isHelpFlag(args[at])
+	}
 	if !answersOwnHelp[key] {
 		return false
 	}
@@ -456,25 +461,26 @@ var answersOwnHelp = map[string]bool{}
 
 func declareCommandhelp() {
 	for _, key := range []string{
-		"a11y", "add", "agent cost", "agent could", "agent declare", "agent draft",
+		"a11y", "add", "agent cost", "agent could", "agent credential issue", "agent declare", "agent draft",
+		"agent lessons adopt", "agent program", "agent prove", "agent receipt", "agent trigger add",
 		"agent narrow", "agent probe", "agent run", "agent workspace",
 		"analytics", "annotate follow", "apps could",
 		"assist", "assistant action", "assistant add", "assurance record",
 		"assurance report", "assurance show", "auditlog consistency", "auditlog head",
-		"auditlog show", "auth deny", "auth explain", "auth grant", "auth revoke",
+		"auditlog show", "auth deny", "auth explain", "auth grant", "auth recover", "auth revoke",
 		"backup create", "backup restore", "booking add", "booking block", "booking cancel", "booking feed",
-		"booking list", "brand check", "cell warm",
+		"board add", "booking list", "brand check", "cell warm",
 		"checked due", "checked list", "checked set", "compliance accessibility",
 		"compliance ai-act", "compliance component", "compliance ksi",
-		"compliance site", "compliance ssp", "connect revoke", "csp", "demo",
+		"compliance site", "compliance ssp", "connect provider add", "connect revoke", "csp", "demo",
 		"engagement check", "engagement issue", "engagement open", "entity relies",
-		"entity report", "env promote", "experiment add",
+		"entity report", "env promote", "evidence push", "evolve run", "experiment add",
 		"experiment report", "export", "feature approve", "feature capture",
 		"feature check", "feature decline", "feature draft", "feature export",
 		"feature from", "feature install", "feature proposals", "feature remove",
 		"feature rollback", "find",
 		"form erase", "framework adopt", "framework map", "framework status",
-		"gateway budget", "import", "inbox reply", "integrations call",
+		"gateway budget", "gateway route add", "import", "inbox reply", "integrations call",
 		"integrations gateway", "integrations import", "integrations template",
 		"ipfs id", "ipfs verify", "ipfs write", "lang memory", "lang review", "lang reviewer", "lang translate", "lang translated", "links",
 		"listing run", "lock", "log", "logd", "mcp", "media add", "media captions",
@@ -492,15 +498,15 @@ func declareCommandhelp() {
 		"research claim", "research ideas", "research new", "research plan",
 		"research report", "research run", "research search", "review approve",
 		"review link", "review require", "rollback", "scan", "schedule add", "schedule run",
-		"scim token", "screen cost", "section add", "section block",
+		"rights set", "saml add", "scim token", "screen cost", "section add", "section block",
 		"section backdrop", "section blocks", "section fields", "section kinds", "section list",
 		"section move", "section reuse", "serve",
 		"share", "shield block", "shield dry-run", "shield hold", "shield lift",
-		"shield list", "shield release", "siem", "site", "site fill", "site import",
+		"shield list", "shield playbook propose", "shield release", "siem", "site", "site fill", "site import",
 		"site new", "spend grant", "start", "studio", "template use",
 		"theme apply", "theme check", "theme css", "theme export", "theme fonts",
 		"theme generate", "theme import", "theme layer", "theme set", "theme show", "theme tokens",
-		"theme unset", "timestamp export", "timestamp stamp", "token exchange",
+		"theme unset", "timestamp export", "timestamp stamp", "token delegate", "token exchange",
 		"token issue", "token proof", "token stale", "transfer record", "trust add",
 		"type bind", "type bind-collection", "vault enable", "vault rewrap",
 		"vault rotate", "webhook add",

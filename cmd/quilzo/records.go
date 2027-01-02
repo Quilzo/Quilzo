@@ -266,7 +266,7 @@ func recordsAdd(root string, args []string) error {
 
 	fields := map[string]any{}
 	if *fromFile != "" {
-		body, err := readInput(*fromFile, 16<<20)
+		body, err := asWords(readInput(*fromFile, 16<<20))
 		if err != nil {
 			return err
 		}
@@ -372,7 +372,7 @@ func recordsImport(root string, args []string) error {
 	if w.JSON(map[string]any{"brought": b, "error": errString(err)}) {
 		return err
 	}
-	sayBrought(b, filepath.Base(rest[1]))
+	sayBrought(root, b, filepath.Base(rest[1]))
 	var amb *sheet.AmbiguousDates
 	if errors.As(err, &amb) {
 		return fmt.Errorf("%w (--dates dmy, or --dates mdy)", err)

@@ -385,7 +385,7 @@ func templateUse(root string, args []string) error {
 	// otherwise, so a template written anywhere else with --dir says where:
 	// without it both were refused, "no template directory at templates".
 	where := ""
-	if filepath.Clean(*dir) != "templates" {
+	if filepath.Clean(*dir) != designDir() {
 		where = " --templates " + *dir
 	}
 	w.Human("\n  %snext:%s\n", dim, reset)

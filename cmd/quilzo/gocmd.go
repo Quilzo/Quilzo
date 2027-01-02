@@ -130,7 +130,7 @@ func leadsSomewhere(root, to string) error {
 // open. A Quilzo on somebody's own computer has the address of that computer
 // from its first start, and a poster was printed with it.
 func goLinkAddress(root string, l golink.Link) (string, error) {
-	base := siteBaseURL(root)
+	base, _ := visitedAt(root)
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" {
 		return "", errors.New("a code needs the site's own address: put the site online, or set site.base_url under Settings")
@@ -185,7 +185,8 @@ func goLinksNow(root string, days int) (admin.LinksNow, error) {
 	if err != nil {
 		return now, err
 	}
-	counts, err := analytics.Read(analyticsDir(root), days, time.Now())
+	_, counted := visitedAt(root)
+	counts, err := analytics.Read(counted, days, time.Now())
 	if err != nil {
 		return now, err
 	}

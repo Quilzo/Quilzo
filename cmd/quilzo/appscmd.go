@@ -107,14 +107,14 @@ func cmdApps(root string, args []string) error {
 		}
 		record(root, by.auditRecord("oauth."+args[0]+"-host", "/mcp", audit.Success, map[string]string{"host": host}))
 		if args[0] == "allow" {
-			fmt.Printf("apps published from %s may now ask people to connect\n", host)
+			w.Human("apps published from %s may now ask people to connect\n", host)
 			return nil
 		}
 		n, err := oa.EndWhere(oauthas.FromHost(host), by.Name, "apps from "+host+" are no longer allowed")
 		if err != nil {
 			return fmt.Errorf("apps from %s can no longer connect, but %w", host, err)
 		}
-		fmt.Printf("apps from %s can no longer connect; %s ended\n", host, count(n, "connection"))
+		w.Human("apps from %s can no longer connect; %s ended\n", host, count(n, "connection"))
 		return nil
 	case "register":
 		fs := flag.NewFlagSet("apps register", flag.ContinueOnError)
@@ -141,7 +141,10 @@ func cmdApps(root string, args []string) error {
 		}
 		record(root, by.auditRecord("oauth.app-registered", "/mcp", audit.Success,
 			map[string]string{"client": c.ID, "app": c.Name, "redirects": strings.Join(redirects, " ")}))
-		fmt.Printf("registered %s\n  client_id %s\n  a public client: no secret; PKCE with S256\n", c.Name, c.ID)
+		if w.JSON(map[string]any{"client_id": c.ID, "client_name": c.Name, "redirect_uris": c.RedirectURIs}) {
+			return nil
+		}
+		w.Human("registered %s\n  client_id %s\n  a public client: no secret; PKCE with S256\n", c.Name, c.ID)
 		return nil
 	case "unregister":
 		if len(args) != 2 {
@@ -170,7 +173,7 @@ func cmdApps(root string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("the app was removed, but %w", err)
 		}
-		fmt.Printf("removed; %s ended\n", count(n, "connection"))
+		w.Human("removed; %s ended\n", count(n, "connection"))
 		return nil
 	case "disconnect":
 		if len(args) != 2 {

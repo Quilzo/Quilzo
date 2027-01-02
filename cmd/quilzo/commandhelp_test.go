@@ -642,3 +642,43 @@ func TestTheVersionAnswersItsHelp(t *testing.T) {
 		}
 	}
 }
+
+// Every flag is named somewhere: by the help's lines, or by the command itself
+// when it is asked. Of 905 these were named nowhere, and somebody could only
+// find them in the program's own code.
+func TestTheHelpOfACommandNamesItsFlags(t *testing.T) {
+	for line, flags := range map[string]string{
+		"agent credential issue":  "grant act holder generate",
+		"agent lessons adopt":     "tainted-ok",
+		"agent program":           "image memory-mb remove",
+		"agent prove":             "is within",
+		"agent receipt":           "bundle",
+		"agent trigger NAME add":  "per-day",
+		"auth recover":            "i-have-filesystem-access",
+		"board add":               "max closed",
+		"connect provider add":    "auth-url token-url revocation-url",
+		"evidence push":           "token-env",
+		"evolve run":              "task seed generations population disk test-input test-eval-input weight",
+		"gateway route add":       "key-env price-out first max-tokens-field temperature top-p timeout auto-tool-choice ask-base64",
+		"rights set":              "holder",
+		"saml add":                "label required break-glass verified-attribute allow-unverified-email",
+		"shield playbook propose": "remove",
+		"token delegate":          "locales",
+	} {
+		t.Run(line, func(t *testing.T) {
+			t.Parallel()
+			cmd := exec.Command(os.Args[0], append(append([]string{"quilzo-main"}, strings.Fields(line)...), "--help")...)
+			cmd.Dir = t.TempDir()
+			cmd.Env = append(append(os.Environ(), homeEnv(t.TempDir())...), "QUILZO_TOKEN=", "NO_COLOR=1")
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Errorf("quilzo %s --help: %v: %s", line, err, firstLines(string(out), 4))
+			}
+			for _, f := range strings.Fields(flags) {
+				if !regexp.MustCompile(`(?m)^  -` + regexp.QuoteMeta(f) + `\b`).Match(out) {
+					t.Errorf("quilzo %s --help does not say what --%s is: %s", line, f, firstLines(string(out), 12))
+				}
+			}
+		})
+	}
+}

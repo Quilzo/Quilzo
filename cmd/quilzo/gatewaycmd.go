@@ -361,7 +361,10 @@ func gatewayRoute(root string, args []string) error {
 			"       quilzo gateway route remove NAME\n" +
 			"       quilzo gateway route check [NAME]   who a route signs in as, and whether its model answers")}
 	}
-	verb, name := args[0], args[1]
+	verb, name, flags := args[0], args[1], args[2:]
+	if isHelpFlag(name) {
+		flags = args[1:] // what its flags are, asked of none in particular
+	}
 	fs := flag.NewFlagSet("route", flag.ContinueOnError)
 	u := fs.String("url", "", "an OpenAI-compatible base URL")
 	model := fs.String("model", "", "the model name at that endpoint")
@@ -397,7 +400,7 @@ func gatewayRoute(root string, args []string) error {
 	role := fs.String("role", "", "an AWS role the route's calls assume with this machine's AWS identity, arn:aws:iam::ACCOUNT:role/NAME")
 	var provParams multiFlag
 	fs.Var(&provParams, "param", "a provider's parameter, name=value (an Azure resource, an AWS region)")
-	if err := parseFlags(fs, args[2:], nil, 0); err != nil {
+	if err := parseFlags(fs, flags, nil, 0); err != nil {
 		return err
 	}
 	params, err := routeParams(*maxField, *temperature, *topP, *timeout, *autoTool)

@@ -85,6 +85,33 @@ func listEnquiries(root string, now time.Time) ([]admin.Enquiry, error) {
 	return all, bad
 }
 
+// noAddress is how many messages the forms hold that left no address to answer
+// them at, which are not enquiries: the inbox said that nobody had written to
+// somebody whose form had ten.
+func noAddress(root string) int {
+	set, err := loadForms(root)
+	if err != nil {
+		return 0
+	}
+	st, err := openSubmissions(root)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for i := range set.Forms {
+		subs, err := st.List(set.Forms[i].Name)
+		if err != nil {
+			continue // said where the messages themselves are listed
+		}
+		for _, s := range subs {
+			if set.Forms[i].From(s) == "" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 func getEnquiry(root, name, id string) (admin.Enquiry, *form.Form, error) {
 	set, err := loadForms(root)
 	if err != nil {

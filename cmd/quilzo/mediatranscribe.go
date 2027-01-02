@@ -131,7 +131,7 @@ func transcribeRecording(ctx context.Context, root, person, id, lang, author str
 		return media.File{}, media.File{}, "", err
 	}
 	if rec.Kind != media.Video && rec.Kind != media.Audio {
-		return media.File{}, media.File{}, "", fmt.Errorf("%s is a %s; a recording is a video or a sound", shortID(rec.ID), rec.Kind)
+		return media.File{}, media.File{}, "", fmt.Errorf("%s is %s; a recording is a video or a sound", shortID(rec.ID), rec.Kind.Said())
 	}
 	name := "recording" + rec.Extension()
 	if len(body) > assist.MaxTranscribeBytes {

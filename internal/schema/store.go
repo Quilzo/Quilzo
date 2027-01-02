@@ -72,6 +72,9 @@ type Store struct {
 	aside map[string]Type
 }
 
+// ErrNoType is said of a type that nobody declared, before its name.
+var ErrNoType = errors.New("there is no type")
+
 // ErrChanged is a store saved over a file that changed since it was read:
 // by the admin and the command line at once, or by two people.
 var ErrChanged = errors.New("the content types were changed by somebody else while this change " +
@@ -151,7 +154,7 @@ func RecordGate(load func() (*Store, error)) func(string, map[string]any) error 
 // BindCollection requires every record in a collection to satisfy a type.
 func (s *Store) BindCollection(collection, typeName string) error {
 	if _, ok := s.Registry.Get(typeName); !ok {
-		return fmt.Errorf("there is no type %q; run quilzo type list", typeName)
+		return fmt.Errorf("%w %q; run quilzo type list", ErrNoType, typeName)
 	}
 	if s.Collections == nil {
 		s.Collections = map[string]string{}
@@ -356,7 +359,7 @@ func (s *Store) marshal() ([]byte, error) {
 // Bind declares that a page must satisfy a type.
 func (s *Store) Bind(page, typeName string) error {
 	if _, ok := s.Registry.Get(typeName); !ok {
-		return fmt.Errorf("there is no type %q; run quilzo type list", typeName)
+		return fmt.Errorf("%w %q; run quilzo type list", ErrNoType, typeName)
 	}
 	if s.Bound == nil {
 		s.Bound = map[string]string{}

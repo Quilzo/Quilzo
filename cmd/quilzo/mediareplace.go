@@ -86,9 +86,9 @@ func mediaReplace(root string, args []string) error {
 		// an <img> at a file no browser will draw, and the page would look
 		// broken rather than wrong.
 		return fmt.Errorf(
-			"%s is a %s and %s is a %s. A replacement has to be the same kind "+
+			"%s is %s and %s is %s. A replacement has to be the same kind "+
 				"of thing, because the content around it was written for one",
-			old.Name, old.Kind, next.Name, next.Kind)
+			old.Name, old.Kind.Said(), next.Name, next.Kind.Said())
 	}
 	if err := noSuccessionLoop(lib, old.ID, next.ID); err != nil {
 		return err

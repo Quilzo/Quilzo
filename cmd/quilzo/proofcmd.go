@@ -148,7 +148,7 @@ func proofVerify(name string, args []string) error {
 	if err != nil {
 		return err
 	}
-	body, err := atomicfile.Read(args[0])
+	body, err := asWords(atomicfile.Read(args[0]))
 	if err != nil {
 		return err
 	}

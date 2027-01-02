@@ -195,9 +195,9 @@ func eventsSetup(root string, caller *Caller) error {
 			"quilzo template use sections --force, for the events section and each event's page%s\n", yellow, reset)
 	}
 	if o.Waiting == nil {
-		w.Human("add events on the Records screen (collection events) or with quilzo records add events " +
-			"title=… slug=… date=2026-11-14 time=19:30; publish the draft for the What's on page, and the " +
-			"calendar is at /events.ics\n")
+		w.Human("add events under %s (events) or with quilzo records add events "+
+			"title=… slug=… date=2026-11-14 time=19:30; publish the draft for the What's on page, and the "+
+			"calendar is at /events.ics\n", screenNamed(root, "/records", "Records"))
 	}
 	return nil
 }
@@ -348,7 +348,7 @@ func eventsImport(root string, args []string, caller *Caller) error {
 	if w.JSON(map[string]any{"brought": b, "error": errString(err)}) {
 		return err
 	}
-	sayBrought(b, name)
+	sayBrought(root, b, name)
 	return err
 }
 
@@ -359,7 +359,7 @@ func calendarFrom(ctx context.Context, where string) ([]byte, string, error) {
 	lower := strings.ToLower(where)
 	if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") &&
 		!strings.HasPrefix(lower, "webcal://") && !strings.HasPrefix(lower, "webcals://") {
-		body, err := readBounded(where, ical.MaxBytes)
+		body, err := asWords(readBounded(where, ical.MaxBytes))
 		return body, filepath.Base(where), err
 	}
 	if i := strings.Index(where, "://"); strings.HasPrefix(lower, "webcal") {

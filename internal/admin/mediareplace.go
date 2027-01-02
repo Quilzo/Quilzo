@@ -135,9 +135,9 @@ func checkReplacement(lib *medialib.Library, old, next media.File) error {
 	}
 	if old.Kind != next.Kind {
 		return fmt.Errorf(
-			"%s is a %s and %s is a %s; a replacement has to be the same "+
+			"%s is %s and %s is %s; a replacement has to be the same "+
 				"kind of thing, because the content around it was written "+
-				"for one", old.Name, old.Kind, next.Name, next.Kind)
+				"for one", old.Name, old.Kind.Said(), next.Name, next.Kind.Said())
 	}
 	return successionStaysAChain(lib, old.ID, next.ID)
 }

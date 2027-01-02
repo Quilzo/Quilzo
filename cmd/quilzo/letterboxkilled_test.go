@@ -44,6 +44,25 @@ func (e toTheTest) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(to)
 }
 
+// asServer is the address at which another program finds what this test has in
+// the place of Cloudflare (toTheTest).
+func asServer(t *testing.T, sky http.RoundTripper) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Scheme, r.URL.Host = "https", r.Header.Get("X-For")
+		resp, err := sky.RoundTrip(r)
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
+		defer resp.Body.Close()
+		maps.Copy(w.Header(), resp.Header)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // looksHere is the other program: it looks, and says what came.
 func looksHere(t *testing.T) bool {
 	root := os.Getenv(lookRootEnv)
@@ -89,22 +108,11 @@ func mostHeld() func() uint64 {
 // another is that program, ready to start, with the test that began it.
 func (s *boxShop) another(t *testing.T) *exec.Cmd {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.URL.Scheme, r.URL.Host = "https", r.Header.Get("X-For")
-		resp, err := s.RoundTrip(r)
-		if err != nil {
-			panic(http.ErrAbortHandler)
-		}
-		defer resp.Body.Close()
-		maps.Copy(w.Header(), resp.Header)
-		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, resp.Body)
-	}))
-	t.Cleanup(srv.Close)
+	sky := asServer(t, s)
 	at, err := cloudKeyFile()
 	s.is(err)
 	c := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
-	c.Env = append(os.Environ(), lookRootEnv+"="+s.root, lookKeysEnv+"="+filepath.Dir(at), lookSkyEnv+"="+srv.URL)
+	c.Env = append(os.Environ(), lookRootEnv+"="+s.root, lookKeysEnv+"="+filepath.Dir(at), lookSkyEnv+"="+sky)
 	return c
 }
 

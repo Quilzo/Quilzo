@@ -51,8 +51,18 @@ func browserPath(root string) (path, from string, err error) {
 		}
 		return exe, "the pinned Chrome for Testing " + browser.Pinned.Version, nil
 	}
+	if _, err := browser.Pinned.ForThisMachine(); err != nil {
+		return "", "", notHere("an agent's browser")
+	}
 	return "", "", errors.New("no browser yet: quilzo browser install fetches the pinned one, " +
 		"or set browser.path to a Chromium on this machine")
+}
+
+// notHere says of a part that stands on what only Linux has, on another
+// system, that it is not to be had there. Each told somebody on Windows to
+// install or to set something that could not help them.
+func notHere(what string) error {
+	return errUnavailable{fmt.Errorf("%s works on Linux only, and not on this computer", what)}
 }
 
 func cmdBrowser(root string, args []string) error {
@@ -112,9 +122,9 @@ func cmdBrowser(root string, args []string) error {
 		defer cancel()
 		d, err := browser.Pinned.ForThisMachine()
 		if err != nil {
-			return err
+			return notHere("an agent's browser")
 		}
-		fmt.Printf("  %sfetching Chrome for Testing %s (%d MB), checked against the SHA-256 this release pins%s\n",
+		w.Human("  %sfetching Chrome for Testing %s (%d MB), checked against the SHA-256 this release pins%s\n",
 			dim, browser.Pinned.Version, d.Size>>20, reset)
 		exe, err := browser.Pinned.Install(ctx, browserDir(root), func(ctx context.Context, url string, max int64) ([]byte, error) {
 			c := fetch.For("browser")
@@ -131,7 +141,7 @@ func cmdBrowser(root string, args []string) error {
 		caller := resolveCaller(root, "")
 		record(root, caller.auditRecord("browser.install", "/", audit.Success,
 			map[string]string{"version": browser.Pinned.Version, "sha256": d.SHA256}))
-		fmt.Printf("%s\n  %sinstalled and checked%s\n", exe, green, reset)
+		w.Human("%s\n  %sinstalled and checked%s\n", exe, green, reset)
 		return nil
 	case "grant", "grants":
 		return cmdBrowserGrant(root, args[1:])
@@ -230,7 +240,7 @@ func cmdBrowserGrant(root string, args []string) error {
 		closeGrantSessionsOf(name, "the grant was withdrawn", time.Now())
 		record(root, caller.auditRecord("browser.grant", "/mcp/browser/"+name, audit.Success,
 			map[string]string{"grant": name, "off": "1"}))
-		fmt.Printf("  %swithdrawn, and any browser running on it closed%s\n", green, reset)
+		w.Human("  %swithdrawn, and any browser running on it closed%s\n", green, reset)
 		return nil
 	}
 	hosts := func(list string) []string {
@@ -260,8 +270,8 @@ func cmdBrowserGrant(root string, args []string) error {
 	}
 	record(root, caller.auditRecord("browser.grant", "/mcp/browser/"+name, audit.Success,
 		map[string]string{"grant": name, "reads": strconv.Itoa(len(g.Read)), "acts_on": strconv.Itoa(len(g.Write))}))
-	fmt.Printf("  %soffered at /mcp/browser/%s on the admin%s\n", green, name, reset)
-	fmt.Printf("  any token that reaches that path may use it, a reader's to read and an author's to act;\n")
-	fmt.Printf("  one for it alone: `quilzo token issue NAME --on /mcp/browser/%s`\n", name)
+	w.Human("  %soffered at /mcp/browser/%s on the admin%s\n", green, name, reset)
+	w.Human("  any token that reaches that path may use it, a reader's to read and an author's to act;\n")
+	w.Human("  one for it alone: `quilzo token issue NAME --on /mcp/browser/%s`\n", name)
 	return nil
 }

@@ -37,6 +37,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync/atomic"
 )
 
 // Mode is how output should be rendered.
@@ -63,7 +64,14 @@ type Writer struct {
 
 	// failed is whether a document could not be written (Failed).
 	failed bool
+	// told is whether anything was answered in JSON mode (Done), nil in any
+	// other. Behind a pointer, as a server writes from many goroutines.
+	told *told
 }
+
+// told is what became of an answer in JSON mode: prose was held back, and a
+// document was written.
+type told struct{ held, wrote atomic.Bool }
 
 // New builds a Writer for the process.
 //
@@ -74,7 +82,7 @@ type Writer struct {
 func New(jsonMode bool) *Writer {
 	w := &Writer{Out: os.Stdout, Err: os.Stderr}
 	if jsonMode {
-		w.Mode = JSON
+		w.Mode, w.told = JSON, &told{}
 		return w // never coloured; JSON is for a parser
 	}
 	plain := os.Getenv("NO_COLOR") != ""
@@ -139,9 +147,23 @@ func (w *Writer) Reset() string  { return w.c("\033[0m") }
 // without wrapping every line in a mode check.
 func (w *Writer) Human(format string, args ...any) {
 	if w.Mode == JSON {
+		if w.told != nil {
+			w.told.held.Store(true)
+		}
 		return
 	}
 	fmt.Fprintf(w.Out, format, args...)
+}
+
+// Done ends a command that went well. In JSON mode stdout carries one
+// document, and a command that had only prose to say wrote nothing there: a
+// program that asked `go remove` or `booking pause` for an answer read no
+// document at all, as it does when something is wrong. It reads that it is
+// done.
+func (w *Writer) Done() {
+	if w.told != nil && w.told.held.Load() && !w.told.wrote.Load() {
+		w.JSON(map[string]bool{"done": true})
+	}
 }
 
 // JSON writes the machine document and reports whether it did.
@@ -152,6 +174,9 @@ func (w *Writer) Human(format string, args ...any) {
 func (w *Writer) JSON(v any) bool {
 	if w.Mode != JSON {
 		return false
+	}
+	if w.told != nil {
+		w.told.wrote.Store(true)
 	}
 	// A list with nothing in it is [], not null. A nil slice is how Go
 	// spells an empty list and encoding/json writes it as null, so thirteen

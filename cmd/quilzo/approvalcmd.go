@@ -549,7 +549,7 @@ func approvalPolicy(root string) error {
 }
 
 func approvalPolicySet(root, path string) error {
-	raw, err := atomicfile.Read(path)
+	raw, err := asWords(atomicfile.Read(path))
 	if err != nil {
 		return err
 	}

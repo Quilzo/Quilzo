@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -70,6 +71,9 @@ func cellWarm(root string, args []string) error {
 	caller := resolveCaller(root, flagToken)
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return err
+	}
+	if runtime.GOOS != "linux" {
+		return notHere("a desktop cell")
 	}
 	c, err := loadConfig(root)
 	if err != nil {
@@ -157,6 +161,10 @@ func cellStatus(root string) error {
 	if backend == "" {
 		doc["why"] = "no cell backend configured (cell.backend)"
 		if w.JSON(doc) {
+			return nil
+		}
+		if runtime.GOOS != "linux" {
+			w.Human("  %v\n", notHere("a desktop cell"))
 			return nil
 		}
 		fmt.Println("  no cell backend configured (cell.backend). Desktop cells are off;")

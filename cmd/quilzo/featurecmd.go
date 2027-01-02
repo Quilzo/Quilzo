@@ -180,7 +180,7 @@ func featureChecks(root string) feature.Checks {
 // readFeature reads and validates a package file, and checks its signature
 // against published keys when keys are given.
 func readFeature(root, path, keys string) (*feature.Package, []byte, error) {
-	body, err := atomicfile.Read(path)
+	body, err := asWords(atomicfile.Read(path))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -511,7 +511,7 @@ func readRows(path string) (*feature.Rows, error) {
 	if path == "" {
 		return nil, nil
 	}
-	b, err := readBounded(path, 64<<20)
+	b, err := asWords(readBounded(path, 64<<20))
 	if err != nil {
 		return nil, err
 	}

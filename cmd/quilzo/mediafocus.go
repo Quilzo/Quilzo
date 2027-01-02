@@ -89,8 +89,8 @@ func mediaFocus(root string, args []string) error {
 		// something crops, and recording one on a PDF is a setting that will
 		// never do anything and will outlive whoever set it.
 		return fmt.Errorf(
-			"%s is a %s, and a focal point is about cropping a picture",
-			f.Name, f.Kind)
+			"%s is %s, and a focal point is about cropping a picture",
+			f.Name, f.Kind.Said())
 	}
 
 	switch {

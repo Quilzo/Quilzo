@@ -382,6 +382,9 @@ func cmdShare(root string, args []string) error {
 		if w.JSON(f.Shares) {
 			return nil
 		}
+		if len(f.Shares) == 0 {
+			w.Human("nothing is shared; quilzo share PAGE makes a link to a draft\n")
+		}
 		for _, s := range f.Shares {
 			state := green + "until " + s.Expires.Local().Format("2 Jan 15:04") + reset
 			if !s.Revoked.IsZero() {

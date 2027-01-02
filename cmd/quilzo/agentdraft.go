@@ -114,7 +114,7 @@ func draftAgent(ctx context.Context, root, description, name string, caller *Cal
 	model, why := draftModel(root, caller)
 	if model == nil {
 		return draftOutcome{}, errors.New("drafting from a description needs a model, and " + why +
-			"; declare it with quilzo agent new NAME --kind KIND instead")
+			"; or declare it with quilzo agent new NAME --kind KIND")
 	}
 	known := knownCapabilities(root)
 	answer, err := model.Complete(ctx, draftSystemPrompt(known), description)
@@ -413,7 +413,7 @@ func agentDeclareFile(root string, args []string) error {
 // agent check --against` read one.
 func readDeclarationFile(root, path string) (agent.Manifest, error) {
 	var m agent.Manifest
-	body, err := atomicfile.Read(path)
+	body, err := asWords(atomicfile.Read(path))
 	if err != nil {
 		return m, err
 	}

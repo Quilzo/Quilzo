@@ -268,7 +268,7 @@ func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model 
 			// In the words of whoever is asked for it. Which model was looked
 			// for, and where, is on the Models screen and not the answer to a
 			// box left empty.
-			return out, errors.New("what is it called? With no model here to suggest a name, write one in")
+			return out, errNoName
 		}
 		return out, err
 	}
@@ -376,6 +376,9 @@ func siteNewCmd(root string, args []string) error {
 	}
 	built, err := buildSite(ctx, root, feature.SiteBrief{Description: brief, Name: *name, Kind: *kind,
 		Colour: *colour, Style: *style, Scheme: *scheme, Own: own}, !*noModel, caller)
+	if errors.Is(err, errNoName) {
+		return errMisused{errors.New("what is it called? With no model here to suggest a name, add --name NAME")}
+	}
 	if err != nil {
 		return err
 	}
@@ -397,6 +400,9 @@ func siteNewCmd(root string, args []string) error {
 	printBuiltSite(built)
 	return installFeatureFileWith(root, path, "", "", *takeSite, caller)
 }
+
+// errNoName is said to whoever left the name's box empty.
+var errNoName = errors.New("what is it called? With no model here to suggest a name, write one in")
 
 func siteKindNames() []string {
 	var out []string

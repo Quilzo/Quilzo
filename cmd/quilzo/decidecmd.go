@@ -129,7 +129,7 @@ func decideSet(root string, args []string) error {
 	if len(args) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo decide set FILE.json   (one decider, as JSON)")}
 	}
-	b, err := atomicfile.Read(args[0])
+	b, err := asWords(atomicfile.Read(args[0]))
 	if err != nil {
 		return err
 	}
@@ -152,12 +152,16 @@ func decideRemove(root string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo decide remove NAME")}
 	}
 	caller := resolveCaller(root, flagToken)
-	return changeDeciders(root, caller, "remove", args[0], func(s *decide.Set) error {
+	if err := changeDeciders(root, caller, "remove", args[0], func(s *decide.Set) error {
 		if !s.Remove(args[0]) {
 			return errNotFound{fmt.Errorf("no decider called %s", args[0])}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	w.Human("%s is removed\n", args[0])
+	return nil
 }
 
 // deciderModel is the gateway as "decider:NAME" when one is declared, the

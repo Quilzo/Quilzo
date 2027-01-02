@@ -4,6 +4,7 @@
 package assist
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -71,8 +72,14 @@ func TestKeylessConfigurationIsAcceptedOnlyForALocalModel(t *testing.T) {
 		t.Fatal("a keyless public endpoint was accepted; the operator would " +
 			"believe they were authenticated and would not be")
 	}
-	if !strings.Contains(err.Error(), "local") {
+	if !strings.Contains(err.Error(), "or name one on this computer") {
 		t.Errorf("the refusal does not point at the local option: %v", err)
+	}
+
+	// With nothing set at all, nothing is said of an address nobody chose.
+	t.Setenv("QUILZO_MODEL_URL", "")
+	if err := NewHTTPModel2Err(); !errors.Is(err, ErrNoModel) || strings.Contains(err.Error(), "://") {
+		t.Errorf("with no model set up: %v", err)
 	}
 }
 

@@ -260,7 +260,7 @@ func fullReviewID(all []rated.Entry, id string) (string, error) {
 		}
 	}
 	if found == "" {
-		return "", fmt.Errorf("there is no review %q", id)
+		return "", errNotFound{fmt.Errorf("there is no review %q", id)}
 	}
 	return found, nil
 }

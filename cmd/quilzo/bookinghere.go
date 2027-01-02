@@ -202,7 +202,12 @@ func bookingBlockCmd(root string, args []string, caller *Caller) error {
 	if w.JSON(map[string]any{"booking": x.ID, "start": x.Start, "minutes": x.Minutes, "stand": stand}) {
 		return nil
 	}
-	w.Human("nobody can book %s, %s to %s; quilzo booking cancel %s opens it again\n", start.Format("Mon 2 Jan"), start.Format("15:04"), end.Format("15:04"), x.ID)
+	// All of a day ends where the next begins, and was said as "00:00 to 00:00".
+	times := ", " + start.Format("15:04") + " to " + to
+	if from == "00:00" && to == "24:00" {
+		times = ", all day"
+	}
+	w.Human("nobody can book %s%s; quilzo booking cancel %s opens it again\n", start.Format("Mon 2 Jan"), times, x.ID)
 	if stand > 0 {
 		w.Human("%s%s made before stand: quilzo booking list%s\n", yellow, count(stand, "booking"), reset)
 	}

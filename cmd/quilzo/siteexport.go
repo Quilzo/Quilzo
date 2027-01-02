@@ -74,6 +74,7 @@ func openExport(path string) (*exportSource, func(), error) {
 
 // exportOf reads an export's bytes: an export file, or a zip of a folder.
 func exportOf(name string, body []byte) (*exportSource, error) {
+	body, _ = asWords(body, nil)
 	switch webimport.Detect(body) {
 	case webimport.KindWordPress:
 		return &exportSource{kind: webimport.KindWordPress, body: body, name: name}, nil

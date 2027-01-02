@@ -73,7 +73,7 @@ func TestAnEvaluationOfAFileThatIsNotThereSaysSo(t *testing.T) {
 	}
 	missing := filepath.Join(t.TempDir(), "zz.jsonl")
 	err := cmdAssistant(root, []string{"eval", "help", missing})
-	if err == nil || !strings.Contains(err.Error(), "no such file: "+missing) {
+	if err == nil || !strings.Contains(err.Error(), "there is no file "+missing) {
 		t.Errorf("a chatbot's evaluation of a missing file: %v", err)
 	}
 	file := filepath.Join(t.TempDir(), "d.json")
@@ -84,7 +84,7 @@ func TestAnEvaluationOfAFileThatIsNotThereSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = cmdDecide(root, []string{"eval", "ticket", missing})
-	if err == nil || !strings.Contains(err.Error(), "no such file: "+missing) {
+	if err == nil || !strings.Contains(err.Error(), "there is no file "+missing) {
 		t.Errorf("a decider's evaluation of a missing file: %v", err)
 	}
 }

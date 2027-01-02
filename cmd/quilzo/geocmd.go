@@ -152,7 +152,7 @@ func cmdGeo(root string, args []string) error {
 			return fmt.Errorf("geo.json: %w", err)
 		}
 	}
-	saveGeo := func(action, prefix string) error {
+	saveGeo := func(action, prefix, said string) error {
 		sort.Slice(c.Networks, func(i, j int) bool { return c.Networks[i].Prefix < c.Networks[j].Prefix })
 		b, err := json.MarshalIndent(c, "", " ")
 		if err != nil {
@@ -164,7 +164,11 @@ func cmdGeo(root string, args []string) error {
 		// Naming a network an office or a VPN changes which sign-ins are
 		// stepped up, so it is on the record.
 		caller := resolveCaller(root, "")
-		return recordE(root, caller.auditRecord(action, "/", audit.Success, map[string]string{"network": prefix}))
+		if err := recordE(root, caller.auditRecord(action, "/", audit.Success, map[string]string{"network": prefix})); err != nil {
+			return err
+		}
+		w.Human("%s\n", said)
+		return nil
 	}
 	switch args[0] {
 	case "status":
@@ -228,8 +232,13 @@ func cmdGeo(root string, args []string) error {
 					kept = append(kept, n)
 				}
 			}
+			// A network that is not there was "removed" all the same, and its
+			// owner went on thinking an office was no longer trusted.
+			if len(kept) == len(c.Networks) {
+				return errNotFound{fmt.Errorf("no network %s is named", args[2])}
+			}
 			c.Networks = kept
-			return saveGeo("geo.network-removed", args[2])
+			return saveGeo("geo.network-removed", args[2], args[2]+" is not named any more")
 		case "add":
 			if len(args) < 4 {
 				return geoUsage()
@@ -278,7 +287,7 @@ func cmdGeo(root string, args []string) error {
 				return errMisused{fmt.Errorf("%q is not a network: %w", n.Prefix, err)}
 			}
 			c.Networks = append(c.Networks, n)
-			return saveGeo("geo.network-added", n.Prefix)
+			return saveGeo("geo.network-added", n.Prefix, n.Prefix+" is named "+n.Network)
 		}
 	}
 	return geoUsage()

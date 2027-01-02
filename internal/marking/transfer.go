@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -148,6 +150,9 @@ func RecordTransfer(dir string, t Transfer, now time.Time) (*Transfer, error) {
 // somewhere between the two networks, and it is the one nobody looks for.
 func VerifyTransfer(dir string) (*Transfer, []string, error) {
 	body, err := atomicfile.Read(filepath.Join(dir, TransferName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("%s carries no transfer manifest, so what arrived cannot be checked against what left", dir)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf(
 			"%s carries no transfer manifest, so what arrived cannot be "+

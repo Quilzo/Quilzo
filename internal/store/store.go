@@ -387,10 +387,15 @@ func CheckPath(name string) error {
 	}
 	for _, seg := range segs {
 		if !reSegment.MatchString(seg) {
+			// A name with no slash is its own one segment, and was said twice.
+			which := "it"
+			if len(segs) > 1 {
+				which = strconv.Quote(seg)
+			}
 			return fmt.Errorf(
-				"%q is not a usable path: %q is not a segment of letters, "+
+				"%q is not a usable path: %s is not a segment of letters, "+
 					"digits, dot, dash and underscore, starting with a "+
-					"letter or digit, at most 64 characters", name, seg)
+					"letter or digit, at most 64 characters", name, which)
 		}
 	}
 	return nil

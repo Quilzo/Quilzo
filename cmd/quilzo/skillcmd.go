@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -268,6 +269,9 @@ func skillAdd(root string, st *skill.Store, caller *Caller, args []string) error
 		got, err = fetchSkills(ctx, from)
 	} else {
 		got, err = readSkills(from)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return err // nothing was refused: there is no such folder (fileNotThere)
 	}
 	if err != nil {
 		return errBlocked{err}

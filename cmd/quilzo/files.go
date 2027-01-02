@@ -5,11 +5,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 )
@@ -33,7 +36,11 @@ func loadJSONL(path string, each func([]byte) error) error {
 		return err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
+	return eachLine(path, f, each)
+}
+
+func eachLine(path string, r io.Reader, each func([]byte) error) error {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxLine)
 	for line := 1; sc.Scan(); line++ {
 		text := strings.TrimSpace(sc.Text())
@@ -53,9 +60,38 @@ func loadJSONL(path string, each func([]byte) error) error {
 // "holds no cases", and a decider's evaluation went on with none.
 func loadGivenJSONL(path string, each func([]byte) error) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return fmt.Errorf("no such file: %s", path)
+		return errNotFound{fmt.Errorf("there is no file %s", path)}
 	}
-	return loadJSONL(path, each)
+	b, err := asWords(atomicfile.Read(path))
+	if err != nil {
+		return err
+	}
+	return eachLine(path, bytes.NewReader(b), each)
+}
+
+// asWords is a file somebody wrote, in the letters everything here is read in.
+//
+// The prompt most people have on Windows writes two bytes a letter with ">",
+// and its editor puts a mark in front. What the help says to type, quilzo type
+// example > FILE.json and then quilzo type add FILE.json, was refused there
+// with "invalid character 'ÿ' looking for beginning of value".
+func asWords(b []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	little, big := bytes.HasPrefix(b, []byte{0xff, 0xfe}), bytes.HasPrefix(b, []byte{0xfe, 0xff})
+	if !little && !big {
+		return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), nil
+	}
+	units := make([]uint16, 0, len(b)/2)
+	for at := 2; at+1 < len(b); at += 2 {
+		if little {
+			units = append(units, binary.LittleEndian.Uint16(b[at:]))
+		} else {
+			units = append(units, binary.BigEndian.Uint16(b[at:]))
+		}
+	}
+	return []byte(string(utf16.Decode(units))), nil
 }
 
 // stdio is "-", which a command line takes for standard input where a file

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/browser"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/out"
 )
@@ -168,6 +169,10 @@ func cmdBrowserFind(root string) error {
 	}
 	if w.Mode == out.JSON {
 		w.JSON(map[string]any{"browsers": found, "in_use": inUse})
+		return nil
+	}
+	if _, err := browser.Pinned.ForThisMachine(); err != nil && len(found) == 0 {
+		w.Human("  no browser for an agent here: %v\n", notHere("an agent's browser"))
 		return nil
 	}
 	if len(found) == 0 {

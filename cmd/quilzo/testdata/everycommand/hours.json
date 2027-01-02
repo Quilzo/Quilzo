@@ -1,0 +1,48 @@
+{
+  "zone": "Europe/London",
+  "week": {
+    "fri": [
+      "09:00-12:30",
+      "13:30-16:00"
+    ],
+    "mon": [
+      "09:00-12:30",
+      "13:30-17:00"
+    ],
+    "thu": [
+      "09:00-12:30",
+      "13:30-17:00"
+    ],
+    "tue": [
+      "09:00-12:30",
+      "13:30-17:00"
+    ],
+    "wed": [
+      "09:00-12:30",
+      "13:30-17:00"
+    ]
+  },
+  "closed": [
+    "2026-12-25",
+    "2026-12-26"
+  ],
+  "notice_hours": 2,
+  "ahead_days": 60,
+  "keep_days": 30,
+  "services": [
+    {
+      "name": "consultation",
+      "title": "Consultation",
+      "minutes": 30,
+      "buffer": 10,
+      "about": "A first conversation about what you need."
+    },
+    {
+      "name": "visit",
+      "title": "Home visit",
+      "minutes": 60,
+      "buffer": 30,
+      "price": "£60"
+    }
+  ]
+}

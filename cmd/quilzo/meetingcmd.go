@@ -253,7 +253,7 @@ func meetingImport(root string, args []string, caller *Caller) error {
 			faculties = append(faculties, meeting.Faculty(f))
 		}
 	}
-	data, err := readBounded(pos[0], meeting.MaxTranscript)
+	data, err := asWords(readBounded(pos[0], meeting.MaxTranscript))
 	if err != nil {
 		return err
 	}

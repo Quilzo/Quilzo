@@ -122,7 +122,8 @@ func forgetBusiness(root string, caller *Caller) error {
 // search engines may list, as the site itself decides both.
 func foundSite(root string) (foundpkg.Site, error) {
 	cfg := mustConfig(root)
-	out := foundpkg.Site{Base: strings.TrimRight(strings.TrimSpace(cfg.Raw("site.base_url")), "/"), Index: "index",
+	at, _ := visitedAt(root)
+	out := foundpkg.Site{Base: at, Index: "index",
 		Pages: map[string]any{}, Told: cfg.Bool("site.indexnow")}
 	d, err := loadBusiness(root)
 	if err != nil {
@@ -390,6 +391,9 @@ func cmdBusiness(root string, args []string) error {
 			return errMisused{errors.New(strings.Join(lines, "\n"))}
 		}
 		d, err := changeBusiness(root, pieces, caller)
+		if errors.Is(err, business.ErrReach) {
+			return errMisused{fmt.Errorf("%w: add reach=visit, reach=come or reach=online", err)}
+		}
 		if err != nil {
 			return err
 		}

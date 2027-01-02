@@ -44,6 +44,7 @@
 package entity
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -306,6 +307,9 @@ func (t *Tree) Covers(scope, id string) bool {
 	return t.Reaches(id, scope)
 }
 
+// ErrNoEntity is said of a company that is not in the tree, before its name.
+var ErrNoEntity = errors.New("there is no entity")
+
 // Reliance is a subsidiary recording that it depends on an ancestor's control.
 //
 // Recorded rather than assumed. At audit the subsidiary has to show the
@@ -344,10 +348,10 @@ func (r Reliance) Validate(t *Tree) error {
 	}
 	if t != nil {
 		if _, ok := t.Get(r.Entity); !ok {
-			return fmt.Errorf("there is no entity %s", r.Entity)
+			return fmt.Errorf("%w %s", ErrNoEntity, r.Entity)
 		}
 		if _, ok := t.Get(r.On); !ok {
-			return fmt.Errorf("there is no entity %s", r.On)
+			return fmt.Errorf("%w %s", ErrNoEntity, r.On)
 		}
 		if !t.Reaches(r.On, r.Entity) {
 			return fmt.Errorf(

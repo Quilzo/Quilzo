@@ -550,7 +550,7 @@ func shieldPlaybook(root string, args []string) error {
 		if *remove != "" {
 			pb.Name = *remove
 		} else {
-			b, err := atomicfile.Read(*file)
+			b, err := asWords(atomicfile.Read(*file))
 			if err != nil {
 				return fmt.Errorf("--file: %w", err)
 			}
@@ -845,7 +845,7 @@ func shieldDryRun(root string, args []string) error {
 	var pbs []shield.Playbook
 	switch {
 	case *file != "":
-		b, err := atomicfile.Read(*file)
+		b, err := asWords(atomicfile.Read(*file))
 		if err != nil {
 			return err
 		}

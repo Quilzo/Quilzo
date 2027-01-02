@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -375,7 +376,7 @@ func bookingSetupCmd(root string, args []string, caller *Caller) error {
 		_, err = os.Stdout.Write(append(body, '\n'))
 		return err
 	}
-	body, err := atomicfile.Read(args[0])
+	body, err := asWords(atomicfile.Read(args[0]))
 	if err != nil {
 		return err
 	}
@@ -544,6 +545,9 @@ func bookingFeedCmd(root string, args []string, caller *Caller) error {
 	n := w.Notes()
 	n.Human("subscribe to this in your calendar; it is shown once, and making another ends it:\n")
 	w.Human("%s\n", url)
+	if u, err := neturl.Parse(url); err == nil && onlyHere(u.Hostname()) {
+		n.Human("  %sit answers a calendar on this computer, while Quilzo is open%s\n", n.Dim(), n.Reset())
+	}
 	n.Human("  %sit shows when each booking is and for what, never who: that is here and in the admin%s\n", n.Dim(), n.Reset())
 	return nil
 }

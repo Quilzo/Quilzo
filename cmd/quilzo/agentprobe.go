@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -116,6 +117,9 @@ func agentProbe(args []string) error {
 	// measuring the typo.
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&q); err != nil {
+		if errors.Is(err, io.EOF) {
+			return errMisused{errors.New("nothing came in: a probe's question is read from standard input, as JSON")}
+		}
 		return fmt.Errorf("that is not a probe question: %w", err)
 	}
 	if len(q.Calls) == 0 {

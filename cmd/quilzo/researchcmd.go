@@ -145,7 +145,7 @@ func cmdResearch(root string, args []string) error {
 		if err := researchNew(root, pos[0], *question, caller()); err != nil {
 			return err
 		}
-		fmt.Printf("started %s. Next: quilzo research add %s FILE… and quilzo research plan %s PLAN.md\n", pos[0], pos[0], pos[0])
+		w.Human("started %s. Next: quilzo research add %s FILE… and quilzo research plan %s PLAN.md\n", pos[0], pos[0], pos[0])
 		return nil
 	case "show":
 		if len(rest) != 1 {
@@ -165,7 +165,7 @@ func cmdResearch(root string, args []string) error {
 		}
 		added, err := researchAdd(root, pos[0], pos[1:], *to, caller())
 		for _, f := range added {
-			fmt.Printf("added %s  %s\n", f.Path, f.Digest[:12])
+			w.Human("added %s  %s\n", f.Path, f.Digest[:12])
 		}
 		return err
 	case "plan":
@@ -187,9 +187,9 @@ func cmdResearch(root string, args []string) error {
 		case err != nil:
 			return err
 		case a != nil:
-			fmt.Printf("amended the registered plan: %s to %s\n", a.From[:12], a.To[:12])
+			w.Human("amended the registered plan: %s to %s\n", a.From[:12], a.To[:12])
 		default:
-			fmt.Printf("the plan is a draft until it is registered: quilzo research register %s\n", pos[0])
+			w.Human("the plan is a draft until it is registered: quilzo research register %s\n", pos[0])
 		}
 		return nil
 	case "register":
@@ -200,9 +200,9 @@ func cmdResearch(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("registered the plan of %s, SHA-256 %s, signed with the log's key\n", p.Name, p.Plan.Digest)
+		w.Human("registered the plan of %s, SHA-256 %s, signed with the log's key\n", p.Name, p.Plan.Digest)
 		if !p.Plan.BeforeData {
-			fmt.Println("  the data had already been analysed, and the plan says so")
+			w.Human("  the data had already been analysed, and the plan says so\n")
 		}
 		return nil
 	case "run":
@@ -320,7 +320,7 @@ func cmdResearch(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("kept the report; %d problem(s): quilzo research check %s\n", research.Problems(fs), rest[0])
+		w.Human("kept the report; %d problem(s): quilzo research check %s\n", research.Problems(fs), rest[0])
 		return nil
 	case "check":
 		if len(rest) != 1 {
@@ -398,7 +398,7 @@ func readTextArg(path string, limit int) (string, error) {
 	if path == "-" {
 		b, err = io.ReadAll(io.LimitReader(os.Stdin, int64(limit)+1))
 	} else {
-		b, err = readBounded(path, int64(limit)+1)
+		b, err = asWords(readBounded(path, int64(limit)+1))
 	}
 	if err != nil {
 		return "", err

@@ -160,6 +160,9 @@ func agentCredentialCmd(root string, args []string) error {
 		if w.JSON(map[string]any{"credentials": reg}) {
 			return nil
 		}
+		if len(reg) == 0 {
+			w.Human("no agent has a credential\n")
+		}
 		now := time.Now()
 		for _, c := range reg {
 			if len(args) > 1 && c.Agent != args[1] {
@@ -192,7 +195,7 @@ func agentCredentialCmd(root string, args []string) error {
 		if len(args) != 2 {
 			return usage
 		}
-		b, err := atomicfile.Read(args[1])
+		b, err := asWords(atomicfile.Read(args[1]))
 		if err != nil {
 			return err
 		}

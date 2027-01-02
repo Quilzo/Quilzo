@@ -83,22 +83,22 @@ func mediaOrigin(root string, args []string) error {
 		f.Origin = media.Origin{}
 	} else {
 		if strings.TrimSpace(*sourceType) == "" {
-			return fmt.Errorf(
+			return errMisused{fmt.Errorf(
 				"--source-type is required: a declaration that names no " +
-					"source declares nothing")
+					"source declares nothing")}
 		}
 		// Checked against the vocabulary rather than stored as typed. This
 		// string is signed into every copy of the picture and read by other
 		// people's software; a typo would be a disclosure nothing recognises.
 		if !provenance.SourceType(*sourceType).Valid() {
-			return fmt.Errorf(
+			return errMisused{fmt.Errorf(
 				"%q is not an IPTC digital source type. The ones this "+
 					"program uses are:\n"+
 					"    trainedAlgorithmicMedia                a model made it\n"+
 					"    compositeWithTrainedAlgorithmicMedia   a person and a model\n"+
 					"    algorithmicMedia                       software, not a model\n"+
 					"    humanEdits                             a person",
-				*sourceType)
+				*sourceType)}
 		}
 		f.Origin = media.Origin{
 			SourceType:  *sourceType,

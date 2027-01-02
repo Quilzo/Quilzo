@@ -299,7 +299,7 @@ func agentIdentityCmdAs(root, verb string, args []string, caller *Caller) error 
 	if err := recordE(root, caller.auditRecord("agent."+verb, "/", audit.Success, detail)); err != nil {
 		return err
 	}
-	fmt.Printf("%s is answered for by %s until %s\n", name, id.Sponsor, id.Expires.UTC().Format("2 January 2006"))
+	w.Human("%s is answered for by %s until %s\n", name, id.Sponsor, id.Expires.UTC().Format("2 January 2006"))
 	return nil
 }
 

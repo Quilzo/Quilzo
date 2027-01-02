@@ -267,10 +267,13 @@ func samlShow(c *saml.Config) error {
 }
 
 func samlAdd(root string, args []string) (*saml.Config, error) {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") && !isHelpFlag(args[0]) {
 		return nil, samlUsage()
 	}
-	name := args[0]
+	name, flags := args[0], args[1:]
+	if isHelpFlag(name) {
+		flags = args // what its flags are, asked of none in particular
+	}
 	fs := flag.NewFlagSet("saml add", flag.ContinueOnError)
 	meta := fs.String("metadata", "", "the provider's metadata: a file, or an https address")
 	adminURL := fs.String("url", "", "this admin's address as the provider reaches it")
@@ -288,7 +291,7 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 	replace := fs.Bool("replace", false, "replace a provider with this name")
 	phishing := fs.String("phishing-resistant-context", "",
 		"AuthnContext classes that mean a method that cannot be phished was used, comma-separated; whoever approves a decision needs one, or a passkey")
-	if err := parseFlags(fs, args[1:], nil, 0); err != nil {
+	if err := parseFlags(fs, flags, nil, 0); err != nil {
 		return nil, err
 	}
 	if *meta == "" || *adminURL == "" {

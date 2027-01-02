@@ -247,7 +247,7 @@ func seedEvalCases(root, name string, caller *Caller) ([]evals.Case, int, error)
 	}
 	if set == nil {
 		return nil, 0, fmt.Errorf("there is no seed set for a %s agent; keep a run as a case (quilzo eval keep RUN-ID) "+
-			"or write one (quilzo eval add)", m.Kind)
+			"or write one (quilzo eval add)", m.Shape())
 	}
 	for i := range set {
 		set[i] = set[i].Under(m.Retrieval.Path)
@@ -474,7 +474,7 @@ func readOperations(root string) map[string]bool {
 	if err != nil {
 		return out
 	}
-	for _, op := range buildMCP(root, s, resolveCaller(root, ""), "templates").Operations() {
+	for _, op := range buildMCP(root, s, resolveCaller(root, ""), designDir()).Operations() {
 		if !op.Writes {
 			out[op.Name] = true
 		}
@@ -645,7 +645,7 @@ func cmdEval(root string, args []string) error {
 			added, already, err = seedEvalCases(root, args[1], caller)
 		} else {
 			var b []byte
-			if b, err = readBounded(args[2], evals.MaxSetBytes); err != nil {
+			if b, err = asWords(readBounded(args[2], evals.MaxSetBytes)); err != nil {
 				return err
 			}
 			added, already, err = importEvalCases(root, args[1], b, caller)

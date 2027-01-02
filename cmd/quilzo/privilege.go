@@ -339,8 +339,11 @@ var commandNeeds = map[string]need{
 	// The languages are the whole site's, and visitors meet them at once.
 	"lang":    {action: auth.ActPublish},
 	"locales": {action: auth.ActPublish},
-	"lock":    {action: auth.ActEditDraft},
-	"locks":   {action: auth.ActEditDraft},
+	// Which there are, and which is the source, every reader of the site sees.
+	"lang status":    {action: auth.ActView},
+	"locales status": {action: auth.ActView},
+	"lock":           {action: auth.ActEditDraft},
+	"locks":          {action: auth.ActEditDraft},
 	// How many approvals publishing needs, and whose count, is the
 	// four-eyes rule itself, and was an author's to set to zero when this
 	// row was edit-draft for the whole command. Grant, as `config set
@@ -1891,12 +1894,21 @@ func commandArea(cmd string, args []string) (string, bool) {
 // draw the tree when run bare, and took the rows for asserting, recording,
 // opening and relying, so a publisher read bare what their list refused
 // them once the reads were asked in the compliance area.
+//
+// A bare command that says what one of its words says is asked what that word
+// is asked: twenty of them (blog, pay, config, type...) asked for the right to
+// change what they only listed. TestABareCommandIsItsList holds every command
+// to it.
 var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"provenance": "check", "prov": "check", "integrations": "list", "integration": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
 	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree",
-	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list", "online": "status"}
+	"letters": "show", "reviews": "list", "go": "list", "business": "show", "booking": "list", "online": "status",
+	"auditlog": "show", "blog": "list", "board": "list", "browser": "status", "config": "show", "decide": "list", "env": "list", "events": "list",
+	"experiment": "list", "ext": "list", "feature": "list", "geo": "status", "lang": "status", "locales": "status",
+	"newsletter": "status", "pay": "status", "pending": "list", "policy": "show", "redirect": "list",
+	"posture": "scan", "research": "list", "schedule": "list", "section": "list", "sections": "list", "self": "check", "shield": "status", "type": "list", "vault": "status"}
 
 // layoutHint is said after a refusal to write a layout.
 const layoutHint = "a layout is the markup every page that names it renders through, " +

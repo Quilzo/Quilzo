@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -134,10 +135,13 @@ func parseInterspersed(fs *flag.FlagSet, args []string) (pos []string, at []int,
 func parseOnce(fs *flag.FlagSet, args []string) error {
 	// A command about the web app of the Quilzo window is run in any folder,
 	// and the design is where that one is (designBeside).
-	if f := fs.Lookup("templates"); f != nil && templatesAt != "" && f.DefValue == "templates" {
-		f.DefValue = templatesAt
-		if err := f.Value.Set(templatesAt); err != nil {
-			return err
+	// The theme and the layouts call it --dir.
+	for _, name := range []string{"templates", "dir"} {
+		if f := fs.Lookup(name); f != nil && templatesAt != "" && f.DefValue == "templates" {
+			f.DefValue = templatesAt
+			if err := f.Value.Set(templatesAt); err != nil {
+				return err
+			}
 		}
 	}
 	var said bytes.Buffer
@@ -158,6 +162,9 @@ func parseOnce(fs *flag.FlagSet, args []string) error {
 // templatesAt is where the design is when it is not beside where a command was
 // run, "" when it is.
 var templatesAt string
+
+// designDir is where the design is, for what is not told.
+func designDir() string { return cmp.Or(templatesAt, "templates") }
 
 // flagRefusal is the refusal of a flag the set could not read: the flag
 // package's line, the flag most likely meant, written as the help writes

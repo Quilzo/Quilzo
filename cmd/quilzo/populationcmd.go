@@ -201,7 +201,7 @@ func cmdPopulation(root string, args []string) error {
 // readQuery reads a typed query from a file, refusing a field a query does
 // not have.
 func readQuery(path string) (register.Query, error) {
-	b, err := atomicfile.Read(path)
+	b, err := asWords(atomicfile.Read(path))
 	if err != nil {
 		return register.Query{}, err
 	}

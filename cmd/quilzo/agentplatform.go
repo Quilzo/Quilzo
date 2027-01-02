@@ -38,7 +38,7 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		once.Do(func() {
 			inRun := *caller
 			inRun.run, inRun.runFor = sess, startedBy
-			srv = buildMCP(root, s, &inRun, "templates")
+			srv = buildMCP(root, s, &inRun, designDir())
 		})
 		tool := "quilzo_read"
 		if writes {

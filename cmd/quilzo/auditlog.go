@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -103,7 +104,9 @@ func cmdAuditDir(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if fi, err := os.Stat(abs); err != nil {
+	if fi, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
+		return errNotFound{fmt.Errorf("there is no folder %q. Make it first, owned by the account that will run quilzo logd", dir)}
+	} else if err != nil {
 		return fmt.Errorf("%s: %w\n  create it first, owned by the account "+
 			"that will run `quilzo logd`", abs, err)
 	} else if !fi.IsDir() {

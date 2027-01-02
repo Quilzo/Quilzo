@@ -431,7 +431,7 @@ func demoInstallable(root string, s *store.Store, d *demo.Site, tplDir, exDir st
 			"this store already has content, and the demonstration would " +
 				"write over the content types, listings, menus and forms that " +
 				"share a name with its own.\n  Run it in an empty directory:\n" +
-				"    mkdir shop && cd shop && quilzo init && quilzo demo")
+				"    mkdir shop\n    cd shop\n    quilzo init\n    quilzo demo")
 	}
 	for _, name := range demoTemplateFiles {
 		if _, err := os.Lstat(filepath.Join(tplDir, name)); err == nil {

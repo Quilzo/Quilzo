@@ -182,7 +182,7 @@ func cmdControl(root string, args []string) error {
 		if file == "-" {
 			b, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 		} else {
-			b, err = atomicfile.Read(file)
+			b, err = asWords(atomicfile.Read(file))
 		}
 		if err != nil {
 			return err

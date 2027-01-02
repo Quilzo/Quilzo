@@ -217,7 +217,7 @@ func auditWitnessRemove(root string, args []string) error {
 			}
 		}
 		if len(kept) == len(f.Witnesses) {
-			return fmt.Errorf("no witness named %s is asked", args[0])
+			return errNotFound{fmt.Errorf("no witness named %s is asked", args[0])}
 		}
 		f.Witnesses = kept
 		return nil

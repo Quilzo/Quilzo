@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -143,6 +145,25 @@ func (k *pagesKept) live() *pagesSet {
 }
 
 func pagesPath(root string) string { return filepath.Join(root, pagesFile) }
+
+// visitedAt is the address visitors open, "" where there is none, and where
+// they are counted.
+//
+// It is site.base_url where a site is served from a server of its own. In the
+// window that setting is the address of this computer, which nobody else can
+// open, and what people visit is what is online: what said "put it online
+// first" for a web app that was online, and read the visits of its owner alone,
+// went by the setting.
+func visitedAt(root string) (at, counted string) {
+	at, counted = siteBaseURL(root), analyticsDir(root)
+	if u, err := url.Parse(at); err == nil && u.Host != "" && !onlyHere(u.Hostname()) {
+		return at, counted
+	}
+	if k, err := loadPages(root); err == nil && k.Site != "" {
+		return strings.TrimRight(k.Site, "/"), analytics.Online(counted)
+	}
+	return at, counted
+}
 
 func loadPages(root string) (*pagesKept, error) {
 	k := &pagesKept{Auto: true}

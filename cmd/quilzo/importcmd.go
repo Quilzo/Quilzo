@@ -48,7 +48,7 @@ func cmdImport(root string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo import <export-file> [--from wordpress]")}
 	}
 
-	body, err := atomicfile.Read(pos[0])
+	body, err := asWords(atomicfile.Read(pos[0]))
 	if err != nil {
 		return err
 	}
@@ -675,7 +675,7 @@ func mediaAdd(root string, args []string) error {
 			"and --alt gives it one; say which")
 	}
 
-	body, err := atomicfile.Read(pos[0])
+	body, err := asWords(atomicfile.Read(pos[0]))
 	if err != nil {
 		return err
 	}

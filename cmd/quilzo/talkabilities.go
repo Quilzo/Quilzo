@@ -150,7 +150,7 @@ func operationNotes(root string) map[string]agentmodel.Operation {
 		if err != nil {
 			s = (*store.Store)(nil)
 		}
-		for _, o := range buildMCP(root, s, &Caller{}, "templates").Operations() {
+		for _, o := range buildMCP(root, s, &Caller{}, designDir()).Operations() {
 			var takes []string
 			for _, name := range slices.Sorted(maps.Keys(o.Args)) {
 				takes = append(takes, name+" ("+o.Args[name]+")")

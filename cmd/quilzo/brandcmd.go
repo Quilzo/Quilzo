@@ -174,10 +174,10 @@ func brandInit(root string) error {
 	record(root, resolveCaller(root, "").auditRecord(
 		"brand.init", "/", audit.Success, map[string]string{
 			"rules": fmt.Sprint(len(r.Terms))}))
-	fmt.Printf("wrote %d starter rule(s) to brand.json\n", len(r.Terms))
-	fmt.Printf("  %severy one of them is a suggestion; edit the file%s\n",
+	w.Human("wrote %d starter rule(s) to brand.json\n", len(r.Terms))
+	w.Human("  %severy one of them is a suggestion; edit the file%s\n",
 		dim, reset)
-	fmt.Printf("  %sthey run at publish, and `quilzo brand check` asks early%s\n",
+	w.Human("  %sthey run at publish, and `quilzo brand check` asks early%s\n",
 		dim, reset)
 	return nil
 }

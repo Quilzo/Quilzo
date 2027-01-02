@@ -100,7 +100,7 @@ func TestAnUnverifiedStarterIsSaidSo(t *testing.T) {
 //
 // internal/agentwatch reads the audit log filtered to events where the actor
 // was a model, and every agent run was recorded as a human. Six runs in the
-// log and `quilzo agents` said "no model has acted in the last 24h".
+// log and `quilzo agents` said "no model has acted in the last day".
 func TestTheWatchdogCanSeeAnAgentRun(t *testing.T) {
 	now := time.Now().UTC()
 	at := now.Add(-time.Minute).Format(time.RFC3339)

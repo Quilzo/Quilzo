@@ -228,11 +228,21 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 	if err != nil {
 		return backup.Manifest{}, backupHistory{}, "", err
 	}
-	tmp := file + ".part"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	// Under a name of its own: two at once to one file each took the other's
+	// away, and neither was kept. One that a computer that went off left behind
+	// goes the next day.
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "*.qzb.part"))
+	for _, at := range left {
+		if fi, err := os.Lstat(at); err == nil && fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > 24*time.Hour &&
+			strings.HasPrefix(filepath.Base(at), filepath.Base(file)+".") {
+			os.Remove(at)
+		}
+	}
+	out, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*.qzb.part")
 	if err != nil {
 		return backup.Manifest{}, backupHistory{}, "", err
 	}
+	tmp := out.Name()
 	defer os.Remove(tmp)
 	h := sha256.New()
 	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now, sourcesAgain(root, templates, tmp))
