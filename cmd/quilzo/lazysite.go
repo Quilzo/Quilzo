@@ -29,8 +29,9 @@ type lazySite struct {
 	start func(port int) *exec.Cmd
 	// quiet is how long it is kept after the last browser went.
 	quiet time.Duration
-	// fresh, when set, is asked before a browser is answered and once a second
-	// while one is there, and sees to it that the site shows what is new.
+	// fresh, when set, is asked before the site hears what a browser asks for,
+	// and once a second while one is there, and sees to it that the site shows
+	// what is new.
 	fresh func()
 
 	mu    sync.Mutex
@@ -59,8 +60,7 @@ func newLazySite(ln net.Listener, start func(port int) *exec.Cmd, fresh func()) 
 	return l
 }
 
-// keepFresh is for a browser that keeps its connection: it asks for the next
-// page on it, and the page changed in between.
+// keepFresh is for a page that is open and waits to be told of a change.
 func (l *lazySite) keepFresh() {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -117,9 +117,6 @@ func (l *lazySite) serve(c net.Conn) {
 		return
 	}
 	defer l.leave(c)
-	if l.fresh != nil {
-		l.fresh()
-	}
 	at, err := l.running()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "  %sthe site did not start: %v%s\n", noteYellow, err, noteReset)
@@ -140,11 +137,27 @@ func (l *lazySite) serve(c net.Conn) {
 		// sending nothing for as long as it likes.
 		_ = c.Close()
 	}()
-	_, _ = io.Copy(site, c)
+	_, _ = io.Copy(site, heard{c, l.fresh})
 	if t, ok := site.(*net.TCPConn); ok {
 		_ = t.CloseWrite()
 	}
 	<-back
+}
+
+// heard is what a browser says, with everything fresh before it is passed on.
+// A browser asks for one page after the other on one connection, and somebody
+// who changed a price and looked again saw the old one for a second.
+type heard struct {
+	from  io.Reader
+	fresh func()
+}
+
+func (h heard) Read(b []byte) (int, error) {
+	n, err := h.from.Read(b)
+	if n > 0 && h.fresh != nil {
+		h.fresh()
+	}
+	return n, err
 }
 
 func (l *lazySite) come(c net.Conn) bool {
