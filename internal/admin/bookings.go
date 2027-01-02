@@ -239,7 +239,11 @@ func (s *Server) bookingRows(list []booking.Booking, shown *booking.Setup, loc *
 		row.Missed = b.When.Missed != nil
 		row.Here, row.Dial = b.Who.Source == booking.Here, dial(b.Who.Phone)
 		if row.Blocked = b.When.Blocked; row.Blocked {
-			row.When += " to " + b.When.End().In(loc).Format("15:04")
+			if until := b.When.End().In(loc).Format("15:04"); row.When == "00:00" && until == "00:00" {
+				row.When = "All day"
+			} else {
+				row.Until, row.When = until, row.When+" to "+until
+			}
 			rows = append(rows, row)
 			continue
 		}

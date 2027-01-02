@@ -54,7 +54,7 @@
 {{template "foot" .}}
 
 {{define "desk-booking"}}<li id="b-{{.ID}}" class="card booked-one{{if .Cancelled}} gone{{end}}">
-  <p class="booked-time">{{.When}}</p>
+  <p class="booked-time">{{if .Until}}{{slice .When 0 5}} <span>to {{.Until}}</span>{{else}}{{.When}}{{end}}</p>
   <div class="booked-what">{{if .Blocked}}<p><strong>Nobody can book this</strong></p>{{with .Note}}<p>{{.}}</p>{{end}}
   {{else}}<p><strong>{{or .Name "Forgotten"}}</strong>{{if .New}} <span class="tag tag-changed">new</span>{{end}}{{if .Cancelled}} <span class="tag">{{if eq .CancelledBy "visitor"}}they cancelled{{else}}cancelled{{end}}</span>{{end}}{{if .Missed}} <span class="tag">did not come</span>{{end}}{{if .Outside}} <span class="tag tag-warn">outside your hours</span>{{end}}</p>
     <p class="hint">{{.Service}}{{if .Here}}, written down here{{end}}{{if .Held}}, waits for its deposit until {{.Held}}{{else if .DepositPaid}}, deposit paid{{else if .GiveBack}}, deposit to give back{{end}}</p>
