@@ -194,17 +194,21 @@ func (e errAsksWindow) Error() string { return e.say }
 
 // windowsOwn are the commands the key's role would allow and its owner never
 // meant: what people wrote, which is for the person and for no model that
-// reads a terminal, and what cannot be taken back or goes to somebody else.
+// reads a terminal, and what cannot be taken back, goes to somebody else or
+// is seen by visitors at once. A time that is written in the calendar is one
+// nobody can book online any more, and whoever it is for is sent a letter.
 var windowsOwn = map[string]string{
 	"booking list": theirWords, "inbox": theirWords, "assistant gaps": theirWords,
 	"board held": theirWords, "board recent": theirWords, "reviews list": theirWords,
 	"newsletter list": theirWords, "newsletter export": theirWords,
 	"memberdata records": theirWords, "memberdata show": theirWords,
 
+	"booking add": windowsPress, "booking block": windowsPress,
 	"booking cancel": windowsPress, "booking missed": windowsPress, "form expire": windowsPress,
 	"form erase":    windowsPress,
 	"board approve": windowsPress, "board delete": windowsPress,
 	"newsletter add": windowsPress, "newsletter remove": windowsPress, "newsletter test": windowsPress,
+	"memberdata decide": windowsPress, "memberdata hide": windowsPress, "memberdata let": windowsPress,
 	"media remove": windowsPress, "memberdata expire": windowsPress, "register expire": windowsPress,
 }
 
@@ -215,8 +219,9 @@ const (
 	windowIsServer = "This web app opens in the Quilzo window: open Quilzo."
 )
 
-// windowsTools are the tools that give what people wrote.
-var windowsTools = map[string]bool{"reviews_read": true, "list_chatbot_gaps": true, opFormAnswers: true, opMemberRecords: true}
+// windowsTools are the same of the tools.
+var windowsTools = map[string]string{"reviews_read": theirWords, "list_chatbot_gaps": theirWords, opFormAnswers: theirWords, opMemberRecords: theirWords,
+	opMemberRecordSet: windowsPress}
 
 // byKey is whether somebody came with a key to a web app that opens in the
 // window, and not with the press there or as an administrator.
