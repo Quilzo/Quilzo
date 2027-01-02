@@ -69,7 +69,7 @@ func TestOnePersonGoesBackToTheWholeWebApp(t *testing.T) {
 	r.press("/settings/save", url.Values{"key": {"site.name"}, "value": {"Momo Ghar"}})
 	momo := seen()
 	r.press("/build", url.Values{"kind": {"event"}, "name": {"Our fair"}, "replace": {"1"}})
-	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "What you have now is not in the list yet. It comes in when you publish it, and when you go back to another one.") {
+	if _, _, page := r.get("/history"); !strings.Contains(wordsIn(page), "What you have now is not in the list yet. It comes in with the next press on Put it online, and when you go back to another one.") {
 		t.Error("the one that waits is not spoken of")
 	}
 	publish()
@@ -155,13 +155,14 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var momo asItWas
-	fair := s.GetRef(site.RefLive)
+	// What is kept is their own pages, and what visitors get is made from them.
+	fair, open := s.GetRef(site.RefLive), s.GetRef(site.RefDraft)
 	for _, w := range all {
 		if w.Name == "Momo House" && w.Public {
 			momo = w
 		}
 	}
-	if momo.ID == "" || all[len(all)-1].Name != "Our fair" || all[len(all)-1].Commit != fair {
+	if momo.ID == "" || all[len(all)-1].Name != "Our fair" || all[len(all)-1].Commit != open {
 		t.Fatalf("they are not both written down: %v", all)
 	}
 	menus := func() string {
@@ -186,7 +187,7 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	if err := s.GetBlob(momo.Beside, &k); err != nil {
 		t.Fatal(err)
 	}
-	for path, b := range map[string][]byte{goingBack(root): goingNote(momo.ID, fair), menuPath(root): k.Files["menus.json"]} {
+	for path, b := range map[string][]byte{goingBack(root): goingNote(momo.ID, open), menuPath(root): k.Files["menus.json"]} {
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +197,7 @@ func TestGoingBackThatWasCutOffFinishes(t *testing.T) {
 	if !strings.Contains(page, "<title>Momo House") || !strings.Contains(page, `href="/menu"`) || strings.Contains(page, "/programme") {
 		t.Errorf("after the start it is %.600s", wordsIn(page))
 	}
-	if s.GetRef(site.RefLive) != momo.Commit || s.GetRef(site.RefDraft) != momo.Commit || fileExists(goingBack(root)) {
+	if site.MadeFrom(s, s.GetRef(site.RefLive)) != momo.Commit || s.GetRef(site.RefDraft) != momo.Commit || fileExists(goingBack(root)) {
 		t.Errorf("published %s and changed %s, of %s", s.GetRef(site.RefLive), s.GetRef(site.RefDraft), momo.Commit)
 	}
 	r.end(t)

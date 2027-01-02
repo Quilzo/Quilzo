@@ -942,6 +942,11 @@ func (s *Server) cardPagesBack(p principal, step cardStep, was map[string]any) e
 	if len(added) == 0 {
 		return nil
 	}
+	for name, page := range was {
+		if fault := s.newFault(name, now[name], page); fault != "" {
+			return errors.New("that cannot be taken back, because the page as it was would be refused now: " + fault)
+		}
+	}
 	back, err := s.outOfMenus(p, added, was)
 	if err != nil {
 		return err

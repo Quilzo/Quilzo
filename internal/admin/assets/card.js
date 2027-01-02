@@ -223,6 +223,8 @@
     row.dataset.id = g.id;
     var box = price(row);
     if (box !== document.activeElement && box.kept === box.value) { box.value = g.price; box.kept = g.price; }
+    // A price in words has its own sign, and needs the room.
+    box.parentElement.toggleAttribute("data-words", /[^\d.,'\s]/.test(box.value));
     row.note = g.note || "";
     noted(row);
     var own = row.querySelector("[data-its-page]");

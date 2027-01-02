@@ -107,7 +107,7 @@ func TestAFormIsMadeByHandInEveryWay(t *testing.T) {
 	if code, at, page := r.press("/change", url.Values{"page": {"contact"}, "do": {"about"}, "what": {"form"}, "value": {order}}); code != http.StatusOK || !strings.Contains(at, "m=") {
 		t.Fatalf("it does not go on a page: %d %s %.300s", code, at, wordsIn(page))
 	}
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Fatalf("%d %.400s", code, said)
 	}
 	_, _, page = newTab(t, r.ready.Site).get("/contact")
@@ -188,7 +188,7 @@ func TestAFormMadeByHandIsInNobodysWay(t *testing.T) {
 		t.Fatal("their own form is not there")
 	}
 	code, at, page := r.press("/build", url.Values{"kind": {"restaurant"}, "name": {"Momo House"}, "write": {"yes"}, "replace": {"1"}})
-	if code != http.StatusOK || !strings.Contains(at, "is+made") {
+	if code != http.StatusOK || !isMade(at) {
 		t.Fatalf("the new one is not made: %d %s %.400s", code, at, wordsIn(page))
 	}
 	if code, said := r.publish(nil); code != http.StatusOK {

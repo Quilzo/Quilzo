@@ -184,7 +184,7 @@ func TestPublishIsPressedInEveryWay(t *testing.T) {
 	}
 
 	// A page that a menu leads to is taken away.
-	if _, _, page := r.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {"visit"}}); !strings.Contains(wordsIn(page), "“Visit” is taken away") || !strings.Contains(wordsIn(page), "Something on “The first page” still leads to it.") {
+	if _, _, page := r.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {"visit"}}); !strings.Contains(wordsIn(page), "“Visit” is taken away") || !strings.Contains(wordsIn(page), "Something on “The first page” still leads there.") {
 		t.Errorf("taken away, it says %.400s", wordsIn(page))
 	}
 	if _, still := pagesNow(t, s)["visit"]; still {

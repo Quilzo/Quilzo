@@ -61,7 +61,7 @@ func TestNothingOfferedAsksVisitorsForAnAnswer(t *testing.T) {
 		t.Fatalf("only %d beginnings are offered: %.400s", len(kinds), wordsIn(page))
 	}
 	for _, k := range kinds {
-		if code, at, _ := r.press("/build", url.Values{"kind": {k[1]}, "name": {"Momo House"}, "replace": {"1"}}); code != http.StatusOK || !strings.Contains(at, "is+made") {
+		if code, at, _ := r.press("/build", url.Values{"kind": {k[1]}, "name": {"Momo House"}, "replace": {"1"}}); code != http.StatusOK || !isMade(at) {
 			t.Fatalf("%s: %d %s", k[1], code, at)
 		}
 		if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {

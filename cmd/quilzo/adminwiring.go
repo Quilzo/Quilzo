@@ -154,13 +154,13 @@ func saveDraft(root string, s *store.Store, pages map[string]any,
 // merged with whatever landed since the commit it read, rather than checked
 // against a base somebody else handed it (site.SaveDraftOver).
 func saveDraftOver(root string, s *store.Store, pages map[string]any,
-	message, author, read string) error {
+	message, author, read string, filled ...string) error {
 
 	types, err := gateWrite(root, pages)
 	if err != nil {
 		return err
 	}
-	if _, _, err := site.SaveDraftOver(s, pages, message, author, read); err != nil {
+	if _, _, err := site.SaveDraftOver(s, pages, message, author, read, filled...); err != nil {
 		return err
 	}
 	return types.Keep(nil)

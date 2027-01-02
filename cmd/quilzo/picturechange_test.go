@@ -179,7 +179,7 @@ func TestAPictureIsShownUntilItsLastDayIsOver(t *testing.T) {
 		time.Sleep(3 * time.Minute)
 	}
 	until(time.Now())
-	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "It is published") {
+	if code, said := r.publish(nil); code != http.StatusOK || !strings.Contains(said, "Your web app is ready") {
 		t.Errorf("on its last day: %d %.400s", code, said)
 	}
 	until(time.Now().AddDate(0, 0, -1))
