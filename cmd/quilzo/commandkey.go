@@ -288,8 +288,15 @@ func overInTheirWords(root, command string, err error) error {
 	if errors.As(err, &over) && openedInWindow(root) {
 		return errOver(command)
 	}
+	// The window has no screen that takes a mail server, and it was named.
+	if errors.Is(err, errNoMail) && openedInWindow(root) {
+		return errSaid{err, noMailHere}
+	}
 	return err
 }
+
+// noMailHere is said of mail where one person keeps a web app.
+const noMailHere = "no mail goes out yet from a web app you keep on your own computer"
 
 // windowNeedsNone are ways in and servers for whoever runs Quilzo for others,
 // and need no key anywhere. Beside the window there is nothing to get into,

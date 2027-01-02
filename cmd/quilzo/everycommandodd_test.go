@@ -31,13 +31,13 @@ import (
 // raced is that this program was built to look for races (raced_test.go).
 var raced bool
 
-// oddWays leaves these out of a build that looks for races. Each command is a
-// program of its own here, which does one thing, and takes many times as long
-// there without finding more than the table does.
-func oddWays(t *testing.T) {
+// notRaced leaves a test out of a build that looks for races. Each command is a
+// program of its own, and takes ten times as long there: that every one runs
+// once (TestEveryCommandDoesWhatItSays) is what there is to find.
+func notRaced(t *testing.T) {
 	t.Helper()
 	if raced || testing.Short() {
-		t.Skip("each command is a program of its own")
+		t.Skip("every command was looked at for races once")
 	}
 }
 
@@ -77,7 +77,7 @@ var reOnlyForPrograms = regexp.MustCompile(`no such file or directory|cannot fin
 // A command typed with no words, or with words nobody meant, says what it wants
 // and breaks nothing.
 func TestEveryCommandTakesWrongWords(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	var rows []aRow
 	for _, c := range commandsToTry(t) {
 		if first, _, _ := strings.Cut(c[0], " "); !serves[first] {
@@ -178,7 +178,7 @@ func (s *saidSoFar) String() string {
 
 // While the window is open a command does what it does without it.
 func TestEveryCommandWhileTheWindowIsOpen(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	// A web app under a key opens with it, which is in the line and not here.
 	rows := slices.DeleteFunc(whatWrites(t), func(r aRow) bool { return strings.HasPrefix(r.line, "QUILZO_KEY_FILE=") })
 	tries(t, rows, func(t *testing.T, s *ownShop, r aRow) {
@@ -204,7 +204,7 @@ func TestEveryCommandWhileTheWindowIsOpen(t *testing.T) {
 // Two of the same at once each end as one does, or say why not, and leave the
 // web app whole.
 func TestEveryCommandTwiceAtOnce(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	tries(t, whatWrites(t), func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		var got [2]lineSaid
@@ -225,7 +225,7 @@ func TestEveryCommandTwiceAtOnce(t *testing.T) {
 // A command that is ended half way, as by a computer that is switched off,
 // leaves the web app whole, and typed again it does what it is for.
 func TestEveryCommandEndedHalfWay(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	tries(t, whatWrites(t), func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		once := s.another(t, filepath.Join(t.TempDir(), "h"))
@@ -251,7 +251,7 @@ func TestEveryCommandEndedHalfWay(t *testing.T) {
 // ends it has there, with the mark some of them put in front, and in the two
 // bytes a letter that the older prompt writes with ">".
 func TestFilesAsWindowsWritesThem(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	files, err := filepath.Glob(filepath.Join("testdata", "everycommand", "*.*"))
 	if err != nil {
 		t.Fatal(err)

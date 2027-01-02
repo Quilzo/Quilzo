@@ -219,6 +219,7 @@ func TestEveryCommandHasALine(t *testing.T) {
 // Another word for a command is that command: it ends the same and changes the
 // same, for everybody who wrote it in a script when it was the only one.
 func TestAnotherWordForACommandIsTheSame(t *testing.T) {
+	notRaced(t)
 	others := map[string][]string{}
 	for alias, c := range helpAliases {
 		others[c] = append(others[c], alias)
@@ -623,6 +624,7 @@ func surveyOf(who string, r aRow, got lineSaid, did string) string {
 // With the key that lets commands in, a command does the same or is refused in
 // one sentence that says where it is done, and what visitors see stays as it is.
 func TestTheKeyReachesAsFarAsItSays(t *testing.T) {
+	notRaced(t)
 	tries(t, everyRow(t), func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		before := s.seen(t)
@@ -652,6 +654,7 @@ func TestTheKeyReachesAsFarAsItSays(t *testing.T) {
 
 // With --json a command writes one document or nothing where programs read.
 func TestEveryCommandWritesForPrograms(t *testing.T) {
+	notRaced(t)
 	tries(t, everyRow(t), func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		line, rest, piped := strings.Cut(s.put(r.line), " <<< ")
@@ -716,6 +719,7 @@ func TestNoLineToTypeJoinsTwoCommands(t *testing.T) {
 // A command typed alone that says what one of its words says is asked what
 // that word is asked. Somebody who may read the list was refused it bare.
 func TestABareCommandIsItsList(t *testing.T) {
+	notRaced(t)
 	var rows []aRow
 	for _, c := range dispatchedCommands(t) {
 		if _, isNeed := commandNeeds[c]; isNeed && helpAliases[c] == "" && !strings.HasPrefix(c, "__") && !serves[c] {

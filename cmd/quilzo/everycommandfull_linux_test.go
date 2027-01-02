@@ -35,7 +35,7 @@ func init() {
 // With no room on the disk a command says so and leaves the web app as it was,
 // and when there is room it does what it is for.
 func TestEveryCommandWithAFullDisk(t *testing.T) {
-	oddWays(t)
+	notRaced(t)
 	tries(t, whatWrites(t), func(t *testing.T, s *ownShop, r aRow) {
 		s.ready(t, r)
 		for _, most := range []int{0, 300, 4000} {

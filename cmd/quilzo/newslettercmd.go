@@ -482,6 +482,9 @@ func exportSubscribers(root string, w io.Writer, caller *Caller) (int, error) {
 // newsletterProblems is what stops the site taking sign-ups or sending
 // issues, as a person fixes it.
 func newsletterProblems(root string) []string {
+	if openedInWindow(root) {
+		return []string{"The newsletter cannot start: " + noMailHere + "."}
+	}
 	var out []string
 	if m, err := loadMailer(root); err != nil {
 		out = append(out, "Mail is set up wrongly: "+err.Error())

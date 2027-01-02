@@ -1007,12 +1007,14 @@ $ mail set mail.example.com:587 --from shop@example.com --user shop <<< not-a-re
 
 $ mail test maya@example.com
 > 1 over
+~ no mail goes out yet from a web app you keep on your own computer
 
 $ mail off
 > 0 over
 
 $ newsletter
 > 0 key
+~ no mail goes out yet from a web app you keep on your own computer
 
 $ newsletter status
 > 0 key
@@ -1025,6 +1027,7 @@ $ newsletter list --all
 
 $ newsletter add maya@example.com
 > 1 press
+~ no mail goes out yet from a web app you keep on your own computer
 
 $ newsletter remove maya@example.com --yes
 > 0 press newsletter
@@ -1043,6 +1046,7 @@ $ newsletter test about --to maya@example.com
 
 $ newsletter send about --yes
 > 1 over
+~ no mail goes out yet from a web app you keep on your own computer
 
 $ newsletter issues
 > 0 key
@@ -1586,6 +1590,7 @@ $ inbox show enquiry/contact/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 
 $ inbox reply enquiry/contact/{message} "Yes, we do"
 > 1 words
+~ no mail goes out yet from a web app you keep on your own computer
 
 $ inbox close enquiry/contact/{message}
 > 0 words submissions
