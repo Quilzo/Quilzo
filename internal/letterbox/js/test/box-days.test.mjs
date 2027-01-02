@@ -122,6 +122,33 @@ test("the alarm tidies up by itself, and is set again", needsRuntime, async (t) 
   assert.ok(next > box.now() && next <= box.now() + DAY, "and for the next day");
 });
 
+test("an alarm that was set by a wrong clock is set again", needsRuntime, async (t) => {
+  const box = await Box.start(t, { ahead: 9 * DAY });
+  assert.ok((await box.test("alarm")) > box.now());
+  box.ahead -= 9 * DAY;
+  await box.sleep();
+  const next = await box.test("alarm");
+  assert.ok(next > box.now() && next <= box.now() + DAY, "it would ring in nine days otherwise");
+});
+
+test("letters go after 14 days also when the computer looks all day long", needsRuntime, async (t) => {
+  const box = await Box.start(t);
+  let since = 0, longest = 0;
+  for (let i = 0; i < 16 * 12; i++) {
+    box.ahead += 2 * HOUR - 20 * 60 * SECOND;
+    await box.ready();
+    assert.ok((await box.put()).ok);
+    since = (await box.pc({ since })).last;
+    box.ahead += 20 * 60 * SECOND;
+    await box.pc({ since });
+    longest = Math.max(longest, (await kept(box, "safe")).length);
+  }
+  const old = await count(box, "slip"), [{ first }] = await box.sql("SELECT min(at) first FROM slip");
+  t.diagnostic(`${old} letters of ${16 * 12} are there, and ${longest} times when something was fetched are kept at most`);
+  assert.ok(box.now() - first > 14 * DAY - 3 * HOUR && box.now() - first < 15 * DAY + HOUR, "none sooner, and none a day later");
+  assert.ok(longest < 400);
+});
+
 test("an alarm that never came is made up for", needsRuntime, async (t) => {
   for (const wake of ["the computer asks", "it wakes"]) {
     const box = await (await Box.start(t)).ready();
@@ -254,6 +281,7 @@ test("what comes in after a look has a higher number, also when the clock goes b
   const box = await (await Box.start(t)).ready(), since = Math.floor(box.now());
   assert.equal((await box.pc({ since })).status, 200);
   box.ahead -= 2 * HOUR;
+  await box.sleep();
   await box.ready();
   assert.ok((await box.put()).ok);
   assert.equal((await box.pc({ since }, [], { time: box.lastTime + 1 })).no, "time");

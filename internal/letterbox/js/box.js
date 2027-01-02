@@ -188,7 +188,7 @@ export class Letterbox extends DurableObject {
     const s = Object.fromEntries(this.rows("SELECT k, v FROM set_").map(({ k, v }) => [k, JSON.parse(v)]));
     const newest = (table) => this.rows(`SELECT max(n) n FROM ${table}`)[0].n ?? 0;
     this.changed = newest("book"); // the calendar as it is now
-    this.n = Math.max(this.changed, newest("slip"), newest("gone"), s.safe?.at(-1)[1] ?? 0, s.swept ?? 0);
+    this.n = Math.max(this.changed, newest("slip"), newest("gone"), s.safe?.at(-1)[1] ?? 0);
     this.busy = null;
     this.counted = null;
     this.s = s;

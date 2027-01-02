@@ -3,9 +3,10 @@
 
 // Many at once: for one time, and out of malice.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { connect } from "node:net";
 import { test } from "node:test";
-import { Box, SECOND, junk, needsRuntime, newId, sha } from "./runtime.mjs";
+import { Box, SECOND, SHOP, junk, needsRuntime, newId, sha } from "./runtime.mjs";
 
 const PLACES = 40; // that send at the same moment
 
@@ -56,13 +57,33 @@ test("a flood from one place keeps nobody else out", needsRuntime, async (t) => 
   assert.deepEqual(await flood(60, (i) => box.book(times[i], {}, junk(), { from: "198.51.100.7" })), { ok: 3, many: 57 });
   assert.ok((await box.put()).ok);
   assert.ok((await box.book(times[70])).ok);
+  // Nobody can say of himself that he is somewhere else.
+  for (const place of ["192.0.2.1", "192.0.2.2"]) {
+    assert.equal((await box.put({}, junk(), { from: "198.51.100.7", headers: { "x-quilzo-place": place } })).no, "many");
+  }
+});
+
+test("nobody can send without an end by not saying how much it is", needsRuntime, async (t) => {
+  const box = await Box.start(t), { port } = new URL(box.at);
+  for (const [path, most] of [["/1/hello", 67671], ["/pc", 600000]]) {
+    for (const [more, want] of [[0, path === "/pc" ? 401 : 200], [1, 413]]) {
+      const status = await new Promise((resolve, reject) => {
+        const headers = { origin: SHOP, "x-forwarded-proto": "https", "x-test-ahead": String(box.ahead), "transfer-encoding": "chunked" };
+        const sent = request({ port, path, method: "POST", headers }, (answer) => resolve(answer.resume().statusCode)).on("error", reject);
+        sent.write('{"count":false}\n');
+        sent.end(Buffer.alloc(most - 16 + more));
+      });
+      assert.equal(status, want, `${most + more} bytes to ${path}`);
+    }
+  }
 });
 
 test("1,000 letters of junk, and then a real one", needsRuntime, async (t) => {
   const box = await (await Box.start(t)).ready(), id = newId(), sealed = junk();
   assert.deepEqual(await flood(1000, (i) => box.put({}, junk(), { from: `10.9.${i % 100}.1` })), { ok: 1000 });
-  assert.ok((await box.put({ id }, sealed)).ok, "a house that sent nothing today");
-  assert.equal((await box.put({}, junk(), { from: "10.9.1.1" })).no, "many", "from now on one each");
+  const from = "203.0.113.9";
+  assert.ok((await box.put({ id }, sealed, { from })).ok, "a house that sent nothing today");
+  assert.equal((await box.put({}, junk(), { from })).no, "many", "from now on one each");
   const all = await box.fetch(0);
   assert.equal(all.letters.length, 1001);
   assert.deepEqual(all.letters.at(-1).sealed, sealed);

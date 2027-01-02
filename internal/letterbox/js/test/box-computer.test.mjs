@@ -117,6 +117,11 @@ test("the owner's own bookings stand, and can only be cancelled", needsRuntime, 
   assert.deepEqual(gone.books.map((b) => [b.number, b.by, b.gone > 0]), [[one.number, "site", true], [two.number, "site", true], [visitor.number, "site", true]]);
   assert.deepEqual((await box.times()).slice(0, 2), [start, next]);
   assert.equal((await box.post("/1/mine", { number: visitor.number, code: "code" })).state, "cancelled");
+  // What is over already changes nothing any more, whoever says it again.
+  const over = () => box.sql("SELECT number, n, by, gone FROM book ORDER BY number"), before = await over();
+  assert.equal((await box.pc({ own: [{ ...two, gone: true }] })).wrote, 0);
+  assert.equal((await box.post("/1/cancel", { number: visitor.number, code: "code" })).state, "cancelled");
+  assert.deepEqual(await over(), before);
 });
 
 test("what is erased is gone, and an old copy hears of it too", needsRuntime, async (t) => {
