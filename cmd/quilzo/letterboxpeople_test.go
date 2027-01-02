@@ -108,6 +108,12 @@ func (s *peopleShop) thing(id string) *letterbox.Thing {
 	return nil
 }
 
+// theirs are what people have there: accounts, records and posts, and not the
+// totals, which this computer works out.
+func (s *peopleShop) theirs() []letterbox.Thing {
+	return slices.DeleteFunc(slices.Clone(s.box.Things), func(x letterbox.Thing) bool { return x.Kind == kindTotal })
+}
+
 // order is what the letterbox does (the plan, 3.32).
 func (s *peopleShop) order(d letterbox.Do) letterbox.Did {
 	s.orders = append(s.orders, d)
@@ -352,8 +358,8 @@ func TestPeopleAndTheirListsOnline(t *testing.T) {
 		t.Errorf("a post that was deleted online is here: %v", err)
 	}
 	s.is(join.Erase(t.Context(), maya, s.actor))
-	if len(s.box.Things) != 0 {
-		t.Errorf("who was erased here has still %+v there", s.box.Things)
+	if left := s.theirs(); len(left) != 0 {
+		t.Errorf("who was erased here has still %+v there", left)
 	}
 	if last := s.orders[len(s.orders)-1]; last.A != "erase" || last.Who != maya {
 		t.Errorf("one press erases all at once, and the last order is %+v", last)
@@ -443,6 +449,88 @@ func TestChangedMeanwhileWordsStay(t *testing.T) {
 	s.is(json.Unmarshal(s.thing(maya).V, &v))
 	if m, err := s.member(maya); err != nil || m.Name != "Maya K" || !m.Disabled || !v.Off || v.Name != "Maya K" {
 		t.Errorf("here %+v, there %+v, %v", m, v, err)
+	}
+}
+
+// Wherever a look is stopped, the next one ends it: nothing is there twice,
+// nobody who was erased stays, and what was written here is still beside what
+// took its place.
+func TestALookAtPeopleThatIsStoppedLosesNothing(t *testing.T) {
+	busy := func() *peopleShop {
+		s := joined(t)
+		s.joins(maya, "Maya")
+		s.joins(ben, "Ben")
+		s.claims(id32("1"), maya, map[string]string{"what": "Paint", "amount": "12"})
+		s.claims(id32("2"), ben, map[string]string{"what": "Nails"})
+		s.look()
+		_, _, err := decideMembersRecord(s.root, "expenses", id32("1"), memberdata.Sent{Values: map[string]string{"amount": "15"}}, s.by)
+		s.is(err)
+		s.claims(id32("1"), maya, map[string]string{"what": "Paint and brushes", "amount": "30"})
+		s.erases(ben)
+		s.joins(id32("c"), "Cleo")
+		s.claims(id32("3"), id32("c"), map[string]string{"what": "Wood"})
+		s.posts(id32("4"), id32("c"), "Cleo", "Hello", false)
+		return s
+	}
+	all := func(s *peopleShop) string {
+		h, err := openPeople(s.root)
+		s.is(err)
+		things, _, err := h.things()
+		s.is(err)
+		var here, there []string
+		for _, x := range things {
+			here = append(here, x.ID[:1]+x.Kind)
+		}
+		for _, x := range s.box.Things {
+			if x.Kind != kindTotal {
+				there = append(there, x.ID[:1]+x.Kind)
+			}
+		}
+		slices.Sort(here)
+		slices.Sort(there)
+		p := s.people()
+		r, err := s.record(id32("1"), maya)
+		s.is(err)
+		return fmt.Sprint(here, there, r.Values, p.Meanwhile[id32("1")].Mine, len(p.Meanwhile), p.Lost, len(p.Again))
+	}
+	whole := busy()
+	whole.look()
+	want := all(whole)
+	if !strings.Contains(want, "amount:30") || !strings.Contains(want, "amount:15") || strings.Contains(want, "b"+kindMember) || !strings.Contains(want, "c"+kindMember) {
+		t.Fatalf("what should be: %s", want)
+	}
+
+	errOff := errors.New("the power is gone")
+	was := boxStep
+	t.Cleanup(func() { boxStep = was })
+	seen := map[string]bool{}
+	for stop := 1; ; stop++ {
+		s := busy()
+		steps, where := 0, ""
+		boxStep = func(what string) error {
+			if steps++; steps == stop {
+				where = what
+				return errOff
+			}
+			return nil
+		}
+		_, err := fetchLetters(t.Context(), s.root)
+		boxStep = was
+		if where == "" {
+			s.is(err)
+			break
+		}
+		if seen[where] = true; !errors.Is(err, errOff) {
+			t.Fatalf("stopped before %s: %v", where, err)
+		}
+		s.look()
+		if got := all(s); got != want {
+			t.Errorf("stopped at step %d, before %s, it is\n%s\nand should be\n%s", stop, where, got, want)
+		}
+		s.quiet("stopped before " + where)
+	}
+	if !seen["beside"] || !seen["people"] || !seen["state"] {
+		t.Errorf("it was stopped only before %v", slices.Sorted(maps.Keys(seen)))
 	}
 }
 
@@ -551,8 +639,8 @@ func TestLetterboxEmptied(t *testing.T) {
 				t.Fatal("somebody is gone from here as well")
 			}
 			s.is(s.cards.Join.PutBack(t.Context(), s.actor))
-			if len(s.box.Things) != 4 || s.saysThere(id32("1")).Say["what"] != "Paint" {
-				t.Errorf("there is now %+v", s.box.Things)
+			if now := s.theirs(); len(now) != 4 || s.saysThere(id32("1")).Say["what"] != "Paint" {
+				t.Errorf("there is now %+v", now)
 			}
 			people, err := s.cards.Join.People()
 			if err != nil || len(people) != 2 || !people[0].Alone || !people[1].Alone || people[0].Has != 1 {
@@ -1036,7 +1124,6 @@ func TestAPieceOpensAsThePageLockedIt(t *testing.T) {
 	}
 }
 
-// A thing that no Quilzo makes stays where it is, and keeps nothing else back.
 func TestAListThatIsNearlyFullSaysSo(t *testing.T) {
 	p := &peopleKept{Agreed: map[string]letterbox.Shelf{"diary": {Title: "Diary", Most: 10}, "trips": {Title: "Trips", Most: 5}}, Things: map[string]sharedThing{}}
 	adds := func(shelf string, n int) {
@@ -1058,6 +1145,7 @@ func TestAListThatIsNearlyFullSaysSo(t *testing.T) {
 	}
 }
 
+// A thing that no Quilzo makes stays where it is, and keeps nothing else back.
 func TestAnOddThingStaysThere(t *testing.T) {
 	s := joined(t)
 	s.there("x", kindMember, "", "", false, member.Online{Name: "Nobody"})
@@ -1069,12 +1157,14 @@ func TestAnOddThingStaysThere(t *testing.T) {
 	if _, err := s.member(maya); err != nil {
 		t.Errorf("one that is good did not come: %v", err)
 	}
-	if len(s.box.Things) != 5 {
-		t.Errorf("something was taken away there: %+v", s.box.Things)
+	if left := s.theirs(); len(left) != 5 {
+		t.Errorf("something was taken away there: %+v", left)
 	}
 	s.quiet("odd things")
-	if entries := slices.Collect(maps.Keys(s.people().Things)); len(entries) != 5 {
-		t.Errorf("known are %v", entries)
+	for _, x := range s.theirs() {
+		if _, known := s.people().Things[x.ID]; !known {
+			t.Errorf("%s is there, and nothing here knows of it", x.ID)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(s.root, "x")); err == nil {
 		t.Error("something was written outside of its place")
