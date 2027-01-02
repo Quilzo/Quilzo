@@ -88,7 +88,7 @@ export class App {
     const script = this.scripts.find((text) => nameOf(text) === pathname);
     if (script) {
       this.fetched = [...(this.fetched ?? []), pathname];
-      return res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=31536000, immutable" }).end(script);
+      return res.writeHead(200, { "content-type": "text/javascript", "cache-control": "public, max-age=31536000, immutable" }).end(this.otherScript ?? script);
     }
     if (pathname === "/qz-here.txt") return res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end("here\n");
     if (pathname === "/qz-lock.js") {
@@ -105,13 +105,13 @@ export class App {
     if (pathname.endsWith(".js")) return res.writeHead(200, { "content-type": "text/javascript" }).end(body);
     // A page names the scripts it has a use for, and its policy knows no others.
     const kinds = [...body.matchAll(/ data-qz="([a-z]+)/g)].map((m) => m[1]), writes = / data-box="/.test(body) || kinds.some((k) => !["side", "later"].includes(k));
-    const { v, at, homes } = this.data, names = [FIRST, ...(writes ? [WRITE] : []), ...kinds.map(partScript)].map(nameOf);
+    const { v, at, homes } = this.data, files = [FIRST, ...(writes ? [WRITE] : []), ...kinds.map(partScript)], names = files.map(nameOf);
     const data = JSON.stringify(writes ? this.data : { v, at, homes }).replace(/[<>&]/g, (c) => "\\u00" + c.charCodeAt(0).toString(16));
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "referrer-policy": "strict-origin-when-cross-origin",
       "content-security-policy": `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src ${names.map((name) => req.headers.host + name).join(" ")}${writes ? ` '${sumOf(source)}'` : ""}; connect-src 'self' ${this.near}; form-action 'self'; require-trusted-types-for 'script'` });
     res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Maya’s Salon</title><meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/site.css"><style>[data-box][hidden]{display:none!important}</style>
-<script type="application/json" id="qz-box">${data}</script>${names.map((name) => `\n<script defer src="${name}"></script>`).join("")}</head><body><main>${body}</main></body></html>`);
+<script type="application/json" id="qz-box">${data}</script>${files.map((text) => `\n<script defer src="${nameOf(text)}" integrity="${sumOf(text)}"></script>`).join("")}</head><body><main>${body}</main></body></html>`);
   }
 
   // carry takes a question to the letterbox as Cloudflare does, unless a test

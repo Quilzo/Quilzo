@@ -537,7 +537,7 @@ func TestAWholeShopWritesToTheLetterbox(t *testing.T) {
 	}
 	page := string(fin.Files["wholesale/index.html"])
 	pub := base64.StdEncoding.EncodeToString(box.Pub)
-	for _, want := range []string{`data-box="form" data-name="wholesale"`, "To reach Sample:", pub, `<script defer src="` + js.Write.Path + `"></script>`} {
+	for _, want := range []string{`data-box="form" data-name="wholesale"`, "To reach Sample:", pub, js.Write.Tag()} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page of the form has no %.60s", want)
 		}

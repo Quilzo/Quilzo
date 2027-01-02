@@ -34,6 +34,16 @@ test("another file of the site's own does not run, nor what stands in the page",
   assert.equal(await tab.run(() => typeof quilzo), "object", "its own script did");
 });
 
+test("another file in the place of the page's own does not run", needsBrowser, async (t) => {
+  // Whoever can change a script there and not the page changes nothing.
+  const app = await App.start(t);
+  app.otherScript = "document.title = 'somebody else'";
+  const tab = await app.open("/contact");
+  await pause(500);
+  assert.deepEqual([await tab.run(() => document.title), await tab.run(() => typeof quilzo), app.fetched.length], ["Maya’s Salon", "undefined", 2]);
+  assert.ok(await tab.sees("[data-box-else]"), "and how else to reach the shop is there");
+});
+
 test("without the second script the page says how else to reach the shop", needsBrowser, async (t) => {
   const app = await App.start(t);
   app.scripts = [FIRST];

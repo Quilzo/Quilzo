@@ -21,9 +21,16 @@ var scripts embed.FS
 
 // Script is one of them as it is served.
 type Script struct {
-	// Path is where, /qz-SUM.js.
-	Path string
-	Body []byte
+	// Path is where, /qz-SUM.js, and Sum how a page knows it, "sha256-…".
+	Path, Sum string
+	Body      []byte
+}
+
+// Tag is how a page names it. With the sum in the page the browser runs no
+// other file in its place, and whoever looks whether the page is still the one
+// that was sent (cmd/quilzo, stillOurs) has looked at its scripts as well.
+func (s Script) Tag() string {
+	return `<script defer src="` + s.Path + `" integrity="` + s.Sum + `"></script>` + "\n"
 }
 
 // First and Write are page.js and write.js, and ForPart the script of a part by
@@ -64,7 +71,7 @@ func script(name, before string) Script {
 	}
 	body := lean(before + string(b))
 	sum := sha256.Sum256([]byte(body))
-	return Script{Path: PathIs + hex.EncodeToString(sum[:8]) + ".js", Body: []byte(body)}
+	return Script{Path: PathIs + hex.EncodeToString(sum[:8]) + ".js", Sum: knownBy(sum), Body: []byte(body)}
 }
 
 // lean is a script without the lines that only say something to whoever reads

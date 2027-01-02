@@ -145,9 +145,9 @@ func TestThePagesWriteToTheLetterbox(t *testing.T) {
 		page, policy := string(body), policyOf(t, string(body))
 		// It runs the scripts it has a use for, and its policy knows no others.
 		writes := strings.Contains(page, " data-box=")
-		tags, allowed := `<script defer src="`+js.First.Path+`"></script>`+"\n", "example.org"+js.First.Path
+		tags, allowed := js.First.Tag(), "example.org"+js.First.Path
 		if writes {
-			tags += `<script defer src="` + js.Write.Path + `"></script>` + "\n"
+			tags += js.Write.Tag()
 			allowed += " example.org" + js.Write.Path + " '" + js.LockSum + "'"
 			// The page knows what locks a letter by its sum, and takes no other.
 			if m := reData.FindStringSubmatch(page); m == nil || !strings.Contains(m[1], `"lock":"`+js.LockSum+`"`) {
@@ -606,9 +606,11 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 	// Two seconds ago, for nobody fills in a form at once.
 	stamp := strconv.FormatInt(time.Now().Unix()-3, 10) + ".trial"
 	sealed := strings.Repeat("s", 1<<10+letterbox.Over)
-	put := func(name, ver string, id int) string {
-		return fmt.Sprintf(`{"name":%q,"ver":%q,"id":"%032x","key":1,"stamp":%q}`, name, ver, id, stamp) + "\n" + sealed
+	line := func(name, ver string, id int) string {
+		return fmt.Sprintf(`{"name":%q,"ver":%q,"id":"%032x","key":1,"stamp":%q}`, name, ver, id, stamp) + "\n"
 	}
+	put := func(name, ver string, id int) string { return line(name, ver, id) + sealed }
+	longest := strings.Repeat("s", 64<<10+letterbox.Over)
 	ver := st.openForm("contact").Version()
 	for _, c := range []struct {
 		line string
@@ -616,6 +618,7 @@ func TestATrialIsAnsweredAndNothingIsKept(t *testing.T) {
 		no   any
 	}{
 		{put("contact", ver, 1), 200, nil},
+		{strings.Repeat(" ", 1800) + line("contact", ver, 4) + longest, 200, nil},
 		{put("contact", "other", 2), 404, "gone"},
 		{put("old", st.formNamed("old").Version(), 3), 503, "closed"},
 		{`{"name":"contact","ver":"` + ver + `"}`, 413, "size"},
@@ -735,13 +738,18 @@ func TestAPageIsGivenTheScriptsItNames(t *testing.T) {
 		`<a data-qz="people x"><b data-qz="bell">`:   {first, write, js.ForPart["bell"].Path, js.ForPart["people"].Path},
 		`<a data-qz="nobody-knows"><b data-qzz="x">`: {first},
 	} {
-		if got := needsOf(page).scripts(); !slices.Equal(got, want) {
+		var got []string
+		for _, s := range needsOf(page).scripts() {
+			got = append(got, s.Path)
+		}
+		if !slices.Equal(got, want) {
 			t.Errorf("%s is given %v", page, got)
 		}
 	}
 	for name, s := range js.ForPart {
-		if !strings.HasPrefix(s.Path, js.PathIs) || len(s.Body) == 0 {
-			t.Errorf("%s: %s, %d bytes", name, s.Path, len(s.Body))
+		sum := sha256.Sum256(s.Body)
+		if !strings.HasPrefix(s.Path, js.PathIs) || len(s.Body) == 0 || !strings.Contains(s.Tag(), `integrity="sha256-`+base64.StdEncoding.EncodeToString(sum[:])+`"`) {
+			t.Errorf("%s: %s, %d bytes", name, s.Tag(), len(s.Body))
 		}
 	}
 }

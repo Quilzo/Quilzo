@@ -461,14 +461,14 @@ func needsOf(page string) (n boxNeeds) {
 	return n
 }
 
-// scripts are the paths of its files, in the order they run.
-func (n boxNeeds) scripts() []string {
-	out := []string{js.First.Path}
+// scripts are its files, in the order they run.
+func (n boxNeeds) scripts() []js.Script {
+	out := []js.Script{js.First}
 	if n.writes {
-		out = append(out, js.Write.Path)
+		out = append(out, js.Write)
 	}
 	for _, kind := range n.kinds {
-		out = append(out, js.ForPart[kind].Path)
+		out = append(out, js.ForPart[kind])
 	}
 	return out
 }
@@ -495,9 +495,9 @@ func (st *Site) scriptHosts(host string) []string {
 // And it lets the page speak to the letterbox, and to nothing else but the
 // files beside it.
 func (st *Site) allowBox(h http.Header, host string, n boxNeeds) {
-	for _, path := range n.scripts() {
+	for _, s := range n.scripts() {
 		for _, at := range st.scriptHosts(host) {
-			allowScript(h, at+path)
+			allowScript(h, at+s.Path)
 		}
 	}
 	if n.writes {
@@ -539,8 +539,8 @@ func (st *Site) intoBox(page, path string) (string, boxNeeds, error) {
 		head = boxStyle + "\n"
 	}
 	head += `<script type="application/json" id="qz-box">` + st.boxData(lang, n.writes, n.kinds) + "</script>\n"
-	for _, path := range n.scripts() {
-		head += `<script defer src="` + path + `"></script>` + "\n"
+	for _, s := range n.scripts() {
+		head += s.Tag()
 	}
 	if asciifold.Index(page, "</head>") < 0 {
 		// A layout need not say where its head ends. A script that waits for

@@ -20,8 +20,9 @@ var (
 
 	// LockSum is how a page knows that file, "sha256-…". In quotes it is what
 	// the page's policy lets run.
-	LockSum = func() string {
-		sum := sha256.Sum256([]byte(Lock))
-		return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-	}()
+	LockSum = knownBy(sha256.Sum256([]byte(Lock)))
 )
+
+func knownBy(sum [sha256.Size]byte) string {
+	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+}

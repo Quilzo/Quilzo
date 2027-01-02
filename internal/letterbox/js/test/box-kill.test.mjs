@@ -11,15 +11,17 @@ for (const half of ["first", "second"]) {
   test(`killed 50 times while it writes, the ${half} time`, needsRuntime, async (t) => {
     const box = await (await Box.start(t, { hours: { atonce: 50 } })).ready(), times = await box.times(), told = new Map();
     for (let round = 0; round < 50; round++) {
-      let on = true, answered;
-      // Mostly in the middle of writing, and sometimes while it still wakes.
+      let on = true, answered, oks = 0;
+      // Mostly in the middle of writing, after three were told ok however busy
+      // the computer is, and sometimes while it still wakes.
       const first = round % 5 ? new Promise((resolve) => (answered = resolve)) : null;
       const senders = Array.from({ length: 6 }, async (_, i) => {
         while (on) {
           const id = newId(), sealed = junk();
           const got = await (i % 3 ? box.put({ id }, sealed) : box.book(times[told.size % times.length], { id }, sealed)).catch(() => null);
-          if (got?.ok) told.set(id, [sealed, got.number]);
-          answered?.();
+          if (!got?.ok) continue;
+          told.set(id, [sealed, got.number]);
+          if (++oks === 3) answered?.();
         }
       });
       await first;
