@@ -56,7 +56,7 @@ var plain = []Plain{
 	{"events", "What is on", "Your events still to come", "k10,10,16,18 h32,12,36 t32,20,48 k10,34,16,18 h32,36,30 t32,44,44", "/"},
 	{"posts", "Latest posts", "From your blog", "p10,10,22,18 h38,12,38 t38,20,46 p10,34,22,18 h38,36,32 t38,44,44", "/"},
 	{"newsletter", "Newsletter", "People give their address for your news", "h22,14,52 t22,25,48 k14,36,44,14 b62,36,22", "/newsletter"},
-	{"listing", "A list from your records", "Products, places, jobs", "k9,10,24,44 k36,10,24,44 k63,10,24,44 p12,13,18,18 p39,13,18,18 p66,13,18,18 h13,37,14 h40,37,14 h67,37,14 t13,45,12 t40,45,12 t67,45,12", "/listings"},
+	{"listing", "A list you keep", "Products, places, jobs", "k9,10,24,44 k36,10,24,44 k63,10,24,44 p12,13,18,18 p39,13,18,18 p66,13,18,18 h13,37,14 h40,37,14 h67,37,14 t13,45,12 t40,45,12 t67,45,12", "/listings"},
 	{"app_data", "What your app keeps", "Records people add and see", "k9,9,78,12 k9,25,78,12 k9,41,78,12 h14,13,26 t48,14,28 h14,29,22 t48,30,24 h14,45,30 t48,46,30", "/records"},
 	{"ask", "Ask a question", "Your chatbot answers", "k10,22,76,20 t17,31,40 b66,26,16", "/assistants"},
 	{"comments", "Comments", "What members write below", "o17,18,5 h27,14,20 t27,22,54 o17,38,5 h27,34,20 t27,42,48", "/boards"},

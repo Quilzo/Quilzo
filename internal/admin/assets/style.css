@@ -4338,6 +4338,8 @@ form.inline[role="search"] > .pair input { width: 100%; }
 .shopcard-price { position: relative; }
 .shopcard-sign { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--on-surface-variant); pointer-events: none; }
 .shopcard-price:has(.shopcard-sign) input { padding-inline-start: 2.5rem; }
+.shopcard-price[data-words] .shopcard-sign { display: none; }
+.shopcard-price[data-words] input { padding-inline-start: .75rem; }
 .shopcard-maker { border: 0; margin: 1rem 0 0; padding: 0; display: grid; justify-items: start; }
 .shopcard-maker[hidden] { display: none; }
 .shopcard-maker legend { font: var(--title-md); padding: 0; margin: 0 0 .25rem; }

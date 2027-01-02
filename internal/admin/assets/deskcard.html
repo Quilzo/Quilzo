@@ -39,7 +39,7 @@
   <section class="shopcard-part" aria-labelledby="h-sells" data-at="{{index $has.On "does"}}" data-sells>
     <h2 id="h-sells">{{if $now.Words}}What you sell{{else}}What it costs{{end}}</h2>
     {{if $now.Words}}<div class="shopcard-take"><p>Each of these can have a page of its own, with its photo and its price, and be found in shopping searches.</p>
-      <p class="actions"><button type="submit" name="do" value="take" class="btn-tonal" data-press>Give each its own page</button></p></div>{{end}}
+      <p class="actions"><button type="submit" name="do" value="take" data-press>Give each its own page</button></p></div>{{end}}
     <p class="hint">One line for each, with its price. Press Enter for the next one.</p>
     <ol class="shopcard-lines" data-lines>
       {{range $i, $n := .Lines}}<li data-line>{{template "cardline" dict "N" $i "Line" $n "Pictures" $now.Does.Pictures "First" (and $.New (eq $i 0))}}</li>{{end}}
@@ -158,7 +158,7 @@
 <input type="hidden" name="g" value="{{$k}}"><input type="hidden" name="g-{{$k}}-id" value="{{$g.ID}}"><input type="hidden" name="g-{{$k}}-image" value="{{$g.Image}}" data-image><input type="hidden" name="g-{{$k}}-alt" value="{{$g.Alt}}" data-alt>
 <label class="shopcard-photo{{if $g.Image}} has{{end}}"><input type="file" accept="image/*" data-photo><span class="visually-hidden">Photo of {{or $g.Name "this one"}}</span>{{icon "image"}}<img data-photo-now alt="" loading="lazy"{{if $g.Image}} src="{{$g.Image}}"{{else}} hidden{{end}}></label>
 <label class="shopcard-name"><span class="visually-hidden">What it is</span><input name="g-{{$k}}-name" type="text" maxlength="150" autocomplete="off" placeholder="What it is" value="{{$g.Name}}" data-name data-part{{if .First}} autofocus{{end}}></label>
-<label class="shopcard-price"><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
+<label class="shopcard-price"{{if $g.Words}} data-words{{end}}><span class="visually-hidden">Its price</span>{{with .Sign}}<span class="shopcard-sign" aria-hidden="true">{{.}}</span>{{end}}<input name="g-{{$k}}-price" type="text" maxlength="60" autocomplete="off" placeholder="Price" value="{{$g.Typed}}" data-price data-part></label>
 <button type="button" class="iconbutton" data-drop hidden title="Take away">{{icon "close"}}<span class="visually-hidden">Take it away</span></button>
 <p class="shopcard-note" data-note>{{$g.Note}}</p>
 <details class="shopcard-more" data-more{{if .Open}} open{{end}}><summary>More about it<span class="visually-hidden">: {{$g.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
