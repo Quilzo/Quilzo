@@ -4355,7 +4355,8 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
 	shown := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
-	s.accountFor(p, shown)
+	mine, _ := s.accountFor(p, shown)
+	isMine := func(page string) bool { return mine[page] != "" }
 	draft := s.theirs(shown)
 	changes, hidden := s.changesTo(p, draft)
 
@@ -4378,7 +4379,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		// every page carrying its mark.
 		provUnavailable = provErr.Error()
 	}
-	unmarkedShown, unmarkedHidden := s.readablePages(p, unmarked)
+	unmarkedShown, unmarkedHidden := s.readablePages(p, slices.DeleteFunc(unmarked, isMine))
 	// Pages already past their date and menu entries pointing at nothing,
 	// asked here as Publish will ask them: the reason box clears them as
 	// it clears the two above, and an editor met them only by being
@@ -4409,7 +4410,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 			}
 		}
 	}
-	aiActShown, aiActHidden := s.readablePages(p, aiActRefused)
+	aiActShown, aiActHidden := s.readablePages(p, slices.DeleteFunc(aiActRefused, isMine))
 	st := s.approvalFor(p, draft)
 	var ceremony map[string]any
 	n := ""
@@ -4808,7 +4809,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	if s.Desk != nil {
-		s.accountFor(p, draft)
+		if _, err := s.accountFor(p, draft); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, plainOr(err, "That you wrote these pages could not be written down, so nothing went online. Do it once more."))
+			return
+		}
 		if err := s.deskApproves(p, draft); err != nil {
 			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
 			return

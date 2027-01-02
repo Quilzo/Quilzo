@@ -74,9 +74,13 @@ func MergeDraftFrom(s *store.Store, pages map[string]any, message, author,
 // nine of ten writers that touched nothing in common redo their work; this
 // takes everybody's, and refuses only a field two of them changed
 // differently (MergeConflict).
+//
+// filled is the pages a person filled in with it, when that is what it was
+// (ByHandSince).
 func SaveDraftOver(s *store.Store, pages map[string]any, message, author,
-	read string) (string, collab.Merged, error) {
-	return mergeDraft(s, pages, message, author, read, false, nil)
+	read string, filled ...string) (string, collab.Merged, error) {
+	return mergeDraft(s, pages, message, author, read, false,
+		map[string]string{filledOn: strings.Join(filled, "\n")})
 }
 
 // SaveDraftOnce is SaveDraftOver for a press with a mark of its own. Asked a
