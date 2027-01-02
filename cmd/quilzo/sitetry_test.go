@@ -147,15 +147,6 @@ func stepsAre(lines ...string) []tryStep {
 	return out
 }
 
-func firstRole(p *tryPage, role string) string {
-	for _, e := range p.Elements {
-		if e.Role == role {
-			return e.Ref
-		}
-	}
-	return ""
-}
-
 // A site's forms are used as a visitor would use them, and what they take
 // in goes to a copy thrown away after: the contact form sends, a time is
 // booked, the newsletter mails to confirm, and the store is as it was,
@@ -202,7 +193,18 @@ func TestATryUsesTheFormsAndKeepsNothing(t *testing.T) {
 	// was taken by a copy that is gone.
 	for range 2 {
 		start := try("/visit").Start
-		slot := firstRole(start, "radio")
+		// Not the first: that one goes off the page two hours before it is,
+		// which can be while this test runs.
+		var times []string
+		for _, e := range start.Elements {
+			if e.Role == "radio" {
+				times = append(times, e.Ref)
+			}
+		}
+		if len(times) < 6 {
+			t.Fatalf("only %d times are offered", len(times))
+		}
+		slot := times[5]
 		res = try("/visit", "fill "+slot+"=on", "fill Your name=Ada Test", "fill Your email=ada@example.org", "press Book")
 		last := res.Steps[len(res.Steps)-1]
 		if last.Refused != "" || last.Page == nil || last.Page.Status != 200 || !strings.HasPrefix(last.Page.Path, "/visit?booking=") {

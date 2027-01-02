@@ -94,6 +94,11 @@ import (
 // on every request is so a busy site is not a busy disk.
 const lookEvery = time.Second
 
+// waitForPublish is the longest a request waits for the site to be built for
+// a publish somebody else noticed first. It takes milliseconds; a site so
+// large that it takes longer goes on answering as it is.
+const waitForPublish = 3 * time.Second
+
 // The reasons a site is built again, as the audit log records them.
 const (
 	reloadPublish  = "publish"
@@ -502,6 +507,9 @@ type siteReloader struct {
 	say   func(format string, a ...any)
 
 	gen atomic.Pointer[siteGen]
+	// taken is the publish that gen was made for, or that a build was last
+	// tried for.
+	taken atomic.Pointer[publishSeen]
 
 	mu     sync.Mutex
 	live   string
@@ -520,6 +528,10 @@ type siteReloader struct {
 	dueState  string
 }
 
+// publishSeen is a publish as the site sees it: where the ref it serves
+// points, and the design that was passed with it.
+type publishSeen struct{ live, design string }
+
 func newSiteReloader(root, dir string, s *store.Store, ref string, d *Design, st *public.Site,
 	build func(*Design, *public.Site) (*public.Site, error)) *siteReloader {
 
@@ -530,6 +542,7 @@ func newSiteReloader(root, dir string, s *store.Store, ref string, d *Design, st
 		designSum: designDigest(d), settingsSum: settingsDigest(root), configSaid: configSays(root)})
 	rl.live = s.GetRef(ref)
 	rl.published = rl.publishedDesign()
+	rl.taken.Store(&publishSeen{rl.live, rl.published})
 	rl.files = filesState(siteSettingsFiles(root)...)
 	return rl
 }
@@ -557,22 +570,27 @@ func (rl *siteReloader) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Check builds the site again when a publish has moved what it serves, or,
 // at most once every rl.every, when its settings files have changed.
 //
-// The request that notices does the building and is served by the result;
-// requests arriving meanwhile are served by the site there is.
+// The request that notices does the building and is served by the result.
+// Requests arriving meanwhile are served by the site there is when only its
+// settings changed, and wait for the new one when a publish did: the pages are
+// read from the ref as it is now, so the site there is showed the new words
+// under the old name, and a web app somebody had just gone back to was called
+// what the other one was. They wait no longer than waitForPublish.
 func (rl *siteReloader) Check() {
 	// The ref is a small file the site reads several times a request already;
 	// a publish is noticed by the first request after it.
-	live := rl.store.GetRef(rl.ref)
-	published := rl.publishedDesign()
-	if !rl.mu.TryLock() {
-		return
+	for end := time.Now().Add(waitForPublish); !rl.mu.TryLock(); time.Sleep(2 * time.Millisecond) {
+		if *rl.taken.Load() == rl.seen() || time.Now().After(end) {
+			return
+		}
 	}
 	defer rl.mu.Unlock()
 	now := rl.now()
-	if live != rl.live || published != rl.published {
-		rl.live, rl.published, rl.looked = live, published, now
+	if seen := rl.seen(); seen != (publishSeen{rl.live, rl.published}) {
+		rl.live, rl.published, rl.looked = seen.live, seen.design, now
 		rl.files = filesState(siteSettingsFiles(rl.root)...)
 		_ = rl.reload(reloadPublish)
+		rl.taken.Store(&seen)
 		return
 	}
 	if now.Sub(rl.looked) < rl.every {
@@ -583,6 +601,11 @@ func (rl *siteReloader) Check() {
 		rl.files = st
 		_ = rl.reload(reloadSettings)
 	}
+}
+
+// seen is the publish there is now.
+func (rl *siteReloader) seen() publishSeen {
+	return publishSeen{rl.store.GetRef(rl.ref), rl.publishedDesign()}
 }
 
 // Watch looks, every rl.every until ctx is done, for what Check looks for as
@@ -620,6 +643,7 @@ func (rl *siteReloader) Reload() error {
 	rl.published = rl.publishedDesign()
 	rl.files = filesState(siteSettingsFiles(rl.root)...)
 	rl.looked = rl.now()
+	defer rl.taken.Store(&publishSeen{rl.live, rl.published})
 	return rl.reload(reloadSignal)
 }
 
