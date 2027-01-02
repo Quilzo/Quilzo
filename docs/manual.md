@@ -382,6 +382,10 @@ Deposits for bookings do not work online yet.
 whoever books. It is locked in their own browser before it is sent. The key is on this computer,
 and in the encrypted copies you make of it. Cloudflare keeps what it cannot read.
 
+There are two locks on it. One is of the kind that has been trusted for many years. The other
+was made to hold against a quantum computer, a new kind of computer that may one day open many
+of today's locks. Somebody who keeps a locked message until then would have to break both.
+
 **Not locked:** when somebody booked and for what, which form was used and when, and the counts
 of visits. The letterbox needs the times to know what is free. Cloudflare also sees the internet
 address of whoever opens a page, as any company does that shows pages to the world.

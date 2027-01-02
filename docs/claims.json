@@ -42,6 +42,27 @@
         "docs/cms.md"
       ],
       "never": []
+    },
+    {
+      "claim": "What a visitor writes is locked with ML-KEM-1024 and P-384 together before it leaves the browser, and with nothing else that a quantum computer opens. Passkeys, push notifications, certificates of web addresses and the proof of where a download was built are not ready for such a computer.",
+      "source": "internal/letterbox (kem.js, seal.go and their tests against crypto/hpke), and the lists of kinds that each of the others accepts: RFC 8292, the CA/Browser Forum's requirements, and GitHub's artifact attestations",
+      "date": "2027-01-02",
+      "recheck_by": "2027-04-01",
+      "says": "quantum computer",
+      "in": [
+        "SECURITY.md",
+        "docs/manual.md"
+      ],
+      "never": [
+        "quantum-proof",
+        "Quilzo is quantum-safe",
+        "nobody can ever read",
+        "everything online is locked",
+        "your passkey is quantum-safe",
+        "NIST-compliant",
+        "NIST certified",
+        "approved by NIST"
+      ]
     }
   ]
 }
