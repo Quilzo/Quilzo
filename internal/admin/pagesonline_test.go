@@ -235,8 +235,12 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	var kept *business.Details // held to the rules details are held to
 	srv.Found = foundOver(&kept, new(bool))
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
-	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
+	b.page(t, "/online", goes, "Quilzo looks every 15 minutes, also when it is closed.", "!How else can people reach you?", "!Only finished pages", "!Nothing else leaves this computer",
 		"Not online yet: files sent with a form, comments under a page, reviews, newsletters,")
+	// Before it is online, the first half of the press asks for that.
+	b.page(t, "/review?e=x", "An email address people can write to")
+	now.Site = "https://bakery.x.workers.dev"
+	b.page(t, "/online", "How else can people reach you?")
 	w := b.do(http.MethodPost, "/answers/do", url.Values{"do": {"reach"}, "to": {"online"}})
 	if at := w.Header().Get("Location"); !strings.Contains(at, "e=Write+a+telephone") {
 		t.Errorf("nothing is taken for an answer: %s", at)
@@ -246,7 +250,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 		t.Fatalf("kept: %+v", kept)
 	}
 	b.page(t, "/online", "!How else can people reach you?")
-	now.Connected = false
+	now.Connected, now.Site = false, ""
 	b.page(t, "/online", goes)
 	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
 	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one", `name="do" value="cancel"`, "Put in another key")

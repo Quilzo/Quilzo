@@ -79,7 +79,7 @@ func (s *Server) deskReview(r *http.Request, shown, theirs string, blanks []fill
 	if has.Owner && is["owner"] == "" {
 		need("owner", "Who runs it: your name, or the name of your company")
 	}
-	if (has.Owner || has.Reach) && is["email"] == "" && is["phone"] == "" {
+	if (has.Owner || has.Reach || s.takesAnswers()) && is["email"] == "" && is["phone"] == "" {
 		need("email", "An email address people can write to")
 	}
 	data["Needed"] = needed

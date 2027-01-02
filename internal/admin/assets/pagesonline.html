@@ -148,7 +148,6 @@
 <p class="lead">Cloudflare is connected. One press, and anybody can open your web app.</p>
 {{with $.NoLook}}<p class="notice bad" role="alert">{{.}}</p>
 <p class="actions"><a class="btn" href="/review">Look at what is missing</a></p>{{end}}
-{{if $.AskReach}}{{template "pages-reach" $}}{{end}}
 {{with $.Look}}{{if .Stops}}{{template "pages-look" .}}{{else}}
 <form method="post" action="/online/do">
   <input type="hidden" name="do" value="put"><input type="hidden" name="seen" value="{{.Seen}}">

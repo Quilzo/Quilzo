@@ -299,9 +299,10 @@ func (s *Server) showPagesOnline(w http.ResponseWriter, r *http.Request, p princ
 	card := s.answersFor(p, "online", freshNow{none: true})
 	data["Card"], data["Letterbox"] = card, s.Answers != nil && s.Answers.Now != nil
 	// A letterbox that is full, or that cannot be reached, has the page say how
-	// else somebody is reached: asked once, before the first one goes.
+	// else somebody is reached. Before the first one goes, the other half of
+	// the press asks for it (deskreview.go).
 	reach := s.reached()
-	data["Reach"], data["To"], data["AskReach"] = reach, "online", reach.Can && !reach.Known() && s.takesAnswers()
+	data["Reach"], data["To"], data["AskReach"] = reach, "online", now.Site != "" && reach.Can && !reach.Known() && s.takesAnswers()
 	working := now.Run != nil && !now.Run.Over
 	switch {
 	case working:

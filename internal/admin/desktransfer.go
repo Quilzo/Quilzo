@@ -271,8 +271,7 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 	fresh := map[string]map[string]any{}
 	lists := s.listsHere()
 	for _, one := range in {
-		fields, title := asDeskPage(one)
-		if d, each := render.DetailOf(fields); each {
+		if d, each := render.DetailOf(one.Fields); each {
 			if !lists[d.Listing] {
 				came.Lists++
 				continue
@@ -281,6 +280,7 @@ func (s *Server) bringIn(p principal, filename string, body []byte) (*cameIn, er
 				continue // each thing has its page here already
 			}
 		}
+		fields, title := asDeskPage(one)
 		came.Lists += withoutLists(fields, lists)
 		name := comesAs(pages, fresh, one.Name, title)
 		if name != one.Name {

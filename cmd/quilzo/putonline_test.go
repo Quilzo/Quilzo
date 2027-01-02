@@ -278,7 +278,7 @@ func TestWhatChangesIsCalledByItsName(t *testing.T) {
 		t.Fatalf("the press leads to %s: %.1200s", at, said)
 	}
 	if said := p.ends(); !strings.Contains(said, "The changes are online") {
-		t.Fatalf("it says %.500s", said)
+		t.Fatalf("it says %s", said)
 	}
 
 	p.press("/pages/bulk", url.Values{"confirm-remove": {"1"}, "page": {u.Query().Get("page")}})
