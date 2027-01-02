@@ -189,6 +189,14 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			t.Errorf("with details %v it says %q", details, is)
 		}
 	}
+	// A form is something to come for: "Coming soon" stood over one that could
+	// be filled in and sent.
+	in := page(prose("Made by [[your name]]."))
+	in["hero"].(map[string]any)["lead"], in["form"] = "Write to us.", "contact"
+	got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Write to us.": true}, false)
+	if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != "Write to us." {
+		t.Errorf("over a form it says %q", is)
+	}
 	// A blank somebody did write for is not touched, nor one that is still to
 	// be asked about, and a page with none of these is the same page.
 	kept := page(prose("At [[your address]]."))

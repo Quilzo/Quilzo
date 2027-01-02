@@ -30,7 +30,7 @@ publication. Open Details on a picture's card to record them.</p>{{end}}
       larger recordings than this — `quilzo media add` puts a full-length one
       in — and the number here is what is reasonable to ask of a form.
     */}}
-    <span class="hint">Up to {{.MaxUpload}}.{{if not alone}} For a longer recording use
+    <span class="hint">{{if alone}}{{.Sizes}}{{else}}Up to {{.MaxUpload}}.{{end}}{{if not alone}} For a longer recording use
       <code>quilzo media add</code>, which has no limit.{{end}}</span></p>
   <p><label for="m-alt">Description</label>
     <input id="m-alt" name="alt" size="60"
