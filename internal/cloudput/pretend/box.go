@@ -795,7 +795,14 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 	if err != nil {
 		b.sky.T.Error(err)
 	}
+	hand(w, line, sealed)
+}
+
+// hand gives this computer its answer: a line for the program, and after it the
+// locked letters. No browser asks for it, and none would show it as a page.
+func hand(w http.ResponseWriter, line, sealed []byte) {
 	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(append(append(line, '\n'), sealed...))
 }
 

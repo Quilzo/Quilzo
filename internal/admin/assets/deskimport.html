@@ -1,0 +1,17 @@
+{{template "head" .}}
+<h1>{{with .Came}}{{if eq (len .Pages) 1}}The page is here now{{else}}{{len .Pages}} pages are here now{{end}}{{end}}</h1>
+{{with .Came}}
+<p class="lead">They came from “{{.File}}”. Nobody else sees them before you publish.</p>
+<ul class="desk-list">
+  {{range .Pages}}<li><div><strong><a href="{{.Change}}">{{.Title}}</a></strong>{{with .Was}}
+    <div class="hint">You have a page called “{{.}}” already. That one stays as it is, and this one has a number.</div>{{end}}</div></li>{{end}}
+</ul>
+{{with .Kept}}<div class="card warn"><p><strong>These are not public where they come from, so they stayed there.</strong> To have them here, make them public there first and bring in a new file.</p>
+  <ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .Left}}<p class="notice">{{if eq .Left 1}}One more thing in the file is no page, and was{{else}}{{.Left}} more things in the file are no pages, and were{{end}} left out.</p>{{end}}
+{{if .Pictures}}<p class="notice">{{if eq .Pictures 1}}One picture{{else}}{{.Pictures}} pictures{{end}} did not come along. Bring them in under <a href="/media">Pictures and files</a>, and put them on the pages again.</p>{{end}}
+{{end}}
+<h2>What next</h2>
+<p>Read them, and put them in the menu, so that people find them.</p>
+<p class="actions"><a class="btn" href="/">See your pages</a> <a class="btn tonal" href="/structure">Put them in the menu</a></p>
+{{template "foot" .}}

@@ -1304,7 +1304,7 @@ func serveAdmin(root string, run adminRun) error {
 	// http://localhost:8080, which nothing publishes.
 	if run.desk != nil {
 		// It has read them all by now.
-		go keepGood(root)
+		go keepGoodAnd(root, false)
 		return serveDesk(run.desk, httpSrv, srv)
 	}
 	browse, renamed := adminAddress(run.addr)

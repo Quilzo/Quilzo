@@ -26,12 +26,12 @@ import (
 func TestAFullDiskIsSaidInWords(t *testing.T) {
 	srv, _ := atTheDesk(t)
 	full := errors.New("writing /home/x/.quilzo/config.json: " + syscall.ENOSPC.Error())
-	if got := srv.fault(full); strings.Contains(got, ".quilzo") || !strings.Contains(got, "disk of this computer is full") {
+	if got := srv.fault(full); strings.Contains(got, ".quilzo") || !strings.Contains(got, "no room left") {
 		t.Errorf("a script is told %q", got)
 	}
 	data := map[string]any{"Error": full.Error(), "Message": "Saved."}
 	srv.deskWords(data)
-	if got := data["Error"].(string); strings.Contains(got, ".quilzo") || !strings.Contains(got, "disk of this computer is full") || data["Message"] != "Saved." {
+	if got := data["Error"].(string); strings.Contains(got, ".quilzo") || !strings.Contains(got, "no room left") || data["Message"] != "Saved." {
 		t.Errorf("a screen says %v", data)
 	}
 	team, _ := setup(t)
@@ -94,8 +94,8 @@ func TestPublishPressedTwiceIsPublished(t *testing.T) {
 	if w := b.do(http.MethodPost, "/publish", press); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "It is published") {
 		t.Fatalf("published: %d %.200s", w.Code, w.Body)
 	}
-	for says, again := range map[string]url.Values{"It is published": press, "It was published already": {"shown": {"the one before it was filled in"}}} {
-		if w := b.do(http.MethodPost, "/publish", again); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), says) {
+	for _, again := range []url.Values{press, {"shown": {"the one before it was filled in"}}} {
+		if w := b.do(http.MethodPost, "/publish", again); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "It was published already") {
 			t.Errorf("pressed again with %v: %d", again, w.Code)
 		}
 	}
@@ -199,7 +199,7 @@ func TestAMenuThatLeadsNowhereIsSaidInWords(t *testing.T) {
 	}
 	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }}
 	page := b.do(http.MethodGet, "/structure", nil).Body.String()
-	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "The menu at the bottom") || !strings.Contains(page, "not published yet") {
+	if strings.Contains(page, "points at") || strings.Contains(page, ">Foot<") || !strings.Contains(page, "At the bottom of every page") || strings.Index(page, "Who we are") < strings.Index(page, "Prices") || !strings.Contains(page, "not published yet") {
 		t.Errorf("the menus say: %.1500s", page[strings.Index(page, "<main"):])
 	}
 	page = html.UnescapeString(b.do(http.MethodGet, "/review", nil).Body.String())
@@ -250,7 +250,7 @@ func TestTheFirstPageStays(t *testing.T) {
 		form url.Values
 	}{{"/page/delete", url.Values{"name": {"index"}}}, {"/pages/bulk", url.Values{"page": {"about", "index"}, "confirm-remove": {"1"}}}} {
 		w := b.do(http.MethodPost, press.path, press.form)
-		if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "The first page stays") {
+		if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "so it stays") {
 			t.Errorf("%s: %d %s", press.path, w.Code, to)
 		}
 	}
@@ -281,11 +281,11 @@ func TestAButtonThatLeadsNowhereIsNamed(t *testing.T) {
 		t.Error("something is said to lead nowhere, and all of it leads somewhere")
 	}
 	w := b.do(http.MethodPost, "/page/delete", url.Values{"name": {"visit"}})
-	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads there.") {
+	if to, _ := url.QueryUnescape(w.Header().Get("Location")); !strings.Contains(to, "Something on “About” and “The first page” still leads to it") {
 		t.Errorf("taken away: %s", to)
 	}
 	page := b.do(http.MethodGet, "/review", nil).Body.String()
-	if strings.Count(page, "it leads to “Visit”") != 2 {
-		t.Error("the publish screen does not name the two pages where something leads nowhere, and only those")
+	if !strings.Contains(page, "“Find us” on <a href=\"/change?page=index\">") || !strings.Contains(page, "“Come by” on ") || !strings.Contains(page, "“how to find us” on ") || strings.Contains(page, "“write”") || strings.Contains(page, "“Read about us”") || strings.Contains(page, "“Look for it”") || strings.Contains(page, "“Elsewhere”") {
+		t.Error("the publish screen does not name the three that lead nowhere, and only those")
 	}
 }

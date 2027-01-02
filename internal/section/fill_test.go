@@ -143,6 +143,9 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 		"a plan nobody named, with what stood after its price": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
 			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "period": "Sunday", "featured": "featured", "cta_label": "Dish", "cta_href": "/contact"}}}}, prose("By hand.")),
 			page(prose("By hand."))},
+		"a plan nobody wrote, with the empty line under it": {page(map[string]any{"id": "p", "pricing": map[string]any{"title": "Ours", "items": []any{
+			map[string]any{"name": "[[a dish]]", "price": "[[its price]]", "features": []any{""}}}}}, prose("By hand.")),
+			page(prose("By hand."))},
 		"pictures nobody gave, whatever their shape": {page(map[string]any{"id": "g", "gallery": map[string]any{"title": "Ours", "shape": "square", "tone": "soft",
 			"backdrop_image": "/art/arches.jpg", "items": []any{map[string]any{"image": "", "caption": "[[a dish]]"}}}}, prose("By hand.")), page(prose("By hand."))},
 	} {
@@ -189,11 +192,13 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 			t.Errorf("with details %v it says %q", details, is)
 		}
 	}
-	// A page with nothing left but a part that is drawn from elsewhere, where
-	// nothing may be written, says that it is coming.
-	find := map[string]any{"id": "b", "business": map[string]any{"title": "Ours"}}
-	if got, _ := LeaveOut(page(prose("Made by [[your name]]."), find), gone, stock, false); got.(map[string]any)["hero"].(map[string]any)["lead"] != Soon {
-		t.Errorf("a page with nothing to read says nothing: %v", got)
+	// A form is something to come for: "Coming soon" stood over one that could
+	// be filled in and sent.
+	in := page(prose("Made by [[your name]]."))
+	in["hero"].(map[string]any)["lead"], in["form"] = "Write to us.", "contact"
+	got, _ := LeaveOut(in, gone, map[string]bool{"Ours": true, "Write to us.": true}, false)
+	if is := got.(map[string]any)["hero"].(map[string]any)["lead"]; is != "Write to us." {
+		t.Errorf("over a form it says %q", is)
 	}
 	// A blank somebody did write for is not touched, nor one that is still to
 	// be asked about, and a page with none of these is the same page.
@@ -201,5 +206,29 @@ func TestWhatNobodyWroteGoesWithTheWordsAroundIt(t *testing.T) {
 	kept["hero"].(map[string]any)["lead"] = "Fresh."
 	if got, left := LeaveOut(kept, gone, stock, true); left || len(Unfilled(got)) != 1 {
 		t.Errorf("%v %v", got, left)
+	}
+}
+
+// A blank is one thing, whatever marks are in it, and only its own sentence
+// goes with it, in every script people write here.
+func TestABlankIsLeftOutWithItsOwnSentence(t *testing.T) {
+	for in, want := range map[string]string{
+		"[[what the page “Who? What: x” says]]":         "",
+		"A. [[what the page “Who? What: x” says]] B.":   "A.",
+		"A. [[what the page “Who? What: x” says]]. B.":  "A. B.",
+		"Open. We are [[who? where? when.]] now! Come.": "Open. Come.",
+		"早上好。我们在[[哪里。什么]]。再见！":                          "早上好。再见！",
+		"चिया छ। हामी [[कहाँ। कहिले]] छौं। आउनुहोस्।":   "चिया छ। आउनुहोस्।",
+		"أهلا؟ نحن [[أين؟ متى]]؟ تعال.":                 "أهلا؟ تعال.",
+		"a. b [[x? y]] c. d\n\n- [[x? y]]\n- e":         "a. d\n\n- e",
+	} {
+		gone := map[string]bool{}
+		for _, b := range Unfilled(map[string]any{"a": in}) {
+			gone[b.What] = true
+		}
+		out, left := LeaveOut(map[string]any{"body": in}, gone, nil, false)
+		if got := out.(map[string]any)["body"]; !left || got != want {
+			t.Errorf("%q is %q, not %q", in, got, want)
+		}
 	}
 }

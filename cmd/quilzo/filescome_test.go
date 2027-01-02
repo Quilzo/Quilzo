@@ -12,8 +12,11 @@ import (
 	"image/color"
 	"image/gif"
 	"image/jpeg"
+	"image/png"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -39,6 +42,23 @@ func fromAPhone(t *testing.T, w, h int) []byte {
 	tags := append([]byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00"), where...)
 	seg := binary.BigEndian.AppendUint16([]byte{0xFF, 0xE1}, uint16(len(tags)+2))
 	return append(append(append(bytes.Clone(b.Bytes()[:2]), seg...), tags...), b.Bytes()[2:]...)
+}
+
+// noise is a picture that cannot be made smaller, as a photo cannot.
+func noise(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = byte(rand.IntN(256))
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }
 
 // aHugePNG says that it is this large and holds next to nothing.
@@ -71,6 +91,10 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 	if err := gif.EncodeAll(&moves, moving); err != nil {
 		t.Fatal(err)
 	}
+	avif, err := os.ReadFile("../../internal/media/testdata/sample.avif")
+	if err != nil {
+		t.Fatal(err)
+	}
 	small := func(n uint8) []byte { return aPhoto(t, 9, 9, color.RGBA{n, 0, 0, 255}) }
 	long := strings.Repeat("मोमो", 75) + ".png"
 	for _, c := range []struct {
@@ -89,6 +113,7 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 		{"it is a png.jpg", small(9), "is here now"},
 		{"moves.gif", moves.Bytes(), "is here now"},
 		{"photo.jpg", fromAPhone(t, 60, 40), "is here now"},
+		{"new kind.avif", avif, "is here now"},
 		{"empty.png", nil, "is empty"},
 		{"photo.heic", []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"), "iPhone"},
 		{"logo.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), "Save it as a PNG"},
@@ -129,8 +154,8 @@ func TestEveryFileSomebodyBringsIn(t *testing.T) {
 			t.Errorf("it does not say %q: %.300s", says, wordsIn(page))
 		}
 	}
-	if _, _, page := r.get("/media"); !strings.Contains(wordsIn(page), "11 files") || strings.Contains(page, "<b>bold") {
-		t.Errorf("of 11 that were taken it lists %.300s", wordsIn(page))
+	if _, _, page := r.get("/media"); !strings.Contains(wordsIn(page), "12 files") || strings.Contains(page, "<b>bold") {
+		t.Errorf("of 12 that were taken it lists %.300s", wordsIn(page))
 	}
 	r.end(t)
 }

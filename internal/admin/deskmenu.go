@@ -158,7 +158,7 @@ var deskScreens = []deskScreen{
 	{Key: "assist", Place: "Make", Label: "Ask for changes", Online: staysHere},
 	{Key: "change", Place: "Make", Label: "Change it by hand", Online: worksThere},
 	{Key: "pages", Place: "Make", Beside: "change", Online: worksThere},
-	{Key: "structure", Place: "Make", Beside: "change", Label: "Menus", Online: worksThere},
+	{Key: "structure", Place: "Make", Beside: "change", Label: "Links at the top", Online: worksThere},
 	{Key: "design", Place: "Make", Label: "Look", Online: worksThere},
 	{Key: "media", Place: "Make", Label: "Pictures and files", Online: worksThere},
 	{Key: "records", Place: "Make", Label: "Lists", Online: worksThere},
@@ -255,7 +255,7 @@ var deskOpens = map[string]bool{
 	// the chat, and what it asks
 	"/build/": true, "/assist/": true, "/agents/steps/": true,
 	// pages
-	"/": true, "/page/": true, "/save": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
+	"/": true, "/page/delete": true, "/pages/bulk": true, "/pages/new": true,
 	"/sections/edit": true, "/sections/fields": true, "/structure/menu": true, "/structure/menu/item/remove": true,
 	// the look
 	"/design/save": true, "/design/generate": true, "/design/install": true, "/design/layer": true, "/design/font": true,
@@ -309,7 +309,7 @@ func deskAllows(pattern string) bool {
 
 // deskLeads are the screens whose work one person does somewhere else, and
 // where: an old link, or one in something a check says, leads there.
-var deskLeads = map[string]string{"/sections": "/change", "/sections/edit": "/change", "/sections/fields": "/change"}
+var deskLeads = map[string]string{"/page/": "/change", "/sections": "/change", "/sections/edit": "/change", "/sections/fields": "/change"}
 
 // deskGate closes what one person is not shown. Without it an old link, or an
 // address typed from the manual, led into a screen of a server.
@@ -317,7 +317,11 @@ func (s *Server) deskGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if to := deskLeads[pattern]; to != "" && r.Method == http.MethodGet {
-			if page := r.URL.Query().Get("page"); page != "" {
+			page := r.URL.Query().Get("page")
+			if pattern == "/page/" {
+				page = strings.TrimPrefix(r.URL.Path, pattern)
+			}
+			if page != "" {
 				to += "?page=" + url.QueryEscape(page)
 			}
 			http.Redirect(w, r, to, http.StatusSeeOther)

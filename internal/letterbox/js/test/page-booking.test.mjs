@@ -200,6 +200,15 @@ test("the page of one booking", needsBrowser, async (t) => {
   await mine.says("This link belongs to no booking. Perhaps a part of it is missing.");
   const again = await app.open("/booking" + link.hash);
   await again.says(`Cancelled. ${when} is free again.`);
+  // A link that was cut short on its way, where another one was open; and a
+  // place on the page, which is no link of a booking.
+  await again.run((hash) => (location.hash = hash), link.hash.split(".")[0]);
+  await again.says("This link belongs to no booking. Perhaps a part of it is missing.");
+  await again.run((hash) => (location.hash = hash), link.hash);
+  await again.says(`Cancelled. ${when} is free again.`);
+  await again.run(() => (location.hash = "#main"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok((await again.text()).includes(`Cancelled. ${when}`), "a place on the page is no link of a booking");
 
   // Two links one after the other: the answer about the first comes last.
   let held;
@@ -223,8 +232,10 @@ test("the page of one booking", needsBrowser, async (t) => {
 
   const none = await app.open("/booking"), asked = app.asked.length;
   await none.says("To see or cancel your booking, open the whole link you were given.");
-  for (const hash of ["#", "#<img src=x onerror=alert(1)>", "#a", "#20270105-0123456789ab"]) await none.run((h) => (location.hash = h), hash);
+  for (const hash of ["#", "#<img src=x onerror=alert(1)>", "#a"]) await none.run((h) => (location.hash = h), hash);
   assert.equal(await none.sees("[data-box-else]"), true);
+  await none.run(() => (location.hash = "#20270105-0123456789ab"));
+  await none.says("This link belongs to no booking. Perhaps a part of it is missing.");
   assert.equal(app.asked.filter((a) => a.path === "/1/mine").length, app.asked.slice(0, asked).filter((a) => a.path === "/1/mine").length);
   assert.deepEqual([...mine.faults, ...none.faults], []);
 });

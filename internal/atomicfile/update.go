@@ -46,7 +46,7 @@ func Update[T any](path string, change func(*T) error) error {
 	}
 	defer unlock()
 	var v T
-	b, err := os.ReadFile(path)
+	b, err := Read(path)
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(b, &v); err != nil {

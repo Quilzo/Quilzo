@@ -19,10 +19,10 @@
 
 {{end}}{{if .Own}}
 <div class="card bad">
-  <p><strong>Your own stylesheet is in use, so the settings below are switched off.</strong></p>
-  <p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
+  <p><strong>{{if alone}}Your web app has a look that somebody wrote by hand, so nothing can be chosen here.{{else}}Your own stylesheet is in use, so the settings below are switched off.{{end}}</strong></p>
+  {{if alone}}<p>It is the file <code>{{.Dir}}/site.css</code>. To choose a look here again, give that file another name.</p>{{else}}<p>The site is styled by <code>{{.Dir}}/site.css</code>, exactly as written,
     and the contrast check does not cover it. To use these settings again,
-    delete or rename that file; to keep it, edit it by hand.</p>
+    delete or rename that file; to keep it, edit it by hand.</p>{{end}}
 </div>
 {{end}}
 <fieldset class="whileown"{{if .Own}} disabled{{end}}>
@@ -30,31 +30,31 @@
 
 {{if .Blocking}}
 <div class="card bad">
-  <p><strong>{{plural (len .Blocking) "contrast failure" "contrast failures"}}.</strong> The publish gate
+  {{if alone}}<p><strong>Some words would be hard to read with these colours.</strong> Choose your colour again below, and that is mended.</p>{{else}}<p><strong>{{plural (len .Blocking) "contrast failure" "contrast failures"}}.</strong> The publish gate
     refuses these, in the same way it refuses an image with no alternative
     text.</p>
   <ul>
   {{range .Blocking}}
     <li><code>{{.Token}}</code> ({{.Scheme}} scheme) — {{.Detail}}</li>
   {{end}}
-  </ul>
+  </ul>{{end}}
 </div>
 {{end}}
 
 {{if .Veil}}
 <div class="notice warn">
-  <p><strong>Words over a backdrop would be hard to read.</strong> A page with a
+  {{if alone}}<p><strong>Words on top of a picture would be hard to read.</strong> Choose your colour again below, and that is mended.</p>{{else}}<p><strong>Words over a backdrop would be hard to read.</strong> A page with a
     backdrop picture or video will not publish until this passes; pages
     without one are not affected.</p>
   <ul>
   {{range .Veil}}
     <li>{{.Scheme}} scheme — {{.Detail}}</li>
   {{end}}
-  </ul>
+  </ul>{{end}}
 </div>
 {{end}}
 
-{{if .Problems}}
+{{if and .Problems (not alone)}}
 <div class="card bad">
   <p><strong>{{plural (len .Problems) "value" "values"}} could not be used.</strong></p>
   <ul>{{range .Problems}}<li>{{.Detail}}</li>{{end}}</ul>
@@ -69,14 +69,14 @@
   <fieldset><legend>{{if alone}}How strong{{else}}Scheme{{end}}</legend>
     {{range .Schemes}}<p><label><input type="radio" name="scheme" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
   </fieldset>
-  <fieldset><legend>Contrast</legend>
+  <fieldset><legend>{{if alone}}How easy to read{{else}}Contrast{{end}}</legend>
     {{range .Levels}}<p><label><input type="radio" name="contrast" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
   </fieldset>
-  <button type="submit">Make the palette</button>
+  <button type="submit">{{if alone}}Use this colour{{else}}Make the palette{{end}}</button>
 </form>
 
 <h2 id="look">Look</h2>
-<p class="hint">Corners, density and type for the whole site. A style never changes colour.</p>
+<p class="hint">{{if alone}}The shapes and the letters of every page. Your colours stay as they are.{{else}}Corners, density and type for the whole site. A style never changes colour.{{end}}</p>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="style">
   <fieldset><legend>Style</legend>
@@ -94,7 +94,7 @@
   <input type="hidden" name="token" value="motion">
   <fieldset><legend>Motion</legend>
     {{range .Motions}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-    <p class="hint">Visitors who ask their system for reduced motion get none, whichever is chosen.</p>
+    <p class="hint">{{if alone}}Who has turned movement off on their telephone or computer sees none.{{else}}Visitors who ask their system for reduced motion get none, whichever is chosen.{{end}}</p>
   </fieldset>
   <button type="submit">Use this motion</button>
 </form>
@@ -102,21 +102,21 @@
   <input type="hidden" name="token" value="corner">
   <fieldset><legend>Corners</legend>
     {{range .Corners}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
-    <p class="hint">A focused control shows its whole focus ring either way.</p>
+    {{if not alone}}<p class="hint">A focused control shows its whole focus ring either way.</p>{{end}}
   </fieldset>
   <button type="submit">Use these corners</button>
 </form>
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="scheme">
-  <fieldset><legend>Colour schemes</legend>
+  <fieldset><legend>{{if alone}}Light or dark{{else}}Colour schemes{{end}}</legend>
     {{range .DrawnIn}}<p><label><input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Label}}</strong> <span class="hint">{{.Words}}</span></label></p>{{end}}
   </fieldset>
-  <button type="submit">Draw the site this way</button>
+  <button type="submit">{{if alone}}Use this{{else}}Draw the site this way{{end}}</button>
 </form>
 
 <form method="post" action="/design/save" class="design-look">
   <input type="hidden" name="token" value="icons">
-  <fieldset><legend>Icons</legend>
+  <fieldset><legend>{{if alone}}Small drawings{{else}}Icons{{end}}</legend>
     <div class="style-grid">
     {{range .IconChoices}}<label class="style-card{{if .On}} on{{end}}">
       <input type="radio" name="light" value="{{.Name}}"{{if .On}} checked{{end}}>
@@ -124,9 +124,9 @@
       <strong>{{.Label}}</strong>
     </label>{{end}}
     </div>
-    <p class="hint">Every icon a page names — on a feature card, for instance — is drawn this way.</p>
+    <p class="hint">{{if alone}}The small drawings on your pages are all drawn this way.{{else}}Every icon a page names — on a feature card, for instance — is drawn this way.{{end}}</p>
   </fieldset>
-  <button type="submit">Use these icons</button>
+  <button type="submit">{{if alone}}Use these{{else}}Use these icons{{end}}</button>
 </form>
 </fieldset>
 

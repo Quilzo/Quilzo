@@ -368,8 +368,7 @@ type Server struct {
 	// Desk makes this the admin of one person at their own computer: they
 	// come in by a link the program hands their window, and are shown what
 	// one person needs (desk.go, deskmenu.go). Nil in every other mode.
-	Desk      *Desk
-	deskPress deskPress
+	Desk *Desk
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -795,7 +794,7 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		"alone":    func() bool { return srv.Desk != nil },
 		"pageSaid": func(name string) string { return srv.called(name) },
 		"artSmall": art.Small,
-		"kindSaid": kindSaid,
+		"kindSaid": kindSaid, "whyNot": whyNot,
 		// A part of a page, drawn small; every shape is this program's own.
 		"sketch": func(p section.Plain) template.HTML { return template.HTML(p.Drawn()) }, // #nosec G203 -- numbers and fixed names only
 		"add":    func(a, b int) int { return a + b },
@@ -863,6 +862,8 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 		// severities is the order severities are listed in: worst first,
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
+		// editable is whether a picture of a kind can be cut and turned here.
+		"editable": media.Editable,
 		// plural is a count with its noun: "1 advisory", "8 advisories".
 		"plural":   countOf,
 		"order":    func(o orderRow, no []string, at string) drawnOrder { return drawnOrder{o, no, at} },
@@ -1721,6 +1722,8 @@ func FileBody(r *http.Request) int64 {
 		return memberBringBody
 	case restorePath:
 		return MaxCopy + 1<<20
+	case importPath:
+		return MaxImport
 	}
 	return 0
 }
@@ -1736,6 +1739,11 @@ const uploadPath = "/media/upload"
 // exportUploadPath is the other: the file a site's last home exported, to
 // bring it here (make.go).
 const exportUploadPath = "/make/import-file"
+
+// importPath is where pages are brought in (transfer.go). It was not among
+// these: a file of more than 2 MB was refused with the words that 64 is the
+// most.
+const importPath = "/transfer/import"
 
 // recordUploadPath is the third: a spreadsheet or calendar brought into a
 // collection.
@@ -2129,7 +2137,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/transfer/export", s.handleExport)
 	mux.HandleFunc(restorePath, s.handleRestore)
 	mux.HandleFunc("/transfer/copy", s.handleCopy)
-	mux.HandleFunc("/transfer/import", s.handleImport)
+	mux.HandleFunc(importPath, s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
 	mux.HandleFunc("/assist/", s.handleTalk)
@@ -3197,6 +3205,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "pages.html", map[string]any{
 		"Titles":    titles,
+		"PutBack":   s.putBackOffers(p, r.URL.Query(), pages),
 		"Paging":    pg,
 		"PagePath":  "/",
 		"Shown":     shown,
@@ -3236,6 +3245,11 @@ func (s *Server) readableDraft(w http.ResponseWriter, r *http.Request, p princip
 	}
 	if s.Store.GetRef(site.RefDraft) == "" {
 		return map[string]any{}, true
+	}
+	if said, known := troubleSaid(err.Error()); known && s.Desk != nil {
+		s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError, "Nav": "pages", "Title": "Not just now", "Principal": p,
+			"Heading": "Your pages cannot be shown just now", "Body": said, "Back": crumb{Label: "Backup", Path: "/transfer"}})
+		return nil, false
 	}
 	s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError,
 		"Nav": "pages", "Title": "The draft cannot be read", "Principal": p,
@@ -4734,32 +4748,26 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	press := pressSum(r.PostForm)
 	if s.Desk != nil {
-		s.deskPress.mu.Lock()
-		defer s.deskPress.mu.Unlock()
-		at, live := s.Store.GetRef(site.RefDraft), s.Store.GetRef(site.RefLive)
+		// One press after another, and with a new web app and going back.
+		s.Desk.making.Lock()
+		defer s.Desk.making.Unlock()
+	}
+	// The draft as it is now goes live, and one person's screen says which it
+	// showed them: their press is a yes to that one.
+	if at := s.Store.GetRef(site.RefDraft); s.Desk != nil && r.PostForm.Get("shown") != at {
+		if at != "" && at == s.Store.GetRef(site.RefLive) && !s.lookWaits() {
+			// They pressed twice, or went back and pressed once more, and it
+			// is published.
+			s.saidPublished(w, r, p, true)
+			return
+		}
 		if at == "" {
 			http.Redirect(w, r, "/review", http.StatusSeeOther)
 			return
 		}
-		// Unless the look was changed in between: then the same form is a new
-		// press, and it was answered with "published" over the old look.
-		if s.deskPress.form == press && s.deskPress.live == live && live == at && !s.lookWaits() {
-			s.saidPublished(w, r, p, false)
-			return
-		}
-		// The draft as it is now goes live, and one person's screen says which
-		// it showed them: their press is a yes to that one.
-		if r.PostForm.Get("shown") != at {
-			if at == live && !s.lookWaits() {
-				// They went back and pressed once more, and it is published.
-				s.saidPublished(w, r, p, true)
-				return
-			}
-			s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
-			return
-		}
+		s.showReview(w, r, p, http.StatusConflict, errMovedSince.Error())
+		return
 	}
 	values := writtenIn(r)
 	if s.Desk != nil {
@@ -4836,7 +4844,6 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
 	if s.Desk != nil {
 		_ = s.keepWas(p)
-		s.deskPress.form, s.deskPress.live, s.deskPress.then = press, pub.Published, s.thenOnline(p)
 		s.saidPublished(w, r, p, len(pub.Changes) == 0 && !designChanged)
 		return
 	}
@@ -5665,6 +5672,10 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := r.FormValue("commit")
+	if s.Desk != nil {
+		s.goBackPages(w, r, p, target)
+		return
+	}
 	if target == "" {
 		http.Error(w, "no commit given", http.StatusBadRequest)
 		return
@@ -5679,12 +5690,8 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "message.html", map[string]any{
 			"Title": "Not rolled back", "Principal": p, "Heading": "That version was never live",
 			"Body": "Going back only returns to a version the public has already seen. " +
-				"This one was saved and never published, so it goes through " + s.says("Review", "Publish") + ", where it is checked.",
+				"This one was saved and never published, so it goes through Review, where it is checked.",
 		})
-		return
-	}
-	if err := s.keepWas(p); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	pub, err := site.Publish(s.Store, target)
@@ -5699,18 +5706,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		"changes": strconv.Itoa(len(pub.Changes)),
 	})
 	s.tell("rolled-back", pub)
-	then := s.thenOnline(p)
-	if s.Desk != nil {
-		says := wentBack[then]
-		if s.deskGoesBack(pub.Previous, target) {
-			says += " What you changed and did not publish yet is kept: it is under Change it by hand, on top of the one you left."
-		}
-		if s.leadsNowhere() {
-			says += " The menu still has a page that this one has not: take it out under Menus."
-		}
-		http.Redirect(w, r, "/history?"+url.Values{"m": {says}}.Encode(), http.StatusSeeOther)
-		return
-	}
+	s.thenOnline(p)
 	s.render(w, r, "message.html", map[string]any{
 		"Title": "Rolled back", "Principal": p, "Heading": "Rolled back",
 		"Body": fmt.Sprintf("live is now %s. %d page%s changed. The version you "+
@@ -5789,6 +5785,10 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, cerr.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
+	if touch && s.Desk != nil {
+		record = s.firstOfEach(name, body)
+	}
 	if record != nil {
 		s.sources(s.Store.GetRef(site.RefDraft), pages).WithRecord(ctx, record)
 	}
@@ -5802,15 +5802,18 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?touch=1 is the page to be changed by touching it, which has to know
 	// where every word on it came from as well (change.go).
 	var mark tmpl.Marker
-	touch := r.URL.Query().Get("touch") == "1" && r.Method == http.MethodGet && record == nil
 	if touch || r.URL.Query().Get("points") == "1" {
 		mark = markSections
 	}
-	draw := tmpl.RenderMarked
+	var (
+		out string
+		err error
+	)
 	if touch {
-		draw = tmpl.RenderTraced
+		out, err = tmpl.RenderTraced(layout, ctx, mark)
+	} else {
+		out, err = tmpl.RenderMarked(layout, ctx, mark)
 	}
-	out, err := draw(layout, ctx, mark)
 	if err != nil {
 		http.Error(w, "template: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -5840,7 +5843,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	// ?plain=1 turns it off, for looking at the page exactly as a reader gets
 	// it. A toolbar with no way to take it off is a toolbar in every
 	// screenshot.
-	if r.URL.Query().Get("plain") != "1" {
+	if plain := r.URL.Query().Get("plain") == "1"; !plain && s.Desk != nil {
+		out = injectBar(out, deskBar(name))
+	} else if !plain {
 		var t schema.Type
 		typed := false
 		if s.TypeFor != nil {
@@ -5936,12 +5941,29 @@ func (s *Server) pageFromForm(pages map[string]any, name string, form url.Values
 // counted as a body change, history and approvals recorded one, and a
 // colleague's --merge of a real body edit was refused as "you both changed
 // this field". The CLI, the API and MCP all store \n, so the browser does too.
+//
+// A word processor ends its lines with marks of its own, and leaves others that
+// nobody sees and that no feed and no file for another program can hold. And
+// words that are only such marks are none: a page whose title was one space had
+// a line in every list with nothing to press.
 func formText(s string) string {
-	if !strings.Contains(s, "\r") {
-		return s
+	s = lineEnds.Replace(s)
+	said := false
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		said = said || !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
+		return r
+	}, s)
+	if !said {
+		return ""
 	}
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return s
 }
+
+// lineEnds are the ways a line ends, as a page has it.
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 // keepType is a value submitted for a field no type describes, in the type
 // the value it replaces had: every field of a page with no type, and the
@@ -6012,6 +6034,20 @@ func (s *Server) previewRecord(pages map[string]any, path string) (
 		return nil, http.StatusUnprocessableEntity, err
 	}
 	return map[string]any(row), 0, nil
+}
+
+// firstOfEach is the first thing of the list a page stands for, which one
+// person is shown the page with: without one it is a page with nothing on it.
+func (s *Server) firstOfEach(name string, body any) map[string]any {
+	d, each := render.DetailOf(body)
+	if !each || !d.Declared() {
+		return nil
+	}
+	_, rows, err := render.RecordRows(s.resolverAt(s.Store.GetRef(site.RefDraft)), name, d)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	return rows[0]
 }
 
 // followPreviewLink sends a link clicked inside a preview to the preview of

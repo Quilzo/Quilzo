@@ -242,6 +242,56 @@ func TestTheLastPieceIsPromisedOnce(t *testing.T) {
 	}
 }
 
+// The last piece was called handed over by mistake. It is on the shelf still and
+// promised to the same person, and the mistake is taken back. Once it was counted
+// again and promised to another it is not.
+func TestHandingOverTheLastPieceWasAMistake(t *testing.T) {
+	b, now := clock(t, t.TempDir())
+	if err := b.Count("cup", 1); err != nil {
+		t.Fatal(err)
+	}
+	one, other := add(t, b, anOrder(1)), add(t, b, anOrder(2))
+	pass := func() { *now = now.Add(time.Minute) }
+	pass()
+	step(t, b, one, Take, Telling{})
+	for range 2 {
+		pass()
+		step(t, b, one, HandOver, Telling{Paid: true})
+		if _, err := b.Change(other.ID, Take, Telling{}); !errors.As(err, new(NotEnough)) {
+			t.Errorf("what was handed over is promised: %v", err)
+		}
+		pass()
+		if got := step(t, b, one, GoBack, Telling{}); got.State != Taken || got.Paid != nil {
+			t.Errorf("%+v", got)
+		}
+		if c, err := b.Counts(); err != nil || c["cup"].Counted != 1 || c["cup"].Promised != 1 || c["cup"].Free() != 0 {
+			t.Errorf("%+v %v", c, err)
+		}
+	}
+	// There are fewer than were promised, which the shop knows: no mistake makes
+	// that worse, and none has to stand for it.
+	pass()
+	if err := b.Count("cup", 0); err != nil {
+		t.Fatal(err)
+	}
+	pass()
+	step(t, b, one, HandOver, Telling{})
+	pass()
+	step(t, b, one, GoBack, Telling{})
+
+	pass()
+	step(t, b, one, HandOver, Telling{})
+	pass()
+	if err := b.Count("cup", 1); err != nil {
+		t.Fatal(err)
+	}
+	step(t, b, other, Take, Telling{})
+	var few NotEnough
+	if _, err := b.Change(one.ID, GoBack, Telling{}); !errors.As(err, &few) || few.Left != 0 || few.To != other.Number {
+		t.Errorf("one piece is promised to two: %v", err)
+	}
+}
+
 // Ten thousand things that happen, in any order, with the count kept beside it
 // in the simplest way there is: a number that goes down when something leaves
 // and up when it comes back. It is never promised more than there is.
@@ -278,7 +328,7 @@ func TestThePiecesAreRight(t *testing.T) {
 			was := all[i].As(now)
 			got, err := was.After(table[r.IntN(len(table))].do, Telling{}, now)
 			if err == nil && promises(got.State) && !promises(was.State) {
-				if err = short(got, reckon(shelf, all, time.Time{})); err == nil {
+				if err = short(got, shelf, all); err == nil {
 					yes++
 				} else {
 					refused++

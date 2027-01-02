@@ -591,6 +591,8 @@ type Free struct {
 	Promised, Asked int
 	// Last are the numbers of the orders it promised them to, the newest last.
 	Last []string
+	// lacks is how many more were promised or left than were counted.
+	lacks int
 }
 
 // Free is what can be promised: what is on the shelf less what the shop said yes
@@ -642,6 +644,12 @@ func (b *Book) Counts() (map[string]Free, error) {
 
 // counts reckons them. With until it takes only what left before.
 func (b *Book) counts(s map[string]counted, until time.Time) (map[string]Free, error) {
+	all, err := b.counting(s)
+	return reckon(s, all, until), err
+}
+
+// counting are the orders that have to do with what was counted.
+func (b *Book) counting(s map[string]counted) ([]Order, error) {
 	var first time.Time
 	for _, c := range s {
 		if first.IsZero() || c.At.Before(first) {
@@ -662,7 +670,7 @@ func (b *Book) counts(s map[string]counted, until time.Time) (map[string]Free, e
 		all, fault = append(all, more...), errors.Join(fault, err)
 	}
 	slices.SortFunc(all, older)
-	return reckon(s, all, until), fault
+	return all, fault
 }
 
 // reckon is the formula, and the only one: what was counted, less what left
@@ -685,10 +693,15 @@ func reckon(s map[string]counted, all []Order, until time.Time) map[string]Free 
 			case o.State == New:
 				f.Asked += l.Count
 			case (o.State == Sent || o.State == Done) && o.Left != nil && o.Left.After(f.At) && (until.IsZero() || !o.Left.After(until)):
-				f.Counted = max(0, f.Counted-l.Count)
+				f.Counted -= l.Count
 			}
 			out[l.ID] = f
 		}
+	}
+	for id, f := range out {
+		f.lacks = f.Promised - f.Counted
+		f.Counted = max(0, f.Counted)
+		out[id] = f
 	}
 	return out
 }
@@ -703,18 +716,24 @@ func (b *Book) enough(o Order) error {
 		return err
 	}
 	// One that cannot be read is said on the screen, and holds up nobody else.
-	all, err := b.counts(s, time.Time{})
+	all, err := b.counting(s)
 	if err != nil && !errors.Is(err, ErrUnread) {
 		return err
 	}
-	return short(o, all)
+	return short(o, s, all)
 }
 
-// short is what there is too little of for an order, if anything.
-func short(o Order, all map[string]Free) error {
+// short is what there is too little of for an order as it would be, if anything.
+// What was handed over by mistake comes back to the shelf together with the
+// promise, so it is the shelf as it would be that is looked at: nothing may be
+// promised there that is not, and was not before.
+func short(o Order, s map[string]counted, all []Order) error {
+	was := reckon(s, all, time.Time{})
+	others := slices.DeleteFunc(slices.Clone(all), func(a Order) bool { return a.ID == o.ID })
+	will := reckon(s, append(others, o), time.Time{})
 	for _, l := range o.Lines {
-		f, ok := all[l.ID]
-		if !ok || f.Free() >= l.Count {
+		f, then := was[l.ID], will[l.ID]
+		if then.lacks <= 0 || then.lacks <= f.lacks {
 			continue
 		}
 		return NotEnough{Name: l.Name, Left: f.Free(), Asked: l.Count, To: last(slices.DeleteFunc(f.Last, func(n string) bool { return n == o.Number }))}

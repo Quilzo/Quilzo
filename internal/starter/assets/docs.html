@@ -101,7 +101,7 @@
           <ol class="steps">
             {% for st in page.steps %}
             <li><div class="step-body">
-              <h3>{{ st.title }}</h3>
+              {% if st.title %}<h3>{{ st.title }}</h3>{% end %}
               {% if st.body %}<p>{{ st.body }}</p>{% end %}
               {% if st.example %}<pre><code>{{ st.example }}</code></pre>{% end %}
             </div></li>
