@@ -1130,6 +1130,7 @@
       words && (state.each || state.lists) ? null : el("p", { text: bar ? "The menu, the name and the foot of your site are changed in one place, and change on every page."
         : own ? "What it asks is kept with your forms" + (alone ? ". What people send is under Messages." : ", and what it says.")
         : words ? "These words are not written on this page. They come from a list, or from the look of your " + (alone ? "web app." : "site.") : "Touch words or a picture to change them." }),
+      words && alone && !state.each && !state.lists ? changeUnder(onlyList()) : null,
       own ? el("p", {}, el("a", { "class": "btn btn-tonal", href: alone ? "/forms#your-forms" : "/forms", text: "Open your forms" })) : null,
       alone ? allParts() : wholeSite(), alone ? null : overview());
     heading.focus({ preventScroll: true });
@@ -1917,8 +1918,17 @@
   // leads is the way to the screen where something is kept.
   var SAME = "What it shows is kept in one place, and is the same everywhere.";
   function leads(says, to) {
-    return el("div", { "class": "change-offer" }, [el("p", { text: says }),
-      el("p", { "class": "actions" }, el("a", { "class": "btn", href: to.from, text: "Change it under “" + (to.screen || "its own screen") + "”" }))]);
+    return el("div", { "class": "change-offer" }, [el("p", { text: says }), changeUnder(to)]);
+  }
+  function changeUnder(to) {
+    return to && el("p", { "class": "actions" }, el("a", { "class": "btn", href: to.from, text: "Change it under “" + (to.screen || "its own screen") + "”" }));
+  }
+  // onlyList is the part whose list the page shows. A web app with a design of
+  // its own does not say on the page where a part begins, so what was pressed
+  // is in none, and it can be said where it is kept when that is one place.
+  function onlyList() {
+    var lists = state.parts.filter(function (p) { return p.kind === "listing" && p.from; });
+    return lists.length && lists.every(function (p) { return p.from === lists[0].from; }) ? lists[0] : null;
   }
   // eachOf says what a page is that stands for every thing in a list, and bare
   // is whether that is all there is on it.

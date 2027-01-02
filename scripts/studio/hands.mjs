@@ -458,13 +458,11 @@ await walk("a shop that was there", async () => {
   const at = join(home, "shop"), root = join(at, ".quilzo"), more = join(home, "fair.json");
   mkdirSync(at); writeFileSync(more, JSON.stringify({ title: "Summer fair", written: "2026-05-04", stalls: 12, indoors: false, hero_alt: "The square in June", sections: [{ prose: { title: "Come along", paragraphs: ["In the square."] } }] }));
   const told = await run(root, "init") + await run(root, "demo") + await run(root, "add", "fair=" + more, "market=" + market, "-m", "bring in two pages");
-  const shop = await begin(at);
-  try {
-    const they = await person(); await they.size(1280, 860); await they.look(); await they.go(shop.open);
-    // A part of a page that shows things from a list, a page that shows them
-    // beside its parts, and the page each of them has.
+  // A part of a page that shows things from a list, a page that shows them
+  // beside its parts, and the page each of them has.
+  const prices = async (they, shop, look) => {
     for (const [page, press] of [["market", "£"], ["shop", "£"], ["product", "£"]]) {
-      where = "a shop that was there, " + page;
+      where = `a shop that was there, ${page}, ${look}`;
       await they.open(page, shop.studio).catch((e) => { throw new Error(e.message + "\n" + told.slice(-600)); });
       await they.shot("shop-" + page); await they.whole();
       await they.click(await they.spot(press)); await sleep(500); await they.shot("shop-" + page + "-pressed"); await they.whole();
@@ -474,6 +472,15 @@ await walk("a shop that was there", async () => {
       must((await they.js("location.pathname")) !== "/change" && !/nothing here/i.test(await they.js("document.querySelector('main').innerText")), "the button leads to " + await they.js("location.href"));
     }
     where = "a shop that was there";
+  };
+  let shop = await begin(at);
+  try {
+    const they = await person(); await they.size(1280, 860); await they.look(); await they.go(shop.open);
+    await prices(they, shop, "with a design of its own");
+    // What draws its pages stands beside the store. Without it they are drawn
+    // as every web app that is made here is, which says where a part begins.
+    await shop.end(); rmSync(join(at, "templates"), { recursive: true }); shop = await begin(at); await they.go(shop.open);
+    await prices(they, shop, "as Quilzo draws it");
     await they.open("fair", shop.studio); await they.press("More"); await sleep(500); await they.shot("more"); await they.whole();
     must(/Also kept with this page/i.test(await they.panel()), "what came with the page is not under More: " + await they.panel());
     await they.js("[...document.querySelectorAll('[data-panel] label')].find(l=>/^Stalls/.test(l.textContent)).control.focus()"); await they.all(); await they.type("14"); await they.key("Tab"); await they.says("Saved"); await they.open("fair", shop.studio); await they.press("More"); await sleep(400);
