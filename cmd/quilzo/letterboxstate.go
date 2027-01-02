@@ -182,7 +182,7 @@ func takeTurns(ctx context.Context, root, name string) (func(), error) {
 	if err := os.MkdirAll(boxDir(root), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(boxDir(root), name), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := atomicfile.OpenFile(filepath.Join(boxDir(root), name), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

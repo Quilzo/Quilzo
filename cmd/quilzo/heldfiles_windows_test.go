@@ -171,6 +171,26 @@ func TestAFileThatIsHeldForAMomentIsWaitedFor(t *testing.T) {
 	r.end(t)
 }
 
+// The file by which one look online waits for another is read by other programs
+// too, which is no reason to tell somebody that they cannot see their letters.
+func TestALookOnlineWaitsForAFileThatIsHeld(t *testing.T) {
+	root := t.TempDir()
+	over, err := holdBox(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over()
+	h, err := opensAlone(filepath.Join(boxDir(root), "letterbox.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(400*time.Millisecond, func() { _ = syscall.CloseHandle(h) })
+	if over, err = holdBox(t.Context(), root); err != nil {
+		t.Fatal(err)
+	}
+	over()
+}
+
 // One file that a program does not let go of: it is said, in words, that it
 // is not saved, and nothing that was there is lost. Let go, it is saved.
 func TestAnotherProgramKeepsAFile(t *testing.T) {
