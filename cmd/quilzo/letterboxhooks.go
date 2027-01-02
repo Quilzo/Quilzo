@@ -36,8 +36,9 @@ type boxKeeper struct {
 	// asked is when a screen last asked how it stands, which the one in front
 	// does again and again.
 	asked time.Time
-	// mended is when a letterbox that could not be put there was tried last.
-	mended time.Time
+	// mended is when a letterbox that could not be put there was tried last,
+	// and failed when a look was that brought nothing.
+	mended, failed time.Time
 }
 
 const (
@@ -84,6 +85,8 @@ func (b *boxKeeper) run(ctx context.Context) {
 			// Why it failed is kept with the letterbox, and the screen says it.
 			if _, ferr := fetchLetters(ctx, b.root); ferr == nil {
 				_ = b.o.again(time.Now())
+			} else {
+				b.failed = time.Now()
 			}
 		}
 		if err == nil {
@@ -117,16 +120,24 @@ func (b *boxKeeper) due(k *pagesKept, now time.Time, first bool) bool {
 	b.mu.Unlock()
 	last := now.Sub(st.Last.At)
 	switch {
-	case !st.Tested && now.Sub(k.Moved) < isNew:
+	case first, !st.Tested && justNow(k.Moved, now, isNew):
 		return true
+	case now.Sub(b.failed) < waitAfter(1):
+		return false // also where a full disk kept it from being written down
 	case st.Fails > 0:
-		return !now.Before(st.Next)
-	case first:
-		return true
+		wait := st.Next.Sub(now)
+		return wait <= 0 || wait > waitAfter(st.Fails) // the clock was put back
 	case watched && last >= looksInFront:
 		return true
 	}
 	return last >= looksEvery || last < 0 || bookedSince(b.root, st.Last.At)
+}
+
+// justNow is whether t is less than that long ago. One that is still to come was
+// written down while the clock of this computer was ahead.
+func justNow(t, now time.Time, long time.Duration) bool {
+	ago := now.Sub(t)
+	return ago > -time.Minute && ago < long
 }
 
 // bookedSince is whether something was written into the calendar here, or its
@@ -158,7 +169,7 @@ func (b *boxKeeper) now() (admin.AnswersNow, error) {
 		return n, err
 	}
 	st, err := loadBox(b.root, k.App)
-	if err == nil && now.Sub(st.Shown) > seenAgain/2 {
+	if err == nil && now.Sub(st.Shown).Abs() > seenAgain/2 {
 		err = changeBox(b.root, k.App, st, func(st *boxState) { st.Shown = now.UTC() })
 	}
 	return n, err
@@ -184,7 +195,7 @@ func (b *boxKeeper) stands() (admin.AnswersNow, error) {
 	if now.Sub(st.Missing[1]) < missingSaid {
 		n.Missing = st.Missing
 	}
-	if !st.Tested && now.Sub(k.Moved) < isNew {
+	if !st.Tested && justNow(k.Moved, now, isNew) {
 		n.Problem = "" // it is being made ready
 	}
 	if k.halfDown() && !b.o.working() {

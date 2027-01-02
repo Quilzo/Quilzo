@@ -6,8 +6,8 @@ package pretend
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/letterbox"
 )
 
@@ -191,10 +191,13 @@ func (h *Hours) Offered(s letterbox.ServiceOffer, busy []Busy, now, at int64) bo
 	return false
 }
 
+// reSite is the name of a site, as the letterbox takes one.
+var reSite = lazyre.New(`^([a-z0-9-]+\.)+[a-z0-9-]{2,}$`)
+
 // hostOnly is the site somebody came from, or nothing where that is no name of
 // one: it is a stranger's to write.
 func hostOnly(s string) string {
-	if !strings.Contains(s, ".") || len(s) > 80 || strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+	if len(s) > 80 || !reSite.MatchString(s) {
 		return ""
 	}
 	return s

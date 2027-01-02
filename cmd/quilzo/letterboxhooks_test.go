@@ -83,8 +83,48 @@ func TestWhenItLooks(t *testing.T) {
 		t.Fatal("with no line")
 	}
 	next := s.state().Next
-	if b.due(k, next.Add(-time.Second), true) || !b.due(k, next.Add(time.Second), false) {
+	if b.due(k, next.Add(-time.Second), false) || !b.due(k, next.Add(time.Second), false) {
 		t.Error("after a failure it does not wait, or for ever")
+	}
+	if !b.due(k, next.Add(-time.Second), true) {
+		t.Error("somebody opens Quilzo, and it does not look")
+	}
+	if b.failed = next; b.due(k, next.Add(time.Second), false) || !b.due(k, next.Add(time.Minute), false) {
+		t.Error("where nothing can be written down it asks again and again, or never")
+	}
+}
+
+// A clock that was a year ahead, and was put right, holds nothing back.
+func TestAClockThatWasAheadHoldsNoLookBack(t *testing.T) {
+	s := openBoxShop(t)
+	b := s.keeper()
+	now := time.Now()
+	ahead := now.AddDate(1, 0, 0)
+	moved := func(at time.Time) *pagesKept {
+		t.Helper()
+		k := &pagesKept{}
+		s.is(changePages(s.root, k, func(k *pagesKept) { k.Moved = at }))
+		return k
+	}
+	say := func(change func(st *boxState)) {
+		t.Helper()
+		s.is(changeBox(s.root, shopApp, nil, change))
+	}
+	say(func(st *boxState) { st.Fails, st.Problem, st.Next, st.Last.At = 3, "the line is down", ahead, ahead })
+	k := moved(ahead)
+	if !b.due(k, now, false) {
+		t.Error("after a failure it waits for a year")
+	}
+	say(func(st *boxState) { st.Next = now.Add(10 * time.Minute) })
+	if b.due(k, now, false) {
+		t.Error("a letterbox from next year is a new one, and is asked every ten seconds")
+	}
+	if n, err := b.stands(); err != nil || n.Problem == "" {
+		t.Errorf("and what is wrong is not said: %+v %v", n, err)
+	}
+	s.is(changeBox(s.root, shopApp, nil, func(st *boxState) { st.New.Messages, st.Shown = 2, ahead }))
+	if _, err := b.now(); err != nil || s.state().Shown.After(now.Add(time.Hour)) {
+		t.Errorf("what was seen stays new for a year: %v %v", s.state().Shown, err)
 	}
 }
 
@@ -268,6 +308,12 @@ func TestPagesThatAreNotOurs(t *testing.T) {
 		}
 	}
 	strange("as it was sent", false)
+	d.is(changePages(d.root, nil, func(k *pagesKept) { k.Moved = time.Now().AddDate(1, 0, 0) }))
+	d.is(changeBox(d.root, d.kept().App, nil, func(st *boxState) { st.Checked = time.Time{} }))
+	d.sky.Log = nil
+	if d.is(d.o.stillOurs(t.Context())); len(d.sky.Log) == 0 {
+		t.Error("sent while the clock was ahead, they are not looked at for a year")
+	}
 	d.asks("Another word")
 	if run := d.puts(); run.Problem != "" {
 		t.Fatal(run.Problem)

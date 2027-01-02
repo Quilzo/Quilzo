@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +81,7 @@ type boxLook struct {
 	came   admin.Looked
 	junk   int
 	clock  error
-	// told is for when it is written down that what it is about is here.
+	// told is what came that somebody waits to hear of (tell).
 	told []webhook.Event
 }
 
@@ -110,6 +112,9 @@ func lookInto(ctx context.Context, root string, set func(*boxLook)) (admin.Looke
 		err = l.before()
 	}
 	if err == nil {
+		err = l.openAgain()
+	}
+	if err == nil {
 		err = l.run(ctx)
 	}
 	if err == nil {
@@ -133,7 +138,9 @@ func newLook(root string) (*boxLook, error) {
 		return nil, err
 	}
 	l.anew = l.st.Anew
-	if l.keys, err = loadBoxKeys(root, k.App); err != nil {
+	if l.keys, err = loadBoxKeys(root, k.App); errors.Is(err, fs.ErrNotExist) {
+		return l, errNoKeys
+	} else if err != nil {
 		return l, err
 	}
 	if l.subs, err = openSubmissions(root); err != nil {
@@ -263,21 +270,31 @@ func (l *boxLook) take(ask letterbox.Ask, got *letterbox.Got) error {
 		if err := boxStep(step.what); err != nil {
 			return err
 		}
-		if err := step.do(); err != nil {
+		err := step.do()
+		l.tell()
+		if err != nil {
 			return err
 		}
 	}
-	for _, ev := range l.told {
+	return nil
+}
+
+// tell says what came, to the letters to the owner and to the jobs that begin
+// with it. It does so as soon as that is on the disk, also where there was no
+// room for the rest: the next look finds it here, and takes it for old.
+func (l *boxLook) tell() {
+	told := l.told
+	if l.told = nil; len(told) == 0 {
+		return
+	}
+	for _, ev := range told {
 		noteWebhookEvent(l.root, ev)
 	}
-	told := l.told
 	inBackground(func() {
 		for _, ev := range told {
 			postWebhookEvent(l.root, ev)
 		}
 	})
-	l.told = nil
-	return nil
 }
 
 // sort opens the letters, and puts each thing with its like.
@@ -376,6 +393,99 @@ func (l *boxLook) keepClosed(closed map[string][]byte) error {
 	return nil
 }
 
+// openAgain reads the letters that did not open when they came, once there is a
+// key here that there was not: it was lost, and a copy that has it was opened
+// since. One that cannot be read or kept just now is tried again with the next
+// look, and holds up nothing else.
+func (l *boxLook) openAgain() error {
+	var numbers []string
+	for _, k := range l.keys.Letters {
+		numbers = append(numbers, strconv.FormatUint(uint64(k.N), 10))
+	}
+	with := strings.Join(numbers, " ")
+	closed, _ := os.ReadDir(unreadableDir(l.root)) // there is no such folder before the first
+	if len(closed) == 0 || l.st.Tried == with {
+		return nil
+	}
+	read, all := map[string]letterbox.Letter{}, true
+	for _, e := range closed {
+		at := filepath.Join(unreadableDir(l.root), e.Name())
+		switch x, done, err := l.openOne(at); {
+		case err != nil:
+			all = false
+		case done:
+			read[at] = x
+		}
+	}
+	l.tell()
+	// Whoever is forgotten here is forgotten there too, from now on.
+	if err := changeBox(l.root, l.k.App, l.st, func(st *boxState) {
+		for _, x := range read {
+			if b, ok := st.Books[x.Number]; ok {
+				b.Letter = x.ID
+				st.Books[x.Number] = b
+			} else if x.Kind == letterbox.KindForm {
+				st.Letters[x.ID] = boxLetter{Form: x.Name, N: x.N}
+			}
+		}
+	}); err != nil {
+		return err
+	}
+	for at := range read {
+		if boxStep("opened") != nil || atomicfile.Remove(at) != nil {
+			all = false
+		}
+	}
+	if !all {
+		return nil
+	}
+	return changeBox(l.root, l.k.App, l.st, func(st *boxState) { st.Tried = with })
+}
+
+// openOne reads one of them, and keeps what it says as if it came now. It is
+// done with unless it does not open still, or its booking is not here.
+func (l *boxLook) openOne(at string) (x letterbox.Letter, done bool, err error) {
+	b, err := atomicfile.Read(at)
+	if err != nil {
+		return x, false, err
+	}
+	line, sealed, _ := bytes.Cut(b, []byte("\n"))
+	if json.Unmarshal(line, &x) != nil {
+		return x, false, nil
+	}
+	if _, read := l.st.Letters[x.ID]; read {
+		return x, true, nil // only its file stayed, and somebody may have deleted it since
+	}
+	x.Sealed = sealed
+	got := &letterbox.Got{Letters: []letterbox.Letter{x}}
+	was := booking.Busy{}
+	if x.Kind != letterbox.KindForm {
+		switch was, err = l.book.Find(x.Number); {
+		case errors.Is(err, booking.ErrNotFound):
+			return x, false, nil
+		case err != nil:
+			return x, false, err
+		case !was.Live():
+			return x, true, nil // nobody is expected, and who it was is forgotten
+		}
+		got.Books = []letterbox.Booked{{Number: x.Number}}
+	}
+	in := l.sort(got)
+	if len(in.closed) > 0 {
+		return x, false, nil
+	}
+	if err := l.keepMessages(in.messages); err != nil {
+		return x, false, err
+	}
+	for _, e := range in.visitors {
+		e.Busy = was // its time is here, and the letter says who it is for
+		if _, _, err := l.takeBookings([]booking.Elsewhere{e}); err != nil {
+			return x, false, err
+		}
+	}
+	return x, true, nil
+}
+
 func (l *boxLook) keepMessages(all []form.Submission) error {
 	fresh, err := l.subs.PutMany(all)
 	for _, s := range fresh {
@@ -403,11 +513,18 @@ func (l *boxLook) keepBookings(in brought) error {
 		}
 	}
 	added, changed, err := l.takeBookings(in.visitors)
+	l.came.Bookings, l.came.Cancelled = l.came.Bookings+added, l.came.Cancelled+changed
+	if err != nil {
+		// Those of one month may be here, and those of the next not.
+		tell = slices.DeleteFunc(tell, func(ev webhook.Event) bool {
+			x, ferr := l.book.Find(ev.Ref)
+			return ferr != nil || x.Live() != (ev.Type == "booked")
+		})
+	}
+	l.told = append(l.told, tell...)
 	if err != nil {
 		return err
 	}
-	l.came.Bookings, l.came.Cancelled = l.came.Bookings+added, l.came.Cancelled+changed
-	l.told = append(l.told, tell...)
 	// What was written down here before this copy was made, or on the computer
 	// before this one, is nothing new.
 	_, _, err = l.takeBookings(in.own)
@@ -423,9 +540,14 @@ func (l *boxLook) takeBookings(list []booking.Elsewhere) (added, changed int, er
 	return added, changed, err
 }
 
-// forget takes away here what was taken away there: by this computer, or since
-// this copy of the web app was made.
+// forget takes away here what was taken away there by another computer, or
+// after this copy of the web app was made. At any other time it was this one
+// that had it taken away, and then nothing of it is here: whoever got into the
+// account at Cloudflare deletes nothing on this computer.
 func (l *boxLook) forget(ids []string) error {
+	if !l.st.Behind && !l.anew {
+		return nil
+	}
 	byLetter := map[string]string{}
 	for number, b := range l.st.Books {
 		if b.Letter != "" {
@@ -480,10 +602,8 @@ func (l *boxLook) isHere(ask letterbox.Ask, got *letterbox.Got, in brought) erro
 		if gap {
 			st.Missing = [2]time.Time{time.UnixMilli(max(st.Since, got.Born)).UTC(), time.UnixMilli(got.Swept).UTC()}
 		}
-		st.Self, st.Since, st.Anew = got.Self, max(st.Since, got.Last), false
-		if ask.Shut {
-			st.Offer.Sum = "" // what opens it again has to be told anew
-		}
+		st.Self, st.Since, st.Anew = got.Self, got.Last, false
+		st.Behind = st.Behind && got.More
 		for _, id := range ask.Erase {
 			delete(st.Letters, id)
 			if b, ok := st.Books[id]; ok {
