@@ -344,7 +344,7 @@ func (l Log) Append(e Event) (Event, error) {
 			return e, err
 		}
 	}
-	f, err := os.OpenFile(l.current(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := atomicfile.OpenFile(l.current(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return e, err
 	}
