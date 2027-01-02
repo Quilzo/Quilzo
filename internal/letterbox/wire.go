@@ -55,6 +55,9 @@ type Got struct {
 	// there is more.
 	Last int64 `json:"last"`
 	More bool  `json:"more"`
+	// Safe is the number up to which everything was fetched, by whichever
+	// question of this computer said so.
+	Safe int64 `json:"safe"`
 	// Old names a part of the question that was older than what is there.
 	Old []string `json:"old"`
 	// Swept is the number up to which fetched letters are gone there, and
@@ -498,7 +501,7 @@ const (
 func isTime(ms int64) bool { return ms >= timeFrom && ms < timeTo }
 
 func (g *Got) sane(since int64) bool {
-	for _, n := range []int64{g.Born, g.Size, g.Last, g.Swept, int64(g.Late), g.Offer, g.Hours} {
+	for _, n := range []int64{g.Born, g.Size, g.Last, g.Safe, g.Swept, int64(g.Late), g.Offer, g.Hours} {
 		if n < 0 {
 			return false
 		}

@@ -187,6 +187,35 @@ test("what could not be written down is not taken for written", needsRuntime, as
   assert.ok(await kept(box, "daykey"), "now it is");
 });
 
+test("after two faults at once it knows only what is on its disk", needsRuntime, async (t) => {
+  const box = await Box.start(t);
+  // The second thing it writes fails, and so does looking up what there is.
+  await box.test("breaks", { text: "INSERT INTO set_", nth: 2, then: { text: "SELECT k, v" } });
+  assert.equal((await box.pc({ shut: true })).no, "later");
+  assert.equal((await box.post("/1/hello", {})).status, 200, "nobody shut it");
+  assert.equal((await box.pc({ shut: true })).status, 200);
+  await box.sleep();
+  assert.equal((await box.post("/1/hello", {})).no, "closed", "what was answered with yes still holds when it wakes");
+});
+
+test("the mark of where something came from is gone within two days, and its key with it", needsRuntime, async (t) => {
+  const box = await Box.start(t);
+  // It tidies up just before midnight, so what comes just after waits longest.
+  box.ahead += DAY + untilMidnight(box.now()) - 60 * SECOND;
+  await box.pc();
+  box.ahead += 120 * SECOND;
+  await box.ready();
+  assert.ok((await box.put()).ok);
+  const { key } = await kept(box, "daykey");
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await count(box, "src"), 2);
+    box.ahead += DAY - (i ? 0 : 120 * SECOND);
+    await box.pc();
+  }
+  assert.equal(await count(box, "src"), 0);
+  assert.ok(!JSON.stringify(await box.sql("SELECT v FROM set_")).includes(key));
+});
+
 test("a letterbox that cannot tidy up still takes letters", needsRuntime, async (t) => {
   const box = await Box.start(t);
   box.ahead += 2 * DAY;

@@ -18,9 +18,8 @@ import { dayOf, label, offered, shown, wallAt } from "./times.js";
 
 const SECOND = 1000, HOUR = 3600 * SECOND, DAY = 24 * HOUR;
 
-// How long things stay: what the computer has, what it never fetched, and the
-// marks of who sent how much.
-const KEPT = 14 * DAY, UNREAD = 180 * DAY, MARKS = 2 * DAY;
+// How long letters stay: what the computer has, and what it never fetched.
+const KEPT = 14 * DAY, UNREAD = 180 * DAY;
 // After so long without the computer nothing more is taken: nobody reads it.
 const DESERTED = 60;
 
@@ -183,14 +182,16 @@ export class Letterbox extends DurableObject {
   }
 
   // load reads what is remembered from the disk, at the start and after
-  // something failed half way.
+  // something failed half way. While that fails as well, nothing is known.
   load() {
-    this.s = Object.fromEntries(this.rows("SELECT k, v FROM set_").map(({ k, v }) => [k, JSON.parse(v)]));
+    this.s = null;
+    const s = Object.fromEntries(this.rows("SELECT k, v FROM set_").map(({ k, v }) => [k, JSON.parse(v)]));
     const newest = (table) => this.rows(`SELECT max(n) n FROM ${table}`)[0].n ?? 0;
     this.changed = newest("book"); // the calendar as it is now
-    this.n = Math.max(this.changed, newest("slip"), newest("gone"), this.safe(), this.s.swept ?? 0);
+    this.n = Math.max(this.changed, newest("slip"), newest("gone"), s.safe?.at(-1)[1] ?? 0, s.swept ?? 0);
     this.busy = null;
     this.counted = null;
+    this.s = s;
   }
 
   rows(sql, ...values) {
@@ -256,6 +257,7 @@ export class Letterbox extends DurableObject {
   }
 
   async fetch(request) {
+    if (!this.s) this.load();
     const { pathname, searchParams } = new URL(request.url), now = Date.now();
     const posted = request.method === "POST";
     if (posted && pathname === "/pc") return this.pc(request, now);
@@ -326,9 +328,9 @@ export class Letterbox extends DurableObject {
     return age < 2 ? "soon" : age > 86400 ? "old" : "";
   }
 
-  // sender is a mark for where something came from, good for a day. The key it
-  // is made with is thrown away at midnight, so nobody can tell afterwards that
-  // yesterday's and today's are the same place.
+  // sender is a mark for where something came from, good for a day. The next day
+  // has another key and this one is thrown away, so nobody can tell afterwards
+  // that yesterday's and today's are the same place.
   async sender(place, day) {
     if (this.s.daykey?.day !== day) this.keep("daykey", { day, key: random(32) });
     return hex((await hmac(this.s.daykey.key, place)).subarray(0, 12));
@@ -515,9 +517,13 @@ export class Letterbox extends DurableObject {
   async pc(request, now) {
     const body = new Uint8Array(await request.arrayBuffer());
     const time = request.headers.get("x-quilzo-time") ?? "", sign = request.headers.get("x-quilzo-sign") ?? "";
-    const no = (why) => say({ no: why, now });
-    if (!(await this.signed(time, sign, body))) return no("sign");
-    if (!(Math.abs(Number(time) - now) <= 60 * SECOND && Number(time) > (this.s.last ?? 0))) return no("time");
+    if (!(await this.signed(time, sign, body))) return say({ no: "sign", now });
+    // One question is taken once, so each has a later time than the last that
+    // changed something. Where that is ahead by more than any could have been,
+    // the clock here was wrong, and waiting for it to come again would shut the
+    // owner out.
+    const ahead = 60 * SECOND, newest = this.s.last ?? 0, last = newest > now + ahead ? 0 : newest;
+    if (!(Math.abs(Number(time) - now) <= ahead && Number(time) > last)) return say({ no: "time", now, last });
     const question = cut(body);
     if (!question) return say({ no: "words" });
     this.sweepDaily(now);
@@ -655,7 +661,7 @@ export class Letterbox extends DurableObject {
     }
     if (!more) last = Math.max(this.n, since);
     const line = {
-      v: 1, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more,
+      v: 1, now, self: s.self, born: s.born, size: this.sql.databaseSize, last, more, safe: this.safe(),
       old: older, swept: s.swept ?? 0, late: s.late ?? 0, offer: s.offer?.rev ?? 0, hours: s.hours?.rev ?? 0,
       setup: (asked.want ?? []).includes("setup") ? s.hours?.setup ?? "" : "",
       // One that was changed after this answer's last comes again in its turn.
@@ -720,7 +726,11 @@ export class Letterbox extends DurableObject {
         this.rows(`DELETE FROM book WHERE until < ? AND (n <= ? OR until < ?)
           AND NOT EXISTS (SELECT 1 FROM slip WHERE slip.id = book.id)`, seconds - KEPT / SECOND, this.safe(), seconds - UNREAD / SECOND);
         this.rows("DELETE FROM gone WHERE n <= ?", old);
-        this.rows("DELETE FROM src WHERE day < ?", isoDay(now - MARKS));
+        // The marks of who sent how much count for one day, and go at the first
+        // tidying after it: within two days of what somebody sent.
+        const today = this.day(now);
+        this.rows("DELETE FROM src WHERE day <> ?", today);
+        if (this.s.daykey && this.s.daykey.day !== today) this.keep("daykey", null);
         this.rows("DELETE FROM seen WHERE day < ?", isoDay(old));
         this.keep("tidied", more || late.c === MOST_TIDIED ? now - DAY + HOUR : now);
       });

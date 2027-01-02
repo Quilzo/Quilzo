@@ -577,7 +577,7 @@ type question struct {
 
 func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 	now := b.sky.now().UnixMilli()
-	refuse := func(word string) { tell(w, said{401, map[string]any{"no": word, "now": now}}) }
+	refuse := func(what map[string]any) { tell(w, said{401, what}) }
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		tell(w, no(503, "later"))
@@ -591,11 +591,15 @@ func (b *Box) pc(w http.ResponseWriter, r *http.Request) {
 	sign, _ := base64.StdEncoding.DecodeString(r.Header.Get("X-Quilzo-Sign"))
 	sum := sha256.Sum256(body)
 	if !ed25519.Verify(b.PC, []byte("quilzo pc 1\n"+b.App+"\n"+r.Header.Get("X-Quilzo-Time")+"\n"+hex.EncodeToString(sum[:])), sign) {
-		refuse("sign")
+		refuse(map[string]any{"no": "sign", "now": now})
 		return
 	}
-	if max(at-now, now-at) > 60_000 || at <= b.Last {
-		refuse("time")
+	last := b.Last
+	if last > now+60_000 {
+		last = 0 // its own clock was wrong then
+	}
+	if max(at-now, now-at) > 60_000 || at <= last {
+		refuse(map[string]any{"no": "time", "now": now, "last": last})
 		return
 	}
 	line, sealed, ok := bytes.Cut(body, []byte("\n"))
@@ -766,7 +770,7 @@ func (b *Box) reply(w http.ResponseWriter, q question, old []string, now int64) 
 		lines = append(lines, map[string]any{"number": x.Number, "id": x.ID, "n": min(x.N, last), "service": x.Service, "start": x.Start, "minutes": x.Minutes,
 			"until": x.Until, "code": x.Code, "blocked": x.Blocked, "own": x.Own, "by": orNull(x.By), "gone": orNull(x.Gone)})
 	}
-	out := map[string]any{"v": js.Version, "now": now, "self": b.Self, "born": b.Born, "size": 4096 + size, "last": last, "more": more, "old": old,
+	out := map[string]any{"v": js.Version, "now": now, "self": b.Self, "born": b.Born, "size": 4096 + size, "last": last, "more": more, "safe": b.Safe, "old": old,
 		"swept": b.Swept, "late": b.Late, "offer": 0, "hours": 0, "setup": "", "letters": rows, "books": lines, "erased": erased, "seen": seen}
 	if b.Offer != nil {
 		out["offer"] = b.Offer.Rev
@@ -854,7 +858,6 @@ func (b *Box) sweepDue() {
 		return (over < ms-keptFetched && x.N <= b.Safe || over < old) && b.letter(x.ID) == nil
 	})
 	b.Erased = slices.DeleteFunc(b.Erased, func(e Erased) bool { return e.N <= old })
-	before := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.DateOnly) }
-	maps.DeleteFunc(b.sources, func(s source, _ int) bool { return s.day < before(48*time.Hour) })
-	maps.DeleteFunc(b.Seen, func(s letterbox.Seen, _ int) bool { return s.Day < before(180*24*time.Hour) })
+	maps.DeleteFunc(b.sources, func(s source, _ int) bool { return s.day != b.today() })
+	maps.DeleteFunc(b.Seen, func(s letterbox.Seen, _ int) bool { return s.Day < time.UnixMilli(old).UTC().Format(time.DateOnly) })
 }

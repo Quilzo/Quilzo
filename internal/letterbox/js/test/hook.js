@@ -13,7 +13,7 @@ Date.now = () => now.call(Date) + ahead;
 
 // counting has every question to the database counted, and one of them fail
 // when a test asks for it: the nth from now that has some words in it, or of
-// those that stand or fall together.
+// those that stand or fall together. Another one can be named to fail then.
 function counting(storage) {
   const { sql } = storage, { exec } = sql, together = storage.transactionSync;
   storage.transactionSync = (work) => {
@@ -26,7 +26,7 @@ function counting(storage) {
   };
   sql.exec = (text, ...values) => {
     if (breaks && (breaks.text ? text.includes(breaks.text) : inside) && --breaks.nth === 0) {
-      breaks = null;
+      breaks = breaks.then ? { nth: 1, ...breaks.then } : null;
       throw new Error("broken on purpose");
     }
     const cursor = exec.call(sql, text, ...values);

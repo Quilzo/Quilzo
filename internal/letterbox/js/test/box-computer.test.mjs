@@ -45,10 +45,22 @@ test("a clock that is wrong is told the right time, and no question counts twice
   assert.equal((await box.pc({ hours: hoursOf(box.now(), { rev: 2 }) }, [], { time })).status, 200);
   assert.equal((await box.pc({ hours: hoursOf(box.now(), { rev: 2 }) }, [], { time })).no, "time");
   // That one came by a clock nearly a minute ahead. Once it is put right, the
-  // computer signs with nearly a minute more than the time it is told.
+  // computer signs with a little more than the last time there was.
   const told = await box.pc({}, [], { time: box.now() });
-  assert.equal(told.no, "time");
-  assert.equal((await box.pc({}, [], { time: told.now + 59 * SECOND })).status, 200);
+  assert.deepEqual([told.no, told.last], ["time", time]);
+  assert.equal((await box.pc({}, [], { time: told.last + 1 })).status, 200);
+});
+
+test("the letterbox's own clock was ahead, and the computer is heard as soon as it is right", needsRuntime, async (t) => {
+  const box = await Box.start(t), hours = (rev) => ({ hours: hoursOf(box.now(), { rev }) });
+  box.ahead += HOUR;
+  const time = box.now(), sent = hours(2);
+  assert.equal((await box.pc(sent, [], { time })).status, 200);
+  box.ahead -= HOUR;
+  assert.equal((await box.pc(sent, [], { time })).no, "time", "that one is not taken again");
+  const now = box.now();
+  assert.equal((await box.pc(hours(3), [], { time: now })).status, 200);
+  assert.equal((await box.pc(hours(4), [], { time: now })).no, "time", "and from there on none counts twice");
 });
 
 test("what it cannot make sense of does nothing at all", needsRuntime, async (t) => {
