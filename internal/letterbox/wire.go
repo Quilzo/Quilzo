@@ -55,6 +55,9 @@ type Got struct {
 	// there is more.
 	Last int64 `json:"last"`
 	More bool  `json:"more"`
+	// Safe is the number up to which everything was fetched, by whichever
+	// question of this computer said so.
+	Safe int64 `json:"safe"`
 	// Old names a part of the question that was older than what is there.
 	Old []string `json:"old"`
 	// Swept is the number up to which fetched letters are gone there, and
@@ -422,7 +425,16 @@ func parseGot(line []byte, since int64) (*Got, error) {
 	}
 	g := &Got{}
 	in.Got = g
-	if json.Unmarshal(line, &in) != nil || !g.sane(since) {
+	if json.Unmarshal(line, &in) != nil {
+		return nil, errOdd
+	}
+	// A letterbox that was never up to since is not the one that said it, or
+	// its clock went back. It begins again with the first thing it has, and what
+	// comes twice does no harm.
+	if g.Last < since {
+		since = 0
+	}
+	if !g.sane(since) {
 		return nil, errOdd
 	}
 	ok := true
@@ -489,7 +501,7 @@ const (
 func isTime(ms int64) bool { return ms >= timeFrom && ms < timeTo }
 
 func (g *Got) sane(since int64) bool {
-	for _, n := range []int64{g.Born, g.Size, g.Last, g.Swept, int64(g.Late), g.Offer, g.Hours} {
+	for _, n := range []int64{g.Born, g.Size, g.Last, g.Safe, g.Swept, int64(g.Late), g.Offer, g.Hours} {
 		if n < 0 {
 			return false
 		}

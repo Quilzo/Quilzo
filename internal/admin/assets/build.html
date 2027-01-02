@@ -1,5 +1,4 @@
 {{template "head" .}}
-{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{if .Kind}}
 <h1>What is it called?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
@@ -32,6 +31,7 @@
 <h1>{{.Name}}</h1>
 {{if $.Error}}<p class="notice bad" role="alert">{{$.Error}}</p>{{end}}
 {{if $.Message}}<p class="notice ok" role="status">{{$.Message}}</p>{{end}}
+{{with $.Card}}{{template "answers-wishes" .}}{{end}}
 <div class="made">
   {{if .Shown}}<a class="made-page" href="/change?page=index">{{template "little" dict "At" (print "/preview/index?picture=1&v=" .Draft) "W" 1000 "H" 940}}<span class="visually-hidden">Open {{.Name}} and change it</span></a>{{end}}
   <ul class="do-list">
@@ -57,6 +57,7 @@
 <h1>What would you like to make?</h1>
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{with .Next}}<p class="build-said">You have <a href="/build">{{.Name}}</a> already. A new one takes its place, and {{.Name}} stays under Go back.</p>{{end}}
+{{with .Card}}{{template "answers-wishes" .}}{{end}}
 {{template "buildkinds" .}}
 {{end}}
 {{template "foot" .}}

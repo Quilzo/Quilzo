@@ -26,6 +26,9 @@ import (
 // PagesOnline puts the finished pages online.
 type PagesOnline struct {
 	Now func() (PagesNow, error)
+	// Brief is Now without Changed and LookWaits, for a screen that only says
+	// where it is: to find those out, the whole web app is made. Nil is Now.
+	Brief func() (PagesNow, error)
 	// Look is what would go now, made for it.
 	Look func() (PagesLook, error)
 
@@ -50,6 +53,8 @@ type PagesOnline struct {
 	// DownUnread is Down where what waits there could not be fetched, and may
 	// be deleted unread. Nil where nothing ever waits.
 	DownUnread func(by Actor) error
+	// Stay keeps online what stopped half way down (PagesNow.HalfDown).
+	Stay func(by Actor) error
 	// Auto has each publishing go online by itself.
 	Auto func(on bool, by Actor) error
 	// Published is told after each publishing, and says what comes of it.
@@ -75,11 +80,8 @@ const (
 // is sent at once, ItWaits where a press sends it, and NotOnline where there
 // is nothing.
 func (s *Server) sentByItself() AfterPublish {
-	if s.PagesOnline == nil || s.PagesOnline.Now == nil {
-		return NotOnline
-	}
-	switch now, err := s.PagesOnline.Now(); {
-	case err != nil || now.Site == "":
+	switch now := s.pagesNow(); {
+	case now.Site == "":
 		return NotOnline
 	case now.Auto && now.Connected:
 		return ItGoes
@@ -158,6 +160,9 @@ type PagesNow struct {
 	// knows.
 	Unread bool
 	Waits  int
+	// HalfDown is that taking it down stopped before anything went. It stays so
+	// until it is taken down once more or the person keeps it.
+	HalfDown bool
 	// Other is the name of a web app that was put there with Quilzo before,
 	// which may be this one (Mine).
 	Other   string
@@ -181,6 +186,18 @@ type PagesSet struct {
 	// one that is online has.
 	NoBooking bool
 }
+
+// said is when it was sent, as the list of the earlier ones says it.
+func (p PagesSet) said() string {
+	if p.Close {
+		return p.When.Format("2 January, 15:04:05")
+	}
+	return p.When.Format("2 January, 15:04")
+}
+
+// noBookingThere is what going back to one without a page for bookings does,
+// in the words of the list (pagesonline.html).
+const noBookingThere = "Links to see or cancel a booking will not open there."
 
 // PagesLook is what would go.
 type PagesLook struct {
@@ -316,6 +333,12 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 		err = on.Auto(v("on") == "1", by)
 	case "stop":
 		on.Stop()
+	case "stay":
+		if on.Stay == nil {
+			err = errors.New("it is online, and stays there")
+			break
+		}
+		err = on.Stay(by)
 	case "seen":
 		on.Seen()
 	case "disconnect":

@@ -163,7 +163,8 @@ func strokes(d string) []line {
 				t := float64(k) / cuts
 				u := 1 - t
 				a, b, c, e := u*u*u, 3*u*u*t, 3*u*t*t, t*t*t
-				q := point{a*from.x + b*c1.x + c*c2.x + e*to.x, a*from.y + b*c1.y + c*c2.y + e*to.y}
+				q := point{float64(a*from.x) + float64(b*c1.x) + float64(c*c2.x) + float64(e*to.x),
+					float64(a*from.y) + float64(b*c1.y) + float64(c*c2.y) + float64(e*to.y)}
 				out = append(out, line{at, q})
 				at = q
 			}
@@ -176,10 +177,10 @@ func strokes(d string) []line {
 func (l line) distance(p point) float64 {
 	dx, dy := l.b.x-l.a.x, l.b.y-l.a.y
 	t := 0.0
-	if n := dx*dx + dy*dy; n > 0 {
-		t = math.Max(0, math.Min(1, ((p.x-l.a.x)*dx+(p.y-l.a.y)*dy)/n))
+	if n := float64(dx*dx) + float64(dy*dy); n > 0 {
+		t = math.Max(0, math.Min(1, (float64((p.x-l.a.x)*dx)+float64((p.y-l.a.y)*dy))/n))
 	}
-	return math.Hypot(p.x-l.a.x-t*dx, p.y-l.a.y-t*dy)
+	return math.Hypot(p.x-l.a.x-float64(t*dx), p.y-l.a.y-float64(t*dy))
 }
 
 // PNG is the icon, size pixels square.
@@ -194,7 +195,7 @@ func (ic Icon) PNG(size int, shape Shape) []byte {
 	// middle four fifths, whatever shape a phone cuts.
 	n := float64(size)
 	unit := n * 0.046
-	left, top := (n-wide*unit)/2, (n-10*unit)/2
+	left, top := (n-float64(wide*unit))/2, (n-float64(10*unit))/2
 	half := unit * 0.92
 	ink := ic.ink()
 	corner := n * 0.225
@@ -214,7 +215,7 @@ func (ic Icon) PNG(size int, shape Shape) []byte {
 				for _, l := range ls {
 					near = math.Min(near, l.distance(p))
 				}
-				if on = cover(half - near*unit); on > 0 && shape != Letter {
+				if on = cover(half - float64(near*unit)); on > 0 && shape != Letter {
 					c = between(c, ink, on)
 				}
 			}
@@ -269,8 +270,11 @@ func mix(c color.NRGBA, to uint8, part float64) color.NRGBA {
 	return between(c, color.NRGBA{R: to, G: to, B: to, A: 0xff}, part)
 }
 
+// between mixes two colours. The product is rounded by itself, here and above:
+// some processors multiply and add in one step with other last digits, and an
+// icon made on them had other bytes.
 func between(a, b color.NRGBA, t float64) color.NRGBA {
-	f := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*t)) }
+	f := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + float64((float64(y)-float64(x))*t))) }
 	return color.NRGBA{R: f(a.R, b.R), G: f(a.G, b.G), B: f(a.B, b.B), A: 0xff}
 }
 

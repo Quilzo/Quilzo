@@ -64,7 +64,7 @@ func TestPutItOnlineSaysWhatItDoes(t *testing.T) {
 	now.Waiting = "https://dash.example/say-yes"
 	page("https://dash.example/say-yes", "Not now", `http-equiv="refresh"`)
 	now.Waiting, now.Several = "", []OnlineAccount{{ID: "one", Name: "Mine <b>"}, {ID: "two", Name: "Ours"}}
-	page(`value="one"`, "Mine &lt;b&gt;", "Which account?")
+	page(`value="one"`, "Mine &lt;b&gt;", "Which account?", `name="do" value="cancel"`, "Not now")
 	now.Several, now.Connected, now.Account = nil, true, "Mine"
 	lookErr = errors.New("nothing is published yet")
 	page("Nothing is published yet.", "Look at what is missing", `!value="put"`)
@@ -204,7 +204,8 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	look := PagesLook{Seen: "abc", Files: 9, Pages: []PagesPage{{"/", "Home"}}}
 	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
 		Down:       func(Actor) error { did = "down"; return nil },
-		DownUnread: func(Actor) error { did = "unread"; return nil }}
+		DownUnread: func(Actor) error { did = "unread"; return nil },
+		Stay:       func(Actor) error { did = "stay"; return nil }}
 	var kept *business.Details // held to the rules details are held to
 	srv.Found = foundOver(&kept, new(bool))
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
@@ -222,7 +223,7 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	now.Connected = false
 	b.page(t, "/online", goes)
 	now.Several, now.Pasted = []OnlineAccount{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}, {ID: "3", Name: "c"}}, true
-	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one")
+	b.page(t, "/online", "This key opens 3 accounts. Make one that opens only this one", `name="do" value="cancel"`, "Put in another key")
 	now.Several, now.Pasted, now.Connected = nil, false, true
 
 	now.Site, now.Since = "https://bakery.x.workers.dev", time.Now()
@@ -237,7 +238,13 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	b.page(t, "/online", "only while it is open", "Look while it is closed too")
 	now.Unread, now.Waits = true, 14
 	b.page(t, "/online", "14 messages may still be there", "Try again, or delete them unread?")
-	for do, want := range map[string]string{"down": "down", "unread": "unread"} {
+	b.page(t, "/online", "!Keep it online")
+	now.HalfDown = true
+	b.page(t, "/online", "14 messages may still be there", "Keep it online", "!Taking it down was not finished")
+	now.Unread = false
+	b.page(t, "/online", "Taking it down was not finished", "Take it down once more", "Keep it online", "!may still be there")
+	now.HalfDown = false
+	for do, want := range map[string]string{"down": "down", "unread": "unread", "stay": "stay"} {
 		did = ""
 		if b.do(http.MethodPost, "/online/do", url.Values{"do": {do}}); did != want {
 			t.Errorf("%s did %q", do, did)
@@ -247,7 +254,11 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"unread"}}).Header().Get("Location"); !strings.Contains(at, "e=Nothing+waits+there") {
 		t.Errorf("with nothing to delete it goes to %s", at)
 	}
-	now.Unread, now.NotMine, now.Changed = false, true, true
+	srv.PagesOnline.Stay = nil
+	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"stay"}}).Header().Get("Location"); !strings.Contains(at, "e=It+is+online") {
+		t.Errorf("with nothing to keep it goes to %s", at)
+	}
+	now.NotMine, now.Changed = true, true
 	body := b.page(t, "/online", "Your pages online are not the ones you sent", "find Quilzo among the apps you allowed", "Put mine back", "!Everybody sees what you published", "!delete the old one")
 	if strings.Count(body, `value="put"`) != 1 {
 		t.Error("there are two ways to send the same")

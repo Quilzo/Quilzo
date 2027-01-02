@@ -113,8 +113,8 @@ func readable(v string) string {
 func (s Submission) Since() int64 { return max(s.At, s.Came) }
 
 // PutMany writes submissions that carry no files, and answers with those that
-// were not there before. All are on the disk when it returns without an error;
-// when it does not, some are, and the same ones can be given again.
+// were not there before and are now. That is all of them when it returns without
+// an error; when it does not, the same ones can be given again.
 func (st *Store) PutMany(list []Submission) ([]Submission, error) {
 	st.files.Lock()
 	defer st.files.Unlock()
@@ -141,11 +141,20 @@ func (st *Store) PutMany(list []Submission) ([]Submission, error) {
 		}
 		files, fresh = append(files, atomicfile.One{Path: p, Data: append(body, '\n')}), append(fresh, s)
 	}
-	if err := atomicfile.WriteMany(files, 0o600); err != nil {
-		return nil, err
+	if err := writeMany(files, 0o600); err != nil {
+		there := fresh[:0]
+		for i, s := range fresh {
+			if _, serr := os.Stat(files[i].Path); serr == nil {
+				there = append(there, s)
+			}
+		}
+		return there, err
 	}
 	return fresh, nil
 }
+
+// writeMany is a variable, so that a test can end it halfway.
+var writeMany = atomicfile.WriteMany
 
 // IDs are the submissions kept for a form, without reading any.
 func (st *Store) IDs(form string) (map[string]bool, error) {

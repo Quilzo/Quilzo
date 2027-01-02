@@ -112,6 +112,19 @@ test("the answer gets lost: it is booked once, at the time it was booked for", n
   assert.equal((await app.box.pc({ since: 0 })).books.length, 1);
 });
 
+test("booked by a press whose answer got lost, and called off by the shop before the next one", needsBrowser, async (t) => {
+  const app = await App.start(t), tab = await ready(app), chosen = await choose(tab, 0);
+  app.rule = ({ path }) => (path === "/1/book" ? { lose: true } : {});
+  await press(tab, "Book");
+  await tab.says("cannot take this here just now");
+  app.rule = null;
+  const { books: [{ number, id, service, start, minutes, until }] } = await app.box.pc({ since: 0 });
+  await app.box.pc({ own: [{ number, id, service, start, minutes, until, gone: true }] });
+  await press(tab, "Book");
+  await tab.says(`Cancelled. ${chosen.label.replace(",", " at")} is free again.`);
+  assert.ok(!(await tab.text()).includes("You are booked"), "nobody comes for a time that is not theirs");
+});
+
 test("no times, no calendar, no answer", needsBrowser, async (t) => {
   const app = await App.start(t, { "/two": BOOK + BOOK.replace('data-service="cut"', 'data-service="talk"') });
   let held;
@@ -187,6 +200,17 @@ test("the page of one booking", needsBrowser, async (t) => {
   await mine.says("This link belongs to no booking. Perhaps a part of it is missing.");
   const again = await app.open("/booking" + link.hash);
   await again.says(`Cancelled. ${when} is free again.`);
+
+  // Two links one after the other: the answer about the first comes last.
+  let held;
+  app.rule = ({ path, line }) => path === "/1/mine" && line.number === "20350101-aaaaaaaaaaaa" && new Promise((resolve) => (held = resolve));
+  const two = await app.open("/booking#20350101-aaaaaaaaaaaa.x");
+  for (; !held; ) await new Promise((resolve) => setTimeout(resolve, 20));
+  await two.run((hash) => (location.hash = hash), link.hash);
+  await two.says(`Cancelled. ${when} is free again.`);
+  held({ no: "booking", status: 404 });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.ok((await two.text()).includes(`Cancelled. ${when}`), "it stays with the link that is open");
 
   app.rule = ({ path }) => (path === "/1/mine" ? { no: "later" } : {});
   const shut = await app.open("/booking" + link.hash);

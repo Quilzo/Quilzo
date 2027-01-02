@@ -323,8 +323,8 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 				return err
 			}
 		}
-		if windowsTools[op.Name] && byKey(root, caller) {
-			return errAsksWindow{theirWords}
+		if say := windowsTools[op.Name]; say != "" && byKey(root, caller) {
+			return errAsksWindow{say}
 		}
 		// The shield turned the machine interface off: whatever drives it
 		// (an agent, a model) waits until a person lifts that.
