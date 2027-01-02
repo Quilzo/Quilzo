@@ -471,6 +471,117 @@ func (b *both) refused() {
 	})
 }
 
+// bothOf has a real letterbox and a pretend one that nobody has asked anything.
+func bothOf(t *testing.T, seed uint64) *both {
+	t.Helper()
+	k, err := letterbox.NewKeys("0123456789abcdef01234567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, sky := aRuntime(t), pretend.New(t)
+	real.clock = true
+	real.put(k)
+	b := &both{t: t, rnd: rand.New(rand.NewPCG(seed, 0)), bad: rand.New(rand.NewPCG(seed, 1)), k: k, now: time.Date(2035, 1, 8, 0, 15, 7, 100e6, time.UTC)}
+	clock := func() time.Time { return b.now }
+	sky.Now, sky.Soon = clock, 2*time.Second
+	sky.Home = "mine"
+	putBox(t, sky, k)
+	b.sides = [2]*asker{{via: real}, {via: sky}}
+	for _, a := range b.sides {
+		a.t, a.k, a.ids, a.clock = t, k, map[string]string{}, clock
+	}
+	return b
+}
+
+// from is what one of a crowd sends, each from a place of its own.
+func (b *both) from(what, path string, place int, l line, sealed int) map[string]any {
+	return b.do(what, func(a *asker) map[string]any {
+		if l["stamp"] != nil {
+			l["stamp"] = a.stamps[0]
+		}
+		return a.page(what, path, fmt.Sprintf("10.9.%d.%d", place>>8, place&255), l, make([]byte, sealed))
+	})
+}
+
+// Every limit there is, met by both of them at the same one of a crowd.
+func TestTheyAnswerAlikeInACrowd(t *testing.T) {
+	b := bothOf(t, 1)
+	offer := b.newOffer()
+	offer.Forms = map[string]letterbox.FormOffer{"contact": {Ver: []string{ver}, Max: 4096}, "-test": {Ver: []string{"0"}, Max: 1024}}
+	offer.Views, offer.Pages, offer.Codes = 340, nil, nil
+	for i := range 310 {
+		offer.Pages, offer.Codes = append(offer.Pages, fmt.Sprintf("/p%d", i)), append(offer.Codes, fmt.Sprintf("c%d", i))
+	}
+	b.ask("the offer", line{"offer": offer}, nil, nil)
+	week := map[string][]booking.Span{}
+	for _, d := range booking.Days {
+		week[d] = []booking.Span{{From: "00:00", To: "24:00"}}
+	}
+	hours, err := letterbox.HoursOf(&booking.Setup{Zone: "Asia/Kathmandu", AheadDays: 30, Week: week, AtOnce: 2}, []string{}, 1, b.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.ask("the hours", line{"hours": hours}, nil, nil)
+
+	refused := map[string]int{}
+	note := func(got map[string]any) {
+		if no, _ := got["no"].(string); no != "" {
+			refused[no]++
+		}
+	}
+	for i := range 345 {
+		b.from("a visit", "/1/hello", i, line{"page": fmt.Sprintf("/p%d", i), "code": fmt.Sprintf("c%d", i%310), "from": fmt.Sprintf("s%d.example", i), "first": true, "count": true}, 0)
+	}
+	b.ask("the counts", line{"seenfrom": "2000-01-01"}, nil, nil)
+
+	b.now = b.now.Add(3 * time.Second)
+	for i := range 2300 {
+		// From the second half on, one place sends twice.
+		place := i
+		if i%50 == 1 {
+			place = i - 1
+		}
+		note(b.from("a letter", "/1/put", place, line{"name": "contact", "ver": ver, "id": b.id(), "key": 1, "stamp": ""}, 1110))
+	}
+	for i := range 210 {
+		note(b.from("a trial", "/1/put", i/40, line{"name": "-test", "ver": "0", "id": b.id(), "key": 1, "stamp": ""}, 1110))
+	}
+	first := hours.Days[2].Clock[0].Unix
+	for i := range 340 {
+		place := i
+		if i%20 < 5 {
+			place = i - i%20
+		}
+		note(b.from("a booking", "/1/book", place, line{"service": "cut", "start": first + int64(i/2)*3600, "id": b.id(), "code": letterbox.CodeHash("code"), "key": 1, "stamp": ""}, 1110))
+	}
+	for _, no := range []string{"many", "full"} {
+		if refused[no] < 30 {
+			t.Errorf("%d are told %q", refused[no], no)
+		}
+	}
+
+	// All of it is fetched, in as many looks as it takes.
+	rounds, ids := 0, []string{}
+	for more := true; more; rounds++ {
+		got := b.ask("a look", line{"seenfrom": "2000-01-01"}, nil, func(a *asker, l line) { l["since"] = a.up })
+		for _, a := range b.sides {
+			a.up = a.lasts[len(a.lasts)-1]
+		}
+		letters, _ := got["letters"].([]any)
+		for _, l := range letters {
+			ids = append(ids, l.(map[string]any)["id"].(string))
+		}
+		more, _ = got["more"].(bool)
+	}
+	if len(ids) < 2300 || rounds < 10 {
+		t.Errorf("%d letters came in %d looks", len(ids), rounds)
+	}
+	b.ask("erasing many", line{"erase": ids[:500]}, nil, nil)
+	b.ask("what was erased", line{"since": 0, "max": 1}, nil, nil)
+	b.ask("all that is erased and came after", line{}, nil, func(a *asker, l line) { l["since"] = a.up })
+	t.Logf("%d questions, %v; %d letters came in %d looks; it fell asleep %d times, and %d failed half way", len(b.steps), refused, len(ids), rounds, b.slept, b.broken)
+}
+
 func TestTheyAnswerAlikeWhateverIsAsked(t *testing.T) {
 	seeds, steps := []uint64{1, 2, 3, 4}, 500
 	if s := os.Getenv("QZ_SEED"); s != "" {
@@ -485,22 +596,7 @@ func TestTheyAnswerAlikeWhateverIsAsked(t *testing.T) {
 	}
 	for _, seed := range seeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			k, err := letterbox.NewKeys("0123456789abcdef01234567")
-			if err != nil {
-				t.Fatal(err)
-			}
-			real, sky := aRuntime(t), pretend.New(t)
-			real.clock = true
-			real.put(k)
-			b := &both{t: t, rnd: rand.New(rand.NewPCG(seed, 0)), bad: rand.New(rand.NewPCG(seed, 1)), k: k, now: time.Date(2035, 1, 8, 0, 15, 7, 100e6, time.UTC)}
-			clock := func() time.Time { return b.now }
-			sky.Now, sky.Soon = clock, 2*time.Second
-			sky.Home = "mine"
-			putBox(t, sky, k)
-			b.sides = [2]*asker{{via: real}, {via: sky}}
-			for _, a := range b.sides {
-				a.t, a.k, a.ids, a.clock = t, k, map[string]string{}, clock
-			}
+			b := bothOf(t, seed)
 			b.ask("the first offer", line{"offer": b.newOffer()}, nil, nil)
 			b.newHours()
 			for range steps {
