@@ -105,7 +105,7 @@ func (b *boxKeeper) run(ctx context.Context) {
 
 // due is whether it is time for a look. A press looks whatever this says.
 func (b *boxKeeper) due(k *pagesKept, now time.Time, first bool) bool {
-	if k.Box == nil || k.Box.At == "" || k.Closing || b.o.working() {
+	if k.Box == nil || k.Box.At == "" || b.o.working() {
 		return false
 	}
 	st, err := loadBox(b.root, k.App)
@@ -176,7 +176,7 @@ func (b *boxKeeper) stands() (admin.AnswersNow, error) {
 		return n, err
 	}
 	now := time.Now()
-	n = admin.AnswersNow{Let: n.Let, On: k.Box.At != "" && !k.Closing, Ready: st.Tested, Full: st.Full, Counting: !st.Full && st.Fails == 0,
+	n = admin.AnswersNow{Let: n.Let, On: k.Box.At != "", Ready: st.Tested, Full: st.Full, Counting: !st.Full && st.Fails == 0,
 		Last: st.Last, New: st.New, Problem: st.Problem, HoursOlder: st.HoursOlder, WhileClosed: n.WhileClosed, OldLock: oldLock(b.root, k.App, now)}
 	if st.Other {
 		n.Other, n.Problem = st.Problem, ""
@@ -186,6 +186,9 @@ func (b *boxKeeper) stands() (admin.AnswersNow, error) {
 	}
 	if !st.Tested && now.Sub(k.Moved) < isNew {
 		n.Problem = "" // it is being made ready
+	}
+	if k.halfDown() && !b.o.working() {
+		n.Problem = "Taking it off the internet was not finished. Open Put it online, and take it down once more or keep it online."
 	}
 	return n, nil
 }

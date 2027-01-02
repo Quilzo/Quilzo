@@ -197,7 +197,8 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	look := PagesLook{Seen: "abc", Files: 9, Pages: []PagesPage{{"/", "Home"}}}
 	srv.PagesOnline = &PagesOnline{Now: func() (PagesNow, error) { return now, nil }, Look: func() (PagesLook, error) { return look, nil },
 		Down:       func(Actor) error { did = "down"; return nil },
-		DownUnread: func(Actor) error { did = "unread"; return nil }}
+		DownUnread: func(Actor) error { did = "unread"; return nil },
+		Stay:       func(Actor) error { did = "stay"; return nil }}
 	var kept *business.Details // held to the rules details are held to
 	srv.Found = foundOver(&kept, new(bool))
 	const goes = "Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here."
@@ -230,7 +231,13 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	b.page(t, "/online", "only while it is open", "Look while it is closed too")
 	now.Unread, now.Waits = true, 14
 	b.page(t, "/online", "14 messages may still be there", "Try again, or delete them unread?")
-	for do, want := range map[string]string{"down": "down", "unread": "unread"} {
+	b.page(t, "/online", "!Keep it online")
+	now.HalfDown = true
+	b.page(t, "/online", "14 messages may still be there", "Keep it online", "!Taking it down was not finished")
+	now.Unread = false
+	b.page(t, "/online", "Taking it down was not finished", "Take it down once more", "Keep it online", "!may still be there")
+	now.HalfDown = false
+	for do, want := range map[string]string{"down": "down", "unread": "unread", "stay": "stay"} {
 		did = ""
 		if b.do(http.MethodPost, "/online/do", url.Values{"do": {do}}); did != want {
 			t.Errorf("%s did %q", do, did)
@@ -240,7 +247,11 @@ func TestPutItOnlineWithALetterbox(t *testing.T) {
 	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"unread"}}).Header().Get("Location"); !strings.Contains(at, "e=Nothing+waits+there") {
 		t.Errorf("with nothing to delete it goes to %s", at)
 	}
-	now.Unread, now.NotMine, now.Changed = false, true, true
+	srv.PagesOnline.Stay = nil
+	if at := b.do(http.MethodPost, "/online/do", url.Values{"do": {"stay"}}).Header().Get("Location"); !strings.Contains(at, "e=It+is+online") {
+		t.Errorf("with nothing to keep it goes to %s", at)
+	}
+	now.NotMine, now.Changed = true, true
 	body := b.page(t, "/online", "Your pages online are not the ones you sent", "find Quilzo among the apps you allowed", "Put mine back", "!Everybody sees what you published", "!delete the old one")
 	if strings.Count(body, `value="put"`) != 1 {
 		t.Error("there are two ways to send the same")

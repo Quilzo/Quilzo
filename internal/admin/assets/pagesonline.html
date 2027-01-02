@@ -82,7 +82,13 @@
   <h2>{{if .Waits}}{{plural .Waits "message" "messages"}} may still be there{{else}}Messages may still be there{{end}}</h2>
   <p>Quilzo could not fetch what waits online, so nothing was deleted. Try again, or delete {{if eq .Waits 1}}it{{else}}them{{end}} unread?</p>
   <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Try again</button></form>
-  <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form></div>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="unread"><button type="submit" class="btn-danger">Delete unread, and take it down</button></form>
+  {{if .HalfDown}}{{template "pages-stay"}}{{end}}</div>
+</div>{{else if .HalfDown}}<div class="card urgent" role="status">
+  <h2>Taking it down was not finished</h2>
+  <p>Your pages are online still, and it may be that nobody can write to you there. Take it down once more, or keep it online.</p>
+  <div class="actions"><form method="post" action="/online/do"><input type="hidden" name="do" value="down"><button type="submit">Take it down once more</button></form>
+  {{template "pages-stay"}}</div>
 </div>{{end}}
 {{if .NotMine}}<div class="card urgent worst" role="alert">
   <h2>Your pages online are not the ones you sent</h2>
@@ -158,6 +164,8 @@
 {{end}}
 {{template "answers-waits" .Card}}
 {{template "foot" .}}
+
+{{define "pages-stay"}}<form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Keep it online</button></form>{{end}}
 
 {{define "pages-goes"}}{{if .Letterbox}}Finished pages go there, and a small letterbox. It keeps what people send, locked, until this computer fetches it. Quilzo itself stays here.{{else}}Only finished pages go there. Quilzo, what you have not published and everything else stay on this computer.{{end}}{{end}}
 

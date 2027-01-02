@@ -283,8 +283,8 @@ Quilzo fetches what is waiting. Then everything there is deleted, and the addres
 nothing. What you made, and what people sent, stays on your computer, and you can put it
 online again.
 
-If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, or to
-delete it unread.
+If what waits cannot be fetched, nothing is deleted. You are asked whether to try again, to
+delete it unread, or to keep it all online.
 
 Cloudflare itself can bring back what was deleted from its databases for up to 30 days. What
 people wrote is still locked then.

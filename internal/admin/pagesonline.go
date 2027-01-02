@@ -52,6 +52,8 @@ type PagesOnline struct {
 	// DownUnread is Down where what waits there could not be fetched, and may
 	// be deleted unread. Nil where nothing ever waits.
 	DownUnread func(by Actor) error
+	// Stay keeps online what stopped half way down (PagesNow.HalfDown).
+	Stay func(by Actor) error
 	// Auto has each publishing go online by itself.
 	Auto func(on bool, by Actor) error
 	// Published is told after each publishing, and says what comes of it.
@@ -157,6 +159,9 @@ type PagesNow struct {
 	// knows.
 	Unread bool
 	Waits  int
+	// HalfDown is that taking it down stopped before anything went. It stays so
+	// until it is taken down once more or the person keeps it.
+	HalfDown bool
 	// Other is the name of a web app that was put there with Quilzo before,
 	// which may be this one (Mine).
 	Other   string
@@ -313,6 +318,12 @@ func (s *Server) handlePagesOnlineDo(w http.ResponseWriter, r *http.Request) {
 		err = on.Auto(v("on") == "1", by)
 	case "stop":
 		on.Stop()
+	case "stay":
+		if on.Stay == nil {
+			err = errors.New("it is online, and stays there")
+			break
+		}
+		err = on.Stay(by)
 	case "seen":
 		on.Seen()
 	case "disconnect":
